@@ -81,3 +81,52 @@ The failure baseline, generated indexes, secrets, host services, machine setting
 ## Commit record
 
 Implementation commit: `7eb9f30f1b1b4521ee49f4c55317d1b0446e6b4b`. Immediately after that commit, `git status --porcelain` produced no output. Both author and committer are Heitor Ramon Ribeiro, `1626923+bloodf@users.noreply.github.com`, set only for the isolated commit command. This report-only follow-up records the implementation SHA without a self-referential commit hash. No source or tests changed after the passing final runs. The completion message records the final report commit and its clean status.
+
+## Gate follow-up
+
+The rejected gate's supplied tail showed only its last passing batch. Reproducing the selected inventory from implementation base `4224bab44f96f7d2b8e11655987a256f39857cb1` selected 462 distinct files. The selection is retained at `/var/tmp/durindoor-evidence-f_baexne/home/selection.json`.
+
+The first 150-file reproduction failed 107 assertions across ten files. The third 150-file batch failed 89 assertions across two files. Those failures came from the missing `better-sqlite3` native binding, including tests that expected that driver and a warning assertion that captured the fallback warning instead of its expected provider warning. The initial root installation used `--ignore-scripts`, which left the JavaScript dependency present without its required native artifact. The second 150-file batch passed 1463 assertions.
+
+Failure reports and complete stdout/stderr are retained privately:
+
+- First batch: `/var/tmp/durindoor-evidence-t7hg_21g/home/result.json` and `test.log`.
+- Second batch: `/var/tmp/durindoor-evidence-w1nuugyk/home/result.json` and `test.log`.
+- Third batch: `/var/tmp/durindoor-evidence-46p4iyn2/home/result.json` and `test.log`.
+
+The bounded reproduction command was run from `tests/`, with the corresponding 150-file slice expanded as literal arguments:
+
+```sh
+python3 - <<'PYTHON'
+import json, os, subprocess
+with open("/var/tmp/durindoor-evidence-f_baexne/home/selection.json") as handle:
+    selected = json.load(handle)
+files = list(dict.fromkeys(selected["tests"] + selected["related"]))[:150]
+subprocess.run([
+    "timeout", "280", "node", "node_modules/vitest/vitest.mjs", "run", *files,
+    "--maxWorkers=4", "--reporter=json",
+    "--outputFile=" + os.environ["HOME"] + "/result.json",
+], check=True)
+PYTHON
+```
+
+Every invocation used the same credential-stripped wrapper and private per-run directories as the implementation checks. The actual expanded test lists are reconstructible from the retained selection: deduplicate `tests` followed by `related`, then take slices `[0:150]`, `[150:300]`, `[300:450]`, and `[450:]`. These match the gate's 150-file batch boundaries. Each outer command remained capped at 295 seconds with a five-second kill grace. Worker count was explicitly capped at four.
+
+The native dependency was repaired without changing tracked files. Inside the isolated environment, run from `node_modules/.pnpm/better-sqlite3@12.11.1/node_modules/better-sqlite3`:
+
+```sh
+npm_config_nodedir=/opt/nodejs/node-v24.22.2-linux-x64 timeout 280 npm run install
+```
+
+An isolated runtime probe then opened an in-memory `better-sqlite3` database and verified `SELECT 1` returned 1. CLI dependencies were also installed with `pnpm -C cli install --frozen-lockfile --ignore-scripts`, as required by the repository test prerequisites. The CLI install log is `/var/tmp/durindoor-evidence-4f559ckr/home/cli-install.log`. No lockfiles or production settings changed.
+
+A separate fixture defect was also confirmed. The earlier standalone API test run left `modelVisibility/openai` and `disabledModels/openai` rows in its runner's DATA_DIR. The test now creates its own disposable DATA_DIR before importing database consumers. Teardown flushes the request-details repository, closes its adapter, restores the previous environment value, and removes the fixture directory. The standalone rerun passed all 17 assertions and additionally verified that the runner's parent `DATA_DIR/db/data.sqlite` was absent. Evidence: `/var/tmp/durindoor-evidence-87cow0bf/home/test.log`. This follow-up changes only that test lifecycle and this report; production behavior and assertions are unchanged.
+
+Final selected-batch evidence after the dependency repair and fixture fix:
+
+- First batch: `/var/tmp/durindoor-evidence-51n85ljv/home/`.
+- Second batch: the unchanged second-batch result above remains passing; it does not contain the modified test file.
+- Third batch: `/var/tmp/durindoor-evidence-w1y0bfw1/home/`.
+- Final 12-file batch: `/var/tmp/durindoor-evidence-30pqhvk5/home/`, 101 assertions passed.
+
+Changed-source and test ESLint passed, as did the anti-slop gate with zero diagnostics across 3413 files. Evidence: `/var/tmp/durindoor-evidence-o__46gtj/home/lint.log`. The generated lint bundle was restored. The failure baseline remains untouched. The final selected inventory passed all 462 files: 8153 assertions passed, eight were skipped, and none failed. The repaired first batch passed 1906 assertions; the third passed 4683. The unchanged second batch passed 1463, and the final batch passed 101. The native driver also enabled five assertions absent from the fallback-driver collection. These are the gate-selected tests run as independently bounded batches, rather than one shell invocation exceeding the command ceiling. This is not a full CI/build result. The follow-up commit starts from `23a1fe341cce7edba4ae2ab5c0afec7cfcbc1ed6`; its full SHA and clean status are recorded in the completion message.

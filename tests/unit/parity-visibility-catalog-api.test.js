@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.js";
 
 const state = vi.hoisted(() => ({ authorized: true, settings: {}, nodes: [], combos: [], disabled: {}, enabled: {}, aliases: {}, prefix: null, key: null }));
 vi.mock("@/dashboardGuard", () => ({ canAccessManagementApi: async () => state.authorized }));
@@ -20,6 +24,21 @@ vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => state.
 vi.mock("@/lib/enabledModelsDb", () => ({ getEnabledModels: async () => state.enabled }));
 vi.mock("@/sse/services/auth.js", () => ({ resolveClientApiKey: async () => ({ apiKey: state.key ? "fixture-key" : null, auth: { ok: true } }) }));
 vi.mock("@/lib/network/outboundProxy", () => ({ applyOutboundProxyEnv: vi.fn() }));
+
+// This file exercises real KV writes. Keep its visibility and disabled fixtures
+// out of the runner database shared by other selected test files.
+const originalDataDir = process.env.DATA_DIR;
+const fixtureDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "visibility-catalog-"));
+process.env.DATA_DIR = fixtureDataDir;
+
+afterAll(async () => {
+  await disposeLoadedRequestDetailsRepo();
+  const { getAdapter } = await import("../../src/lib/db/driver.js");
+  await (await getAdapter()).close();
+  if (originalDataDir === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = originalDataDir;
+  fs.rmSync(fixtureDataDir, { recursive: true, force: true });
+});
 
 const { makeKv } = await import("../../src/lib/db/helpers/kvStore.js");
 const { GET, PATCH } = await import("../../src/app/api/provider-models/route.js");

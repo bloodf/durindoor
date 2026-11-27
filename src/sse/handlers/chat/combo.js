@@ -1,4 +1,4 @@
-import { getSettings } from "@/lib/localDb";
+import { getRequestVisibilitySnapshot } from "../../services/hiddenModelLookup.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { mergeComboRouting } from "open-sse/services/comboRoutingPolicy.js";
@@ -221,7 +221,15 @@ export async function resolveComboCapabilitiesMap(members, _depth = 0) {
   return map;
 }
 
+// Stored combo lookup keeps its existing call contract; only virtual pools
+// need the request visibility snapshot during candidate construction.
+function getChatComboModels(modelStr, settings, visibilitySnapshot) {
+  if (isAutoComboId(modelStr)) return getComboModels(modelStr, settings.hidePaidModels === true, settings, visibilitySnapshot);
+  return getComboModels(modelStr, settings.hidePaidModels === true, settings);
+}
+
 export async function dispatchChat({ body, modelStr, settings, request, apiKeyAuth, apiKey, clientRawRequest, planRequest, authenticatedKeyRecord, billingEpoch, finishChat }) {
+  const visibilitySnapshot = getRequestVisibilitySnapshot(request, settings);
   // single-model requests. Denied requests no longer trigger DB lookups.
 
   // Check if model is a combo (has multiple models with fallback)
@@ -231,7 +239,7 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
   // auto/<family> pools are narrowed to the key's connection allowlist (c40aaac6).
   const savedComboModels = await scopeAutoComboModels(
     modelStr,
-    await getComboModels(modelStr, settings.hidePaidModels === true, settings),
+    await getChatComboModels(modelStr, settings, visibilitySnapshot),
     apiKeyAuth.apiKeyId
   );
   const selector = savedComboModels ? null : await getAutoModelCandidates(modelStr, "llm", request, apiKeyAuth.apiKeyId);
@@ -244,6 +252,7 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
     // still works. A stray `.strategy` on a named-combo config never changes
     // legacy behavior.
     const comboName = (await getComboCanonicalName(modelStr)) || modelStr;
+    const visibilityContext = selector || isAutoComboId(modelStr) ? "auto" : "stored";
     const comboMembers = (await getComboForModel(comboName))?.members || [];
     const comboVisited = new Set([comboName]);
     // #747: resolve the combo's allow-list once per top-level request. Every
@@ -280,7 +289,7 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
             apiKey,
             combineAbortSignals(request?.signal || null, panelSignal),
             null,
-            { dispatchNestedCombo, settings, planRequest, allowVisionBridge: false, apiKeyName: authenticatedKeyRecord?.name || (apiKey ? "Unknown API Key" : "Local (No API Key)"), apiKeyId: apiKeyAuth.apiKeyId, billingEpoch, comboRouting, comboPrompts, comboVisited, reportComboPolicyRejections: true }
+            { dispatchNestedCombo, visibilitySnapshot, visibilityContext, settings, planRequest, allowVisionBridge: false, apiKeyName: authenticatedKeyRecord?.name || (apiKey ? "Unknown API Key" : "Local (No API Key)"), apiKeyId: apiKeyAuth.apiKeyId, billingEpoch, comboRouting, comboPrompts, comboVisited, reportComboPolicyRejections: true }
           );
         },
         log,
@@ -318,7 +327,7 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
           apiKey,
           combineAbortSignals(request?.signal || null, attemptSignal),
           tokenSaverCollector,
-          { dispatchNestedCombo, settings, planRequest, allowVisionBridge: false, apiKeyName: authenticatedKeyRecord?.name || (apiKey ? "Unknown API Key" : "Local (No API Key)"), apiKeyId: apiKeyAuth.apiKeyId, billingEpoch, comboRouting, comboPrompts, comboVisited, reportComboPolicyRejections: attemptOptions?.reportComboPolicyRejections }
+          { dispatchNestedCombo, visibilitySnapshot, visibilityContext, settings, planRequest, allowVisionBridge: false, apiKeyName: authenticatedKeyRecord?.name || (apiKey ? "Unknown API Key" : "Local (No API Key)"), apiKeyId: apiKeyAuth.apiKeyId, billingEpoch, comboRouting, comboPrompts, comboVisited, reportComboPolicyRejections: attemptOptions?.reportComboPolicyRejections }
         );
       },
       log,
@@ -362,6 +371,8 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
     () =>
       handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, null, null, {
         dispatchNestedCombo,
+        visibilitySnapshot,
+        visibilityContext: "direct",
         settings,
         planRequest,
         allowVisionBridge: true,
@@ -374,12 +385,13 @@ export async function dispatchChat({ body, modelStr, settings, request, apiKeyAu
 }
 
 // Expand nested combo requests through the same account dispatch boundary.
-export async function dispatchNestedCombo({ body, modelStr, clientRawRequest, request, apiKey, tokenSaverCollector, requestSignal, comboRouting, comboPrompts, comboVisited, planRequest, apiKeyName, apiKeyId, billingEpoch, reportComboPolicyRejections }) {
-    const chatSettings = await getSettings();
+export async function dispatchNestedCombo({ body, modelStr, clientRawRequest, request, apiKey, tokenSaverCollector, requestSignal, comboRouting, comboPrompts, comboVisited, planRequest, apiKeyName, apiKeyId, billingEpoch, reportComboPolicyRejections, visibilitySnapshot, parentVisibilityContext }) {
+    visibilitySnapshot ||= getRequestVisibilitySnapshot(request);
+    const chatSettings = (await visibilitySnapshot).settings;
     // #6495 / F-4: filter paid members when the toggle is on.
     const comboModels = await scopeAutoComboModels(
       modelStr,
-      await getComboModels(modelStr, chatSettings.hidePaidModels === true, chatSettings),
+      await getChatComboModels(modelStr, chatSettings, visibilitySnapshot),
       apiKeyId
     );
     if (comboModels) {
@@ -387,6 +399,7 @@ export async function dispatchNestedCombo({ body, modelStr, clientRawRequest, re
       // lookups, and rotation/scoring keys are stable regardless of the
       // casing the client sent (#10177). Auto-combo ids pass through as-is.
       const comboName = (await getComboCanonicalName(modelStr)) || modelStr;
+      const visibilityContext = parentVisibilityContext === "auto" || isAutoComboId(modelStr) ? "auto" : "stored";
       // Bound imported cycles and long acyclic chains; each branch owns its path.
       if (comboVisited.has(comboName) || comboVisited.size >= 16) {
         return errorResponse(HTTP_STATUS.BAD_REQUEST, "Combo cycle or nesting limit exceeded");
@@ -428,7 +441,7 @@ export async function dispatchNestedCombo({ body, modelStr, clientRawRequest, re
               apiKey,
               combineAbortSignals(requestSignal, panelSignal),
               null,
-              { dispatchNestedCombo, settings: chatSettings, planRequest, allowVisionBridge: false, apiKeyName, apiKeyId, billingEpoch, comboRouting: mergedRouting, comboPrompts: nestedPrompts, comboVisited: nestedVisited, reportComboPolicyRejections: true }
+              { dispatchNestedCombo, visibilitySnapshot, visibilityContext, settings: chatSettings, planRequest, allowVisionBridge: false, apiKeyName, apiKeyId, billingEpoch, comboRouting: mergedRouting, comboPrompts: nestedPrompts, comboVisited: nestedVisited, reportComboPolicyRejections: true }
             );
           },
           log,
@@ -465,7 +478,7 @@ export async function dispatchNestedCombo({ body, modelStr, clientRawRequest, re
             apiKey,
             combineAbortSignals(requestSignal, attemptSignal),
             nestedCollector,
-            { dispatchNestedCombo, settings: chatSettings, planRequest, allowVisionBridge: false, apiKeyName, apiKeyId, billingEpoch, comboRouting: mergedRouting, comboPrompts: nestedPrompts, comboVisited: nestedVisited, reportComboPolicyRejections: reportComboPolicyRejections || attemptOptions?.reportComboPolicyRejections }
+            { dispatchNestedCombo, visibilitySnapshot, visibilityContext, settings: chatSettings, planRequest, allowVisionBridge: false, apiKeyName, apiKeyId, billingEpoch, comboRouting: mergedRouting, comboPrompts: nestedPrompts, comboVisited: nestedVisited, reportComboPolicyRejections: reportComboPolicyRejections || attemptOptions?.reportComboPolicyRejections }
           );
         },
         log,

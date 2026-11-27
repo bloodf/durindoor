@@ -74,7 +74,7 @@ export default function SegmentedControl({
     selectOption(options[nextIndex], nextIndex);
   };
 
-  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled);
   const firstEnabledIndex = options.findIndex((option) => !option.disabled);
 
   return (
@@ -89,8 +89,8 @@ export default function SegmentedControl({
       {options.map((option, index) => {
         const selected = option.value === value;
         const optionDisabled = disabled || Boolean(option.disabled);
-        // Roving tabindex: the selected segment is tabbable; if nothing is
-        // selected, the first enabled segment takes over.
+        // Roving tabindex: prefer the enabled selection. An absent or disabled
+        // selection leaves the first enabled segment tabbable without selecting it.
         const tabbable =
           !optionDisabled &&
           (selected || (selectedIndex === -1 && index === firstEnabledIndex));

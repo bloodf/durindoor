@@ -6,7 +6,7 @@ Base: `003cd48cf3e36905aa1a7f3e7d3db34e3fda2735`. Scope is the Token Saver calle
 
 Chromium reproduced the original defect on the actual `TokenSaverClient` before editing. Focus started on 5 minutes. Native Space sent one `{"claudeCacheTtl":"5m"}` PATCH. Both while pending and after success, `document.activeElement.tagName` was `BODY`.
 
-The caller now holds focus on the existing local container while its radios are natively disabled. A layout effect returns focus to the attempted duration only when that container still owns focus. Moving to another control, including moving there and subsequently blurring to body, prevents completion from reclaiming focus. The retry handler transfers focus before its focused button unmounts, using the same holder and completion check. It only transfers focus when the retry button owns it.
+The caller now holds focus on the existing local container while its radios are natively disabled. A callback ref, keyed to the pending state, returns focus to the attempted duration only when that container still owns focus. Moving to another control, including moving there and subsequently blurring to body, prevents completion from reclaiming focus. The retry handler transfers focus before its focused button unmounts, using the same holder and completion check. It only transfers focus when the retry button owns it.
 
 Native pending disabling, the synchronous per-field duplicate-write guard, initial loading behavior, accepted selection on failure, accessible radiogroup name and checked states, and the single-field PATCH remain intact. The group also exposes `aria-busy`. No global focus listener or shared SegmentedControl change was needed. The protected tests were unchanged. No baseline entries were added.
 
@@ -52,6 +52,26 @@ The successful bundle emitted existing duplicate `preserveCacheControl` key warn
 The source below bundles the actual caller and its existing SegmentedControl. It uses installed esbuild and Playwright. All browser URLs are intercepted on `http://fixture.invalid`; requests to any other origin fail. Settings and status responses are fixtures, PATCHes are held until the probe releases them, and EventSource is inert. No application server, real database, production listener or provider is used. Chromium uses a disposable profile under the runner's TMPDIR. Screenshots and raw logs remain private and are not linked here. The final unstyled screenshot was inspected.
 
 This proves browser focus behavior on the isolated actual component, not the Next.js endpoint, authentication, durable persistence, styling, focus-ring appearance, assistive technology output, full CI, global UI acceptance or live providers. Tailwind and icon fonts are absent. The existing loading UI is covered by the component regression. No full-CI claim is made.
+
+## Gate follow-up: Headroom mock compatibility
+
+The gate rejected `94863b7d8366fb8f4c7dee627b4fb5a464b0a3df`: all six cases in `token-saver-headroom-enabled-state.test.js` failed at the newly imported `useLayoutEffect`. That test invokes the component directly using mocked `useState`, `useRef`, `useEffect` and `useCallback`; spreading actual React left `useLayoutEffect` unmocked. The failure was `TypeError: Cannot read properties of null (reading 'useLayoutEffect')`, preceded by React's invalid-hook-call warning. This was a coverage gap in the first unit's four-file evidence, not a failure of its Chromium focus assertions.
+
+Reproduction, through the same private runner and ceilings, exited 1 with six failures:
+
+```sh
+ORQ_BASE_SHA="$BASE" timeout --kill-after=5 295 python3 "$RUNNER" -- 'cd tests && timeout 300 node node_modules/vitest/vitest.mjs run unit/token-saver-headroom-enabled-state.test.js --maxWorkers=2'
+```
+
+The correction replaces that effect with a memoized callback ref using the existing `useCallback` import. React attaches it after native disabled mutations, before paint, and its pending-state dependency triggers it on save transitions. The existing focus ownership checks, retry path and duplicate-write protection are unchanged. It performs no DOM work in the direct-render mock because that mock never attaches refs. No existing test or shared component was edited.
+
+The expanded command exited 0: five files, 24 tests, including all six formerly failing Headroom cases and all ten focus regressions:
+
+```sh
+ORQ_BASE_SHA="$BASE" timeout --kill-after=5 295 python3 "$RUNNER" -- 'cd tests && timeout 300 node node_modules/vitest/vitest.mjs run unit/claude-cache-ttl-save-focus.test.js unit/claude-cache-ttl-control.test.js unit/claude-cache-ttl-keyboard.test.js unit/segmented-control-disabled-selection.test.js unit/token-saver-headroom-enabled-state.test.js --maxWorkers=2'
+```
+
+The exact original four-file command was also rerun: 18 tests passed. The same isolated Chromium probe passed on the callback-ref implementation, including retry and leaving during save/retry, on Chromium `153.0.8010.12`. Pending focus was the local DIV; completion returned to the attempted radio only when the holder retained focus. Scoped ESLint, scoped oxlint, documentation integrity and whitespace checks passed again, with the same existing ESLint dependency warning. Package-local Vite caches were redirected to fresh private `/var/tmp` directories for the final four-file run. No full-CI or broader gate claim is made.
 
 ## Portable browser probe
 

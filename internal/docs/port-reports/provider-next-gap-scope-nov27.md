@@ -184,8 +184,8 @@ Active local PRs and review-lane reservations checked to prevent duplicate work:
   - [open-sse/handlers/chatCore.js](../../../open-sse/handlers/chatCore.js)
   - [src/sse/handlers/chat.js](../../../src/sse/handlers/chat.js)
   - [src/lib/db/repos/settingsRepo.js](../../../src/lib/db/repos/settingsRepo.js)
-  - [src/app/(dashboard)/dashboard/endpoint/endpointConstants.js](../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js)
-  - [src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx](../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx)
+  - [endpoint constants][endpoint-constants]
+  - [Token Saver client][token-saver-client]
   - [../../../.env.example](../../../.env.example)
 - **Acceptance Tests**:
   - `tests/unit/claude-cache-ttl.test.js`:
@@ -257,3 +257,6 @@ Active local PRs and review-lane reservations checked to prevent duplicate work:
   - Upstream additions to `open-sse/providers/pricing.js` (`resolvePricing`) only expose matching source metadata for a dashboard price chip. DurinDoor has no consumers for this metadata.
   - No provider catalog, provider authentication, or connection transport capability is broken or missing.
 - **Verdict**: Retain disposition from `internal/docs/port-reports/1072-nov27-e.md`. **Zero code changes authorized; unit is closed without implementation.**
+
+[endpoint-constants]: <../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js>
+[token-saver-client]: <../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx>

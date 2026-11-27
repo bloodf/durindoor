@@ -4,7 +4,7 @@ Status: implementation in this worktree branch (`orq/tp5znk/abort-refresh-waits-
 
 ## Source and local base
 
-- **Exact upstream source**: OmniRoute [#21427](https://github.com/diegosouzapw/OmniRoute/pull/21427), commit `af7b59d871fc3ac6ed2f69c410fe5db644eded0f` (`fix(sse): propagate client abort to token refresh retries and quota-share pre-hook`), inspected via read-only `gh api`.
+- **Exact upstream source**: OmniRoute [#21427](https://github.com/diegosouzapw/OmniRoute/pull/21427), pinned commit `af7b59d871fc3ac6ed2f69c410fe5db644eded0f` (`fix(sse): propagate client abort to token refresh retries and quota-share pre-hook`), inspected via read-only `gh api`. Subsequent upstream head `ac29c6493b2f2cb8c01f4a0d5cb8c27aee371aa6` (`fix(sse): persist proactive refresh on abort and preserve deadline abort reasons`) was also inspected read-only: its detached persistence fix is already satisfied locally (in untouched `providerCredentials.js` and our detached `chatCore.js` fallback), its hedge/passive-Codex changes are upstream-only, and deadline-reason (`BodyTimeoutError`) preservation in `sendRequest.js` remains out of this unit's planpaths.
 - **Exact local base**: `29d143ee80e22e70508da63d8253e750b71753dc` (`orq/tp5znk/integration`), scoped under Order 3 (`parity-abort-refresh-scope`) of [provider-next-gap-scope-nov27.md](provider-next-gap-scope-nov27.md).
 
 ## Scope and architectural contract
@@ -44,7 +44,7 @@ Explicit exclusions:
 All checks ran in an isolated temporary `HOME`, `DATA_DIR`, and `XDG_CACHE_HOME` with a sanitized `env -i` environment and 300-second command ceiling:
 
 - Focused Vitest run (9 files, 145 tests passed):
-  - `tests/unit/token-refresh-abort.test.js` (17 tests): pre-abort skips refresh (`refreshWithRetry`, `refreshMediaCredentials`, `refreshCursorToken`); abort during backoff rejects promptly via fake timers with no next retry (`refreshWithRetry`, `mediaRefresh`, `BaseExecutor.execute`); no-signal retry behavior unchanged; standalone `chatCore` fallback abort returns 499 while active refresh completes and persists rotated tokens; late detached rejections emit zero `unhandledRejection` events; concurrent Cursor (`dedupRefresh`) and `providerCredentials` callers succeed after first caller aborts; zero leaked `"abort"` listeners.
+  - `tests/unit/parity-abort-refresh-waits.test.js` (17 tests): pre-abort skips refresh (`refreshWithRetry`, `refreshMediaCredentials`, `refreshCursorToken`); abort during backoff rejects promptly via fake timers with no next retry (`refreshWithRetry`, `mediaRefresh`, `BaseExecutor.execute`); no-signal retry behavior unchanged; standalone `chatCore` fallback abort returns 499 while active refresh completes and persists rotated tokens; late detached rejections emit zero `unhandledRejection` events; concurrent Cursor (`dedupRefresh`) and `providerCredentials` callers succeed after first caller aborts; zero leaked `"abort"` listeners.
   - Regression suites passed: `unit/token-refresh-transient.test.js` (2), `unit/provider-credentials.test.js` (36), `unit/agy-refresh-lease-media.test.js` (4), `unit/image-abort-signal.test.js` (13), `unit/port-omniroute-21275-abort-chain.test.js` (8), `unit/codex-compact-chatcore.test.js` (10), `unit/omni-nov21-chatcore-request-a.test.js` (13), `unit/embeddingsCore.test.js` (42).
 - Scoped lint & hygiene:
   - `pnpm run lint:anti-slop`: passed (0 diagnostics across 3398 files).

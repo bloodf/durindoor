@@ -19,7 +19,7 @@ exposure list, credential ordering, provider dispatch, or policy bypass changed.
 
 ## Handler evidence
 
-The standalone `tests/unit/review4-unknown-model-policy.test.js` invokes the real
+The standalone `tests/unit/review4-model-policy-precedence.test.js` invokes the real
 POST chat handler with an authenticated restricted API key. It uses disposable
 SQLite fixtures rather than replacing the database policy implementation with
 mocks. Global fetch is mocked, and provider credential selection is spied on.
@@ -72,7 +72,7 @@ run() {
 }
 run node tests/node_modules/vitest/vitest.mjs run \
   --config tests/vitest.config.js --maxWorkers=2 \
-  tests/unit/review4-unknown-model-policy.test.js \
+  tests/unit/review4-model-policy-precedence.test.js \
   tests/unit/unknown-model-404.test.js \
   tests/unit/api-key-policy-routing.test.js \
   tests/unit/api-key-policy-identity.test.js \
@@ -81,7 +81,7 @@ run node tests/node_modules/vitest/vitest.mjs run \
   tests/unit/review-x-single-model-stages.test.js
 run node node_modules/eslint/bin/eslint.js \
   src/sse/handlers/chat/singleModel/resolveModel.js \
-  tests/unit/review4-unknown-model-policy.test.js
+  tests/unit/review4-model-policy-precedence.test.js
 ```
 
 Actual installs, probes, tests, and lint used `env -i` and private HOME, DATA_DIR,
@@ -92,3 +92,13 @@ restored the corrected file afterward. They compare that source on the same
 integration runtime, not entire historical trees. No provider/publisher tokens,
 real runtime data, host services/settings, GitHub writes, agents, main merges,
 or frozen-train changes were used.
+
+## Gate selector correction
+
+The evidence gate rejected source commit
+`cd37572a17aa8d0ef527888dccf345609acaafa1` because its selector
+`unit/review4-model-policy-precedence.test.js` collected no files. Renamed the
+standalone regression file to that exact path and updated the portable commands.
+Test assertions and production code are unchanged. The exact selector, run from
+`tests/`, now collects and passes all 11 cases. Scoped ESLint and
+`git diff --check` pass. This correction does not claim a complete gate rerun.

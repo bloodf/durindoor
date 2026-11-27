@@ -6,7 +6,7 @@
 - Review head before this documentation commit: `ab387ffba56d618071a6a3c50384b554a1706571`.
 - Scope: the inclusive branch of `canonicalizeUsage` and its OpenAI/Responses callers. This is a bounded finding, not a global parity claim.
 
-The earlier Claude review 2/3 disposition in [1072-1073-post-2690-dispositions.md](1072-1073-post-2690-dispositions.md#2-next-batch-integrated-on-orqt3-integration-snapshot-head-29d143ee80e22e70508da63d8253e750b71753dc) already established the exclusive-path defect for negative, string, and fractional `cache_write_tokens` and recorded the correction in `exclusive-cache-read-alias.test.js`. The existing [cache-write alias report](1073-cache-write-usage-alias.md) records accepted inclusive alias locations, canonical precedence, and stream aggregation. This follow-up does not restate those as new findings: it checks whether the correction also covers inclusive input.
+The earlier Claude review 2/3 disposition in [1072-1073-post-2690-dispositions.md](1072-1073-post-2690-dispositions.md) already established the exclusive-path defect for negative, string, and fractional `cache_write_tokens` and recorded the correction in `exclusive-cache-read-alias.test.js`. The existing [cache-write alias report](1073-cache-write-usage-alias.md) records accepted inclusive alias locations, canonical precedence, and stream aggregation. This follow-up does not restate those as new findings: it checks whether the correction also covers inclusive input.
 
 ## Source-backed route and behavior
 

@@ -27,8 +27,8 @@ concerns_top_cache_creation_tokens_2_5  null
 concerns_cache_write_top_2_5            null
 concerns_nested_2_5                     null
 stream top_2_5           client_usage={"input_tokens":77.5,"output_tokens":5,"cache_read_input_tokens":20,"cache_creation_input_tokens":2.5}  storage_canon={"prompt_tokens":100,"completion_tokens":5,"total_tokens":105,"cached_tokens":20,"cache_creation_input_tokens":2.5}
-stream top_neg           client_usage={"input_tokens":80,"output_tokens":5,"cache_read_input_tokens":20}  storage_canon={... "cache_creation_input_tokens":0}
-stream cache_write_top_2_5 client_usage={"input_tokens":77.5,...,"cache_creation_input_tokens":2.5} storage_canon={... "cache_creation_input_tokens":2.5}
+stream top_neg           client_usage={"input_tokens":80,"output_tokens":5,"cache_read_input_tokens":20}  storage_canon={[rest] "cache_creation_input_tokens":0}
+stream cache_write_top_2_5 client_usage={"input_tokens":77.5,[rest],"cache_creation_input_tokens":2.5} storage_canon={[rest] "cache_creation_input_tokens":2.5}
 ```
 
 The `concerns` rows returned `null` because that helper expects a different raw shape (`toOpenAIUsage(raw, kind)` is not the Chat Completions shape). That probe was not a valid test of the concerns path, so the concerns rows are inconclusive and are not used below. The concerns-path reasoning comes from reading the source (`open-sse/translator/concerns/usage.js:170-186`), not from this run.
@@ -73,7 +73,7 @@ Canonical `cache_creation_input_tokens: 2.5` is passed through unchanged by `ass
 
 Add to `tests/unit/parity-stream-cache-creation-alias.test.js`:
 
-- `it.each([2.5, 0.5])("rejects fractional alias %s", ...)`: expect `check({...base, cache_creation_tokens: v}, false, {input_tokens: 80, output_tokens: 5, cache_read_input_tokens: 20}, 0)`, the same shape as the malformed-alias case.
+- `it.each([2.5, 0.5])("rejects fractional alias %s", [args])`: expect `check({base plus cache_creation_tokens: v}, false, {input_tokens: 80, output_tokens: 5, cache_read_input_tokens: 20}, 0)`, the same shape as the malformed-alias case.
 - Unit: `extractUsage`/`normalizeUsage` with `cache_creation_tokens: 2.5` yields no `cache_creation_input_tokens`.
 - Keep the existing canonical-zero and nested-alias cases unchanged, and add a `null` canonical case: canonical `null` plus alias 30 must give write 30.
 

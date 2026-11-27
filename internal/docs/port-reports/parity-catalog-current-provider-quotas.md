@@ -1,6 +1,6 @@
 # Current provider catalog quotas
 
-Status: implemented; scoped verification has one protected-test conflict described below. No PR or GitHub writes.
+Status: implemented; the previously reproduced offline assertion conflict is corrected and the two complete catalog test files pass. Historical scoped results remain below. No PR or GitHub writes.
 
 ## Source pins
 
@@ -75,7 +75,7 @@ The assigned test pins all fourteen BytePlus IDs, all 38 active xKiro IDs, all n
 
 Retired ledger count changes from 96 to 124 solely through seven Nara and 21 xKiro source rows. Every prior row remains unchanged, including LLM7's single 3M historical allowance. LLM7 remains discontinued. All existing ledger invariants remain, with the evidence-date assertion explicitly extended only for the eight new Mistral rows dated 2026-11-27.
 
-No aliases, credentials, routing, paid models, baseline, generated files, shared discovery/sync files or `open-sse/services/openrouterCatalog.js` were edited. The protected `tests/unit/openrouter-free-catalog.test.js` remains unchanged.
+No aliases, credentials, routing, paid models, baseline, generated files, shared discovery/sync files or `open-sse/services/openrouterCatalog.js` were edited. The initial catalog port left `tests/unit/openrouter-free-catalog.test.js` unchanged. The later authorized assertion correction is recorded below.
 
 ## Verification
 
@@ -116,3 +116,41 @@ The related command uses the same environment and runner with these explicit fil
 `unit/openrouter-free-catalog.test.js`,
 `unit/xkiro-provider.test.js`, and
 `unit/fleet-provider-xkiro-acceptance.test.js`.
+
+
+## Authorized offline assertion correction, November 27, 2026
+
+Source remains OmniRoute #21435 head `3bf2bcf3b4ad9c5540d4acbdb6be516b80dfd349`.
+Reproduction base is integration head `d30f6a27efe69cbd8d321f9880b4efdae61f8be4`.
+`git merge-base --is-ancestor add3406fbd7a66e79e5a05044c515e1d37988da4 HEAD` exited 0.
+Bounded `rg` located the actual assertion in `tests/unit/openrouter-free-catalog.test.js:336`, matching the protected path recorded above.
+
+Before editing, the entire OpenRouter catalog file reproduced 24 passing tests and one failure.
+The sole failure was `/v1/models > falls back to the static list when the catalog is unreachable` at line 336, `expected true to be false`.
+This was a direct file run, not an assumption about scoped gate selection.
+
+The correction replaces only the broad no-Google-free assertion with literal presence of
+`openrouter/google/gemma-4-26b-a4b-it:free` and absence of the live-only
+`openrouter/google/gemma-4-31b-it:free` and unknown `openrouter/unknown/model:free`.
+The static embedding assertion, all other assertions, mocked fetch and credential-isolation checks remain unchanged.
+All nine source-pinned static free models remain in the registry, with their exact IDs covered by the parity test.
+No discovery, cache, sync, registry or runtime fallback code changed.
+
+All three dependency installations completed with `--frozen-lockfile --prefer-offline`.
+Verification used `env -i` with only PATH, private HOME, DATA_DIR and XDG_CACHE_HOME under
+`/tmp/catalog-offline-correction-evidence`, plus NODE_PATH for ESLint only.
+Every command had a 300-second ceiling. Tests used two workers and mocked provider fetches.
+No live provider calls, GitHub writes, main merge or frozen train edits were made.
+
+Exact test commands, run from `tests/` with that isolated environment:
+
+```sh
+timeout 300 node node_modules/vitest/vitest.mjs run unit/openrouter-free-catalog.test.js --maxWorkers=2
+timeout 300 node node_modules/vitest/vitest.mjs run unit/openrouter-free-catalog.test.js unit/parity-catalog-current-provider-quotas.test.js --maxWorkers=2
+```
+
+The first command reproduced 24/25 passing before the edit. The second passed 35/35 tests in both complete files after the edit.
+Scoped lint from the repository root, `timeout 300 node node_modules/eslint/bin/eslint.js tests/unit/openrouter-free-catalog.test.js`, exited 0 with no output.
+The docs checker, `timeout 300 node scripts/check-docs.mjs`, exited 0 with `Documentation integrity checks passed.`
+Raw local evidence is in `before.log`, `after.log`, `lint.log` and `docs.log` under the private evidence directory above.
+Baseline impact is zero; no baseline file changed. Full CI and independent review were not run, so this is not a merge-ready claim.

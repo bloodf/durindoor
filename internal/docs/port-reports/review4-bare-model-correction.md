@@ -98,3 +98,15 @@ and commit use env -i, private HOME/DATA_DIR/TMPDIR and caches under /var/tmp,
 with a 300-second ceiling. No dependencies are reinstalled.
 
 The final isolated rerun passed all 84 focused tests and scoped ESLint.
+
+## Protected-test gate correction
+
+The gate rejected edits to tests/unit/unknown-model-404.test.js. That file is
+restored byte-for-byte to local starting head 2cfd8256f5bb9524685072ee988a94fec5bc45ad.
+New real-handler cases now live in tests/unit/review4-bare-model-identities.test.js;
+the original protected assertions run unchanged. Earlier test commands and counts
+above describe the initial proof before this move. The final command includes both
+files, plus the same five related suites. No production behavior changes in this
+correction. The gate rejection was a protected-path rejection, not a test failure.
+
+After the protected-test correction: 85 tests passed across seven files; scoped ESLint passed.

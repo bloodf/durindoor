@@ -4,6 +4,7 @@
 
 import { GEMINI_INTERACTIONS_ID } from "../providers/registry/gemini-interactions.js";
 import { FORMATS } from "../translator/formats.js";
+import { selectCacheReadTokens } from "../translator/concerns/usage.js";
 import { getPricingForModel, calculateCostFromTokens } from "../providers/pricing.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
@@ -203,7 +204,9 @@ export function normalizeUsage(usage) {
   assignNumber("prompt_tokens", usage?.prompt_tokens);
   assignNumber("completion_tokens", usage?.completion_tokens);
   assignNumber("total_tokens", usage?.total_tokens);
-  assignNumber("cache_read_input_tokens", usage?.cache_read_input_tokens);
+  if (usage.cache_read_input_tokens !== undefined) {
+    normalized.cache_read_input_tokens = selectCacheReadTokens(usage) ?? 0;
+  }
   const details = usage.prompt_tokens_details ?? usage.input_tokens_details;
   // #5904's top-level alias is an inclusive subset; accept only nonnegative integer counts.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
@@ -216,7 +219,8 @@ export function normalizeUsage(usage) {
   if (usage.cache_creation_input_tokens == null && cacheWrite != null) {
     normalized.prompt_tokens_details = { ...details, cache_creation_tokens: cacheWrite };
   }
-  assignNumber("cached_tokens", usage?.cached_tokens);
+  const selectedRead = selectCacheReadTokens(usage);
+  if (selectedRead !== undefined) normalized.cached_tokens = selectedRead;
   assignNumber("reasoning_tokens", usage?.reasoning_tokens);
   for (const field of ["cost_usd", "cost_in_usd", "cost_in_usd_ticks"]) {
     if (isUsdReceipt(usage[field])) normalized[field] = usage[field];
@@ -289,7 +293,7 @@ function markReasoningAdditive(usage) {
  * Canonicalize usage into ONE storage/cost convention so token counts and cost
  * are consistent across providers:
  *   prompt_tokens               = total input INCLUDING cache read + cache creation
- *   cached_tokens               = cache-read portion (subset of prompt_tokens)
+ *   cached_tokens               = selected measured cache read, even above prompt_tokens
  *   cache_creation_input_tokens = cache-write portion (subset of prompt_tokens)
  *   completion_tokens, reasoning_tokens, total_tokens
  *
@@ -338,7 +342,7 @@ export function canonicalizeUsage(usage) {
   let cached;
 
   if (hasExclusiveCache) {
-    cached = num(usage.cache_read_input_tokens);
+    cached = selectCacheReadTokens(usage) ?? 0;
     // Claude-to-OpenAI translation can preserve cache fields while already
     // folding them into prompt_tokens. Prefer Claude's exclusive input_tokens
     // base when present so repeated normalization does not count cache twice.
@@ -346,7 +350,7 @@ export function canonicalizeUsage(usage) {
     prompt = basePrompt + cached + cacheCreation;
   } else {
     // OpenAI/Gemini/Responses path: cache fields are subsets of inclusive input.
-    cached = num(usage.cached_tokens ?? inputDetails?.cached_tokens);
+    cached = selectCacheReadTokens(usage) ?? 0;
   }
 
   const componentTotal = prompt + completion;
@@ -547,7 +551,7 @@ export function extractUsage(chunk) {
   if (responsesUsage && isObject(responsesUsage)) {
     const usage = responsesUsage;
     const inputDetails = usage.input_tokens_details;
-    const cachedTokens = usage.cached_tokens ?? inputDetails?.cached_tokens;
+    const cachedTokens = selectCacheReadTokens(usage);
     return normalizeUsage({
       prompt_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0,
       completion_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0,
@@ -581,9 +585,7 @@ export function extractUsage(chunk) {
       completion_tokens: foldReasoning ? reasoningTokens :
         hasPromptTokens ? chunk.usage.completion_tokens || 0 : chunk.usage.completion_tokens,
       total_tokens: chunk.usage.total_tokens,
-      cached_tokens: [chunk.usage.prompt_tokens_details?.cached_tokens, chunk.usage.input_tokens_details?.cached_tokens,
-        chunk.usage.cache_read_input_tokens, chunk.usage.prompt_cache_hit_tokens, chunk.usage.cached_tokens]
-        .find((value) => value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0),
+      cached_tokens: selectCacheReadTokens(chunk.usage),
       reasoning_tokens: chunk.usage.completion_tokens_details?.reasoning_tokens,
       // OpenRouter reports cost as a bare USD number on usage; same unit as cost_usd.
       cost_usd: isUsdReceipt(chunk.usage.cost) ? chunk.usage.cost : chunk.usage.cost_usd,

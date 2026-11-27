@@ -22,6 +22,9 @@ const canonicalCacheCreation = (value) => {
   return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
 };
 
+// Legacy write aliases are inclusive subsets and must be nonnegative integer counts.
+const cacheWriteAlias = (value) => Number.isInteger(value) && value >= 0 ? value : undefined;
+
 // ANSI color codes
 export const COLORS = {
   reset: "\x1b[0m",
@@ -205,8 +208,8 @@ export function normalizeUsage(usage) {
   // #5904's top-level alias is an inclusive subset; accept only nonnegative integer counts.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
     Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
-    details?.cache_creation_tokens ?? details?.cache_write_tokens;
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? cacheWriteAlias(usage.cache_write_tokens) ?? creationAlias ??
+    details?.cache_creation_tokens ?? cacheWriteAlias(details?.cache_write_tokens);
   assignNumber("cache_creation_input_tokens", cacheWrite);
   assignNumber("cache_creation_1h_input_tokens", oneHourCacheWrite(usage));
   // Alias reports are inclusive subsets, like OpenAI token details.
@@ -316,8 +319,8 @@ export function canonicalizeUsage(usage) {
   // Resolve creation aliases before applying the provider accounting convention.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
     Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
-    inputDetails?.cache_creation_tokens ?? inputDetails?.cache_write_tokens;
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? cacheWriteAlias(usage.cache_write_tokens) ?? creationAlias ??
+    inputDetails?.cache_creation_tokens ?? cacheWriteAlias(inputDetails?.cache_write_tokens);
   // Null creation is absent, matching cacheWrite's nullish alias precedence.
   const hasExclusiveCache = usage.cache_read_input_tokens !== undefined || (
   usage.cache_creation_input_tokens != null &&
@@ -326,7 +329,7 @@ export function canonicalizeUsage(usage) {
   // Exclusive flat counters override stale nested inclusive details. Resolve only
   // top-level creation aliases here; nested fallback belongs to inclusive usage.
   // Match translator aliasCount: cache_write_tokens must be a nonnegative integer.
-  const writeAlias = Number.isInteger(usage.cache_write_tokens) && usage.cache_write_tokens >= 0 ? usage.cache_write_tokens : undefined;
+  const writeAlias = cacheWriteAlias(usage.cache_write_tokens);
   const cacheCreation = hasExclusiveCache ?
   num(canonicalCacheCreation(usage.cache_creation_input_tokens) ?? writeAlias ?? creationAlias) :
   num(cacheWrite);

@@ -97,4 +97,4 @@ Changed-source ESLint passed. `pnpm run lint:anti-slop` passed with zero diagnos
 
 ## Commit record
 
-Implementation base: `d30f6a27efe69cbd8d321f9880b4efdae61f8be4`. Final implementation SHA and clean-worktree evidence follow after commit. A separate report-only commit records the implementation SHA so the report does not require a self-referential commit hash.
+Implementation base: `d30f6a27efe69cbd8d321f9880b4efdae61f8be4`. Implementation commit: `f17fc34fc02fd2cc70bb227446361a29fb1255c6`. After that commit, `git status --porcelain` produced no output. This report-only follow-up records that full SHA without requiring a self-referential commit hash. No source or tests changed after the passing final runs.

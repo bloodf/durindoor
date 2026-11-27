@@ -1,6 +1,7 @@
 // Ended offers retired from the free catalog, with the last quota this catalog
 // evidenced for each. Ported from OmniRoute #21096 (cbe1172862a5), limited to rows
-// DurinDoor carries; evidence strings are upstream's 2026-11-23 source checks.
+// DurinDoor carries. #21435 adds Nara/xKiro history from the pinned source;
+// evidence dates remain attached to each row (2026-11-23 or 2026-11-27).
 // Record only: nothing routes or classifies from it. Every entry must stay a
 // zeroed `discontinued` row in `freeModelCatalog.data.js`.
 
@@ -213,4 +214,68 @@ export const RETIRED_FREE_ROWS = [
     "id-retired",
     "public-page https://docs.sambanova.ai/docs/en/models/deprecations (2026-11-23) — DeepSeek-V3.1 and DeepSeek-V3.2 retired 11/3/2026, Meta-Llama-3.3-70B-Instruct 11/17/2026",
   ),
+  ...block(
+    "nara",
+    "nara-free",
+    [
+      "agnes-2.0-flash",
+      "laguna-s-2.1",
+      "minimax-m3-free",
+      "mistral-large",
+      "mistral-medium-3-5",
+      "qwen3.8-27b",
+      "stepfun-3.7-flash",
+    ],
+    210_000_000,
+    "no-models",
+    'api-public https://router.bynara.id/api/plans (2026-11-23) — plan "free": "token_cap_daily":7000000 … "models":[]'
+  ),
+  ...block(
+    "xkiro",
+    "xkiro-free",
+    [
+      "minimax/minimax-m2.7:free",
+      "minimax/minimax-m2.7-highspeed:free",
+      "minimax/minimax-m2.5:free",
+      "minimax/minimax-m3:free",
+      "minimax/minimax-m2.1-highspeed:free",
+      "minimax/minimax-m2.5-highspeed:free",
+      "minimax/minimax-m2.1:free",
+      "minimax/minimax-m2:free",
+      "deepseek/deepseek-v4-pro",
+      "deepseek/deepseek-v3.2",
+      "deepseek/deepseek-chat-v3.1",
+      "sensenova/sensenova-6.7-flash-lite",
+    ],
+    150_000_000,
+    "id-retired",
+    "api-public https://api.xkiro.com/v1/models (2026-11-23) — the id is no longer listed among the 73 models"
+  ),
+  ...block(
+    "xkiro",
+    "xkiro-free",
+    ["deepseek/deepseek-v4-flash"],
+    150_000_000,
+    "paid-only",
+    "api-public https://api.xkiro.com/v1/models (2026-11-23) — only the premium variant deepseek/deepseek-v4-flash-0731 is listed"
+  ),
+  ...[
+    "mistralai/codestral-2508",
+    "mistralai/devstral-medium",
+    "mistralai/ministral-14b",
+    "mistralai/ministral-3b",
+    "mistralai/ministral-8b",
+    "mistralai/mistral-large-2512",
+    "mistralai/mistral-medium-3.5",
+    "mistralai/mistral-small-2603",
+  ].map((modelId) => ({
+    provider: "xkiro",
+    modelId,
+    poolKey: "xkiro-free",
+    lastListedMonthlyTokens: 15_000_000,
+    retiredAt: "2026-11-27",
+    reason: "id-retired",
+    evidence:
+      "api-public https://api.xkiro.com/v1/models (2026-11-27) — the ID is absent from the public model list",
+  })),
 ];

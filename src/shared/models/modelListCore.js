@@ -25,6 +25,9 @@ import { isModelExposureAllowed } from "../utils/modelExposureList.js";
 import { isRecord, KIMI_LIVE_MODEL_PROVIDERS, LIVE_MODEL_UNION_PROVIDERS, LIVE_MODEL_RESOLVERS, normalizeKimiPlatformModel, OPENAI_MODELS_FETCHER_TYPES, fetchLocalPassthroughModels, resolveProviderMediaCatalog, PROVIDER_MEDIA_CATALOGS } from "./modelCatalogSources.js";
 import { LLM_KIND, modelKind, inferKindFromUnknownModelId, customModelKind, getCompatiblePublicIds, providerMatchesKinds } from "./modelListKinds.js";
 import { comboMatchesKinds, comboToEntry, visibleComboMembers, buildComboOnlyModels } from "./modelListCombos.js";
+import { makeKv } from "@/lib/db/helpers/kvStore.js";
+import { getProviderNodes } from "@/lib/db/repos/nodesRepo.js";
+import { createModelVisibilityLookup } from "@/sse/services/hiddenModelLookup.js";
 import { withCatalogDeadline } from "./catalogDeadline.js";
 import { isEffortSuffixedVariantOfListedId } from "../utils/effortSuffixedId.js";
 
@@ -47,10 +50,68 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
     exposeComboOnly = false;
   }
 
+  // Load once when projecting metadata, after discovery has started its own
+  // deadline. An empty combo roster needs no earlier visibility read.
+  let visibilitySnapshotPromise;
+  const loadVisibilitySnapshot = () => visibilitySnapshotPromise ||= makeKv("modelVisibility").getAll().then(async (records) => {
+    const hasRules = Object.keys(records).length > 0 || settings?.combosOnlyProviders?.length > 0;
+    const nodes = hasRules ? await getProviderNodes() : [];
+    return { records, nodes, settings, hasRules };
+  });
+  let visibilitySnapshot;
+  const visibilityLookups = new Map();
+  const visibilityFor = (kind) => {
+    const modality = kind === LLM_KIND ? "chat" : kind;
+    if (!visibilityLookups.has(modality)) visibilityLookups.set(modality, createModelVisibilityLookup(visibilitySnapshot, modality));
+    return visibilityLookups.get(modality);
+  };
+  // Filter concrete members before capability aggregation. Stored combos retain
+  // combos_only targets; hidden targets cannot contribute metadata, even nested.
+  const filterCombos = async (combos) => {
+    if (!combos.length) return combos;
+    visibilitySnapshot = await loadVisibilitySnapshot();
+    if (!visibilitySnapshot.hasRules) return combos;
+    const { getModelInfo } = await import("@/sse/services/model.js");
+    return Promise.all(combos.map(async (combo) => ({
+      ...combo,
+      models: (await Promise.all((combo.models || []).map(async (member) => {
+        if (!isString(member)) return member;
+        const resolved = await getModelInfo(member);
+        if (resolved.provider && visibilityFor(combo.kind || LLM_KIND).isHiddenInCombo(resolved.provider, resolved.model)) return null;
+        return member;
+      }))).filter((member) => member !== null),
+    })));
+  };
+
   // Combo-only exposure is local state. Skip the provider aggregation entirely
   // (no live network probes, no per-provider network) so picker calls do not
   // amplify into upstream fetches.
-  if (exposeComboOnly) return buildComboOnlyModels(kindFilter, hidePaidModels);
+  if (exposeComboOnly) {
+    const entries = await buildComboOnlyModels(kindFilter, hidePaidModels);
+    visibilitySnapshot = await loadVisibilitySnapshot();
+    if (!visibilitySnapshot.hasRules) return entries;
+    const combos = await filterCombos((await getCombos()).filter((combo) => combo !== null));
+    const byName = Object.fromEntries(combos.map((combo) => [combo.name, combo]));
+    const custom = await getCustomModels();
+    const aliases = Object.fromEntries(Object.entries(PROVIDER_ID_TO_ALIAS).map(([id, alias]) => [alias, id]));
+    const caps = new Map(custom.filter((model) => model?.capabilities).map((model) => [`${aliases[model.providerAlias] || model.providerAlias}/${model.id}`, model.capabilities]));
+    return entries.map((entry) => {
+      const combo = byName[entry.id];
+      if (!combo || entry.kind === "webSearch" || entry.kind === "webFetch") return entry;
+      const derived = aggregateComboCapabilities(visibleComboMembers(combo, Object.fromEntries(combos.map((row) => [row.name, row.models])), hidePaidModels).filter(isString), byName, aliases, 0, caps);
+      const effective = overlayComboCapabilities(derived, isObject(combo.capabilities) ? combo.capabilities : null);
+      const result = { ...entry };
+      delete result.capabilities;
+      delete result.context_length;
+      delete result.max_completion_tokens;
+      if (effective) {
+        result.capabilities = effective;
+        if (Number.isFinite(effective.contextWindow) && effective.contextWindow > 0) result.context_length = effective.contextWindow;
+        if (Number.isFinite(effective.maxOutput) && effective.maxOutput > 0) result.max_completion_tokens = effective.maxOutput;
+      }
+      return result;
+    });
+  }
 
   // Settings decide whether provider aggregation is needed. Combo-only mode
   // returns above without touching connections or live discovery.
@@ -71,7 +132,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
 
   let combos = [];
   try {
-    combos = (await getCombos()).filter((c) => c !== null);
+    combos = await filterCombos((await getCombos()).filter((c) => c !== null));
   } catch (e) {
     console.log("Could not fetch combos");
   }
@@ -1005,6 +1066,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   }
 
 
+  visibilitySnapshot = await loadVisibilitySnapshot();
   const dedupedModels = [];
   const seenModelIds = new Set();
   const listedIds = new Set(models.map((model) => model?.id));
@@ -1028,6 +1090,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
       const slash = model.id.indexOf("/");
       const provider = model.id.slice(0, slash);
       const modelId = model.id.slice(slash + 1);
+      if (visibilityFor(model.kind || LLM_KIND).isBlockedFromDirectUse(aliasToProviderId[provider] ?? provider, modelId)) continue;
       if (!isModelExposureAllowed(provider, modelId, settings, (p) => aliasToProviderId[p])) continue;
       enforceCursorCapabilities(aliasToProviderId[provider] ?? provider, model.capabilities);
     }

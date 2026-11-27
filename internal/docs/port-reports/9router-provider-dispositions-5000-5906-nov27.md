@@ -26,7 +26,7 @@ The source adds node-scoped headers across compatible chat, embeddings, and vali
 
 Source SHA: `5a4103c928bf2694ae08a56a37538f038cd0bf17`. [PR](https://github.com/decolua/9router/pull/5865)
 
-The earlier “already present” row covers only the Anthropic-compatible /v1 validation fix; its report explicitly says the identity-profile feature is absent. Local [Codex identity](../../../open-sse/config/codexIdentity.js) and [Muse identity](../../../open-sse/config/museCode.js) are provider-specific, not compatible-node profiles. The [compatible-node editor](<../../../src/app/(dashboard)/dashboard/providers/[id]/EditCompatibleNodeModal.js>), [validation route](../../../src/app/api/provider-nodes/validate/route.js), and [DefaultExecutor](../../../open-sse/executors/default.js) are the integration points.
+The earlier “already present” row covers only the Anthropic-compatible /v1 validation fix; its report explicitly says the identity-profile feature is absent. Local [Codex identity](../../../open-sse/config/codexIdentity.js) and [Muse identity](../../../open-sse/config/museCode.js) are provider-specific, not compatible-node profiles. The <a href="../../../src/app/(dashboard)/dashboard/providers/[id]/EditCompatibleNodeModal.js">compatible-node editor</a>, [validation route](../../../src/app/api/provider-nodes/validate/route.js), and [DefaultExecutor](../../../open-sse/executors/default.js) are the integration points.
 
 **Workorder:** Add bounded selectable identity profiles to compatible-node settings and resolve them into request-local chat, embedding, and validation headers. Keep identity node-scoped and leave built-in provider identities unchanged.
 
@@ -36,7 +36,7 @@ The earlier “already present” row covers only the Anthropic-compatible /v1 v
 
 Source SHA: `0f78c6ff29445e71f2ed6d5b30b25e39e1bd1f69`. [PR](https://github.com/decolua/9router/pull/5866)
 
-Local [runtimeConfig.js](../../../open-sse/config/runtimeConfig.js) and [BaseExecutor](../../../open-sse/executors/base.js) already evaluate a request-local retry policy. The remaining source behavior is settings persistence, operator controls, and dispatch wiring. Local [settings API](../../../src/app/api/settings/route.js), [settings repo](../../../src/lib/db/repos/settingsRepo.js), and [profile page](<../../../src/app/(dashboard)/dashboard/profile/page.js>) do not expose or supply the rules.
+Local [runtimeConfig.js](../../../open-sse/config/runtimeConfig.js) and [BaseExecutor](../../../open-sse/executors/base.js) already evaluate a request-local retry policy. The remaining source behavior is settings persistence, operator controls, and dispatch wiring. Local [settings API](../../../src/app/api/settings/route.js), [settings repo](../../../src/lib/db/repos/settingsRepo.js), and <a href="../../../src/app/(dashboard)/dashboard/profile/page.js">profile page</a> do not expose or supply the rules.
 
 **Workorder:** Persist and validate provider retry settings, add profile controls, and pass resolved settings into the existing chat/combo retry engine; no-policy behavior stays unchanged.
 
@@ -56,7 +56,7 @@ Local [quota selection](../../../src/shared/services/quotaSelection.js) ranks qu
 
 Source SHA: `b2d6ef6d1684a1c4fd1e38b964e4f8b1fcaefcfc`. [PR](https://github.com/decolua/9router/pull/5852)
 
-Source adds Qoder-family public and enterprise OAuth sites, domain-bound enterprise credentials, device-flow parameters, account-context parsing, and model/usage routing. Local [Qoder executor](../../../open-sse/executors/qoder.js), [model service](../../../open-sse/services/qoderModels.js), [OAuth registry](<../../../src/lib/oauth/providers.js>), and [OAuth service](../../../src/lib/oauth/services/qoder.js) have no QwenWork site variants.
+Source adds Qoder-family public and enterprise OAuth sites, domain-bound enterprise credentials, device-flow parameters, account-context parsing, and model/usage routing. Local [Qoder executor](../../../open-sse/executors/qoder.js), [model service](../../../open-sse/services/qoderModels.js), <a href="../../../src/lib/oauth/providers.js">OAuth registry</a>, and [OAuth service](../../../src/lib/oauth/services/qoder.js) have no QwenWork site variants.
 
 **Workorder:** Extend the Qoder adapter with public and enterprise sites. Validate and persist enterprise host at sign-in; route catalog, refresh, inference, usage, and attachment calls only to that host.
 
@@ -116,7 +116,7 @@ Local [proxyFetch.js](../../../open-sse/utils/proxyFetch.js) configures direct a
 
 Source SHA: `540ba56b6f3b9ab88b04b70424859ed1a0ca3ec7`. [PR](https://github.com/decolua/9router/pull/5547)
 
-The prior residual report marks this applicable but deferred. Local media uses [ConnectionsCard](<../../../src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js>) and [auth selection](../../../src/sse/services/auth.js); there is no per-kind connection pool selection. The existing [image edit route](../../../src/sse/handlers/imageEdit.js) has key-scoped selection and quota preflight that a port must preserve.
+The prior residual report marks this applicable but deferred. Local media uses <a href="../../../src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js">ConnectionsCard</a> and [auth selection](../../../src/sse/services/auth.js); there is no per-kind connection pool selection. The existing [image edit route](../../../src/sse/handlers/imageEdit.js) has key-scoped selection and quota preflight that a port must preserve.
 
 **Workorder:** Add per-connection service-kind pool selection across media preflight, auth, retry, and fallback; preserve key restrictions and the shared-pool default.
 

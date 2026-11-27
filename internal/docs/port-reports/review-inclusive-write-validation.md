@@ -141,3 +141,22 @@ without diagnostics. Private raw evidence is retained in the run directory as
 `pre.log`, `post.log` and `lint.log`. The failure baseline is unchanged. Full CI
 and independent review remain separate integration checkpoints; these focused
 checks do not establish merge readiness.
+
+### Gate follow-up
+
+The broader selected gate reported 729 passing tests and one failure in
+`review4-fractional-creation-alias.test.js`. Its compatibility row explicitly
+expected fractional `cache_write_tokens: 2.5` to survive normalization, which
+conflicts with the new write-alias integer contract. Following the instruction
+to fix the rejected gate, that assertion now expects the unchanged inclusive
+base object. Its fractional nested `cache_creation_tokens` and canonical numeric
+string checks remain intact. Production code is unchanged in this follow-up.
+This is an explicit exception to the original unchanged-existing-tests scope,
+required to remove the obsolete expectation rather than undo alias validation.
+
+Follow-up validation used the same isolated command above with
+`tests/unit/review4-fractional-creation-alias.test.js` added to the explicit file
+list: **6 files passed, 322 tests passed, exit 0**. Scoped ESLint on that file
+and `git diff --check` passed. Private evidence is retained as
+`gate-followup.log` and `gate-followup-lint.log`. The full 47-file rejected gate
+was not rerun here because its complete selector list was not supplied.

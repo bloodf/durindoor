@@ -13,6 +13,15 @@ const DEBUG_USAGE = process.env.LOG_USAGE_VERBOSE === "1";
 // pricing later, but must never be coerced into authoritative zero-dollar usage.
 const isUsdReceipt = (value) => isNumber(value) && Number.isFinite(value) && value >= 0;
 
+// Preserve nullish alias fallback and canonical numeric-string compatibility.
+// A supplied invalid canonical creation count is zero, so it cannot subtract
+// from accounting or promote a lower-priority alias into an authoritative count.
+const canonicalCacheCreation = (value) => {
+  if (value == null) return value;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
+};
+
 // ANSI color codes
 export const COLORS = {
   reset: "\x1b[0m",
@@ -196,7 +205,7 @@ export function normalizeUsage(usage) {
   // #5904's top-level alias is an inclusive subset, with typed nonnegative counters.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
     Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
     details?.cache_creation_tokens ?? details?.cache_write_tokens;
   assignNumber("cache_creation_input_tokens", cacheWrite);
   assignNumber("cache_creation_1h_input_tokens", oneHourCacheWrite(usage));
@@ -307,7 +316,7 @@ export function canonicalizeUsage(usage) {
   // Resolve creation aliases before applying the provider accounting convention.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
     Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
     inputDetails?.cache_creation_tokens ?? inputDetails?.cache_write_tokens;
   // Null creation is absent, matching cacheWrite's nullish alias precedence.
   const hasExclusiveCache = usage.cache_read_input_tokens !== undefined || (
@@ -319,7 +328,7 @@ export function canonicalizeUsage(usage) {
   // Match translator aliasCount: cache_write_tokens must be a nonnegative integer.
   const writeAlias = Number.isInteger(usage.cache_write_tokens) && usage.cache_write_tokens >= 0 ? usage.cache_write_tokens : undefined;
   const cacheCreation = hasExclusiveCache ?
-  num(usage.cache_creation_input_tokens ?? writeAlias ?? creationAlias) :
+  num(canonicalCacheCreation(usage.cache_creation_input_tokens) ?? writeAlias ?? creationAlias) :
   num(cacheWrite);
 
   let prompt = num(usage.prompt_tokens ?? usage.input_tokens);

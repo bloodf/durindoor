@@ -6,7 +6,7 @@
 - Local `origin/main` reference: `29490b783e83176d4d6a4162f76ee3dc79db66ea`.
 - Reused audit: [fractional creation alias](review-fractional-creation-alias.md), audit commit `be6e07f685843e207986a5220473cb2c6c6f05f7`, reviewing source `ab387ffba56d618071a6a3c50384b554a1706571`.
 - Corrected source blobs: `open-sse/utils/usageTracking.js` = `cdff3d1046bef680d3551c09af273dbc3f1623e3`; `open-sse/translator/response/openai-to-claude.js` = `0dde5a1dcf2294e577bdc8c0f1c2b8b9b20ee648`.
-- Regression file blob: `tests/unit/review4-creation-alias-integer.test.js` = `db1cef0d946b746fe943114ef1fdc5714e8a5b1b`.
+- Regression file blob: `tests/unit/review4-fractional-creation-alias.test.js` = `db1cef0d946b746fe943114ef1fdc5714e8a5b1b`.
 
 Only the three top-level `cache_creation_tokens` guards change. They now require nonnegative finite integers, matching Responses `aliasCount`. `Number.isInteger` rejects strings, fractions, nonfinite values and negative values with the existing nonnegative check. Canonical fields, other aliases, nested provider measurements, pricing, Responses translation and the client usage buffer retain their existing behavior. Canonical zero wins; canonical null allows the valid alias fallback.
 
@@ -38,13 +38,13 @@ run pnpm install --frozen-lockfile --prefer-offline --store-dir "$scratch/store"
 run pnpm -C cli install --frozen-lockfile --prefer-offline --store-dir "$scratch/store"
 run pnpm -C tests install --frozen-lockfile --prefer-offline --store-dir "$scratch/store"
 run node tests/node_modules/vitest/vitest.mjs run --config tests/vitest.config.js \
-  tests/unit/review4-creation-alias-integer.test.js --maxWorkers=2
+  tests/unit/review4-fractional-creation-alias.test.js --maxWorkers=2
 ```
 
 The focused related gate used the same isolated runner and Vitest invocation with these explicit files:
 
 ```text
-tests/unit/review4-creation-alias-integer.test.js
+tests/unit/review4-fractional-creation-alias.test.js
 tests/unit/parity-stream-cache-creation-alias.test.js
 tests/unit/omni-cache-write-usage-alias.test.js
 tests/unit/responses-usage-detail-translation.test.js
@@ -62,7 +62,7 @@ Scoped lint:
 run node node_modules/eslint/bin/eslint.js \
   open-sse/utils/usageTracking.js \
   open-sse/translator/response/openai-to-claude.js \
-  tests/unit/review4-creation-alias-integer.test.js
+  tests/unit/review4-fractional-creation-alias.test.js
 ```
 
 ## Results after the fix
@@ -72,3 +72,9 @@ The invalid exclusive alias 2.5 now produces equal client and storage input 120,
 The inclusive stream retains prompt 100, output 5, total 105 in storage. Alias 30 still emits Claude input 50, read 20 and creation 30; alias 2.5 emits input 80 and read 20 only. Genuine canonical creation 2.5 and canonical numeric string "2.5" remain supported by storage. Canonical zero and null precedence, nested measurements and unrelated aliases are protected by explicit regressions.
 
 The final focused gate passed all 10 files and 91 tests, exit 0. The new regression file contributed 17 passing tests. Scoped ESLint passed with no warnings. `git diff --check` passed. Existing test files and the failure baseline were unchanged. No GitHub writes, main merge, frozen train change or generated-file edits were performed. These are scoped checks, not the full local CI merge gate.
+
+## Gate selector correction
+
+The external evidence gate selected `unit/review4-fractional-creation-alias.test.js`, but the initial commit named the test `review4-creation-alias-integer.test.js`. The gate therefore collected no tests. Renamed the existing test without changing its contents and updated every report command above. Its blob SHA remains unchanged.
+
+From `tests/`, the isolated command `node node_modules/vitest/vitest.mjs run unit/review4-fractional-creation-alias.test.js --maxWorkers=2` passed 1 file and 17 tests, exit 0. Scoped ESLint on the renamed test and `git diff --check` also passed. The initial implementation commit is `3008142fcfe28b48d23cd6edd77a5ba0a1d6cdeb`.

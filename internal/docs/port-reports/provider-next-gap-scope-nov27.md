@@ -13,7 +13,7 @@ Exact upstream commits and diffs analyzed from read-only GitHub snapshots:
      - `open-sse/translator/formats/claude.js`: updates `markLastCacheableBlock`, `markFinalToolResults`, `anchorClaudeCache`, and `prepareClaudeRequest` to accept `messageCacheTtl`.
      - `open-sse/translator/index.js` & `open-sse/handlers/chatCore.js`: threads `claudeCacheTtl` option from `handleChatCore` into request preparation and translation.
      - `src/sse/handlers/chat.js`: extracts `claudeCacheTtl` from settings/env to pass to `handleChatCore`.
-     - `src/lib/db/repos/settingsRepo.js` & `src/app/(dashboard)/dashboard/endpoint/endpointConstants.js` & `src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.js` (locally `.jsx`): adds UI and settings persistence.
+     - `src/lib/db/repos/settingsRepo.js` & <a href="../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js">`src/app/(dashboard)/dashboard/endpoint/endpointConstants.js`</a> & <a href="../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx">`src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx`</a>: adds UI and settings persistence.
      - `.env.example` & `README.md`: documents `CLAUDE_CACHE_TTL`.
 
 2. **9router [#5906](https://github.com/decolua/9router/pull/5906)** (`409f7623346382a3d544d0f32bf559d409e7a3fe`): `feat(metrics): per-key spend-limit usage gauge and refusal counter`

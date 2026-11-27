@@ -61,32 +61,32 @@ worktree. No provider call, credential, install or GitHub write was involved.
   `validateUrl` `https://api.tokenrouter.com/v1/models` (line 19),
   `thinkingFormat: "openai"` (line 23). The entry has **no** `transport.usage` block and **no**
   `features` block.
-- [`open-sse/providers/registry/index.js`](../../../open-sse/providers/registry/index.js:353)
+- [`open-sse/providers/registry/index.js` (line 353)](../../../open-sse/providers/registry/index.js)
   already imports it (`import p351 from "./tokenrouter.js"`). No new provider registration is needed.
 - [`open-sse/services/usage/`](../../../open-sse/services/usage/) contains 25 modules
   (`bailian.js` … `xiaomi-mimo.js`); there is **no** `tokenrouter.js`.
-- [`open-sse/services/usage.js`](../../../open-sse/services/usage.js:47) defines `USAGE_HANDLERS`
+- [`open-sse/services/usage.js` (line 47)](../../../open-sse/services/usage.js) defines `USAGE_HANDLERS`
   with 37 provider entries; there is **no** `tokenrouter` entry. `getUsageForProvider`
   (line 94) therefore returns `{ message: "Usage API not implemented for tokenrouter" }` for a
   TokenRouter connection.
-- [`src/shared/constants/providers.js`](../../../src/shared/constants/providers.js:258) builds
+- [`src/shared/constants/providers.js` (line 258)](../../../src/shared/constants/providers.js) builds
   `USAGE_SUPPORTED_PROVIDERS` from `REGISTRY.filter(r => r.features?.usage)` and
   `USAGE_APIKEY_PROVIDERS` from `REGISTRY.filter(r => r.features?.usageApikey)` (lines 258–264).
   Runtime check of that exact derivation against the local registry: `tokenrouter` is in neither
   list (35 usage providers, 25 apikey-usage providers).
-- [`src/app/api/usage/[connectionId]/route.js`](../../../src/app/api/usage/[connectionId]/route.js:91)
+- [`src/app/api/usage/[connectionId]/route.js` (line 91)](../../../src/app/api/usage/[connectionId]/route.js)
   gates apikey usage on `USAGE_APIKEY_PROVIDERS.includes(connection.provider)` and otherwise
   answers `"Usage not available for this connection"` (line 94). TokenRouter connections are saved
   with `authType: "apikey"` by default
-  ([`src/lib/providerRouteHandlers.js`](../../../src/lib/providerRouteHandlers.js:343)), so the
+  ([`src/lib/providerRouteHandlers.js` (line 343)](../../../src/lib/providerRouteHandlers.js)), so the
   `features` block is the only blocker on this route.
 - The quota dashboard only renders providers in `USAGE_SUPPORTED_PROVIDERS`
-  ([`ProviderLimits/index.js`](<../../../src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js:1153>),
+  (`src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js`, line 1153),
   so TokenRouter connections never appear there today.
 
 ### The usage-endpoint mechanism the upstream patch relies on already exists here
 
-- [`open-sse/services/usage/shared.js`](../../../open-sse/services/usage/shared.js:8) exports
+- [`open-sse/services/usage/shared.js` (line 8)](../../../open-sse/services/usage/shared.js) exports
   `U = (id) => PROVIDERS[id]?.usage || {}`.
 - [`open-sse/providers/index.js`](../../../open-sse/providers/index.js) spreads `entry.transport`
   into `PROVIDERS[id]`, so `transport.usage` reaches `PROVIDERS[id].usage`. Runtime check in this
@@ -103,35 +103,35 @@ worktree. No provider call, credential, install or GitHub write was involved.
   no dashboard input.
 - The fork's existing convention for a provider-scoped management credential is the **xAI** path, not
   a `providerSpecificData` field:
-  - [`src/lib/db/sensitiveConnectionFields.js`](../../../src/lib/db/sensitiveConnectionFields.js:5)
+  - [`src/lib/db/sensitiveConnectionFields.js` (line 5)](../../../src/lib/db/sensitiveConnectionFields.js)
     lists `managementApiKey` among `SENSITIVE_CONNECTION_FIELDS` — a top-level, AES-256-GCM
     encrypted connection field (line 8).
-  - [`src/lib/db/repos/connectionsRepo.js`](../../../src/lib/db/repos/connectionsRepo.js:184)
+  - [`src/lib/db/repos/connectionsRepo.js` (line 184)](../../../src/lib/db/repos/connectionsRepo.js)
     states the rule in code: "Management credentials are top-level encrypted fields, never
     metadata", and deletes a nested `providerSpecificData.managementApiKey` copy on write
     (lines 186–189).
-  - [`src/lib/providerRouteHandlers.js`](../../../src/lib/providerRouteHandlers.js:530) and
-    [`src/app/api/providers/[id]/route.js`](../../../src/app/api/providers/[id]/route.js:438) accept
+  - [`src/lib/providerRouteHandlers.js` (line 530)](../../../src/lib/providerRouteHandlers.js) and
+    [`src/app/api/providers/[id]/route.js` (line 438)](../../../src/app/api/providers/[id]/route.js) accept
     `managementApiKey` only for the `xai` provider.
-  - [`src/lib/usage/xaiQuotaAdapter.js`](../../../src/lib/usage/xaiQuotaAdapter.js:20) states that
+  - [`src/lib/usage/xaiQuotaAdapter.js` (line 20)](../../../src/lib/usage/xaiQuotaAdapter.js) states that
     management credentials are separate from inference credentials, and
-    [`src/lib/usage/xaiQuotaAdapter.js`](../../../src/lib/usage/xaiQuotaAdapter.js:25) reads
+    [`src/lib/usage/xaiQuotaAdapter.js` (line 25)](../../../src/lib/usage/xaiQuotaAdapter.js) reads
     `connection.managementApiKey`. It refuses operator-supplied endpoints so neither key can be
     sent to an arbitrary URL.
-  - [`src/lib/providers/sanitizeProviderConnectionForClient.js`](../../../src/lib/providers/sanitizeProviderConnectionForClient.js:12)
+  - [`src/lib/providers/sanitizeProviderConnectionForClient.js` (line 12)](../../../src/lib/providers/sanitizeProviderConnectionForClient.js)
     exposes `providerSpecificData` to the browser through the `SAFE_PSD_FIELDS` allowlist only, so a
     `providerSpecificData` secret is never returned to the client.
 
 ### Probe, quota-row and edit surfaces
 
 - The local TokenRouter probe is an authenticated, non-billable read of the model catalog:
-  [`src/app/api/providers/[id]/test/testUtils.js`](../../../src/app/api/providers/[id]/test/testUtils.js:964)
+  [`src/app/api/providers/[id]/test/testUtils.js` (line 964)](../../../src/app/api/providers/[id]/test/testUtils.js)
   issues `GET {baseUrl}/models` with the **inference** key. It never touches a Management Key and
   never sends an inference request.
 - The local convention for "reachable but credential not proven" is
   `{ valid: false, skipped: true, error: "Model endpoint reachable; credentials not verified" }`
   (same file, lines 1002 and 1008).
-- [`ProviderLimits/utils.js`](<../../../src/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js>)
+- `src/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js`
   has no `case "tokenrouter"`; the last provider case is `deeprelay` (line 1051) and unknown
   providers fall to the generic `default` branch (line 1058). That branch forwards
   `remaining: quota.remaining !== undefined ? quota.remaining : undefined` (line 1066), so a
@@ -140,14 +140,14 @@ worktree. No provider call, credential, install or GitHub write was involved.
   0 % bar the upstream patch explicitly avoids.
 - The generic branch also drops `status`, `plan`, `expiresAt` and any currency marker, and the
   local table renders money rows through a different contract than upstream: `isCreditBalance` +
-  `currency` ([`QuotaTable.js`](<../../../src/app/(dashboard)/dashboard/usage/components/ProviderLimits/QuotaTable.js:81>),
-  `neverExpires` for "Never expires" (line 119/122), and `unit` merely appended to the used/total
+  `currency` (`src/app/(dashboard)/dashboard/usage/components/ProviderLimits/QuotaTable.js`, line 81),
+  `neverExpires` for "Never expires" (lines 119 and 122), and `unit` merely appended to the used/total
   label (line 95). Upstream instead branches on `unit === "USD"` and renders `quota.unlimited` as
   "Never expires".
 - The local edit modal builds `providerSpecificData` per provider
-  ([`src/shared/components/EditConnectionModal.js`](../../../src/shared/components/EditConnectionModal.js:180)),
+  ([`src/shared/components/EditConnectionModal.js` (line 180)](../../../src/shared/components/EditConnectionModal.js)),
   and the API deep-merges `providerSpecificData` on update (the same file, lines 168–171, and
-  [`src/app/api/providers/[id]/route.js`](../../../src/app/api/providers/[id]/route.js:482) merges
+  [`src/app/api/providers/[id]/route.js` (line 482)](../../../src/app/api/providers/[id]/route.js) merges
   the stored `providerSpecificData` with the incoming one), so
   "leave the stored key alone unless the field was touched" is expressible locally without the
   upstream `managementKeyTouched` flag.
@@ -166,14 +166,14 @@ worktree. No provider call, credential, install or GitHub write was involved.
 
 1. **No TokenRouter quota read.** There is no Management API adapter and no `tokenrouter` entry in
    `USAGE_HANDLERS`, so a TokenRouter connection answers "Usage API not implemented for
-   tokenrouter" ([`open-sse/services/usage.js`](../../../open-sse/services/usage.js:47)).
+   tokenrouter" ([`open-sse/services/usage.js` (line 47)](../../../open-sse/services/usage.js)).
 2. **TokenRouter is absent from both quota provider lists.** The registry entry has no `features`
    block, so `USAGE_SUPPORTED_PROVIDERS`/`USAGE_APIKEY_PROVIDERS` exclude it
-   ([`src/shared/constants/providers.js`](../../../src/shared/constants/providers.js:258), runtime
+   ([`src/shared/constants/providers.js` (line 258)](../../../src/shared/constants/providers.js), runtime
    check: `false`/`false`). The usage route therefore refuses the connection before any handler
-   runs ([`src/app/api/usage/[connectionId]/route.js`](../../../src/app/api/usage/[connectionId]/route.js:91)),
+   runs ([`src/app/api/usage/[connectionId]/route.js` (line 91)](../../../src/app/api/usage/[connectionId]/route.js)),
    and the quota dashboard never lists TokenRouter
-   ([`ProviderLimits/index.js`](<../../../src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js:1153>).
+   (`src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js`, line 1153).
 3. **No Management Key credential field, anywhere.** No encrypted field, no storage path, no
    dashboard input, no edit path, no test. The upstream credential concept has no local counterpart.
 4. **No TokenRouter quota-row mapping.** `parseQuotaData` has no `case "tokenrouter"`; the generic
@@ -205,14 +205,14 @@ and no registry-index regeneration is implied. Bounded files: 3.
 **Slice B — Management Key credential (the security-gated slice).**
 Reuse the fork's existing encrypted top-level credential instead of adding a `providerSpecificData`
 field: register TokenRouter alongside `xai` in the provider-gated write paths
-([`src/lib/providerRouteHandlers.js`](../../../src/lib/providerRouteHandlers.js:530),
-[`src/app/api/providers/[id]/route.js`](../../../src/app/api/providers/[id]/route.js:438)), so the
+([`src/lib/providerRouteHandlers.js` (line 530)](../../../src/lib/providerRouteHandlers.js),
+[`src/app/api/providers/[id]/route.js` (line 438)](../../../src/app/api/providers/[id]/route.js)), so the
 value lands in the encrypted `managementApiKey` column. Dashboard: an optional password input in
 `AddApiKeyModal` and an edit field in `EditConnectionModal` that writes the top-level field and
 leaves the stored value untouched when the operator does not type a new one. The stored value is
 never rendered back to the browser: top-level secrets are stripped from echoed connections
 (`stripConnectionSecrets`,
-[`src/lib/providerRouteHandlers.js`](../../../src/lib/providerRouteHandlers.js:89)) and
+[`src/lib/providerRouteHandlers.js` (line 89)](../../../src/lib/providerRouteHandlers.js)) and
 `providerSpecificData` is allowlisted for the client. Bounded files: 4.
 
 **Slice C — quota rows and rendering.**
@@ -242,35 +242,35 @@ A direct copy of the upstream shape would be a security regression in this fork,
 code says so explicitly.
 
 - **At-rest encryption would not apply.** `encryptProviderSpecificData`
-  ([`src/lib/db/helpers/providerSpecificDataSecrets.js`](../../../src/lib/db/helpers/providerSpecificDataSecrets.js:165))
+  ([`src/lib/db/helpers/providerSpecificDataSecrets.js` (line 165)](../../../src/lib/db/helpers/providerSpecificDataSecrets.js))
   encrypts only keys that `isSensitiveProviderSpecificDataKey` (line 88) accepts. That predicate
   consults `SENSITIVE_PSD_KEYS` (line 38) and the regex `/(secret|token|cookie|password)/i`
   (line 71). The key name `managementKey` matches neither, so it would be written to the
   connection row **in plaintext** and would not be covered by the per-row AAD
   (`${rowId}:psd:${key}`) that binds a secret to its connection.
 - **Echoed connections would not strip it.** `pickSafeProviderSpecificData`
-  ([`src/lib/providerRouteHandlers.js`](../../../src/lib/providerRouteHandlers.js:80)) filters on
+  ([`src/lib/providerRouteHandlers.js` (line 80)](../../../src/lib/providerRouteHandlers.js)) filters on
   `isSecretProviderSpecificKey` (line 62), whose regex (line 39) requires `api[-_]?key` and so
   does not match `managementKey` either. `omitMaskedProviderSecrets` (line 68) would likewise not
   protect a redacted placeholder for that key.
 - **The fork's own rule forbids the nested shape.** `connToRow`
-  ([`src/lib/db/repos/connectionsRepo.js`](../../../src/lib/db/repos/connectionsRepo.js:184))
+  ([`src/lib/db/repos/connectionsRepo.js` (line 184)](../../../src/lib/db/repos/connectionsRepo.js))
   discards a nested `providerSpecificData.managementApiKey` copy on write: "Management credentials
   are top-level encrypted fields, never metadata."
 - **The correct local home already exists.** `managementApiKey` is already a top-level
   AES-256-GCM encrypted connection field
-  ([`src/lib/db/sensitiveConnectionFields.js`](../../../src/lib/db/sensitiveConnectionFields.js:8)),
+  ([`src/lib/db/sensitiveConnectionFields.js` (line 8)](../../../src/lib/db/sensitiveConnectionFields.js)),
   already decrypted on read
-  ([`src/lib/db/repos/connectionsRepo.js`](../../../src/lib/db/repos/connectionsRepo.js:155)),
+  ([`src/lib/db/repos/connectionsRepo.js` (line 155)](../../../src/lib/db/repos/connectionsRepo.js)),
   already provider-gated on write, and already read by a quota adapter
-  ([`src/lib/usage/xaiQuotaAdapter.js`](../../../src/lib/usage/xaiQuotaAdapter.js:25)).
+  ([`src/lib/usage/xaiQuotaAdapter.js` (line 25)](../../../src/lib/usage/xaiQuotaAdapter.js)).
 
 So the dependency is: **the Management Key must reuse the encrypted top-level credential channel,
 extended from `xai` to `tokenrouter`, and must never be added to `SAFE_PSD_FIELDS` or
 `SAFE_PSD_EXPORT_FIELDS`** (the client allowlist at
-[`sanitizeProviderConnectionForClient.js`](../../../src/lib/providers/sanitizeProviderConnectionForClient.js:12)
+[`sanitizeProviderConnectionForClient.js` (line 12)](../../../src/lib/providers/sanitizeProviderConnectionForClient.js)
 and the export allowlist at
-[`providerSpecificDataSecrets.js`](../../../src/lib/db/helpers/providerSpecificDataSecrets.js:18)).
+[`providerSpecificDataSecrets.js` (line 18)](../../../src/lib/db/helpers/providerSpecificDataSecrets.js)).
 If a future decision prefers a `providerSpecificData` field instead, then `managementKey` must be
 added explicitly to `SENSITIVE_PSD_KEYS` **and** `SENSITIVE_PROVIDER_SPECIFIC_FIELDS` in the same
 change, or the value is stored unencrypted. Either way the choice must be made once, before any
@@ -281,13 +281,13 @@ adapter or UI work.
 #2034 is the provider sign-in parity workstream
 ([`internal/docs/claude-signin-parity-2034.md`](../claude-signin-parity-2034.md); the November
 quota-share prerequisites record calls it "provider sign-in parity", see
-[`1073-quota-share-prerequisites.md`](1073-quota-share-prerequisites.md:46)). #3047 touches three
+[`1073-quota-share-prerequisites.md` (line 46)](1073-quota-share-prerequisites.md)). #3047 touches three
 surfaces that workstream owns, so implementation must be coordinated with it **before** any code
 lands. The overlap is recorded here as a finding, not as a blocker to this report.
 
 1. **Registry and shared-constant mutation.** Slice A edits a registry entry and flips
    `features.usage`/`features.usageApikey`, which publishes TokenRouter in the quota surfaces
-   through [`src/shared/constants/providers.js`](../../../src/shared/constants/providers.js:258).
+   through [`src/shared/constants/providers.js` (line 258)](../../../src/shared/constants/providers.js).
    That constant is derived from the same registry that #2034 sign-in work edits, and the registry
    is a shared file across those workstreams.
 2. **Second credential on the shared connection surfaces.** Slice B adds a credential input to
@@ -323,14 +323,14 @@ Coordination required before implementation:
 - **Unsupported stays saved-unverified.** When the key is missing, invalid, expired, or the
   Management API shape is unknown, the adapter returns a message instead of throwing, matching the
   xAI adapter's `outcome: "unknown"` contract
-  ([`src/lib/usage/xaiQuotaAdapter.js`](../../../src/lib/usage/xaiQuotaAdapter.js:28)) and the
+  ([`src/lib/usage/xaiQuotaAdapter.js` (line 28)](../../../src/lib/usage/xaiQuotaAdapter.js)) and the
   route's "Usage not available for this connection" answer
-  ([`src/app/api/usage/[connectionId]/route.js`](../../../src/app/api/usage/[connectionId]/route.js:94)).
+  ([`src/app/api/usage/[connectionId]/route.js` (line 94)](../../../src/app/api/usage/[connectionId]/route.js)).
   A provider whose Management API cannot be authenticated stays saved-unverified; it is never
   dropped, and it is never marked verified by inference.
 - **Reachability is not credential proof.** The local probe convention
   (`valid: false, skipped: true, "credentials not verified"`,
-  [`testUtils.js`](../../../src/app/api/providers/[id]/test/testUtils.js:1002)) applies to a
+  [`testUtils.js` (line 1002)](../../../src/app/api/providers/[id]/test/testUtils.js)) applies to a
   management-key check as well.
 - **No credential material in evidence.** This review used no provider account, no management key,
   and no live call. A future live check must be an authenticated read of the operator's own

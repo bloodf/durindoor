@@ -867,6 +867,7 @@ export function createSSEStream(options = {}) {
     clearTimeout(completionFlushTimer);
     completionFlushTimer = null;
   };
+  let measuredChatUsage = null;
   // Clients commonly cancel immediately after response.completed, so EOF is
   // too late for accounting and the completion callback on this path.
   const finalizeTranslatedStream = () => {
@@ -876,8 +877,11 @@ export function createSSEStream(options = {}) {
     if (provider !== "replicate" && !hasValidUsage(state?.usage) && totalContentLength > 0) {
       state.usage = mergeUsage(state.usage, estimateStreamUsage(totalContentLength, sourceFormat));
     }
-    if (hasValidUsage(state?.usage)) {
-      logUsage(state.provider || targetFormat, state.usage, model, connectionId, apiKey);
+    // Direct Chat→Claude client projection clamps cache reads. Accounting must
+    // use the separate provider receipt, not reconstruct input from that split.
+    const accountingUsage = measuredChatUsage || state?.usage;
+    if (hasValidUsage(accountingUsage)) {
+      logUsage(state.provider || targetFormat, accountingUsage, model, connectionId, apiKey);
     } else {
       appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
     }
@@ -888,7 +892,7 @@ export function createSSEStream(options = {}) {
         ...(hadToolCalls ? { hadToolCalls: true } : null),
         ...(toolCallNames.size ? { toolCallNames: [...toolCallNames] } : null),
         ...(streamErrorPayload ? { upstreamError: streamErrorPayload } : null)
-      }, state?.usage, ttftAt, completionSummary(state?.usage));
+      }, accountingUsage, ttftAt, completionSummary(state?.usage));
     }
   };
 
@@ -1606,7 +1610,12 @@ export function createSSEStream(options = {}) {
           parsed.response.usageMetadata = parsed.response.cpaUsageMetadata;
         }
         const extracted = extractUsage(parsed);
-        if (extracted) state.usage = mergeUsage(state.usage, extracted);
+        if (extracted) {
+          if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.CLAUDE) {
+            measuredChatUsage = mergeUsage(measuredChatUsage, extracted);
+          }
+          state.usage = mergeUsage(state.usage, extracted);
+        }
 
 
         // Responses same-format passthrough: re-emit with original event framing

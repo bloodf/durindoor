@@ -1,4 +1,5 @@
 import { invalidClassifierVerdict } from "./classifierVerdict.js";
+import { selectCacheReadTokens } from "../../translator/concerns/usage.js";
 import { encodeClaudeThinking } from "../../translator/concerns/claudeThinkingEnvelope.js";
 import { antigravityGeminiResponse } from "./antigravityGeminiNative.js";
 import { responsesSearchToClaudeMessage } from "../../translator/response/responses-to-claude.js";
@@ -192,12 +193,7 @@ function shouldEnableClaudeCompat(mode, sourceFormat, body) {
 function normalizeClaudeCacheUsage(claudeMsg, originalBody) {
   if (!claudeMsg || claudeMsg.type !== "message") return claudeMsg;
   const usage = originalBody?.usage;
-  const cached = [
-    usage?.prompt_tokens_details?.cached_tokens,
-    usage?.cached_tokens,
-    usage?.input_tokens_details?.cached_tokens,
-    usage?.cache_read_input_tokens
-  ].find((value) => Number.isFinite(value) && value >= 0);
+  const cached = selectCacheReadTokens(usage);
   claudeMsg.usage = claudeMsg.usage || {};
   // An explicit reported zero is kept; an omitted counter is not invented.
   if (cached !== undefined) {

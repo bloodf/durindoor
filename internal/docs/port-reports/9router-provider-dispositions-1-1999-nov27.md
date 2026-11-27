@@ -116,98 +116,78 @@ The remaining 77 rows in range 1–1999 comprise 19 census candidates, 45 deferr
 
 ---
 
-## 4. Verified gaps requiring port (4 source rows)
+## 4. Candidate work orders requiring verification (4 source rows)
 
-Detailed bounded work orders for the remaining four unresolved provider/connection scope PRs in range 1–1999, ordered strongest gaps first.
+This correction is limited to these four work orders. It preserves the recorded final dispositions, intentional non-ports and unchanged-head reuse in sections 1–3. Missing functionality alone does not establish a defect or a new port obligation. The earlier "verified gaps" label overstated the evidence. The observations below were checked against local commit `2cfd8256f5bb9524685072ee988a94fec5bc45ad`; no gateway implementation is included.
 
-### Gap 1: Configurable TTFT timeout fallback before response headers are exposed
-- **Source**: `decolua/9router` PR [#576](https://github.com/decolua/9router/pull/576)
-- **Exact source SHA**: `9a2226ed64d911a4755ae02ba3ed7ef8b7e714a4`
-- **Scope**: Stream connection resilience — pre-response Time-To-First-Token (TTFT) deadline racing across accounts.
-- **Problem**: In [open-sse/handlers/chatCore.js](../../../open-sse/handlers/chatCore.js) and [open-sse/handlers/chatCore/streamingHandler.js](../../../open-sse/handlers/chatCore/streamingHandler.js), [pipeWithDisconnect](../../../open-sse/utils/streamHandler.js) aborts stalled streams once streaming begins, but there is no mechanism to race a configurable TTFT deadline before response headers escape to the client. If an upstream connection stalls on handshake or initial chunk, the gateway does not rotate to a backup account/node before headers are committed.
-- **Work order**:
-  1. In [open-sse/config/runtimeConfig.js](../../../open-sse/config/runtimeConfig.js), add `parseTtftTimeout(raw)` supporting `STREAM_TTFT_TIMEOUT_MS` (default `0` / off).
-  2. In [open-sse/handlers/chatCore/streamingHandler.js](../../../open-sse/handlers/chatCore/streamingHandler.js), before `res.writeHead(200, ...)` or emitting the first chunk, create an `AbortController` deadline timer for `ttftTimeoutMs`.
-  3. If the first byte arrives within the deadline, clear the timer and expose response headers and stream normally.
-  4. If the deadline trips before any byte is received from upstream, abort the stalled upstream request, record the transient timeout, and throw an account-retriable error (`STREAM_TTFT_TIMEOUT`) allowing [chatCore.js](../../../open-sse/handlers/chatCore.js) account retry loop to pick the next candidate. Crucially, never retry once client headers or chunks have escaped.
-- **Affected local paths**:
-  - `open-sse/config/runtimeConfig.js`
-  - `open-sse/handlers/chatCore.js`
-  - `open-sse/handlers/chatCore/streamingHandler.js`
-  - `open-sse/utils/streamHandler.js`
-- **Literal acceptance tests**:
-  - `tests/unit/stream-ttft-timeout-fallback-576.test.js`:
-    - Test 1: Upstream produces first chunk in 20ms with 100ms TTFT threshold -> succeeds with zero account retries.
-    - Test 2: Upstream stalls (first chunk > 100ms) -> trips deadline, cancels reader, rotates to secondary account, succeeds, and verifies response headers were written exactly once.
-    - Test 3: If second account also stalls, cleanly returns 504 Gateway Timeout without leaking unhandled rejections or partial frames.
-- **Offline simulator plan**:
-  - Implement a mock executor emitting a delayed `ReadableStream` (`setTimeout(..., 150)`) tested against a 50ms TTFT setting under Vitest in an isolated fork without network or credentials.
+### 4.1 #576: TTFT account fallback before returning a streaming response
 
-### Gap 2: Connection defaultModel fallback for bare model IDs
-- **Source**: `decolua/9router` PR [#474](https://github.com/decolua/9router/pull/474)
-- **Exact source SHA**: `2de028059885e783a3f3a8bca2c2992ddab43cff`
-- **Scope**: Model resolution — resolving connection-scoped default models when a request specifies a bare connection ID or untyped provider alias.
-- **Problem**: Provider records stored via `src/app/api/providers/[id]/route.js` allow setting a `defaultModel`, but [src/sse/services/model.js](../../../src/sse/services/model.js) and [src/sse/handlers/chat/singleModel/resolveModel.js](../../../src/sse/handlers/chat/singleModel/resolveModel.js) only resolve static model aliases and global provider prefixes. When an API client targets a configured connection name without a concrete model suffix, resolution fails with model not found rather than substituting `connection.defaultModel`.
-- **Work order**:
-  1. In [src/sse/services/model.js](../../../src/sse/services/model.js), extend model resolution so that if a requested `model` matches a registered provider connection key and that connection has a non-empty `defaultModel`, it resolves to that effective default model while tagging `resolvedFromConnectionDefault: true`.
-  2. In [src/sse/handlers/chat/singleModel/resolveModel.js](../../../src/sse/handlers/chat/singleModel/resolveModel.js), ensure capability, quota preflight, and model kind checks run on the substituted model.
-  3. Prevent recursive resolution loops if a connection's `defaultModel` points back to a bare connection alias.
-- **Affected local paths**:
-  - `src/sse/services/model.js`
-  - `src/sse/handlers/chat/singleModel/resolveModel.js`
-  - `src/app/api/providers/[id]/route.js`
-- **Literal acceptance tests**:
-  - `tests/unit/port9r-connection-default-model-474.test.js`:
-    - Test 1: Given a connection `my-custom-endpoint` with `defaultModel: "claude-3-5-sonnet-20241022"`, request with `model: "my-custom-endpoint"` resolves to `claude-3-5-sonnet-20241022` and dispatches to Anthropic executor.
-    - Test 2: Request with a concrete model `my-custom-endpoint/claude-3-haiku-20240307` preserves the explicit concrete model.
-    - Test 3: Request with an unknown connection name cleanly fails with 404 model not found.
-- **Offline simulator plan**:
-  - Seed an in-memory SQLite provider connection record with `defaultModel` and verify `resolveModel` behavior in Vitest.
+- **Source**: [#576](https://github.com/decolua/9router/pull/576), head `9a2226ed64d911a4755ae02ba3ed7ef8b7e714a4`, compared with base `b7d85ae4636efbb33ddbb610092a789ff188050d`.
+- **Exact source evidence**: The base-to-head diff adds a `raceTtftDeadline` first-read race in `chatCore.js`, returns a `408` / `ttft_timeout` result before returning the streaming response, and adds account cooldown classification in `accountFallback.js`. It carries `ttftTimeoutMs` and `ttftCooldownMs` from stored settings through the chat caller. It does not prescribe an environment variable named `STREAM_TTFT_TIMEOUT_MS`. The head commit's first-parent diff only deletes stored evidence files; those embedded patches are not executable changes in that commit. Use the pinned base-to-head diff for the work order.
+- **Existing local behavior**: [streamHandler.js](../../../open-sse/utils/streamHandler.js) already arms a first-raw-byte TTFT timer using `STREAM_FIRST_CHUNK_TIMEOUT_MS`, clears it after nonempty upstream bytes and aborts a stalled stream. [pipeWithDisconnect](../../../open-sse/utils/streamHandler.js) already takes a `ttftTimeoutMs` parameter defaulting to `STREAM_FIRST_CHUNK_TIMEOUT_MS`. [stream-first-chunk-timeout.test.js](../../../tests/unit/stream-first-chunk-timeout.test.js) protects that behavior, including empty chunks and a shorter stall deadline. This is not a generic timeout absence.
+- **Actual integration boundary**: [streamingHandler.js](../../../open-sse/handlers/chatCore/streamingHandler.js) returns `{ success: true, response: new Response(transformedBody, ...) }` to [chatCore.js](../../../open-sse/handlers/chatCore.js), which is consumed by the single-model chat pipeline. There is no Express `res.writeHead` here. Constructing a Fetch `Response` is not proof that headers have reached the client. Any proposed first-read gate must act before the success response leaves the retry-capable caller, preserve buffered bytes and cancel the abandoned reader.
+- **Status and bounded work order**: **Needs integration verification.** The passing watchdog test proves timeout/abort, not account rotation before client commitment. First build an offline two-account caller probe: account A sends headers but no body, account B sends a distinguishable SSE frame; assert exactly one client response, B's first frame intact, A canceled, and no cooldown for B. Also cover abort, EOF and timeout after output begins. Only a reproduced failure justifies changing the pre-response gate and account cooldown path. A stalled handshake is a separate fetch-connect-timeout case and is not proved by the stream watchdog test.
 
-### Gap 3: Antigravity protocol fidelity residuals (projectId omission requirement & product.json version inspection)
-- **Source**: `decolua/9router` PR [#1615](https://github.com/decolua/9router/pull/1615)
-- **Exact source SHA**: `0d3c12aba8727271424d852080a22f3aa6e185ae`
-- **Scope**: Antigravity executor and MITM bridge protocol compatibility.
-- **Problem**: Prior port in [1072-close-v2-port-1.md:3](1072-close-v2-port-1.md) ported the internal header leak removal (`src/mitm/server.js`, `tests/unit/port9r-mitm-header-1615.test.js`). However, two protocol slices remain open:
-  1. Upstream Antigravity rejects credentials without an explicit project ID, whereas [AntigravityExecutor.generateProjectId](../../../open-sse/executors/antigravity.js) synthesizes artificial project IDs when missing, leading to upstream auth rejections.
-  2. Upstream dynamically inspects installed Antigravity `product.json` to extract `ideVersion`, whereas [src/mitm/antigravityIdeVersion.js](../../../src/mitm/antigravityIdeVersion.js) relies solely on a static fallback.
-- **Work order**:
-  1. In [open-sse/executors/antigravity.js](../../../open-sse/executors/antigravity.js), allow disabling synthetic project ID generation when authenticating with user credentials that require strict Google Cloud project binding.
-  2. In [src/mitm/antigravityIdeVersion.js](../../../src/mitm/antigravityIdeVersion.js), safely inspect local IDE installation paths (if present) for `product.json` before falling back to the pinned version, with strict path containment to prevent directory traversal.
-  3. Ensure compliance with central coordinator policy: "Antigravity is Google only. Do not fall back or retry quota failures."
-- **Affected local paths**:
-  - `open-sse/executors/antigravity.js`
-  - `src/mitm/antigravityIdeVersion.js`
-  - `src/mitm/server.js`
-- **Literal acceptance tests**:
-  - `tests/unit/port9r-antigravity-protocol-1615.test.js`:
-    - Test 1: Verify `AntigravityExecutor` preserves valid user project IDs and fails closed with descriptive error when project ID is strictly required.
-    - Test 2: Verify `resolveAntigravityIdeVersion` reads mock `product.json` when available, falling back safely to default without throwing.
-- **Offline simulator plan**:
-  - Unit tests using temporary fixture directory with mock `product.json` and inspecting generated Antigravity request headers.
+### 4.2 #474: Selected connection default model
 
-### Gap 4: Codex and Claude Code tool normalization residuals and Kiro jittered 429 retries
-- **Source**: `decolua/9router` PR [#1636](https://github.com/decolua/9router/pull/1636)
-- **Exact source SHA**: `af030cc1ed4976c66d214a1380907e8ae74ff7ec`
-- **Scope**: Tool translation and provider retry policy.
-- **Problem**:
-  1. Claude Code introduces web search tools (`web_search_YYYYMMDD`). Locally, [open-sse/translator/request/claude-to-openai.js](../../../open-sse/translator/request/claude-to-openai.js) and [open-sse/translator/concerns/searchRouting.js](../../../open-sse/translator/concerns/searchRouting.js) map `web_search_20250305` but reject dated versions or custom filters without standardizing error payloads.
-  2. Kiro requests hitting HTTP 429 in [open-sse/executors/base.js](../../../open-sse/executors/base.js) use standard exponential backoff without jitter, causing thundering-herd retry collisions on shared OAuth accounts.
-- **Work order**:
-  1. In [open-sse/translator/concerns/searchRouting.js](../../../open-sse/translator/concerns/searchRouting.js), accept regex-matching `web_search_\d{8}` patterns and normalize them to canonical hosted `web_search` tool definitions.
-  2. In [open-sse/executors/base.js](../../../open-sse/executors/base.js), add randomized full-jitter backoff for HTTP 429 retries (`waitMs = Math.floor(Math.random() * baseWaitMs)`).
-- **Affected local paths**:
-  - `open-sse/translator/request/claude-to-openai.js`
-  - `open-sse/translator/concerns/searchRouting.js`
-  - `open-sse/executors/base.js`
-- **Literal acceptance tests**:
-  - `tests/unit/port9r-search-tool-normalization-1636.test.js`:
-    - Test 1: Verify `claudeToOpenAIRequest` maps `web_search_20250305` and `web_search_20251120` to OpenAI `web_search`.
-    - Test 2: Verify retry delay generator produces jittered values strictly within `[0, maxWaitMs]` on 429 responses.
-- **Offline simulator plan**:
-  - Pure unit test asserting request translation payloads and calculating statistical distribution of jittered retry delays across 100 iterations.
+- **Source**: [#474](https://github.com/decolua/9router/pull/474), corrected head `2de02805c233fe2c67cd1809e8bba6407d2d29a9`, base `bfb7d421642921a8ff562a1b86c93027081b0d23`. The previously written `2de028059885e783a3f3a8bca2c2992ddab43cff` does not resolve on GitHub. This is a citation correction, not evidence of a changed PR head.
+- **Exact source evidence (upstream diff)**: the upstream base-to-head diff adds `defaultModel` to selected credentials in `src/sse/services/auth.js`. Upstream chat and embeddings callers substitute `credentials.defaultModel` only when the original request model has no slash, after selecting credentials. Local `src/sse/services/auth.js` has no top-level `defaultModel` projection; `projectProviderCredentials` returns `_connection`, which carries the stored field. The source does not implement arbitrary connection-ID lookup in the model resolver, and does not justify dispatching a connection through another provider's executor.
+- **Verified local observations**: [providerRouteHandlers.js](../../../src/lib/providerRouteHandlers.js) accepts `defaultModel` on create; [the update route](../../../src/app/api/providers/[id]/route.js) accepts it on PUT. [connectionsRepo.js](../../../src/lib/db/repos/connectionsRepo.js) includes it in persisted optional fields. A temporary SQLite/API probe created a fixture connection, updated `defaultModel` through PUT, got HTTP 200 and read the new value from the DB. The same probe called [projectProviderCredentials](../../../src/sse/services/auth.js): the returned credential object lacked a top-level `defaultModel`, while `_connection.defaultModel` and `connectionId` remained present. This proves a projection difference, not an end-to-end bare-model failure.
+- **Local caller constraints**: [model.js](../../../src/sse/services/model.js) resolves model aliases, provider prefixes and compatible-node prefixes; [resolveModel.js](../../../src/sse/handlers/chat/singleModel/resolveModel.js) can reject unknown bare models before credential selection. The source change therefore cannot be copied into the resolver as a generic cross-provider alias rule.
+- **Status and bounded work order**: **Needs dispatch verification.** Probe a supported bare provider/node alias through the actual chat and embeddings callers with selected fixture credentials. Check explicit `provider/model` requests remain unchanged, invalid defaults produce a local error, and model kind/capability/quota checks apply to the effective model. Preserve the selected connection ID, node-owned endpoint and provider identity. [provider-node-identity-15987.test.js](../../../tests/unit/provider-node-identity-15987.test.js) protects endpoint/identity conflict rejection and encrypted credential envelope rejection; all 16 assertions passed. Do not turn an Anthropic-looking default on an OpenAI-compatible node into Anthropic credential dispatch.
 
----
+### 4.3 #1615: Antigravity project and client identity evidence, owned by the auth lane
+
+- **Source**: [#1615](https://github.com/decolua/9router/pull/1615), corrected head `0d3c12ab646277669ad6c754b32210d2923c467c`, base `cce8a50cac501d97c49e563d2a37c3d6ec4da991`. The earlier `0d3c12aba8727271424d852080a22f3aa6e185ae` does not resolve. This corrects the citation without reopening the recorded header-leak port in [1072-close-v2-port-1.md](1072-close-v2-port-1.md).
+- **Project-ID source slice**: The pinned diff makes `AntigravityExecutor.transformRequest` throw if credentials lack `projectId`, with a reconnect/loadCodeAssist/onboardUser message. Locally [antigravity.js](../../../open-sse/executors/antigravity.js) still generates a project when missing. The temporary pure transform probe verified generation without a supplied ID and preservation of a supplied fixture ID. It did not contact a provider and does not prove that generated IDs cause an auth rejection.
+- **Version source slice**: Upstream adds `antigravityClientIdentity.js` and a CommonJS MITM companion that read installed `product.json` `ideVersion`, with a semver-like check, cache and pinned fallback; the MITM rewrite uses that resolver. Locally [antigravityIdeVersion.js](../../../src/mitm/antigravityIdeVersion.js) pins the generation rewrite and deliberately preserves catalog, onboarding and other non-generation requests. [antigravity-ide-version.test.js](../../../tests/unit/antigravity-ide-version.test.js) and the temporary probe confirm that boundary. Source divergence does not establish that host installation discovery is required or safe for the gateway.
+- **Protected behavior**: [port9r-mitm-header-1615.test.js](../../../tests/unit/port9r-mitm-header-1615.test.js) passed and continues to protect the already ported internal-header removal. [antigravity-project-id-headers.test.js](../../../tests/unit/antigravity-project-id-headers.test.js) protects provisioning fingerprints separately from Gemini CLI; it is relevant follow-up coverage, not a test run claimed here.
+- **Status and bounded work order**: **Auth-lane evidence handoff only; no implementation claim.** That lane actively owns auth flows, replay and RPC behavior. It must verify provisioning and replay implications before deciding whether either slice belongs in the product. Preserve non-generation identity and the recorded header port. This source evidence establishes no gateway model restriction, fallback ban or quota policy. No provider rejection or installed-version necessity was reproduced offline here.
+
+### 4.4 #1636: Separate tool and Kiro source slices
+
+- **Source**: [#1636](https://github.com/decolua/9router/pull/1636), corrected head `af030cc1ed496376406ac7bab3c5e076fe0e9998`, base `0b3c794075dd2f4148f01fbc9cd561c8d6bbdb4c`. The earlier `af030cc1ed4976c66d214a1380907e8ae74ff7ec` does not resolve. Inspect the pinned base-to-head diff; the head commit alone changes compatible-node multi-key behavior and is not the tool-normalization diff.
+
+| Behavior | Exact source slice | Local evidence and bounded disposition |
+| --- | --- | --- |
+| Claude native search on the OpenAI pivot | `request/claude-to-openai.js` retains tools whose type begins `web_search` and converts native search tool choice. | Local translation deliberately keeps native tools off an unsupported Chat wire format, carrying them internally. [searchRouting.js](../../../open-sse/translator/concerns/searchRouting.js) recognizes dated types and rejects unsupported routes before dispatch. Temporary probes verified that a newer dated type and unsupported controls produce explicit Codex route errors. **Needs compatibility verification**, not a proved error-standardization defect. Preserve explicit control rejection unless equivalent enforcement is demonstrated. |
+| Responses search translation | `request/openai-responses.js` retains search tools in both request directions and converts `tool_choice` to Responses form. | This is distinct from Claude parsing and Codex executor cleanup. Compare each direction against local native-tool transport and [port9r-codex-search-4702.test.js](../../../tests/unit/port9r-codex-search-4702.test.js), whose two tests passed. **Needs per-direction verification**; no separate failing Responses repro is claimed. |
+| Codex hosted search cleanup | `executors/codex.js` normalizes dated search types, removes name/schema, maps `allowed_domains` into filters, and drops `blocked_domains`/`max_uses`. | A temporary direct executor probe confirms a newer dated tool is dropped locally. The route probe rejects it before dispatch, so this does not establish a user-visible silent drop through the gateway. Dropping requested controls upstream is not automatically acceptable. **Needs route and control-fidelity verification** before any port. |
+| Claude Agent isolation stripping | `request/claude-to-openai.js` removes `Agent` schema `isolation`/required entries and input `isolation`; the response translator also sanitizes reconstructed arguments. | A temporary probe confirms the local translator preserves the schema property and required entry. That source difference is not proof of a product defect. Preserve the recorded tool-schema exclusion in [1072-close-ledger-b.md](1072-close-ledger-b.md) and intentional non-ports; no policy to strip Agent isolation is adopted here. **No new implementation order** without a source-backed compatibility requirement. |
+| Kiro 429 contention retry | `executors/kiro.js` adds provider-specific retries with Retry-After hints; `runtimeConfig.js` adds eight-attempt defaults and exponential delay with plus/minus jitter. | This is not generic full jitter in `BaseExecutor`. Local [kiro.js](../../../open-sse/executors/kiro.js) uses the base executor and account-fallback path; [the registry](../../../open-sse/providers/registry/kiro.js) explicitly sets `429: 0`. No Kiro contention failure was reproduced. **Needs verification**, including exhausted-credit versus transient contention classification, request-wide attempt budget, cancellation and account cooldown. Do not replace recorded retry policy merely because this upstream feature is absent. |
+
+### 4.5 Bounded inspection and offline receipts
+
+Only the four named PRs were retrieved. Each corrected source comparison was fetched by exact base and head with `Accept: application/vnd.github.diff` from `https://api.github.com/repos/decolua/9router/compare/<base>...<head>`. Targeted PR metadata supplied the full heads listed above; no full census was repeated. The three invalid source SHA requests returned HTTP 404. Local `git show` could not resolve the four original citations through this fork's promisor remote, so the upstream comparisons were read directly. CodeGraph query `sh scripts/codegraph.sh query pipeWithDisconnect --limit 3 --json` reported the worktree was not initialized; bounded source reads were used instead.
+
+The initial dependency command ran before the isolation override and inherited the shell environment:
+
+```sh
+pnpm install --frozen-lockfile --prefer-offline && pnpm -C cli install --frozen-lockfile --prefer-offline && pnpm -C tests install --frozen-lockfile --prefer-offline
+```
+
+It exited 0. This is an isolation deviation; it does not establish that credentials or runtime state were accessed. Subsequent probes and checks reused those dependencies with `env -i`, private HOME/DATA_DIR/TMPDIR and caches under `/var/tmp`, and a 300-second ceiling. No provider, publisher credential, live gateway, key store or service was used by the offline probes. In the following command receipts, `$RUN_ROOT` replaces the private run directory; its actual path is intentionally omitted:
+
+```sh
+env -i PATH="$PATH" HOME="$RUN_ROOT/home" DATA_DIR="$RUN_ROOT/data" TMPDIR="$RUN_ROOT/tmp" XDG_CACHE_HOME="$RUN_ROOT/cache" npm_config_cache="$RUN_ROOT/cache" timeout 300 node tests/node_modules/vitest/vitest.mjs run --config tests/vitest.config.js tests/unit/census-correction-probe.test.js tests/unit/stream-first-chunk-timeout.test.js tests/unit/provider-node-identity-15987.test.js tests/unit/port9r-mitm-header-1615.test.js tests/unit/antigravity-ide-version.test.js tests/unit/port9r-codex-search-4702.test.js --maxWorkers=2
+```
+
+Result: exit 0, six files, 33 assertions passed. The temporary probe covered API/DB persistence and credential projection, explicit search rejection, Agent schema preservation, synthetic/supplied project IDs and the MITM generation boundary. A second run added the distinct Codex executor dated-search probe, with exit 0 and six assertions passed:
+
+```sh
+env -i PATH="$PATH" HOME="$RUN_ROOT/home" DATA_DIR="$RUN_ROOT/data" TMPDIR="$RUN_ROOT/tmp" XDG_CACHE_HOME="$RUN_ROOT/cache" npm_config_cache="$RUN_ROOT/cache" timeout 300 node tests/node_modules/vitest/vitest.mjs run --config tests/vitest.config.js tests/unit/census-correction-probe.test.js --maxWorkers=2
+```
+
+ The temporary file was removed after inspection; no tracked test was edited. These focused assertions do not prove end-to-end TTFT account fallback, effective-model dispatch, provider acceptance, version discovery necessity or Kiro contention behavior.
+
+Additional protected checks used the same isolation wrapper:
+
+```sh
+env -i PATH="$PATH" HOME="$RUN_ROOT/home" DATA_DIR="$RUN_ROOT/data" TMPDIR="$RUN_ROOT/tmp" XDG_CACHE_HOME="$RUN_ROOT/cache" npm_config_cache="$RUN_ROOT/cache" timeout 300 node tests/node_modules/vitest/vitest.mjs run --config tests/vitest.config.js tests/unit/kiro-credit-cooldown-2664.test.js tests/unit/provider-retry-delay-settings-2895.test.js tests/unit/port9r-claude-custom-tool-schema-4938.test.js --maxWorkers=2
+env -i PATH="$PATH" HOME="$RUN_ROOT/home" DATA_DIR="$RUN_ROOT/data" TMPDIR="$RUN_ROOT/tmp" XDG_CACHE_HOME="$RUN_ROOT/cache" npm_config_cache="$RUN_ROOT/cache" timeout 300 node scripts/check-docs.mjs
+```
+
+Results: three test files and 19 assertions passed; the docs checker exited 0 with "Documentation integrity checks passed." The Kiro checks protect credit cooldown and shared retry settings, not the proposed contention loop. `git diff --check` exited 0. A byte-for-byte comparison of the report before section 4 and from section 5 onward confirmed both regions unchanged. Only this report is retained in the diff.
 
 ## 5. Verification and validation receipts
 

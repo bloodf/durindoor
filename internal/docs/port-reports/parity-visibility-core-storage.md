@@ -83,7 +83,7 @@ There is no disabled-model migration. `/api/models/disabled`, exposure allow/den
 
 ## Evidence
 
-Dependencies were installed with the requested frozen-lockfile, prefer-offline commands for root, CLI, and tests. Runtime checks use a private temporary HOME, DATA_DIR, and cache through an allowlisted environment with no provider or publisher credentials. Each command has a 300-second ceiling and tests use two fork workers. No agents, GitHub writes, host service changes, or force pushes were used.
+Dependencies were installed with the requested frozen-lockfile, prefer-offline commands for root, CLI, and tests. Runtime checks use a private temporary HOME, DATA_DIR, and cache through an allowlisted environment with no provider or publisher credentials. Each command has a 300-second ceiling; focused test commands use two fork workers. No agents, GitHub writes, host service changes, or force pushes were used.
 
 Focused command, run from `tests/`:
 
@@ -98,3 +98,20 @@ Changed-source ESLint passed. `pnpm run lint:anti-slop` passed with zero diagnos
 ## Commit record
 
 Implementation base: `d30f6a27efe69cbd8d321f9880b4efdae61f8be4`. Implementation commit: `f17fc34fc02fd2cc70bb227446361a29fb1255c6`. After that commit, `git status --porcelain` produced no output. This report-only follow-up records that full SHA without requiring a self-referential commit hash. No source or tests changed after the passing final runs.
+
+## Gate follow-up
+
+The first selected gate failed five assertions in two pre-existing test files. The final 12-file batch in the supplied tail passed; the failure was in the preceding batch. Reproducing `sh scripts/checks.sh unit` with the seven changed paths selected 462 files and reproduced the same five failures. All 18 new visibility tests passed.
+
+Restoring both modified existing production files (`settingsSchema.js` and the settings route) to base `d30f6a27efe69cbd8d321f9880b4efdae61f8be4` reproduced the same five failures in the two affected files: 50 passed, five failed. Those source files were restored to the candidate immediately afterward. The failures were stale test fixtures/selectors, independent of the visibility implementation:
+
+- `review-r-admit-migrate.test.js` sent the unresolved model `invalid` but expected a missing OpenAI credential error after admission. Both chat cases now send `openai/gpt-4o`, reaching the intended mocked credential lookup. Missing/invalid API-key assertions and expected credential errors remain unchanged.
+- `provider-bulk-workflows.test.js` collected every checkbox starting with “Select”, including model-selection controls. The reorder assertion now queries the existing accessible “Connections” region. Expected connection order and request payload remain unchanged.
+
+Focused verification from `tests/` passed three files and 73 tests:
+
+```sh
+node node_modules/vitest/vitest.mjs run unit/provider-bulk-workflows.test.js unit/review-r-admit-migrate.test.js unit/parity-visibility-core-storage.test.js --maxWorkers=2
+```
+
+The follow-up changes only these two tests and this report. It adds no gateway or UI behavior. The selected gate rerun uses `ORQ_CHANGED_FILES` containing the seven original paths plus the two repaired tests, with private HOME/DATA_DIR/cache and an allowlisted child environment. The complete rerun of `sh scripts/checks.sh unit` passed with exit 0: 462 selected files (461 passed, one skipped), 8,132 passed tests and eight skipped tests across four batches. Selected-source ESLint passed and the anti-slop gate reported zero diagnostics across 3401 files. `git diff --check` passed. The lint-generated bundle was restored, and the failure baseline remains untouched. The follow-up starts from commit `5fa23fc9de043c5263904007779bbb7e3b8cfc56`; its final commit SHA and clean status are reported in the completion message.

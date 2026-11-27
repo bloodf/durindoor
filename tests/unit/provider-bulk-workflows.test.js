@@ -268,7 +268,9 @@ it("prevents priority changes while filtered and reorders normally after clearin
   await click(host.querySelector('[aria-label="Move Beta up"]'));
   const [, options] = fetch.mock.calls.find(([url]) => url === "/api/providers/reorder");
   expect(JSON.parse(options.body)).toEqual({ providerId: "openrouter", orderedIds: ["b", "a"] });
-  const labels = [...host.querySelectorAll('input[type="checkbox"][aria-label^="Select "]')].map((input) => input.getAttribute("aria-label"));
+  // Model-selection controls also use "Select" labels outside the Connections region.
+  const connectionsRegion = host.querySelector('[role="region"][aria-label="Connections"]');
+  const labels = [...connectionsRegion.querySelectorAll('input[type="checkbox"][aria-label^="Select "]')].map((input) => input.getAttribute("aria-label"));
   expect(labels).toEqual(["Select Beta", "Select Alpha"]);
 });
 

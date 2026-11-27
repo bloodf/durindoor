@@ -1,5 +1,6 @@
 export default {
   id: "byteplus",
+  hasFree: true,
   priority: 70,
   alias: "byteplus",
   aliases: [
@@ -23,6 +24,19 @@ export default {
     headers: {},
   },
   models: [
+    // Current free catalog snapshot, OmniRoute #21435 (2026-11-27).
+    { id: "dola-seed-2-1-turbo-260628", name: "Dola Seed 2.1 Turbo" },
+    { id: "seed-2-0-lite-260428", name: "Seed 2.0 Lite" },
+    { id: "seed-2-0-mini-260428", name: "Seed 2.0 Mini" },
+    { id: "deepseek-v4-1-flash-economy-261017", name: "DeepSeek V4.1 Flash Economy" },
+    { id: "deepseek-v4-1-flash-261017", name: "DeepSeek V4.1 Flash" },
+    { id: "deepseek-v4-1-flash-260910", name: "DeepSeek V4.1 Flash (260910)" },
+    { id: "deepseek-v4-pro-ga-260813", name: "DeepSeek V4 Pro GA" },
+    { id: "deepseek-v4-flash-ga-260731", name: "DeepSeek V4 Flash GA" },
+    { id: "deepseek-v4-flash-260425", name: "DeepSeek V4 Flash" },
+    { id: "deepseek-v4-pro-260425", name: "DeepSeek V4 Pro" },
+    { id: "glm-5-3-flash-260828", name: "GLM 5.3 Flash" },
+    { id: "glm-5-2-260617", name: "GLM 5.2" },
     { id: "seed-2-0-pro-260328", name: "Seed 2.0 Pro" },
     { id: "seed-2-0-code-preview-260328", name: "Seed 2.0 Code Preview" },
     { id: "seed-2-0-mini-260215", name: "Seed 2.0 Mini" },

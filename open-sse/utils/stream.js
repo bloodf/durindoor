@@ -532,6 +532,14 @@ export function createSSEStream(options = {}) {
   /** Append chunks without copying growing prefixes; join only at observable completion/snapshot boundaries. */
   const appendContent = (chunk) => contentChunks.push(chunk);
   const appendThinking = (chunk) => thinkingChunks.push(chunk);
+  // Live and EOF Claude deltas must contribute to both the saved text and
+  // fallback token estimate. Each parsed frame reaches this collector once.
+  const accumulateClaudeText = (parsed) => {
+    if (isString(parsed.delta?.text) && parsed.delta.text) {
+      totalContentLength += parsed.delta.text.length;
+      appendContent(parsed.delta.text);
+    }
+  };
   let hasSnapshotOutput = false;
   const getAccumulatedCompletion = () => ({
     ...(hasSnapshotOutput ? { hasSnapshotOutput: true } : null),
@@ -1558,10 +1566,7 @@ export function createSSEStream(options = {}) {
         }
 
         // Claude format - content
-        if (parsed.delta?.text) {
-          totalContentLength += parsed.delta.text.length;
-          appendContent(parsed.delta.text);
-        }
+        accumulateClaudeText(parsed);
         // Claude format - thinking
         if (parsed.delta?.thinking) {
           totalContentLength += parsed.delta.thinking.length;
@@ -2058,6 +2063,7 @@ export function createSSEStream(options = {}) {
             /** recordCompletionData owns provider-summary ingestion for each parsed frame. */
             if (parsed && !parsed.done) {
               recordCompletionData(parsed, { trackUsage: false, content: true });
+              if (targetFormat === FORMATS.CLAUDE) accumulateClaudeText(parsed);
               const extracted = extractUsage(parsed);
               if (extracted) state.usage = mergeUsage(state.usage, extracted);
             }

@@ -95,3 +95,63 @@ pending; those assertions and the production implementation remain unchanged
 after commit `60075637fa87d56df697b2082bd98658c13d8e4d`. A focused replay of
 the existing DeepSeek file reproduced its one reported failure. No additional
 broad suite was started during this follow-up.
+
+## Contract correction: Chat-only DeepSeek fallback
+
+The root contract judgment limits `prompt_cache_hit_tokens` to Chat usage. The
+shared selector now reads it only when `usage.prompt_tokens !== undefined`.
+Native Responses usage (`input_tokens` without `prompt_tokens`) ignores the
+alias in every path that calls the selector.
+
+Literal controls:
+
+- Chat prompt 100, completion 20, creation 10, hit 40 stores prompt 150,
+  completion 20, total 170, read 40, write 10 (`canonicalizeUsage` and
+  `extractUsageFromResponse`).
+- Native Responses input 100, output 20, total 120, hit 40 stores prompt 100,
+  completion 20, total 120, read 0, write 0 through `canonicalizeUsage`,
+  `extractUsageFromResponse`, `extractUsage` on `response.completed`, and the
+  real Responses SSE transform completion callback.
+
+In `omni-deepseek-nonstream-cache-read.test.js`, only the obsolete Chat equality
+(hit ignored beside exclusive creation) was replaced with the literal above.
+The native Responses equality is unchanged, and a literal native control was
+added beside it.
+
+The Gemini `usageMetadata` extractor previously relied on `normalizeUsage`
+coercing numeric strings for `cached_tokens`. Commit `60075637` routed that field
+through the number-only selector, which dropped Gemini `"0"`/`"3"` evidence. The
+extractor now coerces its already-validated value before normalization. Gemini
+acceptance is otherwise unchanged.
+
+### Evidence
+
+Preserved commit `cbe9d3e` was merged into current integration (`da52d8e`)
+without conflicts. Source replay swapped the six production files and restored
+them on exit. Results for the 2704 matrix plus the DeepSeek file (99 tests):
+
+- integration base `da52d8e`: 36 failed, 63 passed
+- preserved `cbe9d3e`: 2 failed (the native Responses hit controls), 97 passed
+- this change: 99 passed
+
+A 309-file cache/usage/creation/Gemini/DeepSeek/EOF run included
+`issue-2699-response-eof-projection`, `issue-2701-claude-eof-snapshot` and
+`stream-early-eof-failover`. It finished in 119.38 seconds: 307 files passed,
+1 skipped, 2896 tests passed, 7 skipped, and 1 failed.
+
+### Pending judgment
+
+`portor-stream-tail-20279.test.js` "keeps valid zero and numeric-string cache
+evidence" expects Chat `prompt_cache_hit_tokens: "0"` to select 0. The contract
+skips string values, so the assertion now receives `undefined`. It passes at
+`da52d8e`. It was not edited; its Gemini half passes.
+
+### Environment
+
+The main checkout's root `node_modules` links pointed into a removed worktree.
+The tests used a private link farm under `/var/tmp/issue2704.*` that points at
+its existing `.pnpm` store. No packages were installed. Changed-file ESLint
+could not load `eslint-config-next` from that partial store, so it was not run
+in this follow-up. `node --check` and the Vitest imports cover syntax. Commands
+used `env -i` with private HOME/DATA_DIR/TMPDIR/cache and a limit of 300
+seconds or less. No provider calls were made.

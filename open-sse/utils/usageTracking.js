@@ -620,8 +620,10 @@ export function extractUsage(chunk) {
       prompt_tokens: usageMeta.promptTokenCount || 0,
       completion_tokens: usageMeta.candidatesTokenCount || 0,
       total_tokens: usageMeta.totalTokenCount,
+      // Gemini accepts numeric strings; coerce here because normalizeUsage's
+      // shared Chat read selector accepts numbers only.
       cached_tokens: [usageMeta.cachedContentTokenCount, usageMeta.cached_content_token_count]
-        .find((value) => value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0),
+        .filter((value) => value != null && value !== "").map(Number).find((value) => Number.isFinite(value) && value >= 0),
       reasoning_tokens: usageMeta.thoughtsTokenCount
     }));
   }

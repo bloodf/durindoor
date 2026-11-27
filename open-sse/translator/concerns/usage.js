@@ -20,14 +20,15 @@ export function buildUsage({ promptTokens, completionTokens, totalTokens, cached
 const n = (v) => isNumber(v) ? v : 0;
 
 // Select measured cache reads before projecting inclusive counts for clients.
-// Zero is evidence; invalid aliases fall through. DeepSeek is the last fallback.
+// Zero is evidence; invalid aliases fall through. DeepSeek's hit alias is a
+// Chat-only last fallback, so native Responses/Claude usage ignores it.
 export function selectCacheReadTokens(usage) {
   return [
     usage?.prompt_tokens_details?.cached_tokens,
     usage?.cached_tokens,
     usage?.input_tokens_details?.cached_tokens,
     usage?.cache_read_input_tokens,
-    usage?.prompt_cache_hit_tokens
+    usage?.prompt_tokens !== undefined ? usage.prompt_cache_hit_tokens : undefined
   ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
 }
 

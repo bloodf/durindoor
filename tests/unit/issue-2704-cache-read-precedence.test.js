@@ -105,4 +105,30 @@ describe("issue 2704 measured cache-read precedence", () => {
     expect(streamed(usage)).toEqual(expected);
     expect(canonicalizeUsage(usage)).toEqual({ prompt_tokens: 0, completion_tokens: 5, total_tokens: 5, cached_tokens: 20, cache_creation_input_tokens: 0 });
   });
+
+  it("selects the DeepSeek hit as a Chat fallback with exclusive creation", () => {
+    const usage = { prompt_tokens: 100, completion_tokens: 20, cache_creation_input_tokens: 10, prompt_cache_hit_tokens: 40 };
+    const expected = { prompt_tokens: 150, completion_tokens: 20, total_tokens: 170, cached_tokens: 40, cache_creation_input_tokens: 10 };
+    expect(canonicalizeUsage(usage)).toEqual(expected);
+    expect(extractUsageFromResponse({ usage })).toEqual(expected);
+  });
+
+  it("ignores the DeepSeek hit alias on native Responses usage", async () => {
+    const usage = { input_tokens: 100, output_tokens: 20, total_tokens: 120, prompt_cache_hit_tokens: 40 };
+    const expected = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, cached_tokens: 0, cache_creation_input_tokens: 0 };
+    expect(canonicalizeUsage(usage)).toEqual(expected);
+    expect(extractUsageFromResponse({ usage })).toEqual(expected);
+    expect(canonicalizeUsage(extractUsage({ type: "response.completed", response: { usage } }))).toEqual(expected);
+    const completed = { type: "response.completed", response: { id: "resp_2704", object: "response", status: "completed", output: [], usage } };
+    const source = new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode(`event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`));
+      controller.close();
+    } });
+    let saved;
+    await new Response(source.pipeThrough(createSSETransformStreamWithLogger(
+      FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "openai", null, null, MODEL_FALLBACK, null, { input: [] },
+      (_content, receipt) => { saved = receipt; },
+    ))).text();
+    expect(canonicalizeUsage(saved)).toEqual(expected);
+  });
 });

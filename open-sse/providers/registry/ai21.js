@@ -9,7 +9,7 @@ export default {
     textIcon: "AI21",
     website: "https://www.ai21.com",
     notice: {
-      text: "$10 trial credits on signup (valid 3 months), no credit card required",
+      text: "$10 trial credits on signup (valid 7 days), no credit card required",
     },
   },
   category: "apikey",

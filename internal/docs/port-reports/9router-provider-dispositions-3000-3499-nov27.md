@@ -16,13 +16,12 @@ This is a bounded provider and connection review, not a global parity claim. I q
 - Acceptance tests (literal test names to add): `GapGPT registry exposes OAuth-only Responses transport`; `GapGPT OAuth maps API key and refresh token`; `GapGPT executor sends forced-stream Responses requests to the configured endpoint`; `GapGPT usage parses session and weekly reset windows`; `GapGPT provider probe reports authentication and upstream failures`.
 - Simulator plan: use mocked OAuth token and usage/inference HTTP responses in unit tests; no provider credentials or live requests are needed.
 
-#### #3363 — Nous Research provider integration
+#### #3363 — Nous Research catalog, probe, and thinking enhancements
 
-- Source: [9router #3363](https://github.com/decolua/9router/pull/3363), head `b08f006324ebc5e355a871fb46f8f5bd34f1acce` (same recorded pin). The source adds a Nous registry entry, inference and model-catalogue handling, API-key probing, thinking-format capabilities, provider routes, and focused provider tests.
-- Local evidence: the exact source paths `open-sse/providers/registry/nous.js` and `open-sse/services/nous.js` do not exist; `REGISTRY` has no `id === "nous"`. Existing Hermes prompt sanitization in `open-sse/config/appConstants.js` is not a Nous provider integration and does not provide API-key auth, model discovery, or the inference endpoint.
-- Work order: add Nous registry/config/capability metadata, model list normalization and model discovery, authenticated API-key probe, request endpoint wiring, and Nous reasoning-field mapping. Generate the registry index rather than editing it by hand.
-- Acceptance tests (literal test names to add): `Nous provider registers API-key auth and documented endpoints`; `Nous aliases and Hermes models resolve without collisions`; `Nous model discovery keeps chat models and drops embeddings`; `Nous thinking controls map to the nested reasoning object`; `Nous API-key probe accepts only successful inference responses`.
-- Simulator plan: mock model-list and chat-completion responses and status codes; no real API key is needed.
+- Source: [9router #3363](https://github.com/decolua/9router/pull/3363), head `b08f006324ebc5e355a871fb46f8f5bd34f1acce` (same recorded pin). The source adds model-catalogue handling, API-key probing, and thinking-format capabilities alongside its provider registration and focused tests.
+- Local evidence: the canonical provider already exists at [`open-sse/providers/registry/nous-research.js`](../../../open-sse/providers/registry/nous-research.js): `id: "nous-research"`, alias `"nous"`, API-key auth, the `https://inference-api.nousresearch.com/v1/chat/completions` endpoint, and Hermes 4 405B/70B seeds. [`open-sse/providers/registry/index.js`](../../../open-sse/providers/registry/index.js) imports it. The upstream `id: "nous"` maps to this existing canonical provider; a missing `nous.js` basename is not evidence of a missing provider. The source's additional catalogue normalization/discovery, authenticated API-key probe, and nested reasoning-field mapping remain enhancement candidates; this correction does not claim those behaviors are already present.
+- Work order: retain canonical ID, alias, endpoint, legacy Hermes seeds, and existing connection ownership. Track source-specific catalogue/probe/thinking enhancements with `stormtrooperreviewlane9router-nous-provider` (enhancing `nous-research`) and `authregister-auth06promotion`. Stage data only in `open-sse/providers/staging/nous.json` and `9router-3363-nous-registration-manifest.json`; do not add JavaScript staging, expand inventory, or publicly advertise a duplicate provider.
+- Acceptance coverage for any later enhancement should check chat-only model discovery, API-key probe success/failure, and nested reasoning-field mapping without duplicating provider identity or routing. No implementation or tests were changed in this disposition correction.
 
 #### #3366 — Antigravity drops empty messages after thought filtering
 
@@ -69,4 +68,4 @@ Historical #3363 and #3376 “not applicable” outcomes in `open-prs-nov25-14.m
 
 Covered source PRs: #3042, #3047, #3126, #3192, #3257, #3272, #3311, #3350, #3363, #3366, #3376, #3380.
 
-Verified port work remains for #3047, #3350, #3363, #3366, and #3376. They are evidence-backed work orders, not completed ports. No provider credentials were available or used; all listed acceptance plans use deterministic mocks. This batch does not claim complete global parity.
+Verified port work remains for #3047, #3350, #3366, and #3376. #3363 is a bounded enhancement candidate against an existing canonical provider, not a missing-provider port; neither it nor the other work orders are completed ports. No provider credentials were available or used; all listed acceptance plans use deterministic mocks. This batch does not claim complete global parity.

@@ -168,6 +168,7 @@ const executors = {
   kimchi: new KimchiExecutor(),
   "kimi-web": new KimiWebExecutor(),
   codex: new CodexExecutor(),
+  gapgpt: new CodexExecutor("gapgpt"),
   cursor: new CursorExecutor(),
   cu: new CursorExecutor(), // Alias for cursor
   "cursor-api": cursorApiExecutor,

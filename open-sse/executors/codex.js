@@ -1,4 +1,5 @@
 import { normalizeResponsesImageReplay } from "../translator/concerns/responsesImageReplay.js";
+import stagedGapGpt from "../providers/staging/gapgpt.json" with { type: "json" };
 import { BaseExecutor } from "./base.js";
 import { CODEX_DEFAULT_INSTRUCTIONS } from "../config/codexInstructions.js";
 import { PROVIDERS } from "../config/providers.js";
@@ -714,15 +715,17 @@ function codexSseErrorResponse(status, message) {
  * Automatically injects default instructions if missing
  */
 export class CodexExecutor extends BaseExecutor {
-  constructor() {
-    super("codex", PROVIDERS.codex);
+  constructor(providerId = "codex") {
+    super(providerId, PROVIDERS[providerId] || (providerId === "gapgpt" ? stagedGapGpt.transport : undefined));
   }
 
   /**
    * Add Codex identity headers from immutable request-local context.
    */
   buildHeaders(credentials, stream = true, requestContext = null) {
-    const headers = super.buildHeaders(credentials, stream);
+    const headers = super.buildHeaders(credentials, this.provider !== "codex" && this.config.forceStream ? true : stream);
+    // Third-party Responses credentials must never inherit ChatGPT account identity.
+    if (this.provider !== "codex") return headers;
     headers["session_id"] = requestContext?.sessionId || credentials?.connectionId || "default";
     // Identify client type to Codex backend (matches official codex CLI)
     if (!headers["originator"]) headers["originator"] = "codex_cli_rs";
@@ -754,17 +757,18 @@ export class CodexExecutor extends BaseExecutor {
   }
 
   buildUrl(model, stream, urlIndex = 0, credentials = null, requestContext = null) {
+    if (this.provider === "gapgpt") return stagedGapGpt.transport.baseUrl;
     const base = super.buildUrl(model, stream, urlIndex, credentials);
     return requestContext?.compact ? `${base}/compact` : base;
   }
 
   async refreshCredentials(credentials, log, proxyOptions = null) {
     if (!credentials?.refreshToken) return null;
-    return refreshProviderCredentials("codex", credentials, log, proxyOptions);
+    return refreshProviderCredentials(this.provider, credentials, log, proxyOptions);
   }
 
   needsRefresh(credentials) {
-    return shouldRefreshCredentials("codex", credentials);
+    return shouldRefreshCredentials(this.provider, credentials);
   }
 
   /**
@@ -808,6 +812,19 @@ export class CodexExecutor extends BaseExecutor {
   }
 
   async execute(args) {
+    if (this.provider === "gapgpt") {
+      const transport = args.credentials?.runtimeTransport;
+      if ((transport?.baseUrl && transport.baseUrl !== stagedGapGpt.transport.baseUrl) ||
+          (transport?.headers && Object.entries(transport.headers).some(([key, value]) =>
+            key !== "originator" || value !== "codex_cli_rs"))) {
+        throw new Error("GapGPT transport overrides are unsupported");
+      }
+    }
+    // GapGPT bearer credentials belong only to its fixed origin. CONNECT proxies
+    // preserve that destination; HTTP relays receive the headers themselves.
+    if (this.provider === "gapgpt" && args.proxyOptions?.vercelRelayUrl) {
+      throw new Error("GapGPT does not support HTTP relay routing");
+    }
     const requestBody = cloneRequestBody(args.body) || {};
     const legacyCompact = requestBody?._compact === true;
     delete requestBody._compact;
@@ -821,7 +838,7 @@ export class CodexExecutor extends BaseExecutor {
       sessionId: args.requestContext?.sessionId ||
       resolveCacheSessionId(requestBody, args.credentials, args.requestContext)
     });
-    const credentials = withCodexFingerprintCredentials(
+    const credentials = this.provider !== "codex" ? args.credentials : withCodexFingerprintCredentials(
       args.credentials,
       requestContext.clientHeaders,
       requestContext.compact ? "/compact" : null
@@ -1126,7 +1143,7 @@ export class CodexExecutor extends BaseExecutor {
     }
     // Apply Codex OAuth fingerprint identity to body.client_metadata (post-allowlist).
     const bodyIdentity = credentials?.providerSpecificData?.codexClientIdentity;
-    if (bodyIdentity) applyCodexClientMetadata(body, bodyIdentity);
+    if (this.provider === "codex" && bodyIdentity) applyCodexClientMetadata(body, bodyIdentity);
     // Flatten function tools + drop unsupported types. Match the dedicated
     // image adapter: chatgptPlanType takes precedence over workspacePlanType.
     const providerSpecificData = credentials?.providerSpecificData;
@@ -1157,7 +1174,7 @@ export class CodexExecutor extends BaseExecutor {
     }
 
     // Map virtual Codex review models to the upstream Codex model before suffix parsing.
-    body.model = getModelUpstreamId("cx", body.model || model);
+    body.model = getModelUpstreamId(this.provider === "codex" ? "cx" : this.provider, body.model || model);
 
     // Extract thinking level from model name suffix
     // e.g., gpt-5.3-codex-high → high, gpt-5.3-codex → low (default)

@@ -25,6 +25,8 @@ const DEFAULT_SETTINGS = {
    */
   modelVisibilityAllowlist: [],
   modelVisibilityDenylist: [],
+  // Inherited three-state default. Explicit model choices override it.
+  combosOnlyProviders: [],
   tunnelEnabled: false,
   tunnelUrl: "",
   tunnelProvider: "cloudflare",
@@ -333,6 +335,7 @@ export function validateSettingsPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const rule = SETTINGS_SCHEMA[key];
     if (!rule) { invalid.push(key); continue; }
+    if (key === "combosOnlyProviders" && (!Array.isArray(value) || value.some((entry) => !isString(entry)))) { invalid.push(key); continue; }
     if (routeValidatedKeys.has(key)) continue;
     if (value === null) {
       if (rule.type === "nullable") continue;

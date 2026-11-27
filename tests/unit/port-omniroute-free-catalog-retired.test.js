@@ -87,7 +87,7 @@ describe("OmniRoute #21096 (cbe1172862a5) free-catalog re-audit and retired ledg
   });
 
   it("keeps each ledger row paired with a discontinued, zeroed catalog row", () => {
-    expect(RETIRED_FREE_ROWS).toHaveLength(96);
+    expect(RETIRED_FREE_ROWS).toHaveLength(124);
     expect(new Set(RETIRED_FREE_ROWS.map((r) => `${r.provider}/${r.modelId}`)).size).toBe(RETIRED_FREE_ROWS.length);
     for (const entry of RETIRED_FREE_ROWS) {
       expect(row(entry.provider, entry.modelId), `${entry.provider}/${entry.modelId}`).toMatchObject({
@@ -96,7 +96,12 @@ describe("OmniRoute #21096 (cbe1172862a5) free-catalog re-audit and retired ledg
         creditTokens: 0,
       });
       expect(entry.lastListedMonthlyTokens).toBeGreaterThan(0);
-      expect(entry.evidence).toContain("2026-11-23");
+      if (entry.provider === "xkiro" && entry.modelId.startsWith("mistralai/")) {
+        expect(entry.retiredAt).toBe("2026-11-27");
+        expect(entry.evidence).toContain("2026-11-27");
+      } else {
+        expect(entry.evidence).toContain("2026-11-23");
+      }
     }
   });
 });

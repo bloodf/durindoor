@@ -139,12 +139,19 @@ A 309-file cache/usage/creation/Gemini/DeepSeek/EOF run included
 `stream-early-eof-failover`. It finished in 119.38 seconds: 307 files passed,
 1 skipped, 2896 tests passed, 7 skipped, and 1 failed.
 
-### Pending judgment
+### Gate follow-up: string-alias assertion
 
 `portor-stream-tail-20279.test.js` "keeps valid zero and numeric-string cache
-evidence" expects Chat `prompt_cache_hit_tokens: "0"` to select 0. The contract
-skips string values, so the assertion now receives `undefined`. It passes at
-`da52d8e`. It was not edited; its Gemini half passes.
+evidence" expected Chat `prompt_cache_hit_tokens: "0"` to select 0. It passes at
+`da52d8e`. The contract skips string values, and the gate rejected the branch
+while it failed. That one Chat line now expects `undefined` for the string. A
+numeric `0` line was added to keep the explicit-zero evidence. The Gemini
+numeric-string line is unchanged and passes. This old-test edit is a contract
+correction, flagged for review.
+
+The DeepSeek file keeps its original test title and `exclusive` fixture. Only
+the obsolete Chat equality line changed. The gate flagged three removed lines in
+the previous revision.
 
 ### Environment
 

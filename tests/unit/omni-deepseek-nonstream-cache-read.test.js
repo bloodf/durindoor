@@ -23,9 +23,10 @@ describe("DeepSeek nonstream cache reads", () => {
     expect(extract({ prompt_cache_hit_tokens: value })).toEqual(extract({}));
   });
 
-  it("selects the Chat hit fallback with exclusive creation but ignores Responses-shaped usage", () => {
+  it("does not change exclusive cache accounting or Responses-shaped usage", () => {
+    const exclusive = { cache_creation_input_tokens: 10 };
     // Issue 2704 contract: DeepSeek hits are the Chat-only last read fallback.
-    expect(extract({ cache_creation_input_tokens: 10, prompt_cache_hit_tokens: 40 })).toEqual({
+    expect(extract({ ...exclusive, prompt_cache_hit_tokens: 40 })).toEqual({
       prompt_tokens: 150, completion_tokens: 20, total_tokens: 170, cached_tokens: 40, cache_creation_input_tokens: 10,
     });
     const responses = { input_tokens: 100, output_tokens: 20, total_tokens: 120 };

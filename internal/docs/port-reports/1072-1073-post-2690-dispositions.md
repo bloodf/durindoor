@@ -65,7 +65,7 @@ Local PR [#2690](https://github.com/bloodf/durindoor/pull/2690) was squashed and
 
 ## 2. Next batch integrated on `orq/tp5znk/integration` (snapshot HEAD `29d143ee80e22e70508da63d8253e750b71753dc`)
 
-Integration commit `29d143ee80e22e70508da63d8253e750b71753dc` represents the review snapshot HEAD (not current integration HEAD `a60b8c97ea3a96be8207d580e0f3acad422f7329`). Exact review verdict on snapshot `29d143ee80e22e70508da63d8253e750b71753dc`: **REQUEST CHANGES** for exclusive `cache_write_tokens` negative/string/fraction acceptance in `parity-exclusive-cache-alias`. Active correction unit `review-exclusive-catalog-corrections` is running in branch `orq/tp5znk/review-exclusive-catalog-corrections-a1`. Catalog card gates (e.g. `gates: ["card"]`) are recorded metadata, not enforced gates. Status is **UNLANDED**; **NO CLAIM LANDED**.
+Integration commit `29d143ee80e22e70508da63d8253e750b71753dc` represents the review snapshot HEAD (not current integration HEAD `a60b8c97ea3a96be8207d580e0f3acad422f7329`). Exact review verdict on snapshot `29d143ee80e22e70508da63d8253e750b71753dc`: **REQUEST CHANGES** for exclusive `cache_write_tokens` negative/string/fraction acceptance in `parity-exclusive-cache-alias`. Active correction unit `review-exclusive-catalog-corrections` produced commit `558265a3f01e1d7909060f6bca75d9d430c06505` (`fix(usage): reject malformed exclusive write aliases`), integrated at `daa5ac93c72a` and now under fresh review. Catalog card gates (e.g. `gates: ["card"]`) are recorded metadata, not enforced gates. Status is **UNLANDED**; **NO CLAIM LANDED**.
 
 Constituents integrated on review snapshot `29d143ee80e22e70508da63d8253e750b71753dc`:
 

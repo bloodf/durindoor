@@ -16,7 +16,7 @@ The post-#2690 disposition record in [1072-1073-post-2690-dispositions.md](1072-
    - Commit `29d143ee80e22e70508da63d8253e750b71753dc` is explicitly designated as the **review snapshot HEAD** (at review time), not the current integration HEAD. The current integration HEAD is `a60b8c97ea3a96be8207d580e0f3acad422f7329` (which incorporates documentation commit `03f2b90c1c88eaa7785c817164ec9733b1a61472`).
 3. **Exact review findings for snapshot `29d143ee80e22e70508da63d8253e750b71753dc`**:
    - Review verdict: **REQUEST CHANGES** on unit `parity-exclusive-cache-alias` for improper acceptance of negative, string, or fraction `cache_write_tokens` values.
-   - Active correction unit: `review-exclusive-catalog-corrections` is running in dedicated branch `orq/tp5znk/review-exclusive-catalog-corrections-a1`.
+   - Active correction unit: `review-exclusive-catalog-corrections` produced commit `558265a3f01e` (`fix(usage): reject malformed exclusive write aliases`), integrated at `daa5ac93c72a` on integration branch and currently under fresh review.
    - Catalog card gates (e.g., `gates: ["card"]`, `gates: ["telegram"]`) recorded in `open-sse/config/freeModelCatalog.data.js` are informative catalog metadata, not runtime-enforced permission gates.
    - Status remains **UNLANDED**; no claim of landed status is made.
 4. **Cancellation implementation status**:

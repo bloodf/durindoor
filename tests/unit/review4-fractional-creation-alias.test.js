@@ -93,8 +93,9 @@ describe("top-level creation alias integer contract", () => {
     }
   });
 
-  it("preserves genuine nested provider measurements and other alias compatibility", () => {
-    for (const extra of [{ cache_write_tokens: 2.5 }, { prompt_tokens_details: { cache_creation_tokens: 2.5 } },
+  it("preserves genuine nested provider measurements and canonical compatibility", () => {
+    expect(normalizeUsage({ ...inclusive, cache_write_tokens: 2.5 })).toEqual(inclusive);
+    for (const extra of [{ prompt_tokens_details: { cache_creation_tokens: 2.5 } },
       { cache_creation_input_tokens: "2.5" }]) {
       expect(normalizeUsage({ ...inclusive, ...extra }).cache_creation_input_tokens).toBe(2.5);
     }

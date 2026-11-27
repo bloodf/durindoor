@@ -66,3 +66,97 @@ EXIT=0
 ```
 
 The direct Node probe produced the table above. Its initial attempt to import `extractUsageFromResponse` from `requestDetail.js` failed because Node does not resolve the `@/lib` alias; that failed attempt is reported rather than counted as evidence of route execution.
+
+## Correction on the integration branch
+
+Implementation base: `056d10250e` on 2026-11-27. This builds on the existing
+fractional creation-alias correction. `normalizeUsage` and `canonicalizeUsage`
+now apply the exclusive path's `Number.isInteger(value) && value >= 0` contract
+to flat and nested `cache_write_tokens` before alias selection. Invalid write
+aliases are absent, so established creation fallbacks still apply. Canonical
+creation's numeric compatibility and `cache_creation_tokens` semantics are
+unchanged. Valid zero remains authoritative.
+
+New behavioral coverage is in `tests/unit/inclusive-cache-write-validation.test.js`.
+No existing test was edited. The initial 55-case version was run before changing
+source: **13 failed, 42 passed, exit 1**. The direct assertions reproduced the
+audit's negative, string and fractional creation counts while prompt/total stayed
+100/108. The finalized file adds 11 compatibility and normalization cases.
+
+For `{ prompt_tokens: 100, completion_tokens: 8, cached_tokens: 20,
+cache_write_tokens: X }`, the literal regression expectations are:
+
+| X | Before canonical creation | After canonical creation | After prompt / total |
+| --- | ---: | ---: | --- |
+| `-1` | -1 | 0 | 100 / 108 |
+| `"30"` | 30 | 0 | 100 / 108 |
+| `2.5` | 2.5 | 0 | 100 / 108 |
+| `0` | 0 | 0 | 100 / 108 |
+| `7` | 7 | 7 | 100 / 108 |
+
+The tests also reject NaN, infinities, objects, arrays, booleans and null as write
+counts, check nullish canonical fallback, canonical zero/positive precedence,
+and canonicalization idempotence. Nonstream extraction calls the actual
+`extractUsageFromResponse`; `saveUsageStats` runs with only its persistence I/O
+mocked. Its outgoing tokens then run through the actual `normalizeLedgerTokens`
+and `getCommittedTokenCount` helpers. This proves the extraction/accounting seam,
+not a database insert. Committed tokens remain exactly 108.
+
+For malformed writes, literal pricing assertions for built-in
+`claude/claude-sonnet-4-6` are input USD `0.00024`, cached USD `0.000006`,
+cache creation USD `0`, output USD `0.00012`, total USD `0.000366`.
+Valid seven costs USD `0.00037125`. Client enrichment also asserts its estimated
+builtin provenance and rates. Cost expectations are literal, not derived from
+the function under test.
+
+### Reproduce the focused checks
+
+Use existing dependencies. All executed tests and lint ran with `env -i`, private
+HOME, DATA_DIR, TMPDIR and cache paths under a `mktemp -d /var/tmp/inclusive-write.XXXXXX`
+directory, and a 300-second command ceiling. Dependencies were copied into that
+private directory from an available disposable checkout; there were no installs,
+provider credentials or network operations. Replace `RUN_DIR` below with a fresh
+private directory and prepare its subdirectories before running:
+
+```sh
+timeout 300s env -i PATH=/usr/bin:/bin \
+  HOME="$RUN_DIR/home" DATA_DIR="$RUN_DIR/data" TMPDIR="$RUN_DIR/tmp" \
+  XDG_CACHE_HOME="$RUN_DIR/cache" npm_config_cache="$RUN_DIR/cache" \
+  node tests/node_modules/vitest/vitest.mjs run --config tests/vitest.config.js \
+  tests/unit/inclusive-cache-write-validation.test.js \
+  tests/unit/omni-cache-write-usage-alias.test.js \
+  tests/unit/exclusive-cache-read-alias.test.js \
+  tests/unit/provider-usage-alias-extraction.test.js \
+  tests/unit/usage-cost-total.test.js --maxWorkers=2
+
+timeout 300s env -i PATH=/usr/bin:/bin \
+  HOME="$RUN_DIR/home" DATA_DIR="$RUN_DIR/data" TMPDIR="$RUN_DIR/tmp" \
+  XDG_CACHE_HOME="$RUN_DIR/cache" npm_config_cache="$RUN_DIR/cache" \
+  node node_modules/eslint/bin/eslint.js open-sse/utils/usageTracking.js \
+  tests/unit/inclusive-cache-write-validation.test.js
+```
+
+Post-fix: **5 files passed, 305 tests passed, exit 0**. Scoped ESLint exited 0
+without diagnostics. Private raw evidence is retained in the run directory as
+`pre.log`, `post.log` and `lint.log`. The failure baseline is unchanged. Full CI
+and independent review remain separate integration checkpoints; these focused
+checks do not establish merge readiness.
+
+### Gate follow-up
+
+The broader selected gate reported 729 passing tests and one failure in
+`review4-fractional-creation-alias.test.js`. Its compatibility row explicitly
+expected fractional `cache_write_tokens: 2.5` to survive normalization, which
+conflicts with the new write-alias integer contract. Following the instruction
+to fix the rejected gate, that assertion now expects the unchanged inclusive
+base object. Its fractional nested `cache_creation_tokens` and canonical numeric
+string checks remain intact. Production code is unchanged in this follow-up.
+This is an explicit exception to the original unchanged-existing-tests scope,
+required to remove the obsolete expectation rather than undo alias validation.
+
+Follow-up validation used the same isolated command above with
+`tests/unit/review4-fractional-creation-alias.test.js` added to the explicit file
+list: **6 files passed, 322 tests passed, exit 0**. Scoped ESLint on that file
+and `git diff --check` passed. Private evidence is retained as
+`gate-followup.log` and `gate-followup-lint.log`. The full 47-file rejected gate
+was not rerun here because its complete selector list was not supplied.

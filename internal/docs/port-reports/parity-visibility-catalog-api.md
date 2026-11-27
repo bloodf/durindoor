@@ -80,4 +80,4 @@ The failure baseline, generated indexes, secrets, host services, machine setting
 
 ## Commit record
 
-The implementation commit SHA and clean status are recorded in the report-only follow-up and completion message, avoiding a self-referential commit hash.
+Implementation commit: `7eb9f30f1b1b4521ee49f4c55317d1b0446e6b4b`. Immediately after that commit, `git status --porcelain` produced no output. Both author and committer are Heitor Ramon Ribeiro, `1626923+bloodf@users.noreply.github.com`, set only for the isolated commit command. This report-only follow-up records the implementation SHA without a self-referential commit hash. No source or tests changed after the passing final runs. The completion message records the final report commit and its clean status.

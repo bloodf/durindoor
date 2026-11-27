@@ -1995,6 +1995,18 @@ export function createSSEStream(options = {}) {
           return;
         }
 
+        // A valid Responses terminal can end without a final newline. Reuse the
+        // live pipeline so client projection and raw accounting stay identical.
+        // Keep malformed tails and other providers on their existing EOF paths.
+        if (mode === STREAM_MODE.TRANSLATE && targetFormat === FORMATS.OPENAI_RESPONSES && buffer.trim()) {
+          const tail = parseSSELine(buffer.trim(), targetFormat);
+          if (tail && isOpenAIResponsesTerminalEvent(currentOpenAIResponsesEvent || currentUpstreamEvent, tail)) {
+            const line = buffer;
+            buffer = "";
+            processLines([line], controller);
+          }
+        }
+
         // An unterminated final error line never reached the main loop: route it through the
         // same formatter instead of letting the translators ignore it and synthesize success.
         if (mode === STREAM_MODE.TRANSLATE && !upstreamErrorForwarded && buffer.trim()) {

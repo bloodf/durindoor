@@ -17,15 +17,17 @@ if [ "$mode" = final ]; then
 fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-if [ "${ORQ_CHANGED_FILES+x}" = x ]; then
+# Runners may export optional overrides as empty strings. Only nonempty paths
+# override Git selection; an explicit empty list file still selects no changes.
+if [ -n "${ORQ_CHANGED_FILES:-}" ]; then
   cp -- "$ORQ_CHANGED_FILES" "$work/files" || exit 1
 else
   base=${ORQ_BASE_SHA:-$(git merge-base HEAD origin/main)} || exit 1
   git diff --name-only --diff-filter=AMR "$base" HEAD > "$work/files" || exit 1
 fi
-if [ "${ORQ_DELETED_FILES+x}" = x ]; then
+if [ -n "${ORQ_DELETED_FILES:-}" ]; then
   cp -- "$ORQ_DELETED_FILES" "$work/deleted" || exit 1
-elif [ "${ORQ_CHANGED_FILES+x}" != x ]; then
+elif [ -z "${ORQ_CHANGED_FILES:-}" ]; then
   git diff --name-only --diff-filter=D "$base" HEAD > "$work/deleted" || exit 1
 else
   : > "$work/deleted"

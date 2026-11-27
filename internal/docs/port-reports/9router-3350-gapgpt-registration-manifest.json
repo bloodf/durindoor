@@ -1,0 +1,122 @@
+{
+  "providerId": "gapgpt",
+  "alias": "gg",
+  "source": {
+    "repository": "decolua/9router",
+    "pullRequest": 3350,
+    "head": "1f45c0e7b29bede1693ca0df613da957d67826bf",
+    "registryBlobPath": "open-sse/providers/registry/gapgpt.js"
+  },
+  "localBase": "2cfd8256f5bb9524685072ee988a94fec5bc45ad",
+  "registration": "staged-only; no public registry, catalog, REGISTERED_EXECUTOR_IDS or hasSpecializedExecutor entry",
+  "stagedExport": {
+    "path": "open-sse/providers/staging/gapgpt.json",
+    "export": "JSON data object; no JavaScript exports, imports, getters or executable code",
+    "fields": [
+      "id",
+      "priority",
+      "alias",
+      "uiAlias",
+      "display",
+      "category",
+      "authModes",
+      "hasOAuth",
+      "thinkingConfig",
+      "transport",
+      "models",
+      "serviceKinds",
+      "features",
+      "oauth"
+    ],
+    "shape": "complete pinned literal metadata including transport, models and OAuth configuration; no public registration"
+  },
+  "interfaces": {
+    "inference": {
+      "executor": "getExecutor('gapgpt') returns a private CodexExecutor('gapgpt') singleton; not advertised by REGISTERED_EXECUTOR_IDS or hasSpecializedExecutor",
+      "url": "https://api.gapgpt.app/v1/responses",
+      "method": "POST",
+      "headers": {
+        "Authorization": "Bearer <accessToken || apiKey>",
+        "originator": "codex_cli_rs"
+      },
+      "body": {
+        "format": "openai-responses",
+        "store": false,
+        "stream": true
+      },
+      "credentials": [
+        "accessToken",
+        "apiKey",
+        "refreshToken?",
+        "connectionId?",
+        "providerSpecificData?"
+      ],
+      "proxy": "execute({..., proxyOptions}) forwards the selected connection route",
+      "refresh": "refreshProviderCredentials('gapgpt', credentials, log, proxyOptions); existing detached manager semantics",
+      "destinationPolicy": "Fixed source Responses URL even for compact requests; reject conflicting runtimeTransport.baseUrl or headers and HTTP relay routes; ignore providerSpecificData.baseUrl. Selected CONNECT proxy and caller signal preserved. Redirect error."
+    },
+    "usage": {
+      "function": "getGapGptUsage(accessToken, proxyOptions = null)",
+      "dispatch": "getUsageForProvider(connection, proxyOptions, options)",
+      "credential": "connection.accessToken || connection.apiKey",
+      "url": "https://gapgpt.app/api/v1/api/codex/usage",
+      "method": "GET",
+      "redirect": "error",
+      "configuration": "local constant; no OAuth config import or active registry dependency",
+      "destinationPolicy": "Fixed source URL; reject HTTP relay routes; selected connection proxy preserved; 10s timeout; credential-free failures."
+    },
+    "probe": {
+      "function": "buildRegistryProviderProbe('gapgpt', apiKey, providerSpecificData = {}) / probeRegistryProvider('gapgpt', credential, fetcher, providerSpecificData, options)",
+      "behavior": "Returns null, verification unavailable/unverified; sends no requests, never inference. No HTTP-200 content establishes credential validity.",
+      "requiredUrl": "https://gapgpt.app/api/v1/api/codex/usage",
+      "requiredMethod": "GET",
+      "blocker": "Existing shared probe only supports HTTP status acceptance and a PromptQL-specific parser. No generic authenticated response-schema hook or caller AbortSignal slot exists. Changing shared signatures or dispatch hooks is outside this unit.",
+      "auth06Requirement": "Add a GapGPT schema-aware validation path, supported authenticated source contract, fixed destination, redirect refusal, selected proxy-bound fetcher, redacted errors, caller cancellation combined with an 8000ms deadline. Then wire saved OAuth validation.",
+      "sourceSchemaEvidence": "Pinned usage parser reads plan_type/plan and rate_limit/rate_limits primary_window/primary/session and secondary_window/secondary/weekly. These optional fields do not constitute a credential-validity contract."
+    },
+    "tokenMapping": {
+      "unwrap": "tokens.data when object, otherwise tokens",
+      "credential": "api_key || apiKey || access_token",
+      "output": [
+        "accessToken = credential",
+        "apiKey = credential",
+        "refreshToken = refresh_token when present",
+        "expiresIn = expires_in when present",
+        "lastRefreshAt = ISO timestamp"
+      ]
+    }
+  },
+  "auth06Steps": [
+    "Add provider-specific OAuth helper/manifest and central dispatch/refresh registration; keep existing encrypted connection model and detached refresh semantics.",
+    "Establish the authenticated usage response contract and add a supported GapGPT schema-aware probe hook with caller cancellation and an 8s deadline. Wire saved OAuth testing with the resolved selected proxy; reject relay/redirect/URL overrides. Replace unavailable assertions with positive authenticated and negative schema tests.",
+    "Consume the staged JSON metadata and activate open-sse/providers/registry/gapgpt.js atomically with sign-in registration. Keep the fixed-destination executor policy and replace its JSON transport fallback only in that activation unit. Move the private instance into the public executor map in the same activation change.",
+    "Run pnpm run gen:registry-index and pnpm run gen:agent-index. Never hand-edit either generated index.",
+    "Change staged-absence assertions to active registry/alias/catalog and sign-in integration assertions; run scoped request, usage, OAuth, proxy and credential-isolation checks."
+  ],
+  "unverified": [
+    "real provider authentication",
+    "model availability",
+    "quota and reset semantics",
+    "complete sign-in and saved OAuth probe dispatch",
+    "authenticated usage response schema",
+    "8s caller-cancellable probe transport, blocked on auth06 hook",
+    "HTTP relay compatibility, deliberately unsupported"
+  ],
+  "ownership": {
+    "thisSlice": [
+      "staged provider metadata",
+      "request executor",
+      "usage adapter/dispatch",
+      "GapGPT-only unavailable verification branch; no shared probe rewrite"
+    ],
+    "auth06": [
+      "public registration",
+      "OAuth helpers/manifest",
+      "central OAuth dispatch/refresh",
+      "OAuth callback proxy",
+      "saved OAuth probe dispatch"
+    ]
+  },
+  "preservedHead": "2c8ba72ce9842f2d2bd8e35e4a9105644079b652",
+  "integrationBase": "6e02d700c456ed36513c334d0934a9d98b9470db"
+}

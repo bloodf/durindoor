@@ -287,6 +287,10 @@ const executors = {
 
 export const REGISTERED_EXECUTOR_IDS = Object.freeze(Object.keys(executors));
 
+// Internal request/usage staging is independent of public provider registration.
+// Auth06 will move this instance into the registered map with the catalog entry.
+const gapGptExecutor = new CodexExecutor("gapgpt");
+
 const defaultCache = new Map();
 
 // #10394 — providers that exist ONLY as /v1/search endpoint entries (searchConfig but no
@@ -308,6 +312,7 @@ const CHAT_UNSUPPORTED_SEARCH_PROVIDERS = new Set(
 );
 
 export function getExecutor(provider) {
+  if (provider === "gapgpt") return gapGptExecutor;
   if (provider === "adobe-firefly-web") throw new Error("Adobe Firefly browser supports dedicated image/video adapters only");
   if (Object.hasOwn(executors, provider)) return executors[provider];
   provider = resolveProviderAlias(provider);

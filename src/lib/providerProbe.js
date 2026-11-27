@@ -265,6 +265,10 @@ export function buildProviderProbeHeaders(cfg, apiKey) {
 }
 
 export function buildRegistryProviderProbe(provider, apiKey, providerSpecificData = {}) {
+  // Auth06 must add a schema-aware authenticated usage validator with a caller
+  // signal and an 8s deadline. The shared HTTP-status hook cannot verify GapGPT:
+  // HTML and JSON error envelopes can return 200. Null means unavailable.
+  if (provider === "gapgpt") return null;
   // The International chat endpoint requires a full streamed request. A generic
   // malformed chat probe can return 400 before checking the key, so it cannot
   // establish credential validity.

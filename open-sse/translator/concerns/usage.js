@@ -190,7 +190,9 @@ export function toResponsesUsage(raw) {
   const usage = {
     input_tokens: inputTokens,
     output_tokens: outputTokens,
-    total_tokens: hasExclusiveCache ? inputTokens + outputTokens : n(raw.total_tokens) || inputTokens + outputTokens
+    // A negative receipt is not a count; zero/missing still use components.
+    // Keep independently reported positive totals, even when components differ.
+    total_tokens: hasExclusiveCache || !(n(raw.total_tokens) > 0) ? inputTokens + outputTokens : raw.total_tokens
   };
 
   if (cachedTokens > 0) {

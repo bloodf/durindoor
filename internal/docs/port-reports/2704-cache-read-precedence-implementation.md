@@ -80,3 +80,18 @@ entrypoints. This is a deviation from the requested no-install workflow.
 The clean-checkout full local gate and independent integration review remain
 orchestrator gates. No merge readiness, live alias frequency or authoritative
 provider-conflict interpretation is claimed.
+
+## Evidence gate follow-up
+
+The orchestrator identified an incorrect filename in the rejected evidence
+step. The committed evidence paths are:
+
+- `tests/unit/issue-2704-cache-read-precedence.test.js`
+- `internal/docs/port-reports/2704-cache-read-precedence-implementation.md`
+
+No filename shim was added. The orchestrator owns the metadata correction.
+Contract judgment for the old DeepSeek exclusive/Responses assertions remains
+pending; those assertions and the production implementation remain unchanged
+after commit `60075637fa87d56df697b2082bd98658c13d8e4d`. A focused replay of
+the existing DeepSeek file reproduced its one reported failure. No additional
+broad suite was started during this follow-up.

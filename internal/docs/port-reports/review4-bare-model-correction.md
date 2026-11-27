@@ -110,3 +110,58 @@ files, plus the same five related suites. No production behavior changes in this
 correction. The gate rejection was a protected-path rejection, not a test failure.
 
 After the protected-test correction: 85 tests passed across seven files; scoped ESLint passed.
+
+## Current-integration continuation
+
+Integration base: `c453942a3f6b7fd192db91f2d61f925fd645fad8`.
+Preserved branch head: `725358ac70bb3cd16a5dd897d7383529c13d170a`.
+Clean merge and verified local source head:
+`bbfc5bc17c1fcbbfebb8d7f6b79a34c8fc0f2f41`.
+The merge required no conflict resolution or additional production edits.
+
+Fresh real-handler reproduction temporarily substituted the three resolution
+files from the integration base, retaining the actual standalone regression
+file. It collected nine tests: three passed and six failed. The fine-tune,
+chatgpt-4o-latest, codex-mini-latest and custommodel returned 404 instead of 200;
+review4-shared returned 404 instead of 400; computer-use-preview returned 404
+instead of 410. A finally block restored all three merged files byte-for-byte.
+This compares resolver versions on the current integration runtime, not entire
+historical trees.
+
+This worktree initially had no dependencies. Essential frozen-lockfile installs
+for root, tests and CLI used env -i, private HOME, DATA_DIR, TMPDIR, cache and
+pnpm store under a mode-0700 /var/tmp run directory. Each install, test command
+and scoped lint command had a 300-second ceiling. No inherited ORQ variables,
+provider credentials or publisher credentials were supplied.
+
+The following portable command replaces the earlier selector example. Run it
+from the repository root with dependencies installed. It explicitly guards and
+collects the actual new test file alongside the protected existing suites.
+
+```sh
+run_dir=$(mktemp -d /var/tmp/review4-check.XXXXXX)
+mkdir -m 700 "$run_dir/home" "$run_dir/data" "$run_dir/tmp" "$run_dir/cache"
+test -s tests/unit/review4-bare-model-identities.test.js || exit 1
+env -i PATH=/usr/local/bin:/usr/bin:/bin \
+  HOME="$run_dir/home" DATA_DIR="$run_dir/data" TMPDIR="$run_dir/tmp" \
+  XDG_CACHE_HOME="$run_dir/cache" npm_config_cache="$run_dir/cache/npm" \
+  NODE_PATH="$PWD/node_modules" \
+  timeout 300 node tests/node_modules/vitest/vitest.mjs run \
+  --config tests/vitest.config.js --maxWorkers=2 \
+  tests/unit/review4-bare-model-identities.test.js \
+  tests/unit/unknown-model-404.test.js \
+  tests/unit/claude-bare-model-fallback.test.js \
+  tests/unit/model-lifecycle.test.js \
+  tests/unit/chatcore-model-lifecycle.test.js \
+  tests/unit/non-chat-model-guard.test.js \
+  tests/unit/port9r-3871-bare-model-lookup.test.js
+```
+
+Fresh corrected run: 85 passed, zero failed across seven files, including all
+nine standalone regression cases. Scoped ESLint passed for the three production
+resolution files and the standalone regression file. All six protected existing
+suites are byte-identical to local unit base
+`2cfd8256f5bb9524685072ee988a94fec5bc45ad`. Restored production files match the
+merged source head exactly. `git diff --check` passed. Private JSON reports and
+logs are retained under `/var/tmp/review4-continuation.j3zwWY`; these paths are
+local evidence, not portable prerequisites. No full-suite or full-CI claim.

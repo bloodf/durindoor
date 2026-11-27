@@ -271,6 +271,7 @@ const specialTypes = {
   requireApiKey: "boolean", password: "string", mitmSudoEncrypted: "string",
   postgresUrl: "string", operatorWebhooks: "array", openrouterRouting: "object",
   quotaProviderOrder: "array", antigravityAdaptiveHealth: "object", claudeAutoPing: "object", codexAutoPing: "object",
+  claudeCacheTtl: "string",
   theme: "string",
   pxpipeAutoInstall: "unknown",
 };
@@ -283,7 +284,7 @@ export const SETTINGS_SCHEMA = Object.fromEntries([
     scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key),
     merge: mergeByKey.has(key) ? "keys" : null,
   })]),
-  ...["password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
+  ...["claudeCacheTtl", "password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
     type: specialTypes[key], default: undefined, secret: secretKeys.includes(key), authCritical: authCriticalKeys.includes(key), scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key), merge: null
   })]),
   ...["newPassword", "currentPassword", "mfaCode"].map((key) => [key, Object.freeze({

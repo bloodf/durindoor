@@ -78,6 +78,7 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
       attempt.latestAttemptStartedAt = allocateProviderAttemptTimestamp();
       return attempt.latestAttemptStartedAt;
     },
+    claudeCacheTtl: chatSettings.claudeCacheTtl,
     ccFilterNaming: !!chatSettings.ccFilterNaming,
     rtkEnabled: !!chatSettings.rtkEnabled,
     headroomEnabled: !!chatSettings.headroomEnabled,

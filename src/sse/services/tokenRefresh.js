@@ -67,8 +67,8 @@ _refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions);
 export const getAccessToken = (provider, credentials, proxyOptions = null) =>
 _getAccessToken(provider, credentials, log, proxyOptions);
 
-export const refreshTokenByProvider = (provider, credentials, proxyOptions = null) =>
-_refreshTokenByProvider(provider, credentials, log, proxyOptions);
+export const refreshTokenByProvider = (provider, credentials, proxyOptions = null, options = null) =>
+_refreshTokenByProvider(provider, credentials, log, proxyOptions, options);
 
 export const shouldRefreshCredentials = (provider, credentials) =>
 _shouldRefreshCredentials(provider, credentials);

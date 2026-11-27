@@ -25,3 +25,21 @@ The four focused suites were repeated successfully after the isolation override,
 Isolation disclosure: the initial three dependency installs used the inherited environment as directed by the initial work order. Before the override, tests and lint used `env -i` and private HOME/DATA_DIR/cache directories under `/tmp`, but did not set a private TMPDIR. Read-only and Git commands used the inherited environment. No live provider calls, production services, runtime secret rewrites or host setting changes were performed. Remaining executable checks used the stricter `/var/tmp` isolation.
 
 The path gate rejected additions to the protected `claude-cache-ttl-control.test.js`. That file has been restored byte-for-byte to the base revision. The new actual-route keyboard regressions now live in `claude-cache-ttl-keyboard.test.js`; the original control test is retained unchanged. The five-file focused verification includes both files, the shared disabled-selection cases, Token Saver integration and production shared-action checks.
+
+## Isolated continuation verification
+
+Preserved head `e0c2699a841b0c8dbe103e70eee8b0c3c597f844` merged without conflicts into integration base `c453942a3f6`, producing `f73ec6e71d054366e8b98eb2156507048313fbae`. These are fresh results on the merged source; earlier results above are historical.
+
+With the pre-fix shared component temporarily restored, all three cases in `claude-cache-ttl-keyboard.test.js` failed on the actual rendered Token Saver route. The enabled 5-minute option had tabindex -1 instead of 0. The fixed source was restored before the passing run. No protected test was edited.
+
+The passing command, run from `tests/`, was:
+
+```sh
+node node_modules/vitest/vitest.mjs run unit/claude-cache-ttl-keyboard.test.js unit/segmented-control-disabled-selection.test.js unit/claude-cache-ttl-control.test.js unit/v5-int-12-token-saver.test.js unit/ui-production-shared-actions.test.js --maxWorkers=2
+```
+
+Both new regression files were checked with `test -s` before collection. All five files passed, with 30 tests total: 3 actual-route keyboard cases, 4 shared-control cases and 23 existing assertions. The protected control and Token Saver integration files remain byte-identical to the preserved unit base. Focused ESLint on the changed component and both new tests passed.
+
+Root and test dependencies were installed with frozen lockfiles because this worktree had none. Installs, probes, tests and lint used `env -i`, an explicit tool PATH, private HOME, DATA_DIR, TMPDIR and cache/store paths under `/var/tmp/ttl-review5-GeZrSR`, and a 300-second ceiling. No ORQ selector variables were inherited. An initial probe stopped at configuration loading while the root install was still linking Playwright; it collected no tests and is not regression evidence. Private logs retain that attempt and the subsequent failing and passing runs.
+
+No full-suite or browser result is claimed. HappyDOM explicitly supplies a click after Space/Enter events because it does not synthesize native button activation. The dependent Chromium unit must confirm native Tab, Space and Enter behavior. Independent exact-head review and the full local CI checkpoint remain outstanding. No selector scripts, baselines, frozen heads, host settings or GitHub state changed.

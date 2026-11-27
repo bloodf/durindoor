@@ -87,3 +87,20 @@ Issue 2701 owns Claude final-text snapshot/fallback estimation. Its seam is the
 shared translate-mode EOF fallback following the new Responses-only terminal
 dispatch. That fallback, pendingClaudeFinish release and null translator flush
 remain in place. Responses snapshot equivalence is not asserted here.
+
+## Gate follow-up
+
+The gate rejected the original commit with `cp: cannot stat ''`. The shell
+runner treated exported empty `ORQ_CHANGED_FILES` or `ORQ_DELETED_FILES` as
+paths. `scripts/checks.sh` now treats empty overrides like unset overrides and
+uses Git selection. Nonempty paths still override selection; an empty list file
+still means no files and a missing nonempty path still fails.
+
+Shell-entrypoint regressions in `tests/unit/checks-select.test.js` reproduced
+the exact error twice before the fix. Afterward that file and the exact issue
+2699 regression passed together: 18 tests in two files. Scoped ESLint passed.
+An isolated `sh scripts/checks.sh unit` with both overrides exported empty and
+`ORQ_BASE_SHA=HEAD` exited 0 (an intentionally empty Git selection). This checks
+the rejected entrypoint condition; it does not claim a full CI run. These checks
+reused dependencies with the same private `/var/tmp` environment and 300-second
+ceiling described above.

@@ -1,4 +1,8 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { selectChecks } from "../../scripts/checks-select.mjs";
 
@@ -56,5 +60,41 @@ describe("repository check selection", () => {
     expect(vitestLines).toHaveLength(2);
     expect(read("scripts/checks.sh")).not.toContain("vitest.mjs related");
     for (const line of vitestLines) expect(line).toContain("--passWithNoTests");
+  });
+});
+
+// Exercise the shell entrypoint: an exported empty override is an absent path,
+// while a nonempty path remains authoritative (including missing-file errors).
+describe("check runner file-list overrides", () => {
+  function run(overrides) {
+    const dir = mkdtempSync(join(tmpdir(), "checks-overrides-"));
+    try {
+      const list = join(dir, "files");
+      writeFileSync(list, "AGENTS.md\n");
+      return spawnSync("sh", ["scripts/checks.sh", "unit"], {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)),
+        env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, DATA_DIR: dir,
+          XDG_CACHE_HOME: dir, ORQ_BASE_SHA: "HEAD", ...overrides(list) },
+        encoding: "utf8", timeout: 30_000,
+      });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  it("falls back to Git when both exported overrides are empty", () => {
+    const result = run(() => ({ ORQ_CHANGED_FILES: "", ORQ_DELETED_FILES: "" }));
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("accepts an explicit changed list with an empty deleted override", () => {
+    const result = run((list) => ({ ORQ_CHANGED_FILES: list, ORQ_DELETED_FILES: "" }));
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("still rejects a nonempty missing override path", () => {
+    const result = run(() => ({ ORQ_CHANGED_FILES: "/missing/checks-override-file" }));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("/missing/checks-override-file");
   });
 });

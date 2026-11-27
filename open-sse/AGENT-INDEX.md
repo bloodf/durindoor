@@ -38,7 +38,6 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `dify` | DifyExecutor | `./dify.js` |
 | `doubao-web` | DoubaoWebExecutor | `./doubao-web.js` |
 | `duckduckgo-web` | DuckDuckGoWebExecutor | `./duckduckgo-web.js` |
-| `gapgpt` | CodexExecutor | `./codex.js` |
 | `gemini-cli` | GeminiCLIExecutor | `./gemini-cli.js` |
 | `gemini-interactions` | GeminiInteractionsExecutor | `./gemini-interactions.js` |
 | `ghe-copilot` | GheCopilotExecutor | `./ghe-copilot.js` |

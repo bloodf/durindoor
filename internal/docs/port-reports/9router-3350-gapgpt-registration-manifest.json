@@ -8,7 +8,7 @@
     "registryBlobPath": "open-sse/providers/registry/gapgpt.js"
   },
   "localBase": "2cfd8256f5bb9524685072ee988a94fec5bc45ad",
-  "registration": "staged-only; no public registry or catalog entry",
+  "registration": "staged-only; no public registry, catalog, REGISTERED_EXECUTOR_IDS or hasSpecializedExecutor entry",
   "stagedExport": {
     "path": "open-sse/providers/staging/gapgpt.json",
     "export": "JSON data object; no JavaScript exports, imports, getters or executable code",
@@ -32,7 +32,7 @@
   },
   "interfaces": {
     "inference": {
-      "executor": "getExecutor('gapgpt') / CodexExecutor('gapgpt')",
+      "executor": "getExecutor('gapgpt') returns a private CodexExecutor('gapgpt') singleton; not advertised by REGISTERED_EXECUTOR_IDS or hasSpecializedExecutor",
       "url": "https://api.gapgpt.app/v1/responses",
       "method": "POST",
       "headers": {
@@ -89,7 +89,7 @@
   "auth06Steps": [
     "Add provider-specific OAuth helper/manifest and central dispatch/refresh registration; keep existing encrypted connection model and detached refresh semantics.",
     "Establish the authenticated usage response contract and add a supported GapGPT schema-aware probe hook with caller cancellation and an 8s deadline. Wire saved OAuth testing with the resolved selected proxy; reject relay/redirect/URL overrides. Replace unavailable assertions with positive authenticated and negative schema tests.",
-    "Consume the staged JSON metadata and activate open-sse/providers/registry/gapgpt.js atomically with sign-in registration. Keep the fixed-destination executor policy and replace its JSON transport fallback only in that activation unit.",
+    "Consume the staged JSON metadata and activate open-sse/providers/registry/gapgpt.js atomically with sign-in registration. Keep the fixed-destination executor policy and replace its JSON transport fallback only in that activation unit. Move the private instance into the public executor map in the same activation change.",
     "Run pnpm run gen:registry-index and pnpm run gen:agent-index. Never hand-edit either generated index.",
     "Change staged-absence assertions to active registry/alias/catalog and sign-in integration assertions; run scoped request, usage, OAuth, proxy and credential-isolation checks."
   ],

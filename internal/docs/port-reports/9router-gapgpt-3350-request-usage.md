@@ -120,7 +120,8 @@ usage dispatch and probe tests are included in the scoped run.
 The continuation passed the exact combined evidence gate, 3 files and 44 tests,
 plus 9 focused compatibility files with 94 tests and the Responses usage-conversion
 file with 2 tests. Scoped ESLint passed with zero warnings/errors. The canonical
-`pnpm run gen:agent-index` regenerated only the internal executor row.
+`pnpm run gen:agent-index` was rerun. The gate correction below removes the
+previously advertised executor row until auth06 registration.
 Literal JSON metadata compares equal to the pinned provider object. No full
 suite, live provider call, public registration, OAuth/UI activation, GitHub write,
 agent, service or machine-setting change is authorized. Live authentication,
@@ -154,3 +155,91 @@ The malformed reset fixture exercises the existing shared parser's logged
 `RangeError` and correctly returns `resetAt: null`. Focused tests also log expected
 mocked settings lookup warnings. Neither produces failing assertions. The failure
 baseline remains unchanged. No full CI or independent review was run in this worker.
+
+## Gate correction after the initial continuation
+
+The returned gate excerpt showed only the last passing batch. Reproducing the
+repository selector's first batch found the relevant failure in
+`unit/arch-a2311.test.js`, `registers executor ids in the provider catalog`.
+It expected no catalog-less registered executors but received `["gapgpt"]`.
+The original continuation put the internal GapGPT instance in the public executor
+map before auth06 registration.
+
+GapGPT now uses a module-private `CodexExecutor("gapgpt")` singleton returned by
+`getExecutor("gapgpt")`. It is absent from `REGISTERED_EXECUTOR_IDS` and
+`hasSpecializedExecutor`, preserving those public registration interfaces and all
+other providers. The existing public-registration invariant is unchanged. The
+GapGPT test now asserts both internal singleton dispatch and absence from public
+executor advertising. Auth06 must move the instance into the registered map when
+activating the catalog entry. No central staged inventory or dummy import is added.
+The agent index was regenerated with the canonical script.
+
+The first reproduction also failed a loopback redirect test because the private
+socket blocker rejected its disposable local server. The test-only preload now
+allows loopback connections while denying external hosts. That environment failure
+required no repository code change. Exact reproduction output remains in
+`/var/tmp/gapgpt-3350-run/scoped-0.log`; the command is in `scoped-0.command`.
+Root ESLint additionally passed with zero errors and 349 existing warnings, and
+the required anti-slop gate passed with zero diagnostics. Its generated bundle
+was restored because this unit does not own it. Corrected regression evidence is
+recorded below.
+
+Post-correction commands through the same private environment all exited 0:
+
+```sh
+# From tests/, 5 files / 63 tests:
+node node_modules/vitest/vitest.mjs run unit/arch-a2311.test.js unit/provider-attempt-context.test.js unit/port9r-3350-gapgpt-provider-usage.test.js unit/provider-staging-ownership.test.js unit/executor-staging-manifest.test.js --maxWorkers=2
+# Exact original combined evidence, 3 files / 44 tests:
+test -s open-sse/providers/staging/gapgpt.json && test ! -e open-sse/providers/staging/gapgpt.js && cd tests && timeout 300 node node_modules/vitest/vitest.mjs run unit/port9r-3350-gapgpt-provider-usage.test.js unit/provider-staging-ownership.test.js unit/executor-staging-manifest.test.js --maxWorkers=2
+# Repository root, scoped checks:
+node node_modules/eslint/bin/eslint.js open-sse/executors/index.js tests/unit/port9r-3350-gapgpt-provider-usage.test.js
+node node_modules/oxlint/dist/cli.js -c .oxlintrc.json --quiet -f json open-sse/executors/index.js
+pnpm run gen:agent-index
+```
+
+The original first selected batch had 148 passing files, 1809 passing tests,
+and the two failures described above. The five-file post-correction run proves
+both failures resolved. This is scoped evidence, not a full CI receipt.
+
+## Remaining baseline blocker
+
+The second selected batch completed with 149 passing files / 2499 passing tests
+and one failure in `unit/headroom-chat-core.test.js:275`. The case
+`sends compressed Responses tool output through the Antigravity translator to its executor`
+asserts `expect(global.fetch).toHaveBeenCalledOnce()`, but observes two calls.
+The same failure reproduces when that file runs alone and with all four changed
+pre-existing production modules loaded from integration base
+`6e02d700c456ed36513c334d0934a9d98b9470db` instead of the candidate versions.
+The private baseline config substitutes the exact git blobs for
+`open-sse/executors/index.js`, `open-sse/executors/codex.js`,
+`open-sse/services/usage.js` and `src/lib/providerProbe.js`; new GapGPT modules
+are consequently not imported by the base usage or executor source. The test
+itself mocks executor dispatch. No checkout, frozen head or base branch was
+changed for this comparison.
+
+These private-run commands exited 1:
+
+```sh
+node /var/tmp/gapgpt-3350-run/batch.cjs /var/tmp/gapgpt-3350-run/batch-1.json
+# From tests/:
+node node_modules/vitest/vitest.mjs run unit/headroom-chat-core.test.js --maxWorkers=2
+node node_modules/vitest/vitest.mjs run unit/headroom-chat-core.test.js --config /var/tmp/gapgpt-3350-run/baseline.config.mjs --maxWorkers=2
+```
+
+Exact assertion output for both isolated runs:
+
+```text
+FAIL unit/headroom-chat-core.test.js
+  sends compressed Responses tool output through the Antigravity translator to its executor
+AssertionError: expected "vi.fn()" to be called once, but got 2 times
+  unit/headroom-chat-core.test.js:275:26
+```
+
+Raw output and exact commands are retained as `scoped-1`, `headroom-isolated`
+and `headroom-baseline` `.log` / `.command` files under the private run directory.
+The remaining selector batch was not rerun: its supplied gate excerpt already
+passed 129 files / 1530 tests, and the known baseline blocker prevents a green
+combined gate. This correction does not claim all 429 selected files passed or
+full CI approval. Headroom/Antigravity implementation and its test are outside
+the authorized unit paths, so that baseline issue requires its owner's follow-up.
+No failure-baseline entry or unrelated-source change was made.

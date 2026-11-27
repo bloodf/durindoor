@@ -7,7 +7,7 @@ import fs from "node:fs";
 const stagedGapGpt = JSON.parse(fs.readFileSync(new URL("../../open-sse/providers/staging/gapgpt.json", import.meta.url), "utf8"));
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
-import { getExecutor } from "../../open-sse/executors/index.js";
+import { getExecutor, hasSpecializedExecutor, REGISTERED_EXECUTOR_IDS } from "../../open-sse/executors/index.js";
 import { getUsageForProvider } from "../../open-sse/services/usage.js";
 import { buildRegistryProviderProbe, probeRegistryProvider } from "../../src/lib/providerProbe.js";
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
@@ -30,6 +30,10 @@ describe("GapGPT #3350", () => {
     expect(p.transport.baseUrl).toBe("https://api.gapgpt.app/v1/responses");
     expect(p.transport.forceStream).toBe(true);
     expect(getExecutor("gapgpt").provider).toBe("gapgpt");
+    expect(getExecutor("gapgpt")).toBe(getExecutor("gapgpt"));
+    expect(REGISTERED_EXECUTOR_IDS).not.toContain("gapgpt");
+    expect(REGISTERED_EXECUTOR_IDS).not.toContain("gg");
+    expect(hasSpecializedExecutor("gapgpt")).toBe(false);
   });
   it("dispatches native Responses with forced streaming, isolated credentials and proxy binding", async () => {
     const body = { instructions: "Keep my agent instructions", input: [{ role: "user", content: "hello" }, { role: "assistant", content: "agent history" }] };

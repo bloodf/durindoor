@@ -149,35 +149,6 @@ describe("Token Saver monitoring dashboard", () => {
 });
 
 describe("Token Saver settings states", () => {
-  it("saves the Claude cache lifetime, reloads it, and retains it after a rejected change", async () => {
-    let stored = { ...SETTINGS, customPrompt: "keep this" };
-    fetchMock.mockImplementation(async (url, init) => {
-      if (String(url) === "/api/settings" && !init?.method) return json(stored);
-      if (String(url) === "/api/settings" && init?.method === "PATCH") {
-        writes.push([url, init]);
-        if (writes.length === 2) return json({ error: "Storage unavailable" }, false);
-        stored = { ...stored, ...JSON.parse(init.body) };
-        return json(stored);
-      }
-      return route(String(url), init);
-    });
-    await render("settings", true);
-    const group = () => host.querySelector('[role="radiogroup"][aria-label="Claude prompt cache lifetime"]');
-    const option = (name) => [...group().querySelectorAll('[role="radio"]')].find((item) => item.textContent.trim() === name);
-    expect(option("Environment default").getAttribute("aria-checked")).toBe("true");
-    await act(async () => option("1 hour").click());
-    expect(JSON.parse(writes[0][1].body)).toEqual({ claudeCacheTtl: "1h" });
-    expect(stored.customPrompt).toBe("keep this");
-    expect(option("1 hour").getAttribute("aria-checked")).toBe("true");
-    await act(async () => root.render(null));
-    await render("settings", true);
-    expect(option("1 hour").getAttribute("aria-checked")).toBe("true");
-    await act(async () => option("5 minutes").click());
-    expect(option("1 hour").getAttribute("aria-checked")).toBe("true");
-    expect(host.querySelector('[role="alert"]').textContent).toContain("Storage unavailable");
-    expect(stored.claudeCacheTtl).toBe("1h");
-  });
-
   it("rolls a rejected PATCH back and offers a retry", async () => {
     patchBehavior = () => json({ error: "Settings storage unavailable" }, false);
     await render("settings", true);

@@ -327,8 +327,9 @@ function toClaudeUsage(usage) {
   // reported zero is kept as "nothing was written" rather than being read as
   // an omission. A present-but-non-numeric value counts as no cache write,
   // matching how the canonical field is treated elsewhere in this path.
+  // Match Responses and storage: the top-level creation alias must be an integer.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
   const cacheWriteRaw = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
     usage.prompt_tokens_details?.cache_creation_tokens ?? usage.prompt_tokens_details?.cache_write_tokens ??
     usage.input_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens;

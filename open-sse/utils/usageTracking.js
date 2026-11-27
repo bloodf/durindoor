@@ -202,9 +202,9 @@ export function normalizeUsage(usage) {
   assignNumber("total_tokens", usage?.total_tokens);
   assignNumber("cache_read_input_tokens", usage?.cache_read_input_tokens);
   const details = usage.prompt_tokens_details ?? usage.input_tokens_details;
-  // #5904's top-level alias is an inclusive subset, with typed nonnegative counters.
+  // #5904's top-level alias is an inclusive subset; accept only nonnegative integer counts.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
   const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
     details?.cache_creation_tokens ?? details?.cache_write_tokens;
   assignNumber("cache_creation_input_tokens", cacheWrite);
@@ -315,7 +315,7 @@ export function canonicalizeUsage(usage) {
   const completion = foldReasoning ? reasoning : reportedCompletion;
   // Resolve creation aliases before applying the provider accounting convention.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
   const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? usage.cache_write_tokens ?? creationAlias ??
     inputDetails?.cache_creation_tokens ?? inputDetails?.cache_write_tokens;
   // Null creation is absent, matching cacheWrite's nullish alias precedence.

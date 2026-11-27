@@ -113,6 +113,10 @@ beforeAll(async () => {
   const aliasRepo = await import("@/lib/db/repos/aliasRepo.js");
   await aliasRepo.setModelAlias("kea-9627-bare-alias", "openai/gpt-4o");
 
+  await aliasRepo.addCustomModel({ providerAlias: "openai", id: "custommodel" });
+  await aliasRepo.addCustomModel({ providerAlias: "openai", id: "review4-shared" });
+  await aliasRepo.addCustomModel({ providerAlias: "xai", id: "review4-shared" });
+
   const combosRepo = await import("@/lib/db/repos/combosRepo.js");
   await combosRepo.createCombo({
     name: "kea-9627-fallback",
@@ -305,6 +309,16 @@ describe("Unknown bare model 404 parity (OmniRoute #21349 / KEA-9627)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([["genuineunknown", 404], ["review4-shared", 400], ["computer-use-preview", 410]])(
+    "preserves local rejection for %s (%s)", async (model, status) => {
+      const response = await postChat(jsonPost("/v1/chat/completions", {
+        model, messages: [{ role: "user", content: "Hello" }], stream: false,
+      }));
+      expect(response.status).toBe(status);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("preserves explicit unknown-provider 404 message", async () => {
     const response = await postChat(
       jsonPost("/v1/chat/completions", {
@@ -327,6 +341,11 @@ describe("Unknown bare model 404 parity (OmniRoute #21349 / KEA-9627)", () => {
   });
 
   it.each([
+    ["fine tune", "ft:gpt-4o-mini-2024-07-18:acme::abc123", "ft:gpt-4o-mini-2024-07-18:acme::abc123"],
+    ["ChatGPT legacy", "chatgpt-4o-latest", "chatgpt-4o-latest"],
+    ["Codex legacy", "codex-mini-latest", "codex-mini-latest"],
+    ["configured custom", "custommodel", "custommodel"],
+    ["qualified custom", "openai/custommodel", "custommodel"],
     ["prefixed OpenAI model", "openai/gpt-4o", "gpt-4o"],
     ["bare recognized OpenAI prefix", "gpt-4o", "gpt-4o"],
     ["bare configured model alias", "kea-9627-bare-alias", "gpt-4o"],

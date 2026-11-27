@@ -1,4 +1,5 @@
 import { register } from "../registry.js";
+import { selectCacheReadTokens } from "../concerns/usage.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, CLAUDE_BLOCK, CLAUDE_STOP, MODEL_FALLBACK, OPENAI_FINISH } from "../schema/index.js";
 import { claudeStopReasonWithToolCalls } from "../concerns/finishReason.js";
@@ -312,15 +313,8 @@ function toClaudeUsage(usage) {
 
   // Extract cache tokens from prompt_tokens_details
   // A reported zero is evidence of "nothing cached", so keep it distinct from an omitted counter.
-  const reportedCacheReadTokens = [
-    usage.prompt_tokens_details?.cached_tokens,
-    usage.input_tokens_details?.cached_tokens,
-    // DeepSeek-style and flat aliases (OmniRoute #20279); Claude-shaped counter keeps priority.
-    usage.cache_read_input_tokens,
-    usage.prompt_cache_hit_tokens,
-    usage.cached_tokens
-  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
-  const cacheReadTokens = reportedCacheReadTokens ?? 0;
+  const reportedCacheReadTokens = selectCacheReadTokens(usage);
+  const cacheReadTokens = Math.min(promptTokens, reportedCacheReadTokens ?? 0);
   // Cache-write accepts the same aliases as the shared normalizer: the
   // canonical top-level field, the top-level `cache_write_tokens` / `cache_creation_tokens` aliases and
   // both nested spellings. Canonical fields win over aliases and an explicitly
@@ -341,7 +335,7 @@ function toClaudeUsage(usage) {
     input_tokens: Math.max(0, promptTokens - cacheReadTokens - cacheCreateTokens),
     output_tokens: outputTokens
   };
-  if (reportedCacheReadTokens !== undefined) claudeUsage.cache_read_input_tokens = reportedCacheReadTokens;
+  if (reportedCacheReadTokens !== undefined) claudeUsage.cache_read_input_tokens = cacheReadTokens;
   if (cacheCreateTokens > 0) claudeUsage.cache_creation_input_tokens = cacheCreateTokens;
 
   // reasoning_tokens is already included in output_tokens, so output_tokens stays

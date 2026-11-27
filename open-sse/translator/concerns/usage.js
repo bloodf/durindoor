@@ -19,6 +19,19 @@ export function buildUsage({ promptTokens, completionTokens, totalTokens, cached
 
 const n = (v) => isNumber(v) ? v : 0;
 
+// Select measured cache reads before projecting inclusive counts for clients.
+// Zero is evidence; invalid aliases fall through. DeepSeek's hit alias is a
+// Chat-only last fallback, so native Responses/Claude usage ignores it.
+export function selectCacheReadTokens(usage) {
+  return [
+    usage?.prompt_tokens_details?.cached_tokens,
+    usage?.cached_tokens,
+    usage?.input_tokens_details?.cached_tokens,
+    usage?.cache_read_input_tokens,
+    usage?.prompt_tokens !== undefined ? usage.prompt_cache_hit_tokens : undefined
+  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
+}
+
 // Per-provider raw token field-map + math. Returns buildUsage() args (NOT the usage object).
 // Keeps each provider's exact semantics: claude/gemini fold cache+reasoning, others don't.
 const USAGE_EXTRACTORS = {
@@ -127,13 +140,8 @@ export function toOpenAIUsage(raw, kind) {
  */
 export function toClaudePromptUsage(usage) {
   const count = (value) => Number.isFinite(value) && value > 0 ? value : 0;
-  const reportedCacheRead = [
-    usage?.prompt_tokens_details?.cached_tokens,
-    usage?.cached_tokens,
-    usage?.input_tokens_details?.cached_tokens,
-    usage?.cache_read_input_tokens
-  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
-  if (!usage?.prompt_tokens) {
+  const reportedCacheRead = selectCacheReadTokens(usage);
+  if (usage?.prompt_tokens == null) {
     return {
       input_tokens: n(usage?.input_tokens),
       ...(reportedCacheRead === 0 ? { cache_read_input_tokens: 0 } : null)

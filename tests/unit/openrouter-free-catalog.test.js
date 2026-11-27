@@ -333,6 +333,9 @@ describe("/v1/models", () => {
     const { buildModelsList } = await import("../../src/app/api/v1/models/buildModelsList.js");
     const embeddings = await buildModelsList(["embedding"]);
     expect(embeddings.some((m) => m.id === "openrouter/openai/text-embedding-3-large")).toBe(true);
-    expect((await buildModelsList(["llm"])).some((m) => m.id.endsWith(":free") && m.id.startsWith("openrouter/google"))).toBe(false);
+    const ids = (await buildModelsList(["llm"])).map((m) => m.id);
+    expect(ids).toContain("openrouter/google/gemma-4-26b-a4b-it:free");
+    expect(ids).not.toContain("openrouter/google/gemma-4-31b-it:free");
+    expect(ids).not.toContain("openrouter/unknown/model:free");
   });
 });

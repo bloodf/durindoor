@@ -33,7 +33,7 @@ describe("settings schema regression (#2306)", () => {
       "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages",
       "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled",
     ].sort());
-    expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["claudeAutoPing", "codexAutoPing"].sort());
+    expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["autoCheckin", "claudeAutoPing", "codexAutoPing"].sort());
     expect([...REDACT_ON_GET_SETTING_KEYS].sort()).toEqual([
       "password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl",
       "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting",
@@ -57,6 +57,26 @@ describe("settings schema regression (#2306)", () => {
     }));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid settings", keys: ["totallyBogus", "stickyRoundRobinLimit"] });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("refuses scoped settings with the dedicated-endpoint message", async () => {
+    mocks.updateSettings.mockClear();
+    // #2034: the check-in config names its own endpoint; the auto-ping keys
+    // keep the existing message.
+    const checkin = await PATCH(new Request("http://localhost/api/settings", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ autoCheckin: { enabled: true, selections: [{ provider: "codebuddy-cn", accountId: "acct-1" }] } }),
+    }));
+    expect(checkin.status).toBe(400);
+    expect(await checkin.json()).toEqual({ error: "Check-in settings must be updated through the check-in endpoint" });
+
+    const autoPing = await PATCH(new Request("http://localhost/api/settings", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ claudeAutoPing: { enabled: true, connections: {} } }),
+    }));
+    expect(autoPing.status).toBe(400);
+    expect(await autoPing.json()).toEqual({ error: "Auto-ping must be updated through the connection-scoped endpoint" });
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 

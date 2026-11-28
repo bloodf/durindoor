@@ -1,3 +1,11 @@
+# Final integration refresh
+
+After the committed five-suite evidence also passed 80/80 on `3b98c2767f1edceb2b49acee7f96cb26cdb9d722` with docs integrity exit 0, root integration advanced to `fd2234f3a4a7b8225d3f6f743c5b337cefea1526`. Its four-file delta is the independently qualified atomic passkey enrollment change `513f256b42bb56b43dc9b01c8c0d66cc1e898d3f`: one report, two backend source files and one test. There is no UI or Storybook census delta.
+
+This final refresh merges retained parent `3b98c2767f1edceb2b49acee7f96cb26cdb9d722` and qualified root `fd2234f3a4a7b8225d3f6f743c5b337cefea1526` automatically. Exact automatic tree is `dbf94ae9e218916ac1553c4a913a1313b2ff5637`; only this report is authored against that tree. The generated inventory remains unchanged and will receive a canonical read-only check and exact committed-head evidence. No source, test or generated file is hand-edited in this refresh. Prior five-suite log is `/var/tmp/dd-inventory-compose.asafkark/tmp/exact-final-evidence.log`. The additional legacy late-event fixture failure recorded below remains outstanding; no broad native pass is claimed.
+
+---
+
 # Authorized batch-probe composition and inventory refresh
 
 This receipt supersedes the previous unresolved-conflict and documentation-link status below. It does not turn earlier timed-out native runs into passes. The updated work order authorizes exactly the six ModelsCard conflict hunks and the twelve recorded missing-target corrections.

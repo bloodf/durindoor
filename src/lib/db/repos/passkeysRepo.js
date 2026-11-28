@@ -176,11 +176,21 @@ export function countRemotePasskeysSync(db) {
   return countRemoteSync(db);
 }
 
-export function createPasskeySync(db, input, { now } = {}) {
+/** Enrollment callers supply the verified session epoch; check it under the
+ * write fence so settings rotations cannot commit between this read and insert.
+ * The PostgreSQL table lock also covers an absent settings row.
+ */
+export function createPasskeySync(db, input, { now, expectedSessionEpoch } = {}) {
   const validated = validateCreate(input);
   if (!validated.ok) return validated;
   const createdAt = isString(now) ? now : new Date().toISOString();
   return withWriteFence(db, () => {
+    if (expectedSessionEpoch !== undefined) {
+      if (db.driver === "pg") db.exec("LOCK TABLE settings IN SHARE ROW EXCLUSIVE MODE");
+      if (readStoredMode(db).sessionEpoch !== expectedSessionEpoch) {
+        return { ok: false, status: 401, reason: "epoch", error: "Session changed" };
+      }
+    }
     const row = validated.row;
     let result;
     try {

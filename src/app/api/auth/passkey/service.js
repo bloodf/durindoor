@@ -120,7 +120,7 @@ export async function handle(request, action, id) {
       putCookie(ctx.store, result.clearCookie);
       if (!result.ok) return resultResponse(result);
       if (!await getDashboardAuthSession(ctx.store.get('auth_token')?.value)) return json({ error: 'Session changed' }, 401);
-      const saved = await repo.createPasskey(result.credential);
+      const saved = await repo.createPasskey(result.credential, { expectedSessionEpoch: ctx.binding.sessionEpoch });
       return saved.ok ? json({ success: true, passkey: saved.passkey }) : resultResponse(saved);
     }
     const state = await loginState(request, settings);

@@ -19,6 +19,7 @@ afterEach(() => {
   process.chdir(cwd);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   fs.rmSync(temp, { recursive: true, force: true });
 });
 
@@ -81,11 +82,14 @@ describe("request-local known-value diagnostics staging", () => {
 
   it("keeps concurrent instances independent and retains three-argument behavior", async () => {
     const create = await factory();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T00:00:00.000Z"));
     const [a, b, legacy] = await Promise.all([
-      create("source", "target", "one", { redactValues: ["synthetic-one"] }),
-      create("source", "target", "two", { redactValues: ["synthetic-two"] }),
-      create("source", "target", "legacy")
+      create("source", "target", "same", { redactValues: ["synthetic-one"] }),
+      create("source", "target", "same", { redactValues: ["synthetic-two"] }),
+      create("source", "target", "same")
     ]);
+    expect(new Set([a.sessionPath, b.sessionPath, legacy.sessionPath]).size).toBe(3);
     a.addRedactionValues(["synthetic-later"]);
     const headers = { "X-One": "synthetic-one", "X-Two": "synthetic-two", "X-Later": "synthetic-later", Cookie: "synthetic-cookie" };
     for (const logger of [a, b, legacy]) logger.logRawRequest("body", headers);
@@ -109,4 +113,19 @@ describe("request-local known-value diagnostics staging", () => {
     const enabled = await (await factory())("source", "target", "model");
     expect(Object.keys(logger).sort()).toEqual(Object.keys(enabled).sort());
   });
+  it("discards secret query and userinfo before matching retained URL content", async () => {
+    const logger = await (await factory())("source", "target", "url", { redactValues: ["synthetic-secret"] });
+    logger.logTargetRequest("https://user:synthetic-secret@example.test/v1/models?q=synthetic-secret#synthetic-secret", {}, "body");
+    expect(read(logger, "4_req_target.json").url).toBe("https://example.test/v1/models");
+    logger.logTargetRequest("https://example.test/v1/synthetic-secret/path", {}, "body");
+    expect(read(logger, "4_req_target.json").url).toBe("[redacted]");
+  });
+  it("ignores malformed optional registration inputs consistently", async () => {
+    const create = await factory();
+    const logger = await create("source", "target", "optional", null);
+    for (const value of [undefined, null, 42, {}, "xy"]) expect(() => logger.addRedactionValues(value)).not.toThrow();
+    logger.logRawRequest("body", { "X-Neutral": "any value" });
+    expect(read(logger, "2_req_source.json").headers["X-Neutral"]).toBe("any value");
+  });
+
 });

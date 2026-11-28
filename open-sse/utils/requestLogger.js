@@ -49,9 +49,8 @@ async function createLogSession(sourceFormat, targetFormat, model) {
     const safeTarget = String(targetFormat || "unknown").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 32);
     const safeModel = String(model || "unknown").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 128);
     const folderName = `${safeSource}_${safeTarget}_${safeModel}_${timestamp}`;
-    const sessionPath = path.join(LOGS_DIR, folderName);
+    const sessionPath = fs.mkdtempSync(path.join(LOGS_DIR, `${folderName}-`));
 
-    fs.mkdirSync(sessionPath, { recursive: true, mode: 0o700 });
 
     return sessionPath;
   } catch (err) {
@@ -144,7 +143,6 @@ export function maskSensitiveUrl(value) {
 
 function diagnosticUrl(value, redact = (value) => value) {
   if (value == null) return value;
-  if (redact(String(value)) !== String(value)) return REDACTED;
   try {
     const raw = String(value);
     const absolute = /^[a-z][a-z\d+.-]*:\/\//i.test(raw);
@@ -153,9 +151,13 @@ function diagnosticUrl(value, redact = (value) => value) {
     parsed.password = "";
     parsed.search = "";
     parsed.hash = "";
-    return (absolute ? parsed.toString() : parsed.pathname).slice(0, 2048);
+    // Match decoded retained paths too: URL serialization escapes template braces.
+    let pathname = parsed.pathname;
+    try { pathname = decodeURIComponent(pathname); } catch { /* Keep malformed escapes literal. */ }
+    if (redact(pathname) !== pathname) return REDACTED;
+    return redact(absolute ? parsed.toString() : parsed.pathname).slice(0, 2048);
   } catch {
-    return String(value).split(/[?#]/, 1)[0].slice(0, 2048);
+    return redact(String(value).split(/[?#]/, 1)[0]).slice(0, 2048);
   }
 }
 
@@ -229,7 +231,7 @@ function createNoOpLogger() {
  * @param {string[]} [options.redactValues] - Known raw or expanded values; empty strings are ignored
  * @returns {Promise<object>} Promise that resolves to logger object with methods to log each stage
  */
-export async function createRequestLogger(sourceFormat, targetFormat, model, { redactValues = [] } = {}) {
+export async function createRequestLogger(sourceFormat, targetFormat, model, options = {}) {
   // Return no-op logger if logging is disabled
   if (!LOGGING_ENABLED) {
     return createNoOpLogger();
@@ -238,11 +240,12 @@ export async function createRequestLogger(sourceFormat, targetFormat, model, { r
   // Copy strings into a private set. Never serialize it or retain caller arrays.
   const knownValues = new Set();
   const addRedactionValues = (values) => {
+    if (!Array.isArray(values)) return;
     for (const value of values) {
       if (isString(value) && value.length > 0) knownValues.add(value);
     }
   };
-  addRedactionValues(redactValues);
+  addRedactionValues(options?.redactValues);
   const redact = (value) => {
     for (const known of knownValues) {
       if (value.includes(known)) return REDACTED;

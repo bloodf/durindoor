@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -9,6 +9,7 @@ import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import useSettingsStore from "@/store/settingsStore";
+import TokenSaverPolicyFields from "@/shared/components/TokenSaverPolicyFields.js";
 import SecurityWarning from "./components/SecurityWarning";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
@@ -32,6 +33,9 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
   const [newPattern, setNewPattern] = useState("");
   const settings = useSettingsStore((state) => state.settings);
   const requireApiKey = settings ? settings.requireApiKey === true : true;
+  const [tokenSaver, setTokenSaver] = useState(() => apiKey?.policy?.tokenSaver ?? null);
+  const [saverTouched, setSaverTouched] = useState(false);
+  const savePending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const suggestionsId = useId();
@@ -55,21 +59,27 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
   };
 
   const handleSave = async () => {
+    if (savePending.current) return;
+    savePending.current = true;
     setSaving(true);
     setError("");
     try {
+      const payload = { modelAccess: { mode, patterns } };
+      if (saverTouched) payload.tokenSaver = tokenSaver;
       const res = await fetch(`/api/keys/${apiKey.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ modelAccess: { mode, patterns } }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save model access rules.");
+      if (!data?.key || data.key.id !== apiKey.id) throw new Error("The saved key response was incomplete. Retry.");
       onSave(data.key);
       onClose();
     } catch (e) {
       setError(e.message || "Failed to save model access rules.");
     } finally {
+      savePending.current = false;
       setSaving(false);
     }
   };
@@ -144,9 +154,11 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
               ))}
             </datalist>
           </div>
-        ) : error ? (
-          <p role="alert" className="text-xs text-dd-danger">{error}</p>
         ) : null}
+        <fieldset disabled={saving} className="min-w-0">
+          <TokenSaverPolicyFields disabled={saving} value={tokenSaver} onChange={(next) => { setTokenSaver(next); setSaverTouched(true); }} />
+        </fieldset>
+        {error ? <p role="alert" className="text-xs text-dd-danger">{error}</p> : null}
       </div>
     </Modal>
   );

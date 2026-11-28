@@ -135,6 +135,10 @@ const OAUTH_PROVIDERS = {
   iflow: { id: "iflow", alias: "if", name: "iFlow AI" },
   qwen: { id: "qwen", alias: "qw", name: "Qwen Code" },
   kiro: { id: "kiro", alias: "kr", name: "Kiro AI" },
+  "kimi-coding": { id: "kimi-coding", alias: "kmc", name: "Kimi Code" },
+  "kimi-ai": { id: "kimi-ai", alias: "kimi.ai", name: "Kimi AI" },
+  "grok-cli": { id: "grok-cli", alias: "grok", name: "Grok CLI" },
+  "minimax-code": { id: "minimax-code", alias: "mmcode", name: "MiniMax Code" },
 };
 
 const APIKEY_PROVIDERS = {
@@ -518,8 +522,11 @@ async function showConnectionActions(connection, providerId, breadcrumb = []) {
  * @param {string} providerId - Provider ID
  * @param {string} authType - "oauth" or "apikey"
  */
-// Providers that use Device Code Flow (terminal-based polling)
+// Providers that use Device Code Flow (terminal-based polling).
+// The first list stays the batch-2 trio. Batch 3 ids are appended for dispatch.
 const DEVICE_CODE_PROVIDERS = ["github", "qwen", "kiro"];
+const REGISTER_AUTH_03_DEVICE_PROVIDERS = ["kimi-coding", "kimi-ai", "grok-cli", "minimax-code"];
+const ALL_DEVICE_CODE_PROVIDERS = [...DEVICE_CODE_PROVIDERS, ...REGISTER_AUTH_03_DEVICE_PROVIDERS];
 
 /**
  * Handle adding new connection - auto-detect flow type
@@ -531,7 +538,7 @@ async function handleAddConnection(providerId, authType) {
     await handleAddApiKeyConnection(providerId);
   } else {
     // OAuth: auto-detect flow type based on provider
-    if (DEVICE_CODE_PROVIDERS.includes(providerId)) {
+    if (ALL_DEVICE_CODE_PROVIDERS.includes(providerId)) {
       // Device Code Flow for GitHub, Qwen, Kiro
       await handleAddDeviceCodeConnection(providerId);
     } else {

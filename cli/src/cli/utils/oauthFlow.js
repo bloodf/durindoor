@@ -84,8 +84,77 @@ async function cancellablePoll(operation, signal) {
   }
 }
 
+function asText(value) {
+  return Object.prototype.toString.call(value) === "[object String]" ? value : "";
+}
+
+// Same floors as pollGrokDeviceAuthorization. This file is CJS and the repo is
+// not "type": "module", so the CLI cannot load that ESM helper. The device
+// code stays on the server; each poll is one POST /poll.
+const GROK_MIN_POLL_INTERVAL_MS = 5000;
+const GROK_SLOW_DOWN_STEP_MS = 5000;
+const GROK_MAX_POLL_DURATION_MS = 30 * 60 * 1000;
+
+async function pollGrokCliDevice(data, api, { signal, now, wait }) {
+  const start = now();
+  const expiresAt = Number(data.expiresAt);
+  const deadline = Math.min(
+    Number.isFinite(expiresAt) ? expiresAt : start + GROK_MAX_POLL_DURATION_MS,
+    start + GROK_MAX_POLL_DURATION_MS
+  );
+  let delay = Math.max(
+    GROK_MIN_POLL_INTERVAL_MS,
+    Number(data.interval) > 0 ? Number(data.interval) * 1000 : 0
+  );
+  let first = true;
+  try {
+    for (;;) {
+      if (signal?.aborted) {
+        const aborted = new Error("Grok device authorization aborted");
+        aborted.name = "AbortError";
+        throw aborted;
+      }
+      if (!first) {
+        if (now() > deadline) throw new Error("Grok device code expired");
+        await wait(Math.min(delay, Math.max(0, deadline - now())), signal);
+        if (signal?.aborted) {
+          const aborted = new Error("Grok device authorization aborted");
+          aborted.name = "AbortError";
+          throw aborted;
+        }
+        if (now() > deadline) throw new Error("Grok device code expired");
+      }
+      first = false;
+      const result = await cancellablePoll(api.pollOAuthToken("grok-cli", { flowId: data.flowId }), signal);
+      if (result?.cancelled || signal?.aborted) {
+        const aborted = new Error("Grok device authorization aborted");
+        aborted.name = "AbortError";
+        throw aborted;
+      }
+      if (result?.success) return { success: true };
+      const code = asText(result?.error);
+      if (code === "authorization_pending") continue;
+      if (code === "slow_down") {
+        delay += GROK_SLOW_DOWN_STEP_MS;
+        continue;
+      }
+      if (code === "access_denied") throw new Error("Grok device authorization denied");
+      if (code === "expired_token") throw new Error("Grok device code expired");
+      const safe = /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : "invalid_response";
+      throw new Error(`Grok device authorization failed: ${safe}`);
+    }
+  } catch (error) {
+    const cancelled = error?.name === "AbortError" || Boolean(signal?.aborted);
+    const message = asText(error?.message);
+    const failure = cancelled ? "cancelled" : /denied/i.test(message) ? "access_denied" : /expired/i.test(message) ? "expired_token" : "invalid_response";
+    try { await api.cancelOAuthFlow("grok-cli", { flowId: data.flowId }); } catch { /* already finished */ }
+    return { success: false, cancelled, error: failure };
+  }
+}
+
 async function pollDeviceFlow(provider, data, api, { signal, now = Date.now, wait = waitForPoll } = {}) {
   requireFlow(data);
+  if (provider === "grok-cli") return pollGrokCliDevice(data, api, { signal, now, wait });
   const interval = data.interval === undefined ? 5 : Number(data.interval);
   const expiresAt = Number(data.expiresAt);
   if (!Number.isFinite(interval) || interval <= 0 || interval > 3600 || !Number.isFinite(expiresAt) || expiresAt <= now()) {

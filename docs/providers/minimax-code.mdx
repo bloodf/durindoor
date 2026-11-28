@@ -16,6 +16,10 @@ This provider is **unverified**. Every test runs against closed mocks of the acc
 
 ## Set up
 
+Browser `authorize`, `exchange`, and `import-token` are rejected with `MiniMax Code supports device sign-in only.` Device code and poll stay on the shared device flow. DurinDoor does not read `~/.minimax`.
+
+Account-only live acceptance for this provider is an owner waiver (Heitor, 2026-11-28). The mocked contract below is not a live MiniMax login.
+
 1. Start sign-in from the provider page. DurinDoor asks the account service for a device code with an S256 PKCE challenge, shows the verification URL and code, and polls until you approve it in the browser. The region (`en`, `cn`) picks the account host, `account.minimax.io` or `account.minimax.cn`. The dashboard defaults to Global and lets you select China in the sign-in dialog.
 2. The connection stores the access token, the refresh token and the region, encrypted like any other OAuth connection. DurinDoor never reads or writes a local `~/.minimax` CLI profile, so signing in here does not log out the CLI.
 3. Opt the connection in with **Allow session dispatch** in its edit dialog (it sets `providerSpecificData.enableSessionDispatch` to `true`).

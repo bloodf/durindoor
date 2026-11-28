@@ -11,6 +11,7 @@ import { PROVIDER_DEFAULTS } from "../providers/schema.js";
 import { resolveProviderAlias } from "../services/model.js";
 import { ANTHROPIC_API_VERSION, FORWARDABLE_CLIENT_BETAS, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta, mergeForwardableClientBetas, buildClaudeOAuthAnthropicBeta, withoutClaudeCodeIdentityBetas } from "../providers/shared.js";
 import { OAUTH_ENDPOINTS, buildKimiHeaders, buildKimiDeviceHeaders, NOUS_ATTRIBUTION, CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
+import { buildKimiDeviceIdentityHeaders, resolveKimiDeviceId } from "../../src/lib/oauth/providerParity/kimi/identity.js";
 import { buildClineHeaders } from "../shared/clineAuth.js";
 import { getCachedClaudeHeaders } from "../utils/claudeHeaderCache.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
@@ -317,6 +318,20 @@ function codebuddyConversationId(credentials, { clientHeaders, body } = {}) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+// Stored device id wins. Otherwise derive once from the current refresh token.
+// An API key with neither keeps the legacy header fallback in the hook itself.
+function assignKimiCodingIdentity(headers, credentials) {
+  const stored = credentials?.providerSpecificData?.deviceId;
+  if (!stored && !credentials?.refreshToken) return false;
+  const deviceId = resolveKimiDeviceId({ deviceId: stored, refreshToken: credentials.refreshToken });
+  Object.assign(headers, buildKimiDeviceIdentityHeaders({
+    platform: "DurinDoor",
+    version: buildKimiDeviceHeaders(deviceId)["X-Msh-Version"],
+    deviceId
+  }));
+  return true;
+}
+
 // Provider-specific header quirks kept as small hooks (not pure auth).
 const HEADER_HOOKS = {
   // CodeBuddy: the gateway's channel check rejects requests lacking the plugin's
@@ -329,12 +344,10 @@ const HEADER_HOOKS = {
     h["X-Conversation-Message-ID"] = requestId;
   },
   kimiHeaders: (h, c) => {
-    const deviceId = c.providerSpecificData?.deviceId;
-    Object.assign(h, deviceId ? buildKimiDeviceHeaders(deviceId) : buildKimiHeaders());
+    if (!assignKimiCodingIdentity(h, c)) Object.assign(h, buildKimiHeaders());
   },
   kimiDeviceHeaders: (h, c) => {
-    const deviceId = c.providerSpecificData?.deviceId;
-    if (deviceId) Object.assign(h, buildKimiDeviceHeaders(deviceId));
+    assignKimiCodingIdentity(h, c);
   },
   clineHeaders: (h, c) => Object.assign(h, buildClineHeaders(c.apiKey || c.accessToken)),
   kilocodeOrg: (h, c) => {if (c.providerSpecificData?.orgId) h["X-Kilocode-OrganizationID"] = c.providerSpecificData.orgId;},

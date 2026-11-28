@@ -8,6 +8,14 @@ import "../../../open-sse/utils/proxyFetch.js";
 import { GROK_CLI_PAGER_USER_AGENT, GROK_CLI_VERSION } from "../../../open-sse/config/grokCli.js";
 import crypto from "crypto";
 import { buildKimiDeviceHeaders } from "../../../open-sse/config/appConstants.js";
+import { buildKimiDeviceIdentityHeaders, normalizeKimiDeviceId } from "./providerParity/kimi/index.js";
+import {
+  buildGrokBrowserAuthUrl,
+  discoverXaiWebEndpoints,
+  exchangeGrokBrowserCode,
+  exchangeXaiWebCode } from
+"./providerParity/xai-grok-cli/index.js";
+import { oauthFailureMessage } from "./providerParity/xai-grok-cli/oauthError.js";
 import { antigravityAgeRestrictionError, antigravityOnboardOperationError, extractAntigravityOnboardTier, extractAntigravityProject } from "../../../open-sse/services/antigravityProvisioning.js";
 import { readBoundedResponseText } from "../../../open-sse/utils/error.js";
 
@@ -49,7 +57,6 @@ import {
 "./constants/oauth.js";
 import { XAI_CONFIG, XAI_PKCE_VERIFIER_BYTES } from "./constants/xai.js";
 import {
-  validateXaiOAuthEndpoint,
   decodeXaiIdTokenEmail,
   extractEmailFromAccessToken,
   extractCodexAccountInfo,
@@ -76,28 +83,8 @@ import { minimaxCodeOAuthProvider } from "./services/minimax-code.js";
 
 export { extractCodexAccountInfo, fetchKiroProfileArn, fetchClaudeProfile, claudeProfileFields };
 
-// Inlined from services/xai.js to keep web route bundle free of `open` (CLI-only) package
-let cachedXaiDiscovery = null;
-
-async function discoverXaiEndpoints(proxyOptions = null) {
-  if (cachedXaiDiscovery) return cachedXaiDiscovery;
-  try {
-    const res = await fetch(XAI_CONFIG.discoveryUrl, {
-      headers: { Accept: "application/json" },
-      proxyOptions
-    });
-    if (res.ok) {
-      const data = await res.json();
-      cachedXaiDiscovery = {
-        authorizeUrl: validateXaiOAuthEndpoint(data.authorization_endpoint, "authorization_endpoint"),
-        tokenUrl: validateXaiOAuthEndpoint(data.token_endpoint, "token_endpoint")
-      };
-      return cachedXaiDiscovery;
-    }
-  } catch {/* fall through to static fallback */}
-  cachedXaiDiscovery = { authorizeUrl: XAI_CONFIG.authorizeUrl, tokenUrl: XAI_CONFIG.tokenUrl };
-  return cachedXaiDiscovery;
-}
+// Web xAI discovery lives in the staged helper. It does not import the CLI
+// `open` package, and a failed discovery is not cached for the process lifetime.
 
 /**
  * Build a Qoder device-code provider handler set for a region. `config` is
@@ -466,15 +453,28 @@ async function antigravityResolveAccount(tokens, proxyOptions, signal) {
   return { userInfo: userInfoOut, projectId };
 }
 
+function kimiCodingIdentityHeaders(deviceId) {
+  return buildKimiDeviceIdentityHeaders({
+    platform: "DurinDoor",
+    version: buildKimiDeviceHeaders(deviceId)["X-Msh-Version"],
+    deviceId
+  });
+}
+
 function kimiDeviceProvider(config, fallbackVerificationUrl) {
   return {
     config,
     flowType: "device_code",
-    requestDeviceCode: async (config, _codeChallenge, _options, proxyOptions) => {
-      const deviceId = crypto.randomUUID();
+    requestDeviceCode: async (config, _codeChallenge, options, proxyOptions) => {
+      let deviceId = crypto.randomUUID();
+      if (isString(options?.deviceId) && options.deviceId.trim()) {
+        const imported = normalizeKimiDeviceId(options.deviceId);
+        if (!imported) throw new Error("Invalid Kimi device id");
+        deviceId = imported;
+      }
       const response = await fetch(config.deviceCodeUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...buildKimiDeviceHeaders(deviceId) },
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...kimiCodingIdentityHeaders(deviceId) },
         body: new URLSearchParams({ client_id: config.clientId }),
         redirect: "error",
         proxyOptions
@@ -506,7 +506,7 @@ function kimiDeviceProvider(config, fallbackVerificationUrl) {
     pollToken: async (config, deviceCode, _codeVerifier, extraData, proxyOptions) => {
       const headers = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
       const deviceId = extraData?._deviceId;
-      if (deviceId) Object.assign(headers, buildKimiDeviceHeaders(deviceId));
+      if (deviceId) Object.assign(headers, kimiCodingIdentityHeaders(deviceId));
       const response = await fetch(config.tokenUrl, {
         method: "POST",
         headers,
@@ -863,7 +863,7 @@ const PROVIDERS = {
     callbackPath: XAI_CONFIG.callbackPath,
     pkceVerifierBytes: XAI_PKCE_VERIFIER_BYTES,
     prepareConfig: async (config, meta, proxyOptions) => {
-      const endpoints = await discoverXaiEndpoints(proxyOptions);
+      const endpoints = await discoverXaiWebEndpoints(proxyOptions);
       return {
         ...config,
         authorizeUrl: endpoints.authorizeUrl,
@@ -890,28 +890,8 @@ const PROVIDERS = {
       join("&");
       return `${config.authorizeUrl}?${qs}`;
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          client_id: config.clientId,
-          code,
-          redirect_uri: redirectUri,
-          code_verifier: codeVerifier
-        }),
-        proxyOptions
-      });
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`xAI token exchange failed: ${error}`);
-      }
-      return await response.json();
-    },
+    exchangeToken: (config, code, redirectUri, codeVerifier, _state, _meta, proxyOptions) =>
+      exchangeXaiWebCode(config, code, redirectUri, codeVerifier, proxyOptions),
     mapTokens: (tokens) => {
       const mapped = {
         accessToken: tokens.access_token,
@@ -931,6 +911,12 @@ const PROVIDERS = {
   "grok-cli": {
     config: GROK_CLI_CONFIG,
     flowType: "device_code",
+    // Browser PKCE is opt-in via meta.signInMode. Device code stays the default.
+    // buildAuthUrl stays unset. generateAuthData fills the authorize URL first,
+    // because GROK_CLI_CONFIG only carries device and token endpoints.
+    supportsBrowserPkce: true,
+    exchangeToken: (config, code, redirectUri, codeVerifier, _state, _meta, proxyOptions) =>
+      exchangeGrokBrowserCode(config, code, redirectUri, codeVerifier, proxyOptions),
     // Grok CLI / Grok Build — device code flow to auth.x.ai, inference on cli-chat-proxy.grok.com
     requestDeviceCode: async (config, codeChallenge, options, proxyOptions) => {
       const body = new URLSearchParams({
@@ -952,8 +938,7 @@ const PROVIDERS = {
       });
 
       if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Grok CLI device code request failed: ${error}`);
+        throw new Error(await oauthFailureMessage("Grok CLI device code request failed", response));
       }
 
       const data = await response.json();
@@ -1002,8 +987,10 @@ const PROVIDERS = {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
-        data = { error: "invalid_response", error_description: text };
+        data = { error: "invalid_response" };
       }
+      if (!isObject(data) || Array.isArray(data)) data = { error: "invalid_response" };
+      if (Object.hasOwn(data, "error_description")) delete data.error_description;
 
       // Device flow: 400 + authorization_pending / slow_down is expected while the user authorizes.
       const pending = data?.error === "authorization_pending" || data?.error === "slow_down";
@@ -2209,16 +2196,31 @@ export async function generateAuthData(providerName, redirectUri, meta, proxyOpt
   // Desktop) declares supportsBrowserPkce; every other import provider
   // (devin-cli) has no authorize URL and keeps the import-token path.
   const usesPkce = provider.flowType === "authorization_code_pkce" || provider.supportsBrowserPkce === true;
+  // Grok CLI stays a device provider. Browser PKCE runs only when the caller
+  // selects that mode, so a device-code start still has no authorize URL.
+  const browserOnDeviceProvider = provider.flowType === "device_code" &&
+    provider.supportsBrowserPkce === true &&
+    meta?.signInMode === "browser";
   let authUrl;
-  if (provider.flowType === "device_code") {
-    // Device code flow doesn't have auth URL upfront
+  if (provider.flowType === "device_code" && !browserOnDeviceProvider) {
     authUrl = null;
-  } else if (usesPkce) {
+  } else if (usesPkce || browserOnDeviceProvider) {
     // The Devin CLI client only accepts its fixed loopback callback.
     if (provider.supportsBrowserPkce && provider.fixedPort && provider.callbackHost) {
       effectiveRedirectUri = `http://${provider.callbackHost}:${provider.fixedPort}${provider.callbackPath || "/callback"}`;
     }
-    authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, codeChallenge, meta || {});
+    if (providerName === "grok-cli") {
+      const endpoints = await discoverXaiWebEndpoints(proxyOptions);
+      const authorizeUrl = isString(endpoints?.authorizeUrl) ? endpoints.authorizeUrl : XAI_CONFIG.authorizeUrl;
+      authUrl = buildGrokBrowserAuthUrl(
+        { ...config, authorizeUrl },
+        effectiveRedirectUri,
+        state,
+        codeChallenge
+      );
+    } else {
+      authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, codeChallenge, meta || {});
+    }
   } else {
     authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, undefined, meta || {});
   }

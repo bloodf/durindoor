@@ -460,3 +460,25 @@ describe("staged device-only web guard", () => {
     expect(() => assertMinimaxCodeWebAction("poll")).not.toThrow();
   });
 });
+
+describe("MiniMax Code web actions on the shared route", () => {
+  it("rejects authorize, exchange and import-token and leaves device actions to the shared flow", async () => {
+    const { POST } = await import("../../src/app/api/oauth/[provider]/[action]/route.js");
+    const call = (action) => POST(
+      new Request("http://127.0.0.1/oauth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "synthetic", state: "state", flowId: "flow" })
+      }),
+      { params: Promise.resolve({ provider: "minimax-code", action }) }
+    );
+    for (const action of ["authorize", "exchange", "import-token"]) {
+      const response = await call(action);
+      expect(response.status).toBe(400);
+      expect(response.body.error).toContain("device sign-in only");
+    }
+    const { assertMinimaxCodeWebAction } = await import("../../src/lib/oauth/providerParity/minimax-code/web.js");
+    expect(() => assertMinimaxCodeWebAction("device-code")).not.toThrow();
+    expect(() => assertMinimaxCodeWebAction("poll")).not.toThrow();
+  });
+});

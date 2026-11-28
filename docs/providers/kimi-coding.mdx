@@ -1,0 +1,26 @@
+---
+title: Kimi Code
+description: Sign in to Kimi Code on kimi.com with the device flow and keep one device id for that connection.
+---
+
+Kimi Code (`kimi-coding`, aliases `kmc` and `kimi.com`) is the `.com` Coding device grant. It is a separate identity from the Moonshot platform key (`kimi`), the Coding API key (`kimi-coding-apikey`), the browser session ([Kimi Web](./kimi-web.mdx)), Kimchi, and the international Coding grant ([Kimi AI](./kimi-ai.mdx)). Tokens and device ids are not shared between them.
+
+The provider catalog hides this card. Open **Dashboard → Providers → kimi-coding** directly, or use the CLI device menu (`kmc`). Both call `POST /api/oauth/kimi-coding/device-code` and then poll. There is no PKCE, browser exchange, or token-import mode.
+
+## Sign in
+
+1. Start the device flow. DurinDoor asks `https://auth.kimi.com/api/oauth/device_authorization` with the public client `17e5f671-d194-4dfb-9706-5516cb48c098`. `KIMI_CODING_OAUTH_CLIENT_ID` overrides that client for the `.com` grant only.
+2. Open the verification URL, enter the user code, and approve it. Pending and slow-down replies keep the same flow. Denied or expired replies end it and do not save a credential.
+3. A successful poll stores the access token, the refresh token when Kimi returns one, the expiry, and the device id on that connection. The selected proxy stays with the connection.
+
+If you omit a device id, DurinDoor mints one UUID for that sign-in. Later refreshes of the same connection send that first id, including after the refresh token rotates. A new id is not derived from each new refresh token.
+
+To keep a Kimi CLI device id, copy the text of that CLI's `device_id` file and send it as `deviceId` on the device-code request. DurinDoor does not read your home directory. The usual files are `~/.local/share/kimi/device_id`, `~/Library/Application Support/kimi/device_id`, and `%APPDATA%\kimi\device_id`. An id that does not normalize is rejected before any call to Kimi.
+
+Send models as `kmc/<model>` or `kimi.com/<model>`. The `.com` route can use the Anthropic Messages transport or the OpenAI chat transport. Check **Usage** after a short request. A saved device grant is not a live account check.
+
+## Not this provider
+
+- Platform key `kimi` and Coding key `kimi-coding-apikey` stay on their API-key forms.
+- [Kimi Web](./kimi-web.mdx) keeps its own refresh contract. This device grant does not refresh a browser session.
+- Effort-suffix model ids, Responses compaction, Kimi thinking-signature checks, and scoped thinking replay are not part of this sign-in. They remain request gaps.

@@ -4,6 +4,7 @@ import { homedir } from "os";
 import { join } from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { createRequire } from "module";
 import {
   CURSOR_ACCESS_TOKEN_KEYS,
   CURSOR_CACHED_EMAIL_KEYS,
@@ -11,12 +12,54 @@ import {
   getCursorDbCandidatePaths,
   readCursorLocalAuthSync } from
 "@/lib/oauth/services/cursorLocalStore.js";
+import {
+  CURSOR_REFRESH_TOKEN_KEYS,
+  normalizeCursorImportRefreshToken,
+  readCursorRefreshTokenFromDb
+} from "@/lib/oauth/providerParity/cursor/index.js";
 import { isString } from "../../../../../shared/utils/typeChecks.js";
 
 const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+
+function cursorImportFound(tokens) {
+  return {
+    found: true,
+    accessToken: tokens.accessToken,
+    machineId: tokens.machineId,
+    cachedEmail: tokens.cachedEmail || null,
+    ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : null)
+  };
+}
+
+function readCursorRefreshBesideSync(dbPath) {
+  let Database;
+  try {
+    Database = require("better-sqlite3");
+  } catch {
+    return null;
+  }
+  if (!Database) return null;
+  let db;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    return readCursorRefreshTokenFromDb(db);
+  } catch {
+    return null;
+  } finally {
+    try {
+      if (db) db.close();
+    } catch {
+      /* already closed */
+    }
+  }
+}
 
 function extractTokensViaBetterSqlite(dbPath) {
-  return readCursorLocalAuthSync(dbPath);
+  const auth = readCursorLocalAuthSync(dbPath);
+  if (!auth || auth.refreshToken) return auth;
+  const refreshToken = readCursorRefreshBesideSync(dbPath);
+  return refreshToken ? { ...auth, refreshToken } : auth;
 }
 
 /**
@@ -87,7 +130,18 @@ async function extractTokensViaCLI(dbPath) {
       /* try next */}
   }
 
-  return { accessToken, machineId, cachedEmail };
+  let refreshToken = null;
+  for (const key of CURSOR_REFRESH_TOKEN_KEYS) {
+    try {
+      const raw = await query(`SELECT value FROM itemTable WHERE key='${key}' LIMIT 1`);
+      refreshToken = normalizeCursorImportRefreshToken(raw);
+      if (refreshToken) break;
+    } catch {
+      /* try next */
+    }
+  }
+
+  return { accessToken, machineId, cachedEmail, refreshToken };
 }
 
 /**
@@ -140,12 +194,7 @@ export async function GET() {
     }
 
     if (tokens && tokens.accessToken && tokens.machineId) {
-      return NextResponse.json({
-        found: true,
-        accessToken: tokens.accessToken,
-        machineId: tokens.machineId,
-        cachedEmail: tokens.cachedEmail || null
-      });
+      return NextResponse.json(cursorImportFound(tokens));
     }
     return NextResponse.json({
       found: false,
@@ -188,24 +237,14 @@ export async function GET() {
   }
 
   if (tokens && tokens.accessToken && tokens.machineId) {
-    return NextResponse.json({
-      found: true,
-      accessToken: tokens.accessToken,
-      machineId: tokens.machineId,
-      cachedEmail: tokens.cachedEmail || null
-    });
+    return NextResponse.json(cursorImportFound(tokens));
   }
 
   // Try CLI fallback before giving up
   try {
     tokens = await extractTokensViaCLI(dbPath);
     if (tokens && tokens.accessToken && tokens.machineId) {
-      return NextResponse.json({
-        found: true,
-        accessToken: tokens.accessToken,
-        machineId: tokens.machineId,
-        cachedEmail: tokens.cachedEmail || null
-      });
+      return NextResponse.json(cursorImportFound(tokens));
     }
   } catch {
 

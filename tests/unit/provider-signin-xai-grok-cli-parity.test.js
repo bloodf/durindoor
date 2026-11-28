@@ -374,5 +374,7 @@ describe("staged xai-grok-cli registration (not active in production)", () => {
     const grok = getProvider("grok-cli");
     expect(grok.flowType).toBe("device_code");
     expect(grok.buildAuthUrl).toBeUndefined();
+    expect(grok.supportsBrowserPkce).toBe(true);
+    expect(grok.exchangeToken).toEqual(expect.any(Function));
   });
 });

@@ -2142,6 +2142,18 @@ function extractPanelText(json) {
 /**
  * Append a synthesized user turn to whichever message array the request format uses.
  * Preserves the original conversation + system prompt so the judge has full context.
+ *
+ * Shape contract (#2763): the turn must land in the shape the request is actually
+ * in, because each format's translator rebuilds its own turn list from that shape.
+ * Chat bodies carry `messages`, Responses bodies carry `input` (an item array or a
+ * plain string), Gemini bodies carry `contents`. A Responses body whose `input` is
+ * a plain string is the one shape with no array to append to: adding a Chat
+ * `messages` array beside it would be silently discarded, because the
+ * Responses→Chat translation rebuilds `messages` from `input` and would leave the
+ * judge with the original prompt only — no panel answers, no judge directive. So a
+ * string `input` becomes an item array that keeps the original prompt and adds the
+ * judge turn after it. `instructions` stays untouched and still reaches the judge
+ * as the system turn.
  */
 function appendUserTurn(body, text) {
   const next = { ...body };
@@ -2149,6 +2161,11 @@ function appendUserTurn(body, text) {
     next.messages = [...body.messages, { role: "user", content: text }];
   } else if (Array.isArray(body.input)) {
     next.input = [...body.input, { role: "user", content: text }];
+  } else if (isString(body.input)) {
+    next.input = [
+      { role: "user", content: body.input },
+      { role: "user", content: text },
+    ];
   } else if (Array.isArray(body.contents)) {
     next.contents = [...body.contents, { role: "user", parts: [{ text }] }];
   } else {

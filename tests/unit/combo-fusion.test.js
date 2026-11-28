@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 
+import "../translator/registerAll.js";
 import { handleFusionChat } from "../../open-sse/services/combo.js";
+import { translateRequest } from "../../open-sse/translator/index.js";
+import { FORMATS } from "../../open-sse/translator/formats.js";
 
 const log = { info: () => {}, warn: () => {}, debug: () => {} };
 
@@ -345,6 +348,55 @@ describe("fusion combo", () => {
         { role: "user", content: "Continue from where the previous assistant message left off." },
       ]);
     }
+  });
+
+  // #2763: a Responses request may carry its prompt as a plain string
+  // (`input: "..."`), not as an item array. The judge turn has to be appended
+  // in that same Responses shape: the Responses→Chat translation rebuilds
+  // `messages` from `input` and would otherwise discard the panel answers and
+  // the judge directive, leaving the judge to re-answer the original prompt.
+  it("keeps the original prompt and the panel answers in the judge turn for string Responses input (#2763)", async () => {
+    const judgeBodies = [];
+    const judgeRequests = [];
+    const handleSingleModel = vi.fn(async (body, model, isPanel) => {
+      if (isPanel) return okResponse(`ans-${model}`);
+      // Judge turn: translate it the way chatCore does for a /v1/responses
+      // client request, so the assertion sees the real upstream body.
+      judgeBodies.push(body);
+      judgeRequests.push(translateRequest(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, model, body, false));
+      return okResponse("FINAL");
+    });
+
+    await handleFusionChat({
+      body: { input: "What is the capital of France?", instructions: "Answer in one word." },
+      models: ["p/a", "p/b"],
+      handleSingleModel,
+      log,
+      judgeModel: "p/judge",
+    });
+
+    expect(judgeRequests).toHaveLength(1);
+    // The judge turn stays in the Responses shape the client used: an input
+    // item array, not a Chat messages array the translation would overwrite.
+    const judgeBody = judgeBodies[0];
+    expect(judgeBody.messages).toBeUndefined();
+    expect(Array.isArray(judgeBody.input)).toBe(true);
+    expect(judgeBody.input[0]).toEqual({ role: "user", content: "What is the capital of France?" });
+    expect(judgeBody.input.at(-1).role).toBe("user");
+
+    const messages = judgeRequests[0].messages;
+    expect(Array.isArray(messages)).toBe(true);
+    const judgeText = messages.
+    map((message) => typeof message?.content === "string" ? message.content : JSON.stringify(message?.content ?? "")).
+    join("\n");
+
+    // The original prompt and its instructions survive.
+    expect(judgeText).toContain("What is the capital of France?");
+    expect(judgeText).toContain("Answer in one word.");
+    // The panel answers and the judge directive reach the judge as well.
+    expect(judgeText).toContain("ans-p/a");
+    expect(judgeText).toContain("ans-p/b");
+    expect(judgeText).toContain("Source 1");
   });
 
   it("keeps user-ending panel history and closes all-assistant history with a user turn", async () => {

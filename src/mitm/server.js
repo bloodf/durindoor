@@ -101,7 +101,9 @@ function collectBodyRaw(req) {
   });
 }
 
-// Extract model from URL path (Gemini), body (OpenAI/Anthropic), or Kiro conversationState
+// Extract model from URL path (Gemini), body (OpenAI/Anthropic), or Kiro conversationState.
+// The body may be UTF-8 JSON with any Unicode content, so text detection must not
+// treat non-ASCII bytes as binary (see isBinaryData).
 function extractModel(url, body) {
   const urlMatch = url.match(/\/models\/([^/:]+)/);
   const model = urlMatch?.[1];
@@ -122,6 +124,11 @@ function extractModel(url, body) {
   } catch { return model || null; }
 }
 
+// Strict UTF-8 decoder: it throws instead of substituting U+FFFD, so invalid
+// byte sequences are detectable. decode() without { stream: true } resets its
+// state on every call, so one shared instance is safe.
+const STRICT_UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
 // Detect binary data vs JSON text
 function isBinaryData(buffer) {
   if (!buffer || buffer.length === 0) return false;
@@ -129,16 +136,37 @@ function isBinaryData(buffer) {
   // Check for non-printable chars in first 100 bytes (common in binary protocols)
   const sample = buffer.slice(0, Math.min(100, buffer.length));
   let nonPrintable = 0;
+  let highBytes = 0;
   for (let i = 0; i < sample.length; i++) {
     const byte = sample[i];
     // Count non-ASCII printable chars (excluding whitespace)
     if (byte < 0x20 && byte !== 0x09 && byte !== 0x0A && byte !== 0x0D) {
       nonPrintable++;
     }
-    if (byte > 0x7E) nonPrintable++;
+    if (byte > 0x7E) highBytes++;
+  }
+  // Bytes above 0x7E are legal UTF-8 (CJK, emoji, accents), so they only mark a
+  // binary payload when the body is not valid UTF-8 at all. Counting them as
+  // non-printable on their own rejected valid JSON text such as a Chinese
+  // prompt, which lost the model and fell back to the URL model or null.
+  if (highBytes > 0 && !isValidUtf8(buffer)) {
+    // Not text at all: keep the original byte-count heuristic for real binary frames.
+    return ((nonPrintable + highBytes) / sample.length) > 0.3;
   }
   // If >30% non-printable, treat as binary
   return (nonPrintable / sample.length) > 0.3;
+}
+
+// Whole-body UTF-8 check. The 100-byte sample above can split a multibyte
+// character, so the sample is never decoded on its own: a truncated sequence
+// would report valid text as invalid.
+function isValidUtf8(buffer) {
+  try {
+    STRICT_UTF8_DECODER.decode(buffer);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getMappedOverride(tool, model, aliases) {
@@ -511,6 +539,7 @@ module.exports = {
   extractModel,
   getMappedOverride,
   handleRequest,
+  isBinaryData,
   registerShutdownHandlers,
   resolveUpstreamHost,
   runMain,

@@ -214,8 +214,10 @@ export function readProcessIdentity(pid, procRoot = "/proc", { readFile = readFi
  *   uncertain  could be this shard's and cannot be proven either way: the
  *              token under changed credentials, or a same-uid (or unknown
  *              uid) process whose stat, status or environ is unreadable,
- *              malformed, empty, or changed while it was read. Never
- *              signalled; makes cleanup fail while it lives.
+ *              malformed, empty, or changed while it was read. A readable
+ *              status that does not parse is an unknown uid; directory
+ *              ownership proves another uid only when status cannot be
+ *              read. Never signalled; makes cleanup fail while it lives.
  *
  * `shard` optionally supplies the verified server identity and a PID-to-read
  * map for ancestry checks. Without it, protected environments stay uncertain.
@@ -238,10 +240,15 @@ export function classifyProcess(read, owner, euid, shard = null) {
   // the default procfs mount, so another user's process is normally known to
   // be foreign without reading its (protected) environment. When status is
   // unreadable the /proc/<pid> owner is the task's euid, or root when the task
-  // is not dumpable, so only a third uid proves the process foreign.
+  // is not dumpable, so only a third uid proves the process foreign. A status
+  // body that was read but does not parse is not that proof: the uid is
+  // unknown, so the process stays possibly relevant and fails closed below.
+  const statusUnreadable = !read.uids && Boolean(read.statusError) && read.statusError !== "malformed";
   const relevant = read.uids
     ? read.uids.includes(euid)
-    : read.dirUid === null || read.dirUid === euid || read.dirUid === 0;
+    : statusUnreadable
+      ? read.dirUid === null || read.dirUid === euid || read.dirUid === 0
+      : true;
   if (!relevant) {
     return tokenSeen
       ? uncertain("carries this shard's token under another uid")

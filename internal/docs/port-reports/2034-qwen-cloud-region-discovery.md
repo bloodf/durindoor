@@ -36,7 +36,7 @@ From upstream `src/shared/constants/alibabaProviderRegions.ts` at the pinned hea
 - `ALIBABA_PROVIDER_REGION_VALUES = ["global-sg", "china-beijing"]`.
 - `ALIBABA_PROVIDER_ENDPOINTS["qwen-cloud"]["global-sg"] = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"` and `["china-beijing"] = "https://dashscope.aliyuncs.com/compatible-mode/v1"`.
 - `normalizeAlibabaProviderRegion` accepts `global-sg`, `global`, `international`, `singapore`, `ap-southeast-1` for the international region and `china-beijing`, `china`, `cn`, `beijing`, `cn-beijing` for the Beijing region, and falls back to `global-sg` for anything else.
-- `resolveAlibabaProviderModelsUrl` appends `/models` to the regional root; the upstream discovery entry (`DASHSCOPE_TEXT_MODELS_CONFIG`) reads that URL with a Bearer token.
+- `resolveAlibabaProviderModelsUrl` appends `/models` to the regional root; the upstream discovery entry (`DASHSCOPE_TEXT_MODELS_CONFIG`) declares a Bearer token and a static international model URL. Regional repair of the separate local gateway listing remains outside this unit.
 
 The local port is `open-sse/config/qwenCloud.js`. It holds the two roots, the alias map, the normalizer and the DashScope chat filter, and nothing else. The two roots are the same values the native DashScope region pair in `open-sse/services/alibabaVideo/job.js` uses, so the module documents the parity instead of inventing a third host. That module was not imported: `open-sse/services/alibabaVideo/job.js` pulls `oauthCredentialManager`, which imports `open-sse/providers/index.js`, and the registry imports the qwen-cloud entry. Importing it from the config module would close that cycle, so the parity is asserted by a test rather than by an import.
 
@@ -55,9 +55,29 @@ Upstream `resolveAlibabaProviderBaseUrl` lets a genuinely custom `providerSpecif
 
 Reason: #2034 requires rejecting arbitrary origin injection. The local `qwen-cloud` provider exposes no base URL field to the operator (the registry entry has no `hasProviderSpecificData`, and the shared connection form only writes `providerSpecificData.region`), so there is no legitimate custom base URL for this provider that the upstream rule would protect. Honoring a stored `baseUrl` would let a hand-edited record aim a key at an arbitrary host. The new test pins this behavior.
 
-Second deviation: upstream `isDashscopeTextModelId` is an allowlist of vendor prefixes (`qwen`, `qwq-`, `deepseek-`, `glm-`, `kimi-`, `minimax-`). The port keeps only the markers upstream proves are non-chat (`DASHSCOPE_NON_TEXT_MODEL_TOKEN`, `DASHSCOPE_VISION_MODEL_PREFIXES`, `DASHSCOPE_VISION_MODEL_TOKEN`, `DASHSCOPE_AUDIO_PREFIXES`, `DASHSCOPE_AUDIO_MODEL_TOKEN`, `DASHSCOPE_MULTIMODAL_MODEL_TOKEN`) and drops the prefix allowlist, so a chat model outside those vendor prefixes is not hidden. The bare routing keyword `auto` is dropped as an exact literal, because upstream's prefix rule proves it is not a text model id. No capability, price or limit is added to any row.
+Second deviation: upstream `isDashscopeTextModelId` uses a vendor-prefix allowlist and a combined `DASHSCOPE_NON_TEXT_MODEL_TOKEN` regex, plus `DASHSCOPE_VISION_MODEL_PREFIXES` and `DASHSCOPE_VISION_MODEL_TOKEN`. Separate source classifiers use `DASHSCOPE_AUDIO_PREFIXES`, `DASHSCOPE_AUDIO_MODEL_TOKEN` and `DASHSCOPE_MULTIMODAL_MODEL_TOKEN`. These are text-only routing heuristics, not proof that vision or omni models cannot serve compatible chat.
 
-## Verification
+The local adaptation uses `DASHSCOPE_NON_CHAT_MODEL_TOKEN`, `DASHSCOPE_VISION_MODEL_PREFIXES`, `DASHSCOPE_VISION_MODEL_TOKEN`, `DASHSCOPE_AUDIO_MODEL_PREFIXES` and the exact `auto` routing keyword. It drops the vendor allowlist and broad ambiguous tokens, including `vl`, `omni`, `audio`, `realtime`, `s2s`, `speech`, `captioner` and `livetranslate`. It preserves `qwen-vl-max`, `qwen3-vl-plus`, `qwen3-omni-flash` and uncertain audio rows. Remaining exclusions identify generation, transcription, embedding, rerank and OCR tasks. No capability, price, limit or live availability is inferred from a name.
+
+## Bounded review correction
+
+The earlier regional probe accepted status-only HTTP 200. It now has a Qwen-only catalog acceptance mode requiring a pinned OpenAI-compatible `{data: [...]}` or `{models: [...]}` shape with nonempty string row IDs. Empty arrays remain valid. Error envelopes, HTML, missing lists and malformed rows cannot verify credentials. Body reading races the existing eight-second signal, including an uncooperative reader. HTTP 401/403 remain credential rejections; malformed or stalled verification is unavailable with status 502. Generic probe caller-signal forwarding remains an existing limitation, with no signature or route expansion here.
+
+Dashboard discovery now validates the same shape before normalization and returns sanitized 502 for malformed catalogs. It retains its selected connection, proxy, request abort and deadline controls. Other providers retain their generic parsing and probe behavior.
+
+The pinned source was re-read from the local Git object at `1ef0cc746eb9933c255d9efc53de4dfb124457a0`. A web retrieval of that source and the current official model catalog failed with `network error: error decoding response body`. Earlier official-document attempts also failed twice. No successful official-contract or current live-catalog verification is claimed. Classification uncertainty remains explicit rather than excluding rows solely on `vl`/`omni` naming.
+
+The separate gateway live-resolver repair in `modelCatalogSources.js` awaits cross-lane scope clearance. Neither it nor `modelListCore.js` was edited, and this report does not claim all gateway live listings are regional.
+
+Correction gate: the first command below failed with `MODULE_NOT_FOUND` for this worktree's absent `tests/node_modules/vitest/vitest.mjs`. Existing root and test dependencies were then linked read-only without installation. The credential-stripped private `/var/tmp` evidence runner ran the exact focused command, with two workers and the prescribed timeout. Result before the additional metadata control: 2 files passed, 47 tests passed. Final reduced gate: 2 files passed, 49 tests passed (39 Qwen controls and the unchanged 10-test protected live-discovery suite). Scoped ESLint on the four changed JavaScript files and `git diff --check` both exited 0. No full CI, full-unit, browser or e2e run was performed for this correction. The pinned `providerModelsConfig.ts:parseDashscopeTextModels` explicitly recognizes both `data` and `models` arrays; the validator preserves both shapes.
+
+```sh
+timeout --kill-after=5 295 python3 /home/cortexos/Developer/github.com/bloodf/durindoor-sync/.orq/orders/run-isolated-evidence.py -- 'cd tests && test -f unit/qwen-cloud-region-discovery-2034.test.js && test -f unit/provider-live-discovery.test.js && timeout 300 node node_modules/vitest/vitest.mjs run unit/qwen-cloud-region-discovery-2034.test.js unit/provider-live-discovery.test.js --maxWorkers=2'
+```
+
+## Historical implementation verification
+
+The following results predate this correction and were not rerun as broad gates.
 
 Source and mock only. Every request in the new test runs the real route, the real resolver, the real probe and the real executor with the network mocked. **No live provider call was made, so the regional correctness of a real Qwen Cloud account is not verified by this unit.**
 

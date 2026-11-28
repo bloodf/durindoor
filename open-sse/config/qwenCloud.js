@@ -145,14 +145,11 @@ export function resolveQwenCloudChatUrl(credentials) {
 
 // DashScope publishes image, video, audio, embedding, rerank and OCR models
 // next to the chat models on the same /compatible-mode/v1/models endpoint.
-// The markers below are the ones the source proves are not chat models.
-//
-// Ported from open-sse/services/dashscopeTextModels.ts (MIT) at
-// 1ef0cc746eb9933c255d9efc53de4dfb124457a0: DASHSCOPE_NON_TEXT_MODEL_TOKEN,
-// DASHSCOPE_VISION_MODEL_PREFIXES, DASHSCOPE_VISION_MODEL_TOKEN and
-// DASHSCOPE_AUDIO_MODEL_PREFIXES.
+// Adapted from the MIT-licensed dashscopeTextModels.ts at the exact pin above.
+// Its text-only heuristic also excludes compatible multimodal chat. Keep only
+// unambiguous task markers here; vl, omni and uncertain audio rows stay visible.
 const DASHSCOPE_NON_CHAT_MODEL_TOKEN =
-  /(?:^|[-_.\/])(?:asr|audio|captioner|embedding|image|livetranslate|omni|ocr|realtime|rerank|s2s|speech|tts|video|vl|voice-design|voice-enrollment)(?:$|[-_.\/])/i;
+  /(?:^|[-_.\/])(?:asr|embedding|image|ocr|rerank|tts|video|voice-design|voice-enrollment)(?:$|[-_.\/])/i;
 
 const DASHSCOPE_VISION_MODEL_PREFIXES = ["wan", "qwen-image", "happyhorse", "z-image"];
 
@@ -162,7 +159,6 @@ const DASHSCOPE_VISION_MODEL_TOKEN =
 const DASHSCOPE_AUDIO_MODEL_PREFIXES = [
   "cosyvoice",
   "fun-asr",
-  "qwen-audio",
   "qwen-voice",
   "voice-enrollment",
 ];
@@ -205,4 +201,30 @@ export function isDashscopeChatModelId(value) {
 export function filterDashscopeChatModels(models) {
   if (!Array.isArray(models)) return [];
   return models.filter((model) => isDashscopeChatModelId(model?.id));
+}
+
+/** Recognize the pinned OpenAI-compatible catalog envelope, including empty lists.
+ * Reject error envelopes and malformed rows before normalization or key verification.
+ */
+export function isQwenCloudModelCatalog(data) {
+  const rows = data?.data ?? data?.models;
+  return Array.isArray(rows) && !data.error && !data.code &&
+    rows.every((row) => isString(row?.id) && row.id.trim().length > 0);
+}
+
+/** Read the catalog under the request deadline, even if a body reader stalls. */
+export async function readQwenCloudModelCatalog(response, signal) {
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason || new Error("Model catalog read aborted"));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const data = await Promise.race([response.json(), aborted]);
+    if (!isQwenCloudModelCatalog(data)) throw new Error("Invalid model catalog");
+    return data;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }

@@ -24,7 +24,7 @@ import { isPromptQlSessionError, promptQlSessionRequest, readPromptQlCredentials
 import { CursorApiExecutor, isCursorApiKey } from "open-sse/executors/cursor-api.js";
 import { validateDevinDesktopSession } from "open-sse/executors/devin-desktop.js";
 import { validateFreebuffToken } from "open-sse/executors/freebuff.js";
-import { resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
+import { readQwenCloudModelCatalog, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
 
 const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const temporaryFailure = (status = null) => ({ valid: false, unavailable: true, status, error: status === null ? "Provider unavailable - network request failed" : "Provider unavailable - try again later" });
@@ -363,7 +363,7 @@ export function buildRegistryProviderProbe(provider, apiKey, providerSpecificDat
     return {
       url: resolveQwenCloudModelsUrl({ providerSpecificData }),
       options: { headers, signal: AbortSignal.timeout(8000) },
-      accepts: "ok",
+      accepts: "qwen-catalog",
     };
   }
 
@@ -527,6 +527,18 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
       };
     }
     if (!probe.fallback) return temporaryFailure();
+  }
+  if (probe.accepts === "qwen-catalog") {
+    if (AUTH_FAILURE_STATUSES.has(res.status)) {
+      return { valid: false, status: res.status, error: getChatProbeError(res.status) };
+    }
+    if (!res.ok) return temporaryFailure(res.status);
+    try {
+      await readQwenCloudModelCatalog(res, probe.options.signal);
+      return { valid: true, status: res.status };
+    } catch {
+      return temporaryFailure(502);
+    }
   }
   if (probe.accepts === "promptql-session") {
     if (isPromptQlSessionError(res.status) || res.status === 400) {

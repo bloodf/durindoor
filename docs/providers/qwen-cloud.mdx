@@ -31,7 +31,7 @@ The region is a fixed choice, not a free-form address. DurinDoor only ever reach
 
 ## What the region changes
 
-The selected region applies to the whole connection:
+The selected region applies to inference, Test connection and dashboard Sync models:
 
 - **Requests** go to the region's chat endpoint.
 - **Test connection** reads the region's model list. Listing models is not billed, so a key is never verified by running inference.
@@ -41,7 +41,11 @@ Each connection keeps its own key and its own proxy. A key stored for one region
 
 ## Model list
 
-The regional endpoint lists chat models next to image, video, audio, embedding, rerank and OCR models. DurinDoor keeps the chat models and drops the ones it can identify as non-chat, so the catalog does not offer a model the provider will not serve for chat. The listed models keep the capabilities and limits the provider reports. Nothing is added to them.
+The regional endpoint lists chat models next to image, video, audio, embedding, rerank and OCR models. DurinDoor keeps the chat models and drops the ones it can identify as non-chat, while retaining vision and omni compatible-chat IDs and uncertain rows. Names containing `vl` or `omni` alone do not prove a model is non-chat. The listed models keep the capabilities and limits the provider reports. Nothing is added to them.
+
+Test connection requires a readable JSON catalog with a `data` or `models` array of model IDs, including an empty array. HTTP 200 alone does not verify a key. Malformed or unavailable catalogs report unavailable verification; HTTP 401/403 still report rejected credentials. Dashboard Sync models returns an upstream error for an unrecognized catalog and preserves provider metadata.
+
+Gateway live model listing still has a separate regional resolver repair pending; this dashboard change does not resolve it. No live account availability is established by the mocked tests.
 
 ## Related pages
 

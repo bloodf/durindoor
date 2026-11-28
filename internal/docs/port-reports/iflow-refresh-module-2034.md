@@ -5,7 +5,7 @@ full gap is **not** closed and the public refresh path is unchanged.
 
 **Files.** `open-sse/services/tokenRefresh/iflowBounded.js` —
 `refreshIflowTokenBounded(refreshToken, log, proxyOptions = null)`;
-`tests/unit/iflow-bounded-refresh-2034.test.js` — 16 focused rows. No existing file was
+`tests/unit/iflow-refresh-implementation-2034.test.js` — 16 focused rows. No existing file was
 modified: `providers.js`, `dedup.js` and the producer's `bugs-iflow-refresh-body-2034.test.js`
 (`it.fails` row) are untouched. The shared refresh module would cycle here, so every dependency is
 imported from its owner (`dedupRefresh`, `proxyAwareFetch`, `PROVIDERS` / `OAUTH_ENDPOINTS`,
@@ -38,23 +38,23 @@ body, missing access token, null failure then a successful retry, deadline relea
 the 16 rows fail: the oversized body, the stalled body, the cancelled read and the malformed-body
 log check. The other 12 rows pass unchanged — they cover behaviour the public path already had.
 
-**Validation.** Private root `/var/tmp/iflow2034bounded.<random>` held `HOME`, `DATA_DIR`, `TMPDIR`,
-`XDG_CACHE_HOME` and an explicit pnpm store; root and `tests/` dependencies were installed there
-with `pnpm install --frozen-lockfile --ignore-scripts --store-dir <private store>`. Node 24.22.3,
-pnpm 12.18.0, 300-second ceiling per command, two test workers:
+**Validation.** A private root held `HOME`, `DATA_DIR`, `TMPDIR`, `XDG_CACHE_HOME` and a pnpm store; root
+and `tests/` dependencies were installed there with `pnpm install --frozen-lockfile --ignore-scripts
+--store-dir <private store>`. Node 24.22.3, pnpm 12.18.0, 300-second ceiling, `maxWorkers=2`:
 
 ```sh
-env -i PATH="$PATH" HOME="$p/home" DATA_DIR="$p/data" TMPDIR="$p/tmp" XDG_CACHE_HOME="$p/cache" \
-  CI=1 NODE_ENV=test timeout 300 node node_modules/vitest/vitest.mjs run \
-  unit/iflow-bounded-refresh-2034.test.js unit/provider-signin-iflow-parity.test.js \
-  unit/iflow-signin-parity.test.js unit/iflow-parity-pass.test.js \
-  unit/iflow-adverse-body-2034.test.js unit/iflow-bounded-oauth-2034.test.js \
-  translator/bugs-iflow-adverse-body-2034.test.js \
-  translator/bugs-iflow-refresh-body-2034.test.js --maxWorkers=2
+umask 077
+orq_code_private=$(mktemp -d /var/tmp/auth-code-evidence.XXXXXXXX) || exit 1
+trap 'rm -rf -- "$orq_code_private"' EXIT
+mkdir -p "$orq_code_private/home" "$orq_code_private/data" "$orq_code_private/tmp" "$orq_code_private/cache" || exit 1
+env -i PATH="$PATH" LANG=C.UTF-8 CI=true HOME="$orq_code_private/home" DATA_DIR="$orq_code_private/data" TMPDIR="$orq_code_private/tmp" XDG_CACHE_HOME="$orq_code_private/cache" timeout 300 sh -c 'cd tests && node node_modules/vitest/vitest.mjs run unit/iflow-refresh-implementation-2034.test.js --maxWorkers=2'
 ```
 
-- 8 files, 68 passed, 1 expected failure (the producer's oversized-body row, unchanged because
-  the public path is unchanged).
+- The evidence command: 1 file, 16 passed, exit 0.
+- The same command plus the protected iFlow suites (provider-signin-iflow-parity, iflow-signin-parity,
+  iflow-parity-pass, iflow-adverse-body-2034, iflow-bounded-oauth-2034, bugs-iflow-adverse-body-2034,
+  bugs-iflow-refresh-body-2034): 8 files, 68 passed, 1 expected fail — the producer's oversized-body row,
+  unchanged because the public path is unchanged.
 - eslint (`--max-warnings=0`) and oxlint (`.oxlintrc.json`) on both new files: 0 findings.
 - `node scripts/check-agent-index.mjs`, `node scripts/check-docs.mjs`: no drift.
 

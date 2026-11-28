@@ -53,6 +53,7 @@ describe("review r origin helpers", () => {
       "/api/auth/mfa/disable",
       "/api/auth/mfa/enable",
       "/api/auth/mfa/setup",
+      "/api/checkin",
       "/api/compression/preview",
       "/api/data-retention",
       "/api/key-groups",

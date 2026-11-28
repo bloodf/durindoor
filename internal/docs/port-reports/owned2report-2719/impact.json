@@ -1,0 +1,119 @@
+{
+  "schema": "durindoor-immutable-dependency-impact/v1",
+  "issue": 2719,
+  "refs": [2719, 2034],
+  "candidate": {
+    "base": "dc624113dc5728c04a01c1dd49e37f9a1dd80c4b",
+    "head": "bf9b826e3ec31f301c582b39ef83b8ae47eedbd3",
+    "baseTree": "b72c25f3ab7cc7eba224e398fe039d8680061326",
+    "headTree": "a874a5fc6565edfe52310c5c686eaea420e2194c",
+    "binaryGitDiffSha256": "589ccdb4e6cd97e6606323caa4bf1a52e8b6402c41f56a9f7041458c5285828c",
+    "identity": "frozen #2719 head; exact base-to-head diff",
+    "authorSet": "opaque-2719-impact-evidence"
+  },
+  "dependencyDiff": {
+    "packageJson": {
+      "added": [{ "name": "@aws-sdk/client-bedrock", "specifier": "3.1132.0", "resolution": "3.1132.0" }],
+      "removed": [],
+      "existingVersionChanges": []
+    },
+    "pnpmLock": {
+      "addedPackageIdentities": [{ "name": "@aws-sdk/client-bedrock", "version": "3.1132.0" }],
+      "removedPackageIdentities": [],
+      "existingVersionChanges": [],
+      "integrityOrResolutionChanges": [],
+      "addedIntegrity": "sha512-S0gkV7lA0l9smmfqrIgs7cDOcvlJrHdAZN3NrSCuy8dVkwj13MMpudqUMigXaW/isaEgaFTmNl6EC9eLkYo+yw==",
+      "addedSnapshot": {
+        "@aws-sdk/core": "3.978.0",
+        "@aws-sdk/credential-provider-node": "3.972.83",
+        "@aws-sdk/token-providers": "3.1132.0",
+        "@aws-sdk/types": "3.974.5",
+        "@smithy/core": "3.34.1",
+        "@smithy/fetch-http-handler": "5.8.0",
+        "@smithy/node-http-handler": "4.12.1",
+        "@smithy/types": "4.18.0",
+        "tslib": "2.8.1"
+      },
+      "snapshotDisposition": "new snapshot for added package; it introduces references to already-resolved snapshot identities and adds no separate package identities"
+    },
+    "completeLockDiff": "19 insertions, 0 deletions; importer declaration, package resolution/integrity/engine block, and package snapshot only"
+  },
+  "affectedSource": [
+    {
+      "path": "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+      "match": "line 23: static ESM import of BedrockClient, ListFoundationModelsCommand, ListInferenceProfilesCommand from @aws-sdk/client-bedrock",
+      "role": "implementation; direct added-package consumer"
+    }
+  ],
+  "localSourceImportClosure": [
+    "open-sse/config/bedrock.js",
+    "open-sse/shared/awsCredentials.js",
+    "open-sse/utils/error.js",
+    "open-sse/utils/proxyFetch.js",
+    "open-sse/services/oauthCredentialManager.js",
+    "src/shared/utils/typeChecks.js",
+    "open-sse/services/providerParity/native-bedrock-discovery/normalize.js"
+  ],
+  "otherPackageNameOccurrences": [
+    { "path": "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js", "match": "line 5: vi.mock('@aws-sdk/client-bedrock')" },
+    { "path": "open-sse/services/providerParity/native-bedrock-discovery/manifest.json", "match": "dependency metadata" },
+    { "path": "internal/docs/port-reports/2034-bedrock-discovery-handoff.json", "match": "dependency evidence" },
+    { "path": "internal/docs/port-reports/2034-bedrock-sigv4-discovery.md", "match": "dependency evidence" },
+    { "path": "internal/docs/port-reports/fix-bedrock-discovery-profile-boundary-2034.md", "match": "dependency evidence" }
+  ],
+  "changedFiles": {
+    "nonManifestSourceAnchors": [
+      "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+      "open-sse/services/providerParity/native-bedrock-discovery/normalize.js"
+    ],
+    "changedTestAnchors": [
+      "tests/unit/bedrock-sigv4-discovery-2034.test.js",
+      "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js"
+    ],
+    "changedManifest": ["open-sse/services/providerParity/native-bedrock-discovery/manifest.json"],
+    "changedDependencyManifests": ["package.json", "pnpm-lock.yaml"],
+    "changedDocs": [
+      "internal/docs/port-reports/2034-bedrock-discovery-handoff.json",
+      "internal/docs/port-reports/2034-bedrock-review-proxy-env-followup.md",
+      "internal/docs/port-reports/2034-bedrock-sigv4-discovery.md",
+      "internal/docs/port-reports/fix-bedrock-discovery-profile-boundary-2034.md"
+    ]
+  },
+  "requiredPresentSuites": [
+    { "path": "tests/unit/bedrock-sigv4-discovery-2034.test.js", "count": 35 },
+    { "path": "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js", "count": 19 },
+    { "path": "tests/unit/bedrock-aws-credentials.test.js", "count": 26 },
+    { "path": "tests/unit/bedrock-credential-boundaries.test.js", "count": 20 }
+  ],
+  "requiredSuiteTotal": 100,
+  "additionalNotPresent": {
+    "path": "tests/unit/bedrock-discovery-body-timeout-2034.test.js",
+    "existsAtCandidate": false,
+    "existsAt2725Head": "1d128e86e052397affee4f75af269ee2d4cf28b9",
+    "disposition": "excluded; no future ancestry or selector fabricated"
+  },
+  "staticCoverage": {
+    "exactAddedPackageImportMatchesOutsideTests": ["open-sse/services/providerParity/native-bedrock-discovery/index.js:23"],
+    "dynamicImportOrRequireMatchesOutsideTests": [],
+    "packageNameNegativeSearch": "package-name hits are fully enumerated above; no other tracked hits",
+    "packageImportNegativeSearchOutsideImpactsAndSelectedTests": "no static/dynamic/require import hit",
+    "limitations": [
+      "Static source inspection cannot establish runtime module loading through computed names, generated bundles, or external packaging.",
+      "The local import closure is syntactic and does not prove that every optional or dynamic branch was traversed.",
+      "No install, Vitest discovery, test suite, browser suite, e2e suite, or runtime execution was performed."
+    ]
+  },
+  "relatedTestRunnerInspection": {
+    "path": "scripts/run-related-tests.mjs",
+    "modeInspected": "--discover",
+    "execution": "not-run",
+    "staticFinding": "--discover constructs Vitest with related changed paths and writes selected files; ordinary related mode subsequently executes selected files in batches of 50, maxWorkers 4, forks, isolate.",
+    "fanoutFinding": "No empirical package-only discovery fanout claim established here. Any forceRerunTriggers explanation remains a hypothesis pending the gate owner's inspection/reproduction.",
+    "reviewLaneConstraint": "Inspect --discover before any suite execution; reject full-inventory/browser/e2e fanout. If discovery still fans out without manifests, re-ask before running suites."
+  },
+  "gateStatus": "evidence-only; no gate pass/readiness claim",
+  "requiredOutsideThisReport": [
+    "Root lint, typecheck, build including CLI build, docs/catalog/inventory checks, exact-head related tests, and commitlint by gate owner.",
+    "Independent reviewer from outside the product author family must review this exact impact data."
+  ]
+}

@@ -17,6 +17,7 @@ import { isUnavailableNotice } from "../utils/unavailableNotice.js";
 import { resolveProviderId } from "../../src/shared/constants/providers.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./combo/contextRequirements.js";
+import { explicitConversationSeed, resolveCommittedMember, successAffinityStorageKey } from "./combo/sessionAffinity.js";
 import { resolveReasoningBufferedMaxTokens } from "./reasoningTokenBuffer.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { ROLE, OPENAI_BLOCK } from "../translator/schema/index.js";
@@ -793,6 +794,54 @@ function setConversationAffinity(key, entry) {
   comboConversationAffinity.set(key, entry);
 }
 
+function applyCommittedMember(models, rotationKey, conversationCacheKey, apiKeyId) {
+  if (!conversationCacheKey || !Array.isArray(models) || models.length === 0) return null;
+  const key = successAffinityStorageKey(rotationKey, conversationCacheKey, apiKeyId);
+  const resolved = resolveCommittedMember(
+    models,
+    comboConversationAffinity.get(key),
+    Date.now(),
+    CONVERSATION_AFFINITY_TTL_MS
+  );
+  if (!resolved) return null;
+  if (resolved.drop) {
+    deleteConversationAffinity(key);
+    return null;
+  }
+  setConversationAffinity(key, {
+    index: resolved.index,
+    model: resolved.model,
+    committed: true,
+    lastUsed: Date.now(),
+    scope: apiKeyId
+  });
+  return rotateModelsFromIndex(models, resolved.index);
+}
+
+function commitSuccessfulComboMember({ strategy, comboName, models, model, conversationCacheKey, apiKeyId, stickyLimit, body }) {
+  // A prompt fingerprint or URL still forms a cache key. It must not pin fallback.
+  if (!explicitConversationSeed(body)) return;
+  if (!conversationCacheKey || (strategy !== "fallback" && strategy !== "round-robin")) return;
+  const rotationKey = comboName || "__default__";
+  // stickyLimit=1 round-robin stays per request, including a repeated prompt.
+  if (strategy === "round-robin" && (comboWeightedRotationState.has(rotationKey) || normalizeStickyLimit(stickyLimit) <= 1)) return;
+  if (!Array.isArray(models)) return;
+  const index = models.indexOf(model);
+  if (index < 0) return;
+  const key = successAffinityStorageKey(rotationKey, conversationCacheKey, apiKeyId);
+  const scope = apiKeyId || null;
+  if (!comboConversationAffinity.has(key) && (affinityScopeCounts.get(scope) || 0) >= MAX_CONVERSATION_AFFINITY_ENTRIES) {
+    pruneConversationAffinity(scope);
+  }
+  setConversationAffinity(key, {
+    index,
+    model,
+    committed: true,
+    lastUsed: Date.now(),
+    scope
+  });
+}
+
 function pruneConversationAffinity(scope, now = Date.now()) {
   let count = 0;
   for (const [key, value] of comboConversationAffinity) {
@@ -1166,22 +1215,8 @@ function hashConversationSeed(seed, maxChars) {
 export function getConversationCacheKey(body) {
   if (!body || !isObject(body)) return null;
 
-  const explicitCandidates = [
-  body.conversation_id,
-  body.conversationId,
-  body.thread_id,
-  body.threadId,
-  body.session_id,
-  body.sessionId,
-  body.metadata?.conversation_id,
-  body.metadata?.conversationId,
-  body.metadata?.thread_id,
-  body.metadata?.threadId,
-  body.metadata?.session_id,
-  body.metadata?.sessionId];
-
-  const explicit = explicitCandidates.find((v) => v != null && String(v).trim());
-  if (explicit != null) return hashConversationSeed(`explicit:${String(explicit).trim()}`);
+  const explicitSeed = explicitConversationSeed(body);
+  if (explicitSeed) return hashConversationSeed(explicitSeed);
 
   const systemRoles = new Set(["system", "developer"]);
   const userRoles = new Set(["user"]);
@@ -1239,6 +1274,12 @@ export function getWeightedModels(models, members = [], random = Math.random) {
  */
 export function getRotatedModels(models, comboName, strategy, stickyLimit = 1, conversationCacheKey = null, members = [], apiKeyId = null) {
   if (strategy === "weighted") return getWeightedModels(models, members);
+  // Fallback has no request-count pointer. A previous usable response still
+  // leads the next request for this conversation, key, and combo.
+  if (strategy === "fallback") {
+    if (!Array.isArray(models) || models.length <= 1) return models;
+    return applyCommittedMember(models, comboName || "__default__", conversationCacheKey, apiKeyId) || models;
+  }
   if (!models || models.length <= 1 || strategy !== "round-robin") {
     return models;
   }
@@ -1276,8 +1317,14 @@ export function getRotatedModels(models, comboName, strategy, stickyLimit = 1, c
   const state = getRotationState(rotationKey);
 
   const currentIndex = state.index % models.length;
-  // stickyLimit=1 means pure per-request round robin. Conversation affinity is
-  // only active when sticky rotation is explicitly configured above 1.
+  // Above the per-request gate, lead with the member that actually succeeded.
+  // stickyLimit=1 does not consult that pin and still advances every request.
+  if (normalizedStickyLimit > 1) {
+    const committedOrder = applyCommittedMember(models, rotationKey, conversationCacheKey, apiKeyId);
+    if (committedOrder) return committedOrder;
+  }
+  // stickyLimit=1 means pure per-request round robin. The pre-dispatch
+  // conversation pin is only active when sticky rotation is explicitly above 1.
   if (normalizedStickyLimit > 1 && conversationCacheKey) {
     const now = Date.now();
     const affinityKey = affinityKeyFor(rotationKey, conversationCacheKey, apiKeyId);
@@ -1712,15 +1759,26 @@ export async function handleComboChat({
   comboStrategy === "round-robin" && stickyLimit > 1 && conversationCacheKey ?
   affinityKeyFor(rrRotationKey, conversationCacheKey, apiKeyId) :
   null;
+  const committedAffinityKey =
+  (comboStrategy === "fallback" || comboStrategy === "round-robin") && conversationCacheKey ?
+  successAffinityStorageKey(rrRotationKey, conversationCacheKey, apiKeyId) :
+  null;
   let affinityReleased = false;
   const releaseFailedAffinity = (failedModelStr, idx) => {
-    if (affinityReleased || !rrAffinityKey) return;
-    if (idx !== 0) return;
-    const pinned = comboConversationAffinity.get(rrAffinityKey);
-    if (pinned && activeModels[pinned.index % activeModels.length] === failedModelStr) {
-      deleteConversationAffinity(rrAffinityKey);
-    }
+    if (affinityReleased || idx !== 0) return;
     affinityReleased = true;
+    if (rrAffinityKey) {
+      const pinned = comboConversationAffinity.get(rrAffinityKey);
+      if (pinned && activeModels[pinned.index % activeModels.length] === failedModelStr) {
+        deleteConversationAffinity(rrAffinityKey);
+      }
+    }
+    // A failed or aborted first member is never the committed member. Release
+    // only the success pin that names this member; a different stored member stays.
+    if (committedAffinityKey) {
+      const committed = comboConversationAffinity.get(committedAffinityKey);
+      if (committed?.model === failedModelStr) deleteConversationAffinity(committedAffinityKey);
+    }
   };
 
   const dispatch = toolOutputMedia.has("vision") ?
@@ -1903,6 +1961,20 @@ export async function handleComboChat({
           if (actuallyRotated && !comboWeightedRotationState.has(comboName || "__default__")) {
             advanceRoundRobinPointerPastServedModel(activeModels, comboName, comboStickyLimit, modelStr);
           }
+        }
+        // Commit only after usable output. Abort, empty output, and terminal
+        // errors return on other paths and must not create a pin.
+        if (!signal?.aborted) {
+          commitSuccessfulComboMember({
+            strategy: comboStrategy,
+            comboName,
+            models: activeModels,
+            model: modelStr,
+            conversationCacheKey,
+            apiKeyId,
+            stickyLimit: comboStickyLimit,
+            body
+          });
         }
         log.info("COMBO", `Model ${modelStr} succeeded · ATTEMPT ${i + 1}/${rotatedModels.length}`);
         return jevClassify ? withRouteResponseHeaders(successfulResult, { combo: comboName, attempts: i + 1 }) : successfulResult;

@@ -10,6 +10,15 @@ import { isValidContext7LibraryId } from "open-sse/shared/context7LibraryId.js";
  * The fetch executor and the search normalizer must accept the same library
  * ids: exactly two path-safe segments ("/owner/repo"), each starting with an
  * alphanumeric character, with single interior dots allowed.
+ *
+ * #2775: the fetch handler validates the user-supplied `url` as a generic
+ * outbound URL before it reaches the Context7 executor. A Context7 reference
+ * is a library id, not a fetch target, so every shorthand form
+ * ("/owner/repo", "owner/repo", "context7.com/owner/repo") was rejected at
+ * that generic boundary while the shared library-id grammar already accepted
+ * it. The reference is now normalized with that grammar before the generic
+ * validation, and the guard validates the canonical fixed context7.com
+ * target instead of a client-controlled host.
  */
 
 const CONTEXT7_FETCH_CONFIG = {
@@ -152,5 +161,133 @@ describe("Context7 library reference grammar", () => {
     const [, init] = globalThis.fetch.mock.calls[0];
     expect(init.headers.Authorization).toBeUndefined();
     expect(result.success).toBe(true);
+  });
+});
+
+// The handler boundary (#2775): a Context7 reference is admitted at the
+// library-id boundary, and the transport only ever sees the fixed
+// context7.com upstream target.
+describe("Context7 handler reference boundary (#2775)", () => {
+  const CONTEXT7_UPSTREAM = "https://context7.com/api/v1/reactjs/react.dev?type=llms.txt";
+  const CONTEXT7_CANONICAL_PAGE = "https://context7.com/reactjs/react.dev";
+
+  function inertTransport() {
+    return vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => "# Context7 docs",
+    });
+  }
+
+  it.each([
+    ["https://context7.com/reactjs/react.dev"],
+    ["http://context7.com/reactjs/react.dev"],
+    ["https://www.context7.com/reactjs/react.dev"],
+    ["www.context7.com/reactjs/react.dev"],
+    ["context7.com/reactjs/react.dev"],
+    ["https://context7.com/reactjs/react.dev/"],
+    ["/reactjs/react.dev"],
+    ["/reactjs/react.dev/"],
+    ["reactjs/react.dev"],
+    ["reactjs/react.dev/"],
+    ["  /reactjs/react.dev  "],
+  ])("admits the shorthand reference %s at the library-id boundary", async (reference) => {
+    const transport = inertTransport();
+    globalThis.fetch = transport;
+
+    const result = await context7Fetch(reference);
+
+    expect(result.success).toBe(true);
+    expect(result.status).toBeUndefined();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0][0]).toBe(CONTEXT7_UPSTREAM);
+    expect(result.data.url).toBe(CONTEXT7_CANONICAL_PAGE);
+    expect(result.data.title).toBe("Context7 docs: /reactjs/react.dev");
+  });
+
+  it("sends the same fixed upstream URL for a shorthand reference and for the full URL", async () => {
+    const transport = inertTransport();
+    globalThis.fetch = transport;
+
+    const shorthand = await context7Fetch("/reactjs/react.dev");
+    const full = await context7Fetch("https://context7.com/reactjs/react.dev");
+
+    expect(shorthand.success).toBe(true);
+    expect(full.success).toBe(true);
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(transport.mock.calls[0][0]).toBe(CONTEXT7_UPSTREAM);
+    expect(transport.mock.calls[1][0]).toBe(CONTEXT7_UPSTREAM);
+    // The host is fixed by the provider, never taken from the reference.
+    for (const call of transport.mock.calls) {
+      expect(new URL(call[0]).host).toBe("context7.com");
+    }
+  });
+
+  it("returns the same library result for a shorthand reference and for the full URL", async () => {
+    globalThis.fetch = inertTransport();
+
+    const shorthand = await context7Fetch("/reactjs/react.dev");
+    const full = await context7Fetch("https://context7.com/reactjs/react.dev");
+
+    expect(shorthand.data.url).toBe(full.data.url);
+    expect(shorthand.data.title).toBe(full.data.title);
+    expect(shorthand.data.content).toEqual(full.data.content);
+    expect(shorthand.data.content.format).toBe("markdown");
+    expect(shorthand.data.content.text).toBe("# Context7 docs");
+  });
+
+  it.each([
+    ["/owner/.."],
+    ["/owner/../evil"],
+    ["/owner/repo/extra"],
+    ["https://context7.com/owner/.."],
+    ["https://example.com/owner/repo"],
+    ["https://context7.com.evil.test/owner/repo"],
+    ["ftp://context7.com/owner/repo"],
+    ["http://127.0.0.1:8080/owner/repo"],
+    ["http://169.254.169.254/owner/repo"],
+  ])("rejects the invalid reference %s before any transport call", async (reference) => {
+    const transport = vi.fn();
+    globalThis.fetch = transport;
+
+    const result = await context7Fetch(reference);
+
+    expect(result.success).toBe(false);
+    expect(result.status).toBe(400);
+    expect(result.error).toContain("Context7 fetch expects a library reference");
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("keeps the generic private-URL protection for every other provider", async () => {
+    const transport = vi.fn();
+    globalThis.fetch = transport;
+
+    const result = await handleFetchCore({
+      url: "http://127.0.0.1:8080/private",
+      provider: "jina-reader",
+      providerConfig: { formats: ["markdown"], timeoutMs: 15000 },
+      credentials: { apiKey: "jina-test-key" },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.status).toBe(403);
+    expect(result.error).toContain("Blocked private or local provider URL");
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("keeps the generic metadata-endpoint protection for every other provider", async () => {
+    const transport = vi.fn();
+    globalThis.fetch = transport;
+
+    const result = await handleFetchCore({
+      url: "http://169.254.169.254/latest/meta-data",
+      provider: "jina-reader",
+      providerConfig: { formats: ["markdown"], timeoutMs: 15000 },
+      credentials: { apiKey: "jina-test-key" },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.status).toBe(403);
+    expect(transport).not.toHaveBeenCalled();
   });
 });

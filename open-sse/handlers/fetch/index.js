@@ -18,6 +18,15 @@ export { parseContext7LibraryId };
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_FORMAT = "markdown";
 
+// Context7 is not a generic fetch target: its `url` is a library reference
+// ("/owner/repo"), not an arbitrary web URL. The reference is normalized with
+// the shared library-id grammar at the handler boundary, and only the
+// canonical fixed context7.com target is ever handed to the outbound URL
+// guard or to the transport. The host is therefore never client-controlled.
+const CONTEXT7_CANONICAL_ORIGIN = "https://context7.com";
+const CONTEXT7_LIBRARY_REFERENCE_ERROR =
+  'Context7 fetch expects a library reference such as "https://context7.com/reactjs/react.dev" or "/reactjs/react.dev"';
+
 function getDefaultTimeoutMs() {
   const env = process.env.FIRECRAWL_TIMEOUT_MS;
   if (!env) return DEFAULT_TIMEOUT_MS;
@@ -137,10 +146,27 @@ export async function handleFetchCore({ url, format, maxCharacters, provider, pr
     return { success: false, status: 400, error: "provider is required" };
   }
 
+  // Context7's `url` is a library reference, not a generic web URL, so it is
+  // normalized with the shared library-id grammar BEFORE the generic outbound
+  // URL validation below. Admitting the reference here keeps the shorthand
+  // forms ("/owner/repo", "owner/repo", "context7.com/owner/repo") working
+  // without weakening the guard: the guard then validates the canonical fixed
+  // context7.com target, never a client-controlled host, and every other
+  // provider keeps the unchanged generic URL contract.
+  let guardTarget = url;
+  let context7LibraryId = null;
+  if (provider === "context7") {
+    context7LibraryId = parseContext7LibraryId(url);
+    if (!context7LibraryId) {
+      return { success: false, status: 400, error: CONTEXT7_LIBRARY_REFERENCE_ERROR };
+    }
+    guardTarget = `${CONTEXT7_CANONICAL_ORIGIN}${context7LibraryId}`;
+  }
+
   // User-controlled fetch targets cross the trust boundary here. Validate the
   // target even when a third-party fetch provider receives it in a JSON body.
   try {
-    assertOutboundUrlAllowed(url, "public-only");
+    assertOutboundUrlAllowed(guardTarget, "public-only");
     if (provider === "firecrawl_custom") await assertPublicUrlResolved(url);
   } catch (error) {
     if (provider === "firecrawl_custom" && error?.message?.includes("resolves to an internal host")) {
@@ -198,7 +224,7 @@ export async function handleFetchCore({ url, format, maxCharacters, provider, pr
       return await runOllama({ url, fmt, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt, providerConfig });
     }
     if (provider === "context7") {
-      return await runContext7({ url, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt });
+      return await runContext7({ libraryId: context7LibraryId, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt });
     }
     if (provider === "nimble") {
       return await runNimble({ url, fmt, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt });
@@ -514,20 +540,22 @@ async function runOllama({ url, fmt, timeoutMs, apiKey, maxCharacters, costPerQu
 // "/owner/repo", "owner/repo" — each segment path-safe, no traversal.
 // The grammar lives in open-sse/shared/context7LibraryId.js so the fetch
 // executor and the search normalizer accept exactly the same library ids.
+// The reference is parsed and validated at the handler boundary, which also
+// guards the canonical fixed target; the executor re-checks the id against
+// the same grammar so it can never be called with an unvalidated reference.
 
-async function runContext7({ url, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt }) {
-  const libraryId = parseContext7LibraryId(url);
-  if (!libraryId) {
+async function runContext7({ libraryId, timeoutMs, apiKey, maxCharacters, costPerQuery, startedAt }) {
+  if (!libraryId || parseContext7LibraryId(libraryId) !== libraryId) {
     return {
       success: false,
       status: 400,
-      error: 'Context7 fetch expects a library reference such as "https://context7.com/reactjs/react.dev" or "/reactjs/react.dev"'
+      error: CONTEXT7_LIBRARY_REFERENCE_ERROR
     };
   }
   const upstreamStart = Date.now();
   const context7Headers = { Accept: "text/plain" };
   if (apiKey) context7Headers.Authorization = `Bearer ${apiKey}`;
-  const r = await tryFetch(`https://context7.com/api/v1${libraryId}?type=llms.txt`, {
+  const r = await tryFetch(`${CONTEXT7_CANONICAL_ORIGIN}/api/v1${libraryId}?type=llms.txt`, {
     method: "GET",
     headers: context7Headers
   }, timeoutMs);
@@ -548,7 +576,7 @@ async function runContext7({ url, timeoutMs, apiKey, maxCharacters, costPerQuery
     success: true,
     accounting,
     data: buildData({
-      provider: "context7", url: `https://context7.com${libraryId}`, title: `Context7 docs: ${libraryId}`, format: "markdown", text,
+      provider: "context7", url: `${CONTEXT7_CANONICAL_ORIGIN}${libraryId}`, title: `Context7 docs: ${libraryId}`, format: "markdown", text,
       costUsd: costPerQuery, responseMs: Date.now() - startedAt, upstreamMs
     })
   };

@@ -212,6 +212,14 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
     abortControllerRef.current = null;
   }, [activeConnectionId]);
 
+  useEffect(() => {
+    setModelTestResults({});
+    setTestingModelIds(new Set());
+    setTestingBulk(false);
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  }, [activeConnectionId]);
+
   // Restore the last persisted status for this provider's models on the active
   // connection. Live results from this session win over stored ones.
   useEffect(() => {

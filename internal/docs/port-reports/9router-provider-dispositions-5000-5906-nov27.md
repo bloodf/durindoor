@@ -56,7 +56,7 @@ Local [quota selection](../../../src/shared/services/quotaSelection.js) ranks qu
 
 Source SHA: `b2d6ef6d1684a1c4fd1e38b964e4f8b1fcaefcfc`. [PR](https://github.com/decolua/9router/pull/5852)
 
-Source adds Qoder-family public and enterprise OAuth sites, domain-bound enterprise credentials, device-flow parameters, account-context parsing, and model/usage routing. Local [Qoder executor](../../../open-sse/executors/qoder.js), [model service](../../../open-sse/services/qoderModels.js), <a href="../../../src/lib/oauth/providers.js">OAuth registry</a>, and [OAuth service](../../../src/lib/oauth/services/qoder.js) have no QwenWork site variants.
+Source adds Qoder-family public and enterprise OAuth sites, domain-bound enterprise credentials, device-flow parameters, account-context parsing, and model/usage routing. Local [Qoder executor](../../../open-sse/executors/qoder.js), [model service](../../../open-sse/services/catalogs/qoderModels.js), <a href="../../../src/lib/oauth/providers.js">OAuth registry</a>, and [OAuth service](../../../src/lib/oauth/services/qoder.js) have no QwenWork site variants.
 
 **Workorder:** Extend the Qoder adapter with public and enterprise sites. Validate and persist enterprise host at sign-in; route catalog, refresh, inference, usage, and attachment calls only to that host.
 

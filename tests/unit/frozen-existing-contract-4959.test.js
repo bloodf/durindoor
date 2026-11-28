@@ -20,7 +20,7 @@ vi.mock("@/sse/services/tokenRefresh", () => ({ updateProviderCredentials: vi.fn
 vi.mock("open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: mocks.proxyAwareFetch }));
 
 import { buildModelsList, LLM_KIND } from "../../src/app/api/v1/models/buildModelsList.js";
-import { resolveClinepassModels } from "../../open-sse/services/clinepassModels.js";
+import { resolveClinepassModels } from "../../open-sse/services/catalogs/clinepassModels.js";
 
 beforeEach(() => {
   vi.clearAllMocks();

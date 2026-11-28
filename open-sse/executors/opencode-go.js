@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import { FORMATS } from "../translator/formats.js";
+import { parseSuffix } from "../translator/concerns/thinkingSuffix.js";
+import goProvider from "../providers/registry/opencode-go.js";
 import { DefaultExecutor } from "./default.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { floorResponsesOutputCap } from "../translator/concerns/paramSupport.js";
@@ -21,11 +24,16 @@ import {
 /**
  * OpenCode Go executor (upstream #3819 + #3820 + #3800 + 702b57c3).
  *
- * Two concerns live here:
+ * Provider-local Gemini transport (frozen upstream #4991) pins Google auth
+ * and URL selection without changing the shared DefaultExecutor. Safe model
+ * segments use generateContent or streamGenerateContent?alt=sse; credentials
+ * and the session identity remain request-local.
+ *
+ * Other concerns live here:
  *
  * 1. Responses transport (upstream #3819/#3820, generalized by 702b57c3).
  *    Any registry model with targetFormat "openai-responses" (currently
- *    Muse Spark contributor models) is served only by /zen/go/v1/responses —
+ *    Muse Spark contributor models) is served only by /inference/go/openai/v1/responses —
  *    routing is derived from the registry, never hardcoded to a model family,
  *    so a future responses-only entry needs no executor change. This executor
  *    pins the URL for those models and normalizes Responses-shaped bodies
@@ -57,6 +65,21 @@ import {
  *    JSDoc because the fork does not track that docs area.
  */
 const RESPONSES_BASE_URL = "https://opencode.ai/inference/go/openai/v1/responses";
+
+const GEMINI_TRANSPORT = goProvider.transports.find(({ format }) => format === FORMATS.GEMINI);
+
+function isGeminiModel(model) {
+  return getModelTargetFormat("opencode-go", model) === FORMATS.GEMINI;
+}
+
+// A model occupies exactly one URL segment; never allow query/path injection.
+function geminiModelPath(model) {
+  const { cleanModel } = parseSuffix(model, "opencode-go");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(cleanModel) || cleanModel.includes("..")) {
+    throw new Error("Invalid OpenCode Go Gemini model path");
+  }
+  return cleanModel;
+}
 
 const SESSION_HEADER = "x-opencode-session";
 const SESSION_FIELD = "_openCodeGoAgentSession";
@@ -202,7 +225,7 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
    * resolver (explicit client session → assistant-text hash → workspace →
    * per-connection).
    */
-  prepareRequestCredentials({ body, credentials, providerSessionId, clientTool } = {}) {
+  prepareRequestCredentials({ model, body, credentials, providerSessionId, clientTool } = {}) {
     const sourceCredentials = credentials || {};
     const resolved = normalizeSession(providerSessionId) || resolveSessionId({
       headers: sourceCredentials.rawHeaders,
@@ -212,10 +235,12 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
       scope: "opencode-go",
     });
 
-    return {
+    const prepared = {
       ...sourceCredentials,
       [SESSION_FIELD]: translatedSession(resolved, clientTool),
     };
+    if (isGeminiModel(model || body?.model)) prepared.runtimeTransport = GEMINI_TRANSPORT;
+    return prepared;
   }
 
   async execute(args) {
@@ -231,6 +256,9 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
   }
 
   buildUrl(model, stream, urlIndex = 0, credentials = null) {
+    if (isGeminiModel(model)) {
+      return `${GEMINI_TRANSPORT.baseUrl}/${geminiModelPath(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
+    }
     // Muse Spark lives on /responses even when a stale runtimeTransport leaks in.
     if (isResponsesModel(model)) return RESPONSES_BASE_URL;
     return super.buildUrl(model, stream, urlIndex, credentials);
@@ -238,6 +266,12 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
 
   transformRequest(model, body, stream, credentials, requestContext = null) {
     const out = super.transformRequest(model, body, stream, credentials, requestContext);
+    if (isGeminiModel(model || body?.model)) {
+      // Google selects the model and streaming mode in the URL, not the JSON.
+      delete out.model;
+      delete out.stream;
+      return out;
+    }
     if (!isResponsesModel(model || body?.model)) return out;
     const normalized = normalizeResponsesInput(out.input);
     if (normalized) out.input = normalized;

@@ -1,3 +1,5 @@
+import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+
 /** Pure candidate-choice foundation. No dispatch or session state is installed here. */
 export const DEFAULT_SYSTEMONE_ROUTER_MODEL = "oc/jev-1.13-free";
 export const DEFAULT_SYSTEMONE_TIMEOUT_MS = 8000;
@@ -13,7 +15,7 @@ export const DEFAULT_ROUTING_INSTRUCTIONS = "Which of these configured models is
  * @returns {string} Clean prompt state
  */
 export function extractPromptState(body, maxChars = MAX_STATE_CHARS) {
-  if (!body || typeof body !== "object") return "";
+  if (!body || !isObject(body)) return "";
 
   // Messages array (OpenAI / Claude / etc.) or input array (Codex)
   const messages = Array.isArray(body.messages)
@@ -38,10 +40,10 @@ export function extractPromptState(body, maxChars = MAX_STATE_CHARS) {
   }
 
   // String prompt / input
-  if (typeof body.prompt === "string" && body.prompt.trim()) {
+  if (isString(body.prompt) && body.prompt.trim()) {
     return body.prompt.trim().slice(0, maxChars);
   }
-  if (typeof body.input === "string" && body.input.trim()) {
+  if (isString(body.input) && body.input.trim()) {
     return body.input.trim().slice(0, maxChars);
   }
 
@@ -49,12 +51,12 @@ export function extractPromptState(body, maxChars = MAX_STATE_CHARS) {
 }
 
 function extractTextFromContent(content) {
-  if (typeof content === "string") return content;
+  if (isString(content)) return content;
   if (Array.isArray(content)) {
     return content
       .map((part) => {
-        if (typeof part === "string") return part;
-        if (part?.type === "text" && typeof part.text === "string") return part.text;
+        if (isString(part)) return part;
+        if (part?.type === "text" && isString(part.text)) return part.text;
         return "";
       })
       .filter(Boolean)
@@ -75,7 +77,7 @@ export function buildChoiceCriteria(models) {
   const criteria = {};
   if (!Array.isArray(models)) return criteria;
   for (const m of models) {
-    if (typeof m === "string" && m.trim().length > 0) {
+    if (isString(m) && m.trim().length > 0) {
       Object.defineProperty(criteria, m.trim(), { value: null, enumerable: true, configurable: true });
     }
   }
@@ -89,23 +91,23 @@ export function buildChoiceCriteria(models) {
  * @returns {{ choice: string, confidence: number|null, probabilities: Record<string, number>|null } | null}
  */
 export function parseSystemOneRouteAnswer(json) {
-  if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+  if (!json || !isObject(json) || Array.isArray(json)) return null;
 
   const route = json.answers?.route;
-  if (!route || typeof route !== "object" || Array.isArray(route)) return null;
+  if (!route || !isObject(route) || Array.isArray(route)) return null;
 
-  const rawChoice = typeof route.choice === "string" ? route.choice.trim() : "";
+  const rawChoice = isString(route.choice) ? route.choice.trim() : "";
   if (!rawChoice) return null;
 
-  const confidence = typeof route.confidence === "number" && Number.isFinite(route.confidence)
+  const confidence = isNumber(route.confidence) && Number.isFinite(route.confidence)
     ? route.confidence
     : null;
 
   let probabilities = null;
-  if (route.probabilities && typeof route.probabilities === "object" && !Array.isArray(route.probabilities)) {
+  if (route.probabilities && isObject(route.probabilities) && !Array.isArray(route.probabilities)) {
     probabilities = {};
     for (const [k, v] of Object.entries(route.probabilities)) {
-      const num = typeof v === "number" ? v : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+      const num = isNumber(v) ? v : (isString(v) && v.trim() ? Number(v) : NaN);
       if (Number.isFinite(num)) {
         Object.defineProperty(probabilities, k, { value: num, enumerable: true, configurable: true });
       }
@@ -137,7 +139,7 @@ export function orderModelsByChoice(models, choiceResult) {
   const { choice, probabilities } = choiceResult;
   const others = models.filter((m) => m !== choice);
 
-  if (probabilities && typeof probabilities === "object") {
+  if (probabilities && isObject(probabilities)) {
     others.sort((a, b) => {
       const pA = Object.hasOwn(probabilities, a) && Number.isFinite(probabilities[a]) ? probabilities[a] : null;
       const pB = Object.hasOwn(probabilities, b) && Number.isFinite(probabilities[b]) ? probabilities[b] : null;
@@ -165,7 +167,7 @@ export function buildSystemOneRouteRequest({ body, models, model, smartInstructi
     questions: {
       route: {
         type: "choice",
-        instructions: (typeof smartInstructions === "string" && smartInstructions.trim()) || DEFAULT_ROUTING_INSTRUCTIONS,
+        instructions: (isString(smartInstructions) && smartInstructions.trim()) || DEFAULT_ROUTING_INSTRUCTIONS,
         criteria,
       },
     },

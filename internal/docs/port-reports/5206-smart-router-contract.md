@@ -17,3 +17,9 @@ Remaining: source/System One dispatch adapter with existing credentials, proxy, 
 First failed check: the same focused command exited 1 before collection with `MODULE_NOT_FOUND` for this worktree's `tests/node_modules/vitest/vitest.mjs`, at HEAD `192afe2e4a91d96c49ae897f610c7b3003bc3b95`. Raw failure is `/var/tmp/dd-orq.9esQAT/focused.log`. Narrow inspection confirmed dependencies absent locally but installed in the parent checkout. Local ignored root/tests dependency links corrected setup; no selectors or gates changed. Only the focused file was rerun. No assertion failure occurred.
 
 Successful raw runtime evidence: `/var/tmp/dd-orq.o0t2aV/focused.log`. `git diff --check` also passed.
+
+## Gate correction
+
+The orchestrator rejected `pnpm run lint:anti-slop`, exit 1, at head `92e2d057f68980684a4b50ffc39bcb92bad97c81`, for 16 `anti-slop/no-runtime-typeof` diagnostics in the new helper. A direct one-file oxlint run reproduced all 16. The correction reuses the established `src/shared/utils/typeChecks.js` predicates, preserving validation and fail-open behavior without suppressions, baselines or gate changes. Existing lint enforcement already prevents recurrence; no additional rule is needed.
+
+After correction, one-file oxlint passed with zero diagnostics and `pnpm run lint:anti-slop` passed with zero diagnostics across 3,505 files. The focused Vitest file passed all 23 tests. Its first attempt exited 1 before collection because the root Playwright dependency link was absent; narrow inspection confirmed the installed parent dependency, and an ignored local link repaired setup before rerunning the same file. No assertion failed. Private environment logs: `/var/tmp/dd-5206-fix.Dm8hsg/narrow-lint.log`, `anti-slop.log`, `focused.log` and `focused-retry.log`. Whole-head integration status remains INCOMPLETE.

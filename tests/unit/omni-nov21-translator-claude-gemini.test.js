@@ -24,7 +24,10 @@ describe("#20167 Claude stream: parameterless tool closes with {} arguments", ()
     start(state);
     const stopped = claudeToOpenAIResponse({ type: "content_block_stop", index: 0 }, state);
     expect(stopped).toHaveLength(1);
-    expect(stopped[0].choices[0].delta.tool_calls).toEqual([{ index: 0, id: "call_0", function: { arguments: "{}" } }]);
+    // The closing delta carries the index and the arguments only (#2750): the
+    // tool id already went out on the block-start delta, and repeating it
+    // makes consumers that concatenate id fragments build "call_0call_0".
+    expect(stopped[0].choices[0].delta.tool_calls).toEqual([{ index: 0, function: { arguments: "{}" } }]);
     expect(state.toolCalls.get(0).function.arguments).toBe("{}");
     // A repeated stop for the same block adds nothing more.
     expect(claudeToOpenAIResponse({ type: "content_block_stop", index: 0 }, state)).toBeNull();

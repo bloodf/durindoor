@@ -65,3 +65,91 @@ it("pairs Claude-backed Antigravity collisions using decoded original IDs and si
     }
   }
 });
+
+/**
+ * #2752 — Gemini has no native call id on a functionResponse, so the
+ * translator pairs results with the calls of the current turn through a
+ * per-name queue. A result that carries an explicit id answers exactly one
+ * queued call: that entry must be consumed, otherwise a later idless result
+ * hands the same id out twice and the two results collide on one call.
+ */
+describe("Gemini explicit and idless tool results (#2752)", () => {
+  const translate = (contents) => translateRequest(
+    FORMATS.GEMINI, FORMATS.OPENAI, "gemini-2.5-pro", { contents }, false, null, null,
+  ).messages;
+  const toolResults = (contents) => translate(contents)
+    .filter((message) => message.role === "tool")
+    .map((message) => [message.tool_call_id, message.content]);
+
+  const calls = (ids) => ({
+    role: "model",
+    parts: ids.map((id) => ({
+      functionCall: id ? { id, name: "run", args: {} } : { name: "run", args: {} },
+    })),
+  });
+
+  it("does not reuse an answered call id for a later idless result", () => {
+    expect(toolResults([
+      calls(["a", "b"]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { id: "a", name: "run", response: { result: "first" } } },
+          { functionResponse: { name: "run", response: { result: "second" } } },
+        ],
+      },
+    ])).toEqual([["a", "first"], ["b", "second"]]);
+  });
+
+  it("keeps explicit-only results paired with their own call", () => {
+    expect(toolResults([
+      calls(["a", "b"]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { id: "b", name: "run", response: { result: "second" } } },
+          { functionResponse: { id: "a", name: "run", response: { result: "first" } } },
+        ],
+      },
+    ])).toEqual([["b", "second"], ["a", "first"]]);
+  });
+
+  it("keeps idless-only results on the queued FIFO order", () => {
+    expect(toolResults([
+      calls([null, null]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { name: "run", response: { result: "first" } } },
+          { functionResponse: { name: "run", response: { result: "second" } } },
+        ],
+      },
+    ])).toEqual([["call_run", "first"], ["call_run_2", "second"]]);
+  });
+
+  it("matches an out-of-order explicit result to its own call", () => {
+    expect(toolResults([
+      calls(["a", "b"]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { id: "b", name: "run", response: { result: "second" } } },
+          { functionResponse: { name: "run", response: { result: "first" } } },
+        ],
+      },
+    ])).toEqual([["b", "second"], ["a", "first"]]);
+  });
+
+  it("sanitizes an explicit result id the same way on both sides of the pair", () => {
+    expect(toolResults([
+      calls(["a.b", "c"]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { id: "a.b", name: "run", response: { result: "first" } } },
+          { functionResponse: { name: "run", response: { result: "second" } } },
+        ],
+      },
+    ])).toEqual([["a_b_69f6642c", "first"], ["c", "second"]]);
+  });
+});

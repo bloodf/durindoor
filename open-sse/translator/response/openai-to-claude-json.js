@@ -64,10 +64,22 @@ export function translateOpenAIToClaudeIfNeeded(responseBody, sourceFormat, opti
 
   const usage = responseBody.usage || {};
   const rawId = String(responseBody.id || "").replace(/^(?:chatcmpl-|msg_)/, "");
+  /**
+   * OpenAI -> Claude usage mapping.
+   *
+   * - `prompt_tokens` is cache-INCLUSIVE: the cache read/write counts live in
+   *   `prompt_tokens_details`, so `toClaudePromptUsage` splits them out and
+   *   Claude `input_tokens` reports only the uncached remainder.
+   * - `completion_tokens` is the OUTPUT TOTAL and already contains the
+   *   reasoning subset reported in `completion_tokens_details.reasoning_tokens`.
+   *   Claude `output_tokens` is that same inclusive total, so the reasoning
+   *   detail is never added on top of it (#2753). The streaming projection
+   *   (translator/response/openai-to-claude.js) keeps the same inclusive total.
+   */
   const claudeUsage = usage.prompt_tokens != null ?
   {
     ...toClaudePromptUsage(usage),
-    output_tokens: (usage.completion_tokens || 0) + (usage.completion_tokens_details?.reasoning_tokens || 0)
+    output_tokens: usage.completion_tokens || 0
   } :
   {};
 

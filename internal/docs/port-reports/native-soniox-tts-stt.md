@@ -75,7 +75,7 @@ Transcription (`api.soniox.com`, upload, create, poll, transcript):
 - **Deadlines.** Speech has one 120 s deadline for the send and the body. Transcription has one 240 s total deadline, and each HTTP call has at most 60 s. The poll interval is the source's 2 s. The adapter stops waiting even when the transport ignores its signal. The caller's signal aborts sends, body reads and the poll wait.
 - **No replay.** The upload, the job create and the speech request are sent once. Status checks repeat only after 408/425/429/5xx or a transport error, and only inside the deadline. The job is never re-created.
 - **Accepted-job accounting** (`acceptedJob`, cost unknown, `costSource: "accepted-job"`, job id in `meta` when known):
-  - `submit-unknown`: a create or speech request got a 5xx other than 503, a redirect, a reset, a timeout or a caller abort after send.
+  - `submit-unknown`: a create or speech request got a 5xx (503 included, see [2034-soniox-billable-503.md](2034-soniox-billable-503.md)), a redirect, a reset, a timeout or a caller abort after send.
   - `accepted`: a job id is unusable, the caller aborted while the job ran, or the transcript or audio was lost, malformed, oversized, HTML, an error envelope, or refused.
   - `poll-failed`: a status check was refused, redirected or unreadable, or reported an unknown state.
   - `poll-timeout`: the deadline passed while the job ran.
@@ -85,7 +85,7 @@ Transcription (`api.soniox.com`, upload, create, poll, transcript):
 - **Refusal mapping.** Soniox's text is never quoted:
   - 401 and 403 mean a refused key.
   - 402 sets `quotaExhausted` on this connection only.
-  - 429 and 503 keep a usable `Retry-After`.
+  - 429 and 503 keep their status and a usable `Retry-After`. A billable 503 also carries `acceptedJob`.
   - Other 4xx keep their status. Other 5xx become 502.
   - Credentials are redacted through `createErrorResult`.
 - **Refusals before submit** (`local: true`, nothing sent; for STT, nothing uploaded):

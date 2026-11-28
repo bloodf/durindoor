@@ -88,3 +88,9 @@ No fixture is proposed for SigV4 discovery, `awsSigV4`, `awsAccessKeyId`, or pla
 - No completed-port claim for OmniRoute #20103.
 - No claim that Bedrock IAM is fully ported. Runtime static keys are present; discovery and header label are not closed.
 - No claim about the private `34171a4e…` integration or the `c1b8ba77…` unit.
+
+## Superseding correction — November 27, 2026
+
+The upstream pins and earlier local observations above are preserved. “Not applicable locally; absent surface” for SigV4 model discovery is superseded: missing local implementation alone does not establish NA. Record source-scope verification as **pending / auth-owned** and retain the exact static evidence that the upstream head contains SigV4 control-plane model and inference-profile discovery bound to the resolved region and `bedrock` service. Do not infer private auth staging is absent because its commits are unreadable.
+
+The logged `Bearer ***` diagnostic-header discrepancy above is static code evidence only. No runtime reproduction was performed, so do not describe it as reproduced. No new product or security contract is adopted.

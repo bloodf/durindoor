@@ -318,7 +318,7 @@ describe("NoTrack imported accounts through public routes", () => {
     ["transport reset", () => { throw new TypeError("synthetic connection reset after dispatch"); }, "Notrack connection failed"],
   ];
   it.each(unusable.flatMap(([label, make, message]) => formats.map(([anthropic, stream]) => [label, anthropic, stream, make, message])))("answers %s once with a fixed error and no fallback anthropic=%s stream=%s", async (_label, anthropic, stream, make, message) => {
-    const { da } = await ordered();
+    const { a, da } = await ordered();
     flow.network.mockImplementation(make);
     const response = await dispatch({ anthropic, stream });
     const text = await response.text();
@@ -329,7 +329,15 @@ describe("NoTrack imported accounts through public routes", () => {
     expect(body.choices).toBeUndefined(); expect(body.content).toBeUndefined(); expect(body.usage).toBeUndefined();
     for (const marker of ["[DONE]", '"finish_reason":"stop"', "message_stop", "end_turn", "synthetic quota refusal", "synthetic failure"]) expect(text).not.toContain(marker);
     expect(flow.network).toHaveBeenCalledTimes(1); snapshot(values, da);
-    expect(flow.usage).not.toHaveBeenCalled();
+    // chatCore records dispatched uncertainty once; it must never count as success.
+    expect(flow.usage).toHaveBeenCalledTimes(1);
+    expect(flow.usage.mock.calls[0][0]).toMatchObject({
+      provider: "notrack-web", connectionId: a.id,
+      apiKey: null, cost: null, costStatus: "unknown",
+      costSource: "notrack-web-unknown-outcome", status: "error",
+      tokens: { prompt_tokens: 0, completion_tokens: 0 },
+      meta: { outcome: "unknown", tokenStatus: "unknown" },
+    });
     noSecrets(text);
   });
   it.each([403, 429])("falls back only after an explicit %s refusal", async (status) => {

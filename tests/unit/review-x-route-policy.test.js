@@ -191,6 +191,14 @@ function differences(actual, expected, paths = CORPUS) {
   return paths.filter((p) => actual(p) !== expected(p));
 }
 
+// Literal intentional changes from the frozen pre-table policy, in corpus order.
+const PROVIDER_MODELS_MANAGEMENT_DELTA = [
+  "/api/provider-models",
+  "/api/provider%2Dmodels",
+  "/api%2Fprovider-models",
+  "/api/provider-model%73",
+];
+
 describe("review x route policy table", () => {
   it("scans a real corpus", () => {
     expect(ROUTES.length).toBeGreaterThan(100);
@@ -198,15 +206,27 @@ describe("review x route policy table", () => {
   });
 
   it.each(METHODS)("classifies every path as the old list logic did (method %j)", (method) => {
-    expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method))).toEqual([]);
+    expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method)))
+      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
+    for (const pathname of PROVIDER_MODELS_MANAGEMENT_DELTA) {
+      expect(oldClassify(pathname, method)).toBe("session");
+      expect(classifyRoute(pathname, method)).toBe("management");
+    }
     expect(differences((p) => isInRouteClass(p, "public", method), (p) => oldIsPublicApi(p, method))).toEqual([]);
   });
 
   it("keeps overlapping gate membership independent of first-match order", () => {
-    expect(differences((p) => isInRouteClass(p, "management"), oldIsManagement)).toEqual([]);
+    expect(differences((p) => isInRouteClass(p, "management"), oldIsManagement))
+      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
+    for (const pathname of PROVIDER_MODELS_MANAGEMENT_DELTA) {
+      expect(oldIsManagement(pathname)).toBe(false);
+      expect(isInRouteClass(pathname, "management")).toBe(true);
+      expect(__test__.isManagementApi(pathname)).toBe(true);
+    }
     expect(differences((p) => isInRouteClass(p, "local-only"), (p) => under(LOCAL_ONLY_PATHS, p))).toEqual([]);
     expect(differences(isPublicLlmApi, oldIsPublicLlm)).toEqual([]);
-    expect(differences((p) => __test__.isManagementApi(p), oldIsManagement)).toEqual([]);
+    expect(differences((p) => __test__.isManagementApi(p), oldIsManagement))
+      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
     const path = "/api/oauth/cursor/auto-import";
     expect(classifyRoute(path)).toBe("always-protected");
     expect(isInRouteClass(path, "local-only")).toBe(true);

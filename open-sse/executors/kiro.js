@@ -766,12 +766,17 @@ export class KiroExecutor extends BaseExecutor {
       inThinking: false,
       stopReason: null
     };
+    // Only executor-observed work may inhibit account-loop replay. Never read this
+    // marker from the client request; positive metering is uncertain billable work.
+    // Add the key only when it is true, so frames with no observed work keep their exact shape.
+    const failureOutcome = (payload) => chunkIndex > 0 || Number(state.usage?.kiro_credits) > 0 ?
+      { ...payload, upstreamPartialOutput: true } : payload;
     const rejectFraming = (controller) => {
       if (state.failureSeen) return;
       state.failureSeen = true;
       buffer = new Uint8Array(0);
       controller.enqueue(new TextEncoder().encode(
-        `data: ${JSON.stringify({ error: { message: "Kiro returned an invalid EventStream frame", type: "stream_error" } })}\n\n`
+        `data: ${JSON.stringify(failureOutcome({ error: { message: "Kiro returned an invalid EventStream frame", type: "stream_error" } }))}\n\n`
       ));
     };
     // Exception frames and malformed stops end the turn: emit one in-band error with
@@ -781,7 +786,7 @@ export class KiroExecutor extends BaseExecutor {
       if (state.failureSeen) return;
       state.failureSeen = true;
       buffer = new Uint8Array(0);
-      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(kiroStreamFailure(status, code, message))}\n\n`));
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(failureOutcome(kiroStreamFailure(status, code, message)))}\n\n`));
       controller.terminate();
     };
     const rejectToolCall = (controller, message) => {
@@ -790,7 +795,7 @@ export class KiroExecutor extends BaseExecutor {
       state.invalidToolCall = true;
       buffer = new Uint8Array(0);
       controller.enqueue(new TextEncoder().encode(
-        `data: ${JSON.stringify({ error: { message, type: "invalid_tool_call", code: "invalid_kiro_tool_call" } })}\n\n`
+        `data: ${JSON.stringify(failureOutcome({ error: { message, type: "invalid_tool_call", code: "invalid_kiro_tool_call" } }))}\n\n`
       ));
     };
     const emitPendingWrapper = (controller, toolCallId, pending, argumentsStr) => {
@@ -1316,12 +1321,12 @@ export class KiroExecutor extends BaseExecutor {
         if (buffer.length > 0) {
           state.failureSeen = true;
           controller.enqueue(new TextEncoder().encode(
-            `data: ${JSON.stringify({ error: { message: "Kiro stream ended with a truncated EventStream frame", type: "stream_error" } })}\n\n`
+            `data: ${JSON.stringify(failureOutcome({ error: { message: "Kiro stream ended with a truncated EventStream frame", type: "stream_error" } }))}\n\n`
           ));
         } else if (!state.rawTerminalSeen && !state.failureSeen) {
           state.failureSeen = true;
           controller.enqueue(new TextEncoder().encode(
-            `data: ${JSON.stringify({ error: { message: "Kiro stream ended before messageStopEvent", type: "stream_error" } })}\n\n`
+            `data: ${JSON.stringify(failureOutcome({ error: { message: "Kiro stream ended before messageStopEvent", type: "stream_error" } }))}\n\n`
           ));
         }
 

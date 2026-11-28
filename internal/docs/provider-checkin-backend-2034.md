@@ -77,5 +77,5 @@ responses are not provider evidence. Scoped oxlint: zero warnings/errors.
 Root/tests dependencies installed from unchanged frozen lockfiles, scripts disabled.
 All verification used timeout 300, env -i, private HOME/DATA_DIR/TMPDIR/cache;
 Vitest maxWorkers=2. Exact command from tests:
-`node node_modules/vitest/vitest.mjs run unit/provider-checkin.test.js --maxWorkers=2`
+`node node_modules/vitest/vitest.mjs run unit/provider-checkin-frozen-4937.test.js --maxWorkers=2`
 No full suite, browser, e2e, Docker, live accounts or remote writes were run.

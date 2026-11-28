@@ -61,8 +61,12 @@ const MODEL_KINDS = Object.freeze([
   "documentParsing"
 ]);
 
-/** Auto-ping settings are connection-scoped; the flat PATCH surface rejects them. */
-const SCOPED_SETTING_KEYS = ["claudeAutoPing", "codexAutoPing"];
+/**
+ * Connection-scoped settings: the flat PATCH surface rejects them, so this
+ * surface strips them too. The passkey mode (#1072) joins them -- it is
+ * auth-critical and scoped, and only its guarded handler may write it.
+ */
+const SCOPED_SETTING_KEYS = ["claudeAutoPing", "codexAutoPing", "passkeyMode"];
 
 function toolError(message, status) {
   const err = new Error(message);

@@ -7,7 +7,7 @@ import { USAGE_DAILY_ROLLUP_TABLE } from "./helpers/usageDailyRollups.js";
 // 19 is intentionally skipped: it is reserved for the PostgreSQL-only
 // `pg-cutover-log` migration, and check-postgres-migrations.mjs requires a
 // shared version to carry the same name in both migration sets.
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 
 export const PRAGMA_SQL = `
 PRAGMA busy_timeout = 5000;
@@ -151,6 +151,8 @@ export const TABLES = {
       invariant: "TEXT",
       // Optional [{ id, weight }]. Legacy `models` strings remain routing source.
       members: "TEXT",
+      // Nullable per-combo override; runtime injection is wired separately.
+      customPrompt: "TEXT",
       capabilities: "TEXT",
       // Optional JSON array of provider-connection ids. Empty / NULL means
       // unrestricted (current behavior). When populated, dispatch at the shared

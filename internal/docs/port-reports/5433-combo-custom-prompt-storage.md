@@ -76,3 +76,14 @@ exit "$dd_unit_status"'
 The inner `sh -c` body from that configured command passes `sh -n` with exit 0. Root separately validated `sh -n` and ran success exit 0 and failure exit 7 fixture probes, both of which kept the private log and the child exit code. `scripts/checks.sh unit`, its coverage selection, and its exit propagation are unchanged. This unit does not change product code or tests to account for that wrapper parse error.
 
 The earlier c155 and a525 lost-assertion failures are a separate exit 1 and remain unresolved. This report does not diagnose or close them.
+
+## Native checks on this head
+
+`sh scripts/checks.sh unit` with `ORQ_BASE_SHA=b52abf2bad787ee9f20afd49b7907021ef20679a` exited 1. Log: `/var/tmp/dd-orq.jGrV8d/checks-unit.log`. Scoped ESLint exited 0. `pnpm run lint:anti-slop` exited 0 with `anti-slop gate OK (0 diagnostics across 3514 files)`. The selected-test batch then failed. The new migration 39 advances `latestVersion()` and the applied list, while these existing tip pins still stop at 38:
+
+- `tests/unit/1131-capture-storage.test.js` "registers capture migration 032 in SQLite and PostgreSQL", both the SQLite and PostgreSQL fixture describes, line 97: expected 39 to be 38.
+- `tests/unit/1131-migration-parity.test.js` "registers migration 031 in both engines", line 42: expected 39 to be 38.
+- `tests/unit/api-key-stable-usage-accounting.test.js` "backfills exact matches atomically and preserves all legacy fields", line 57: expected `{ applied: 9, from: 28, to: 38 }`, received `{ applied: 10, from: 28, to: 39 }`.
+- `tests/unit/db-migration-chain.test.js` "upgrades v27 with absent history, preserving durable totals before additive recovery", line 87, and "rolls back real 028 after its first repair write, then retries and reopens", line 132: the applied list includes 39 after 38.
+
+Those four files are outside this unit's allowed paths, so this head does not edit them. No historical migration, checker, or baseline was changed. The combo prompt storage suite and `combo-management.test.js` were not the failing files.

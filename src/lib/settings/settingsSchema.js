@@ -1,5 +1,7 @@
 import { isBoolean, isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
 
+import { validateCheckinConfig } from "@/lib/providerCheckin/config.js";
+
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
 
@@ -248,13 +250,24 @@ const DEFAULT_SETTINGS = {
   postgresUser: "",
   postgresSslmode: "prefer",
   postgresAuthSource: "settings", // or "env"
+  /** Opt-in check-in configuration, validated before any persistence. */
+  autoCheckin: { enabled: false, selections: [] },
+  /**
+   * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
+   * "off" | "on" | "only". Off by default -- no passkey sign-in code exists in
+   * this tree, so the declaration stays inert. Scoped: only the guarded
+   * passkey handler may write it; the generic settings API refuses the key
+   * before any write (see `scopedKeys`).
+   */
+  passkeyMode: "off",
 };
 
 
 const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "postgresUrl", "mfaEnabled", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled"];
+// Derive passkey authority metadata and exported inventory from the same source.
+const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const scopedKeys = ["claudeAutoPing", "codexAutoPing"];
+const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin", "passkeyMode"];
 
 const typeForDefault = (value) => {
   if (value === null) return "nullable";
@@ -314,6 +327,10 @@ const constraints = {
   dataRetentionDays: { minimum: 1, maximum: 3650, integer: true },
   globalConcurrentRequests: { minimum: 0, integer: true },
   quotaProseMaxCooldownMs: { minimum: 60000, maximum: 24 * 60 * 60 * 1000, integer: true },
+  // #1072: the passkey mode accepts exactly three values. Anything else -- a
+  // wrong type, an unknown mode, a padded or differently cased mode -- is
+  // invalid. Nothing is coerced into a mode.
+  passkeyMode: { enum: ["off", "on", "only"] },
 };
 const routeValidatedKeys = new Set([
   "enableSessionCapture", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains",
@@ -335,6 +352,10 @@ export function validateSettingsPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const rule = SETTINGS_SCHEMA[key];
     if (!rule) { invalid.push(key); continue; }
+    if (key === "autoCheckin") {
+      if (!validateCheckinConfig(value)) invalid.push(key);
+      continue;
+    }
     if (key === "combosOnlyProviders" && (!Array.isArray(value) || value.some((entry) => !isString(entry)))) { invalid.push(key); continue; }
     if (routeValidatedKeys.has(key)) continue;
     if (value === null) {

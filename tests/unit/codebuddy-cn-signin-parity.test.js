@@ -58,8 +58,15 @@ describe("CodeBuddy CN connection contract", () => {
   });
 
   it("returns a fixed safe config error for API-key connections", async () => {
-    fetch.mockResolvedValue(reply({ code: 123, msg: "quota unavailable" }));
-    expect(await getCodeBuddyCnUsage(null, "fake-key")).toEqual({ message: "CodeBuddy config response rejected." });
+    const marker = "secret-upstream-body-5342";
+    fetch.mockResolvedValue(reply({ code: 123, msg: `quota unavailable ${marker}` }));
+    const result = await getCodeBuddyCnUsage(null, "fake-key");
+    expect(result).toEqual({ message: "CodeBuddy config response rejected." });
+    expect(JSON.stringify(result)).not.toContain(marker);
+    expect(JSON.stringify(result)).not.toContain("quota unavailable");
+    expect(fetch.mock.calls[0][0]).toBe("https://copilot.tencent.com/v3/config");
+    expect(fetch.mock.calls[0][1].method).toBe("GET");
+    expect(fetch.mock.calls[0][1].headers["X-API-Key"]).toBe("fake-key");
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer fake-key");
   });
 });

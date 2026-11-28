@@ -130,4 +130,27 @@ describe("frozen 9router #5342 WorkBuddy API-key contract", () => {
     }));
     expect(await failed.json()).toEqual({ valid: false, error: "CodeBuddy config request failed." });
   });
+  it.each(["oauth", "mixed", "auth_token"])("preserves the CN billing validation path for %s", async (mode) => {
+    mocks.connection = {
+      id: "billing-fixture", provider: "codebuddy-cn",
+      authType: mode === "oauth" ? "oauth" : mode === "mixed" ? "apikey" : "auth_token",
+      apiKey: mode === "auth_token" ? "staged-token" : "ignored-key",
+      ...(mode === "auth_token" ? {} : { accessToken: "oauth-token" }),
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    };
+    const before = structuredClone(mocks.connection);
+    mocks.fetch.mockResolvedValue(response({ code: 0 }));
+    __setProviderTestFetchForTesting((...args) => mocks.fetch(...args));
+    expect(await testSingleConnection("billing-fixture")).toMatchObject({ valid: true });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "https://copilot.tencent.com/v2/billing/meter/get-user-resource",
+      expect.objectContaining({ method: "POST", body: "{}", headers: expect.objectContaining({
+        Authorization: `Bearer ${mode === "auth_token" ? "staged-token" : "oauth-token"}`,
+      }) }), mocks.proxy,
+    );
+    expect(mocks.fetch.mock.calls[0][1].headers["X-API-Key"]).toBeUndefined();
+    expect(mocks.connection).toEqual(before);
+  });
+
 });

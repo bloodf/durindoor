@@ -46,7 +46,7 @@ Refs #2034.
 Composed validation (2026-11-28): base 11aec893e741a8e1724ec4402aa7b7d238f3a90e
 already includes check-in naming dependency f2edf3c9f297b2d32a6a3c6684f334a2115587e6.
 Candidate 9d4ab7f5794f087ae0247143355e4e1a03c89b47 is preserved as
-39529a0fce65af75488a38b7b2b2d79d0043f02e; all ten source/test files match it.
+39529a0fce65af75488a38b7b2b2d79d0043f02e; production code remains unchanged.
 Private evidence: /var/tmp/codebuddy-5342-9suy7poq/commands.sh and sibling logs.
 Full frozen root/CLI/tests installations passed; no dependency file changes.
 Guarded required-five.log: WorkBuddy, CN parity, Intl provider, plan fallback,
@@ -65,3 +65,14 @@ One retry with NODE_OPTIONS=--max-old-space-size=8192 reached execution but
 hit timeout 300 (exit 124, related-retry.log). This is an incomplete check,
 not a test pass. No further retry or native gate PASS is claimed.
 Original failed gate receipts were not modified. No pushes or external writes.
+
+Gate rejection follow-up: composed integration f3a10f2b4b0c via 6aa18fb0ec5;
+NoTrack/Blackbox dependency tests were merged intact, never authored here.
+Deletion flags include production testUtils.js (not a test): its CN auth_token
+billing branch remains intact, with new key-mode config and mixed-token routing.
+New mocked validation cases prove OAuth/mixed/staged billing, proxy and no mutation.
+CLI identity assertions now cover original OAuth values, mixed precedence and keys.
+CN config failure adds a secret-marker negative control; Intl adds explicit client
+identity/root-request assertions. All streaming and prior cases remain active.
+gate-fix-focused.log: seven guarded mock files / 101 tests passed, maxWorkers=2.
+Root lint retry passed (zero errors); anti-slop passed. Native gate pending.

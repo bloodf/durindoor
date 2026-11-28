@@ -46,6 +46,21 @@ const chatLookupTool = {
   },
 };
 
+/**
+ * The Chat declaration the Responses route lowers `lookupTool` into.
+ *
+ * The Responses route declares a tool flat (`{type, name, description,
+ * parameters}`); the Chat wire shape nests the same fields under `function`.
+ */
+const loweredLookupTool = {
+  type: "function",
+  function: {
+    name: "lookup",
+    description: "Look a synthetic record up.",
+    parameters: { type: "object", properties: { id: { type: "string" } } },
+  },
+};
+
 /** Chat history of eight completed tool rounds, as a finalizer request replays it. */
 function chatToolHistory(rounds = 8) {
   const messages = [{ role: "user", content: "Summarize the synthetic knowledge files." }];
@@ -93,6 +108,88 @@ const TOOLS_CASES = [
   { label: "declared", tools: [lookupTool] },
 ];
 
+/**
+ * The `tools` a fixture row must carry *into* a call, stated per row so the
+ * expectation stays independent of how the request body is built.
+ *
+ * The Responses route reads the Responses-shaped fixture; the Chat route and
+ * the resolved-target sanitizer read the Chat-shaped declaration.
+ */
+const RESPONSES_INPUT_TOOLS = {
+  absent: undefined,
+  empty: [],
+  declared: [lookupTool],
+};
+
+const CHAT_INPUT_TOOLS = {
+  absent: undefined,
+  empty: [],
+  declared: [chatLookupTool],
+};
+
+/**
+ * The `tools` each call must leave behind, stated per row.
+ *
+ * `undefined` means the result carries no `tools` key at all:
+ *
+ * - the Responses→Chat translator lowers a declared Responses tool into the
+ *   Chat declaration shape, and the Chat-target normalization then drops an
+ *   empty declaration list;
+ * - the Chat route keeps a Chat-shaped declaration verbatim and likewise drops
+ *   an empty list;
+ * - the resolved-target sanitizer never touches `tools`, so it hands back
+ *   exactly what it was given — the empty list included.
+ */
+const RESPONSES_OUTPUT_TOOLS = {
+  absent: undefined,
+  empty: undefined,
+  declared: [loweredLookupTool],
+};
+
+const CHAT_OUTPUT_TOOLS = {
+  absent: undefined,
+  empty: undefined,
+  declared: [chatLookupTool],
+};
+
+const SANITIZER_OUTPUT_TOOLS = {
+  absent: undefined,
+  empty: [],
+  declared: [chatLookupTool],
+};
+
+/**
+ * Build the `tools` field a Chat-format request body carries for a fixture
+ * row.
+ *
+ * The row array's actual emptiness decides the shape: an absent row
+ * contributes no `tools` key, an empty row an empty list, and a row that
+ * declares a tool one Chat-shaped declaration. The emptiness test has to be
+ * length-based — an array literal is never `===` to another array, so an
+ * identity comparison turned the empty row into a declared one and left the
+ * two rows indistinguishable.
+ */
+function chatToolsField(tools) {
+  if (tools === undefined) return {};
+  return { tools: tools.length === 0 ? [] : [chatLookupTool] };
+}
+
+/**
+ * Assert that `target` carries exactly the `tools` shape `expected` names.
+ *
+ * `undefined` means the body must carry no `tools` key at all; an array means
+ * it must carry exactly that list. Checking the key's presence keeps
+ * "absent" and "empty" apart — the distinction the empty row depends on.
+ */
+function expectTools(target, expected) {
+  if (expected === undefined) {
+    expect("tools" in target).toBe(false);
+    return;
+  }
+  expect("tools" in target).toBe(true);
+  expect(target.tools).toEqual(expected);
+}
+
 describe("explicit tool_choice none survives the Responses→Chat route", () => {
   for (const { label, tools } of TOOLS_CASES) {
     it(`preserves an explicit none with ${label} tool definitions`, () => {
@@ -109,6 +206,12 @@ describe("explicit tool_choice none survives the Responses→Chat route", () => 
 
       expect(out.tool_choice).toBe("none");
       expect(body).toEqual(snapshot);
+
+      // The row must reach the translator as its own shape, and the
+      // translator must act on that shape: the empty row leaves no
+      // declaration list behind, the declared row a real Chat declaration.
+      expectTools(body, RESPONSES_INPUT_TOOLS[label]);
+      expectTools(out, RESPONSES_OUTPUT_TOOLS[label]);
     });
   }
 
@@ -141,7 +244,7 @@ describe("explicit tool_choice none survives an existing Chat route", () => {
       const body = {
         model: "m",
         messages: [{ role: "user", content: "Give the final answer without more tools." }],
-        ...(tools === undefined ? {} : { tools: tools === [] ? [] : [chatLookupTool] }),
+        ...chatToolsField(tools),
         tool_choice: "none",
         parallel_tool_calls: false,
         stream: true,
@@ -151,6 +254,12 @@ describe("explicit tool_choice none survives an existing Chat route", () => {
 
       expect(out.tool_choice).toBe("none");
       expect(out.parallel_tool_calls).toBe(false);
+
+      // The empty row has to reach the route as an empty list and the
+      // declared row as a declaration; the Chat-target normalization then
+      // drops the empty list and keeps the declaration verbatim.
+      expectTools(body, CHAT_INPUT_TOOLS[label]);
+      expectTools(out, CHAT_OUTPUT_TOOLS[label]);
     });
   }
 
@@ -179,7 +288,7 @@ describe("resolved-target sanitization keeps an explicit none", () => {
       it(`keeps an explicit none for ${provider} with ${label} tool definitions`, () => {
         const body = {
           messages: [{ role: "user", content: "Give the final answer without more tools." }],
-          ...(tools === undefined ? {} : { tools: tools === [] ? [] : [chatLookupTool] }),
+          ...chatToolsField(tools),
           tool_choice: "none",
           parallel_tool_calls: false,
           stream: true,
@@ -191,6 +300,12 @@ describe("resolved-target sanitization keeps an explicit none", () => {
         expect(out.tool_choice).toBe("none");
         expect(out.parallel_tool_calls).toBe(false);
         expect(body).toEqual(snapshot);
+
+        // The sanitizer must see the row's own shape and pass it through
+        // untouched: an empty list stays an empty list, a declaration stays
+        // the declaration it was handed.
+        expectTools(body, CHAT_INPUT_TOOLS[label]);
+        expectTools(out, SANITIZER_OUTPUT_TOOLS[label]);
       });
     }
   }

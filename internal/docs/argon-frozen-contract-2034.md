@@ -26,12 +26,16 @@ A forced `pdf:false` control still loses those bytes. The final fixture mocks `p
 and refuses socket connections. PDF support uses four exact IDs (bare/low/medium/high), leaving
 Carbon, Neon, unknown Gemini 4 and Gemini 3.8 conservative. Existing limits/efforts are retained.
 
-The real `getDispatchUpstreamModelId` caller resolves the bare ID to a clean `-medium` wire ID,
-and `getModelUpstreamThinkingIntent` carries medium separately. Frozen #4934 uses tiered IDs;
-#4887's older unsuffixed wire IDs are not copied over the fork's tier identities. Explicit
-low/medium/high efforts, output_config efforts and token budgets retain their tiers. The prior
-high-default fixture is updated explicitly; other defaults remain. Gemini CLI gains just the
-bare discovery row, verified through `getProviderModels`, preserving the `gc` wire identity.
+The real `getDispatchUpstreamModelId` caller resolves the bare ID to the fork's clean `-high`
+wire ID, and `getModelUpstreamThinkingIntent` carries high separately. Both frozen diffs default
+to medium, but existing `antigravity-tool-thinking-bridge-port.test.js` and
+`antigravity-current-source-parity.test.js` explicitly pin the newer fork high default.
+The initial port changed that default and relocated the latter assertion; gate review rejected
+that regression. The correction restores both original files/expectations and retains high.
+Explicit low/medium/high efforts, output_config efforts and token budgets retain their tiers;
+requesting medium still dispatches `gemini-4-argon-medium`. Frozen #4887's older unsuffixed
+wire IDs are not copied over the fork's tier identities. Gemini CLI gains just the bare discovery
+row, verified through `getProviderModels`, preserving the `gc` wire identity.
 Quota splitting, admission rules, transport, proxy, formats and Vertex location remain untouched.
 
 ## Pricing: UNRESOLVED
@@ -47,11 +51,11 @@ of that dated contract. Existing prices are retained, not certified correct; no 
 ## Validation and limits
 
 New fixture: 17 tests; three protected suites remain byte-unchanged. Scoped run including
-the updated prior resolver suite: 5 files, 99 tests passed. Scoped ESLint: zero errors, two existing
+the original resolver and tool-thinking bridge suites: 6 files, 103 tests passed. Scoped ESLint: zero errors, two existing
 anonymous-default-export warnings. No baseline entries or generated indexes/catalogs changed.
 Root/tests dependencies installed from frozen lockfiles (ignore-scripts); final graph/store and runtime paths
 are private under `/tmp/argon-2034-private`. Commands use env-i, 300s ceiling, maxWorkers=2.
 An initial executor fixture mistakenly relied on directFetch and sent one synthetic-token request
 (returned 401); it was replaced by the explicit transport mock and socket guard before final runs.
 No real credentials/accounts, browser, e2e, Docker, full suite, push or GitHub writes were used.
-`wholeHeadParityClaim = false`: pricing remains unresolved; unrelated frozen hunks are not claimed.
+`wholeHeadParityClaim = false`: pricing remains unresolved; bare default deliberately differs; unrelated hunks are not claimed.

@@ -45,8 +45,6 @@ const ADDED_ALIASES = {
 
 // OmniRoute aliases already mapped identically before this change.
 const PRESENT_ALIASES = {
-  // Frozen decolua/9router#4934 now aligns this default (Refs #2034).
-  "gemini-4-argon": "gemini-4-argon-medium",
   "gemini-3.7-flash-high": "gemini-3.7-flash-tiered",
   "gemini-3.7-flash-medium": "gemini-3.7-flash-tiered",
   "gemini-3.7-flash-low": "gemini-3.7-flash-tiered",
@@ -58,6 +56,7 @@ const PRESENT_ALIASES = {
 // changing a bare-id default tier is a behavior change outside this unit.
 const PRESERVED_DIFFERENT_DEFAULTS = {
   "gemini-3.8-flash": { local: "gemini-3.8-flash-medium", omniroute: "gemini-3.8-flash-high" },
+  "gemini-4-argon": { local: "gemini-4-argon-high", omniroute: "gemini-4-argon-medium" },
   "gemini-4-carbon": { local: "gemini-4-carbon-high", omniroute: "gemini-4-carbon-medium" },
 };
 

@@ -50,7 +50,7 @@ describe("frozen 4934/4887 Argon request contract", () => {
     expect(result.response.status).toBe(200);
     expect(wire.send).toHaveBeenCalledTimes(1);
     const sent = JSON.parse(wire.send.mock.calls[0][1].body);
-    expect(sent.model).toBe(`${MODEL}-medium`);
+    expect(sent.model).toBe(`${MODEL}-high`);
     expect(sent.request.contents[0].parts).toContainEqual({ inlineData: { mimeType: "application/pdf", data: PDF } });
   });
   it.each([MODEL, `${MODEL}-low`, `${MODEL}-medium`, `${MODEL}-high`])("preserves Argon limits and PDF for %s", (model) => {
@@ -60,9 +60,9 @@ describe("frozen 4934/4887 Argon request contract", () => {
     expect(getCapabilitiesForModel("antigravity", model).pdf).toBe(false);
     expect(JSON.stringify(forward(model))).not.toContain(PDF);
   });
-  it.each(["ag", "agy", "antigravity"])("dispatches bare %s Argon to medium with matching preset", (alias) => {
-    expect(getDispatchUpstreamModelId(alias, MODEL, {})).toBe(`${MODEL}-medium`);
-    expect(getModelUpstreamThinkingIntent(alias, MODEL)).toEqual({ mode: "level", level: "medium" });
+  it.each(["ag", "agy", "antigravity"])("preserves bare %s Argon high default with matching preset", (alias) => {
+    expect(getDispatchUpstreamModelId(alias, MODEL, {})).toBe(`${MODEL}-high`);
+    expect(getModelUpstreamThinkingIntent(alias, MODEL)).toEqual({ mode: "level", level: "high" });
   });
   it.each(["low", "medium", "high"])("keeps explicit requested %s tier and identity", (level) => {
     for (const body of [{ reasoning_effort: level }, { output_config: { effort: level } }, { thinking: { budget_tokens: { low: 2048, medium: 8192, high: 24576 }[level] } }]) {

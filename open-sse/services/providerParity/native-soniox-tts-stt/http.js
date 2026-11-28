@@ -7,8 +7,8 @@
 // The source sends each request with no deadline (besides the 120 s poll
 // window), follows redirects and returns Soniox's error text to the caller.
 // Here every request is bounded by the caller's signal and a deadline, refuses
-// redirects, is never retried when it could start billable work, and keeps
-// only the HTTP status of a refusal.
+// redirects, is never retried or resent directly after a proxy failure when it
+// could start billable work, and keeps only the HTTP status of a refusal.
 import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
@@ -84,6 +84,14 @@ export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, cred
   }
 }
 
+/**
+ * The default transport for a billable send. With a non-strict connection
+ * proxy, proxyAwareFetch would otherwise resend a replayable body directly
+ * after a proxy failure whose outcome is unknown, so one call could start and
+ * bill the work twice. Reads and the free upload keep the ordinary fallback.
+ */
+const sendWithoutReplay = (url, init, proxyOptions) => proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
+
 /** Whether a failed send provably never reached Soniox. */
 export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code);
 
@@ -153,7 +161,8 @@ export async function sendOnce(url, init, { modality, label, credentials, signal
   const secrets = sonioxSecrets(credentials);
   let sent;
   try {
-    sent = await boundedSend(url, init, { fetchImpl, credentials, signal, timeoutMs });
+    // An injected fetchImpl (tests) receives the same init as before.
+    sent = await boundedSend(url, init, { fetchImpl: fetchImpl ?? (billable ? sendWithoutReplay : undefined), credentials, signal, timeoutMs });
   } catch (error) {
     if (provenUnsent(error)) {
       return { failure: signal?.aborted

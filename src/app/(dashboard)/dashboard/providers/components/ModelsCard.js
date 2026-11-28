@@ -1,5 +1,7 @@
 "use client";
 
+import api from "@/shared/utils/api";
+
 import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import PropTypes from "prop-types";
 import { Card, Button, Modal, ConfirmModal } from "@/shared/components";
@@ -9,10 +11,12 @@ import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useMultiSelect } from "@/shared/hooks/useMultiSelect";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
-import { createBatchResultCollector, formatModelProbeErrors, loadModelTestResults, modelTestResultKey, persistModelTestResults, updateModelProbeErrors } from "@/shared/utils/modelTestResults.js";
+import { createBatchResultCollector, loadModelTestResults, modelTestResultKey, persistModelTestResults } from "@/shared/utils/modelTestResults.js";
+
+import useModelProbeErrors from "../[id]/hooks/useModelProbeErrors.js";
 
 // ── ModelRow ───────────────────────────────────────────────────
-export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, checkbox }) {
+export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, testDisabled, checkbox }) {
   const borderColor = deleteStatus === "deleting" ? "border-dd-warning/40" : testStatus === "ok" ? "border-dd-success/40" : testStatus === "error" ? "border-dd-danger/40" : testStatus === "testing" ? "border-dd-info/40" : "border-dd-border";
   const iconClass = deleteStatus === "deleting" ? "text-dd-warning" : testStatus === "ok" ? "text-dd-success" : testStatus === "error" ? "text-dd-danger" : "text-dd-muted";
 
@@ -23,17 +27,20 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteS
         <span className={`material-symbols-outlined text-base ${iconClass}`}>
           {deleteStatus === "deleting" ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
         </span>
-        <div className="flex flex-col gap-1">
-          <code className="text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded">{fullModel}</code>
+        <div className="flex min-w-0 flex-col gap-1">
+          <code className="break-all text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded">{fullModel}</code>
           {model.name && <span className="text-xs text-dd-subtle italic pl-1">{model.name}</span>}
         </div>
+        <span role="status" className="text-xs text-dd-muted">
+          {testStatus === "testing" ? "Testing…" : testStatus === "ok" ? "Passed" : testStatus === "error" ? "Failed" : testStatus === "skipped" ? "Skipped" : "Not tested"}
+        </span>
         {onTest && (
           <div className="relative group/btn">
             <button
               type="button"
               aria-label={isTesting ? `Testing ${model.id}` : `Test ${model.id}`}
               onClick={onTest}
-              disabled={isTesting}
+              disabled={isTesting || testDisabled}
               className={`-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted transition-opacity hover:bg-dd-surface-2 hover:text-dd-accent ${isTesting ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
             >
               <span aria-hidden="true" className={`material-symbols-outlined text-sm ${isTesting ? "animate-spin motion-reduce:animate-none" : ""}`}>
@@ -86,6 +93,7 @@ ModelRow.propTypes = {
   onDeleteAlias: PropTypes.func,
   onTest: PropTypes.func,
   isTesting: PropTypes.bool,
+  testDisabled: PropTypes.bool,
   checkbox: PropTypes.node,
 };
 
@@ -133,15 +141,20 @@ AddCustomModelModal.propTypes = {
 // ── ModelsCard ─────────────────────────────────────────────────
 // Self-contained card: shows models for a provider, filtered by optional `kindFilter`.
 // kindFilter: if provided, only shows models with matching type/kinds field.
-export default function ModelsCard({ providerId, kindFilter, providerAliasOverride }) {
+export default function ModelsCard(props) {
+  return <ModelsCardContext key={JSON.stringify([props.providerId, props.kindFilter, props.providerAliasOverride])} {...props} />;
+}
+
+function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   const { copied, copy } = useCopyToClipboard();
   const [modelAliases, setModelAliases] = useState({});
   const [customModels, setCustomModels] = useState([]);
   const [modelTestResults, setModelTestResults] = useState({});
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
   const [testingBulk, setTestingBulk] = useState(false);
-  const [probeErrors, setProbeErrors] = useState({});
-  const testError = formatModelProbeErrors(probeErrors);
+  const [batchMessage, setBatchMessage] = useState("");
+  const [batchError, setBatchError] = useState("");
+  const [probeConnectionId, setProbeConnectionId] = useState("");
   const [showAddCustomModel, setShowAddCustomModel] = useState(false);
   const [connections, setConnections] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
@@ -152,7 +165,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const confirmFiredRef = useRef(false);
 
   useEffect(() => {
-    return () => { abortControllerRef.current?.abort(); };
+    return () => { abortControllerRef.current?.abort(); abortControllerRef.current = null; };
   }, []);
 
   const [suggestedModels, setSuggestedModels] = useState([]);
@@ -160,23 +173,23 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const providerAlias = providerAliasOverride || getProviderAlias(providerId);
   const effectiveType = kindFilter || "llm";
 
+  const refreshGeneration = useRef(0);
   const fetchData = useCallback(async () => {
+    const generation = ++refreshGeneration.current;
     try {
-      const [aliasRes, connRes, customRes] = await Promise.all([
-        fetch("/api/models/alias"),
-        fetch("/api/providers", { cache: "no-store" }),
-        fetch("/api/models/custom", { cache: "no-store" }),
+      const [aliasData, connData, customData] = await Promise.all([
+        api.get("/api/models/alias", { defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
+        api.get("/api/providers", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
+        api.get("/api/models/custom", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
       ]);
-      const aliasData = await aliasRes.json();
-      const connData = await connRes.json();
-      const customData = await customRes.json();
-      if (aliasRes.ok) setModelAliases(aliasData.aliases || {});
-      if (connRes.ok) setConnections((connData.connections || []).filter((c) => c.provider === providerId));
-      if (customRes.ok) setCustomModels(customData.models || []);
+      if (generation !== refreshGeneration.current) return;
+      if (aliasData !== undefined) setModelAliases(aliasData?.aliases || {});
+      if (connData !== undefined) setConnections((connData?.connections || []).filter((c) => c.provider === providerId));
+      if (customData !== undefined) setCustomModels(customData?.models || []);
     } catch (e) { console.log("ModelsCard fetch error:", e); }
   }, [providerId]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { fetchData(); return () => { refreshGeneration.current++; }; }, [fetchData]);
 
   useEffect(() => {
     let cancelled = false;
@@ -186,7 +199,18 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
     return () => { cancelled = true; };
   }, [providerId, effectiveType]);
 
-  const activeConnectionId = connections.find((connection) => connection.isActive !== false)?.id;
+  const activeConnections = connections.filter((connection) => connection.isActive !== false);
+  const activeConnectionId = activeConnections.find((connection) => connection.id === probeConnectionId)?.id || activeConnections[0]?.id;
+
+  useEffect(() => {
+    setModelTestResults({});
+    setTestingModelIds(new Set());
+    setTestingBulk(false);
+    setBatchMessage("");
+    setBatchError("");
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  }, [activeConnectionId]);
 
   // Restore the last persisted status for this provider's models on the active
   // connection. Live results from this session win over stored ones.
@@ -207,68 +231,57 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const handleSetAlias = async (modelId, alias) => {
     const fullModel = `${providerAlias}/${modelId}`;
     try {
-      const res = await fetch("/api/models/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: fullModel, alias }),
-      });
-      if (res.ok) await fetchData();
+      await api.put("/api/models/alias", { model: fullModel, alias });
+      await fetchData();
     } catch (e) { console.log("set alias error:", e); }
   };
 
   const handleDeleteAlias = async (alias) => {
     try {
-      const res = await fetch(`/api/models/alias?alias=${encodeURIComponent(alias)}`, { method: "DELETE" });
-      if (res.ok) await fetchData();
+      await api.del(`/api/models/alias?alias=${encodeURIComponent(alias)}`, { defaultHeaders: false });
+      await fetchData();
     } catch (e) { console.log("delete alias error:", e); }
   };
 
   const handleAddCustomModel = async (modelId) => {
     try {
-      const res = await fetch("/api/models/custom", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerAlias, id: modelId, type: effectiveType }),
-      });
-      if (res.ok) {
-        await fetchData();
-        window.dispatchEvent(new CustomEvent("customModelChanged"));
-      }
+      await api.post("/api/models/custom", { providerAlias, id: modelId, type: effectiveType });
+      await fetchData();
+      window.dispatchEvent(new CustomEvent("customModelChanged"));
     } catch (e) { console.log("add custom model error:", e); }
   };
 
   const handleDeleteCustomModel = async (modelId) => {
     try {
       const params = new URLSearchParams({ providerAlias, id: modelId, type: effectiveType });
-      const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
-      if (res.ok) {
-        await fetchData();
-        window.dispatchEvent(new CustomEvent("customModelChanged"));
-      }
+      await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
+      await fetchData();
+      window.dispatchEvent(new CustomEvent("customModelChanged"));
     } catch (e) { console.log("delete custom model error:", e); }
   };
 
   const handleTestModel = async (modelId) => {
     if (testingModelIds.has(modelId)) return;
+    if (abortControllerRef.current) return;
     setTestingModelIds((prev) => new Set(prev).add(modelId));
     const connectionId = activeConnectionId;
     try {
-      const res = await fetch("/api/models/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }),
+      const data = await api.post("/api/models/test", { model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }).catch((error) => {
+        if (error.body) return error.body;
+        throw error;
       });
-      const data = await res.json();
       const outcome = probeOutcome(data);
+      if (!isCurrentProbe(modelId)) return;
       setModelTestResults((prev) => ({ ...prev, [modelId]: outcome }));
-      setProbeErrors((prev) => updateModelProbeErrors(prev, `${providerAlias}/${modelId}`, connectionId, outcome === "error" ? data.error || "Model not reachable" : null));
+      recordProbeError(modelId, outcome === "error" ? data.error || "Model not reachable" : null);
       persistModelTestResults({
         [modelTestResultKey(`${providerAlias}/${modelId}`, connectionId)]: { state: outcome, error: data.error || null },
       });
     } catch {
+      if (!isCurrentProbe(modelId)) return;
       setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
-      setProbeErrors((prev) => updateModelProbeErrors(prev, `${providerAlias}/${modelId}`, connectionId, "Network error"));
-    } finally { setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; }); }
+      recordProbeError(modelId, "Network error");
+    } finally { if (isCurrentProbe(modelId)) setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; }); }
   };
 
   // Built-in models — filter by kindFilter if provided
@@ -287,6 +300,19 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
       && !builtInModels.some((b) => b.id === m.id)
   );
 
+  // The media surface can change provider/kind without changing its alias.
+  const { error: testError, recordError: recordProbeError, isCurrent: isCurrentProbe } = useModelProbeErrors(
+    providerAlias, activeConnectionId, [...builtInModels, ...myCustomModels].map((model) => model.id),
+    JSON.stringify([providerId, effectiveType]),
+  );
+
+  const probeInventory = JSON.stringify([...builtInModels, ...myCustomModels].map((model) => model.id).sort());
+  useEffect(() => {
+    const ids = new Set(JSON.parse(probeInventory));
+    setTestingModelIds((previous) => new Set([...previous].filter((id) => ids.has(id))));
+    setModelTestResults((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => ids.has(id))));
+  }, [probeInventory]);
+
   const displayModels = builtInModels;
   const suggestedNotAdded = suggestedModels.filter((model) =>
     !builtInModels.some((item) => item.id === model.id) && !myCustomModels.some((item) => item.id === model.id)
@@ -296,24 +322,29 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
     myCustomModels.map(m => ({ ...m, _key: `${m.providerAlias}:${m.id}:${m.type}` })),
     [myCustomModels]
   );
-  const { selectedIds, selectedItems, allSelected, toggleItem, toggleAll, clearSelection, setSelectedIds } = useMultiSelect(keyedCustomModels, "_key");
+  const keyedModels = useMemo(() => [
+    ...displayModels.map((model) => ({ ...model, providerAlias, type: kindFilter || getModelKind(model, "llm"), _key: `builtin:${model.id}` })),
+    ...keyedCustomModels,
+  ], [displayModels, providerAlias, kindFilter, keyedCustomModels]);
+  const { selectedIds, selectedItems, allSelected, toggleItem, toggleAll, clearSelection, setSelectedIds } = useMultiSelect(keyedModels, "_key");
+  const selectedCustomCount = selectedItems.filter((model) => keyedCustomModels.some((custom) => custom._key === model._key)).length;
 
   const selectedItemsRef = useRef(selectedItems);
   useEffect(() => { selectedItemsRef.current = selectedItems; }, [selectedItems]);
 
   /** Keep failed custom-model deletions visible in the confirmation for retry. */
   const handleBulkDelete = () => {
-    if (bulkDeleting || selectedItems.length === 0) return;
+    if (bulkDeleting || selectedCustomCount === 0) return;
     if (testingBulk) return;
     setDeleteError("");
     setConfirmState({
       title: "Delete Custom Models",
-      message: `Delete ${selectedItems.length} custom model(s)?`,
+      message: `Delete ${selectedCustomCount} custom model(s)?`,
       onConfirm: async () => {
         if (confirmFiredRef.current) return; confirmFiredRef.current = true;
         setDeleteError("");
         setBulkDeleting(true);
-        const currentSelected = selectedItemsRef.current;
+        const currentSelected = selectedItemsRef.current.filter((model) => keyedCustomModels.some((custom) => custom._key === model._key));
         setDeleteStatus(Object.fromEntries(currentSelected.map(m => [m.id, "deleting"])));
         try {
           let ok = 0; let failed = 0;
@@ -321,11 +352,9 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
           for (const model of currentSelected) {
             try {
               const params = new URLSearchParams({ providerAlias: model.providerAlias, id: model.id, type: model.type });
-              const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
-              if (res.ok) {
-                ok++;
-                deletedKeys.add(model._key);
-              } else failed++;
+              await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
+              ok++;
+              deletedKeys.add(model._key);
             } catch (err) { console.error("Delete failed:", model.id, err); failed++; }
           }
           // Acknowledged deletions stay removed even when the following refresh fails.
@@ -351,14 +380,17 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
     });
   };
 
-  const readSSEStream = async (response, onResult) => {
+  const readSSEStream = async (response, onResult, signal) => {
     const reader = response.body.getReader();
+    const cancel = () => { reader.cancel().catch(() => {}); };
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
     const decoder = new TextDecoder();
     let buffer = "";
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || signal.aborted) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() || "";
@@ -366,11 +398,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
           if (line.startsWith("data: ")) {
             try {
               const data = JSON.parse(line.slice(6));
-              if (data.done || data.error) {
-                if (!data.done) onResult(data);
-              } else {
-                onResult(data);
-              }
+              onResult(data);
             } catch (err) {
               console.error("SSE parse error:", err);
             }
@@ -382,13 +410,14 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         if (line.startsWith("data: ")) {
           try {
             const data = JSON.parse(line.slice(6));
-            if (!data.done) onResult(data);
+            onResult(data);
           } catch (err) {
             console.error("SSE parse error:", err);
           }
         }
       }
     } finally {
+      signal.removeEventListener("abort", cancel);
       try { reader.releaseLock(); } catch {}
     }
   };
@@ -396,20 +425,26 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const handleCancelBulkTest = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
-      abortControllerRef.current = null;
     }
   };
 
   const handleBulkTest = async () => {
-    if (testingBulk || selectedItems.length === 0) return;
+    if (abortControllerRef.current || testingBulk || testingModelIds.size > 0 || selectedItems.length === 0) return;
     if (bulkDeleting) return;
     const currentSelected = selectedItemsRef.current;
-    if (currentSelected.length > 200) return;
+    if (currentSelected.length > 200) { setBatchError("Select at most 200 models, then retry."); return; }
+    if (!activeConnectionId) { setBatchError("Add an active account before testing models."); return; }
+    setBatchError("");
+    setBatchMessage(`Testing 0 of ${currentSelected.length} models…`);
     setTestingBulk(true);
     const abortCtrl = new AbortController();
     abortControllerRef.current = abortCtrl;
     const connectionId = activeConnectionId;
     const collector = createBatchResultCollector(abortCtrl.signal, connectionId);
+    const expected = new Map(currentSelected.map((model) => [`${model.providerAlias}/${model.id}`, model.id]));
+    const completed = new Set();
+    let streamDone = false;
+    let streamError = "";
 
     setModelTestResults(prev => {
       const updated = { ...prev };
@@ -423,6 +458,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         kind: model.type || "llm",
       }));
 
+      // SSE streaming requires the raw response body.
       const res = await fetch("/api/models/test/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -430,29 +466,36 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         signal: abortCtrl.signal,
       });
 
+      if (abortControllerRef.current !== abortCtrl) return;
       if (!res.ok) {
-        setModelTestResults(prev => {
-          const updated = { ...prev };
-          currentSelected.forEach(m => {
-            if (updated[m.id] === "testing") delete updated[m.id];
-          });
-          return updated;
-        });
-        return;
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Request failed (${res.status}). Retry selected models.`);
       }
 
       await readSSEStream(res, (result) => {
+        if (abortControllerRef.current !== abortCtrl || abortCtrl.signal.aborted) return;
+        if (result.done) { streamDone = true; return; }
         if (result.model) {
+          if (!expected.has(result.model) || completed.has(result.model)) return;
           const status = probeOutcome(result);
-          // Drop events that arrive after Stop so a cancelled run cannot write.
+          const modelId = expected.get(result.model);
+          // Reject context changes as well as events arriving after Stop.
+          if (!result.model.startsWith(`${providerAlias}/`) || !isCurrentProbe(modelId)) return;
           if (!collector.accept(result.model, status, result.error)) return;
-          const modelId = result.model.substring(result.model.lastIndexOf("/") + 1);
+          completed.add(result.model);
+          setBatchMessage(`Testing ${completed.size} of ${currentSelected.length} models…`);
+          recordProbeError(modelId, status === "error" ? result.error || "Model not reachable" : null);
           setModelTestResults(prev => ({ ...prev, [modelId]: status }));
         } else if (result.error) {
-          console.error("Batch test server error:", result.error);
+          streamError = result.error;
         }
-      });
+      }, abortCtrl.signal);
 
+      if (abortControllerRef.current !== abortCtrl) return;
+      if (!abortCtrl.signal.aborted && (streamError || !streamDone || completed.size !== currentSelected.length)) {
+        setBatchError(streamError || "The batch ended before all selected models completed. Retry selected models.");
+      }
+      setBatchMessage(`${abortCtrl.signal.aborted ? "Cancelled" : "Completed"} ${completed.size} of ${currentSelected.length} models.`);
       setModelTestResults(prev => {
         const updated = { ...prev };
         let changed = false;
@@ -462,7 +505,9 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         return changed ? updated : prev;
       });
     } catch (err) {
-      if (err.name !== "AbortError") console.error("Bulk test failed:", err);
+      if (abortControllerRef.current !== abortCtrl) return;
+      if (!abortCtrl.signal.aborted) setBatchError(err.message || "Batch test failed. Retry selected models.");
+      setBatchMessage(`${abortCtrl.signal.aborted ? "Cancelled" : "Completed"} ${completed.size} of ${currentSelected.length} models.`);
       setModelTestResults(prev => {
         const updated = { ...prev };
         currentSelected.forEach(m => {
@@ -471,9 +516,12 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         return updated;
       });
     } finally {
-      persistModelTestResults(collector.results());
-      setTestingBulk(false);
-      abortControllerRef.current = null;
+      // A retired context cannot write over its replacement run.
+      if (abortControllerRef.current === abortCtrl) persistModelTestResults(collector.results());
+      if (abortControllerRef.current === abortCtrl) {
+        setTestingBulk(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -485,13 +533,23 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         </div>
         <p role="status" aria-live="polite" className="text-xs text-dd-danger mb-3 break-words">{testError}</p>
 
-        {myCustomModels.length > 0 && (
+        <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-dd-muted">
+          Probe account
+          <select aria-label="Probe account" value={activeConnectionId || ""} onChange={(event) => setProbeConnectionId(event.target.value)} className="rounded border border-dd-border bg-dd-surface px-2 py-1 text-dd-text">
+            {activeConnections.length === 0 && <option value="">No active account</option>}
+            {activeConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.id}</option>)}
+          </select>
+        </label>
+        <p role="status" aria-live="polite" className="mb-2 text-xs text-dd-muted">{batchMessage}</p>
+        {batchError && <p role="alert" className="mb-3 break-words text-xs text-dd-danger">{batchError}</p>}
+        {keyedModels.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs text-dd-muted cursor-pointer">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleAll}
+                disabled={testingBulk || bulkDeleting}
                 className="size-4 rounded border-dd-border"
               />
               {allSelected ? "Unselect all" : "Select all"}
@@ -509,14 +567,14 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
                   Cancel
                 </Button>
               ) : (
-                <Button size="sm" variant="secondary" icon="science" onClick={handleBulkTest}>
+                <Button size="sm" variant="secondary" icon="science" onClick={handleBulkTest} disabled={testingModelIds.size > 0 || !activeConnectionId || selectedIds.length > 200}>
                   Test Selected ({selectedIds.length})
                 </Button>
               )}
-              <Button size="sm" variant="secondary" icon="delete" onClick={handleBulkDelete} disabled={bulkDeleting}>
-                Delete Selected ({selectedIds.length})
+              <Button size="sm" variant="secondary" icon="delete" onClick={handleBulkDelete} disabled={bulkDeleting || testingBulk || selectedCustomCount === 0}>
+                Delete Selected ({selectedCustomCount})
               </Button>
-              <Button size="sm" variant="ghost" onClick={clearSelection}>
+              <Button size="sm" variant="ghost" onClick={clearSelection} disabled={testingBulk || bulkDeleting}>
                 Clear
               </Button>
             </div>
@@ -540,8 +598,10 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
                 testStatus={modelTestResults[model.id]}
                 deleteStatus={deleteStatus[model.id]}
                 onTest={connections.length > 0 ? () => handleTestModel(model.id) : undefined}
-                isTesting={testingModelIds.has(model.id)}
+                isTesting={testingModelIds.has(model.id) || modelTestResults[model.id] === "testing"}
+                testDisabled={testingBulk}
                 isFree={model.isFree}
+                checkbox={<input type="checkbox" aria-label={`Select ${model.id}`} checked={selectedIds.includes(`builtin:${model.id}`)} onChange={() => toggleItem(`builtin:${model.id}`)} disabled={testingBulk || bulkDeleting} className="size-4 shrink-0 rounded border-dd-border" />}
               />
             );
           })}
@@ -558,11 +618,14 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
                 testStatus={modelTestResults[model.id]}
                 deleteStatus={deleteStatus[model.id]}
                 onTest={connections.length > 0 ? () => handleTestModel(model.id) : undefined}
-                isTesting={testingModelIds.has(model.id)}
+                isTesting={testingModelIds.has(model.id) || modelTestResults[model.id] === "testing"}
+                testDisabled={testingBulk}
                 isCustom
                 checkbox={
                   <input
                     type="checkbox"
+                    aria-label={`Select ${model.id}`}
+                    disabled={testingBulk || bulkDeleting}
                     checked={selectedIds.includes(model._key)}
                     onChange={() => toggleItem(model._key)}
                     className="size-4 shrink-0 rounded border-dd-border"
@@ -615,7 +678,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   );
 }
 
-ModelsCard.propTypes = {
+ModelsCard.propTypes = ModelsCardContext.propTypes = {
   providerId: PropTypes.string.isRequired,
   kindFilter: PropTypes.string, // e.g. "tts", "embedding" — filters models shown
   providerAliasOverride: PropTypes.string, // override alias (e.g. for custom-embedding nodes using prefix)

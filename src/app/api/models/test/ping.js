@@ -97,8 +97,11 @@ function isConversationChatModel(model) {
   return Boolean(web && (!web.serviceKinds || web.serviceKinds.includes("llm")));
 }
 
-async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
+async function pingModelByKindImpl(model, kind, baseUrl, connectionId, signal) {
+  signal?.throwIfAborted();
+  const timeoutSignal = (ms) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
   const headers = await getInternalHeaders();
+  signal?.throwIfAborted();
   if (isString(connectionId) && connectionId.trim()) {
     headers["x-connection-id"] = connectionId.trim();
   }
@@ -109,7 +112,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
       method: "POST",
       headers,
       body: JSON.stringify({ model, input: "test" }),
-      signal: AbortSignal.timeout(15000)
+      signal: timeoutSignal(15000)
     });
     const latencyMs = Date.now() - start;
     const rawText = await res.text().catch(() => "");
@@ -134,7 +137,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
       method: "POST",
       headers,
       body: JSON.stringify(imageBody),
-      signal: AbortSignal.timeout(60000)
+      signal: timeoutSignal(60000)
     });
     const latencyMs = Date.now() - start;
     const rawText = await res.text().catch(() => "");
@@ -158,7 +161,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ model, input: "Test.", response_format: "mp3" }),
-      signal: AbortSignal.timeout(30000)
+      signal: timeoutSignal(30000)
     });
     const latencyMs = Date.now() - start;
     const buf = new Uint8Array(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
@@ -184,7 +187,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
       method: "POST",
       headers: Object.fromEntries(Object.entries(headers).filter(([key]) => key.toLowerCase() !== "content-type")),
       body: form,
-      signal: AbortSignal.timeout(15000)
+      signal: timeoutSignal(15000)
     });
     const latencyMs = Date.now() - start;
     const rawText = await res.text().catch(() => "");
@@ -213,7 +216,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
         documents: ["hello world"],
         top_n: 1
       }),
-      signal: AbortSignal.timeout(15000)
+      signal: timeoutSignal(15000)
     });
     const latencyMs = Date.now() - start;
     const rawText = await res.text().catch(() => "");
@@ -245,7 +248,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
           probe: { type: "noul", instructions: "Is the customer reporting a billing problem?" }
         }
       }),
-      signal: AbortSignal.timeout(15000)
+      signal: timeoutSignal(15000)
     });
     const latencyMs = Date.now() - start;
     const rawText = await res.text().catch(() => "");
@@ -289,7 +292,7 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
       messages: [{ role: "user", content: "hi" }]
     }),
     // High-effort reasoning models can take more than 15 s to answer (decolua/9router#4825).
-    signal: AbortSignal.timeout(60000)
+    signal: timeoutSignal(60000)
   }, fetchChatProbe);
   const latencyMs = Date.now() - start;
 
@@ -370,10 +373,10 @@ async function pingModelByKindImpl(model, kind, baseUrl, connectionId) {
   return { ok: true, latencyMs, error: null, status: res.status };
 }
 
-export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, connectionId = null) {
+export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, connectionId = null, signal) {
   const start = Date.now();
   try {
-    return await pingModelByKindImpl(model, kind, baseUrl, connectionId);
+    return await pingModelByKindImpl(model, kind, baseUrl, connectionId, signal);
   } catch (error) {
     if (!(error instanceof ModelTestTransportError)) throw error;
     return { ok: false, status: error.status, error: error.message, latencyMs: Date.now() - start };

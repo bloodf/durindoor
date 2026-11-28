@@ -560,7 +560,8 @@ export function resolveOpenAiEffort(level, provider, model, caps = null) {
     if (level !== "none" && !hasReasoningTier(allowed)) throw unsupportedReasoningEffortError(level, allowed, model);
     // Declared tiers beat the unlisted fallback. A known effort, and an
     // unrecognized one ranked as high, moves to the next higher non-none tier.
-    // When every declared tier is lower, use the lowest non-none tier.
+    // When every declared tier is lower, the compatibility fallback applies:
+    // minimal/none → low, ultra → max, max/ultra → xhigh, high, then the first declared non-none tier.
     if (level !== "none" && Array.isArray(caps?.thinkingEfforts)) {
       const ranked = allowed
         .filter((tier) => tier !== "none" && EFFORT_TIER_ORDER.includes(tier))

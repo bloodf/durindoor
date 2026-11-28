@@ -21,6 +21,9 @@ const isRecord = (value) => value !== null && isObject(value) && !Array.isArray(
 const read = (response, signal, maxBytes) => readBodyWithTimeout(response, { signal, maxBytes, timeoutMs: PROVIDER_BODY_TIMEOUT_MS });
 /** An abort after the chat send keeps the request-scoped marker, so no layer replays it. */
 const scopedAbort = () => Object.assign(new DOMException("Provider request aborted", "AbortError"), { claudeRequestScoped: true });
+const UNKNOWN_MESSAGE = "Blackbox Web chat outcome is unknown; the request was not replayed";
+/** A chat body that broke after the send: a fixed, request-scoped transport error with no cause. */
+const outcomeUnknownError = () => Object.assign(new Error(UNKNOWN_MESSAGE), { code: OUTCOME_UNKNOWN, claudeRequestScoped: true });
 
 export class BlackboxWebExecutor extends WebSessionExecutor {
  constructor() { super("blackbox-web", { id:"blackbox-web", baseUrl:API }); }
@@ -70,7 +73,7 @@ export class BlackboxWebExecutor extends WebSessionExecutor {
   // a refusal or a completion is terminal: the existing request-scoped marker stops the
   // account fallback and the outer transient retry, and the response is never a success.
   const uncertain=(status=502)=>{
-   const response=errorResponse(status,"Blackbox Web chat outcome is unknown; the request was not replayed",{type:"upstream_error",code:OUTCOME_UNKNOWN});
+   const response=errorResponse(status,UNKNOWN_MESSAGE,{type:"upstream_error",code:OUTCOME_UNKNOWN});
    response.upstreamPartialOutput=true;
    return {response,url:API,headers:{},transformedBody:payload,claudeRequestScoped:true};
   };
@@ -91,8 +94,9 @@ export class BlackboxWebExecutor extends WebSessionExecutor {
    if (input.signal?.aborted) throw scopedAbort();
    if (cause instanceof BodyReadTimeoutError) return uncertain(504);
    // The shared transport contract settles an unreadable billable body as a transport error,
-   // which needs the throw; the marker keeps every layer from replaying it.
-   throw Object.assign(cause, { claudeRequestScoped: true });
+   // which needs the throw; the marker keeps every layer from replaying it. The socket error
+   // is dropped, not wrapped: its text and cause would otherwise reach the client and logs.
+   throw outcomeUnknownError();
   }
   if (!text||isHtml(res,text)) return uncertain();
   if(/please login|login required|authentication required/i.test(text)) return error(401,EXPIRED); if(/rate limit|too many requests/i.test(text)) return error(429,"Blackbox rate limit exceeded"); if(/not upgraded|upgrade to a premium plan|please upgrade/i.test(text)) return error(402,"Blackbox subscription required");

@@ -65,6 +65,7 @@ export const NAV_SECTIONS = [
       { type: "item", href: "/dashboard/usage", label: "Usage", icon: "bar_chart" },
       { type: "item", href: "/dashboard/timeline", label: "Timeline", icon: "timeline" },
       { type: "item", href: "/dashboard/quota", label: "Quota Tracker", icon: "data_usage" },
+      { type: "item", href: "/dashboard/checkin", label: "Check-in", icon: "checklist", exact: true },
       { type: "item", href: "/dashboard/health", label: "Health", icon: "monitor_heart" },
       { type: "item", href: "/dashboard/console-log", label: "Console Log", icon: "terminal", exact: true },
     ],

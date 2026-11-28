@@ -37,6 +37,7 @@ describe("SidebarNavIcons information architecture", () => {
       "/dashboard/usage",
       "/dashboard/timeline",
       "/dashboard/quota",
+      "/dashboard/checkin",
       "/dashboard/health",
       "/dashboard/console-log",
     ]);

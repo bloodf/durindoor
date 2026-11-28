@@ -35,7 +35,7 @@ async function loadDemo() {
 
 const SEEDED_PROVIDERS = [
   "claude", "anthropic", "codex", "gemini-cli", "github", "antigravity", "kiro", "cursor", "groq",
-  "openrouter", "deepseek", "ollama-local", "openai-compatible-ravenhill", "openai", "elevenlabs", "tavily", "firecrawl", "custom-embedding-forge",
+  "openrouter", "deepseek", "ollama-local", "openai-compatible-ravenhill", "openai", "elevenlabs", "tavily", "firecrawl", "custom-embedding-forge", "qoder",
 ];
 const QUOTA_KEYS = {
   claude: "session (5h)", codex: "session", "gemini-cli": "gemini-3.1-pro-preview", github: "premium_interactions",

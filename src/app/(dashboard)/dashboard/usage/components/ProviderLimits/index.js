@@ -215,6 +215,8 @@ export default function ProviderLimits() {
     handleResetLimit,
     handleViewCodexResetCredits,
     handleViewClaudeResets,
+    handleViewGlmResetCards,
+    handleGlmResetRefresh,
     handleDeleteConnection,
     handleToggleConnectionActive,
     handleRefreshToken,
@@ -551,6 +553,7 @@ export default function ProviderLimits() {
           handleShowQuota={handleShowQuota}
           handleToggleConnectionActive={handleToggleConnectionActive}
           handleUltrafast={handleUltrafast}
+          handleViewGlmResetCards={handleViewGlmResetCards}
           handleViewClaudeResets={handleViewClaudeResets}
           handleViewCodexResetCredits={handleViewCodexResetCredits}
           keyboardProvider={keyboardProvider}
@@ -593,7 +596,7 @@ export default function ProviderLimits() {
       <ConfirmDialog open={Boolean(resetConfirmState)} onCancel={() => { if (!resettingLimitId) setResetConfirmState(null); }} onConfirm={async () => { const connection = resetConfirmState?.connection; if (!connection) return; await handleResetLimit(connection.id, connection.provider, resetConfirmState?.grantId); setResetConfirmState(null); }} title={resetConfirmState?.connection?.provider === "claude" ? "Reset Claude limits?" : "Reset Codex limit?"} message={resetConfirmState?.connection?.provider === "claude" ? `Refills your ${formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears)} now for ${getConnectionLabel(resetConfirmState.connection) || "this account"} · your weekly reset day stays ${formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt)}. This cannot be undone. Resets left: ${resetConfirmState.resetCreditCount ?? 0}.` : `Use 1 Codex reset credit for ${getConnectionLabel(resetConfirmState?.connection || {}) || "this account"}. This cannot be undone. Remaining credits: ${resetConfirmState?.resetCreditCount ?? 0}.`} confirmLabel="Reset limit" cancelLabel="Cancel" tone="danger" pending={Boolean(resettingLimitId)} />
       <ConfirmDialog open={Boolean(deleteConfirmState)} onCancel={() => { if (!deletingId) setDeleteConfirmState(null); }} onConfirm={async () => { const connection = deleteConfirmState; if (!connection) return; await handleDeleteConnection(connection.id); setDeleteConfirmState(null); }} title="Delete connection?" message={`Delete ${getConnectionLabel(deleteConfirmState || {}) || "this connection"}? This cannot be undone.`} confirmLabel="Delete connection" cancelLabel="Cancel" tone="danger" pending={Boolean(deletingId)} />
 
-      <ResetCreditsModal resetCreditsState={resetCreditsState} setResetCreditsState={setResetCreditsState} />
+      <ResetCreditsModal onGlmRefresh={handleGlmResetRefresh} resetCreditsState={resetCreditsState} setResetCreditsState={setResetCreditsState} />
 
       <EditConnectionModal isOpen={showEditModal} connection={selectedConnection} proxyPools={proxyPools} onSave={handleUpdateConnection} onClose={() => { setShowEditModal(false); setSelectedConnection(null); }} />
     </div>);

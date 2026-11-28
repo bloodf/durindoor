@@ -803,6 +803,13 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
                   const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND ||
                     m.quotaFamily === "review" && listed.has(m.upstreamModelId));
                   rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
+                } else if (providerId === "openrouter") {
+                  // The free catalog decides which chat models exist. The static
+                  // snapshot stays the fallback when that lookup fails. Embeddings,
+                  // speech, image, rerank, and System One rows are not in the feed.
+                  const listed = liveModels.map((m) => m.id);
+                  const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND);
+                  rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
                 } else if (unionRegistryLiveModels || LIVE_MODEL_UNION_PROVIDERS.has(providerId)) {
                   rawModelIds = Array.from(new Set([...rawModelIds, ...liveModels.map((m) => m.id)]));
                 } else if (!enrichExistingOnly) {

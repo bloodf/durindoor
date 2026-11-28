@@ -8,7 +8,12 @@ import { planWebsiteBrowserShards, extractPlaywrightTests, verifyWebsiteBrowserC
 import { findOwnedProcesses, cleanupShardServer } from "../../scripts/lib/website-shard-server.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const cli = path.join(root, "website/node_modules/@playwright/test/cli.js");
+// The website package has its own lockfile. Unit installs provide the same
+// @playwright/test from the root app, so use that CLI when the website copy is absent.
+const cli = [
+  path.join(root, "website/node_modules/@playwright/test/cli.js"),
+  path.join(root, "node_modules/@playwright/test/cli.js"),
+].find((candidate) => existsSync(candidate));
 const configURL = new URL("../../website/playwright.config.mjs", import.meta.url).href;
 
 describe("browser checkpoint follow-ups", () => {

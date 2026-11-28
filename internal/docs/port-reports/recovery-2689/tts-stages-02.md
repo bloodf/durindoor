@@ -4,6 +4,8 @@ Status: **NOT READY**. This is a mechanical private assembly record. No candidat
 
 ## Frozen revisions and verification identity
 
+Historical private assembly record, retained on the native branch; it is not part of frozen #2733 (`375c54797482bb8a6544adb8b048f803b4787a48`). The listed `2034-*-transport-replay.md` files are historical candidate-tree paths and are absent from that frozen published tree; their names here record the assembled candidate contents, not published links or current gate evidence.
+
 - Frozen base (`origin/main` at capture): `795f37e414a149fae28531bc486e1918eda96320`.
 - Private candidate branch: `auth/recovery-2689-tts-stages-02`.
 - Candidate head after assembly: `228c9e2741ed7ec33161fe56cc2cb1c9b0acc376`.
@@ -21,7 +23,7 @@ The native worktree started at `f85f2eb69360b18003fe8c2710d9beb758974820` on `or
 | HuggingFace | `d423ab84f73604d9ed13bbe2a67ff8d3bb377dce` | `1337445d854014b6b5954dc27ebed7acc6a192d0` | Exact pure cherry-pick (`-x`); 7 paths. |
 | Fish Audio | `8f4fc37ee778aeb99f59e450de5ff932e95dae1b` | `4c61be55f7e5024b7a65892da05a892881485e72` | Exact copy of the eight assigned paths from the frozen merge tree. |
 
-Fish Audio is this plan's original source lane. The recovery report had treated its producer branch as an independent claim; it is not a duplicate external owner. The frozen source includes the stronger 503 assertion that billable unknown work retains `acceptedJob`. The older producer commit `1892820` and its weaker “no acceptedJob” assertion were not copied.
+Fish Audio is this plan's original source lane. The earlier recovery report's conflict discussion reflected the old `62d08b` source-base comparison, where an older producer version had a weaker 503 assertion. The exact frozen test blob `d17fe63d8c99a79634b3d01078f80245f5b7774b` at `8f4fc37ee778aeb99f59e450de5ff932e95dae1b` asserts that billable unknown 503 work retains `acceptedJob`; the older producer commit `1892820` was not copied. This reconciles historical source-base drift and describes source assertions only, not a test run.
 
 | Transport correction | Supplied gated source commit | Candidate commit | Stable patch ID |
 | --- | --- | --- | --- |

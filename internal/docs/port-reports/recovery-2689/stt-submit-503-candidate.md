@@ -4,7 +4,7 @@ Status: **NOT READY**. Mechanical source-only assembly record; no gate, qualific
 
 ## Frozen base
 
-The frozen C2 candidate `auth/recovery-2689-stt-stages-03-corrected` at head `9c55eef81963b0775db5c017c2d501e07688b7b9` is review-rejected because the Gladia and Rev AI billable submit 503 carried no accepted-job marker, so the account loop could upload and submit the same audio again on the next account. That ref was left unchanged: it is not an ancestor of this candidate and no path inside it was edited.
+The frozen C2 candidate `auth/recovery-2689-stt-stages-03-corrected` at head `9c55eef81963b0775db5c017c2d501e07688b7b9` is review-rejected because the Gladia and Rev AI billable submit 503 carried no accepted-job marker, so the account loop could upload and submit the same audio again on the next account. That ref was left unchanged: C2 is an ancestor of this candidate, which is three authored picks above it. `git merge-base` of the immutable base and candidate heads returns C2; no path inside the frozen ref was edited.
 
 ## Candidate
 
@@ -24,7 +24,7 @@ Stable patch IDs below were computed from each exact source commit; every pick r
 | `19f76f9c6f5fb54d28fa34432937e8e721df8908` | `20d5c012ecbce976235ff8dc043cae2b03bb5e43` | `c0d9f65fce84ca1268e18e0811d0092ed7d39dc3` | Gladia suite required file name |
 | `6706590fadf303ad6d82fc201409fb237d43ecf9` | `4010c48c57bd41e2432648ac18efe6c47f33299d` | `15e4547b8e01c6d07fcdb56dfaa1332e35597019` | Rev AI submit 503 accepted-job accounting: http, new suite, report |
 
-All eight blobs in the candidate are byte-identical to the authored source blobs.
+Seven candidate blobs match their initial authored source blobs. The eighth, `internal/docs/port-reports/2034-gladia-stt-submit-503.md`, includes the intentional suite-path correction from required rename pick `19f76f9c6f5fb54d28fa34432937e8e721df8908` (source `20d5c012ecbce976235ff8dc043cae2b03bb5e43`); it is byte-identical to that cumulative final authored result, rather than the initial `5198461fe67ddcb9967442648dbe3261196a67c8` blob.
 
 | Path | Added | Removed |
 | --- | ---: | ---: |
@@ -39,7 +39,7 @@ All eight blobs in the candidate are byte-identical to the authored source blobs
 
 ### Exclusions
 
-- **Native integration ancestry.** Both source lanes are based on an integration merge. Only the three authored per-commit patches were picked. The source-fix parents differ from C2 in 1235 paths; none of them were imported, and no merge, ancestry, or unrelated commit was carried into the candidate.
+- **Native integration ancestry.** Both source lanes are based on an integration merge. Only the three authored per-commit patches were picked. The source-fix parents differ from C2 in 1235 paths; none of those unrelated changes were imported, and no native integration merge, native integration ancestry, or unrelated commit was carried into the candidate. C2 ancestry is retained.
 - **Unrelated feedback and provider model lists.** No commit outside the two source fix lanes was picked, and no source assertion or provider model list outside the owned corrections was transplanted.
 - **Registration.** No provider registration, catalog, map, or shared/public surface was touched. Both adapters stay staged and unregistered.
 - **Protected suites.** `tests/unit/native-gladia-stt.test.js` and `tests/unit/native-revai-stt.test.js` are byte-identical to their C2 blobs.

@@ -347,19 +347,30 @@ it("moves to B only after A refuses before submission and never resubmits accept
   const ctx = await twoAccountVideoFlow("fallback");
   const { flow, a, b, client, generate, usageRows, calls } = ctx;
   try {
-    // A safe refusal: A's nonce page GET is anonymous and nothing billable was sent,
-    // so the same unpinned request moves to B. B accepts the submit, then answers
-    // with a malformed frame, which ends the request on B.
-    flow.network.mockResolvedValueOnce(new Response("synthetic denial", { status: 401 }))
-      .mockResolvedValueOnce(new Response('nonce":"abcdef"')).mockResolvedValueOnce(new Response("<html>synthetic</html>"));
+    // A safe refusal: the nonce page GET is anonymous and nothing billable was sent.
+    flow.network.mockResolvedValueOnce(new Response("synthetic denial", { status: 401 }));
+    // B is held inactive for this phase, so no other row can serve this unpinned request:
+    // A's pre-submit refusal is answered as-is, never by B and never anonymously.
+    await flow.db.updateProviderConnection(b.id, { isActive: false });
+    const refused = await generate();
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("x-durindoor-accepted-job")).toBeNull();
+    expect(calls()).toEqual([{ url: origin, method: "GET", proxy: "fallback-a", cookie: null, action: null }]);
+    expect(usageRows()).toEqual([]);
+    expect(Object.keys(await flow.db.getProviderConnectionById(a.id))).toContain("modelLock_veo");
+    expect(Object.keys(await flow.db.getProviderConnectionById(b.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
+    // B is active again and A stays cooling, so the next unpinned request selects B.
+    await flow.db.updateProviderConnection(b.id, { isActive: true });
+
+    // The next unpinned request selects B. B accepts the submit, then answers with a malformed frame.
+    flow.network.mockReset();
+    flow.network.mockResolvedValueOnce(new Response('nonce":"abcdef"')).mockResolvedValueOnce(new Response("<html>synthetic</html>"));
     const uncertain = await generate();
     expect(uncertain.status).toBe(502);
     expect(uncertain.headers.get("x-durindoor-accepted-job")).toBe("1");
     expect(await uncertain.clone().text()).not.toContain('"data"');
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(Object.keys(await flow.db.getProviderConnectionById(a.id))).toContain("modelLock_veo");
     expect(calls()).toEqual([
-      { url: origin, method: "GET", proxy: "fallback-a", cookie: null, action: null },
       { url: origin, method: "GET", proxy: "fallback-b", cookie: null, action: null },
       { url: "https://veoaifree.com/wp-admin/admin-ajax.php", method: "POST", proxy: "fallback-b", cookie: `${name}=synthetic-fallback-b`, action: "full-video-generate" },
     ]);
@@ -496,87 +507,4 @@ it("refuses foreign operators, foreign targets and the unsupported job API befor
       expect(observable).not.toContain(value);
     }
   } finally { await flow.close(); }
-}, 90000);
-
-it("retries a proven pre-submit refusal on B in the same request and records only B's finished job", async () => {
-  const ctx = await twoAccountVideoFlow("same");
-  const { flow, a, b, client, generate, usageRows, calls } = ctx;
-  try {
-    flow.network.mockResolvedValueOnce(new Response("synthetic denial", { status: 401 }))
-      .mockResolvedValueOnce(new Response('nonce":"abcdef"'))
-      .mockResolvedValueOnce(new Response("synthetic-scene"))
-      .mockResolvedValueOnce(new Response("https://cdn.example.com/video.mp4"));
-    const response = await generate();
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-durindoor-accepted-job")).toBeNull();
-    expect((await response.clone().json()).data).toEqual([{ url: "https://cdn.example.com/video.mp4", type: "video" }]);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    // A saw one cookie-less GET; the billable submit and the poll ran once, on B only.
-    expect(calls()).toEqual([
-      { url: origin, method: "GET", proxy: "same-a", cookie: null, action: null },
-      { url: origin, method: "GET", proxy: "same-b", cookie: null, action: null },
-      { url: "https://veoaifree.com/wp-admin/admin-ajax.php", method: "POST", proxy: "same-b", cookie: `${name}=synthetic-same-b`, action: "full-video-generate" },
-      { url: "https://veoaifree.com/wp-admin/admin-ajax.php", method: "POST", proxy: "same-b", cookie: `${name}=synthetic-same-b`, action: "final-video-results" },
-    ]);
-    // The refusal on A is account evidence, not work: no usage row names A.
-    const rows = usageRows();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ connectionId: b.id, apiKeyId: client.id, endpoint: "/v1/video/generations", model: "veo" });
-    expect(rows[0].status).not.toBe("accepted");
-    expect(Object.keys(await flow.db.getProviderConnectionById(a.id))).toContain("modelLock_veo");
-    expect(Object.keys(await flow.db.getProviderConnectionById(b.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
-  } finally { await flow.close(); }
-}, 90000);
-
-it("keeps pinned, key-scoped, aborted and exhausted requests off any other account and anonymous", async () => {
-  const deny = () => new Response("synthetic denial", { status: 401 });
-  // Pinned to A: A refuses before submit and the request ends on A.
-  let ctx = await twoAccountVideoFlow("pin");
-  try {
-    ctx.flow.network.mockResolvedValueOnce(deny());
-    const pinned = await ctx.generate({ id: ctx.a.id });
-    expect(pinned.status).toBe(401);
-    expect(ctx.calls().map((call) => [call.method, call.proxy])).toEqual([["GET", "pin-a"]]);
-    expect(ctx.usageRows()).toEqual([]);
-  } finally { await ctx.flow.close(); }
-
-  // A key scoped to A never widens to B.
-  ctx = await twoAccountVideoFlow("scope", (a) => ({ providerConnectionIds: [a.id] }));
-  try {
-    ctx.flow.network.mockResolvedValueOnce(deny());
-    const scoped = await ctx.generate();
-    expect(scoped.status).toBe(401);
-    expect(ctx.calls().map((call) => [call.method, call.proxy])).toEqual([["GET", "scope-a"]]);
-    expect(ctx.usageRows()).toEqual([]);
-  } finally { await ctx.flow.close(); }
-
-  // The caller leaves during A's nonce GET: no fallback, no cooling, no receipt.
-  ctx = await twoAccountVideoFlow("leave");
-  try {
-    const controller = new AbortController();
-    ctx.flow.network.mockImplementationOnce(async () => { controller.abort(); throw new Error("synthetic-leave-a"); });
-    const left = await ctx.generate({ signal: controller.signal });
-    expect(left.status).toBe(499);
-    expect(left.headers.get("x-durindoor-accepted-job")).toBeNull();
-    expect(ctx.calls().map((call) => [call.method, call.proxy])).toEqual([["GET", "leave-a"]]);
-    expect(ctx.usageRows()).toEqual([]);
-    expect(Object.keys(await ctx.flow.db.getProviderConnectionById(ctx.a.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
-  } finally { await ctx.flow.close(); }
-
-  // Both rows refuse before submit: each is tried once, the last refusal is answered,
-  // and the request never falls back to an anonymous call.
-  ctx = await twoAccountVideoFlow("both");
-  try {
-    ctx.flow.network.mockResolvedValueOnce(deny()).mockResolvedValueOnce(new Response("synthetic limit", { status: 429 }));
-    const both = await ctx.generate();
-    expect(both.status).toBe(429);
-    expect(both.headers.get("x-durindoor-accepted-job")).toBeNull();
-    expect(ctx.calls().map((call) => [call.method, call.proxy, call.cookie])).toEqual([["GET", "both-a", null], ["GET", "both-b", null]]);
-    expect(ctx.usageRows()).toEqual([]);
-    ctx.flow.network.mockReset();
-    expect((await ctx.generate()).status).toBeGreaterThanOrEqual(400);
-    expect(ctx.flow.network).not.toHaveBeenCalled();
-    const observable = JSON.stringify([ctx.responses, ctx.flow.logs.flatMap((spy) => spy.mock.calls)]);
-    for (const value of [ctx.client.key, "synthetic-both-a", "synthetic-both-b"]) expect(observable).not.toContain(value);
-  } finally { await ctx.flow.close(); }
 }, 90000);

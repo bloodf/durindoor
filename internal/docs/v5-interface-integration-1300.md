@@ -37,6 +37,8 @@ no live provider or service was used. Source/scenario review and runtime evidenc
 remain pending; the new context surface's generated file association does not
 prove branch coverage. Final coverage and release acceptance remain open.
 
+The #2694 reconciliation regenerates the Firefly browser panel review wrapper and manifest entry from its `Disabled` and `Configured` source stories. Rebuild Storybook before running `sync-storybook-inventory.mjs --write`, then rerun both generators and the read-only inventory checks to confirm idempotence. New catalog associations remain pending; this regeneration grants no source approval or UI runtime acceptance.
+
 ## Remaining V5 scope
 
 The five provider-detail rows in S05 (`AutoPingScheduleModal`, `InferenceStatus`, `ModelCatalogProvenance`, `NativeProviderReadiness` and `ProviderRpmControl`) record proposed scenario mappings and supporting source-story evidence. Independent source review and approval of those mappings and evidence remain pending. This guide records no new approved coverage.
@@ -44,6 +46,8 @@ The five provider-detail rows in S05 (`AutoPingScheduleModal`, `InferenceStatus`
 Reconcile the remaining review compositions against live dashboard workflows and confirm ownership with the integration owner. Visual, interaction, loading, empty, error, responsive and accessibility coverage still requires approved scenario associations. Final V5 candidate acceptance and release readiness remain open under #1067.
 
 ## Evidence and validation commands
+
+The regenerated inventory retains 195 approved rows, 454 pending rows and 1,498 pending references. Runtime status remains pending.
 
 Run the following commands from the repository root to regenerate the story catalog and check the inventory.
 
@@ -80,3 +84,5 @@ The Firefox and WebKit matrix for the exact integrated release candidate remains
 The [production integration plan](./v5-production-integration.md#1-acceptance-status) says S20 made V5 the default and retained the documented `DURINDOOR_UI_V5=0` opt-out. It defers S21 removal of legacy branches, the switch and the Storybook boundary until #1067 accepts the release candidate.
 
 The plan's surface status table still labels S05 and S09–S19 as Planned. The `tests/unit/v5-int-*.test.js` slice suites record the implemented behavior, including [S01 foundation](../../tests/unit/v5-int-01-foundation.test.js), [S08 model picker](../../tests/unit/v5-int-08-model-picker.test.js) and the dashboard surfaces from [S09 combos](../../tests/unit/v5-int-09-combos.test.js) through [S19 settings](../../tests/unit/v5-int-19-settings.test.js). The [S05 provider-story suite](../../tests/unit/v5-int-05-provider-stories.test.js) checks the source stories and inventory entries. Approval of the five mappings remains subject to source review.
+
+Run `node scripts/gen-v5-stories.mjs --check` to verify generated V5 stories and the review manifest are current.

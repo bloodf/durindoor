@@ -165,6 +165,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [upstream-1072-provider-intake.md](./upstream-1072-provider-intake.md)
 - [windsurf-2034.md](./windsurf-2034.md)
 - [workbuddy-2034.md](./workbuddy-2034.md)
+- [zai-request-proof-provider-isolation-2034.md](./zai-request-proof-provider-isolation-2034.md)
 - [zed-hosted-2034.md](./zed-hosted-2034.md)
 - [zed-hosted-contract.md](./zed-hosted-contract.md)
 
@@ -172,6 +173,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 
 - [upstream-intake-1148.md](./upstream-intake-1148.md)
 - [upstream-port-1072.md](./upstream-port-1072.md)
+- [Upstream port review findings (#2627)](./upstream-review-2627-e6aed9d.md)
 
 ### Issue acceptance and audit records
 
@@ -208,6 +210,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [documentation-plan.md](./documentation-plan.md)
 - [local-ci.md](./local-ci.md)
 - [local-development.mdx](./local-development.mdx)
+- [macOS browser-shard cleanup investigation](./macos-browser-shard-cleanup.md) (unapproved design)
 - [minimax-code-2034.md](./minimax-code-2034.md)
 - [operational-metrics-1129-remainder.md](./operational-metrics-1129-remainder.md)
 - [test-progress-recovery.md](./test-progress-recovery.md)

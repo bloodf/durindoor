@@ -1,7 +1,7 @@
 # Frozen #5420 bounded foreground supervision
 Status: implemented and focused offline checks passed; no whole-head/release/live acceptance claim.
 Source: immutable base `1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d`, head `13bdcdf2bd54353da68d35393f041279198fea6e`.
-Local base: `0a4cb12786d74478f2de3a04f1bab05015ac2bc5`; authority: decision-17 point 1 and frozen-sync-qualification-a foreground section.
+Local base: `0a4cb12786d74478f2de3a04f1bab05015ac2bc5`; authority: decision-17 point 1 and frozen-sync-qualification-a foreground section. Retained gate rejected head `1a1d5d0a8cbe8bd72542cfd673c67d42b825e302`: pnpm run lint:anti-slop exited 1, no-runtime-typeof at cli/cli.js:543; receipt `/var/tmp/dd-orq.IlvJ2L/tmp/orq-unit-output.log`. Correction: pass foreground policy explicitly as startServer options, preserving default interactive/tray callers without runtime representation checks. Corrected anti-slop gate exited 0 with 0 diagnostics; unchanged focused selectors passed 3 files/56 tests. Receipts: /var/tmp/dd-5420-fix.oagdee/{anti-slop,focused}.log. The pnpm wrapper hydrated ignored dependencies; manifests/locks are unchanged and its generated bundle was restored.
 Prior `1072-cli-foreground-supervision-5420.md` is historical evidence, not this implementation's receipt.
 Files: cli/cli.js, cli/src/lib/foregroundSupervision.js, cli/README.md, tests/unit/cli-foreground-supervision-5420.test.js, this report.
 Behavior: explicit --foreground inherits stdout/stderr, ignores stdin, rejects tray, skips UI/update checks and never restarts a serving worker.

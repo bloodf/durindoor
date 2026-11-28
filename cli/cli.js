@@ -539,8 +539,8 @@ async function showInterfaceMenu(latestVersion) {
 const MAX_RESTARTS = 2;
 const RESTART_RESET_MS = 30000; // Reset counter if alive > 30s
 
-function startServer(updatePromise, installAccelerator, recoveryOnly = false) {
-  if (typeof foreground !== "undefined" && foreground) {
+function startServer(updatePromise, installAccelerator, { foregroundMode = false, recoveryOnly = false } = {}) {
+  if (foregroundMode) {
     const { superviseForeground } = require("./src/lib/foregroundSupervision");
     return superviseForeground({
       process, console, recoveryOnly,
@@ -1045,11 +1045,11 @@ Options:
       // Foreground never frees an unverified port occupant or starts a serving
       // replacement while redirect ownership is awaiting recovery.
       if (hasStaleMitmOwnership() && !stopMitmViaManagerSync(port, { host })) {
-        startServer(null, null, true);
+        startServer(null, null, { foregroundMode: true, recoveryOnly: true });
         return;
       }
       if (!await canBindLauncherPort(port, host)) throw new Error("Foreground port is occupied; refusing to replace its worker");
-      startServer(null, null);
+      startServer(null, null, { foregroundMode: true });
       return;
     }
     await recoverStaleMitmOwnershipBeforeStartup();

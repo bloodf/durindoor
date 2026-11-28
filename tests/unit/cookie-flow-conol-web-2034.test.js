@@ -233,3 +233,174 @@ describe("conol-web public route dispatch (#2034)", () => {
     }
   });
 });
+
+// Vendor frames are synthetic. Selection, admission, imports and quota tickets stay real.
+const publicModes = [[false, false], [false, true], [true, false], [true, true]];
+function conolVendor(url) {
+  const path = String(url);
+  if (path.endsWith("/api/sessions")) return Response.json({ sessionId: "synthetic-session" }, { status: 201 });
+  if (path.endsWith("/model")) return Response.json({});
+  if (path.endsWith("/messages")) return new Response(null, { status: 202 });
+  if (path.endsWith("?logDeltas=1")) return new Response('{"type":"assistant","text":"synthetic reply"}\n{"type":"done"}\n');
+  throw Error("Unexpected vendor URL");
+}
+async function publicAccounts(flow) {
+  const a = await flow.imported({ action: "create", name: "Ordered A" }, body([cookie(A)]));
+  const b = await flow.imported({ action: "create", name: "Ordered B" }, body([cookie(B)]));
+  await flow.db.updateProviderConnection(a.id, { priority: 1 });
+  await flow.db.updateProviderConnection(b.id, { priority: 2 });
+  const da = await flow.bind(a.id, "ordered-a");
+  const db = await flow.bind(b.id, "ordered-b");
+  const key = await flow.db.createApiKey("public caller", "synthetic-machine", [], null, null, { providerConnectionIds: [a.id, b.id] });
+  await flow.db.updateSettings({ requireApiKey: true });
+  return { a, b, da, db, key, headers: { authorization: `Bearer ${key.key}` } };
+}
+function noSuccess(text) {
+  for (const marker of ["[DONE]", '"finish_reason":"stop"', "event: message_stop"]) expect(text).not.toContain(marker);
+}
+async function publicRedaction(flow, text, secrets = []) {
+  const output = JSON.stringify({ text, listing: await (await flow.list()).json(), logs: flow.logs.flatMap((spy) => spy.mock.calls) });
+  for (const secret of [A, B, ...secrets]) expect(output).not.toContain(secret);
+}
+function accountSnapshot(flow, value, dispatcher) {
+  expect(flow.network.mock.calls.length).toBeGreaterThan(0);
+  for (const [, init] of flow.network.mock.calls) {
+    expect(new Headers(init.headers).get("cookie")).toBe(`${NAME}=${value}`);
+    expect(init.dispatcher).toBe(dispatcher);
+    expect(JSON.stringify({ headers: init.headers, body: init.body })).not.toContain("Bearer ");
+  }
+}
+describe("conol authenticated public acceptance (#2034)", () => {
+  it.each(publicModes)("enforces stored client ownership (anthropic=%s, stream=%s)", async (anthropic, stream) => {
+    const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+    const flow = await cookiePublicFlow2034("conol-web");
+    try {
+      const { a, b, da } = await publicAccounts(flow);
+      const key = await flow.db.createApiKey("only A", "synthetic-machine", [], null, null, { providerConnectionIds: [a.id] });
+      flow.network.mockImplementation(conolVendor);
+      const headers = anthropic ? { "x-api-key": key.key } : { authorization: `Bearer ${key.key}` };
+      const response = await flow.dispatch({ model: "cnl/claude-fable-5", anthropic, stream, id: a.id, headers });
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      expect(text).toContain("synthetic reply");
+      accountSnapshot(flow, A, da);
+      await publicRedaction(flow, text, [key.key]);
+      const before = await flow.db.getProviderConnectionById(b.id);
+      flow.network.mockClear();
+      for (const denied of [headers, { authorization: "Bearer synthetic-invalid" }, {}]) {
+        const refusal = await flow.dispatch({ model: "cnl/claude-fable-5", anthropic, stream, id: b.id, headers: denied });
+        const wire = await refusal.text();
+        expect(refusal.status, wire).toBeGreaterThanOrEqual(400);
+        noSuccess(wire);
+        expect(flow.network).not.toHaveBeenCalled();
+        await publicRedaction(flow, wire, [key.key]);
+      }
+      expect(await flow.db.getProviderConnectionById(b.id)).toEqual(before);
+    } finally { await flow.close(); }
+  });
+
+  it("updates only the paired stored account and refuses unsafe metadata or foreign authority without writes", async () => {
+    const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+    const flow = await cookiePublicFlow2034("conol-web");
+    try {
+      const { a, b } = await publicAccounts(flow);
+      const before = await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById));
+      expect((await flow.pairResponse({ action: "update", connectionId: a.id }, "synthetic-foreign-owner")).status).toBe(403);
+      for (const change of [{ origin: "https://conol.ai.evil.example" }, { cookies: [cookie(B, { expirationDate: 1 })] }, { localStorage: { token: B } }, { connectionId: b.id }]) {
+        const p = await flow.issue({ action: "update", connectionId: a.id });
+        const refusal = await flow.submit(p, { ...body([cookie(B)]), connectionId: a.id, ...change });
+        expect(refusal.status).toBeGreaterThanOrEqual(400);
+        await publicRedaction(flow, await refusal.text(), [p.token]);
+        expect(await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById))).toEqual(before);
+      }
+      await flow.imported({ action: "update", connectionId: a.id }, body([cookie("synthetic-conol-rotated")]));
+      expect((await flow.db.getProviderConnectionById(a.id)).apiKey).toBe(`${NAME}=synthetic-conol-rotated`);
+      expect(await flow.db.getProviderConnectionById(b.id)).toEqual(before[1]);
+    } finally { await flow.close(); }
+  });
+
+  it.each([401, 403, 429].flatMap((status) => publicModes.map((mode) => [status, ...mode])))("falls back only after explicit pre-submit %s refusal (anthropic=%s, stream=%s)", async (status, anthropic, stream) => {
+    const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+    const flow = await cookiePublicFlow2034("conol-web");
+    try {
+      const { da, db, headers, key } = await publicAccounts(flow);
+      flow.network.mockResolvedValueOnce(new Response("synthetic refusal", { status })).mockImplementation(conolVendor);
+      const response = await flow.dispatch({ model: "cnl/claude-fable-5", anthropic, stream, headers });
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      expect(text).toContain("synthetic reply");
+      expect(flow.network).toHaveBeenCalledTimes(7);
+      expect(flow.network.mock.calls.map(([, init]) => [new Headers(init.headers).get("cookie"), init.dispatcher])).toEqual([[`${NAME}=${A}`, da], ...Array.from({ length: 6 }, () => [`${NAME}=${B}`, db])]);
+      await publicRedaction(flow, text, [key.key]);
+    } finally { await flow.close(); }
+  });
+
+  it.each(["malformed", "HTML", "partial EOF", "partial reset", "uncertain submit", "quota refusal", "abort", "body deadline"].flatMap((kind) => publicModes.map((mode) => [kind, ...mode])))("keeps %s terminal without replay (anthropic=%s, stream=%s)", async (kind, anthropic, stream) => {
+    const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+    const flow = await cookiePublicFlow2034("conol-web");
+    try {
+      const { a, da, headers, key } = await publicAccounts(flow);
+      const controller = new AbortController();
+      const cancel = vi.fn();
+      flow.network.mockImplementation(async (url) => {
+        const path = String(url);
+        if (path.endsWith("/messages")) {
+          if (kind === "uncertain submit") throw new TypeError(`synthetic accepted reset ${A}`);
+          if (kind === "quota refusal") return new Response("quota", { status: 429 });
+        }
+        if (!path.endsWith("?logDeltas=1")) return conolVendor(url);
+        if (kind === "malformed") return new Response("{broken");
+        if (kind === "HTML") return new Response(`<html>${A}</html>`, { headers: { "content-type": "text/html" } });
+        if (kind === "partial EOF") return new Response('{"type":"stream_event","delta":{"text":"partial synthetic"}}\n');
+        let sent = false;
+        return new Response(new ReadableStream({
+          pull(c) {
+            if (kind === "abort") { controller.abort(); return new Promise(() => {}); }
+            if (kind === "body deadline") return new Promise(() => {});
+            if (!sent) { sent = true; c.enqueue(new TextEncoder().encode('{"type":"stream_event","delta":{"text":"partial synthetic"}}\n')); }
+            else c.error(new TypeError(`synthetic body reset ${A}`));
+          }, cancel,
+        }));
+      });
+      const response = await flow.dispatch({ model: "cnl/claude-fable-5", anthropic, stream, headers, signal: controller.signal, ...(kind === "quota refusal" ? { id: a.id } : {}) });
+      const text = await response.text();
+      expect(response.status, text).toBeGreaterThanOrEqual(400);
+      noSuccess(text);
+      expect(flow.network).toHaveBeenCalledTimes(["uncertain submit", "quota refusal"].includes(kind) ? 5 : 6);
+      accountSnapshot(flow, A, da);
+      if (["abort", "body deadline"].includes(kind)) expect(cancel).toHaveBeenCalledTimes(1);
+      await publicRedaction(flow, text, [key.key]);
+    } finally { await flow.close(); }
+  });
+});
+
+// Each supported parser mode crosses import and encrypted storage before authenticated dispatch.
+it.each(["header", "curl", "har"].flatMap((kind) => publicModes.map((mode) => [kind, ...mode])))("persists %s before authenticated dispatch (anthropic=%s, stream=%s)", async (kind, anthropic, stream) => {
+  const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+  const flow = await cookiePublicFlow2034("conol-web");
+  try {
+    const { a, b, da, headers, key } = await publicAccounts(flow);
+    const value = "synthetic-conol-parser-rotated";
+    const header = `${NAME}=${value}`;
+    const parsed = kind === "header" ? parseCookieHeaderValue(header) : kind === "curl"
+      ? parseCurlCommand(`curl '${ORIGIN}/api/agent-servers' -H 'Cookie: ${header}'`)
+      : parseHarDocument(JSON.stringify({ log: { entries: [{ request: { url: `${ORIGIN}/api/agent-servers`, headers: [{ name: "Cookie", value: header }], cookies: [] } }] } }));
+    const selected = buildImportCandidates({ kind, parsed }, getCookieImportContract("conol-web"));
+    expect(selected.ok).toBe(true);
+    const before = await flow.db.getProviderConnectionById(b.id);
+    const pairing = await flow.issue({ action: "update", connectionId: a.id });
+    const response = await flow.submit(pairing, body(selected.candidates[0].cookies, { connectionId: a.id }));
+    expect(response.status).toBe(200);
+    await publicRedaction(flow, await response.text(), [value, key.key, pairing.token]);
+    expect((await flow.db.getProviderConnectionById(a.id)).apiKey).toBe(header);
+    expect(await flow.db.getProviderConnectionById(b.id)).toEqual(before);
+    flow.network.mockImplementation(conolVendor);
+    const result = await flow.dispatch({ model: "cnl/claude-fable-5", anthropic, stream, headers, id: a.id });
+    const text = await result.text();
+    expect(result.status, text).toBe(200);
+    expect(text).toContain("synthetic reply");
+    expect(flow.network).toHaveBeenCalledTimes(6);
+    accountSnapshot(flow, value, da);
+    await publicRedaction(flow, text, [value, key.key, pairing.token]);
+  } finally { await flow.close(); }
+});

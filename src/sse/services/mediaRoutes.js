@@ -10,8 +10,10 @@ import { normalizeRouteModels } from "@/shared/constants/mediaRoutes.js";
 import { mediaTransportSupport, mediaKindLabel, mediaEndpointSupport } from "./mediaTransport.js";
 import { canonicalizePolicyModelIdentity } from "./apiKeyPolicyIdentity.js";
 
+// Shared constants own the canonical transport metadata exposed by this barrel.
 export {
   MEDIA_ROUTE_KINDS,
+  MEDIA_KIND_TRANSPORTS,
   MAX_ROUTE_MODELS,
   isMediaRouteKind,
   wantsDefaultRoute,
@@ -20,7 +22,6 @@ export {
 } from "@/shared/constants/mediaRoutes.js";
 
 export {
-  MEDIA_KIND_TRANSPORTS,
   MEDIA_ENDPOINT_SUPPORTS,
   MEDIA_ROUTE_ENDPOINTS,
   mediaTransportSupport,

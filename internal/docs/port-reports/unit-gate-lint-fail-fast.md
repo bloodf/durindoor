@@ -22,3 +22,5 @@ cd tests && test -f unit/checks-lint-fail-fast.test.js && timeout 295 node node_
 ```
 
 Result: exit 0; 3 test files and 12 tests passed. The first attempt could not find Vitest, and the second could not resolve root Playwright; locked test and root dependencies were installed before the passing run. No full suite, build, or browser run was performed.
+
+The initial passing run preceded the first commit. Once tracked, the new fixture's literal selector filename was itself found by the existing deleted-file search, causing the protected selector test to fail. The fixture now constructs that filename without a contiguous basename. After staging the correction, the same focused command passed again: 3 files and 12 tests, exit 0.

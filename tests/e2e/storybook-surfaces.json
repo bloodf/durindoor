@@ -30254,7 +30254,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js#AddCustomModelModal",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js",
       "symbol": "AddCustomModelModal",
-      "sourceSha256": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+      "sourceSha256": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -30274,7 +30274,7 @@
             "draft"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30313,7 +30313,7 @@
             "absence"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1"
           },
           "expectedAbsentRole": {
@@ -30416,7 +30416,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js#ModelRow",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js",
       "symbol": "ModelRow",
-      "sourceSha256": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+      "sourceSha256": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -30436,7 +30436,7 @@
             "keyboard"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30460,7 +30460,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30560,7 +30560,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js#ModelsCard",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js",
       "symbol": "ModelsCard",
-      "sourceSha256": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+      "sourceSha256": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -30581,7 +30581,7 @@
             "keyboard"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30605,7 +30605,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30628,7 +30628,7 @@
             "draft"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "d3c8473ec4402c962567cdfe5d3d78e7aa5ef8a4c38ef759142b56f9b51a044f",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
             "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -30757,6 +30757,70 @@
           "sourceReviewStatus": "approved-source-contract-runtime-pending"
         }
       ]
+    },
+    {
+      "id": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js#ModelsCardContext",
+      "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js",
+      "symbol": "ModelsCardContext",
+      "sourceSha256": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "production-providers-components-modelscard--models-list",
+        "production-providers-components-modelscard--add-custom-model-open",
+        "production-providers-components-modelscard--bulk-test-results"
+      ],
+      "storyScenarios": [
+        {
+          "id": "production-providers-components-modelscard--models-list",
+          "storyId": "production-providers-components-modelscard--models-list",
+          "runtimeArtifactId": "production-providers-components-modelscard--models-list",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-providers-components-modelscard--add-custom-model-open",
+          "storyId": "production-providers-components-modelscard--add-custom-model-open",
+          "runtimeArtifactId": "production-providers-components-modelscard--add-custom-model-open",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-providers-components-modelscard--bulk-test-results",
+          "storyId": "production-providers-components-modelscard--bulk-test-results",
+          "runtimeArtifactId": "production-providers-components-modelscard--bulk-test-results",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.js": "6094768c0c2ffb035e84ea3b2b235d1ce884bec386aa6a6c6fad34fd3df587d4",
+            "src/app/(dashboard)/dashboard/providers/components/ModelsCard.stories.jsx": "9bb7de9c64ea0c53e5abf5381c94305dc1f1825a2cb356cf0b374d370d0cc8f1"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/app/(dashboard)/dashboard/providers/components/ProviderCard.js#ProviderCard",
@@ -105375,8 +105439,8 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "753d2cd214edadfe320d018c645d2147ba0a800d0693ffb3c8ac5c70c41869f2",
-    "sourceCensusSha256": "f72a7b041f73957331b3550a789fc6acea2c530a2d5cac05ce68ba29bcf1564e",
-    "pendingRows": 466,
+    "sourceCensusSha256": "ba5198f208ff46ce2df7c729db3a2390959259836a6586110b89075ec077e69a",
+    "pendingRows": 467,
     "retainedApprovedRows": 194,
     "pendingReferences": 1498,
     "runtimeStatus": "pending"

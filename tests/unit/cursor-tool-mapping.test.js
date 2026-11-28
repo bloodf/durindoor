@@ -216,3 +216,24 @@ describe("parseNativeToolCallsFromText markers inside arguments", () => {
     assert.deepEqual(parsed, []);
   });
 });
+
+describe("parseNativeToolCallsFromText adjacent calls", () => {
+  // The linear scan contract: many adjacent marked calls are each their own
+  // frame. Paths differ so the name/arguments dedup does not hide a dropped
+  // frame. This checks the parsed calls, not timing or memory.
+  it("keeps many adjacent marked read_file calls", () => {
+    const count = 48;
+    let text = "";
+    for (let index = 0; index < count; index += 1) {
+      text += `<|tool_call_begin|>read_file {"path":"f${index}.txt"}<|tool_call_end|>`;
+    }
+
+    const parsed = parseNativeToolCallsFromText(text);
+    assert.equal(parsed.length, count);
+    for (let index = 0; index < count; index += 1) {
+      assert.equal(parsed[index].id, `cursor-native-${index + 1}`);
+      assert.equal(parsed[index].function.name, "read");
+      assert.deepEqual(JSON.parse(parsed[index].function.arguments), { path: `f${index}.txt` });
+    }
+  });
+});

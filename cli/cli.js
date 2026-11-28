@@ -121,6 +121,7 @@ function parseArgs(args, { env = process.env, isTTY = process.stdin.isTTY } = {}
   let showLog = false;
   let trayMode = false;
   let headless = false;
+  let foreground = false;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--port" || args[i] === "-p") {
@@ -135,6 +136,8 @@ function parseArgs(args, { env = process.env, isTTY = process.stdin.isTTY } = {}
       showLog = true;
     } else if (args[i] === "--skip-update") {
       skipUpdate = true;
+    } else if (args[i] === "--foreground") {
+      foreground = true;
     } else if (args[i] === "--headless") {
       headless = true;
     } else if (args[i] === "--tray" || args[i] === "-t") {
@@ -143,6 +146,9 @@ function parseArgs(args, { env = process.env, isTTY = process.stdin.isTTY } = {}
   }
 
   ({ port, host } = resolveListenConfig({ argv: [], env, port, host }));
+
+  if (foreground && trayMode) throw new Error("--foreground cannot be combined with --tray");
+  if (foreground) { headless = true; showLog = true; }
 
   // Auto-relaunch after update: detached process has no TTY → fallback to tray
   if (!headless && skipUpdate && !trayMode && !isTTY) trayMode = true;
@@ -153,7 +159,7 @@ function parseArgs(args, { env = process.env, isTTY = process.stdin.isTTY } = {}
     noBrowser = true;
   }
 
-  return { port, host, noBrowser, skipUpdate, showLog, trayMode, headless };
+  return { port, host, noBrowser, skipUpdate, showLog, trayMode, headless, foreground };
 }
 
 function parseArgsOrExit(args) {
@@ -173,6 +179,7 @@ let skipUpdate;
 let showLog;
 let trayMode;
 let headless;
+let foreground;
 
 // Always use Node.js runtime with absolute path
 const RUNTIME = process.execPath;
@@ -532,7 +539,30 @@ async function showInterfaceMenu(latestVersion) {
 const MAX_RESTARTS = 2;
 const RESTART_RESET_MS = 30000; // Reset counter if alive > 30s
 
-function startServer(updatePromise, installAccelerator) {
+function startServer(updatePromise, installAccelerator, { foregroundMode = false, recoveryOnly = false } = {}) {
+  if (foregroundMode) {
+    const { superviseForeground } = require("./src/lib/foregroundSupervision");
+    return superviseForeground({
+      process, console, recoveryOnly,
+      spawnWorker: (nonce, cleanupOnly) => spawn(RUNTIME, [
+        ...(cleanupOnly ? ["--require", path.join(__dirname, "src/lib/foregroundSupervision.js")] : []),
+        ...buildNodeArgs(serverPath, process.env),
+      ], {
+        cwd: standaloneDir, stdio: ["ignore", "inherit", "inherit"],
+        detached: true, windowsHide: true,
+        env: { ...buildEnvWithRuntime(process.env), PORT: String(port), HOSTNAME: host,
+          DURINDOOR_WORKER_NONCE: nonce,
+          DURINDOOR_FOREGROUND_CLEANUP_ONLY: cleanupOnly ? "1" : "0" },
+      }),
+      nonce: () => crypto.randomBytes(24).toString("hex"),
+      verifyIdentity: waitForWorkerIdentity,
+      cleanup: () => stopMitmViaManagerSync(port, { host, preserveDesiredState: false }),
+      hasOwnership: hasStaleMitmOwnership,
+      acceptsHandoff: (code) => isIntentionalWorkerHandoff(code, INTENTIONAL_HANDOFF_EXIT_CODE, hasStaleMitmOwnership()),
+      ownsWorker: (pid) => collectAppPids({ appDir: standaloneDir, installDir: __dirname,
+        dataDir: getAppDataDir(), appPort: port }).includes(pid),
+    });
+  }
   // Accept either a Promise (parallel update check) or a resolved value.
   // Swallow update-check failures: a network blip must never crash startup or
   // surface an unhandled rejection; the existing update menu simply sees null.
@@ -961,6 +991,7 @@ Options:
   -l, --log           Show server logs (default: hidden)
   -t, --tray          Run in system tray mode (background)
   --headless          Run without browser, tray or menu (overrides --tray)
+  --foreground        Inherit output, no UI or serving restart; rejects --tray
   --skip-update       Skip auto-update check
   -h, --help          Show this help message
   -v, --version       Show version
@@ -972,6 +1003,8 @@ Options:
     console.log(pkg.version);
     process.exit(0);
   }
+
+  ({ port, host, noBrowser, skipUpdate, showLog, trayMode, headless, foreground } = parseArgsOrExit(argv));
 
   ({ ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime"));
   const nodeFlags = require("./hooks/nodeFlags");
@@ -986,7 +1019,6 @@ Options:
   // the server is ready, so ordinary startup never blocks on npm/node-gyp.
   try { ensureSqliteRuntime({ silent: true }); } catch {}
 
-  ({ port, host, noBrowser, skipUpdate, showLog, trayMode, headless } = parseArgsOrExit(argv));
   if (trayMode) process.env.TRAY_MODE = "1";
   if (headless) delete process.env.TRAY_MODE;
 
@@ -1007,8 +1039,19 @@ Options:
   // Kick off the update check in parallel with cleanup/port-release (not on the
   // critical path for server start). MITM/stale-redirect recovery stays sequential
   // BEFORE killAllAppProcesses: safety-critical system redirect cleanup.
-  const updatePromise = checkForUpdate();
+  const updatePromise = foreground ? Promise.resolve(null) : checkForUpdate();
   (async () => {
+    if (foreground) {
+      // Foreground never frees an unverified port occupant or starts a serving
+      // replacement while redirect ownership is awaiting recovery.
+      if (hasStaleMitmOwnership() && !stopMitmViaManagerSync(port, { host })) {
+        startServer(null, null, { foregroundMode: true, recoveryOnly: true });
+        return;
+      }
+      if (!await canBindLauncherPort(port, host)) throw new Error("Foreground port is occupied; refusing to replace its worker");
+      startServer(null, null, { foregroundMode: true });
+      return;
+    }
     await recoverStaleMitmOwnershipBeforeStartup();
     const portWasAvailable = await canBindLauncherPort(port, host);
     await killAllAppProcesses(port, !portWasAvailable);

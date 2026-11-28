@@ -196,6 +196,11 @@ export function createNanoGptImageAdapter(options = {}) {
     timeoutMs = NANOGPT_TOTAL_TIMEOUT_MS,
     now = Date.now,
   } = options;
+  // The default transport is the installed proxyFetch patchedFetch, whose
+  // non-strict proxy failure path would resend this replayable JSON POST
+  // directly. The submit is billable, so it must never be replayed (#2034).
+  // An injected fetchImpl keeps its existing init contract.
+  const transportInit = options.fetchImpl === undefined ? { noTransportReplay: true } : {};
 
   return {
     provider: NANOGPT_PROVIDER_ID,
@@ -233,6 +238,7 @@ export function createNanoGptImageAdapter(options = {}) {
           body: JSON.stringify(request),
           redirect: "manual",
           proxyOptions: resolveCredentialProxyOptions(credentials),
+          ...transportInit,
         }, { signal, timeoutMs: Math.min(submitTimeoutMs, left) });
       } catch (error) {
         const unsent = provenUnsent(error);

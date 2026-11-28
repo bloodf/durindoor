@@ -41,7 +41,7 @@ The code change is in `refusal` only. `stt.js` and `tts.js` are unchanged. In
 
 ## Tests
 
-`tests/unit/soniox-billable-503-uncertain-2034.test.js` (40 tests) uses the adapters' default transport, the
+`tests/unit/soniox-503-accounting-2034.test.js` (40 tests) uses the adapters' default transport, the
 real `proxyAwareFetch`, with the physical send mocked through `__setOriginalFetchForTesting`.
 
 - Adapter level, speech and job create: one send through the proxy or directly, kept and dropped

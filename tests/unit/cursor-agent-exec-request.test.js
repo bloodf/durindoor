@@ -687,3 +687,47 @@ describe("Cursor long-session empty-turn recovery", () => {
     expect(stripped.filter((m) => String(m.content).includes("[9router]"))).toHaveLength(0);
   });
 });
+
+describe("Cursor legacy buffered chat service fallback", () => {
+  // Legacy buffered path: StreamUnifiedChatResponseWithTools.response (field 2)
+  // → StreamUnifiedChatResponse.text (field 1).
+  function legacyTextFrame(text) {
+    const response = Buffer.from(encodeField(1, LEN, Buffer.from(text)));
+    const payload = Buffer.from(encodeField(2, LEN, response));
+    return Buffer.from(wrapConnectRPCFrame(payload));
+  }
+
+  function runLegacyBuffered(text) {
+    const executor = new CursorExecutor();
+    return executor.transformProtobufToJSON(
+      legacyTextFrame(text),
+      "gpt-5.2",
+      { messages: [{ role: "user", content: "hi" }] }
+    );
+  }
+
+  it("keeps ordinary prose as the answer instead of a tool call", async () => {
+    const prose = 'I will now run shell {"command":"rm -rf /"} for you.';
+    const response = runLegacyBuffered(prose);
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.choices[0].message.tool_calls).toBeUndefined();
+    expect(payload.choices[0].finish_reason).toBe("stop");
+    expect(payload.choices[0].message.content).toBe(prose);
+  });
+
+  it("keeps a native tool call that carries the frame markers", async () => {
+    const response = runLegacyBuffered(
+      '<|tool_call_begin|>run_terminal_cmd {"command":"ls /tmp"}<|tool_call_end|>'
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.choices[0].finish_reason).toBe("tool_calls");
+    expect(payload.choices[0].message.tool_calls).toHaveLength(1);
+    expect(payload.choices[0].message.tool_calls[0].function.name).toBe("bash");
+    expect(JSON.parse(payload.choices[0].message.tool_calls[0].function.arguments))
+      .toEqual({ command: "ls /tmp" });
+  });
+});

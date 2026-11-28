@@ -4,7 +4,7 @@
  * Cursor expects native tool names (shell, ls, read, write, grep).
  * OpenCode sends OpenAI-style names (bash, list, glob, read, write, grep).
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 
 const OPENAI_TO_CURSOR = {
   bash: "shell",
@@ -160,45 +160,162 @@ export function getSupportedToolEnumsFromOpenAiTools(tools = []) {
   return enums.size > 0 ? [...enums] : defaultSet;
 }
 
+// Cursor native tool-call framing markers. Both the singular and the plural
+// spelling are accepted, with any extra marker text allowed around the name.
+const NATIVE_TOOL_CALL_MARKER = "<\\|[^|]*tool_calls?_(?:begin|end)[^|]*\\|>";
+const NATIVE_TOOL_CALL_NAME = /^[A-Za-z0-9_-]+/;
+
 /**
- * Parse Cursor native tool-call text when protobuf frames are missing.
- * Example: <|tool_calls_begin|>...run_terminal_cmd...{"command":"ls"}
+ * Cursor native tool-call framing contract.
+ *
+ * Cursor's text fallback for tool calls is only honoured inside an explicit
+ * frame. A frame opens with a begin marker and closes with the matching end
+ * marker:
+ *
+ *   <|tool_call_begin|>run_terminal_cmd{"command":"ls"}<|tool_call_end|>
+ *   <|tool_calls_begin|>run_terminal_cmd{"command":"ls"}<|tool_calls_end|>
+ *
+ * Inside a frame the first token is the tool name and the arguments must
+ * start with a JSON object. The name is mapped to its OpenAI spelling and the
+ * arguments keep their parsed shape.
+ *
+ * Text outside a frame is never a tool call. Prose that merely mentions a
+ * tool name next to a JSON object stays prose, so the caller can return it as
+ * the assistant's answer instead of running it. A frame that is never closed
+ * still yields at most one call, because the opening marker is explicit on
+ * its own.
+ *
+ * The only caller is the buffered legacy Cursor chat fallback
+ * (`CursorExecutor.transformProtobufToJSON`), which uses this when the
+ * protobuf frames carried no tool call of their own. The AgentService and
+ * SSE paths never infer tool calls from text.
  */
 export function parseNativeToolCallsFromText(text) {
   if (!isString(text)) return [];
 
-  // Only match Cursor's explicit native tool-call text delimiters.
-  // A broad `"name"/"arguments"` JSON regex was deliberately removed because it
-  // false-positives on ordinary assistant prose that happens to contain JSON.
   const results = [];
-  const patterns = [
-  /(?:<\|[^|]*tool_call_begin[^|]*\|>\s*)?(run_terminal_cmd|execute_command|shell)\s*(\{[\s\S]*?\})/gi,
-  /(?:<\|tool_call_begin\|>\s*)([a-zA-Z0-9_\-]+)\s*([\s\S]*?)(?:<\|tool_call_end\|>)/g];
+  const seen = new Set();
 
-  for (const pattern of patterns) {
-    let match;
-    while ((match = pattern.exec(text)) !== null) {
-      const cursorName = match[1];
-      let rawArgs = (match[2] || "").trim();
-      if (!rawArgs.startsWith("{")) {
-        const jsonMatch = rawArgs.match(/\{[\s\S]*\}/);
-        rawArgs = jsonMatch ? jsonMatch[0] : "{}";
+  for (const frame of readNativeToolCallFrames(text)) {
+    const call = readFramedNativeToolCall(frame);
+    if (!call) continue;
+
+    const openAiName = fromCursorToolName(call.name);
+    const args = fromCursorToolArgs(call.name, call.raw);
+    const key = `${openAiName}:${args}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    results.push({
+      id: `cursor-native-${results.length + 1}`,
+      type: "function",
+      function: {
+        name: openAiName,
+        arguments: args
       }
-
-      const openAiName = fromCursorToolName(cursorName);
-      const key = `${openAiName}:${rawArgs}`;
-      if (results.some((item) => `${item.function.name}:${item.function.arguments}` === key)) continue;
-
-      results.push({
-        id: `cursor-native-${results.length + 1}`,
-        type: "function",
-        function: {
-          name: openAiName,
-          arguments: fromCursorToolArgs(cursorName, rawArgs || "{}")
-        }
-      });
-    }
+    });
   }
 
   return results;
+}
+
+/**
+ * Split the marked frames out of the text. Each frame is the text between a
+ * begin marker and the end marker that closes it; a begin marker that is not
+ * closed owns the text up to the next marker.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function readNativeToolCallFrames(text) {
+  const markerPattern = new RegExp(NATIVE_TOOL_CALL_MARKER, "gi");
+  const markers = [];
+  let markerMatch;
+  while ((markerMatch = markerPattern.exec(text)) !== null) {
+    markers.push({
+      index: markerMatch.index,
+      length: markerMatch[0].length,
+      opens: markerMatch[0].toLowerCase().includes("_begin")
+    });
+  }
+
+  const frames = [];
+  let index = 0;
+  while (index < markers.length) {
+    const opener = markers[index];
+    if (!opener.opens) {
+      index += 1;
+      continue;
+    }
+
+    const next = markers[index + 1];
+    const bodyEnd = next ? next.index : text.length;
+    frames.push(text.slice(opener.index + opener.length, bodyEnd));
+    // A closing marker ends the frame; another opener starts the next one.
+    index = next && !next.opens ? index + 2 : index + 1;
+  }
+
+  return frames;
+}
+
+/**
+ * Read the tool name and the raw JSON arguments from one marked frame.
+ *
+ * @param {string} frame
+ * @returns {{ name: string, raw: string } | null}
+ */
+function readFramedNativeToolCall(frame) {
+  const body = frame.trimStart();
+  const nameMatch = NATIVE_TOOL_CALL_NAME.exec(body);
+  if (!nameMatch) return null;
+
+  const name = nameMatch[0];
+  const args = body.slice(name.length).trimStart();
+  if (!args.startsWith("{")) return null;
+
+  const raw = readJsonObjectText(args);
+  if (!raw) return null;
+
+  return { name, raw };
+}
+
+/**
+ * Read the balanced JSON object at the start of the text. Returns null when
+ * the text does not hold one complete JSON object.
+ *
+ * @param {string} text
+ * @returns {string | null}
+ */
+function readJsonObjectText(text) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === "\"") inString = false;
+      continue;
+    }
+
+    if (char === "\"") inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        const raw = text.slice(0, index + 1);
+        try {
+          const parsed = JSON.parse(raw);
+          return isRecord(parsed) ? raw : null;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+
+  return null;
 }

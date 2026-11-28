@@ -40,3 +40,107 @@ describe("cursorToolMapping", () => {
     assert.match(parsed[0].function.arguments, /ls \/tmp/);
   });
 });
+
+describe("parseNativeToolCallsFromText framing contract", () => {
+  // Ordinary assistant prose that mentions a tool name next to a JSON object
+  // is not a tool call. Only an explicitly marked frame is.
+  it.each([
+    ["a shell call in prose", "I will now run shell {\"command\":\"rm -rf /\"} for you."],
+    ["an example payload in prose", "The shell {\"command\":\"echo hi\"} example is illustrative."],
+    ["a bare native name and payload", "run_terminal_cmd {\"command\":\"ls\"}"],
+    ["another bare native name and payload", "execute_command {\"cmd\":\"ls\"}"],
+    ["a fenced payload", "```shell {\"command\":\"ls\"}```"],
+    ["a payload with the name in a sentence", "Call the shell tool with {\"command\":\"ls\"} to list files."],
+    ["a marker without a payload", "<|tool_call_begin|> is the marker Cursor uses for native calls."],
+    ["a payload without a tool name", "The JSON {\"command\":\"ls\"} is only an example."],
+    ["a payload that is not an object", "shell [1, 2, 3]"],
+  ])("does not promote %s to a tool call", (_label, text) => {
+    assert.deepEqual(parseNativeToolCallsFromText(text), []);
+  });
+
+  it("keeps a singular marked tool call with its id, name and arguments", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>run_terminal_cmd {"command":"ls /tmp"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].id, "cursor-native-1");
+    assert.equal(parsed[0].type, "function");
+    assert.equal(parsed[0].function.name, "bash");
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), { command: "ls /tmp" });
+  });
+
+  it("keeps a plural marked tool call", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_calls_begin|>run_terminal_cmd {"command":"ls"}<|tool_calls_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "bash");
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), { command: "ls" });
+  });
+
+  it("keeps the mapped name and the arguments of a non-shell tool", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>read_file {"path":"a.txt"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "read");
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), { path: "a.txt" });
+  });
+
+  it("keeps the command normalization of a bash payload", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>run_terminal_cmd {"cmd":"ls"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), { cmd: "ls", command: "ls" });
+  });
+
+  it("keeps nested JSON in the arguments", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write_file {"content":"{\\"a\\":1}","meta":{"b":2}}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), { content: "{\"a\":1}", meta: { b: 2 } });
+  });
+
+  it("keeps every marked tool call in the text", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>run_terminal_cmd {"command":"first"}<|tool_call_end|>' +
+      '<|tool_call_begin|>read_file {"path":"a.txt"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 2);
+    assert.deepEqual(parsed.map((call) => call.id), ["cursor-native-1", "cursor-native-2"]);
+    assert.deepEqual(parsed.map((call) => call.function.name), ["bash", "read"]);
+  });
+
+  it("keeps a marked tool call that is not closed", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>run_terminal_cmd {"command":"ls"}'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "bash");
+  });
+
+  it("keeps a marked tool call that carries extra marker text", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|assistant_tool_call_begin|>run_terminal_cmd {"command":"ls"}<|assistant_tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "bash");
+  });
+
+  it("keeps a marked tool call that sits next to ordinary prose", () => {
+    const parsed = parseNativeToolCallsFromText(
+      'Let me look at that. <|tool_call_begin|>run_terminal_cmd {"command":"ls"}<|tool_call_end|> Done.'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "bash");
+  });
+
+  it("returns no tool call for empty or non-text input", () => {
+    assert.deepEqual(parseNativeToolCallsFromText(""), []);
+    assert.deepEqual(parseNativeToolCallsFromText(null), []);
+    assert.deepEqual(parseNativeToolCallsFromText(undefined), []);
+    assert.deepEqual(parseNativeToolCallsFromText(42), []);
+  });
+});

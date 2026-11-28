@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { loadState, saveState } from "../shared/state.js";
-import { startFunnel, stopFunnel, isTailscaleRunning, isTailscaleRunningStrict, isTailscaleLoggedIn, isTailscaleLoggedInStrict, isSystemDaemonRunning, getActualFunnelUrl, startLogin, startDaemonWithPassword, provisionCert } from "./tailscale.js";
+import { startFunnel, stopFunnel, isTailscaleRunning, isTailscaleRunningStrict, isTailscaleLoggedIn, isTailscaleLoggedInStrict, isSystemDaemonRunning, isDaemonAlive, getActualFunnelUrl, startLogin, startDaemonWithPassword, provisionCert } from "./tailscale.js";
 import { waitForHealth } from "./healthCheck.js";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { getCachedPassword, loadEncryptedPassword, initDbHooks } from "@/mitm/manager";
@@ -21,9 +21,10 @@ const svc = {
 let operationGeneration = 0;
 let settingsWrite = Promise.resolve();
 // startFunnel applies an async --bg command, while stopFunnel's reset returns
-// immediately. One queue keeps a later reset behind that command. A reset whose
-// generation is no longer current is skipped, so stale cleanup cannot kill a
-// newer enable. The tailscale command helper itself is unchanged.
+// immediately. One queue keeps a later reset behind that command, including a
+// watchdog funnel recovery. A reset whose generation is no longer current is
+// skipped, so stale cleanup cannot kill a newer enable. The tailscale command
+// helper itself is unchanged.
 let physicalMutation = Promise.resolve();
 
 function enqueuePhysical(action) {
@@ -199,6 +200,34 @@ export async function disableTailscale() {
   if (decision === operationGeneration) svc.spawnInProgress = false;
   await stopped;
   return { success: true };
+}
+
+// Funnel-only recovery for the watchdog. The generation and cancel token are
+// captured before the status probe, so a disable or newer enable during that
+// probe does not start a command. The --bg start shares the physical queue: a
+// later disable reset waits until this attempt settles, and a stale attempt
+// does not stop a newer funnel or publish enabled state. Login and the daemon
+// stay as they are.
+export async function recoverTailscaleFunnel({ strict = false } = {}) {
+  const generation = operationGeneration;
+  const cancelToken = svc.cancelToken;
+  const owns = () => generation === operationGeneration && cancelToken.cancelled !== true;
+
+  const running = strict ? await isTailscaleRunningStrict() : await isTailscaleRunning();
+  if (!owns()) return { outcome: "retired" };
+  if (running) return { outcome: "running" };
+  if (!isDaemonAlive() || !svc.activeLocalPort) return { outcome: "unavailable" };
+
+  try {
+    await enqueuePhysical(async () => {
+      if (!owns()) return;
+      await startFunnel(svc.activeLocalPort);
+    });
+  } catch (error) {
+    return { outcome: "failed", error };
+  }
+  if (!owns()) return { outcome: "retired" };
+  return { outcome: "recovered" };
 }
 
 export async function getTailscaleStatus() {

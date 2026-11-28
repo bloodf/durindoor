@@ -105,6 +105,41 @@ describe("ChatGPT Web clean-room browser-owned session", () => {
     assert.equal(result.text, "DIRECT_OK");
     assert.equal(result.conversationId, "conversation");
   });
+  test("rejects a malformed direct response instead of stranding the settled turn", async () => {
+    const directSse = "data: [DONE]\n\n";
+    let cleanupCount = 0;
+    let submittedSignal = null;
+    const session = {
+      url: () => "https://chatgpt.com/?temporary-chat=true",
+      start: async () => async () => {
+        cleanupCount += 1;
+      },
+      submitPrompt: async (request) => {
+        submittedSignal = request.signal;
+        return directSse;
+      },
+    };
+    const deadline = Symbol("deadline");
+    let timer;
+    const observed = await Promise.race([
+      runChatGptWebBrowserTurn(session, {
+        prompt: "malformed direct",
+        timeoutMs: 1_000,
+      }).then(
+        (value) => ({ kind: "resolved", value }),
+        (error) => ({ kind: "rejected", error })
+      ),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(deadline), 1_000);
+      }),
+    ]);
+    clearTimeout(timer);
+    assert.notEqual(observed, deadline, "the turn never settled after a malformed direct response");
+    assert.equal(observed.kind, "rejected");
+    assert.match(String(observed.error?.message), /assistant document is incomplete/);
+    assert.equal(cleanupCount, 1);
+    assert.equal(submittedSignal?.aborted, true);
+  });
   test("buffers WebSocket frames until handoff and returns only decoded output", async () => {
     const root =
       'event: delta_encoding\ndata: "v1"\n\n' +

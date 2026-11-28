@@ -16,7 +16,7 @@ function oversizedJson(value) {
 }
 
 describe("iFlow adverse successful bodies", () => {
-  it.fails.each(["token", "profile"])("bounds and disposes an oversized %s body", async (stage) => {
+  it.each(["token", "profile"])("bounds and disposes an oversized %s body", async (stage) => {
     const large = oversizedJson(stage === "token" ? { access_token: "fake-access" } : { success: true, data: { apiKey: "fake-key", email: "a@example.invalid" } });
     const fetch = vi.fn(async (url) => {
       if (url === iflow.oauth.tokenUrl) return stage === "token" ? large.response : Response.json({ access_token: "fake-access" });

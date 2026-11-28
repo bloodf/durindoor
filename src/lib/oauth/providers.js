@@ -290,6 +290,84 @@ async function readAntigravityOAuthJson(response, signal) {
   return data;
 }
 
+// iFlow OAuth answers are small JSON documents. Bound them like the Antigravity
+// OAuth reads so a stalled or oversized upstream can neither hold the sign-in
+// open nor flood it with unbounded response bytes.
+const IFLOW_OAUTH_MAX_BODY_BYTES = 1024 * 1024;
+const IFLOW_OAUTH_READ_TIMEOUT_MS = 30_000;
+const IFLOW_OAUTH_REQUEST_TIMEOUT_MS = 45_000;
+
+/**
+ * Bound one iFlow OAuth request.
+ *
+ * The caller signal cancels the sign-in flow; the local timeout keeps a stalled
+ * upstream from holding it open forever. The local timeout is longer than the
+ * body read timeout so a stalled read reports the read timeout, not the
+ * request one. `dispose()` always releases the timer and the abort listener.
+ */
+function iflowOAuthRequestSignal(signal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("iFlow OAuth request timed out", "TimeoutError"));
+  }, IFLOW_OAUTH_REQUEST_TIMEOUT_MS);
+  if (isFunction(timer?.unref)) timer.unref();
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal) {
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    // The local deadline aborted the request; the caller did not cancel it.
+    timedOut: () => controller.signal.aborted && controller.signal.reason?.name === "TimeoutError",
+    dispose() {
+      clearTimeout(timer);
+      signal?.removeEventListener?.("abort", onAbort);
+    }
+  };
+}
+
+/**
+ * Read one successful iFlow OAuth body under a hard size and time bound.
+ *
+ * The body is JSON only, so parser text and upstream payload text never reach
+ * the caller: a malformed, oversized or stalled response reports a fixed
+ * message instead. An oversized body is disposed by the bounded reader before
+ * this returns.
+ */
+async function readIFlowOAuthJson(response, request, callerSignal, stage) {
+  let text = "";
+  try {
+    text = await readBoundedResponseText(response, {
+      signal: request.signal,
+      maxBytes: IFLOW_OAUTH_MAX_BODY_BYTES,
+      timeoutMs: IFLOW_OAUTH_READ_TIMEOUT_MS,
+      throwOnTimeout: true
+    });
+  } catch (error) {
+    if (callerSignal?.aborted) throw new OAuthCancelledError();
+    if (request.timedOut() || error?.name === "TimeoutError") {
+      throw new Error(`iFlow ${stage} response timed out`);
+    }
+    throw new Error(`iFlow ${stage} response could not be read`);
+  }
+  // An empty body and a body above the byte limit both land here. The bounded
+  // reader already disposed the oversized stream.
+  if (!text) {
+    throw new Error(`iFlow ${stage} response was empty or exceeded the size limit`);
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid JSON in iFlow ${stage} response`);
+  }
+  if (!isObject(data) || Array.isArray(data)) {
+    throw new Error(`Invalid iFlow ${stage} response`);
+  }
+  return data;
+}
+
 /** Stop locally when the Antigravity client override is blank or incomplete. */
 function assertAntigravityClientConfigured(config) {
   if (config?.oauthConfigError || !isString(config?.clientId) || !config.clientId) {
@@ -1153,72 +1231,98 @@ const PROVIDERS = {
       });
       return `${config.authorizeUrl}?${params.toString()}`;
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
+    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions, signal) => {
+      throwIfOAuthCancelled(signal);
       // Create Basic Auth header
       const basicAuth = Buffer.from(
         `${config.clientId}:${config.clientSecret}`
       ).toString("base64");
 
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json",
-          Authorization: `Basic ${basicAuth}`
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          code: code,
-          redirect_uri: redirectUri,
-          client_id: config.clientId,
-          client_secret: config.clientSecret
-        }),
-        proxyOptions
-      });
-
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error("iFlow token exchange failed");
-      }
-
-      return await response.json();
-    },
-    postExchange: async (tokens, proxyOptions) => {
-      // Fetch user info (MUST succeed to get API key)
-      const userInfoRes = await fetch(
-        `${IFLOW_CONFIG.userInfoUrl}?accessToken=${encodeURIComponent(tokens.access_token)}`,
-        {
+      const request = iflowOAuthRequestSignal(signal);
+      try {
+        const response = await fetch(config.tokenUrl, {
+          method: "POST",
           headers: {
-            Accept: "application/json"
+            "Content-Type": "application/x-www-form-urlencoded",
+            Accept: "application/json",
+            Authorization: `Basic ${basicAuth}`
           },
-          proxyOptions
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code: code,
+            redirect_uri: redirectUri,
+            client_id: config.clientId,
+            client_secret: config.clientSecret
+          }),
+          proxyOptions,
+          signal: request.signal
+        });
+
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new Error("iFlow token exchange failed");
         }
-      );
 
-      if (!userInfoRes.ok) {
-        await userInfoRes.body?.cancel();
-        throw new Error("iFlow user info request failed");
+        return await readIFlowOAuthJson(response, request, signal, "token exchange");
+      } catch (error) {
+        // A cancelled flow rejects with a transport error; report the
+        // cancellation instead of a provider failure.
+        if (signal?.aborted) throw new OAuthCancelledError();
+        if (request.timedOut()) throw new Error("iFlow token exchange timed out");
+        throw error;
+      } finally {
+        request.dispose();
       }
+    },
+    postExchange: async (tokens, proxyOptions, _extraData, signal) => {
+      throwIfOAuthCancelled(signal);
+      const request = iflowOAuthRequestSignal(signal);
+      try {
+        // Fetch user info (MUST succeed to get API key)
+        const userInfoRes = await fetch(
+          `${IFLOW_CONFIG.userInfoUrl}?accessToken=${encodeURIComponent(tokens.access_token)}`,
+          {
+            headers: {
+              Accept: "application/json"
+            },
+            proxyOptions,
+            signal: request.signal
+          }
+        );
 
-      const result = await userInfoRes.json();
-      if (!result.success) {
-        throw new Error("iFlow user info request failed");
+        if (!userInfoRes.ok) {
+          await userInfoRes.body?.cancel();
+          throw new Error("iFlow user info request failed");
+        }
+
+        const result = await readIFlowOAuthJson(userInfoRes, request, signal, "user info");
+        if (!result.success) {
+          throw new Error("iFlow user info request failed");
+        }
+
+        const userInfo = result.data || {};
+
+        // Validate API key (critical for iFlow)
+        if (!userInfo.apiKey || userInfo.apiKey.trim() === "") {
+          throw new Error("Empty API key returned from iFlow");
+        }
+
+        // Validate email/phone
+        const email = userInfo.email?.trim() || userInfo.phone?.trim();
+        if (!email) {
+          throw new Error("Missing account email/phone in user info");
+        }
+
+        return { userInfo };
+      } catch (error) {
+        // A cancelled flow rejects with a transport error; report the
+        // cancellation instead of a provider failure.
+        if (signal?.aborted) throw new OAuthCancelledError();
+        if (request.timedOut()) throw new Error("iFlow user info request timed out");
+        throw error;
+      } finally {
+        request.dispose();
       }
-
-      const userInfo = result.data || {};
-
-      // Validate API key (critical for iFlow)
-      if (!userInfo.apiKey || userInfo.apiKey.trim() === "") {
-        throw new Error("Empty API key returned from iFlow");
-      }
-
-      // Validate email/phone
-      const email = userInfo.email?.trim() || userInfo.phone?.trim();
-      if (!email) {
-        throw new Error("Missing account email/phone in user info");
-      }
-
-      return { userInfo };
     },
     mapTokens: (tokens, extra) => ({
       accessToken: tokens.access_token,
@@ -2157,7 +2261,9 @@ export async function exchangeTokens(providerName, code, redirectUri, codeVerifi
   provider.config;
 
   const exchangeArgs = [config, code, redirectUri, codeVerifier, state, meta || {}, proxyOptions];
-  const tokens = ["antigravity", "codex", "gemini-cli"].includes(providerName) ?
+  // These providers honour the caller's cancellation signal; every other
+  // provider keeps its existing callback shape and never sees the argument.
+  const tokens = ["antigravity", "codex", "gemini-cli", "iflow"].includes(providerName) ?
     await provider.exchangeToken(...exchangeArgs, signal) :
     await provider.exchangeToken(...exchangeArgs);
 

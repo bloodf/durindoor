@@ -237,13 +237,20 @@ describe("OpenCodeExecutor free-tier client identity (5bdcd5e7)", () => {
 });
 
 describe("OpenCodeExecutor canonical session identity", () => {
-  it("preserves an already-valid native x-opencode-session header", async () => {
+  it("namespaces an already-valid native x-opencode-session hint", async () => {
     const executor = new OpenCodeExecutor();
     const valid = "ses_0123456789abABCDEFGHIJKLMN";
     const prepared = executor.prepareRequestCredentials({
       credentials: { rawHeaders: { "x-opencode-session": valid } },
     });
-    expect(prepared._opencodeSession).toBe(valid);
+    expect(prepared._opencodeSession).toMatch(OPENCODE_SESSION_RE);
+    expect(prepared._opencodeSession).not.toBe(valid);
+    expect(executor.prepareRequestCredentials({
+      credentials: { rawHeaders: { "x-opencode-session": valid } },
+    })._opencodeSession).toBe(prepared._opencodeSession);
+    expect(new OpenCodeExecutor().prepareRequestCredentials({
+      credentials: { rawHeaders: { "x-opencode-session": valid } },
+    })._opencodeSession).not.toBe(prepared._opencodeSession);
   });
 
   it("translates an arbitrary session seed into the canonical shape", () => {

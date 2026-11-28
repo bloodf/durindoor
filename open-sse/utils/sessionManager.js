@@ -162,7 +162,7 @@ export function extractClientSessionId(headers, body, scope = "") {
   const antigravity = extractAntigravitySession(body);
   if (antigravity) return `antigravity:${antigravity}`;
   for (const key of SESSION_HEADER_KEYS) {
-    if (scope === "kiro" && key === "x-client-request-id") continue;
+    if ((scope === "kiro" || scope === "opencode") && key === "x-client-request-id") continue;
     const v = headerValue(headers, key);
     if (v) return headerSessionId(v, headers, body);
   }

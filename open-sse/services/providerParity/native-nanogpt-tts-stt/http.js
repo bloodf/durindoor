@@ -96,9 +96,14 @@ export function redirected(response) {
 }
 
 /**
- * A refused answer, by HTTP status. NanoGPT's text is never quoted. A 5xx other
- * than 503 may have come after NanoGPT did the work, so its outcome is unknown
- * and it carries `acceptedJob`.
+ * A refused answer to a billable submit (speech or transcription, the only
+ * requests this module makes), by HTTP status. NanoGPT's text is never quoted.
+ * Any 5xx may have come after NanoGPT did the work, so its outcome is unknown
+ * and it carries `acceptedJob` (`submit-unknown`, unknown cost), which the
+ * gateway records on the sending account instead of trying another one. A 503
+ * keeps status 503 and a bounded Retry-After (`resetsAtMs`, dropped when
+ * malformed, past or over seven days); other 5xx answers become 502. A 429 and
+ * the 4xx refusals carry no accepted job.
  */
 export function refusal(status, { modality, label, secrets, retryAfter = null }) {
   if (status >= 500 && status !== 503) {
@@ -119,7 +124,8 @@ export function refusal(status, { modality, label, secrets, retryAfter = null })
   if (status === 429 || status === 503) {
     const evidence = parseRateLimitEvidence({ status: 429, headers: new Headers({ "retry-after": retryAfter ?? "" }), now: Date.now() });
     const usable = evidence?.source === "retry_after" && Number.isFinite(evidence.resetAtMs) ? evidence : null;
-    return createErrorResult(status, `NanoGPT ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    const failed = createErrorResult(status, `NanoGPT ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    return status === 503 ? withAcceptedJob(failed, modality, "submit-unknown") : failed;
   }
   const passed = status >= 400 && status < 500 ? status : HTTP_STATUS.BAD_GATEWAY;
   return createErrorResult(passed, `NanoGPT refused the ${label} request with ${status}`, undefined, undefined, null, secrets);
@@ -136,7 +142,9 @@ export async function refusedAnswer(response, { signal, ...context }) {
 }
 
 /**
- * Send one request and classify everything that is not a readable 2xx.
+ * Send one billable submit and classify everything that is not a readable 2xx.
+ * Only the speech and transcription POSTs use this; a request that cannot bill
+ * would need its own classification, without `acceptedJob`.
  *
  * @returns {Promise<{ response, fetchSignal, clear } | { failure: object }>}
  */

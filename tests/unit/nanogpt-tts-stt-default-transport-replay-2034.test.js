@@ -294,14 +294,14 @@ describe.each(MODALITIES)("$name default transport", (m) => {
     expect(result.acceptedJob).toBeUndefined();
   });
 
-  it("keeps the 503 refusal free of accepted work and the 500 refusal unknown, each sent once", async () => {
+  it("keeps the 503 and 500 refusals unknown, each sent once", async () => {
     serve(json({ error: { message: "busy" } }, 503), json({ error: { message: "boom" } }, 500));
     const unavailable = await m.call(m.create());
     const failed = await m.call(m.create());
     await settle();
     expect(sends.map((s) => s.leg)).toEqual(["proxy-a", "proxy-a"]);
     expect(unavailable.status).toBe(503);
-    expect(unavailable.acceptedJob).toBeUndefined();
+    expectUnknownCost(unavailable, "submit-unknown");
     expectUnknownCost(failed, "submit-unknown");
   });
 

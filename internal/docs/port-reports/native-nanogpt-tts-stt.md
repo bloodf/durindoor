@@ -91,7 +91,7 @@ Transcription (`POST https://nano-gpt.com/api/v1/audio/transcriptions`):
   - 402 becomes `quotaExhausted` on that connection only. Another connection still works.
   - 429 and 503 keep a bounded `Retry-After`.
   - Other 4xx statuses pass through.
-  - Any other 5xx is an unknown outcome and carries `acceptedJob` (`submit-unknown`).
+  - Every 5xx on a speech or transcription submit is an unknown outcome and carries `acceptedJob` (`submit-unknown`). A 503 keeps status 503; the others become 502. See [2034-nanogpt-tts-stt-submit-503.md](2034-nanogpt-tts-stt-submit-503.md).
 - **Uncertain outcomes.** These carry `acceptedJob` with `cost: null`, `costStatus: "unknown"` and `costSource: "accepted-job"`:
   - A timeout, network failure or caller abort after the send. Only `ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED` and `UND_ERR_CONNECT_TIMEOUT` count as provably unsent.
   - A refused redirect.

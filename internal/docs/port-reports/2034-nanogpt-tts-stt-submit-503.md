@@ -2,7 +2,7 @@
 
 Refs #2034, #2689. Scope: the staged, unregistered `native-nanogpt-tts-stt` module only. Nothing is registered or activated.
 
-**Status: blocked.** The source change is complete, but three older assertions still require the old behavior and fail with it. See [Open conflict](#open-conflict).
+**Status: resolved under the parent-approved test-strengthening exception.** The three expanded older assertions now require unknown-cost accepted work on a billable submit 503.
 
 ## Defect
 
@@ -29,18 +29,11 @@ The module makes two requests, the speech POST and the transcription POST. Both 
 
 The change is in `refusal`: the 503 result is wrapped in `withAcceptedJob(..., "submit-unknown")`. JSDoc on `refusal` and `sendOnce` states that both serve billable submits only. A future request that cannot bill needs its own classification. One line of [native-nanogpt-tts-stt.md](native-nanogpt-tts-stt.md) is updated to match.
 
-## Open conflict
+## Approved assertion migration
 
-These assertions require `acceptedJob` to be `undefined` on a submit 503. Both files are left byte identical.
+The parent approved changing only the older 503 absence assertions and the default-transport case title. The native suite has one TTS assertion; the default-transport suite expands its assertion to TTS and STT. All now require `submit-unknown` and unknown cost. Other assertions and cases remain unchanged. Hyperbolic and Soniox are separate provider changes and are outside this NanoGPT branch.
 
-| File | Line | Case | Failures |
-| - | - | - | - |
-| `tests/unit/native-nanogpt-tts-stt.test.js` | 261 | "keeps a bounded Retry-After on 429 and 503" | 1 (TTS) |
-| `tests/unit/nanogpt-tts-stt-default-transport-replay-2034.test.js` | 304 | "keeps the 503 refusal free of accepted work and the 500 refusal unknown, each sent once" | 2 (TTS and STT) |
-
-No change can both attach the marker on these calls and keep these assertions true. Both files call the original-subset factories. Marking only the documented-format adapters was not done: it would leave the same replay in the exported original adapters.
-
-To resolve it, whoever owns those suites needs to allow the two assertions to expect the unknown-cost `submit-unknown` job, and the replay case title to say so. As a check, a throwaway copy of the export replaced only line 261 and line 304 with that expectation: all 229 tests in the four suites passed, so no other assertion is hidden behind the failing ones. That edit was not made in this branch. Until the conflict is resolved this branch must not be treated as passing.
+Before migration, the four suites had 226 passes and these three failures. After migration, all 229 pass. The earlier base run of the new regression suite failed 48 cases and passed 14, demonstrating the behavioral difference; the authored fix passes all 62 new cases.
 
 ## Tests
 
@@ -62,14 +55,16 @@ Run on a private export of the base commit with its own frozen-lockfile installs
 | Three older suites on base | 167/167 pass |
 | New suite on base `http.js` | 48 fail, 14 pass (the 14 cover behavior that must not change) |
 | New suite with the change | 62/62 pass |
-| All four suites with the change | 226 pass, 3 fail: only the assertions in [Open conflict](#open-conflict) |
+| All four suites with the change | 226 pass, 3 fail: only the three pre-migration assertions described above |
 | `eslint` on `http.js` and the new test | clean |
 
-Older suite SHA-256, unchanged:
+Original older suite SHA-256 before the approved migration:
 
 - `native-nanogpt-tts-stt.test.js`: `12aa3dbca36723c111af6492b4ed99278e32abc49c16aa524ae06938c42174cc`
 - `nanogpt-native-audio-formats.test.js`: `dd7798758c8f73d71f776853d367b6c032b512bd98cd57aa842f7d8d855a5651`
 - `nanogpt-tts-stt-default-transport-replay-2034.test.js`: `cf36ed7cc289e7b4293ea7ed63da17e18ab0b4966098c83c58fa209e92d31300`
+
+The migration was verified in this checkout with private `/var/tmp/nanogpt-2034-migration` HOME, DATA_DIR, TMPDIR, caches and pnpm store, an empty environment, frozen installs with scripts disabled, and two workers. The required new-test path guard passed. The four explicit suites passed: 72 native, 56 audio formats, 39 default transport, and 62 new regressions (229 total). No other assertions, cases, skips, timers or baselines were changed.
 
 ## Limits
 

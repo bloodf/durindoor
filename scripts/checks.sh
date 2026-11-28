@@ -50,11 +50,11 @@ while IFS= read -r file || [ -n "$file" ]; do
   [ -n "$file" ] || continue
   set -- "$@" "$file"
   if [ "$#" -eq 150 ]; then
-    (cd tests && timeout 300 node node_modules/vitest/vitest.mjs run --passWithNoTests --maxWorkers=50% "$@") || { echo 'FAILED: selected tests batch' >&2; failed=1; }
+    (cd tests && timeout 300 node node_modules/vitest/vitest.mjs run --passWithNoTests --maxWorkers=4 --pool=forks --isolate "$@") || { echo 'FAILED: selected tests batch' >&2; failed=1; }
     set --
   fi
 done < "$work/all-tests"
 if [ "$#" -gt 0 ]; then
-  (cd tests && timeout 300 node node_modules/vitest/vitest.mjs run --passWithNoTests --maxWorkers=50% "$@") || { echo 'FAILED: selected tests batch' >&2; failed=1; }
+  (cd tests && timeout 300 node node_modules/vitest/vitest.mjs run --passWithNoTests --maxWorkers=4 --pool=forks --isolate "$@") || { echo 'FAILED: selected tests batch' >&2; failed=1; }
 fi
 exit "$failed"

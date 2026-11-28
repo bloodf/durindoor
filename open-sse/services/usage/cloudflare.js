@@ -1,5 +1,6 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { toFiniteNumber } from "./shared.js";
+import { isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
 
 const GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
 const DAILY_ALLOCATION = 10_000;
@@ -9,8 +10,8 @@ const DAILY_ALLOCATION = 10_000;
  */
 export async function getCloudflareUsage(apiKey, providerSpecificData, proxyOptions = null) {
   const accountId = providerSpecificData?.accountId;
-  if (typeof accountId !== "string" || !accountId.trim()) return { message: "Missing Cloudflare Account ID" };
-  if (typeof apiKey !== "string" || !apiKey.trim()) return { message: "No Cloudflare API token available" };
+  if (!isString(accountId) || !accountId.trim()) return { message: "Missing Cloudflare Account ID" };
+  if (!isString(apiKey) || !apiKey.trim()) return { message: "No Cloudflare API token available" };
 
   const now = new Date();
   const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -35,7 +36,7 @@ export async function getCloudflareUsage(apiKey, providerSpecificData, proxyOpti
     const data = await response.json();
     if (data.errors?.length) return { message: "Cloudflare analytics unavailable" };
     const groups = data?.data?.viewer?.accounts?.[0]?.aiInferenceAdaptiveGroups;
-    const validNumber = (value) => (typeof value === "number" || (typeof value === "string" && value.trim())) && Number.isFinite(Number(value)) && Number(value) >= 0;
+    const validNumber = (value) => (isNumber(value) || (isString(value) && value.trim())) && Number.isFinite(Number(value)) && Number(value) >= 0;
     if (!Array.isArray(groups) || groups.some((group) => !validNumber(group?.sum?.totalNeurons) || !validNumber(group?.count))) {
       return { message: "Cloudflare analytics data unavailable" };
     }

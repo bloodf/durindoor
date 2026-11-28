@@ -231,9 +231,12 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
   }
 
   // Credentialed providers — fallback loop (same pattern as embeddings)
+  // The caller's signal stops the loop when the client disconnects: a
+  // cancelled account is not cooled down and no other account is tried.
   return runMediaAccounts({
     provider,
     model,
+    signal: request.signal,
     selectionOptions: {
       ...pinOptions,
       apiKeyId,

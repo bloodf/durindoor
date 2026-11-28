@@ -10,6 +10,8 @@ import os from "os";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
 import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
 
+import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
+
 const execAsync = promisify(exec);
 
 // OpenClaw 2026.5.x writes agents[].model as either a plain string
@@ -133,7 +135,7 @@ const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
     baseUrl,
     apiKey: keyToUse,
     api: "openai-completions",
-    models: [{ id: model, name: model.split("/").pop() || model }]
+    models: [{ id: model, name: resolveModelDisplayName(model, existing.providers["9router"]?.models?.find((entry) => entry.id === model)?.name) }]
   };
   await writeConfigAtomic(modelsPath, JSON.stringify(existing, null, 2));
 };
@@ -204,7 +206,10 @@ export async function POST(request) {
       baseUrl: normalizedBaseUrl,
       apiKey: keyToUse,
       api: "openai-completions",
-      models: [...allModelIds].map((m) => ({ id: m, name: m.split("/").pop() || m }))
+      models: [...allModelIds].map((m) => ({
+        id: m,
+        name: resolveModelDisplayName(m, settings.models.providers["9router"]?.models?.find((entry) => entry.id === m)?.name)
+      }))
     };
 
     // Set per-agent model in agents.list and write models.json

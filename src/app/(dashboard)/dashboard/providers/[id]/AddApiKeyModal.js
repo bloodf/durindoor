@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import AzureDeploymentPoolFields, { azureDeploymentDraft, azureDeploymentPayload, validAzureDeployment } from "@/shared/components/AzureDeploymentPoolFields";
+import api from "@/shared/utils/api";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -104,7 +106,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
   const initialState = createAddApiKeyModalInitialState(existingConnectionNames, defaultRegion);
   const [formData, setFormData] = useState(initialState.formData);
-  const [azureData, setAzureData] = useState(initialState.azureData);
+  const [azureData, setAzureData] = useState(azureDeploymentDraft(initialState.azureData));
   const [accountIdData, setAccountIdData] = useState(initialState.accountIdData);
   const [clientId, setClientId] = useState("");
   const [awsData, setAwsData] = useState(initialState.awsData);
@@ -112,6 +114,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const [showWebLogin, setShowWebLogin] = useState(false);
   useEffect(() => {
     if (!isOpen) setShowWebLogin(false);
@@ -135,8 +138,9 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     wasOpenRef.current = isOpen;
     const reset = buildAddApiKeyModalReset(wasOpen, isOpen, existingConnectionNames, defaultRegion);
     if (!reset) return;
+    setSaveError(null);
     setFormData(reset.formData);
-    setAzureData(reset.azureData);
+    setAzureData(azureDeploymentDraft(reset.azureData));
     setAccountIdData(reset.accountIdData);
     setClientId("");
     setAdobeMode("client_secret");
@@ -153,10 +157,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     }
     if (isAzure) {
       return {
-        azureEndpoint: azureData.azureEndpoint,
-        apiVersion: azureData.apiVersion,
-        deployment: azureData.deployment,
-        organization: azureData.organization
+        ...azureDeploymentPayload(azureData)
       };
     }
     if (requiresAccountId) {
@@ -204,16 +205,12 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   !!(apiKeyOptionalWith && buildProviderSpecificData()?.[apiKeyOptionalWith]);
 
   const handleValidate = async () => {
+    if (isAzure && !validAzureDeployment(azureData)) return;
     if (requiresAccountId && !accountIdData.accountId.trim()) return;
     if (requiresClientId && !clientId.trim()) return;
     setValidating(true);
     try {
-      const res = await fetch("/api/providers/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, ...credentialPayload(), sessionToken, providerSpecificData: buildProviderSpecificData() })
-      });
-      const data = await res.json();
+      const data = await api.post("/api/providers/validate", { provider, ...credentialPayload(), sessionToken, providerSpecificData: buildProviderSpecificData() });
       setValidationResult(providerValidationOutcome(data));
     } catch {
       setValidationResult("failed");
@@ -227,29 +224,23 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     setSaving(true);
     setCliImportError("");
     try {
-      const response = await fetch("/api/oauth/commandcode/auto-import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await api.post("/api/oauth/commandcode/auto-import", {
           name: formData.name,
           proxyPoolId: formData.proxyPoolId === NONE_PROXY_POOL_VALUE ? null : formData.proxyPoolId
-        })
       });
-      if (!response.ok) {
-        const result = await response.json();
-        throw new Error(result.error || "Could not import the CLI connection");
-      }
       onBulkDone?.();
       onClose();
     } catch (failure) {
-      setCliImportError(failure.message);
+      setCliImportError(failure.status ? (failure.body?.error || "Could not import the CLI connection") : failure.message);
     } finally {
       setSaving(false);
     }
   };
 
   const handleSubmit = async () => {
-    if (!provider) return;
+    if (!provider || saving) return;
+    if (isAzure && (!azureData.azureEndpoint.trim() || !validAzureDeployment(azureData) || !azureData.organization.trim())) return;
+    setSaveError(null);
     if (isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim())) return;
     if (isOpenCodeServer && (!formData.ollamaHostUrl.trim() || !apiKeySatisfied())) return;
     // Self-hosted providers are keyless and auto-named, so neither an API key
@@ -270,12 +261,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       try {
         setValidating(true);
         setValidationResult(null);
-        const res = await fetch("/api/providers/validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, ...credentialPayload(), sessionToken, providerSpecificData: buildProviderSpecificData() })
-        });
-        const data = await res.json();
+        const data = await api.post("/api/providers/validate", { provider, ...credentialPayload(), sessionToken, providerSpecificData: buildProviderSpecificData() });
         isValid = !!data.valid;
         setValidationResult(providerValidationOutcome(data));
       } catch {
@@ -295,6 +281,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         testStatus: isValid ? "active" : "unknown",
         providerSpecificData: buildProviderSpecificData()
       });
+    } catch {
+      setSaveError("Could not save connection. Your changes are still here. Try again.");
     } finally {
       setSaving(false);
     }
@@ -314,9 +302,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     // if the preflight GET fails rather than risk an overwrite.
     let usedNames;
     try {
-      const res = await fetch("/api/providers");
-      if (!res.ok) throw new Error("preflight failed");
-      const data = await res.json();
+      const data = await api.get("/api/providers", { defaultHeaders: false });
       // Malformed payload (non-array connections) must abort, not plan from an
       // empty list — planning blind could overwrite an existing key.
       if (!data || !Array.isArray(data.connections)) throw new Error("preflight malformed");
@@ -358,10 +344,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     let failed = 0;
     for (const entry of plan) {
       try {
-        const res = await fetch("/api/providers", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        await api.post("/api/providers", {
             provider,
             apiKey: entry.apiKey,
             ...(isAuthToken ? { authType: "auth_token" } : null),
@@ -371,10 +354,8 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             createOnly: true,
             defaultModel: isCompatible ? formData.defaultModel.trim() : undefined,
             ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : null)
-          })
         });
-        if (res.ok) success++;else
-        failed++;
+        success++;
       } catch {
         failed++;
       }
@@ -388,8 +369,9 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
   return (
     <>
-    <Modal surfaceClassName={v5 ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" : ""} open={isOpen && !showWebLogin} title={`Add ${providerName || provider} ${isDevinAgentic ? "Connection" : credentialLabel}`} onClose={onClose}>
+    <Modal surfaceClassName={v5 ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" : ""} open={isOpen && !showWebLogin} title={`Add ${providerName || provider} ${isDevinAgentic ? "Connection" : credentialLabel}`} onClose={onClose} pending={saving}>
       <div className="flex flex-col gap-4">
+        {saveError ? <p role="alert">{saveError}</p> : null}
         {webLogin ? (
           <section className="flex flex-col gap-2 rounded-dd-lg border border-dd-border p-3">
             <Button variant="secondary" className="min-h-11" onClick={() => setShowWebLogin(true)}>Sign in in-page</Button>
@@ -435,7 +417,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               <Button variant="primary" onClick={handleBulkSubmit} className="w-full" disabled={saving || !bulkText.trim() || (isCompatible && !formData.defaultModel.trim())}>
                 {saving ? "Adding..." : "Add All Keys"}
               </Button>
-              <Button onClick={onClose} variant="ghost" className="w-full">Cancel</Button>
+              <Button onClick={onClose} variant="ghost" className="w-full" disabled={saving}>Cancel</Button>
             </div>
           </div>
         }
@@ -639,37 +621,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             </p>
           </div>
           }
-        {isAzure &&
-          <div className="bg-dd-surface-2/50 p-4 rounded-lg border border-dd-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
-            <div className="flex flex-col gap-3">
-              <Input
-                label="Azure Endpoint"
-                value={azureData.azureEndpoint}
-                onChange={(e) => setAzureData({ ...azureData, azureEndpoint: e.target.value })}
-                placeholder="https://your-resource.openai.azure.com" />
-              
-              <Input
-                label="Deployment Name"
-                value={azureData.deployment}
-                onChange={(e) => setAzureData({ ...azureData, deployment: e.target.value })}
-                placeholder="gpt-4" />
-              
-              <Input
-                label="API Version"
-                value={azureData.apiVersion}
-                onChange={(e) => setAzureData({ ...azureData, apiVersion: e.target.value })}
-                placeholder="2024-10-01-preview" />
-              
-              <Input
-                label="Organization"
-                value={azureData.organization}
-                onChange={(e) => setAzureData({ ...azureData, organization: e.target.value })}
-                placeholder="Organization ID" />
-              
-            </div>
-          </div>
-          }
+        {isAzure && <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} />}
 
         <Input
             label="Priority"
@@ -708,10 +660,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </div>
         ) : null}
         <div className="flex gap-2">
-          <Button variant="primary" onClick={handleSubmit} className="w-full" loading={saving} disabled={saving || isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim()) || isOpenCodeServer && (!formData.ollamaHostUrl.trim() || !apiKeySatisfied()) || !hasConfigurableHost && (!formData.name || !apiKeySatisfied()) || isCompatible && !formData.defaultModel.trim() || isAzure && (!azureData.azureEndpoint || !azureData.deployment || !azureData.organization) || requiresAccountId && !accountIdData.accountId || requiresClientId && !clientId.trim()}>
+          <Button variant="primary" onClick={handleSubmit} className="w-full" loading={saving} disabled={saving || isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim()) || isOpenCodeServer && (!formData.ollamaHostUrl.trim() || !apiKeySatisfied()) || !hasConfigurableHost && (!formData.name || !apiKeySatisfied()) || isCompatible && !formData.defaultModel.trim() || isAzure && (!azureData.azureEndpoint.trim() || !validAzureDeployment(azureData) || !azureData.organization.trim()) || requiresAccountId && !accountIdData.accountId || requiresClientId && !clientId.trim()}>
             {saving ? "Saving..." : "Save"}
           </Button>
-          <Button onClick={onClose} variant="ghost" className="w-full">
+          <Button onClick={onClose} variant="ghost" className="w-full" disabled={saving}>
             Cancel
           </Button>
         </div>

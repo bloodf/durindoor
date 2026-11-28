@@ -12,7 +12,7 @@ const { getAppDataDir, getGlobalMitmStateDir } = require("./src/cli/appDataDir")
 const { waitServerReady } = require("./src/cli/waitServerReady");
 const { getProbeHost, getDisplayHost } = require("./src/cli/host");
 const { canBindLauncherPort } = require("./src/cli/utils/launcherProcess");
-const { collectAppPids, killAppPids, portOccupantToKill } = require("./src/lib/processScan");
+const { collectAppPids, killAppPids, ownProcessChain, portOccupantToKill } = require("./src/lib/processScan");
 
 // Native spinner - no external dependency
 function createSpinner(text) {
@@ -253,60 +253,124 @@ function sleepSync(ms) {
   try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* ignore */ }
 }
 
-// Kill any process on specific port
-function killProcessOnPort(port) {
-  return new Promise((resolve) => {
+function listeningPid(port, platform, exec) {
+  if (platform === "win32") {
     try {
-      const platform = process.platform;
-      let pid = null;
-
-      if (platform === "win32") {
-        try {
-          const output = execSync(`netstat -ano | findstr :${port}`, {
-            encoding: 'utf8',
-            shell: true,
-            windowsHide: true,
-            timeout: 5000
-          }).trim();
-          const listener = output.split('\n').find(l => l.includes('LISTENING'));
-          if (listener) pid = Number(listener.trim().split(/\s+/).pop());
-        } catch (e) {
-          // Port is free or error
-        }
-      } else {
-        // macOS/Linux
-        try {
-          // -sTCP:LISTEN: the occupant is a *listener*. A client that merely has an
-          // established connection to this port (a supervisor's health probe, for
-          // instance) is not one — and `lsof -ti:${port}` used to hand us its pid,
-          // which we then killed.
-          const pidOutput = execSync(`lsof -ti tcp:${port} -sTCP:LISTEN`, {
-            encoding: 'utf8',
-            stdio: ['pipe', 'pipe', 'ignore']
-          }).trim();
-          if (pidOutput) pid = Number(pidOutput.split('\n')[0]);
-        } catch (e) {
-          // Port is free or error
-        }
-      }
-
-      const occupant = portOccupantToKill(pid);
-      if (occupant.reason === "own-process-tree") {
-        // Whoever launched us (a supervisor, a shell, a service manager) is not a
-        // stale copy of us: killing it takes down the thing keeping us running.
-        console.warn(`[port ${port}] is held by pid ${pid}, part of our own process tree — leaving it alone`);
-      } else if (occupant.pid !== null && platform === "win32") {
-        execSync(`taskkill /F /PID ${occupant.pid} 2>nul`, { stdio: 'ignore', shell: true, windowsHide: true, timeout: 3000 });
-      } else if (occupant.pid !== null) {
-        execSync(`kill -9 ${occupant.pid} 2>/dev/null`, { stdio: 'ignore', timeout: 3000 });
-      }
-
-      // Wait for port to be released
-      setTimeout(() => resolve(), 500);
-    } catch (err) {
-      // Silent fail - continue anyway
-      resolve();
+      const output = exec(`netstat -ano | findstr :${port}`, {
+        encoding: "utf8",
+        shell: true,
+        windowsHide: true,
+        timeout: 5000
+      }).trim();
+      const listener = output.split("\n").find(line => line.includes("LISTENING"));
+      if (!listener) return null;
+      return Number(listener.trim().split(/\s+/).pop());
+    } catch {
+      return null;
     }
+  }
+  try {
+    // -sTCP:LISTEN: the occupant is a listener. A client that merely has an
+    // established connection to this port (a supervisor's health probe, for
+    // instance) is not one — and `lsof -ti:${port}` used to hand us its pid.
+    const pidOutput = exec(`lsof -ti tcp:${port} -sTCP:LISTEN`, {
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "ignore"]
+    }).trim();
+    if (!pidOutput) return null;
+    return Number(pidOutput.split("\n")[0]);
+  } catch {
+    return null;
+  }
+}
+
+function portListenerRefusal(port, pid, reason) {
+  const who = Number.isInteger(pid) && pid > 1 ? `pid ${pid}` : "an unidentified process";
+  if (reason === "foreign") {
+    return `Port ${port} is held by ${who}, which is not a DurinDoor process from this installation. DurinDoor will not stop it. Choose another port or stop the listener yourself.`;
+  }
+  if (reason === "changed") {
+    return `Port ${port} is held by ${who}, and that process changed identity before DurinDoor could stop it. DurinDoor will not stop it. Choose another port or stop the listener yourself.`;
+  }
+  return `Port ${port} is held by ${who}, and DurinDoor could not verify that the listener belongs to this installation. DurinDoor will not stop it. Choose another port or stop the listener yourself.`;
+}
+
+// Free the port only when the listener is a verified stale process from this
+// installation. Foreign and unverifiable listeners refuse startup. `scan` is
+// the inert fixture seam: tests pass listeners, a chain, and command reads so
+// this never signals a real process.
+function killProcessOnPort(port, scan = {}) {
+  const exec = scan.execSync || execSync;
+  const platform = scan.platform || process.platform;
+  const delayMs = scan.delayMs == null ? 500 : scan.delayMs;
+  const warn = scan.warn || console.warn;
+
+  return new Promise((resolve, reject) => {
+    const pid = listeningPid(port, platform, exec);
+    const dataDir = scan.dataDir || getAppDataDir();
+    const chain = scan.chain || ownProcessChain(scan.selfPid, scan.parentLookup);
+    const ownership = {
+      appDir: scan.appDir || path.join(__dirname, "app"),
+      installDir: scan.installDir || __dirname,
+      dataDir,
+      appPort: port,
+      cloudflaredPidFile: scan.cloudflaredPidFile || path.join(dataDir, "tunnel", "cloudflared.pid"),
+      cliPath: scan.cliPath,
+      readCommand: scan.readCommand,
+      ownsNextServer: scan.ownsNextServer,
+      ownsCloudflared: scan.ownsCloudflared,
+      ownsTrayProcess: scan.ownsTrayProcess,
+      readPidFile: scan.readPidFile,
+      platform,
+    };
+
+    let occupant;
+    try {
+      occupant = portOccupantToKill(pid, chain, ownership);
+    } catch {
+      reject(new Error(portListenerRefusal(port, pid, "unknown")));
+      return;
+    }
+
+    if (occupant.reason === "ok") {
+      let confirmed;
+      try {
+        confirmed = portOccupantToKill(pid, chain, { ...ownership, expectedCommand: occupant.command });
+      } catch {
+        confirmed = { pid: null, reason: "unknown" };
+      }
+      if (confirmed.reason !== "ok" || confirmed.command !== occupant.command) {
+        const reason = confirmed.reason === "ok" ? "changed" : (confirmed.reason || "changed");
+        reject(new Error(portListenerRefusal(port, pid, reason)));
+        return;
+      }
+      try {
+        if (platform === "win32") {
+          exec(`taskkill /F /PID ${confirmed.pid} 2>nul`, { stdio: "ignore", shell: true, windowsHide: true, timeout: 3000 });
+        } else {
+          exec(`kill -9 ${confirmed.pid} 2>/dev/null`, { stdio: "ignore", timeout: 3000 });
+        }
+      } catch {
+        // A verified listener that exits before the signal is not someone else's process.
+      }
+      setTimeout(() => resolve(), delayMs);
+      return;
+    }
+
+    if (occupant.reason === "own-process-tree") {
+      // Whoever launched us (a supervisor, a shell, a service manager) is not a
+      // stale copy of us: killing it takes down the thing keeping us running.
+      warn(`[port ${port}] is held by pid ${pid}, part of our own process tree — leaving it alone`);
+      setTimeout(() => resolve(), delayMs);
+      return;
+    }
+
+    if (occupant.reason === "none") {
+      setTimeout(() => resolve(), delayMs);
+      return;
+    }
+
+    reject(new Error(portListenerRefusal(port, pid, occupant.reason)));
   });
 }
 
@@ -1025,6 +1089,6 @@ Options:
   });
 }
 
-module.exports = { main, parseArgs, hasFlag, compareVersions };
+module.exports = { main, parseArgs, hasFlag, compareVersions, killProcessOnPort };
 
 if (require.main === module) main();

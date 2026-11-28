@@ -30,6 +30,8 @@ startup when SQL.js WASM or other selected runtime dependencies are missing.
 
 The CLI performs startup cleanup before launching. Use the [CLI reference](../docs/reference/cli.mdx) for flags, updates, tray behavior, port handling, and recovery. Follow [Installation](../docs/getting-started/installation.mdx) for other install methods and first-run configuration.
 
+If the requested port is already taken, startup stops a listener only when that listener is still a verified stale DurinDoor or legacy 9router process from this installation at the moment of the stop. A foreign listener, a listener DurinDoor cannot verify, and a listener whose command changes before the stop are left running, and startup exits with an error instead of taking the port. The launcher's own process, its ancestors, and PID 1 are never stopped.
+
 - [First request](../docs/getting-started/first-request.mdx)
 - [npm package](https://www.npmjs.com/package/durindoor)
 - [Docker image](https://github.com/bloodf/durindoor/pkgs/container/durindoor)

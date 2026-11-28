@@ -132,15 +132,93 @@ describe("collectAppPids — verified candidates only", () => {
 
 describe("portOccupantToKill — who may be killed to free a port", () => {
   const chain = new Set([2, 10, 20, 30]);
+  const ownedCommand = `node "${installCli}" --port 20128`;
+  const ownedRead = () => ownedCommand;
 
-  it("returns a listener that is not ours", () => {
-    expect(portOccupantToKill(4242, chain)).toEqual({ pid: 4242, reason: "ok" });
+  it("stops a verified stale listener from this installation", () => {
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: ownedRead,
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: 4242, reason: "ok", command: ownedCommand });
+  });
+
+  it("stops a verified stale Next worker and leaves an unverified one", () => {
+    const command = "next-server (v16)";
+    const base = { readCommand: () => command, appDir: "/our/app", appPort: 20128 };
+    expect(portOccupantToKill(200, chain, { ...base, ownsNextServer: () => true })).toEqual({
+      pid: 200,
+      reason: "ok",
+      command,
+    });
+    expect(portOccupantToKill(200, chain, { ...base, ownsNextServer: () => false })).toEqual({
+      pid: null,
+      reason: "unverifiable",
+      command,
+    });
+  });
+
+  it("refuses a foreign listener", () => {
+    const command = "nginx: master process nginx";
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: () => command,
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: null, reason: "foreign", command });
+  });
+
+  it("refuses an unknown listener", () => {
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: () => null,
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: null, reason: "unknown" });
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: () => { throw new Error("unreadable"); },
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: null, reason: "unknown" });
+  });
+
+  it("refuses a name-only or wrong-port command from this installation", () => {
+    const named = "node /usr/lib/node_modules/durindoor/cli.js --port 20128";
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: () => named,
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: null, reason: "unverifiable", command: named });
+
+    const otherPort = `node "${installCli}" --port 19999`;
+    expect(portOccupantToKill(4242, chain, {
+      readCommand: () => otherPort,
+      installDir,
+      appPort: 20128,
+    })).toEqual({ pid: null, reason: "unverifiable", command: otherPort });
+  });
+
+  it("refuses a listener whose identity changes before the stop", () => {
+    const commands = [ownedCommand, "postgres -D /var/lib/postgres"];
+    const readCommand = () => commands.shift();
+    const first = portOccupantToKill(4242, chain, { readCommand, installDir, appPort: 20128 });
+    expect(first).toEqual({ pid: 4242, reason: "ok", command: ownedCommand });
+    expect(portOccupantToKill(4242, chain, {
+      readCommand,
+      installDir,
+      appPort: 20128,
+      expectedCommand: first.command,
+    })).toEqual({ pid: null, reason: "changed", command: "postgres -D /var/lib/postgres" });
   });
 
   it("refuses our own process tree, which is what a health-probe client looks like", () => {
     // `lsof -ti:<port>` lists clients too, and a supervisor health-checking the
     // port is the process that started us: killing it takes down the supervisor.
     expect(portOccupantToKill(20, chain)).toEqual({ pid: null, reason: "own-process-tree" });
+  });
+
+  it("does not read the command of an ancestor or PID 1", () => {
+    const readCommand = () => { throw new Error("fixture must not be read"); };
+    expect(portOccupantToKill(20, chain, { readCommand })).toEqual({ pid: null, reason: "own-process-tree" });
+    expect(portOccupantToKill(1, chain, { readCommand })).toEqual({ pid: null, reason: "none" });
   });
 
   it("ignores junk, pid 1 and missing output", () => {

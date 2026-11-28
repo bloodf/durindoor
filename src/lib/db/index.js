@@ -38,6 +38,8 @@ import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { validateGroupName, validateGroupDescription } from "./repos/connectionGroupsRepo.js";
 import { backfillUsageEventReceiptsSync, getBillingEpochSync } from "./repos/usageRepo.js";
 import { dropAntigravityRowsForMissingConnections, noteImportedAntigravityToken } from "../antigravity/leaseSql.js";
+import { assertValidProviderNode, normalizeNodeBaseUrl } from "../providerNodes/validateNode.js";
+import { encryptNodeHeaderValues, decryptNodeHeaderValues, scrubNodeHeaderValues } from "./helpers/providerNodeHeaderSecrets.js";
 
 const ANTIGRAVITY_IMPORT_FORBIDDEN_KEYS = Object.freeze([
   "antigravityRecoveryCredentials",
@@ -444,7 +446,12 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
         }
         return conn;
       }),
-      providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })),
+      providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => {
+        const node = { ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt };
+        if (!includeSecrets) return scrubNodeHeaderValues(node);
+        if (Object.hasOwn(node, "customHeaders")) node.customHeaders = decryptNodeHeaderValues(node.customHeaders, r.id);
+        return node;
+      }),
       proxyPools: db.all(`SELECT * FROM proxyPools`).map((r) => {
         const pool = decryptProxyPoolSecrets({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt }, r.id);
         return includeSecrets ? pool : scrubProxyPoolForExport(pool);
@@ -575,6 +582,13 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     throw new Error("Invalid database payload");
   }
   rejectAntigravityRotationPayload(payload);
+  const incomingNodes = payload.providerNodes ?? [];
+  if (!Array.isArray(incomingNodes)) throw new Error("providerNodes must be an array");
+  assertUniqueNonEmpty(incomingNodes, "id", "Provider node", { revealDuplicate: false });
+  // No masks or encrypted envelopes are portable input. The existing node
+  // validator checks complete identities, URLs and lists before mutation.
+  const nodeWrites = incomingNodes.map((node) => ({ ...node,
+    ...assertValidProviderNode(node, { type: node.type, strict: true, requireIdentity: true }) }));
   // Validate before opening the transaction or deleting any existing rows.
   // This makes duplicate keys, dangling totals, and malformed policies a hard
   // import error instead of silently collapsing or weakening enforcement.
@@ -638,6 +652,24 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     // Acquire SQLite's writer lock and recheck inside the destructive
     // transaction so another process cannot reserve between guard and wipe.
     assertNoActiveQuotaReservationsSync(db, { now: quotaNow });
+    // Snapshot and resolve omissions only after acquiring the existing writer
+    // fence. Never carry a secret across a type/origin or node-ID boundary.
+    const priorNodes = new Map(db.all(`SELECT * FROM providerNodes`).map((row) => [row.id, { ...parseJson(row.data, {}), id: row.id, type: row.type }]));
+    const persistedNodes = nodeWrites.map((node) => {
+      const next = { ...node };
+      const prior = priorNodes.get(node.id);
+      if (next.customHeaders !== undefined) {
+        next.customHeaders = encryptNodeHeaderValues(next.customHeaders, next.id);
+      } else if (prior && Object.hasOwn(prior, "customHeaders")) {
+        const origin = (n) => new URL(normalizeNodeBaseUrl(n.type, n.baseUrl)).origin;
+        if (prior.type !== next.type || origin(prior) !== origin(next)) throw new Error("Explicit custom headers or clear required for changed node identity");
+        // Authenticate even preserved ciphertext; corruption must not become
+        // a successful restore or an empty configured list.
+        decryptNodeHeaderValues(prior.customHeaders, prior.id);
+        next.customHeaders = prior.customHeaders;
+      }
+      return next;
+    });
     // Keep live MFA/password material across restore (issue #2297). Read before
     // the settings wipe so a backup cannot disable MFA or swap the password.
     const priorSettingsRow = db.get(`SELECT data FROM settings WHERE id = 1`);
@@ -742,7 +774,7 @@ export async function importDb(payload, { now = Date.now() } = {}) {
       noteImportedAntigravityToken(db, { connectionId: id, provider, refreshToken: importedRefresh });
     }
     dropAntigravityRowsForMissingConnections(db);
-    for (const n of payload.providerNodes || []) {
+    for (const n of persistedNodes) {
       const { id, type, name, createdAt, updatedAt, ...rest } = n;
       db.run(
         `INSERT OR REPLACE INTO providerNodes(id, type, name, data, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?)`,

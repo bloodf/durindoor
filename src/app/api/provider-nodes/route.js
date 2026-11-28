@@ -3,6 +3,7 @@ import { canManageAccessConfig } from "@/dashboardGuard";
 import { createProviderNode, getProviderNodes } from "@/lib/localDb";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, SYSTEMONE_COMPATIBLE_PREFIX } from "@/shared/constants/providers";
 import REGISTRY from "open-sse/providers/registry/index.js";
+import { toMaskedNode } from "open-sse/utils/customHeaders.js";
 
 import { generateId } from "@/shared/utils";
 import { isString } from "@/shared/utils/typeChecks";
@@ -32,7 +33,7 @@ function normalizeProviderIdSuffix(value) {
 export async function GET() {
   try {
     const nodes = await getProviderNodes();
-    return NextResponse.json({ nodes });
+    return NextResponse.json({ nodes: nodes.map(toMaskedNode) });
   } catch (error) {
     console.log("Error fetching provider nodes:", error);
     return NextResponse.json({ error: "Failed to fetch provider nodes" }, { status: 500 });
@@ -90,9 +91,10 @@ export async function POST(request) {
       ...(nodeType === "openai-compatible" ? { apiType } : null),
       baseUrl: nodeBaseUrl,
       name: nodeName,
+      ...(checked.value.customHeaders !== undefined ? { customHeaders: checked.value.customHeaders } : null),
       ...iconFields
     });
-    return NextResponse.json({ node }, { status: 201 });
+    return NextResponse.json({ node: toMaskedNode(node) }, { status: 201 });
   } catch (error) {
     if (error?.code === PROVIDER_NODE_INVALID) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error?.code === "PROVIDER_NODE_ID_CONFLICT") {

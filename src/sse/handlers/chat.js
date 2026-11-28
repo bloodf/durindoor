@@ -16,6 +16,8 @@ import { getRequestId, withRequestCorrelation } from "../utils/requestCorrelatio
 import { handleBypassRequest } from "open-sse/utils/bypassHandler.js";
 import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } from "open-sse/utils/tokenSaverBridge.js";
 import { resolveTokenSaverEnabled } from "open-sse/rtk/index.js";
+import { resolveKeyTokenSaverFlags } from "@/lib/tokenSaver/keyPolicy.js";
+import { isString } from "../../shared/utils/typeChecks.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { FORMATS, detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import { detectFormat } from "open-sse/services/provider.js";
@@ -125,6 +127,19 @@ async function handleChatHandler(request, clientRawRequest = null, requestId = g
   if (batchKeyId && (!authenticatedKeyRecord || !authenticatedKeyRecord.isActive || isApiKeyExpired(authenticatedKeyRecord.expiresAt))) {
     return annotateClientAdmissionFailure(authErrorResponse(clientRawRequest.endpoint, "Invalid API key"), "auth_invalid");
   }
+  // One snapshot from the authenticated key row. Request body fields are not a source,
+  // and this does not read the raw key again or write settings.
+  let tokenSaverFlags;
+  try {
+    tokenSaverFlags = resolveKeyTokenSaverFlags(settings, authenticatedKeyRecord);
+  } catch (error) {
+    log.warn("AUTH", "Invalid API key token saver policy", { message: error?.message });
+    return errorResponse(HTTP_STATUS.SERVER_ERROR, "Invalid API key policy");
+  }
+  const trustedPrompt = {
+    customPromptEnabled: settings.customPromptEnabled === true,
+    customPrompt: isString(settings.customPrompt) ? settings.customPrompt : "",
+  };
   const planRequest = {
     verifiedKey: apiKeyAuth.stored === true && authenticatedKeyRecord?.id === apiKeyAuth.apiKeyId
       ? { id: authenticatedKeyRecord.id, isActive: authenticatedKeyRecord.isActive } : null,
@@ -257,7 +272,7 @@ async function handleChatHandler(request, clientRawRequest = null, requestId = g
 
   // Vision Bridge capability resolution and reroute have moved to
   // handleSingleModelChat so they run AFTER API-key policy enforcement for
-  const response = await dispatchChat({ body, modelStr, settings, request, apiKeyAuth, apiKey, clientRawRequest, planRequest, authenticatedKeyRecord, billingEpoch, finishChat });
+  const response = await dispatchChat({ body, modelStr, settings, request, apiKeyAuth, apiKey, clientRawRequest, planRequest, authenticatedKeyRecord, billingEpoch, finishChat, tokenSaverFlags, trustedPrompt });
   // Applied after account and combo selection, which need the HTTP failure.
   return toResponsesContextFailure(response, { stream: body.stream, sourceFormat });
 }

@@ -64,7 +64,7 @@ async function runSingleModelChat(ctx) {
       ctx.apiKey,
       ctx.attemptSignal,
       ctx.tokenSaverCollector,
-      { settings: ctx.settings, planRequest: ctx.planRequest, allowVisionBridge: false, preResolvedCapabilities: admitted.visionTargetCaps, apiKeyName: ctx.apiKeyName, apiKeyId: ctx.apiKeyId, billingEpoch: ctx.billingEpoch, visibilitySnapshot: ctx.visibilitySnapshot, visibilityContext: ctx.visibilityContext }
+      { settings: ctx.settings, planRequest: ctx.planRequest, allowVisionBridge: false, preResolvedCapabilities: admitted.visionTargetCaps, apiKeyName: ctx.apiKeyName, apiKeyId: ctx.apiKeyId, billingEpoch: ctx.billingEpoch, visibilitySnapshot: ctx.visibilitySnapshot, visibilityContext: ctx.visibilityContext, tokenSaverFlags: ctx.tokenSaverFlags, trustedPrompt: ctx.trustedPrompt }
     );
   }
 

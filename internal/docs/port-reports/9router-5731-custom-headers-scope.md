@@ -18,7 +18,7 @@ Prior recorded content was not redone. The 5000–5906 workorder for #5731 and t
 ## Recorded prior dispositions
 
 - [5000–5906 census](./9router-provider-dispositions-5000-5906-nov27.md), section `#5731`: records a verified gap, with acceptance tests for header send, Authorization replacement, Host and CR/LF rejection, embedding parity, built-in isolation, and refresh isolation.
-- [#4321 exclusion](./1072-admission-and-usage-residuals.md) (lines 7 and 41): excluded upstream per-connection custom headers because `{{API_KEY}}` interpolation places the secret into operator-chosen header names and `""`/`null` removes a default `Authorization`. The same placeholder and Authorization-override mechanism is present in #5731.
+- [#4321 exclusion](./1072-admission-and-usage-residuals.md) (lines 7 and 41): those lines describe that report's work-order scope. They are not an owner-wide ban. For this auth task, preserve the credential-placement exclusion: no `API_KEY`/`apiKey` interpolation into operator-chosen header values, and no suppression or override of `Authorization`.
 - [OmniRoute #21238 / #21228 rows](./1073-nov26-night.md) (lines 154 and 160): describe the same custom-header preservation feature in a different fork. They record `src/lib/providers/compatibleNodeHeaders.js` as absent and DurinDoor nodes as storing none. Those rows are not 9router dispositions. The two reports disagree on their status (`Not applicable` in the night report, `pending` in the [night delta](./2026-11-26-night-upstream-delta.md)). That disagreement is recorded here and not resolved.
 
 ## Current local state (verified by reading)
@@ -59,8 +59,8 @@ Search for `customHeaders`, `custom_headers`, `CUSTOM_HEADER`, `{{API_KEY}}`, an
 | Apply to compatible chat, embeddings, validate, discovery, connection test | **Verified gap** | Pins above. |
 | Built-in provider isolation (headers ignored for non-compatible ids) | Not applicable until the feature exists. Upstream gates on the id prefix. Local has no operator-header path to isolate. | `supportsCustomHeaders` upstream. |
 | Denylist and CR/LF/NUL/non-Latin-1 rejection | **Verified gap** for operator input. Local has no operator header input, so nothing is validated today. | Absent. |
-| `{{API_KEY}}` placeholder into operator-chosen header names | **Verified gap, and blocked** by the 4321 exclusion. Credential placement is an auth-owned decision (see Ownership). | `1072-admission-and-usage-residuals.md` lines 7 and 41. |
-| Authorization override or removal by operator value | **Verified gap, and blocked** for the same reason. Upstream does not add a separate redirect or destination guard. | Diff read. |
+| Credential interpolation into operator-chosen header values | **Not ported in auth lane; unresolved; separately owned.** For this auth task, preserve the credential-placement exclusion: no `API_KEY`/`apiKey` interpolation. The 4321 lines cited above describe work-order scope, not an owner-wide ban. | `1072-admission-and-usage-residuals.md` lines 7 and 41; current task scope. |
+| Operator suppression or override of `Authorization` | **Not ported in auth lane; unresolved; separately owned.** For this auth task, do not permit suppression or override. This is a scoped disposition, not a claim that the feature is owner-prohibited. Upstream does not add a separate redirect or destination guard. | Diff read; current task scope. |
 | Redirect behavior with custom `Authorization` | **Unresolved.** The diff adds no redirect handling. Whether the runtime fetch strips `Authorization` on cross-origin redirects was not verified in this pass. | Not verified. |
 | Destination boundary for node `baseUrl` | Existing: `validate` route imports `assertPublicUrl`. Other send paths were not traced for SSRF guards. **Unresolved** beyond that. | `src/app/api/provider-nodes/validate/route.js`. |
 | Log masking of operator header values | **Verified gap** (absent) once values exist. Local logs the header object unmodified. | `chatCore.js:1603`, `:1828`. |
@@ -69,14 +69,14 @@ Search for `customHeaders`, `custom_headers`, `CUSTOM_HEADER`, `{{API_KEY}}`, an
 
 ## Ownership and overlap
 
-- **Credential, probe, registration, and selected-connection secret boundaries are auth-owned.** The lane prompt assigns them to auth. The local reference for the Nous work is [auth #2034](./9router-3363-nous.md), which cleared a Nous-only implementation and assigns promotion to `register-auth-06`. This report does not claim any auth decision.
+- **Auth-task scope.** This task preserves the credential-placement exclusion for #5731: no `API_KEY`/`apiKey` interpolation into operator-chosen header values and no operator suppression or override of `Authorization`. This is not an owner-wide ban. Provider-specific fixed source headers may use the existing registry-fixed credential descriptor for concrete providers, subject to existing encryption, redaction, origin, and redirect boundaries. Generic compatible-node CRUD and send-header support remain unresolved elsewhere; this report does not claim that generic headers are implemented. The local reference for the Nous work is [auth #2034](./9router-3363-nous.md), which cleared a Nous-only implementation and assigns promotion to `register-auth-06`.
 - **Current worktree lanes.** `git worktree list` shows no lane named for custom headers or compatible-node headers besides this one. No branch in the list carries these paths.
 - **Staged or claimed overlap.** The 5000–5906 report claims #5731 as a "verified gap requiring port". The 2026-11-24 census marks it `pending` under branch `feat/compatible-custom-headers-core`. Neither claims an implementation.
 - **#5865 (client identity profiles).** The 5000–5906 report says the compatible-node editor, validate route, and `DefaultExecutor` are the integration points. Overlap with #5731 is on the same files and must be coordinated.
 
 ## Proposed future offline tests (conditional)
 
-These are proposed names only. They are not implemented here. They apply only if the auth-owned credential-placement decision permits operator headers, and only to the gaps classed above as verified.
+These are proposed names only. They are not implemented here. They remain proposed for separate work on the generic compatible-node feature, and only apply to gaps classed above as verified. This auth task does not port credential interpolation or operator control of `Authorization`. Provider-specific fixed source headers may use the existing registry-fixed credential descriptor for concrete providers, preserving encryption, redaction, origin, and redirect boundaries.
 
 - `tests/unit/compatible-custom-headers-normalize.test.js`: name rules, value rules, denylist, duplicate and count limits, Latin-1 and CR/LF rejection.
 - `tests/unit/compatible-custom-headers-apply.test.js`: last-wins replacement, case-insensitive replacement, empty-value removal, `{{API_KEY}}` substitution, built-in providers ignore headers, `custom-embedding` ignores headers.
@@ -84,7 +84,7 @@ These are proposed names only. They are not implemented here. They apply only if
 
 Prerequisites before any of these:
 
-1. Auth-owned decision that operator-defined header names may carry a credential placeholder. The 4321 exclusion must be reversed or narrowed explicitly. Without that decision, only the non-credential parts (names, denylist, masking, and the static-value headers) are candidates.
+1. Separate ownership and disposition for generic compatible-node CRUD and send-header support. Credential interpolation and operator suppression/override of `Authorization` remain excluded in this auth task. The 4321 report's cited lines are work-order scope, not an owner-wide ban.
 2. Offline fixtures only. Each test must set a private `HOME` and `DATA_DIR`, since [vitest does not isolate DATA_DIR](../../../AGENTS.md).
 3. No live provider probe. The validate and discovery tests stub `fetch`, and the stub must also cover the global fetch path, which the executor tests need.
 4. Confirmation of the redirect and `Authorization` stripping behavior of the runtime fetch before any custom `Authorization` test is written.

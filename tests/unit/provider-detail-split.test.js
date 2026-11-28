@@ -26,7 +26,13 @@ describe.each([false, true])("provider detail request preservation with V5 %s", 
     }));
     host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
     await act(async () => root.render(React.createElement(ProviderDetailPage))); await flush();
-    expect(calls.map(({ url, method }) => [method, url])).toEqual([
+    const visibilityUrl = "/api/provider-models?provider=openrouter";
+    expect(calls.filter(({ url }) => url === visibilityUrl)).toEqual([
+      { url: visibilityUrl, method: "GET", body: undefined },
+    ]);
+    // The mounted visibility effect may run on either side of auto-sync.
+    // Preserve the exact pre-existing request order independently of that effect.
+    expect(calls.filter(({ url }) => url !== visibilityUrl).map(({ url, method }) => [method, url])).toEqual([
       ["GET", "/api/models"], ["GET", "/api/models/custom"], ["GET", "/api/combos"],
       ["GET", "/api/provider-nodes"], ["GET", "/api/providers"], ["GET", "/api/provider-nodes"],
       ["GET", "/api/proxy-pools?isActive=true"], ["GET", "/api/settings"], ["GET", "/api/models/alias"],

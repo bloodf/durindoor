@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
+import { requestSettings } from "@/store/settingsStore";
 import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 import { Button, Card } from "@/shared/components";
 import { canonicalVisibilityProvider, normalizeCombosOnlyProviders } from "@/shared/utils/providerCombosOnly.js";
@@ -64,14 +65,14 @@ export default function ModelVisibilityControls({ provider, models, customModels
     setBusy("provider"); setError(""); setNotice("");
     try {
       const [settings, nodeData] = await Promise.all([
-        fetch("/api/settings", { cache: "no-store" }).then(readResponse),
+        requestSettings({ cache: "no-store" }).then(readResponse),
         fetch("/api/provider-nodes", { cache: "no-store" }).then(readResponse),
       ]);
       const nodes = nodeData.nodes || [];
       const current = Array.isArray(settings.combosOnlyProviders) ? settings.combosOnlyProviders : [];
       const next = current.filter((entry) => !normalizeCombosOnlyProviders([entry], nodes).includes(canonicalVisibilityProvider(provider, nodes)));
       if (enabled) next.push(provider);
-      await readResponse(await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ combosOnlyProviders: next }) }));
+      await readResponse(await requestSettings({ method: "PATCH", body: JSON.stringify({ combosOnlyProviders: next }) }));
       setSnapshot(await load());
       setNotice("Provider default saved.");
     } catch (err) { setError(err.message || "Could not save provider default. Try again."); }

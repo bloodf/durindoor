@@ -239,3 +239,196 @@ it("rejects unauthorized video requests and malformed vendor frames without a su
     for (const value of [client.key, "synthetic-private-a", "synthetic-private-b"]) expect(observable).not.toContain(value);
   } finally { await flow.close(); }
 }, 90000);
+
+/**
+ * Shared setup for the account-selection cases below: two stored sessions on
+ * the real repository, each behind its own strict proxy, A ordered before B,
+ * and a stored client key presented on every public video request.
+ */
+async function twoAccountVideoFlow(label, keyScope = null) {
+  const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+  const flow = await cookiePublicFlow2034("veoaifree-web");
+  const a = await flow.imported({ action: "create", name: `${label} A` }, body(`synthetic-${label}-a`));
+  const b = await flow.imported({ action: "create", name: `${label} B` }, body(`synthetic-${label}-b`));
+  await flow.db.updateProviderConnection(a.id, { priority: 1 });
+  await flow.db.updateProviderConnection(b.id, { priority: 2 });
+  const proxyA = await flow.bind(a.id, `${label}-a`);
+  const proxyB = await flow.bind(b.id, `${label}-b`);
+  const client = await flow.db.createApiKey(`${label} client`, `machine-${label}`, [], null, null, keyScope ? keyScope(a, b) : undefined);
+  await flow.db.updateSettings({ requireApiKey: true });
+  const { POST } = await import("../../src/app/api/v1/video/generations/route.js");
+  const videos = await import("../../src/app/api/v1/videos/[[...path]]/route.js");
+  const { getAdapter } = await import("@/lib/db/driver.js");
+  const sql = await getAdapter();
+  const responses = [];
+  // Every response body and header is kept for the final redaction sweep.
+  const keep = async (response) => { responses.push(`${response.status} ${JSON.stringify([...response.headers])} ${await response.clone().text()}`); return response; };
+  const generate = ({ id, signal, key = client.key, payload = { model: "veo-free/veo", prompt: "synthetic rain" } } = {}) => POST(new Request("https://dashboard.example/api/v1/video/generations", {
+    method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...(id ? { "x-connection-id": id } : {}) },
+    body: JSON.stringify(payload), signal,
+  })).then(keep);
+  const usageRows = () => sql.all("SELECT connectionId, apiKeyId, endpoint, cost, status, meta, model, comboName FROM usageHistory WHERE provider = ? ORDER BY id", ["veoaifree-web"]);
+  const calls = () => flow.network.mock.calls.map(([url, init]) => ({ url: String(url), method: init.method, proxy: init.dispatcher?.label ?? null, cookie: init.headers?.Cookie ?? null, action: init.body ? new URLSearchParams(init.body).get("actionType") : null }));
+  return { flow, a, b, proxyA, proxyB, client, generate, videos, sql, usageRows, calls, keep, responses };
+}
+
+it("moves to B only after A refuses before submission and never resubmits accepted or uncertain work", async () => {
+  const ctx = await twoAccountVideoFlow("fallback");
+  const { flow, a, b, client, generate, usageRows, calls } = ctx;
+  try {
+    // A safe refusal: the nonce page GET is anonymous and nothing billable was sent.
+    flow.network.mockResolvedValueOnce(new Response("synthetic denial", { status: 401 }));
+    const refused = await generate();
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("x-durindoor-accepted-job")).toBeNull();
+    expect(calls()).toEqual([{ url: origin, method: "GET", proxy: "fallback-a", cookie: null, action: null }]);
+    expect(usageRows()).toEqual([]);
+    expect(Object.keys(await flow.db.getProviderConnectionById(a.id))).toContain("modelLock_veo");
+    expect(Object.keys(await flow.db.getProviderConnectionById(b.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
+
+    // The next unpinned request selects B. B accepts the submit, then answers with a malformed frame.
+    flow.network.mockReset();
+    flow.network.mockResolvedValueOnce(new Response('nonce":"abcdef"')).mockResolvedValueOnce(new Response("<html>synthetic</html>"));
+    const uncertain = await generate();
+    expect(uncertain.status).toBe(502);
+    expect(uncertain.headers.get("x-durindoor-accepted-job")).toBe("1");
+    expect(await uncertain.clone().text()).not.toContain('"data"');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls()).toEqual([
+      { url: origin, method: "GET", proxy: "fallback-b", cookie: null, action: null },
+      { url: "https://veoaifree.com/wp-admin/admin-ajax.php", method: "POST", proxy: "fallback-b", cookie: `${name}=synthetic-fallback-b`, action: "full-video-generate" },
+    ]);
+    // Exactly one durable usage event, on the account that took the job, with unknown cost.
+    const [accepted, ...extra] = usageRows();
+    expect(extra).toEqual([]);
+    expect(accepted).toMatchObject({ connectionId: b.id, apiKeyId: client.id, endpoint: "/v1/video/generations", status: "accepted", model: "veo" });
+    expect(accepted.cost ?? 0).toBe(0);
+    expect(JSON.parse(accepted.meta)).toMatchObject({ costStatus: "unknown", costSource: "accepted-job", jobState: "submit-unknown" });
+
+    // Both accounts are now cooling for this model: a further request contacts neither and records nothing.
+    flow.network.mockReset();
+    const exhausted = await generate();
+    expect(exhausted.status).toBeGreaterThanOrEqual(400);
+    expect(exhausted.headers.get("x-durindoor-accepted-job")).toBeNull();
+    expect(flow.network).not.toHaveBeenCalled();
+    expect(usageRows()).toHaveLength(1);
+
+    // A pinned request never substitutes the other account, even when the pinned one is cooling.
+    const pinned = await generate({ id: a.id });
+    expect(pinned.status).toBeGreaterThanOrEqual(400);
+    expect(flow.network).not.toHaveBeenCalled();
+    expect(usageRows()).toHaveLength(1);
+  } finally { await flow.close(); }
+}, 90000);
+
+it("stops the default video route at the first accepted job instead of trying another model or account", async () => {
+  const ctx = await twoAccountVideoFlow("route");
+  const { flow, a, generate, usageRows, calls } = ctx;
+  try {
+    await flow.db.updateSettings({ mediaRoutes: { video: ["veo-free/veo", "veo-free/seedance"] } });
+    flow.network.mockImplementation(async (url, init) => {
+      // The keyless availability probe is the only call without a proxy dispatcher; it carries no session.
+      if (!init.dispatcher) return new Response("synthetic probe");
+      if (init.method === "GET") return new Response('nonce":"abcdef"');
+      return new Response("0");
+    });
+    const response = await generate({ payload: { prompt: "synthetic rain" } });
+    expect(response.status).toBe(502);
+    expect(response.headers.get("x-durindoor-accepted-job")).toBe("1");
+    const routed = calls().filter((call) => call.proxy);
+    expect(routed).toEqual([
+      { url: origin, method: "GET", proxy: "route-a", cookie: null, action: null },
+      { url: "https://veoaifree.com/wp-admin/admin-ajax.php", method: "POST", proxy: "route-a", cookie: `${name}=synthetic-route-a`, action: "full-video-generate" },
+    ]);
+    for (const probe of calls().filter((call) => !call.proxy)) expect(probe).toMatchObject({ method: "GET", cookie: null, action: null });
+    expect(JSON.stringify(flow.network.mock.calls)).not.toContain("synthetic-route-b");
+    const rows = usageRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ connectionId: a.id, status: "accepted", model: "veo", comboName: "media-route:video" });
+    expect(JSON.parse(rows[0].meta)).toMatchObject({ costStatus: "unknown", jobState: "submit-unknown" });
+  } finally { await ctx.flow.close(); }
+}, 90000);
+
+it("records a disconnect during result polling once on the pinned account without polling or resubmitting", async () => {
+  const ctx = await twoAccountVideoFlow("poll");
+  const { flow, a, generate, usageRows, calls } = ctx;
+  try {
+    const controller = new AbortController();
+    flow.network.mockResolvedValueOnce(new Response('nonce":"abcdef"')).mockImplementationOnce(async () => {
+      // The submit is accepted; the caller leaves while the adapter waits to poll.
+      setTimeout(() => controller.abort(), 20);
+      return new Response("synthetic-scene");
+    });
+    const response = await generate({ id: a.id, signal: controller.signal });
+    expect(response.status).toBe(499);
+    expect(response.headers.get("x-durindoor-accepted-job")).toBe("1");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls().map((call) => [call.method, call.proxy, call.action])).toEqual([["GET", "poll-a", null], ["POST", "poll-a", "full-video-generate"]]);
+    const rows = usageRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ connectionId: a.id, status: "accepted" });
+    expect(JSON.parse(rows[0].meta)).toMatchObject({ costStatus: "unknown", jobState: "accepted" });
+    // A caller disconnect says nothing about the account, so it is not cooled.
+    expect(Object.keys(await flow.db.getProviderConnectionById(a.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
+  } finally { await flow.close(); }
+}, 90000);
+
+it("refuses foreign operators, foreign targets and the unsupported job API before any write or submit, and redacts every surface", async () => {
+  const ctx = await twoAccountVideoFlow("guard", (a) => ({ providerConnectionIds: [a.id] }));
+  const { flow, a, b, client, generate, videos, sql, usageRows, keep, responses } = ctx;
+  try {
+    const rows = () => sql.all("SELECT * FROM providerConnections ORDER BY id");
+    const jobs = () => sql.all("SELECT key FROM kv WHERE scope = ?", ["mediaJobs"]);
+    const foreign = await flow.db.createProviderConnection({ provider: "claude-web", authType: "cookie", name: "foreign", apiKey: "sessionKey=synthetic-foreign" });
+    const before = rows();
+    // A caller without operator authority cannot pair, and a pairing never targets another provider's row.
+    for (const token of ["synthetic-foreign-operator", ""]) {
+      const denied = await keep(await flow.pairResponse({ action: "update", connectionId: a.id }, token));
+      expect(denied.status).toBeGreaterThanOrEqual(401);
+      expect(denied.status).toBeLessThan(404);
+    }
+    expect((await keep(await flow.pairResponse({ action: "update", connectionId: foreign.id }))).status).toBe(409);
+    expect(rows()).toEqual(before);
+    // An update pairing replaces only its own row, and its token cannot be replayed.
+    const update = await flow.issue({ action: "update", connectionId: a.id });
+    expect((await keep(await flow.submit(update, { ...body("synthetic-guard-rotated"), connectionId: a.id }))).status).toBe(200);
+    const afterUpdate = rows();
+    expect((await flow.db.getProviderConnectionById(a.id)).apiKey).toBe(`${name}=synthetic-guard-rotated`);
+    expect((await flow.db.getProviderConnectionById(b.id)).apiKey).toBe(`${name}=synthetic-guard-b`);
+    const replay = await keep(await flow.submit(update, { ...body("synthetic-guard-replayed"), connectionId: a.id }));
+    expect(replay.status).toBeGreaterThanOrEqual(400);
+    expect(rows()).toEqual(afterUpdate);
+
+    // Client keys: missing, scoped to A while pinning B, and the durable job API this sync provider does not serve.
+    expect((await generate({ key: null, id: a.id })).status).toBe(401);
+    expect((await generate({ id: b.id })).status).toBeGreaterThanOrEqual(400);
+    const create = await keep(await videos.POST(new Request("https://dashboard.example/api/v1/videos/generations", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${client.key}`, "x-connection-id": a.id },
+      body: JSON.stringify({ model: "veo-free/veo", prompt: "synthetic rain" }),
+    }), { params: Promise.resolve({ path: ["generations"] }) }));
+    expect(create.status).toBe(400);
+    const poll = (key, id = a.id) => videos.GET(new Request("https://dashboard.example/api/v1/videos/synthetic-job", {
+      headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "x-connection-id": id },
+    }), { params: Promise.resolve({ path: ["synthetic-job"] }) }).then(keep);
+    expect((await poll(null)).status).toBe(401);
+    expect((await poll(client.key)).status).toBe(404);
+    expect((await poll(client.key, b.id)).status).toBeGreaterThanOrEqual(403);
+    expect(flow.network).not.toHaveBeenCalled();
+    expect(usageRows()).toEqual([]);
+    expect(jobs()).toEqual([]);
+
+    // One accepted job through the scoped key, then an error frame naming the session.
+    flow.network.mockResolvedValueOnce(new Response('nonce":"abcdef"')).mockResolvedValueOnce(new Response(`error ${name}=synthetic-guard-rotated`));
+    const failed = await generate({ id: a.id });
+    expect(failed.headers.get("x-durindoor-accepted-job")).toBe("1");
+    expect(flow.network).toHaveBeenCalledTimes(2);
+    expect(usageRows()).toHaveLength(1);
+    const observable = JSON.stringify([
+      responses, await (await flow.list()).text(), flow.logs.flatMap((spy) => spy.mock.calls),
+      await flow.db.getUsageHistory({ provider: "veoaifree-web" }), sql.all("SELECT * FROM usageHistory"),
+    ]);
+    for (const value of [client.key, "synthetic-guard-a", "synthetic-guard-b", "synthetic-guard-rotated", "synthetic-guard-replayed", "synthetic-foreign"]) {
+      expect(observable).not.toContain(value);
+    }
+  } finally { await flow.close(); }
+}, 90000);

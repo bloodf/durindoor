@@ -1,6 +1,6 @@
 # Veo AI Free cookie flow (#2034)
 
-Status: **INCOMPLETE — public-route evidence added, with gaps below.** This is an offline contract check, not evidence of live sign-in or provider acceptance. The checkout did not contain the test dependencies; no install or browser run was performed.
+Status: **Offline acceptance evidence complete (mocked vendor network only); see the final section.** The earlier sections are kept as written for their own runs. This is an offline contract check, not evidence of live sign-in or provider acceptance. The checkout did not contain the test dependencies; no install or browser run was performed.
 
 The real `open-sse/providers/registry/veoaifree-web.js` describes an optional session at `https://veoaifree.com`: exactly one `wordpress_logged_in_` name followed by 32 lowercase hexadecimal characters. It defines no fixed cookie, chunk family, optional cookie, or localStorage field. The provider remains usable anonymously. Existing `tests/unit/veoaifree-cookie-name-contract.test.js` checks the real descriptor, single-member selection, refusal of chunks, ambiguity, bad origin and expired cookies, and Cookie header, cURL and HAR parsing. Its extension tests check a bounded URL/store enumeration and selection; `tests/unit/veoaifree-existing-session-picker.test.js` checks eligible dashboard update selection. Generic handler tests use synthetic descriptors.
 
@@ -42,3 +42,41 @@ The public video requests now use a synthetic client key created by the real SQL
 Acceptance remains **INCOMPLETE**: no public-route proof of safe-refusal account fallback, durable unknown-cost attribution, foreign pairing owner, comprehensive redaction, or every requested job ownership/poll boundary has been established. The sync Veo adapter's result polling is internal POST transport; the separate durable `/v1/videos` job API is guarded by its provider support. These cases do not establish a product defect or justify a repair without a bounded failing reproduction. The shared helper would need a public video dispatch method accepting the body, client key, connection ID and abort signal, plus a way to inspect persisted usage/job records; it was not edited. No live provider or browser behavior is claimed.
 
 The final focused command is the three-file command above, with a fresh private `env -i` HOME, DATA_DIR, TMPDIR and cache, `PATH`, `LANG=C.UTF-8`, `CI=1`, and `timeout 300`. The final run passed 42 tests in three files, including the stalled body (56.28 seconds). The initial expanded run failed because the first malformed frame correctly marked the account unavailable; subsequent frames now use independently imported accounts and proxies. Direct ESLint passed with 348 warnings; `build-anti-slop-plugin.mjs` and `check-anti-slop.mjs` passed. Full CI was not run.
+
+## Account fallback, accounting and boundary follow-up
+
+All eight cases in `tests/unit/cookie-flow-veoaifree-web-2034.test.js` pass, including the four earlier cases unchanged. The four new cases use the shared `cookiePublicFlow2034` fixture without editing it. Each one imports two synthetic WordPress sessions through real pairing and import into private SQLite, orders A before B, binds each to its own strict proxy and creates a stored client key with the real repository. The case then calls the real `/api/v1/video/generations` and `/api/v1/videos/[[...path]]` handlers. Only the external network and the helper's operator check are replaced. Durable evidence comes from the real `usageHistory` table and the `mediaJobs` kv scope.
+
+Acceptance, item by item (all synthetic, no live claim):
+
+- **Safe refusal, A to B.** An unpinned request selects A. A's anonymous nonce GET returns 401 through A's proxy, with no Cookie and no submit. The response has no accepted-job marker, no usage row is written, and only A gains `modelLock_veo`. The route does not retry inside that request. The next unpinned request selects B, through B's proxy and with B's cookie. This route's fallback is per model and happens on later requests: the sync route makes one attempt per model.
+- **Uncertain accepted work is never resubmitted.** In that B request, the submit is followed by an HTML frame. The result is 502 with `x-durindoor-accepted-job: 1`, exactly two vendor calls (GET nonce, one `full-video-generate` POST) and none after the response. When both accounts are cooling, a further unpinned request contacts neither. A pinned request to the cooling A does not fall through to B. With a default media route of `veo-free/veo` then `veo-free/seedance`, a `0` frame after A's submit stops the route: seedance is not tried and B is never contacted.
+- **Exactly one unknown-cost event per accepted job.** Each accepted case writes one `usageHistory` row with status `accepted`, on the connection that took the job, the stored client key id and `/v1/video/generations`. Its meta has `costStatus: "unknown"` and `costSource: "accepted-job"`. For a failure after submit, `jobState` is `submit-unknown`; for a disconnect after the job was accepted, it is `accepted`. A routed row carries `comboName: "media-route:video"`. These rows record possible upstream work. They are not evidence of a charge.
+- **Disconnect during polling.** A pinned request whose caller aborts after the submit is accepted, while the adapter waits to poll, returns 499 with the marker. No poll or second submit is sent, and the account is not cooled.
+- **Billable submit vs safe requests.** The only billable call is the single `full-video-generate` POST, which carries the session cookie. The nonce page GET carries no cookie and comes before the submit. Result polling for this adapter is a form POST (`final-video-results`) sent only after acceptance; no test replays it. The durable `/v1/videos` job API is refused honestly for this sync provider: `POST /v1/videos/generations` returns 400. `GET /v1/videos/{id}` returns 401 without a key, 404 for an unowned job and at least 403 for a connection outside the key's scope. None of these contact the network or write a usage row or media job.
+- **Operator and ownership boundaries.** A pairing request with a foreign or empty operator token is refused (401–403). An update pairing aimed at another provider's row gets 409. Neither writes. An update pairing replaces only its own row; replaying its token is refused and nothing is written. A missing client key is refused with 401, and a key scoped to A cannot pin B. Neither reaches the network.
+- **Redaction.** The guard case sends an error frame that names the session cookie. It then checks every kept response body and header, the provider list, all console calls, `getUsageHistory` output and raw `usageHistory` rows. None of them contains the client key, either session value, the rotated or replayed value, or the foreign row's secret.
+- **Input forms, origin, expiry and WordPress hash family.** These are unchanged and still covered by the earlier cases and by `veoaifree-cookie-name-contract.test.js`. Covered inputs are Cookie header, cURL and HAR through the real import, the dynamic `wordpress_logged_in_<32 hex>` contract, wrong origin and expired cookies without writes, and anonymous mode. No localStorage or chunk input is accepted or claimed.
+
+Remaining uncertainty, stated plainly:
+
+- **Keyless probe.** The default-route case runs the keyless availability probe. It is a GET to `https://veoaifree.com` with no proxy dispatcher and no cookie. Selected-account traffic goes through the strict proxy. That probe does not, so it can reveal the gateway's own address to the vendor when strict proxies are configured. This was observed, not judged to be a defect. The path is `src/sse/services/mediaRoutes.js` `listMediaRouteCandidates` → `src/sse/services/keylessAvailability.js` `isKeylessProviderWorking` (`guardedProbeFetch`). Whether strict proxies should cover provider probes is an owner decision.
+- **Stalled body.** The stalled-body case ends at the adapter's own 30-second per-call deadline, not the helper's 100 ms body timeout.
+- **Not established.** Nothing here shows live sign-in, real vendor acceptance or billing, or browser permission behaviour.
+- **Product code.** No product defect was reproduced, and no product code was changed.
+
+Commands, each run with `env -i PATH=/home/stormtrooper/.local/bin:/usr/bin:/bin LANG=C.UTF-8 CI=1`, private `HOME`, `DATA_DIR`, `TMPDIR` and `XDG_CACHE_HOME` under a fresh `/var/tmp/veo2034-a3.*` directory, and `timeout 300`. Dependencies came from `pnpm install --frozen-lockfile` in this checkout and in `tests/`, with a private store and cache.
+
+```sh
+node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-veoaifree-web-2034.test.js tests/unit/native-veoaifree-web-video.test.js tests/unit/veoaifree-cookie-name-contract.test.js tests/unit/veoaifree-existing-session-picker.test.js tests/unit/veoaifree-web-session-capture.test.js --config tests/vitest.config.js --maxWorkers=2
+node node_modules/eslint/bin/eslint.js src
+node scripts/build-anti-slop-plugin.mjs
+node scripts/check-anti-slop.mjs
+```
+
+Results:
+
+- **Vitest:** 5 files and 58 tests passed in 67.3 s. The two slow earlier cases account for about 58 s, because of the adapter's real 20 s poll delay and 30 s request deadline.
+- **ESLint:** exit 0, with 0 errors and 348 warnings.
+- **Anti-slop:** both commands exited 0, and the generated bundle was unchanged.
+- **Not run:** full CI, builds, browser and e2e were out of scope.

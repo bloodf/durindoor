@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
 
 /** Match the private build HOME as a complete POSIX or Windows path segment. */
 function hasBuildHomeSegment(value) {
@@ -18,8 +19,8 @@ function walk(dir, visit) {
 
 function readTrace(file) {
   const trace = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (!trace || typeof trace !== "object" || Array.isArray(trace) ||
-      !Array.isArray(trace.files) || !trace.files.every(item => typeof item === "string")) {
+  if (!trace || !isObject(trace) || Array.isArray(trace) ||
+      !Array.isArray(trace.files) || !trace.files.every(isString)) {
     throw new Error(`Invalid trace file: ${file}`);
   }
   return trace;

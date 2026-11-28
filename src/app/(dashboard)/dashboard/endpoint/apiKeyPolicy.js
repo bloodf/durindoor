@@ -52,9 +52,9 @@ export function apiKeyPolicyDraftToPayload(draft) {
     throw new Error("Lifetime cost limit must be a non-negative number");
   }
   // Only the saver control marks this field touched. Other edits must omit it.
-  return { allowedModels, maxTokens, maxCostUsd,
-    ...(draft.tokenSaverTouched ? { tokenSaver: normalizeTokenSaver(draft.tokenSaver) } : {}),
-  };
+  const payload = { allowedModels, maxTokens, maxCostUsd };
+  if (draft.tokenSaverTouched) payload.tokenSaver = normalizeTokenSaver(draft.tokenSaver);
+  return payload;
 }
 
 /** Omit untouched edit policy; dirty edits are sent as field patches. */

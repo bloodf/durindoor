@@ -64,10 +64,12 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
     setSaving(true);
     setError("");
     try {
+      const payload = { modelAccess: { mode, patterns } };
+      if (saverTouched) payload.tokenSaver = tokenSaver;
       const res = await fetch(`/api/keys/${apiKey.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ modelAccess: { mode, patterns }, ...(saverTouched ? { tokenSaver } : {}) }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to save model access rules.");

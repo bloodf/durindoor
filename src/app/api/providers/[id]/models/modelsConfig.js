@@ -53,7 +53,7 @@ import { discoverVeniceWebModels } from "open-sse/executors/venice-web.js";
 import { discoverPoeWebModels } from "open-sse/providers/registry/poe-web.js";
 import { discoverV0Models } from "open-sse/providers/registry/v0-vercel-web.js";
 import { isObject, isString } from "../../../../../shared/utils/typeChecks.js";
-import { filterDashscopeChatModels, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
+import { filterDashscopeChatModels, readQwenCloudModelCatalog, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
 import { CODEX_CLI_USER_AGENT, CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { meetsMinimalCodexClientVersion } from "open-sse/config/codexClientVersion.js";
 import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
@@ -311,7 +311,7 @@ async function qwenCloudDiscovery(connection, proxyOptions = null, _requestUrl =
 
   let data;
   try {
-    data = await response.json();
+    data = await readQwenCloudModelCatalog(response, requestSignal);
   } catch {
     if (requestSignal.aborted) return { error: "Model discovery aborted", status: 499 };
     // An unreadable body is not an empty catalog: the caller keeps its known list.

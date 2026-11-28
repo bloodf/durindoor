@@ -256,6 +256,8 @@ describe("Qwen Cloud model discovery", () => {
           { id: "glm-5.2" },
           { id: "kimi-k2.7-code" },
           { id: "qwen3-omni-flash" },
+          { id: "qwen-vl-max" },
+          { id: "qwen3-vl-plus" },
           { id: "wan2.7-t2v" },
           { id: "qwen-image-plus" },
           { id: "qwen3-asr-flash" },
@@ -273,15 +275,33 @@ describe("Qwen Cloud model discovery", () => {
       "qwen3.7-plus",
       "glm-5.2",
       "kimi-k2.7-code",
+      "qwen3-omni-flash",
+      "qwen-vl-max",
+      "qwen3-vl-plus",
     ]);
+  });
+
+  it("retains raw metadata on compatible and uncertain chat rows", async () => {
+    const rows = [
+      { id: "qwen-vl-max", capabilities: { vision: true }, pricing: { input: 0.12 } },
+      { id: "qwen3-vl-plus", custom: "provider-value" },
+      { id: "qwen3-omni-flash" },
+      { id: "qwen-audio-turbo" },
+      { id: "future-captioner-chat" },
+    ];
+    getProviderConnectionById.mockResolvedValue(qwenCloudConnection());
+    routedFetch.mockResolvedValue(jsonResponse({ data: rows }));
+    const result = await fetchConnectionModels(qwenCloudConnection());
+    expect(result.models).toEqual(rows);
+    expect(result.source).toBe("provider_api");
   });
 
   it("does not treat a chat model outside the known vendor prefixes as media", () => {
     expect(isDashscopeChatModelId("abab6.5-chat")).toBe(true);
     expect(isDashscopeChatModelId("qwen3.8-max")).toBe(true);
-    expect(isDashscopeChatModelId("qwen3-omni-flash")).toBe(false);
+    expect(isDashscopeChatModelId("qwen3-omni-flash")).toBe(true);
     expect(isDashscopeChatModelId("wan2.7-t2v")).toBe(false);
-    expect(isDashscopeChatModelId("qwen-audio-turbo")).toBe(false);
+    expect(isDashscopeChatModelId("qwen-audio-turbo")).toBe(true);
     expect(isDashscopeChatModelId("auto")).toBe(false);
   });
 
@@ -295,6 +315,14 @@ describe("Qwen Cloud model discovery", () => {
     expect(res.status).toBe(502);
     expect(data.error).toContain("Invalid model catalog response");
     expect(data.models).toBeUndefined();
+  });
+
+  it.each([{ code: "InvalidApiKey" }, {}, { data: {} }, { data: [null] }, { data: [{ id: 123 }] }])("rejects an unrecognized discovery catalog %j", async (body) => {
+    getProviderConnectionById.mockResolvedValue(qwenCloudConnection());
+    routedFetch.mockResolvedValue(jsonResponse(body));
+    const res = await GET(getRequest("qwc-1"), { params: getParams("qwc-1") });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: "Invalid model catalog response from qwen-cloud" });
   });
 
   it("reports the upstream status of a rejected key", async () => {
@@ -371,7 +399,7 @@ describe("Qwen Cloud model discovery", () => {
 
 describe("Qwen Cloud validation probe", () => {
   it("asks the selected region's model list, without inferring", async () => {
-    const fetcher = vi.fn(async () => ({ ok: true, status: 200 }));
+    const fetcher = vi.fn(async () => jsonResponse({ data: [{ id: "qwen-plus" }] }));
 
     const result = await probeRegistryProvider(
       "qwen-cloud",
@@ -389,19 +417,50 @@ describe("Qwen Cloud validation probe", () => {
     expect(url).not.toContain("chat/completions");
   });
 
-  it("rejects a key the selected region refuses", async () => {
-    const fetcher = vi.fn(async () => ({ ok: false, status: 401 }));
+  it.each([{ code: "InvalidApiKey" }, { error: { message: "bad key" } }, {}, { data: {} }, { data: [null] }, { data: [{ id: 123 }] }])("does not verify an invalid catalog %j", async (body) => {
+    const result = await probeRegistryProvider("qwen-cloud", "qwc-key", vi.fn(async () => jsonResponse(body)));
+    expect(result).toMatchObject({ valid: false, unavailable: true, status: 502 });
+  });
+
+  it("does not verify an HTML 200", async () => {
+    const result = await probeRegistryProvider("qwen-cloud", "qwc-key", vi.fn(async () => htmlResponse()));
+    expect(result).toMatchObject({ valid: false, unavailable: true, status: 502 });
+  });
+
+  it("bounds even an uncooperative stalled body by the existing eight-second signal", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    try {
+      const fetcher = vi.fn(async () => {
+        queueMicrotask(() => controller.abort());
+        return { ok: true, status: 200, json: () => new Promise(() => {}) };
+      });
+      const result = await probeRegistryProvider("qwen-cloud", "qwc-key", fetcher);
+      expect(timeout).toHaveBeenCalledWith(8000);
+      expect(result).toMatchObject({ valid: false, unavailable: true, status: 502 });
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it.each([{ data: [] }, { models: [] }])("accepts a recognized empty catalog %j", async (body) => {
+    const result = await probeRegistryProvider("qwen-cloud", "qwc-key", vi.fn(async () => jsonResponse(body)));
+    expect(result).toEqual({ valid: true, status: 200 });
+  });
+
+  it.each([401, 403])("rejects a key the selected region refuses with %i", async (status) => {
+    const fetcher = vi.fn(async () => ({ ok: false, status }));
 
     const result = await probeRegistryProvider("qwen-cloud", "bad-key", fetcher, { region: "global-sg" });
 
     expect(result.valid).toBe(false);
-    expect(result.status).toBe(401);
+    expect(result.status).toBe(status);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0][0]).toBe(GLOBAL_MODELS_URL);
   });
 
   it("keeps an unknown region on the default origin", async () => {
-    const fetcher = vi.fn(async () => ({ ok: true, status: 200 }));
+    const fetcher = vi.fn(async () => jsonResponse({ data: [{ id: "qwen-plus" }] }));
 
     await probeRegistryProvider("qwen-cloud", "qwc-key", fetcher, { region: "not-a-region" });
 

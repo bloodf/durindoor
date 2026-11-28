@@ -67,6 +67,8 @@ const cases = [
   ["video create", (key) => video.handleVideoCreate(request(key), "generations")],
   ["video poll", (key) => video.handleVideoGet(request(key, {}, "GET"), "job")],
   ["nativeProvider", (key) => native.handleNativeProvider(request(key, {}, "GET"), "anthropic", "/v1/files")],
+  // A supported registry model reaches credential admission; an unknown bare
+  // placeholder now correctly stops earlier with model_not_found.
   ["chat", (key) => chat.handleChat(request(key, { model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] }))],
   ["chat messages", (key) => chat.handleChat(request(key, { model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] }, "POST", "/v1/messages"))],
   ["codexAlphaSearch", (key) => codex.handleCodexAlphaSearch(request(key))],

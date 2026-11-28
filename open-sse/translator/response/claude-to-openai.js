@@ -202,7 +202,10 @@ export function claudeToOpenAIResponse(chunk, state) {
           results.push(createChunk(state, {
             tool_calls: [{
               index: stoppedToolCall.index,
-              id: stoppedToolCall.id,
+              // The id goes out on block start only (#2750), like the argument
+              // deltas above: consumers concatenate string fragments, so a
+              // repeated id becomes "toolu_xtoolu_x" and the call no longer
+              // resolves to its declared name.
               function: { arguments: "{}" }
             }]
           }));

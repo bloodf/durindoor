@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
-import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { parseJsonc } from "@/lib/cliTools/jsonc";
 import path from "path";
 import os from "os";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
@@ -23,6 +24,24 @@ const resolveAgentModel = (m) => {
 
 const getOpenClawDir = () => path.join(os.homedir(), ".openclaw");
 const getOpenClawSettingsPath = () => path.join(getOpenClawDir(), "openclaw.json");
+
+// Apply and Reset share parseJsonc with the read guard. Trailing commas are
+// accepted and string literals stay intact. A missing file is still created.
+// An unreadable, malformed, or non-object file fails before any directory or
+// config write. Per-agent models.json files follow the same rule, and a
+// stored apiKey stays when the request omits one.
+const parseOpenClawObject = (raw) => {
+  const parsed = parseJsonc(raw);
+  if (!isObject(parsed) || parsed === null || Array.isArray(parsed)) {
+    throw new Error("expected a JSON object");
+  }
+  return parsed;
+};
+
+const configFailureResponse = (error, fallback) => NextResponse.json(
+  { error: error?.code === "CLI_CONFIG_PARSE_ERROR" ? error.message : fallback },
+  { status: 500 }
+);
 
 // Check if openclaw CLI is installed (via which/where or config file exists)
 const checkOpenClawInstalled = async () => {
@@ -45,16 +64,12 @@ const checkOpenClawInstalled = async () => {
   }
 };
 
-// Read current settings.json
+// Read current settings.json. Parse failures stay a status miss: this path
+// does not write, and a 500 would look like the CLI is missing.
 const readSettings = async () => {
   try {
-    const settingsPath = getOpenClawSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
+    return await readExistingConfig(getOpenClawSettingsPath(), parseOpenClawObject);
+  } catch {
     return null;
   }
 };
@@ -68,9 +83,7 @@ const has9RouterConfig = (settings) => {
 // Read per-agent models.json and return current model id (without "9router/" prefix)
 const readAgentModel = async (agentDir) => {
   try {
-    const modelsPath = path.join(agentDir, "models.json");
-    const content = await fs.readFile(modelsPath, "utf-8");
-    const data = JSON.parse(content);
+    const data = await readExistingConfig(path.join(agentDir, "models.json"), parseOpenClawObject);
     const models = data?.providers?.["9router"]?.models;
     return models?.[0]?.id || null;
   } catch {
@@ -118,14 +131,10 @@ export async function GET() {
 }
 
 // Write per-agent models.json
-const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
+const writeAgentModels = async (agentDir, model, baseUrl, apiKey, existingModels) => {
   await fs.mkdir(agentDir, { recursive: true });
   const modelsPath = path.join(agentDir, "models.json");
-  let existing = {};
-  try {
-    const content = await fs.readFile(modelsPath, "utf-8");
-    existing = JSON.parse(content);
-  } catch {/* No existing */}
+  const existing = existingModels ?? {};
 
   if (!existing.providers) existing.providers = {};
   const keyToUse = apiKey || existing.providers["9router"]?.apiKey || "your_api_key";
@@ -151,13 +160,10 @@ export async function POST(request) {
     const openclawDir = getOpenClawDir();
     const settingsPath = getOpenClawSettingsPath();
 
-    await fs.mkdir(openclawDir, { recursive: true });
-
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch {/* No existing settings */}
+    // Collect per-agent writes here and flush them only after every read succeeds.
+    const pendingAgentModels = [];
+    const loadedSettings = await readExistingConfig(settingsPath, parseOpenClawObject);
+    const settings = loadedSettings ?? {};
 
     if (!settings.agents) settings.agents = {};
     if (!settings.agents.defaults) settings.agents.defaults = {};
@@ -215,16 +221,30 @@ export async function POST(request) {
         return agent;
       });
 
-      // Write per-agent models.json for agents with agentDir
-      await Promise.all(
-        settings.agents.list.map(async (agent) => {
-          if (!agent.agentDir) return;
-          const agentModel = agentModels[agent.id];
-          const modelToWrite = agentModel || model; // fallback to default
-          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, keyToUse);
-        })
-      );
+      // Read every models.json before creating a directory or writing a file.
+      for (const agent of settings.agents.list) {
+        if (!agent.agentDir) continue;
+        const existingModels = await readExistingConfig(path.join(agent.agentDir, "models.json"), parseOpenClawObject);
+        const agentModel = agentModels[agent.id];
+        const modelToWrite = agentModel || model; // fallback to default
+        const storedAgentKey = existingModels?.providers?.["9router"]?.apiKey;
+        pendingAgentModels.push({
+          agentDir: agent.agentDir,
+          modelToWrite,
+          existingModels: existingModels ?? {},
+          apiKey: apiKey || storedAgentKey || keyToUse,
+        });
+      }
     }
+
+    await fs.mkdir(openclawDir, { recursive: true });
+    await Promise.all(pendingAgentModels.map((entry) => writeAgentModels(
+      entry.agentDir,
+      entry.modelToWrite,
+      normalizedBaseUrl,
+      entry.apiKey,
+      entry.existingModels
+    )));
 
     await writeConfigAtomic(settingsPath, JSON.stringify(settings, null, 2));
 
@@ -235,7 +255,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.log("Error updating openclaw settings:", error);
-    return NextResponse.json({ error: "Failed to update openclaw settings" }, { status: 500 });
+    return configFailureResponse(error, "Failed to update openclaw settings");
   }
 }
 
@@ -244,19 +264,13 @@ export async function DELETE() {
   try {
     const settingsPath = getOpenClawSettingsPath();
 
-    // Read existing settings
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset"
-        });
-      }
-      throw error;
+    // Refuse an unreadable, malformed, or non-object file before replacing it.
+    const settings = await readExistingConfig(settingsPath, parseOpenClawObject);
+    if (!settings) {
+      return NextResponse.json({
+        success: true,
+        message: "No settings file to reset"
+      });
     }
 
     // Remove 9Router from models.providers
@@ -294,6 +308,6 @@ export async function DELETE() {
     });
   } catch (error) {
     console.log("Error resetting openclaw settings:", error);
-    return NextResponse.json({ error: "Failed to reset openclaw settings" }, { status: 500 });
+    return configFailureResponse(error, "Failed to reset openclaw settings");
   }
 }

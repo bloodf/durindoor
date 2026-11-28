@@ -87,3 +87,26 @@ Native ALL lint/typecheck/related remains mandatory at the parent; no native
 PASS is claimed. No duplicate broad gate, build, full suite or browser was run.
 Only this report and the worker assertion hunk are changed from the prepared
 base. Documentation-only receipt completion does not alter tested fixture bytes.
+
+
+## Gate rejection correction
+
+The subsequent explicit “Fix it, commit, and report” instruction authorizes the
+previously deferred deletion expectation correction. Starting head:
+`6978ce1956aaaafd317a60df361c44698df78b43`. Only the expected `tests` array gains
+`unit/checks-worker-ceiling.test.js`; exact object equality and the `related`,
+`eslint`, and `fullLint` expectations remain intact. No private Root history or
+other fixture hunks were imported.
+
+The `test-weakened` flag corresponds to removing the obsolete positive 50%
+assertion. Its replacement checks both invocations, requires the exact worker
+argument token `--maxWorkers=4` (so 40 cannot satisfy it), explicitly rejects
+`--maxWorkers=50%`, and requires fork pool and isolation. No test case is removed,
+skipped, suppressed, or changed to partial selection matching.
+
+Re-executed the unchanged literal parent P script at
+`/var/tmp/selected-expectation.XIjLIATO/literal-P.sh`; both blob guards and both
+file guards passed, exit 0, two files / nine tests passed. Initial correction
+log: `rejection-fix-P.log`; final committed-head receipt: `rejection-final-P.log`
+in the same private receipt directory. Native ALL lint/typecheck/related remains
+required at the parent, and this focused result does not claim that gate passed.

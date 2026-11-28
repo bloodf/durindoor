@@ -29,7 +29,7 @@ describe("repository check selection", () => {
   it("selects tests mentioning deleted source basenames and requires full lint", () => {
     expect(selectChecks([], ["src/checks-select.mjs"])).toEqual({
       eslint: [],
-      tests: ["unit/checks-select.test.js"],
+      tests: ["unit/checks-select.test.js", "unit/checks-worker-ceiling.test.js"],
       related: ["unit/checks-select.test.js"],
       fullLint: true,
     });
@@ -40,7 +40,8 @@ describe("repository check selection", () => {
     const vitestLines = read("scripts/checks.sh").split("\n").filter((line) => line.includes("vitest.mjs"));
     expect(vitestLines).toHaveLength(2);
     for (const line of vitestLines) {
-      expect(line).toContain("--maxWorkers=4");
+      expect(line).toMatch(/(?:^|\s)--maxWorkers=4(?=\s|$)/);
+      expect(line).not.toContain("--maxWorkers=50%");
       expect(line).toContain("--pool=forks");
       expect(line).toContain("--isolate");
     }

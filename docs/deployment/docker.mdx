@@ -74,6 +74,14 @@ The default `docker-compose.yml` does not require a PostgreSQL password. To star
 docker compose -f docker-compose.yml -f docker-compose.postgres.yml --profile postgres18 up -d
 ```
 
+## Optional PostgreSQL profiles
+
+The PostgreSQL profiles are opt-in and network-scoped. They publish no host port: the clusters listen on the Compose network only, and the gateway reaches them at the service name, such as `postgres18:5432`. Add your own `ports` mapping to a local override file if you need host access, and bind it to loopback.
+
+The profiles differ in data layout. PostgreSQL 18 stores its data directory at `/var/lib/postgresql/18/docker`, so the `durindoor-pg18-data` volume is mounted at `/var/lib/postgresql`. PostgreSQL 16 and 17 keep `/var/lib/postgresql/data` and their existing volume names. Mounting a PostgreSQL 18 volume at `/var/lib/postgresql/data` makes the image refuse to start.
+
+PostgreSQL 18 runs with `-c io_method=worker` and `-c io_workers=8` on the server command line. Those are server settings, not `initdb` options, and they stay off on the 16 and 17 profiles. An existing PostgreSQL 18 volume keeps its data where it was; moving it needs operator planning. See the [Postgres runbook](../operations/postgres.mdx) for the layout, the supported tunables, and the volume migration notes.
+
 The image includes the shared host mapping required by the MITM DNS process. See [MITM Proxy](../features/mitm.mdx) for host and certificate setup; container networking and hosts-file changes must be configured for the client machine.
 
 ## Check optional browser support

@@ -48,7 +48,33 @@ preserved during refreshes; stored passwords are never populated into either for
 
 ## Version policy
 
-Compose has `postgres16`, `postgres17`, and `postgres18` profiles. Start one profile at a time; all publish host port 5432. Use a supported major and confirm compatibility with your database tooling before cutover. `DURINDOOR_PG_PREFERRED_VERSION` defaults to `18`. Version-dependent features are enabled only when the cluster meets their minimum version.
+Compose has `postgres16`, `postgres17`, and `postgres18` profiles. Start one profile at a time. None of the profiles publishes a host port: the clusters are reachable only from inside the Compose network, at `postgres16:5432`, `postgres17:5432`, or `postgres18:5432`. Add your own `ports` mapping to a local override file if you need host access, and bind it to loopback. Use a supported major and confirm compatibility with your database tooling before cutover. `DURINDOOR_PG_PREFERRED_VERSION` defaults to `18`. Version-dependent features are enabled only when the cluster meets their minimum version.
+
+## Cluster layout and tunables
+
+The PostgreSQL 18 image stores its data directory under `/var/lib/postgresql/18/docker` and expects the volume to be mounted at `/var/lib/postgresql`. The Compose file mounts the `durindoor-pg18-data` volume there. Mounting a volume at `/var/lib/postgresql/data` instead makes the image refuse to start, before it initializes a cluster.
+
+PostgreSQL 16 and 17 keep the older layout: their data directory is `/var/lib/postgresql/data` inside the `durindoor-pg16-data` and `durindoor-pg17-data` volumes. Both paths and both volume names are unchanged.
+
+PostgreSQL 18 asynchronous I/O is configured as server settings on the `postgres` command line:
+
+```bash
+postgres -c wal_level=replica -c log_lock_waits=on -c io_method=worker -c io_workers=8
+```
+
+`io_method` selects the asynchronous I/O method (`worker`, `io_uring`, or `sync`) and `io_workers` sets how many I/O worker processes run. `worker` is the PostgreSQL 18 default, so the profile states it explicitly rather than changing the outcome. PostgreSQL 16 and 17 run without either setting; their profiles carry no PostgreSQL 18 tunables.
+
+These are server settings, not `initdb` options. The image passes `POSTGRES_INITDB_ARGS` straight to `initdb`, which accepts only its own documented options, such as `--auth`, `--auth-local`, `--auth-host`, `--encoding`, `--locale`, `--username`, `--pwfile`, `--set`, and `--wal-segsize`. It has no `--io-method` and no `--io-max-workers`, and an unsupported option aborts cluster initialization, so server settings belong on the command line.
+
+### Moving an existing PostgreSQL 18 volume
+
+Changing the mount target does not move data. A `durindoor-pg18-data` volume created under the previous layout keeps its cluster in the volume's `data` subdirectory, while the new mount exposes an empty `/var/lib/postgresql/18/docker`. The container then initializes a fresh empty cluster instead of the existing one.
+
+DurinDoor performs no automatic migration, and this page gives no migration command that deletes or overwrites a volume. Plan the move before switching the mount target:
+
+1. Inspect the volume before starting the profile, and confirm whether it already holds a cluster.
+2. Move the data yourself, either by dumping the cluster from the old path and restoring it into the new one, or by using PostgreSQL's own `pg_upgrade` across major versions.
+3. Keep the old volume until the new cluster is verified, and confirm the cutover target before switching the gateway over.
 
 ## Quick start
 
@@ -171,6 +197,7 @@ Use the dashboard rollback for its validated snapshot path and engine-setting up
 | Runtime still on SQLite | Connect, URL, or migration failed | Read `databaseEngineError` on the Database page |
 | Engine card says sqlite, banner says Serving SQLite | Legacy PostgreSQL boot fell back to SQLite | Fix the URL or cluster, then restart |
 | `pg_isready` fails | Cluster down or wrong port | `docker compose ps postgres18` and `docker compose logs postgres18` |
+| PG 18 exits before it initializes | A volume is mounted at `/var/lib/postgresql/data` | Mount the volume at `/var/lib/postgresql`, as described in [Cluster layout and tunables](#cluster-layout-and-tunables) |
 | Mirror of `requestDetails` is huge | Observability log can be gigabytes | Leave `includeRequestDetails` false (the default) |
 | Cutover returns 503 | Another cutover or rollback holds the lock | Wait and retry. `Retry-After: 5` |
 | Cutover returns `cutover snapshot failed` | Copy into `currentBackupsDir()` returned empty | Check disk and permissions on `$DATA_DIR/db/backups`, retry |

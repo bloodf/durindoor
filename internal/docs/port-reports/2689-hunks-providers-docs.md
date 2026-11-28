@@ -1,1 +1,27 @@
+# #2689 provider/docs corrected summary
 
+The formerly blank summary is superseded by [the semantic adjudication](2689-hunk-adjudication.md). Candidate remains GATING. No gate, runtime execution, independent acceptance or live-provider conclusion is implied.
+
+| Semantic cluster | Disposition |
+| --- | --- |
+| Bedrock bearer-only authentication and connection snapshots | fixed: Adapter and discovery reject IAM cues by presence and clone selected credential/region before awaits; egress disables environment fallback. Rejecting unsupported IAM is a bounded correction, not evidence of missing transitive registry dependencies. |
+| Documentation contracts | retained: Docs-only changes describe staged/native adapter limits and catalog/auth setup. Retained here means source contract present in candidate, not that all documented runtime behavior has passed. No runtime assertion is substituted for prose. |
+| CLOVA/Mixedbread/NanoGPT default embedding transport | unresolved: Changed default calls set noTransportReplay rather than relying on replayable JSON body heuristics. Witnesses cover physical proxy legs and CLOVA fan-out. Per-provider hunk attribution remains evidence-only until each factory entry is matched.  |
+| Enterprise credential/client/issuer binding | unresolved: ghe-copilot delegates to bound request context; providerCredentials validates the exact session provenance shape and clears obsolete API metadata only on re-mint. Witnesses establish executor isolation; metadata persistence equality/null-reset branches remain separately unqualified. |
+| Model discovery, effort defaults, policy and dashboard probe state | unresolved: Changed model paths include TrustedRouter redirects/catalog parsing, GHE bound discovery, OpenRouter decision merge, cookie-auth generic-fetch exclusion, raw-model policy precedence and dashboard per-model errors. These independent conditions cannot inherit auth-suite conclusions. |
+| deepgram-tts default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. Free-step behavior is not inferred from a billable-only witness. |
+| fishaudio-tts default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. Free-step behavior is not inferred from a billable-only witness. |
+| gladia-stt default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. Free-step behavior is not inferred from a billable-only witness. |
+| huggingface-tts default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. Free-step behavior is not inferred from a billable-only witness. |
+| hyperbolic-tts default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. 503 also retains native status/reset with unknown-cost accepted work. |
+| mistral-stt default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. Free-step behavior is not inferred from a billable-only witness. |
+| NanoGPT image patched global fetch | fixed: Only the default patched global fetch receives noTransportReplay; injected fetch keeps its original init. A billable JSON image submit cannot replay after an in-flight abort. |
+| nanogpt-tts-stt default transport | fixed: Default billable transport suppresses proxy-to-direct replay while retaining injected transport shape. 503 also retains native status/reset with unknown-cost accepted work. |
+| Remaining native classification and Soniox poll window | unresolved: Default replay fixes are separately qualified below. Gladia billable-503 classification and Soniox poll-window/body budgets still require their exact receipt/deadline assertions; generic no-replay tests cannot qualify those timing/classification changes. |
+| Registration and test-fixture preservation | unresolved: Generated registry/index imports are not missing-source proof. Fixture temp-root/clock/report changes must be checked with their enclosing provider contract; file presence or lint is insufficient. |
+| Rev AI billable submit 503 and default transport | fixed: Billable multipart submit explicitly suppresses proxy-to-direct replay. A 503 keeps native status/reset but records submit-unknown; free reads retain their contract. |
+| Soniox billable 503 and default transport | fixed: sendOnce chooses noTransportReplay only for billable sends. refusal keeps native 503/Retry-After and adds unknown-cost acceptedJob, while free upload/read stay free. Route witnesses select one account and stop replay. Poll-window changes are outside this qualified subset. |
+
+Exact spans/blobs/hash/patch evidence remains in the JSON. Its original ledger has 47 paths and 387 candidate hunks. The adjudication adds 386 main-side census hunks as evidence-only; these are separate comparisons, not runtime counts.
+
+Registration/generated-import and fixture preservation remains unresolved until the actual route/adapter assertions and fixture lifecycle are mapped. Transitive registry imports do not establish missing source. No main omission receives a blanket justifieddrop. Per-provider transport fixes retain separate exact correction commits and assertion witnesses in JSON.

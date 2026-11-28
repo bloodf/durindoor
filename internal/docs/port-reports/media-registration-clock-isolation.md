@@ -50,6 +50,60 @@ What stays the same:
 - `tests/unit/register-native-02-original-contract.test.js` was merged from the
   accepted commit `6e7afef8f2` before the fix. It keeps all 68 cases.
 
+## Teardown order in `register-native-01`
+
+Step 3 and the `afterEach` it left in place were wrong for
+`register-native-01`. `afterEach` deleted the case directory while the shared
+handle still pointed into it. `sqljsAdapter.close()` writes unsaved changes
+before it closes the database, so that write failed with `ENOENT` and the
+database stayed open. The driver's next file switch swallows close errors and
+drops the handle. The `afterAll` catch could do the same.
+
+Now `afterEach` and `afterAll` close the handle before they delete its
+directory, using `tests/unit/helpers/closeAdapterWithin.js`:
+
+- It closes the handle only if its file is inside the directory being removed.
+  It first waits for an open that is still in flight, whoever owns it.
+- A failed close fails the hook. The handle state and its directory stay.
+- `afterAll` restores `DATA_DIR` even when cleanup throws.
+
+No case, assertion, or deadline changed.
+`tests/unit/register-native-01-adapter-lifecycle.test.js` adds 6 cases against
+the real sql.js adapter.
+
+Evidence on Node 24.22.3:
+
+- The four files in the command below plus the new file, with two workers and a
+  private `DATA_DIR`, `HOME`, and `TMPDIR`: 243/243 in each of 3 runs. No lock
+  or `save failed` lines, and all three directories were left empty.
+- A temporary, uncommitted probe copy of `register-native-01` turned off
+  better-sqlite3 and `node:sqlite` and logged each sql.js close. With the old
+  hooks, 61 handles opened, 3 closes succeeded, 57 failed with `ENOENT`, and
+  one had no recorded close. One `save failed` line was logged, and all 82
+  cases still passed. With the new hooks, 61 handles opened, all 61 closes
+  succeeded, no save failed, and 82/82 passed.
+- Temporary changes to the helper each failed the new file: swallowing the close
+  error, dropping the ownership check, dropping the path separator, not waiting
+  for an in-flight open, and deleting the directory before closing.
+
+Limits:
+
+- The new file tests the adapter and the helper with a driver-shaped state. It
+  does not run the driver or the `register-native-01` hooks, so it would not
+  catch those hooks deleting a directory before calling the helper. The probe
+  is not committed.
+- The normal runs used better-sqlite3. The better-sqlite3 and `node:sqlite`
+  adapters swallow errors from the underlying database close, so the helper
+  cannot report those. PostgreSQL was not run.
+- If a close fails, the next case still switches files, and the driver in `src/`
+  discards the old handle after swallowing the second error. The failed hook
+  reports the first one. The kept directory stays on disk unless that handle is
+  still current at `afterAll` and the retry succeeds.
+- The helper covers only `globalThis._dbAdapter`, not other database handles.
+- `register-native-02` and `register-native-02-original-contract` still delete
+  the case directory in `afterEach` without closing the handle, and still
+  swallow close errors in `afterAll`. This change does not touch them.
+
 ## Clock race
 
 No clock or timer change was made. None of the runs below produced a 400, 401,

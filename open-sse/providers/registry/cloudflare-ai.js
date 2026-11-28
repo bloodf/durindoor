@@ -80,4 +80,5 @@ export default {
   },
   embeddingConfig: { baseUrl: "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1/embeddings" },
   imageConfig: { baseUrl: "https://api.cloudflare.com/client/v4/accounts" },
+  features: { usage: true, usageApikey: true },
 };

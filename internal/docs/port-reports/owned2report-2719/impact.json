@@ -87,7 +87,7 @@
   ],
   "requiredSuiteTotal": 100,
   "additionalNotPresent": {
-    "path": "tests/unit/bedrock-discovery-body-timeout-2034.test.js",
+    "path": "tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js",
     "existsAtCandidate": false,
     "existsAt2725Head": "1d128e86e052397affee4f75af269ee2d4cf28b9",
     "disposition": "excluded; no future ancestry or selector fabricated"

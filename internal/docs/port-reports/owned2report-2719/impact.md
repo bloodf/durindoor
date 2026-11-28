@@ -61,7 +61,7 @@ At the frozen head the required selectors are these four tracked test files:
 | `tests/unit/bedrock-credential-boundaries.test.js` | 20 |
 | **Total** | **100** |
 
-`tests/unit/bedrock-discovery-body-timeout-2034.test.js` is absent at this
+`tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js` is absent at this
 candidate. It exists only at #2725 head
 `1d128e86e052397affee4f75af269ee2d4cf28b9` and is excluded here.
 

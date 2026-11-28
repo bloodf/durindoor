@@ -47,7 +47,7 @@ Original-to-candidate commit mapping; stable patch IDs match for every row:
 | `c244afe02d2223482b77e694a42f2da2829e9060` | `8741fffe85818c8f6235fc405e320b9f25ddbd90` | `d6eb0ae7ea230f7e9f6be022bab5d3028dfe961d` |
 | `228c9e2741ed7ec33161fe56cc2cb1c9b0acc376` | `3d37942f6c118bffd62105ee17839d02655f88c3` | `f5e0ee3e6870b2c498f153a1e132a8163f5ae288` |
 
-Source provenance recorded from the task context: the isolation source is attributed to Anthropic; the original TTS stack spans OpenAI and Anthropic; all three transport-replay fixes are attributed to Anthropic. Author identities are omitted and represented only as an opaque source-author set. These are source-attribution notes, not claims about model agency or human functional authorship. The local mechanical assembly commit uses an opaque assembly identity.
+Source provenance is private and is not reproduced here. This report refers to it only by opaque references: `authorSet-isolation` for the isolation source, `authorSet-tts-stack` for the original TTS stack, and `authorSet-transport-replay` for the three transport-replay fixes. The labels name groups of sources; different labels do not mean the sets are disjoint. The local mechanical assembly commit uses an opaque assembly identity.
 
 A duplicate cherry-pick was inadvertently started after the six source commits had already completed. That extra operation produced an add/add conflict in `open-sse/services/providerParity/native-huggingface-tts/http.js`; it was aborted without resolving or editing the hunk. The duplicate conflict showed the existing default transport wrapper versus the staged `proxyAwareFetch` default at `boundedSend`. B remains the clean six-commit mapping above; no conflict resolution or test rewrite is part of B.
 

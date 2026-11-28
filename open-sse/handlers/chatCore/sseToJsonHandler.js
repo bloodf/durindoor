@@ -1,3 +1,6 @@
+import { recordModelSpeed, SPEED_MODE } from "../../services/modelSpeed.js";
+import { RESPONSES_ITEM } from "../../translator/schema/blocks.js";
+import { OPENAI_FINISH } from "../../translator/schema/finishReasons.js";
 import { invalidClassifierVerdict } from "./classifierVerdict.js";
 import { collectAntigravityGeminiSSE } from "./antigravityGeminiNative.js";
 import { responsesSearchToClaudeMessage } from "../../translator/response/responses-to-claude.js";
@@ -493,6 +496,22 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
     request: extractRequestConfig(body, stream),
     providerRequest: finalBody || translatedBody || null
   };
+  // This handler always delivers buffered JSON, including forced provider SSE.
+  const observeSpeed = (completion, usage) => {
+    try {
+      const refused = completion?.choices?.some((choice) => choice?.message?.refusal) ||
+        completion?.output?.some((item) => item?.content?.some((part) => part?.type === RESPONSES_ITEM.REFUSAL));
+      const finished = completion?.object === "response" ? completion.status === "completed" :
+        completion?.choices?.length > 0 && completion.choices.every((choice) =>
+          [OPENAI_FINISH.STOP, OPENAI_FINISH.TOOL_CALLS].includes(choice?.finish_reason));
+      const useful = completion?.output?.some((item) => item?.type === RESPONSES_ITEM.FUNCTION_CALL ||
+        item?.content?.some((part) => part?.type === RESPONSES_ITEM.OUTPUT_TEXT && part.text?.trim())) ||
+        completion?.choices?.some((choice) => choice?.message?.content?.trim?.() ||
+          choice?.message?.reasoning_content?.trim?.() || choice?.message?.tool_calls?.length);
+      if (!finished || refused || !useful || usage?.estimated || signal?.aborted) return;
+      recordModelSpeed(provider, model, SPEED_MODE.JSON, usage?.completion_tokens ?? usage?.output_tokens, { total: Date.now() - requestStartTime });
+    } catch {}
+  };
   const sessionId = (finalBody || translatedBody)?.conversationState?.conversationId;
   const markSuccess = async () => {
     if (!onRequestSuccess || !["upstream", "validated"].includes(terminalProvenance)) return;
@@ -576,7 +595,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
 
           await markSuccess();
           const clientBody = jsonResponse.usage ? { ...jsonResponse, usage: toRequiredResponsesUsage(jsonResponse.usage) } : jsonResponse;
-          return { success: true, response: new Response(JSON.stringify(clientBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } }) };
+          const response = new Response(JSON.stringify(clientBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } });
+          observeSpeed(jsonResponse, usage);
+          return { success: true, response };
         }
 
         const openAICompletion = responsesApiToOpenAICompletion(jsonResponse, model, {
@@ -611,7 +632,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         }, { endpoint: clientRawRequest?.endpoint || null })).catch(() => {});
 
         await markSuccess();
-        return { success: true, response: new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } }) };
+        const response = new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } });
+        if (jsonResponse.status === "completed") observeSpeed(openAICompletion, usage);
+        return { success: true, response };
       } catch (err) {
         console.error(`[ChatCore] Responses API SSE→JSON failed: ${err?.name || "Error"}`);
         return {
@@ -802,7 +825,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       }
       const responseHeaders = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) };
       if (nativeGemini) responseHeaders["x-durindoor-internal-gemini-native"] = "1";
-      return { success: true, response: new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: responseHeaders }) };
+      const response = new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: responseHeaders });
+      if (!emptyOutput) observeSpeed(parsed, usage);
+      return { success: true, response };
     } catch (err) {
       console.error(`[ChatCore] Chat Completions SSE→JSON failed: ${err?.name || "Error"}`);
       const status = err?.name === "AbortError" ?

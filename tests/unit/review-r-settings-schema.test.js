@@ -31,7 +31,7 @@ describe("settings schema regression (#2306)", () => {
       "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess",
       "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl",
       "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages",
-      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled",
+      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode",
     ].sort());
     expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["autoCheckin", "claudeAutoPing", "codexAutoPing", "passkeyMode"].sort());
     expect([...REDACT_ON_GET_SETTING_KEYS].sort()).toEqual([

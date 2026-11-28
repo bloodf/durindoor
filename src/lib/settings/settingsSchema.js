@@ -268,7 +268,8 @@ const DEFAULT_SETTINGS = {
 
 
 const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "postgresUrl", "mfaEnabled", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled"];
+// Derive passkey authority metadata and exported inventory from the same source.
+const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
 const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin", "passkeyMode"];
 
@@ -349,24 +350,6 @@ const routeValidatedKeys = new Set([
 for (const [key, constraint] of Object.entries(constraints)) {
   SETTINGS_SCHEMA[key] = Object.freeze({ ...SETTINGS_SCHEMA[key], ...constraint });
 }
-
-/**
- * #1072: the passkey mode is an auth-critical declaration.
- *
- * The mode decides who may sign in, so its schema entry carries the
- * auth-critical flag. The key is scoped as well, and that is what the generic
- * settings API acts on: it refuses the key outright, before the auth-critical
- * mass-assignment strip and before any write or password-epoch change. The
- * strip therefore never sees the key, and the flag stays on the schema entry
- * only -- it records the declaration for the guarded handler that will own the
- * key (the passkey handler with its re-auth and credential checks), not a
- * second write path.
- *
- * This statement runs after AUTH_CRITICAL_SETTING_KEYS is derived on purpose:
- * the key is not a member of that list, and moving the statement above the
- * derivation would silently add it.
- */
-SETTINGS_SCHEMA.passkeyMode = Object.freeze({ ...SETTINGS_SCHEMA.passkeyMode, authCritical: true });
 
 export function validateSettingsPatch(patch) {
   const invalid = [];

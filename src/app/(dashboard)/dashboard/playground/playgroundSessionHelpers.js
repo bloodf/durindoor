@@ -122,4 +122,3 @@ export function ensureSessionForModel(model) {
       messages: []
   }
   };
-

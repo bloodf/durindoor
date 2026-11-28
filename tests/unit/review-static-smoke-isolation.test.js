@@ -13,7 +13,25 @@ const leftovers = [];
 // The checker creates its private root with os.tmpdir(), so this has to exist.
 // It is still an inherited temp the child must not keep.
 const inheritedTmp = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-parent-tmp-"));
-afterAll(() => fs.rmSync(inheritedTmp, { recursive: true, force: true }));
+// Loader and preload settings in this file are inert data, never an active
+// setting for a native process. They point into a private directory that is
+// never populated, so no marker can name a loadable library or a module path
+// even if a future change leaks one into a real exec.
+const loaderMarkerRoot = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-loader-marker-"));
+const loaderMarker = {
+  LD_PRELOAD: path.join(loaderMarkerRoot, "preload-marker.so"),
+  LD_LIBRARY_PATH: path.join(loaderMarkerRoot, "library-marker"),
+  DYLD_INSERT_LIBRARIES: path.join(loaderMarkerRoot, "insert-marker.dylib"),
+  NODE_PATH: path.join(loaderMarkerRoot, "module-marker"),
+};
+// Every key the dynamic linker or the module loader reads at exec time.
+const loaderKeys = Object.freeze([
+  "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "NODE_PATH",
+]);
+afterAll(() => {
+  fs.rmSync(inheritedTmp, { recursive: true, force: true });
+  fs.rmSync(loaderMarkerRoot, { recursive: true, force: true });
+});
 
 const forbiddenKeys = [
   "DURINDOOR_PG_URL", "DURINDOOR_PG_SSLMODE", "PGHOST", "PGUSER", "PGPASSWORD",
@@ -21,7 +39,8 @@ const forbiddenKeys = [
   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
   "http_proxy", "https_proxy", "all_proxy", "no_proxy",
   "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "NPM_TOKEN", "NODE_AUTH_TOKEN",
-  "GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "LD_PRELOAD",
+  "GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY",
+  "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
 ];
 
 afterEach(() => {
@@ -49,7 +68,10 @@ function readChildEnv(standalone) {
   return env;
 }
 
-function parentEnv(extra = {}) {
+// Shared parent values. The database, proxy, and credential entries are inert
+// for the checker process and exist so the real run still proves the server
+// allowlist drops them.
+function baseEnv() {
   return {
     PATH: process.env.PATH,
     LANG: "C",
@@ -75,8 +97,6 @@ function parentEnv(extra = {}) {
     https_proxy: "http://127.0.0.1:9",
     all_proxy: "socks5://127.0.0.1:9",
     no_proxy: "127.0.0.1",
-    NODE_OPTIONS: "--no-deprecation",
-    NODE_PATH: "/tmp/should-not-inject",
     OPENAI_API_KEY: "dummy-openai-key",
     ANTHROPIC_API_KEY: "dummy-anthropic-key",
     NPM_TOKEN: "dummy-npm-token",
@@ -86,9 +106,29 @@ function parentEnv(extra = {}) {
     AWS_SECRET_ACCESS_KEY: "dummy-aws-secret",
     JWT_SECRET: "inherited-jwt-secret",
     API_KEY_SECRET: "inherited-api-key-secret",
-    LD_PRELOAD: "/tmp/should-not-preload.so",
+  };
+}
+
+// The hostile source environment. The loader entries are data only: they are
+// never handed to a real exec, they only feed the mocked allowlist checks.
+function hostileEnv(extra = {}) {
+  return {
+    ...baseEnv(),
+    ...loaderMarker,
+    NODE_OPTIONS: "--no-deprecation",
     ...extra,
   };
+}
+
+// The environment for a real exec of the checker. It keeps the hostile
+// database, proxy, and credential values so the real run still proves the
+// server allowlist drops them, and it never carries a loader or preload
+// setting: the dynamic linker and the module loader read those before any
+// JavaScript in the checker can sanitize an environment.
+function checkerEnv(extra = {}) {
+  const env = hostileEnv(extra);
+  for (const key of loaderKeys) delete env[key];
+  return env;
 }
 
 function assertIsolated(env, parent) {
@@ -118,6 +158,7 @@ function assertIsolated(env, parent) {
     expect(text).not.toContain("203.0.113.10");
     expect(text).not.toContain("should-not-inject");
     expect(text).not.toContain("no-deprecation");
+    expect(text).not.toContain(loaderMarkerRoot);
   }
 }
 
@@ -162,9 +203,9 @@ const server = http.createServer((req, res) => {
 server.listen(Number(process.env.PORT), "127.0.0.1");
 `;
 
-function runVerifier(cwd, env, timeoutMs = 8000) {
+function runVerifier(cwd, env, timeoutMs = 8000, spawnImpl = spawn) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [scriptPath], {
+    const child = spawnImpl(process.execPath, [scriptPath], {
       cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true,
     });
     let output = "";
@@ -209,30 +250,30 @@ function bounded(work, ms = 1000) {
 describe("static asset smoke isolation", () => {
   it("fails nonzero when the inert child is signalled and does not wait out readiness", async () => {
     const { root, standalone } = makeFixture(signalSource);
-    const result = await runVerifier(root, parentEnv(), 5000);
+    const result = await runVerifier(root, checkerEnv(), 5000);
     const env = readChildEnv(standalone);
     expect(result.code).toBe(1);
     expect(result.signal).toBeNull();
     expect(result.output).toContain("Server terminated by signal SIGTERM");
     expect(fs.existsSync(env.DATA_DIR)).toBe(false);
-    assertIsolated(env, parentEnv());
+    assertIsolated(env, checkerEnv());
   });
 
   it("fails nonzero when the inert child exits during startup and removes its private directory", async () => {
     const { root, standalone } = makeFixture(nonzeroSource);
-    const result = await runVerifier(root, parentEnv());
+    const result = await runVerifier(root, checkerEnv());
     const env = readChildEnv(standalone);
     expect(result.code).toBe(1);
     expect(result.signal).toBeNull();
     expect(result.output).toContain("Server exited early with code 7");
     expect(fs.existsSync(env.DATA_DIR)).toBe(false);
-    assertIsolated(env, parentEnv());
+    assertIsolated(env, checkerEnv());
   });
 
   it("fails nonzero when the standalone entry is missing", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-fixture-"));
     roots.push(root);
-    const result = await runVerifier(root, parentEnv());
+    const result = await runVerifier(root, checkerEnv());
     expect(result.code).toBe(1);
     expect(result.signal).toBeNull();
     expect(result.output).toContain("Standalone server not found");
@@ -254,7 +295,7 @@ describe("static asset smoke isolation", () => {
   });
 
   it("drops a dummy inherited PostgreSQL URL and other parent credentials", async () => {
-    const parent = parentEnv();
+    const parent = hostileEnv();
     const seen = {};
     const entryDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-fixture-"));
     roots.push(entryDir);
@@ -273,6 +314,66 @@ describe("static asset smoke isolation", () => {
       killWaitMs: 40,
       sleepImpl: async () => {},
     })).rejects.toThrow("Server exited early with code 7");
+    assertIsolated(seen.env, parent);
+    expect(fs.existsSync(seen.env.DATA_DIR)).toBe(false);
+  });
+
+  it("keeps loader and preload inputs out of the native exec while the allowlist still drops them", async () => {
+    const { root, standalone } = makeFixture(nonzeroSource);
+    const captured = [];
+    // The capture records the exec options and then runs the real spawn. No
+    // native module is built and no preload is ever applied.
+    const result = await runVerifier(root, checkerEnv(), 5000, (exe, args, options) => {
+      captured.push({ exe, args, options });
+      return spawn(exe, args, options);
+    });
+    expect(result.code).toBe(1);
+    expect(captured).toHaveLength(1);
+    const { exe, args, options } = captured[0];
+    expect(exe).toBe(process.execPath);
+    expect(args).toEqual([scriptPath]);
+    // The dynamic linker and the module loader read these before any
+    // JavaScript in the checker can sanitize an environment.
+    for (const key of loaderKeys) {
+      expect(options.env[key], key).toBeUndefined();
+    }
+    for (const value of Object.values(options.env)) {
+      expect(String(value)).not.toContain(loaderMarkerRoot);
+    }
+    // The inherited database values still reach the checker, so the real run
+    // keeps proving the server child is isolated from them.
+    expect(options.env.DURINDOOR_PG_URL).toBe("postgres://smoke-dummy:dummy@127.0.0.1:1/no-such-db");
+    expect(options.env.DURINDOOR_DATABASE_ENGINE).toBe("postgres");
+    const env = readChildEnv(standalone);
+    assertIsolated(env, checkerEnv());
+
+    // The mocked source environment still carries the loader inputs as data,
+    // and the server allowlist drops them.
+    const parent = hostileEnv();
+    expect(parent.LD_PRELOAD).toBe(loaderMarker.LD_PRELOAD);
+    expect(parent.LD_LIBRARY_PATH).toBe(loaderMarker.LD_LIBRARY_PATH);
+    expect(parent.DYLD_INSERT_LIBRARIES).toBe(loaderMarker.DYLD_INSERT_LIBRARIES);
+    const entryDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-fixture-"));
+    roots.push(entryDir);
+    const serverEntry = path.join(entryDir, "custom-server.js");
+    fs.writeFileSync(serverEntry, "// inert\n");
+    const { child } = fakeChild({ exitCode: 7 });
+    const seen = {};
+    await expect(smoke.runStaticAssetSmoke({
+      serverEntry,
+      sourceEnv: parent,
+      spawnImpl: (_exe, _args, options) => { seen.env = options.env; return child; },
+      fetchImpl: async () => { throw new Error("fetch should not run after a nonzero exit"); },
+      findPort: async () => 9,
+      tmpRoot: entryDir,
+      readinessTimeoutMs: 1000,
+      graceMs: 40,
+      killWaitMs: 40,
+      sleepImpl: async () => {},
+    })).rejects.toThrow("Server exited early with code 7");
+    for (const key of loaderKeys) {
+      expect(seen.env[key], key).toBeFalsy();
+    }
     assertIsolated(seen.env, parent);
     expect(fs.existsSync(seen.env.DATA_DIR)).toBe(false);
   });
@@ -332,7 +433,7 @@ describe("static asset smoke isolation", () => {
   });
 
   it("fails a signalled mocked child without fetching and still removes the private root", async () => {
-    const parent = parentEnv();
+    const parent = hostileEnv();
     const entryDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-fixture-"));
     roots.push(entryDir);
     const serverEntry = path.join(entryDir, "custom-server.js");
@@ -366,7 +467,7 @@ describe("static asset smoke isolation", () => {
     roots.push(entryDir);
     await expect(smoke.runStaticAssetSmoke({
       serverEntry: path.join(entryDir, "missing.js"),
-      sourceEnv: parentEnv(),
+      sourceEnv: hostileEnv(),
       tmpRoot: entryDir,
     })).rejects.toThrow(/Standalone server not found/);
 
@@ -376,7 +477,7 @@ describe("static asset smoke isolation", () => {
     const seen = {};
     const run = smoke.runStaticAssetSmoke({
       serverEntry,
-      sourceEnv: parentEnv(),
+      sourceEnv: hostileEnv(),
       spawnImpl: (_exe, _args, options) => {
         seen.env = options.env;
         setImmediate(() => events.emit("error", new Error("ENOENT")));
@@ -395,7 +496,7 @@ describe("static asset smoke isolation", () => {
   });
 
   it("accepts mocked dashboard assets and passes the allowlisted environment to the child", async () => {
-    const parent = parentEnv();
+    const parent = hostileEnv();
     const entryDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-smoke-fixture-"));
     roots.push(entryDir);
     const serverEntry = path.join(entryDir, "custom-server.js");

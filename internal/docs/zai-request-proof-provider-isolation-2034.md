@@ -77,3 +77,13 @@ and parent-reproduction recheck. The parent-shaped disabled-boundary run failed
 specifically at proof omission after confirming fallback 200 and zero completion
 POSTs. Baseline impact: none; stored-proof handling remains covered by the
 unchanged protected suites. No independent review or merge gate is claimed.
+
+## Gate follow-up
+
+The scoped gate found an inherited SSE inventory mismatch: the trusted Kiro
+outcome-marker tap in `handlers/chatCore/streamingHandler.js` scans bounded
+executor-authored lines while forwarding bytes unchanged. Added that existing
+scanner to the reasoned inventory in `review-x-sse-final.test.js`; no runtime
+stream code changed. The complete focused file passed all 264 tests with two
+workers and the same private environment and 300-second ceiling. Evidence:
+`/var/tmp/zai-request-proof-2034.qCK0i8/sse-inventory-fix.log`.

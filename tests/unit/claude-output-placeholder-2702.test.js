@@ -1,4 +1,5 @@
 // Issue #2702: only numeric Claude start output_tokens:1 is provisional.
+// Contract: internal/docs/port-reports/2702-claude-initial-output-accounting.md.
 // Drive the real transform selection, completion/abandonment finalizers and
 // captured saveRequestUsage boundary. sourceFormat is the client format;
 // targetFormat is the upstream provider format. No provider calls are made.

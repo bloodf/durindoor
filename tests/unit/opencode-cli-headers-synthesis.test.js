@@ -13,7 +13,12 @@ describe("OpenCodeExecutor CLI identity synthesis", () => {
       clientHeaders: { "user-agent": "curl/8.5.0", "x-opencode-project": "client-project" },
     });
     expect(headers["User-Agent"]).toBe("opencode-cli/1.0.0");
-    expect(headers["x-opencode-project"]).toBe("global");
+    // Decision38 replaces the global bucket with a namespaced workspace digest.
+    expect(headers["x-opencode-project"]).toMatch(/^[a-f0-9]{40}$/);
+    expect(headers["x-opencode-project"]).not.toBe("global");
+    expect(headers["x-opencode-project"]).not.toBe("client-project");
+    expect(headers["x-opencode-request"]).toBeUndefined();
+    expect(headers["x-request-id"]).toMatch(/^req_[a-f0-9]{24}$/);
   });
 
   it("preserves versioned CLI UA when synthesis is enabled", () => {

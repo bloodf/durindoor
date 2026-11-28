@@ -44,10 +44,16 @@ describe("CodeBuddy International", () => {
       },
     });
     expect(captured.url).toBe("https://www.codebuddy.ai/v2/chat/completions");
-    // Tencent IAM specifies the key header. The other transport headers are
-    // compatibility assumptions taken from the pinned OmniRoute gateway code.
-    expect(captured.headers["X-Api-Key"]).toBe("synthetic-key");
-    expect(captured.headers.Authorization).toBeUndefined();
+    // Frozen #5342 WorkBuddy key mode carries both bearer and key headers;
+    // conversation identity and SSE normalization remain fork contracts.
+    expect(captured.headers["X-API-Key"]).toBe("synthetic-key");
+    expect(captured.headers.Authorization).toBe("Bearer synthetic-key");
+    expect(captured.headers["X-User-Id"]).toBe("anonymous_etic-key");
+    expect(captured.headers["X-IDE-Type"]).toBe("WorkBuddy");
+    expect(captured.headers["X-IDE-Name"]).toBe("WorkBuddy");
+    expect(captured.headers["X-IDE-Version"]).toBe("5.9.3");
+    expect(captured.headers["X-Domain"]).toBeUndefined();
+    expect(captured.headers["X-Root-Request-ID"]).toBe(captured.headers["X-Request-ID"]);
     expect(captured.headers["X-Product"]).toBe("SaaS");
     expect(captured.headers["x-requested-with"]).toBe("XMLHttpRequest");
     expect(captured.headers["x-codebuddy-request"]).toBe("1");

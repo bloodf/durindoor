@@ -24,6 +24,9 @@ import { sanitizeConnectionProxyUrl } from "@/shared/utils/proxyUrlRedaction.js"
 import { AI_PROVIDERS, isSystemoneCompatibleProvider, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import { checkBedrockProfileInput } from "open-sse/shared/awsCredentials.js";
 import { adobeFireflyCredentialFields } from "open-sse/services/adobeFireflyApi/auth.js";
+import { savedBrowserStateInvalidation } from "@/lib/providers/browserStateInvalidation";
+import { MAXAI_PROVIDER, isMaxaiSessionInput, maxaiSessionCredential } from "@/lib/providers/maxaiSessionCredential.js";
+import { ZAI_WEB_PROVIDER, zaiWebPastedTokenUpdate } from "@/lib/providers/zaiWebCredential";
 import {
   compatibleNodeConflictMessage,
   resolveCompatibleNodeIdentity
@@ -586,7 +589,35 @@ export async function PUT(request, { params }) {
       Object.assign(updateData, adobe.fields);
     }
 
-    const updated = await updateProviderConnection(id, updateData);
+    // MaxAI (#2034): pasting a session object replaces the whole account tuple in this one write.
+    if (existing.provider === MAXAI_PROVIDER && existing.authType === "cookie" && isMaxaiSessionInput(apiKey)) {
+      const session = maxaiSessionCredential(apiKey, { providerSpecificData, existing });
+      if (!session.ok) return NextResponse.json({ error: session.error }, { status: 400 });
+      Object.assign(updateData, session.fields);
+      updateData.providerSpecificData = { ...(updateData.providerSpecificData || {}), ...session.providerSpecificData };
+    }
+    // Z.ai Web (#2034): a re-pasted token also replaces a stored Local Storage copy, and a proof
+    // stored for the previous token is dropped.
+    if (existing.provider === ZAI_WEB_PROVIDER && isString(updateData.apiKey) && updateData.apiKey !== existing.apiKey) {
+      const zai = zaiWebPastedTokenUpdate(existing, updateData.apiKey);
+      if (!zai.ok) return NextResponse.json({ error: zai.error }, { status: 400 });
+      updateData.providerSpecificData = { ...(updateData.providerSpecificData || {}), ...zai.providerSpecificData };
+    }
+
+    // A re-pasted ChatGPT cookie also drops the row's saved browser state, unless this request sets
+    // that state itself. The write applies only while the row still holds the cookie read above.
+    const invalidation = Object.hasOwn(providerSpecificData || {}, "storageState") ? null :
+      savedBrowserStateInvalidation(existing, updateData.apiKey);
+    if (invalidation) {
+      updateData.providerSpecificData = { ...(updateData.providerSpecificData || {}), ...invalidation.providerSpecificData };
+    }
+    const written = invalidation ?
+      await updateProviderConnection(id, updateData, { shouldCommitConnection: invalidation.shouldCommitConnection, returnCommitResult: true }) :
+      await updateProviderConnection(id, updateData);
+    if (invalidation && written && !written.applied) {
+      return NextResponse.json({ error: "Connection changed during update; reload and try again" }, { status: 409 });
+    }
+    const updated = invalidation ? written?.connection : written;
     // Activation clears persisted model locks; invalidate any in-flight probe
     // only after that update succeeds. Quota and reauthentication remain separate.
     if (updated && testStatus === "active") globalCircuitManager.reset(id);

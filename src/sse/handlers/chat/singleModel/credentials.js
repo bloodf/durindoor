@@ -31,9 +31,24 @@ function aborted(ctx) {
   return requestAborted(ctx.request, ctx.requestSignal);
 }
 
+/**
+ * The account loop is out of eligible siblings after a Blackbox session probe.
+ * exhaustedResponse() would replace the executor's 502/504 with a fresh response
+ * that the outer transient retry treats as replayable. Return the probe response
+ * and stop that retry. The response was stashed only for this provider's setup code.
+ */
+function finishBlackboxPrework(state) {
+  const response = state.blackboxPreworkResponse;
+  if (!response) return null;
+  response.claudeRequestScoped = true;
+  return terminal(response);
+}
+
 /** Every configured account is rate-limited, unavailable or the provider is disabled. */
 async function unavailableOutcome(ctx, state, credentials) {
   const { provider, model } = ctx;
+  const prework = finishBlackboxPrework(state);
+  if (prework) return prework;
   if (state.antigravityTimeoutResponse && !credentials?.providerDisabled) return terminal(state.antigravityTimeoutResponse);
   if (state.earlyEofOriginal) return terminal(state.earlyEofOriginal);
   if (credentials?.providerDisabled) {
@@ -155,6 +170,8 @@ export async function selectCredentials(ctx, state) {
     if (state.totalAttempts >= MAX_ACCOUNT_ATTEMPTS_PER_REQUEST) {
       if (state.antigravityTimeoutResponse) return terminal(state.antigravityTimeoutResponse);
       if (state.earlyEofOriginal) return terminal(state.earlyEofOriginal);
+      const prework = finishBlackboxPrework(state);
+      if (prework) return prework;
       log.warn("FALLBACK", "Provider fallback attempt bound reached");
       return terminal(exhaustedResponse(ctx, state));
     }

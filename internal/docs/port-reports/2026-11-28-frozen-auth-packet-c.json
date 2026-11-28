@@ -1,0 +1,668 @@
+{
+  "report": "2026-11-28-frozen-auth-packet-c",
+  "date": "2026-11-28",
+  "refs": ["#2034", "#1072"],
+  "scope": "Frozen auth residual packet C — 7 assigned upstream heads from decolua/9router",
+  "packet": {
+    "path": ".orq/orders/frozen-auth-packet-20261128/packet.json",
+    "readOnly": true,
+    "diffCacheVerified": "all 7 cached diffs re-hashed; every SHA256 matches the recorded value byte for byte",
+    "networkFetch": false,
+    "upstreamIntake": false,
+    "sourceOrTestChanges": false
+  },
+  "compareRefs": {
+    "qualifiedMain": "4697907ce0b7563b720f70c60b11deecb3e4fd19",
+    "launchHead": "562971726cc962f118f86d1e6fb535c4546db0bd",
+    "worktree": "orq-tp47m5-qualify-froz-00043aced27c0c37",
+    "freezeRelationRead": "same_frozen_head treated as retention only, not parity proof"
+  },
+  "wholeHeadParityClaim": false,
+  "liveWaiver": {
+    "granted": true,
+    "by": "Heitor",
+    "date": "2026-11-28",
+    "scope": "account-only LIVE checks",
+    "note": "Account access waived only. Actual code, offline proof and whole frozen heads were not waived. No provider network, browser, e2e, test:ci or full inventory was run. The historical SQLite failure for #4959 is not a pass and was not re-run."
+  },
+  "entries": [
+    {
+      "repo": "decolua/9router",
+      "pr": 4937,
+      "title": "opt-in daily check-in for free-credit providers (codebuddy / qoder / minimax)",
+      "base": "87a74e1bda3677193c6f71a7e2100c90311f0689",
+      "head": "15033ed69e2ad74de82e7b5e033de10dbd3f790c",
+      "diffSha256": "b6923aa3e948d1c58a617275a8c0daecad21e4d9ef263bddb5868404c3aff373",
+      "changedFiles": 14,
+      "functionalHunks": [
+        "new src/shared/services/checkinProviders.js: codebuddy-cn/intl daily-checkin, qoder/qoder-cn campaign claim, minimax signin claim",
+        "new src/shared/services/checkinScheduler.js, wired from src/instrumentation.js",
+        "new src/app/api/checkin/route.js (GET status, POST run, PATCH settings)",
+        "dashboard src/app/(dashboard)/dashboard/checkin/ page and client",
+        "autoCheckin opt-in setting, default false",
+        "tests/unit/checkin-providers.test.js, checkin-scheduler.test.js, checkin-i18n.test.js, tests/helpers/check-user-facing-strings.mjs"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "src/shared/services/checkinProviders.js",
+          "line": null,
+          "why": "absent at launch HEAD — no protocol layer exists locally"
+        },
+        {
+          "path": "src/shared/services/checkinScheduler.js",
+          "line": null,
+          "why": "absent at launch HEAD — no scheduler exists locally"
+        },
+        {
+          "path": "src/app/api/checkin/",
+          "line": null,
+          "why": "absent at launch HEAD — no API route exists locally"
+        },
+        {
+          "path": "src/lib/db/repos/settingsRepo.js",
+          "line": null,
+          "why": "no autoCheckin key — the upstream opt-in switch has no local counterpart"
+        },
+        {
+          "path": "src/instrumentation.js",
+          "line": null,
+          "why": "no scheduler branch — no durable provider code can answer 'when did durindoor claim this?'"
+        }
+      ],
+      "fixtureAssertion": [],
+      "fixtureNote": "none locally; upstream checkin-providers / checkin-scheduler / checkin-i18n have no local counterpart",
+      "execution": {
+        "status": "not-run",
+        "reason": "no local selector exists for this contract"
+      },
+      "status": "unresolved",
+      "statusReason": "the upstream contract is default-off opt-in that spends upstream quota on the user's behalf, and durindoor has taken no such product decision, so there is no contract to hold it to. Upstream's own live claims (7/7 codebuddy accounts, qoder CLAIM_BENEFIT, minimax success path) are unverified by its own admission.",
+      "creditedSubset": [],
+      "remainingGap": "the entire contract — no protocol layer, scheduler, route, UI or setting",
+      "activeClaim": {
+        "present": false,
+        "consulted": [
+          "Cursor/GrokCLI register-auth-03 — claim only, no code landed, nothing credited",
+          "CodeBuddy/Nous register-auth-06 — claim only, no code landed, nothing credited"
+        ],
+        "basis": "open-sse/providers/staging/nous.json:6 and internal/docs/port-reports/9router-3363-nous.md:5 record register-auth-06 as the promotion owner; no check-in code of either lane exists locally"
+      },
+      "smallestNextEvidence": "a recorded durindoor opt-in decision for daily check-in, then one offline mocked protocol fixture (codebuddy-cn HTTP 400 + body code:10001 => already-claimed, not failure) before any port"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4934,
+      "title": "Antigravity unadorned Gemini 4 Argon, quota isolation, pricing, pdf input",
+      "base": "f39d8f07481ae8518e93175f0ecaaafa61573c6c",
+      "head": "64492c7e21eff6a4130a30c46cfde0daf243bb20",
+      "diffSha256": "3fd943a6ba6f7ce6949d435455ed9c4174a68aee225ff306a6b22506b396dd2d",
+      "changedFiles": 11,
+      "functionalHunks": [
+        "open-sse/providers/capabilities.js: pdf:true added to the *gemini-4* cap row",
+        "open-sse/providers/pricing.js: four gemini-4-argon* pricing rows",
+        "open-sse/providers/registry/antigravity.js: unadorned gemini-4-argon row",
+        "open-sse/services/usage/antigravity-weekly.js: Argon group config",
+        "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js: argon_weekly / argon_session buckets",
+        "src/sse/services/antigravityQuota.js: Argon model family branch",
+        "tests/unit/antigravity-quota-routing.test.js, antigravity-weekly-dashboard.test.js, antigravity-weekly-quota.test.js, gemini-4-argon-antigravity.test.js, gemini-4-argon.test.js"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/services/usage/google.js",
+          "line": 225,
+          "why": "Gemini 4 Argon Weekly / 5h labels — the Argon quota pool exists locally"
+        },
+        {
+          "path": "open-sse/services/usage/google.js",
+          "line": 256,
+          "why": "group name regex routes the Argon group to the gemini_argon key instead of the Gemini key"
+        },
+        {
+          "path": "open-sse/services/usage/google.js",
+          "line": 506,
+          "why": "Argon rows are split out of the Gemini session bucket (quota isolation)"
+        },
+        {
+          "path": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/quotaParsers.js",
+          "line": 71,
+          "why": "dashboard excludes Argon keys from the Gemini model family"
+        },
+        {
+          "path": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/quotaParsers.js",
+          "line": 108,
+          "why": "dashboard emits a dedicated gemini_argon quota row"
+        },
+        {
+          "path": "open-sse/config/providerModels.js",
+          "line": 301,
+          "why": "resolveRequestedModelTier selects the tier row from the client request — the upstream unadorned-argon contract"
+        },
+        {
+          "path": "open-sse/providers/capabilities.js",
+          "line": 938,
+          "why": "the *gemini-4* cap row carries no pdf, so Argon PDF input is unsupported locally"
+        },
+        {
+          "path": "open-sse/translator/concerns/modality.js",
+          "line": 13,
+          "why": "PDF attachments are replaced by '[file omitted: model has no document support]' when the pdf capability is absent"
+        },
+        {
+          "path": "open-sse/providers/pricing.js",
+          "line": 508,
+          "why": "gemini-4-* glob sets cache_creation 0.1875; the frozen head specifies 2.00"
+        },
+        {
+          "path": "open-sse/providers/registry/antigravity.js",
+          "line": 75,
+          "why": "unadorned gemini-4-argon maps to gemini-4-argon-high(high); the frozen head specifies gemini-4-argon-medium(medium)"
+        },
+        {
+          "path": "src/sse/services/antigravityQuota.js",
+          "line": null,
+          "why": "no local counterpart — durindoor routes Antigravity quota through open-sse/services/usage/google.js"
+        },
+        {
+          "path": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js",
+          "line": null,
+          "why": "no local counterpart — durindoor uses ProviderLimits/quotaParsers.js instead"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/antigravity-weekly-quota.test.js",
+          "line": 74,
+          "case": "'normalizes the dedicated Gemini 4 Argon pool independently' — uses the frozen head's own bucket ids gemini-argon-wtu-weekly and gemini-argon-5h and group name 'Gemini 4 Argon'"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/antigravity-weekly-quota.test.js unit/antigravity-gemini4-catalog.test.js unit/gemini4-vertex-argon.test.js unit/glm-always-on-thinking.test.js",
+        "result": "4 files, 49 tests, exit 0 (this file contributed 16 tests)"
+      },
+      "status": "actual_gap",
+      "statusReason": "quota isolation and request-driven tier selection are present, but three concrete behaviors of the frozen head are not: Argon PDF input, the cache_creation rate, and the unadorned-Argon default tier",
+      "creditedSubset": [
+        "Argon weekly/5h quota isolation — local keys gemini_argon_weekly / gemini_argon_session vs upstream argon_weekly / argon_session (naming deviation only)",
+        "request-driven tier selection for unadorned gemini-4-argon"
+      ],
+      "remainingGap": [
+        "Argon PDF input absent — capabilities.js:938 gives *gemini-4* no pdf, so modality.js:13 drops the PDF attachment",
+        "cache_creation 0.1875 (pricing.js:508) vs the frozen head's 2.00",
+        "unadorned gemini-4-argon default tier high (antigravity.js:75) vs the frozen head's medium"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet; #2727 is separate and untouched"
+      },
+      "smallestNextEvidence": "one mocked fixture asserting a PDF attachment survives a Gemini 4 Argon request (or a recorded decision that Argon PDF stays unsupported), plus an explicit gemini-4-argon cache_creation row"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4887,
+      "title": "Gemini 4 Argon across gemini, vertex, gemini-cli and antigravity",
+      "base": "87a74e1bda3677193c6f71a7e2100c90311f0689",
+      "head": "4aadeea762bb709da35e605e372648f77297a89f",
+      "diffSha256": "cfb13a566ebfe671ca531e35f99fed7f10b17b804083cd2fce2b164dcbf91ae5",
+      "changedFiles": 9,
+      "functionalHunks": [
+        "open-sse/providers/capabilities.js: *gemini-4-argon* cap row (pdf:true, 1M window, 65536 output, no minimal)",
+        "open-sse/providers/pricing.js: four gemini-4-argon* pricing rows",
+        "open-sse/providers/registry/antigravity.js, gemini-cli.js, gemini.js, vertex.js: Argon model rows",
+        "open-sse/providers/thinkingLevels.js: *gemini-4-argon* levels low|medium|high",
+        "open-sse/translator/concerns/thinkingUnified.js: gemini-level clamp to the nearest advertised level",
+        "tests/unit/gemini-4-argon.test.js (new)"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/providers/capabilities.js",
+          "line": 938,
+          "why": "*gemini-4* cap row gives reasoning, gemini-level, thinkingCanDisable:false, thinkingEfforts [low,medium,high], 1048576 window, 65536 output — but no pdf"
+        },
+        {
+          "path": "open-sse/translator/concerns/thinkingUnified.js",
+          "line": 672,
+          "why": "gemini-level case clamps an unsupported level to the nearest allowed tier and maps minimal to low — the frozen head's clamp"
+        },
+        {
+          "path": "open-sse/providers/registry/gemini.js",
+          "line": 40,
+          "why": "gemini-4-argon registered on gemini"
+        },
+        {
+          "path": "open-sse/providers/registry/vertex.js",
+          "line": 51,
+          "why": "gemini-4-argon registered on vertex with defaultLocation global"
+        },
+        {
+          "path": "open-sse/providers/registry/antigravity.js",
+          "line": 72,
+          "why": "four Argon tier rows registered on antigravity"
+        },
+        {
+          "path": "open-sse/providers/registry/gemini-cli.js",
+          "line": null,
+          "why": "no Argon row — the model list stops at gemini-3.1-pro-preview; the frozen head adds gemini-4-argon here"
+        },
+        {
+          "path": "open-sse/providers/pricing.js",
+          "line": 508,
+          "why": "gemini-4-* glob sets cache_creation 0.1875; the frozen head specifies 2.00"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/antigravity-gemini4-catalog.test.js",
+          "line": 25,
+          "case": "'registers Argon, Claude 5.5 and 3.1 Pro High rows with quota tracking'"
+        },
+        {
+          "path": "tests/unit/antigravity-gemini4-catalog.test.js",
+          "line": 49,
+          "case": "'clamps Argon thinking to LOW instead of minimal'"
+        },
+        {
+          "path": "tests/unit/gemini4-vertex-argon.test.js",
+          "line": 30,
+          "case": "'lists Argon on gemini and vertex with a global default location'"
+        },
+        {
+          "path": "tests/unit/gemini4-vertex-argon.test.js",
+          "line": 40,
+          "case": "Vertex endpoint request path via a mocked fetch — raw API key and OAuth variants for gemini-4-argon"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/antigravity-weekly-quota.test.js unit/antigravity-gemini4-catalog.test.js unit/gemini4-vertex-argon.test.js unit/glm-always-on-thinking.test.js",
+        "result": "4 files, 49 tests, exit 0"
+      },
+      "status": "actual_gap",
+      "statusReason": "gemini-cli does not register gemini-4-argon, the Argon cap row lacks pdf, the cache_creation rate differs, and the unadorned default tier differs — concrete behaviours of the frozen head are missing",
+      "creditedSubset": [
+        "gemini + vertex + antigravity Argon registration",
+        "the *gemini-4* cap row",
+        "thinking levels low|medium|high (local caps.thinkingEfforts yields the same result as the frozen head's new PATTERN_THINKING row)",
+        "the gemini-level clamp",
+        "the Vertex Argon request path"
+      ],
+      "remainingGap": [
+        "gemini-cli does not register gemini-4-argon although the frozen head adds it to open-sse/providers/registry/gemini-cli.js",
+        "pdf:true missing on the Argon cap row (the frozen head's *gemini-4-argon* row carries it)",
+        "cache_creation 0.1875 vs the frozen head's 2.00",
+        "unadorned Argon default tier high vs the frozen head's medium"
+      ],
+      "factualExclusions": [
+        "this head is the 9-file census diff only; the older 141-path range cited by prior artifacts is not this head and was not used as evidence"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet"
+      },
+      "smallestNextEvidence": "a registry row plus one fixture line asserting gemini-cli lists gemini-4-argon, and a caps assertion for pdf"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4774,
+      "title": "omit the redundant always-on thinking block on the Anthropic wire",
+      "base": "5ae63d22847e07042e235b40e1d926b65e509013",
+      "head": "a52768e910a8617e530bb27bc83281d45759bc52",
+      "diffSha256": "bfd0b74b5a33e3f7fe3186ff995cc4ce1fc76efd707170ba28ba694d812d7ea8",
+      "changedFiles": 3,
+      "functionalHunks": [
+        "open-sse/translator/concerns/thinkingUnified.js: applyFormat gains a targetFormat parameter",
+        "the zai branch omits thinking:{type:'enabled'} on the Claude wire for always-on models (an incomplete marker is rejected by Anthropic-wire upstreams)",
+        "tests/unit/glm-always-on-thinking.test.js (new)"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/translator/concerns/thinkingUnified.js",
+          "line": 709,
+          "why": "if (canDisable || targetFormat !== FORMATS.CLAUDE) body.thinking = { type: \"enabled\" }; — the zai branch omits the marker on the Claude wire"
+        },
+        {
+          "path": "open-sse/translator/concerns/thinkingUnified.js",
+          "line": 574,
+          "why": "applyFormat takes targetFormat as its last parameter (the local signature is wider than the frozen head's)"
+        },
+        {
+          "path": "open-sse/translator/concerns/thinkingUnified.js",
+          "line": 922,
+          "why": "applyThinking forwards targetFormat into applyFormat"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/glm-always-on-thinking.test.js",
+          "line": 10,
+          "case": "omits thinking and enable_thinking on the Claude wire for glm-5.3 and glm-5.3-flash while preserving reasoning_effort"
+        },
+        {
+          "path": "tests/unit/glm-always-on-thinking.test.js",
+          "line": 26,
+          "case": "keeps the enable/disable controls for a GLM model that can disable thinking"
+        },
+        {
+          "path": "tests/unit/glm-always-on-thinking.test.js",
+          "line": 38,
+          "case": "preserves the native Z.ai enable marker on the OpenAI transport"
+        },
+        {
+          "path": "tests/unit/glm-always-on-thinking.test.js",
+          "line": 47,
+          "case": "preserves the OpenAI aggregator's reasoning format and omits thinking"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/antigravity-weekly-quota.test.js unit/antigravity-gemini4-catalog.test.js unit/gemini4-vertex-argon.test.js unit/glm-always-on-thinking.test.js",
+        "result": "4 files, 49 tests, exit 0 (this file contributed 6 tests)"
+      },
+      "status": "implemented",
+      "statusReason": "the frozen head's behavioral contract — omit the redundant thinking block on the Anthropic wire for always-on GLM while preserving reasoning effort — is implemented in the real translator and asserted by an exact local fixture that passes",
+      "creditedSubset": [
+        "the whole behavioral contract of this head"
+      ],
+      "remainingGap": [
+        "upstream's fixture uses glm-5.1 as the can-disable model and expects glm-5.3-flash to carry no reasoning_effort; durindoor uses glm-4.6v and expects reasoning_effort preserved on glm-5.3-flash, so the upstream fixture is not reproduced verbatim",
+        "the 8192-budget / none-to-low effort reconciliation flagged by the packet is not settled by this head alone"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet"
+      },
+      "smallestNextEvidence": "a decision plus a fixture for the effort->level mapping on glm-5.3-flash (upstream expects no effort, durindoor preserves it)"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4959,
+      "title": "exclude ClinePass IDs from the regular Cline catalog",
+      "base": "87a74e1bda3677193c6f71a7e2100c90311f0689",
+      "head": "ddbf135f17316829e5dc9a74d10a2477311114d7",
+      "diffSha256": "9447a0acdc3b0ea16e1b79c3a4fa1f4b0f3144978851c3f1794403dcdfc29fca",
+      "changedFiles": 3,
+      "functionalHunks": [
+        "open-sse/services/clinepassModels.js: resolveClineModels drops cline-pass/* ids while keeping free-tier ids",
+        "tests/unit/cline-catalog-boundary.test.js (new)",
+        "tests/unit/cline-free-models-envelope.test.js (modified expectations: 4 models -> 2, cline-pass id no longer present)"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/services/clineModels.js",
+          "line": 75,
+          "why": "the regular catalog filter !model.id.startsWith(\"cline-pass/\") — the ClinePass exclusion"
+        },
+        {
+          "path": "open-sse/services/clineModels.js",
+          "line": 81,
+          "why": "the free-tier feed is filtered by the same prefix, so a cline-pass row in the feed cannot leak in"
+        },
+        {
+          "path": "open-sse/services/clinepassModels.js",
+          "line": 53,
+          "why": "the ClinePass catalog keeps only cline-pass/* rows — the complementary side of the boundary"
+        },
+        {
+          "path": "open-sse/services/clineModels.js",
+          "line": 50,
+          "why": "the live catalog is gated off by default (CLINE_LIVE_CATALOG !== \"true\" => []), so the exclusion is proven under the gate only"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/cline-models-resolver.test.js",
+          "line": 90,
+          "case": "'normalizes array responses, rejects invalid and ClinePass IDs, and sorts by ID'"
+        },
+        {
+          "path": "tests/unit/cline-models-resolver.test.js",
+          "line": 124,
+          "case": "free feed merges cline-free/* rows and drops cline-pass/leak"
+        },
+        {
+          "path": "tests/unit/cline-models-resolver.test.js",
+          "line": 147,
+          "case": "'keeps the catalog for %s' — a failed or absent free feed leaves the regular catalog intact"
+        },
+        {
+          "path": "tests/unit/cline-models-resolver.test.js",
+          "line": 19,
+          "case": "the fixture enables the CLINE_LIVE_CATALOG gate"
+        },
+        {
+          "path": "tests/unit/port9r-clinepass-feed-4674.test.js",
+          "line": 32,
+          "case": "the ClinePass side keeps only cline-pass/* rows and re-prefixes short ids on the wire"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/cline-models-resolver.test.js unit/port9r-clinepass-feed-4674.test.js unit/provider-signin-cline-parity.test.js",
+        "result": "3 files, 46 tests, exit 0"
+      },
+      "status": "implemented",
+      "statusReason": "the ClinePass exclusion contract is implemented in the real resolver and asserted by exact local fixtures that pass against the current runtime",
+      "creditedSubset": [
+        "the ClinePass exclusion behavior: cline-pass/* ids never appear in the regular Cline catalog or in its free-tier feed, and the ClinePass catalog keeps only cline-pass/* rows"
+      ],
+      "remainingGap": [
+        "the upstream API shape is absent: durindoor's resolveClineModels lives in open-sse/services/clineModels.js, takes (connection, options) and returns an array, whereas the frozen head's takes (credentials) and returns {models}|null from clinepassModels.js",
+        "the live catalog is default-off (clineModels.js:50); the exclusion is proven only with CLINE_LIVE_CATALOG=true",
+        "upstream's new cline-catalog-boundary.test.js has no local counterpart, and the modified cline-free-models-envelope.test.js does not exist locally at all"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet"
+      },
+      "smallestNextEvidence": "a decision on whether the live Cline catalog stays default-off, plus a local fixture with upstream's cline-catalog-boundary shape"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4849,
+      "title": "add Atlas Cloud as an API-key provider",
+      "base": "5ae63d22847e07042e235b40e1d926b65e509013",
+      "head": "8d5a697f2198553d13064f731dde57fe8a688eb8",
+      "diffSha256": "e5453ee4beb47431de0a4d0c19d48954141045809fca7eea52f29e4bfc4c4afc",
+      "changedFiles": 2,
+      "functionalHunks": [
+        "new open-sse/providers/registry/atlascloud.js (37 lines): apikey category, transport.baseUrl https://api.atlascloud.ai/v1/chat/completions, validateUrl https://api.atlascloud.ai/v1/models, modelsFetcher type openai, passthroughModels true, 9 seeded models",
+        "open-sse/providers/registry/index.js: one import and one default-export array entry"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/providers/registry/atlascloud.js",
+          "line": 1,
+          "why": "byte-identical to the frozen head's new file — diff of the head hunk against the local file reports no differences"
+        },
+        {
+          "path": "open-sse/providers/registry/index.js",
+          "line": 31,
+          "why": "import p29 from \"./atlascloud.js\" — the provider is wired into the default export array"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/atlascloud-provider.test.js",
+          "line": 6,
+          "case": "'registers fixed endpoints and discovers chat models' — asserts transport.baseUrl, transport.validateUrl, modelsFetcher, passthroughModels, and that FILTERS.openai keeps only chat models"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/atlascloud-provider.test.js unit/subq-provider.test.js unit/avalai-provider.test.js unit/systemoneCore.test.js",
+        "result": "4 files, 37 tests, exit 0 (this file contributed 1 test)"
+      },
+      "status": "unresolved",
+      "statusReason": "registration and endpoint metadata are implemented and fixture-asserted, but the assigned contract also covers the Atlas request path and no existing fixture issues an Atlas request. Registry metadata is not executor evidence, so this head is not claimed implemented. Compare AvalAI, whose fixture does reach the executor (tests/unit/avalai-provider.test.js:11).",
+      "creditedSubset": [
+        "provider registration plus endpoint/discovery metadata"
+      ],
+      "remainingGap": [
+        "request-path proof — no mocked Atlas dispatch asserting the resolved URL https://api.atlascloud.ai/v1/chat/completions and the bearer header"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet"
+      },
+      "smallestNextEvidence": "one mocked Atlas chat dispatch through DefaultExecutor asserting the resolved URL and the bearer header"
+    },
+    {
+      "repo": "decolua/9router",
+      "pr": 4800,
+      "title": "add SubQ Decisions API provider (and AvalAI provider)",
+      "base": "f39d8f07481ae8518e93175f0ecaaafa61573c6c",
+      "head": "87372642011cc4c8aaad4e0acfae3626cfacb29c",
+      "diffSha256": "9e64109c6c91b27e49037133df342388088998e335ef61628bfc53c6253ba6ac",
+      "changedFiles": 7,
+      "functionalHunks": [
+        "new open-sse/providers/registry/subq.js (30 lines): apikey category, serviceKinds [systemone], systemoneConfig baseUrl https://api.subq.ai/v1/systemone, bearer auth, model subq-snap-preview",
+        "new open-sse/providers/registry/avalai.js (56 lines): apikey category, transport https://api.avalai.ir/v1, serviceKinds [llm, imageToText, moderation, embedding], 27 models",
+        "open-sse/providers/registry/index.js: two imports and two default-export entries",
+        "images/avalai-logo.png, public/providers/subq.png (binary assets)",
+        "tests/__baseline__/alias-baseline.json: a \"subq\" alias row",
+        "new tests/unit/subq-provider.test.js"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/providers/registry/subq.js",
+          "line": 1,
+          "why": "byte-identical to the frozen head's new file — diff of the head hunk against the local file reports no differences"
+        },
+        {
+          "path": "open-sse/providers/registry/index.js",
+          "line": 336,
+          "why": "import p334 from \"./subq.js\" — SubQ is wired into the default export array"
+        },
+        {
+          "path": "open-sse/providers/registry/avalai.js",
+          "line": 18,
+          "why": "local transport.baseUrl is https://api.avalai.ir/v1/chat/completions with an added validateUrl; the frozen head uses https://api.avalai.ir/v1 with format openai and no validateUrl"
+        },
+        {
+          "path": "open-sse/providers/registry/avalai.js",
+          "line": 56,
+          "why": "local serviceKinds is [llm, imageToText]; the frozen head declares [llm, imageToText, moderation, embedding]"
+        },
+        {
+          "path": "open-sse/handlers/systemoneCore.js",
+          "line": 57,
+          "why": "the System One request path reads PROVIDER_MEDIA[provider].systemoneConfig — the mechanism SubQ's dispatch uses"
+        },
+        {
+          "path": "tests/__baseline__/alias-baseline.json",
+          "line": null,
+          "why": "no \"subq\" row locally; the file is referenced by no local test or script, so the missing row carries no assertion"
+        }
+      ],
+      "fixtureAssertion": [
+        {
+          "path": "tests/unit/avalai-provider.test.js",
+          "line": 11,
+          "case": "new DefaultExecutor(\"avalai\").buildUrl(\"claude-sonnet-4-20250514\", false) === https://api.avalai.ir/v1/chat/completions — executor-level evidence for the AvalAI chat request path"
+        },
+        {
+          "path": "tests/unit/subq-provider.test.js",
+          "line": 9,
+          "case": "'is registered as a System One apikey provider' — PROVIDER_MEDIA.subq.systemoneConfig.baseUrl is https://api.subq.ai/v1/systemone"
+        },
+        {
+          "path": "tests/unit/subq-provider.test.js",
+          "line": 16,
+          "case": "'appears in getProvidersByKind(\"systemone\")'"
+        },
+        {
+          "path": "tests/unit/subq-provider.test.js",
+          "line": 24,
+          "case": "'exposes calibrated models' — the catalog contains subq-snap-preview"
+        },
+        {
+          "path": "tests/unit/systemoneCore.test.js",
+          "line": 62,
+          "case": "'posts to the registry's systemoneConfig.baseUrl with model overridden' — the generic System One dispatch SubQ relies on"
+        }
+      ],
+      "execution": {
+        "status": "executed",
+        "command": "vitest run --maxWorkers=2 unit/atlascloud-provider.test.js unit/subq-provider.test.js unit/avalai-provider.test.js unit/systemoneCore.test.js",
+        "result": "4 files, 37 tests, exit 0"
+      },
+      "status": "actual_gap",
+      "statusReason": "SubQ registration is byte-identical and AvalAI's chat request path is fixture-proven, but AvalAI moderation and embedding service kinds have no local route and no SubQ-specific mocked dispatch exists",
+      "creditedSubset": [
+        "SubQ registration (byte-identical file) plus its System One config binding",
+        "AvalAI chat endpoint request path — the fixture reaches the executor"
+      ],
+      "remainingGap": [
+        "AvalAI moderation and embedding service kinds are absent, so those two AvalAI services have no durindoor route while the frozen head declares them",
+        "no SubQ-specific mocked dispatch exists — only the generic System One path is proven, and no fixture asserts a POST to https://api.subq.ai/v1/systemone for SubQ",
+        "upstream's logo and PNG assets have no local counterpart",
+        "the frozen head's \"subq\" row is missing from tests/__baseline__/alias-baseline.json (the file carries no assertion locally)"
+      ],
+      "activeClaim": {
+        "present": false,
+        "basis": "no claim inside this packet"
+      },
+      "smallestNextEvidence": "a mocked SubQ POST through handleSystemoneCore asserting https://api.subq.ai/v1/systemone and the bearer header, plus a decision on AvalAI moderation/embedding"
+    }
+  ],
+  "executionLog": {
+    "isolation": "HOME/TMPDIR/XDG_*/DATA_DIR under /tmp/frozen-auth-packet-c-iso; pnpm install --frozen-lockfile --store-dir /tmp/frozen-auth-packet-c-iso/store for the root and then tests/",
+    "borrowedGraphs": "read-only, unmodified; no shared store, no repair, no relink, no ad-hoc subset package",
+    "runner": "cwd tests/, config tests/vitest.config.js, --maxWorkers=2, each command under 300s, existing mocked unit selectors only",
+    "runs": [
+      {
+        "selectors": [
+          "unit/cline-models-resolver.test.js",
+          "unit/port9r-clinepass-feed-4674.test.js",
+          "unit/provider-signin-cline-parity.test.js"
+        ],
+        "files": 3,
+        "tests": 46,
+        "exitCode": 0
+      },
+      {
+        "selectors": [
+          "unit/atlascloud-provider.test.js",
+          "unit/subq-provider.test.js",
+          "unit/avalai-provider.test.js",
+          "unit/systemoneCore.test.js"
+        ],
+        "files": 4,
+        "tests": 37,
+        "exitCode": 0
+      },
+      {
+        "selectors": [
+          "unit/glm-always-on-thinking.test.js",
+          "unit/gemini4-vertex-argon.test.js",
+          "unit/antigravity-gemini4-catalog.test.js",
+          "unit/antigravity-weekly-quota.test.js"
+        ],
+        "files": 4,
+        "tests": 49,
+        "exitCode": 0
+      }
+    ],
+    "totals": {
+      "files": 11,
+      "tests": 132,
+      "failures": 0,
+      "expectedFailures": 0
+    },
+    "notRun": [
+      "live provider tests",
+      "browser and e2e",
+      "full inventory",
+      "test:ci",
+      "any SQLite-backed #4959 path"
+    ]
+  },
+  "boundariesHeld": [
+    "UsageStats.js / #5009 stays with Mac",
+    "CodeBuddy ck_5342/HOME5217, GLM5269, OpenCodeGo4991 and Cloudflare4957 are root's unassigned code and were not touched",
+    "#5298 has no service-change authorization here",
+    "Cursor/GrokCLI register-auth-03 and CodeBuddy/Nous register-auth-06 are consulted as claims only; no code of theirs landed, so nothing is credited to them",
+    "iFlow priority and the review-lane merge lock are preserved",
+    "no source, test, config, registry, index or census file was edited; only this report and its .json were written"
+  ]
+}

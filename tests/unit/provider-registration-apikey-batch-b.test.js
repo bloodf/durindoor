@@ -55,7 +55,8 @@ const BATCH = [
   { id: "twinmind", issue: 1240, alias: "twinmind", name: "TwinMind", model: "TwinMind", models: 13, executor: TwinmindExecutor, localCatalog: true },
   { id: "hyperagent", issue: 1194, alias: "ha", name: "HyperAgent", model: "Claude Opus Latest", models: 6, executor: HyperAgentExecutor, localCatalog: true },
   { id: "maxai", issue: 1202, alias: "mx", name: "MaxAI", model: "GPT-5.6 Luna", models: 13, executor: MaxaiExecutor,
-    origin: "https://www.maxai.co", cookieNames: ["access_token", "device_id", "user_id"], cookiePrefixes: [], localCatalog: true },
+    // #2034: no source names MaxAI site cookies, so the extension does not capture them.
+    origin: "https://www.maxai.co", cookieNames: ["access_token", "device_id", "user_id"], cookiePrefixes: [], localCatalog: true, extensionCapture: false },
   { id: "lmarena", issue: 1198, alias: "lma", name: "Arena", model: "GPT OSS 120B", models: 7, executor: LmarenaExecutor,
     origin: "https://arena.ai", cookieNames: ["arena-auth-prod-v1"], cookiePrefixes: ["arena-auth-prod-v1."], localCatalog: true },
   { id: "chatplayground", issue: 1163, alias: "cpl", name: "ChatPlayground", model: null, liveCatalog: true, models: 0, executor: ChatPlaygroundExecutor,
@@ -151,16 +152,20 @@ describe("extension profile and dashboard import recognise the cookies", () => {
   it.each(COOKIE_BATCH)("$id is a cookie provider the extension table and the import contract agree on", (entry) => {
     expect(WEB_COOKIE_PROVIDERS[entry.id]).toMatchObject({ authType: "cookie" });
     const contract = getCookieImportContract(entry.id);
-    expect(contract).toMatchObject({ origin: entry.origin, extensionCapture: true });
+    const capture = entry.extensionCapture ?? true;
+    expect(contract).toMatchObject({ origin: entry.origin, extensionCapture: capture });
     expect([...contract.cookieNames]).toEqual(entry.cookieNames);
     expect([...contract.cookiePrefixes]).toEqual(entry.cookiePrefixes);
-    expect(EXTENSION_PROVIDERS[entry.id]).toMatchObject({ origin: entry.origin, cookieNames: entry.cookieNames, cookiePrefixes: entry.cookiePrefixes });
-    expect(describeCookieImportContract(contract)).toEqual({ origin: entry.origin, cookieNames: entry.cookieNames, cookiePrefixes: entry.cookiePrefixes });
+    if (capture) expect(EXTENSION_PROVIDERS[entry.id]).toMatchObject({ origin: entry.origin, cookieNames: entry.cookieNames, cookiePrefixes: entry.cookiePrefixes });
+    else expect(EXTENSION_PROVIDERS[entry.id]).toBeUndefined();
+    expect(describeCookieImportContract(contract)).toEqual({ origin: entry.origin, cookieNames: entry.cookieNames, cookiePrefixes: entry.cookiePrefixes, ...(capture ? null : { extensionCapture: false }) });
   });
 
   it.each(COOKIE_BATCH)("$id: the manifest asks for the origin as an optional host permission", (entry) => {
     const manifest = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../extensions/provider-cookie-capture/manifest.json"), "utf8"));
-    expect(manifest.optional_host_permissions).toContain(`${entry.origin}/*`);
+    // A provider the extension cannot capture gets no host permission for its origin.
+    if (entry.extensionCapture ?? true) expect(manifest.optional_host_permissions).toContain(`${entry.origin}/*`);
+    else expect(manifest.optional_host_permissions).not.toContain(`${entry.origin}/*`);
     expect(manifest.permissions).not.toContain("cookies");
   });
 

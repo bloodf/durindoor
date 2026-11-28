@@ -26,7 +26,7 @@ function accepted(result, kind, credentials, state, raw = null) {
 }
 
 /** Bounded fixed-origin transport shared by submission and read-only discovery. */
-async function request({ url, body, credentials, signal, timeoutMs = 30_000, fetchImpl = proxyAwareFetch, kind }) {
+async function request({ url, body, credentials, signal, timeoutMs = 30_000, fetchImpl, kind }) {
   if (signal?.aborted) return createErrorResult(499, "DeepInfra request aborted");
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) return createErrorResult(400, "Invalid DeepInfra deadline");
   let headers;
@@ -49,7 +49,11 @@ async function request({ url, body, credentials, signal, timeoutMs = 30_000, fet
       if (combined.aborted) { sent = false; throw new Error("DeepInfra cancelled before send"); }
       const init = { method: body ? "POST" : "GET", headers, redirect: "manual", signal: combined };
       if (body) init.body = JSON.stringify(body);
-      return fetchImpl(url, init, resolveCredentialProxyOptions(credentials));
+      const proxyOptions = resolveCredentialProxyOptions(credentials);
+      if (fetchImpl) return fetchImpl(url, init, proxyOptions);
+      // A billable POST whose outcome is unknown must never be resent directly after a
+      // proxy failure. Free GET discovery keeps the ordinary transport fallback.
+      return proxyAwareFetch(url, body ? { ...init, noTransportReplay: true } : init, proxyOptions);
     });
     pending.then((late) => { if (combined.aborted) discard(late); }, () => {});
     response = await Promise.race([pending, interrupted]);

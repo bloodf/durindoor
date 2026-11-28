@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getSettings } from "@/lib/localDb";
+import { DEFAULT_HEADROOM_URL, isLoopbackHeadroomUrl, parsePortFromUrl } from "@/lib/headroom/detect";
 import { stopHeadroomProxy } from "@/lib/headroom/process";
 import { SetupError, createDiagnostic, isUserFixable, toDiagnosticResponse } from "@/shared/utils/setupDiagnostics";
 
@@ -30,7 +32,20 @@ function respondWithError(error) {
 
 export async function POST() {
   try {
-    const result = await stopHeadroomProxy();
+    const settings = await getSettings();
+    const url = settings.headroomUrl || DEFAULT_HEADROOM_URL;
+    if (!isLoopbackHeadroomUrl(url)) {
+      const diagnostic = createDiagnostic({
+        code: "EXTERNAL_PROXY",
+        summary: "Headroom proxy URL points outside loopback",
+        detail: `The configured Headroom URL ${url} is not loopback. External proxies must be stopped outside DurinDoor.`,
+        fixes: [
+          { label: "Point headroomUrl at a loopback address in settings", command: "headroomUrl=http://localhost:8787" },
+        ],
+      });
+      return NextResponse.json(toDiagnosticResponse(diagnostic), { status: isUserFixable(diagnostic.code) ? 400 : 500 });
+    }
+    const result = await stopHeadroomProxy({ port: parsePortFromUrl(url) });
     const status = result.stopped ? 200 : 409;
     return NextResponse.json({ ...result }, { status });
   } catch (error) {

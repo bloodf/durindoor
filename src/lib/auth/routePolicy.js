@@ -127,6 +127,7 @@ export const ROUTE_POLICIES = Object.freeze([
     "/api/headroom/stats",
     "/api/auth/oidc/test",
     "/api/health/providers",
+    "/api/provider-models",
   ], "operational state or stored secrets", { decoded: true }),
   // Management APIs — require JWT/CLI/API key; loopback may use the
   // open-dashboard requireLogin=false policy. Remote unauthenticated access is

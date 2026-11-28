@@ -21,6 +21,7 @@ import {
 import { refreshProviderQuota } from "@/shared/services/providerQuotaTracker";
 import { toApiKeyManagementView } from "@/shared/utils/apiKeyManagement";
 import { redactProxyUrlCredentials } from "@/shared/utils/proxyUrlRedaction.js";
+import { SCOPED_SETTING_KEYS } from "@/lib/settings/settingsSchema.js";
 import {
   AUTH_CRITICAL_SETTING_KEYS,
   SECRET_SETTING_KEYS,
@@ -60,9 +61,6 @@ const MODEL_KINDS = Object.freeze([
   "live",
   "documentParsing"
 ]);
-
-/** Auto-ping settings are connection-scoped; the flat PATCH surface rejects them. */
-const SCOPED_SETTING_KEYS = ["claudeAutoPing", "codexAutoPing"];
 
 function toolError(message, status) {
   const err = new Error(message);
@@ -457,10 +455,11 @@ const TOOLS = {
       const patch = { ...args.settings };
       // MCP callers authenticate with an API key, which never qualifies for
       // auth-critical settings (canModifySecurityCriticalSettings demands a
-      // dashboard JWT or CLI token bound to a live request). Auto-ping keys
-      // are connection-scoped and rejected by the REST surface too.
+      // dashboard JWT or CLI token bound to a live request).
       stripSettingKeys(patch, SECRET_SETTING_KEYS);
       stripSettingKeys(patch, AUTH_CRITICAL_SETTING_KEYS);
+      // Use the schema's scoped keys so Check-in, passkey and auto-ping settings
+      // stay on their dedicated write paths, even in mixed MCP patches.
       stripSettingKeys(patch, SCOPED_SETTING_KEYS);
       if (Object.keys(patch).length === 0) {
         throw toolError("No updatable settings provided", 400);

@@ -346,8 +346,8 @@ describe("ChatGPT Web capture through the real pairing and import (#2034)", () =
 
     expect(view).toMatchObject({ providerOrigin: ORIGIN, dashboardOrigin: DASHBOARD, cookieNames: [SESSION, `${SESSION}.<n>`], optionalCookies: [], localStorageKeys: [] });
     expect(result).toMatchObject({ ok: true, action: "create", cookieCount: 3, connection: { name: "Account B" } });
-    // Bounded: the base name, then chunks up to the first gap, all in the tab's store.
-    expect(profile.calls.get).toEqual([SESSION, `${SESSION}.0`, `${SESSION}.1`, `${SESSION}.2`].map((name) => ({ url: `${ORIGIN}/`, name, storeId: "tab-store" })));
+    // Bounded: the base name, then every canonical chunk `.0`..`.15` and the `.16` sentinel, all in the tab's store.
+    expect(profile.calls.get).toEqual([SESSION, ...Array.from({ length: 17 }, (_, index) => `${SESSION}.${index}`)].map((name) => ({ url: `${ORIGIN}/`, name, storeId: "tab-store" })));
     const grants = { permissions: ["cookies"], origins: [`${ORIGIN}/*`, `${DASHBOARD}/*`] };
     expect(profile.calls.requested).toEqual([grants]);
     expect(profile.calls.removed).toEqual([grants]);

@@ -107,3 +107,11 @@ Control SHA256 values, checked against prepared HEAD bytes before the final run:
 - placeholder: `dd9aa7dbe827d18ca02f575c00a14bc1e1ec51f1d3404584564666b24ed5a99f`
 - cache: `a854d8f4e13b0ebb7ca411090d1edec0d4ac664cd677269ee3fa6fe2b480f851`
 - async/WebSocket: `dbee2679382d2d2e5a8c1b8e31a0fac1fa15956aa90739e19457c1219f9d9042`
+
+Gate correction after implementation head `6d329fff6142e21c6cbd5ff1bcbaee850738cb8d`:
+the native gate rejected the inline runtime `typeof` predicate in `image-wait.js`.
+Reused its existing imported `isString` helper; recognition behavior is unchanged.
+`node scripts/check-anti-slop.mjs` now exits 0 (0 diagnostics across 3760 files).
+The same exact four-file focused command above exits 0 again (34/34 tests, 2.96s),
+with existence guards, private environment, two workers and 300-second ceilings.
+Evidence: `/tmp/5324-gate-fix-_y6x9het/anti-slop.log` and `focused.log`.

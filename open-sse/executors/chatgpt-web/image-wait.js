@@ -312,7 +312,7 @@ async function pollForAsyncImage(conversationId, ctx, opts = {}) {
     // #5324 also returns attachment-only conversation documents. These fields
     // are inspected only during an already-confirmed async image wait.
     const attachments = Array.isArray(detail?.attachments) ? detail.attachments : [];
-    const direct = [...new Set(attachments.map(a => a?.download_url).filter(v => typeof v === "string" && /^https?:\/\//.test(v)))];
+    const direct = [...new Set(attachments.map(a => a?.download_url).filter(v => isString(v) && /^https?:\/\//.test(v)))];
     if (direct.length) return direct.map(pointer => ({ pointer }));
     const mapping = detail?.mapping;
     if (mapping) {

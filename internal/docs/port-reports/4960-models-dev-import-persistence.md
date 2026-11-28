@@ -54,3 +54,35 @@ First correction check at rejected head exited 1: 80 passed/1 failed across five
 The next correction check (`fixed.log`/`fixed.exit` in the same private directory) exited 1 with the original regression files still passing. Its sole assertion mismatch was the legitimate new public `openai/gpt-4o` membership selected explicitly by the revised fixture. The public roster assertion now requires exactly the two literal bulk selections, `openai/fixture-a` and `openai/gpt-4o`, in addition to the unchanged original roster. The earlier pre-selection assertion still proves metadata-only import adds no synthetic model.
 
 Final correction evidence: anti-slop passed with zero diagnostics, then all 81 assertions passed across the three owned test files plus unchanged `model-metadata-resolution.test.js` and `openrouter-catalog.test.js`, exit 0. Command: `timeout 295 pnpm run lint:anti-slop && cd tests && timeout 295 node node_modules/vitest/vitest.mjs run unit/models-dev-import-api-4960.test.js unit/models-dev-persistence-4960.test.js unit/models-dev-readback-4960.test.js unit/model-metadata-resolution.test.js unit/openrouter-catalog.test.js --maxWorkers=2`. Raw output/status: `/var/tmp/dd4960-retained.mRzoy8/final.log` and `final.exit`; rejected head recorded in `/var/tmp/dd4960-retained.mRzoy8/head`. The command used env -i and private HOME, DATA_DIR, TMPDIR and cache. `git diff --check` passed; generated lint-bundle bytes were restored. The unrelated inherited passkey schema failure remains for its owning lane, and UI integration remains unimplemented.
+
+
+## Qualified integration retry, 2026-11-28
+
+Restored the owned changes from `92d0d2211a74edefa727997eadd6748d28227f9b` and
+`6728685c9b855fba8ef9e8fcca56a8ab310d6abb` onto private integration base
+`8389fb9bfe4360d1a0f7969e4ee5e90f9afb83b9`, which contains the independently
+supplied passkey/settings commits `ed198c8818` and `556422405e`.
+Product/test files match candidate `6728685` exactly. Restored product head:
+`8e7aa7765195f3841478d7a06b4e4d09add51a3f`; no new product patch was needed.
+
+At that head, `timeout 295 pnpm run lint:anti-slop` passed with zero diagnostics
+across 3535 files before tests. The initial unchanged Vitest command exited 1
+before collection: `MODULE_NOT_FOUND` for `tests/node_modules/vitest/vitest.mjs`.
+No assertion ran. Raw evidence: `/var/tmp/dd-orq.4vlQnM/tmp/retry.log`.
+The narrow prerequisite repair was `timeout 295 pnpm -C tests install --frozen-lockfile`
+(exit 0); no dependency manifest or lockfile changed.
+
+The unchanged retry then exited 0: six files, 83 tests passed:
+
+```sh
+cd tests && timeout 295 node node_modules/vitest/vitest.mjs run unit/models-dev-import-api-4960.test.js unit/models-dev-persistence-4960.test.js unit/models-dev-readback-4960.test.js unit/review-r-settings-complete.test.js unit/model-metadata-resolution.test.js unit/openrouter-catalog.test.js --maxWorkers=2
+```
+
+Commands used `env -i` with only PATH, LANG, LC_ALL, TZ, CI and private HOME,
+DATA_DIR, TMPDIR and XDG_CACHE_HOME under `/var/tmp/dd-orq.4vlQnM`.
+Raw evidence: `tmp/anti-slop.log`, `tmp/install-tests.log` and
+`tmp/retry-installed.log` beneath that directory. Generated lint bundle bytes
+were restored. No full suite, build, browser, server, provider/account access,
+settings edit, baseline change, PR or push occurred. UI integration and its
+user-facing demonstration remain required; this receipt completes the backend
+retry only, not all of frozen #4960.

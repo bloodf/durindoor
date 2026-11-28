@@ -42,12 +42,54 @@ documented command, under the same five-minute ceiling as the other gate
 commands.
 
 Once the compiler starts, its diagnostics are the stage result. Configuration
-errors such as the TS5101 `baseUrl` deprecation, peer-type errors and source
-errors are reported exactly as the compiler emits them, and they are fixed in
-separately reviewed scope. They are never removed by excluding files from the
-project, relaxing `checkJs` or `skipLibCheck`, adding ignore directives, or
-editing the gate. A compiler version string, a missing-tool failure or a
-skipped stage is never evidence of type safety.
+errors, peer-type errors and source errors are reported exactly as the
+compiler emits them, and they are fixed in separately reviewed scope. They are
+never removed by excluding files from the project, relaxing `checkJs` or
+`skipLibCheck`, adding ignore directives, or editing the gate. A compiler
+version string, a missing-tool failure or a skipped stage is never evidence of
+type safety.
+
+The TS5101 `baseUrl` deprecation was one such configuration error. It is
+fixed in the root configuration itself, not silenced, by the migration below.
+
+### Root jsconfig migration (#2779)
+
+The root `jsconfig.json` no longer sets `baseUrl` and now sets
+`allowImportingTsExtensions`. The change is configuration-only. The file
+inventory, the strictness settings, `checkJs`, `skipLibCheck` and the absence
+of any `include`, `exclude` or `files` entry are unchanged, and the typecheck
+command above is unchanged.
+
+`baseUrl` is deprecated and stops functioning in TypeScript 7.0. Since
+TypeScript 4.1, `paths` resolve relative to the config file when `baseUrl` is
+absent. The removed value was `.`, the same directory the config file sits in,
+so the alias anchor did not move. The three aliases `@/*`, `open-sse` and
+`open-sse/*` are unchanged.
+
+Resolution was compared across the whole program. `--showConfig` reports the
+same 7003 files in the same order before and after, and each of the 1428
+unique bare import specifiers in that program resolves to the same file: no
+specifier lost resolution and none changed target. The exact-match `open-sse`
+alias is the single behavioural difference and it only improves, from
+unresolved to `open-sse/index.js`. No file in the program imports the bare
+`open-sse` specifier, so nothing depends on the previous outcome.
+
+`allowImportingTsExtensions` is what the existing no-emit, bundler `.ts`
+imports under `tools/oxlint/anti-slop/` require. The compiler rejected those
+35 imports with TS5097 while the option was off.
+
+The configuration error is gone, and the 23 `omp-extension/` compiler
+diagnostics named above are gone with it. Root
+`node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json` exits 0
+with an empty log on this lock. The six anti-slop diagnostics that
+typecheck does not cover, in `omp-extension/index.ts`, are fixed in that
+file. `node scripts/check-anti-slop.mjs` reports 0 diagnostics across 3483
+files. The dev-graph advisory GHSA-mrhx-c7xc-m3w5 is off this lock. A
+parent-scoped override in `pnpm-workspace.yaml` points
+`@oh-my-pi/pi-coding-agent@19.2.1` at cached `puppeteer-core@25.18.1`.
+Root `pnpm audit` reports no known vulnerabilities. The selector, the
+deviation from OMP's exact 25.3.0 pin, and the unverified browser path
+are recorded in `omp-extension/README.md`.
 
 ## Workflow coverage
 

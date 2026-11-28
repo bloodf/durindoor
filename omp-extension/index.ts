@@ -1,11 +1,11 @@
-import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import type { ExtensionAPI, ProviderConfig } from "@oh-my-pi/pi-coding-agent";
 import { isBoolean, isNumber, isObject, isString } from "./typeChecks.js";
 
 type ProviderModel = NonNullable<Parameters<ExtensionAPI["registerProvider"]>[1]["models"]>[number];
 type OmpModel = ProviderModel & { supportsTools: boolean };
 type Effort = NonNullable<NonNullable<ProviderModel["thinking"]>["efforts"]>[number];
 
-/** Capability fields DurinDoor exposes on gateway model metadata. */
+/** Capability fields the mapper reads from gateway model metadata. */
 type CapabilityBag = {
   reasoning?: boolean;
   thinkingFormat?: string;
@@ -17,11 +17,46 @@ type CapabilityBag = {
   tools?: boolean;
 };
 
-/** One `/models` row before capability parsing. */
-type GatewayModelEntry = {
-  id: string;
-  capabilities: CapabilityBag;
+/**
+ * Gateway capability object. `search` and `thinkingRange` arrive on `/v1/models`
+ * and are ignored: omp speaks effort labels, and DurinDoor owns search plus budget ranges.
+ */
+type GatewayCapabilityInput = CapabilityBag & {
+  search?: boolean;
+  thinkingRange?: { min: number; max: number } | null;
 };
+
+/** One `/models` row. Missing capabilities are a malformed row and are skipped. */
+type GatewayModelInput = {
+  id: string;
+  capabilities?: GatewayCapabilityInput | null;
+};
+
+/** Fields this extension writes on omp log records. Values stay JSON scalars. */
+type RefreshLogContext = {
+  found?: boolean;
+  registered?: number;
+  skipped?: number;
+  error?: string;
+};
+
+/** omp calls this extension with its full API. Only the surface below is used. */
+type DurinDoorPi = {
+  logger: {
+    debug(message: string, context?: RefreshLogContext): void;
+    info(message: string, context?: RefreshLogContext): void;
+    warn(message: string, context?: RefreshLogContext): void;
+  };
+  on(event: "session_start", handler: () => Promise<void> | void): void;
+  registerCommand(
+    name: string,
+    options: { description?: string; handler: () => Promise<void> },
+  ): void;
+  registerProvider(name: string, config: ProviderConfig): void;
+};
+
+type _AssertExtends<A extends B, B> = A;
+type _RealPiIsUsable = _AssertExtends<ExtensionAPI, DurinDoorPi>;
 
 const EFFORT = {
   // SAFETY: Effort tokens are the fixed omp effort literals from ProviderModel.
@@ -45,7 +80,8 @@ type JsonScalar = string | number | boolean | null;
 type JsonValue = JsonScalar | JsonValue[] | { [key: string]: JsonValue };
 
 function positiveNumber(value: JsonScalar | undefined): value is number {
-  return isNumber(value) && Number.isFinite(value) && value > 0;
+  if (!isNumber(value) || !Number.isFinite(value) || value <= 0) return false;
+  return true;
 }
 
 /** omp sends OpenAI reasoning fields; DurinDoor translates them to each model's native thinking format. */
@@ -148,9 +184,33 @@ function thinkingConfig(modelId: string, capabilities: CapabilityBag): OmpModel[
   };
 }
 
+function isJsonRecord(value: JsonValue): value is { [key: string]: JsonValue } {
+  return isObject(value) && value !== null && !Array.isArray(value);
+}
+
 function readJsonRecord(value: JsonValue): { [key: string]: JsonValue } | null {
-  if (!isObject(value) || value === null || Array.isArray(value)) return null;
+  if (!isJsonRecord(value)) return null;
   return value;
+}
+
+/**
+ * Accepts one JSON.parse node. Nested nodes are visited first, so an array or
+ * record is kept only when every child already passed this same check.
+ */
+function acceptJsonNode(_key: string, value: JsonValue): JsonValue {
+  if (value === null || isString(value) || isNumber(value) || isBoolean(value)) return value;
+  if (Array.isArray(value) || isJsonRecord(value)) return value;
+  throw new TypeError("GET /models returned a non-JSON value");
+}
+
+/** Parses the `/models` body text. Invalid JSON and non-JSON nodes both fail. */
+function parseModelsJson(text: string): JsonValue {
+  try {
+    return JSON.parse(text, acceptJsonNode);
+  } catch (cause) {
+    if (cause instanceof SyntaxError) throw cause;
+    throw new Error("GET /models returned malformed JSON", { cause });
+  }
 }
 
 function readCapabilityBag(value: JsonValue): CapabilityBag | null {
@@ -174,7 +234,7 @@ function readCapabilityBag(value: JsonValue): CapabilityBag | null {
   return out;
 }
 
-function readGatewayModelEntry(value: JsonValue): GatewayModelEntry | null {
+function readGatewayModelEntry(value: JsonValue): GatewayModelInput | null {
   const record = readJsonRecord(value);
   if (!record || !isString(record.id)) return null;
   const capabilities = readCapabilityBag(record.capabilities ?? null);
@@ -183,7 +243,7 @@ function readGatewayModelEntry(value: JsonValue): GatewayModelEntry | null {
 }
 
 /** Maps DurinDoor capability metadata to omp's model budget and feature fields. */
-export function mapDurinDoorModels(entries: readonly (GatewayModelEntry | null)[]) {
+export function mapDurinDoorModels(entries: readonly (GatewayModelInput | null)[]) {
   const models: OmpModel[] = [];
   let skipped = 0;
 
@@ -218,17 +278,24 @@ export function mapDurinDoorModels(entries: readonly (GatewayModelEntry | null)[
 }
 
 /** Reads non-empty DurinDoor settings from omp's process environment without exposing secret material. */
-function environmentString(key: "DURINDOOR_BASE_URL" | "DURINDOOR_API_KEY", fallback?: string): string | undefined {
+function environmentString(key: "DURINDOOR_BASE_URL", fallback: string): string;
+function environmentString(key: "DURINDOOR_API_KEY"): string | undefined;
+function environmentString(
+  key: "DURINDOOR_BASE_URL" | "DURINDOOR_API_KEY",
+  fallback?: string,
+): string | undefined {
   const value = process.env[key];
-  return isString(value) && value.trim() ? value.trim() : fallback;
+  if (!isString(value)) return fallback;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : fallback;
 }
 
-function parseModelsPayload(payload: JsonValue): GatewayModelEntry[] {
+function parseModelsPayload(payload: JsonValue): GatewayModelInput[] {
   const record = readJsonRecord(payload);
   if (!record || !Array.isArray(record.data)) {
     throw new Error("GET /models returned malformed JSON");
   }
-  const entries: GatewayModelEntry[] = [];
+  const entries: GatewayModelInput[] = [];
   for (const item of record.data) {
     const entry = readGatewayModelEntry(item);
     if (entry) entries.push(entry);
@@ -237,9 +304,9 @@ function parseModelsPayload(payload: JsonValue): GatewayModelEntry[] {
 }
 
 /** Fetches current gateway metadata and atomically replaces omp's in-memory DurinDoor provider. */
-async function refresh(pi: ExtensionAPI): Promise<void> {
+async function refresh(pi: DurinDoorPi): Promise<void> {
   try {
-    const baseUrl = environmentString("DURINDOOR_BASE_URL", DEFAULT_BASE_URL)!;
+    const baseUrl = environmentString("DURINDOOR_BASE_URL", DEFAULT_BASE_URL);
     const apiKey = environmentString("DURINDOOR_API_KEY");
     pi.logger.debug("DurinDoor API key configuration", { found: Boolean(apiKey) });
     const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
@@ -247,15 +314,7 @@ async function refresh(pi: ExtensionAPI): Promise<void> {
     });
     if (!response.ok) throw new Error(`GET /models returned HTTP ${response.status}`);
 
-    const rawJson: JsonValue | null = await response.json().then((body) => {
-      if (isObject(body) || Array.isArray(body) || body === null || isString(body) || isNumber(body) || isBoolean(body)) {
-        // SAFETY: fetch JSON is a JSON value; helpers above accept the JSON domain.
-        return body as JsonValue;
-      }
-      return null;
-    });
-    if (rawJson === null) throw new Error("GET /models returned malformed JSON");
-
+    const rawJson = parseModelsJson(await response.text());
     const parsedEntries = parseModelsPayload(rawJson);
     const { models, skipped } = mapDurinDoorModels(parsedEntries);
     if (models.length === 0) {
@@ -279,7 +338,7 @@ async function refresh(pi: ExtensionAPI): Promise<void> {
   }
 }
 
-export default function durindoorExtension(pi: ExtensionAPI): void {
+export default function durindoorExtension(pi: DurinDoorPi): void {
   pi.on("session_start", async () => refresh(pi));
   pi.registerCommand("durindoor-refresh", {
     description: "Refresh models from DurinDoor",

@@ -57,7 +57,7 @@ Transcription (`api.rev.ai`, submit, poll, transcript):
 - **Deadlines.** One 180 s total deadline covers submit, polling and the transcript read. Each HTTP call has at most 60 s. The poll interval is the source's 2 s. The adapter stops waiting even when the transport ignores its signal. The caller's signal aborts sends, body reads and the poll wait.
 - **No replay.** The job submit is sent once. Status checks repeat only after 408/425/429/5xx or a transport error, and only inside the deadline. The job is never re-submitted.
 - **Accepted-job accounting** (`acceptedJob`, cost unknown, `costSource: "accepted-job"`, job id in `meta` when known):
-  - `submit-unknown`: the submit got a 5xx other than 503, a redirect, a reset, a timeout or a caller abort after send.
+  - `submit-unknown`: the submit got any 5xx (503 included), a redirect, a reset, a timeout or a caller abort after send.
   - `accepted`: the job id is unusable, the caller aborted while the job ran or during the transcript read, or the transcript was lost, refused, redirected, HTML, JSON, oversized or binary.
   - `poll-failed`: a status check was refused, redirected or unreadable, answered for another job id, or reported an unknown state.
   - `poll-timeout`: the deadline passed while the job ran.
@@ -66,7 +66,7 @@ Transcription (`api.rev.ai`, submit, poll, transcript):
 - **Refusal mapping.** Rev AI's text is never quoted (the source returned it):
   - 401 and 403 mean a refused key.
   - 402 sets `quotaExhausted` on this connection only.
-  - 429 and 503 keep a usable `Retry-After`.
+  - 429 and 503 keep their status and a usable `Retry-After`. A submit 503 also carries `submit-unknown`; see `2034-revai-stt-submit-503.md`.
   - Other 4xx keep their status. Other 5xx become 502.
   - Credentials are redacted through `createErrorResult`.
 - **Refusals before submit** (`local: true`, nothing sent):

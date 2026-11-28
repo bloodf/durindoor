@@ -88,15 +88,12 @@ describe("WebSessionExecutor", () => {
   it("settles the Blackbox ticket when the chat body cannot be read", async () => {
     const chat = new Response(new ReadableStream({ pull(c) { c.error(new Error("socket closed")); } }));
     mocks.proxyAwareFetch.mockImplementation(async (url) => String(url).endsWith("/api/chat") ? chat : Response.json({}));
-    const failure = await new BlackboxWebExecutor().execute({ model: "gpt-4", body: { messages }, credentials: { apiKey: "token" }, proxyOptions })
-      .then(() => null, (error) => error);
-    // #2034: the socket error is replaced by a fixed request-scoped error; its text never escapes.
-    expect(failure).toMatchObject({ message: "Blackbox Web chat outcome is unknown; the request was not replayed", code: "upstream_outcome_unknown", claudeRequestScoped: true });
-    expect(failure.cause).toBeUndefined();
-    expect(JSON.stringify([failure.message, failure.stack])).not.toContain("socket closed");
-    expect(mocks.proxyAwareFetch.mock.calls.filter(([url]) => String(url).endsWith("/api/chat"))).toHaveLength(1);
-    expect(mocks.settle).toHaveBeenCalledOnce();
+    await expect(new BlackboxWebExecutor().execute({ model: "gpt-4", body: { messages }, credentials: { apiKey: "token" }, proxyOptions }))
+      .rejects.toSatisfy((e) => e.message === "Blackbox Web chat outcome is unknown; the request was not replayed" && e.code === "upstream_outcome_unknown" && e.claudeRequestScoped === true && e.cause === undefined && !String(e.stack).includes("socket closed"));
     expect(mocks.settle).toHaveBeenCalledWith(chat, { reason: "transport_error" });
+    // #2034: the fixed error replaces the socket error; its text never escapes, and the ticket settles once after one POST.
+    expect(mocks.settle).toHaveBeenCalledOnce();
+    expect(mocks.proxyAwareFetch.mock.calls.filter(([url]) => String(url).endsWith("/api/chat"))).toHaveLength(1);
   });
 
   it("redacts credentials in error replies", async () => {

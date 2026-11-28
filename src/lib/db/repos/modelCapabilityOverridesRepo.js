@@ -1,4 +1,4 @@
-import { getAdapter } from "../driver.js";
+import { getAdapter, getAdapterSync } from "../driver.js";
 import { isString } from "../../../shared/utils/typeChecks.js";
 
 function isMissingTable(err) {
@@ -70,7 +70,10 @@ export async function deleteModelCapabilityOverride(provider, modelId, overrideK
 }
 /** Imported metadata shares the override authority without becoming membership. */
 export async function getImportedModelMetadata() {
-  const db = await getAdapter();
+  // Enrichment must not start a database, migration, timer or provider lookup.
+  // Canonical readers open their existing stores before requesting this snapshot.
+  let db;
+  try { db = getAdapterSync(); } catch { return {}; }
   const result = {};
   for (const row of db.all("SELECT provider, modelId, overrideValue FROM modelCapabilityOverrides WHERE overrideKey = 'modelsDev'")) {
     (result[row.provider] ||= {})[row.modelId] = JSON.parse(row.overrideValue);

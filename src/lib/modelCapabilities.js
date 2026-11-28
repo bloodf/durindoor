@@ -29,9 +29,9 @@ export async function getResolvedModelCapabilities(input) {
   }
 
   const base = getCapabilitiesForModel(provider, model);
+  const manual = await getModelCapabilityOverride(provider, model, "max_token");
   const imported = (await getImportedModelMetadata())[provider]?.[model]?.caps;
-  const maxOutputTokens =
-  (await getModelCapabilityOverride(provider, model, "max_token")) ?? imported?.maxOutput ?? base.maxOutput ?? null;
+  const maxOutputTokens = manual ?? imported?.maxOutput ?? base.maxOutput ?? null;
 
   return { provider, model, maxOutputTokens };
 }

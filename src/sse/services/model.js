@@ -70,19 +70,18 @@ async function readOptionalMetadata(read, fallback) {
 export async function loadModelMetadataSnapshot(provider = null) {
   const registered = provider && REGISTRY.find((entry) => entry.id === provider || entry.alias === provider || entry.uiAlias === provider || entry.aliases?.includes(provider));
   const providerId = registered?.id || provider;
-  const [customModels, catalogs, sharedMetadata, importedMetadata] = await Promise.all([
+  const [customModels, catalogs, sharedMetadata] = await Promise.all([
     readOptionalMetadata(() => getCustomModels(), []),
     provider && !registered ? null : readOptionalMetadata(
       () => provider ? getSyncedModelCatalog(providerId) : getSyncedModelCatalogs(), null
     ),
     provider && !registered ? null : readOptionalMetadata(() => getSharedModelMetadata(), null),
-    readOptionalMetadata(() => getImportedModelMetadata(), {}),
   ]);
   return {
     customModels: Array.isArray(customModels) ? customModels : [],
     syncedCatalogs: provider ? { [providerId]: catalogs } : catalogs || {},
     sharedMetadata,
-    importedMetadata,
+    importedMetadata: await readOptionalMetadata(() => getImportedModelMetadata(), {}),
   };
 }
 

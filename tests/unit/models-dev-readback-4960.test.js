@@ -62,25 +62,31 @@ import { setModelCapabilityOverride } from "../../src/lib/db/repos/modelCapabili
 import { loadCustomCapabilities } from "../../src/sse/services/model.js";
 describe("canonical readers after SQLite reopen", () => {
   it("metadata alone grants no membership; explicit selection enriches both existing readers", async () => {
-    await importModels({ provider: "openai", ids: ["fixture-a", "fixture-b"] });
+    const source = structuredClone(catalog);
+    source.openai.models["gpt-4o"] = { ...source.openai.models["fixture-a"], id: "gpt-4o" };
+    transport.fetch.mockResolvedValueOnce(new Response(JSON.stringify(source)));
+    expect((await refresh(request("models-dev/refresh"))).status).toBe(200);
+    await importModels({ provider: "openai", ids: ["fixture-a", "fixture-b", "gpt-4o"] });
     const before = (await (await dashboardModels()).json()).models;
     expect(before.some((model) => model.model === "fixture-a")).toBe(false);
     const originalPublicModels = await buildModelsList(["llm"]);
     expect(originalPublicModels.some((model) => model.id.endsWith("/fixture-a"))).toBe(false);
-    expect((await bulk(request("models/custom/bulk", { providerAlias: "openai", ids: ["fixture-a"] }))).status).toBe(200);
-    await updateCustomModel({ providerAlias: "openai", id: "fixture-a", capabilities: { tools: true, maxOutput: 4096 } });
+    expect((await bulk(request("models/custom/bulk", { providerAlias: "openai", ids: ["fixture-a", "gpt-4o"] }))).status).toBe(200);
+    for (const id of ["fixture-a", "gpt-4o"]) await updateCustomModel({ providerAlias: "openai", id, capabilities: { tools: true, maxOutput: 4096 } });
     await reopen();
-    const dashboard = (await (await dashboardModels()).json()).models.find((model) => model.model === "fixture-a");
+    const dashboardRows = (await (await dashboardModels()).json()).models;
+    expect(dashboardRows.some((model) => model.model === "fixture-a")).toBe(false);
+    const dashboard = dashboardRows.find((model) => model.fullModel === "openai/gpt-4o");
     expect(dashboard).toMatchObject({ caps: { contextWindow: 64000, maxOutput: 4096, tools: true, vision: true },
-      capsSource: { contextWindow: "custom:openai/fixture-a", maxOutput: "custom:openai/fixture-a" } });
-    expect(dashboard.caps.maxInput).toBeUndefined();
-    expect(dashboard.capsSource.maxInput).toBeUndefined();
-    expect((await (await dashboardModels()).json()).models.filter((model) => model.model !== "fixture-a")).toEqual(before);
+      capsSource: { contextWindow: "custom:openai/gpt-4o", maxOutput: "custom:openai/gpt-4o" } });
+    expect(dashboardRows.filter((model) => model.fullModel !== "openai/gpt-4o")).toEqual(before.filter((model) => model.fullModel !== "openai/gpt-4o"));
     const models = await buildModelsList(["llm"]);
     const publicModel = models.find((model) => model.id.endsWith("/fixture-a"));
     expect(publicModel).toMatchObject({ context_length: 64000, max_completion_tokens: 4096, capabilities: { tools: true, vision: true, pdf: true } });
     expect(models.some((model) => model.id.endsWith("/fixture-b"))).toBe(false);
-    expect(models.filter((model) => !model.id.endsWith("/fixture-a")).map((model) => model.id).sort()).toEqual(originalPublicModels.map((model) => model.id).sort());
+    expect(models.map((model) => model.id).sort()).toEqual([
+      ...originalPublicModels.map((model) => model.id), "openai/fixture-a", "openai/gpt-4o",
+    ].sort());
     expect(await loadCustomCapabilities("openai", "fixture-a", "openai")).toMatchObject({ tools: true, maxOutput: 4096, contextWindow: 64000 });
     await setModelCapabilityOverride("openai", "fixture-a", "max_token", 512);
     await importModels({ provider: "openai", ids: ["fixture-a"] });

@@ -1,3 +1,4 @@
+import { RESPONSES_ITEM } from "../../translator/schema/blocks.js";
 import { FORMATS } from "../../translator/formats.js";
 import { isDeepSeekFamilyModel } from "../../utils/dsmlToolCalls.js";
 import { needsTranslation } from "../../translator/index.js";
@@ -18,7 +19,8 @@ import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { resolvedModelHeaders } from "../../utils/routeResponseHeaders.js";
 import { createErrorResult as createFormattedErrorResult, credentialErrorSecrets, readBoundedResponseText, sanitizeErrorMessage, sanitizeStructuredErrorBody } from "../../utils/error.js";
 import { attachClientFrameTap, finishTrace } from "./proxyTimeline.js";
-import { CLAUDE_STOP } from "../../translator/schema/finishReasons.js";
+import { recordModelSpeed, SPEED_MODE } from "../../services/modelSpeed.js";
+import { CLAUDE_STOP, GEMINI_FINISH, OPENAI_FINISH } from "../../translator/schema/finishReasons.js";
 import { sseChunk } from "../../utils/sse.js";
 import { SSE_DONE } from "../../utils/sseConstants.js";
 
@@ -413,6 +415,24 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
       try {Promise.resolve(onEmptyStream(contentObj?.upstreamError)).catch(() => console.error("[Stream] empty-stream cooldown failed"));}
       catch {console.error("[Stream] empty-stream cooldown failed");}
     }
+
+    // Observe only measured, useful, fully finished output. Log TTFT fallbacks
+    // and estimated billing usage are not speed measurements.
+    try {
+      const receipt = summary?.providerResponse;
+      const refused = receipt?.choices?.some((choice) => choice?.message?.refusal) ||
+        receipt?.output?.some((item) => item?.content?.some((part) => part?.type === RESPONSES_ITEM.REFUSAL));
+      const finished = receipt?.status === "completed" ||
+        [CLAUDE_STOP.END_TURN, CLAUDE_STOP.STOP_SEQUENCE, CLAUDE_STOP.TOOL_USE].includes(receipt?.stop_reason) ||
+        (receipt?.choices?.length > 0 && receipt.choices.every((choice) =>
+          [OPENAI_FINISH.STOP, OPENAI_FINISH.TOOL_CALLS].includes(choice?.finish_reason))) ||
+        (receipt?.candidates?.length > 0 && receipt.candidates.every((candidate) => candidate?.finishReason === GEMINI_FINISH.STOP));
+      if (finished && !refused && !streamError && !producedNothing && !summary?.hasTokenLimitTerminal &&
+          !isStreamedClaudeRefusal && !usage?.estimated && Number.isFinite(ttftAt) && ttftAt >= requestStartTime &&
+          (contentObj?.content?.trim?.() || contentObj?.thinking?.trim?.() || contentObj?.hadToolCalls || contentObj?.hasSnapshotOutput)) {
+        recordModelSpeed(provider, model, SPEED_MODE.STREAM, usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount, latency);
+      }
+    } catch {}
 
     // Completion only. Cancellation has no measured final output to judge,
     // and a missing usage object is not a low-output measurement.

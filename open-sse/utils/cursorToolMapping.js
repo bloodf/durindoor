@@ -163,7 +163,8 @@ export function getSupportedToolEnumsFromOpenAiTools(tools = []) {
 // Cursor native tool-call framing markers. Both the singular and the plural
 // spelling are accepted, with any extra marker text allowed around the name.
 const NATIVE_TOOL_CALL_MARKER = "<\\|[^|]*tool_calls?_(?:begin|end)[^|]*\\|>";
-const NATIVE_TOOL_CALL_NAME = /^[A-Za-z0-9_-]+/;
+const NATIVE_TOOL_CALL_NAME = /[A-Za-z0-9_-]+/y;
+const NATIVE_TOOL_CALL_SPACE = /\s*/y;
 
 /**
  * Cursor native tool-call framing contract.
@@ -178,6 +179,12 @@ const NATIVE_TOOL_CALL_NAME = /^[A-Za-z0-9_-]+/;
  * Inside a frame the first token is the tool name and the arguments must
  * start with a JSON object. The name is mapped to its OpenAI spelling and the
  * arguments keep their parsed shape.
+ *
+ * The frame ends where its JSON object ends. A framing marker that appears
+ * inside that object, inside a string value, is argument content and not a
+ * boundary: the object is read in full before the next marker is interpreted,
+ * so a literal marker in an argument string is preserved instead of
+ * truncating the call.
  *
  * Text outside a frame is never a tool call. Prose that merely mentions a
  * tool name next to a JSON object stays prose, so the caller can return it as
@@ -220,17 +227,16 @@ export function parseNativeToolCallsFromText(text) {
 }
 
 /**
- * Split the marked frames out of the text. Each frame is the text between a
- * begin marker and the end marker that closes it; a begin marker that is not
- * closed owns the text up to the next marker.
+ * Read the framing markers in the text, in order.
  *
  * @param {string} text
- * @returns {string[]}
+ * @returns {{ index: number, length: number, opens: boolean }[]}
  */
-function readNativeToolCallFrames(text) {
+function readNativeToolCallMarkers(text) {
   const markerPattern = new RegExp(NATIVE_TOOL_CALL_MARKER, "gi");
   const markers = [];
   let markerMatch;
+
   while ((markerMatch = markerPattern.exec(text)) !== null) {
     markers.push({
       index: markerMatch.index,
@@ -239,8 +245,22 @@ function readNativeToolCallFrames(text) {
     });
   }
 
+  return markers;
+}
+
+/**
+ * Split the marked frames out of the text. Each frame is the text between a
+ * begin marker and the end of the JSON object that holds its arguments; the
+ * next begin marker after that point opens the next frame.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function readNativeToolCallFrames(text) {
+  const markers = readNativeToolCallMarkers(text);
   const frames = [];
   let index = 0;
+
   while (index < markers.length) {
     const opener = markers[index];
     if (!opener.opens) {
@@ -248,14 +268,94 @@ function readNativeToolCallFrames(text) {
       continue;
     }
 
-    const next = markers[index + 1];
-    const bodyEnd = next ? next.index : text.length;
-    frames.push(text.slice(opener.index + opener.length, bodyEnd));
-    // A closing marker ends the frame; another opener starts the next one.
-    index = next && !next.opens ? index + 2 : index + 1;
+    const bodyStart = opener.index + opener.length;
+    const bodyEnd = readFrameBodyEnd(text, bodyStart, markers, index + 1);
+    frames.push(text.slice(bodyStart, bodyEnd));
+
+    index = readNextOpeningMarker(markers, bodyEnd, index + 1);
   }
 
   return frames;
+}
+
+/**
+ * Find the next opening marker that starts at or after the given position.
+ *
+ * @param {{ index: number, opens: boolean }[]} markers
+ * @param {number} position
+ * @param {number} from
+ * @returns {number} the marker index, or the marker count when there is none
+ */
+function readNextOpeningMarker(markers, position, from) {
+  for (let index = from; index < markers.length; index += 1) {
+    const marker = markers[index];
+    if (marker.index < position) continue;
+    if (marker.opens) return index;
+  }
+
+  return markers.length;
+}
+
+/**
+ * Read where the body of a frame ends.
+ *
+ * The body is the tool name followed by a JSON object, and it ends where that
+ * object ends. The markers that follow are the boundaries of that object
+ * read: a marker outside the JSON strings ends the object, a marker inside a
+ * string value is argument content and does not.
+ *
+ * @param {string} text
+ * @param {number} bodyStart
+ * @param {{ index: number }[]} markers
+ * @param {number} markerIndex the first marker after the opening marker
+ * @returns {number}
+ */
+function readFrameBodyEnd(text, bodyStart, markers, markerIndex) {
+  const boundary = markerIndex < markers.length ? markers[markerIndex].index : text.length;
+
+  const nameStart = skipToolCallSpace(text, bodyStart);
+  const name = readToolName(text, nameStart);
+  if (!name) return boundary;
+
+  const argsStart = skipToolCallSpace(text, nameStart + name.length);
+  if (text[argsStart] !== "{") return boundary;
+
+  const boundaries = [];
+  for (let index = markerIndex; index < markers.length; index += 1) {
+    const offset = markers[index].index - argsStart;
+    if (offset >= 0) boundaries.push(offset);
+  }
+
+  const scanned = readJsonObjectText(text.slice(argsStart), boundaries);
+  if (!scanned) return boundary;
+
+  return argsStart + scanned.end;
+}
+
+/**
+ * Read the tool name at the given position.
+ *
+ * @param {string} text
+ * @param {number} start
+ * @returns {string}
+ */
+function readToolName(text, start) {
+  NATIVE_TOOL_CALL_NAME.lastIndex = start;
+  const match = NATIVE_TOOL_CALL_NAME.exec(text);
+  return match ? match[0] : "";
+}
+
+/**
+ * Skip the whitespace at the given position.
+ *
+ * @param {string} text
+ * @param {number} start
+ * @returns {number}
+ */
+function skipToolCallSpace(text, start) {
+  NATIVE_TOOL_CALL_SPACE.lastIndex = start;
+  const match = NATIVE_TOOL_CALL_SPACE.exec(text);
+  return start + match[0].length;
 }
 
 /**
@@ -266,32 +366,45 @@ function readNativeToolCallFrames(text) {
  */
 function readFramedNativeToolCall(frame) {
   const body = frame.trimStart();
-  const nameMatch = NATIVE_TOOL_CALL_NAME.exec(body);
-  if (!nameMatch) return null;
+  const name = readToolName(body, 0);
+  if (!name) return null;
 
-  const name = nameMatch[0];
   const args = body.slice(name.length).trimStart();
   if (!args.startsWith("{")) return null;
 
-  const raw = readJsonObjectText(args);
-  if (!raw) return null;
+  const scanned = readJsonObjectText(args);
+  if (!scanned) return null;
 
-  return { name, raw };
+  return { name, raw: scanned.raw };
 }
 
 /**
  * Read the balanced JSON object at the start of the text. Returns null when
  * the text does not hold one complete JSON object.
  *
+ * `boundaries` holds the offsets of the framing markers that follow. A
+ * boundary that is not inside a JSON string ends the object, so the arguments
+ * are incomplete. A boundary inside a string value is argument content and
+ * does not end the object.
+ *
  * @param {string} text
- * @returns {string | null}
+ * @param {number[]} [boundaries]
+ * @returns {{ raw: string, end: number } | null}
  */
-function readJsonObjectText(text) {
+function readJsonObjectText(text, boundaries = []) {
   let depth = 0;
   let inString = false;
   let escaped = false;
+  let boundaryIndex = 0;
 
   for (let index = 0; index < text.length; index += 1) {
+    while (boundaryIndex < boundaries.length && boundaries[boundaryIndex] < index) {
+      boundaryIndex += 1;
+    }
+    if (!inString && boundaryIndex < boundaries.length && boundaries[boundaryIndex] === index) {
+      return null;
+    }
+
     const char = text[index];
 
     if (inString) {
@@ -309,7 +422,7 @@ function readJsonObjectText(text) {
         const raw = text.slice(0, index + 1);
         try {
           const parsed = JSON.parse(raw);
-          return isRecord(parsed) ? raw : null;
+          return isRecord(parsed) ? { raw, end: index + 1 } : null;
         } catch {
           return null;
         }

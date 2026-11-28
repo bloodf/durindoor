@@ -7,12 +7,20 @@
  * Algorithm (two-pass, suffix-block content-addressed):
  *   Pass 1 — scan all non-system messages. For each message, enumerate suffix
  *             line blocks (lines[start..end-of-message]) that meet minBlockChars
- *             and minBlockLines. Hash each block. Record the first message that
+ *             and minBlockLines. Hash each block. Record the first TURN that
  *             owns each hash.
- *   Pass 2 — for each non-system message (index i), find blocks whose hash was
- *             first seen in a STRICTLY EARLIER message (index j < i). Replace the
- *             LONGEST such block's text with `[dedup:ref sha=<24hex>]`.
- *             First occurrence is always kept intact.
+ *   Pass 2 — for each non-system message (turn index i), find blocks whose hash
+ *             was first seen in a STRICTLY EARLIER TURN (turn index j < i).
+ *             Replace the LONGEST such block's text with
+ *             `[dedup:ref sha=<24hex>]`. First occurrence is always kept intact.
+ *
+ * Entry identity vs turn order: every text entry carries two separate identities.
+ *   - `entryId` — collision-free identity used to look up the replacement of that
+ *     exact entry (string content: `s:<turn>`; text part: `p:<turn>:<part>`).
+ *     It never encodes the turn index, so a multipart part can never collide with
+ *     a string message in the replacement map.
+ *   - `turnIdx` — the original message index, used for every earlier-owner
+ *     comparison. Turn order is the only ordering the algorithm consults.
  *
  * Greedy, longest-first replacement: sort duplicate blocks by length descending;
  * replace the longest block first so shorter overlapping candidates are skipped.
@@ -22,6 +30,7 @@
  *   - Never touch multipart content parts other than `type: "text"`.
  *   - Only dedup blocks ≥ minBlockChars (default 80 chars) AND ≥ MIN_BLOCK_LINES lines.
  *   - First occurrence is ALWAYS kept intact; only later identical occurrences are replaced.
+ *   - Entries of the same turn never replace each other; dedup is cross-turn only.
  */
 
 import crypto from "node:crypto";
@@ -115,15 +124,23 @@ function dedupeWithinMessage(text, minBlockChars) {
   return { deduped: result, changed };
 }
 
-function dedupMessageTexts(msgTexts, minBlockChars) {
+/**
+ * Collision-free identity of a text entry, used to look up its replacement.
+ * String content and multipart text parts live in separate key spaces, so a
+ * part can never collide with a string message.
+ */
+const stringEntryId = (turnIdx) => `s:${turnIdx}`;
+const partEntryId = (turnIdx, partIdx) => `p:${turnIdx}:${partIdx}`;
+
+function dedupMessageTexts(entries, minBlockChars) {
   const deduped = new Map();
   let dedupCount = 0;
 
-  if (msgTexts.length === 1) {
-    const { text, msgIdx } = msgTexts[0];
+  if (entries.length === 1) {
+    const { text, entryId } = entries[0];
     const { deduped: dedupedText, changed } = dedupeWithinMessage(text, minBlockChars);
     if (changed) {
-      deduped.set(msgIdx, dedupedText);
+      deduped.set(entryId, dedupedText);
       dedupCount++;
     }
     return { deduped, dedupCount };
@@ -131,56 +148,70 @@ function dedupMessageTexts(msgTexts, minBlockChars) {
 
   // Suffix blocks are keyed by a chained hash (one sha256 per line), so the scan is
   // linear in message size instead of materializing and hashing every suffix.
-  const indexed = msgTexts.map((entry) => ({ ...entry, suffixes: indexSuffixBlocks(entry.text, minBlockChars) }));
+  const indexed = entries.map((entry) => ({ ...entry, suffixes: indexSuffixBlocks(entry.text, minBlockChars) }));
   const firstSeen = new Map();
-  for (const { msgIdx, text, suffixes } of indexed) {
+  for (const { turnIdx, text, suffixes } of indexed) {
     for (const { key, offset } of suffixes) {
-      if (!firstSeen.has(key)) firstSeen.set(key, { ownerMsgIdx: msgIdx, text, offset });
+      // The first turn that owns a block keeps it; later turns inherit the owner.
+      if (!firstSeen.has(key)) firstSeen.set(key, { ownerTurnIdx: turnIdx, text, offset });
     }
   }
 
-  for (const { msgIdx, text, suffixes } of indexed) {
+  for (const { entryId, turnIdx, text, suffixes } of indexed) {
     // Suffixes are ordered longest-first; replace the longest block first seen in an
-    // earlier message. Comparing the text guards against a key collision.
+    // earlier turn. Comparing the text guards against a key collision.
     const dup = suffixes.find(({ key, offset }) => {
       const owner = firstSeen.get(key);
-      return owner && owner.ownerMsgIdx < msgIdx && owner.text.slice(owner.offset) === text.slice(offset);
+      return owner && owner.ownerTurnIdx < turnIdx && owner.text.slice(owner.offset) === text.slice(offset);
     });
     if (!dup) continue;
 
     const block = text.slice(dup.offset);
     const idx = text.indexOf(block);
     const marker = `[dedup:ref sha=${hashBlock(block)}]`;
-    deduped.set(msgIdx, text.slice(0, idx) + marker + text.slice(idx + block.length));
+    deduped.set(entryId, text.slice(0, idx) + marker + text.slice(idx + block.length));
     dedupCount++;
   }
 
   return { deduped, dedupCount };
 }
 
-function processMessages(messages, minBlockChars) {
-  const msgTexts = [];
+/**
+ * Text entries of one message. `entryId` identifies the entry in the replacement
+ * map; `turnIdx` is the original message index used for earlier-owner checks.
+ */
+function collectTextEntries(msg, turnIdx) {
+  if (msg.role === "system") return [];
 
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-    if (msg.role === "system") continue;
-    if (isString(msg.content)) {
-      msgTexts.push({ msgIdx: i, text: msg.content });
-    } else if (Array.isArray(msg.content)) {
-      for (let p = 0; p < msg.content.length; p++) {
-        const part = msg.content[p];
-        if (part["type"] === "text" && isString(part["text"])) {
-          msgTexts.push({ msgIdx: i * 100000 + p + 1, text: part["text"] });
-        }
-      }
-    }
+  if (isString(msg.content)) {
+    return [{ entryId: stringEntryId(turnIdx), turnIdx, text: msg.content }];
   }
 
-  if (msgTexts.length === 0) {
+  if (Array.isArray(msg.content)) {
+    const entries = [];
+    for (let p = 0; p < msg.content.length; p++) {
+      const part = msg.content[p];
+      if (part["type"] === "text" && isString(part["text"])) {
+        entries.push({ entryId: partEntryId(turnIdx, p), turnIdx, text: part["text"] });
+      }
+    }
+    return entries;
+  }
+
+  return [];
+}
+
+function processMessages(messages, minBlockChars) {
+  const entries = [];
+  for (let i = 0; i < messages.length; i++) {
+    entries.push(...collectTextEntries(messages[i], i));
+  }
+
+  if (entries.length === 0) {
     return { messages, dedupCount: 0 };
   }
 
-  const { deduped, dedupCount } = dedupMessageTexts(msgTexts, minBlockChars);
+  const { deduped, dedupCount } = dedupMessageTexts(entries, minBlockChars);
 
   if (dedupCount === 0) {
     return { messages, dedupCount: 0 };
@@ -190,7 +221,7 @@ function processMessages(messages, minBlockChars) {
     if (msg.role === "system") return { ...msg };
 
     if (isString(msg.content)) {
-      const replacement = deduped.get(i);
+      const replacement = deduped.get(stringEntryId(i));
       return replacement !== undefined ? { ...msg, content: replacement } : { ...msg };
     }
 
@@ -198,8 +229,7 @@ function processMessages(messages, minBlockChars) {
       let changed = false;
       const newContent = msg.content.map((part, p) => {
         if (part["type"] !== "text" || !isString(part["text"])) return part;
-        const key = i * 100000 + p + 1;
-        const replacement = deduped.get(key);
+        const replacement = deduped.get(partEntryId(i, p));
         if (replacement !== undefined) {
           changed = true;
           return { ...part, text: replacement };

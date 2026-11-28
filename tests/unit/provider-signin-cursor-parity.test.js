@@ -45,7 +45,7 @@ import { createCursorLoginSession, pollCursorLoginSession, cursorTokenDetails } 
 import { CursorService, resolveCursorTokenTtlSeconds } from "../../src/lib/oauth/services/cursor.js";
 import { readCursorLocalAuthSync } from "../../src/lib/oauth/services/cursorLocalStore.js";
 import { refreshCursorToken } from "open-sse/services/tokenRefresh/cursor.js";
-import { resolveCursorModels } from "open-sse/services/cursorModels.js";
+import { resolveCursorModels } from "open-sse/services/catalogs/cursorModels.js";
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");

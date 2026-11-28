@@ -15,6 +15,10 @@ import { smartTruncate } from "./filters/smartTruncate.js";
 import { readNumbered, READ_NUMBERED_LINE_RE } from "./filters/readNumbered.js";
 import { searchList, SEARCH_LIST_HEADER_RE } from "./filters/searchList.js";
 
+import { tsc, isTscOutput } from "./filters/tsc.js";
+import { vitest, isVitestOutput } from "./filters/vitest.js";
+import { phpunit, isPhpunitOutput } from "./filters/phpunit.js";
+
 const RE_GIT_DIFF = /^diff --git /m;
 const RE_GIT_DIFF_HUNK = /^@@ /m;
 const RE_GIT_STATUS = /^On branch |^nothing to commit|^Changes (not |to be )|^Untracked files:/m;
@@ -38,6 +42,10 @@ export function autoDetectFilter(text) {
   if (gitDiffIndex !== -1 && (gitLogIndex === -1 || gitDiffIndex < gitLogIndex)) return gitDiff;
   if (gitLogIndex !== -1) return gitLog;
   if (RE_GIT_STATUS.test(head)) return gitStatus;
+
+  if (isTscOutput(text)) return tsc;
+  if (isVitestOutput(text)) return vitest;
+  if (isPhpunitOutput(text)) return phpunit;
 
   // Build output BEFORE porcelain check: prevents cargo "Compiling" misdetection as git-status
   if (RE_BUILD_OUTPUT.test(head) || countMatches(head, RE_BUILD_ERROR) >= 2) return buildOutput;

@@ -61,5 +61,8 @@ export const FILTERS = {
   SMART_TRUNCATE: "smart-truncate",
   READ_NUMBERED: "read-numbered",
   SEARCH_LIST: "search-list",
+  TSC: "tsc",
+  VITEST: "vitest",
+  PHPUNIT: "phpunit",
   BUILD_OUTPUT: "build-output"
 };

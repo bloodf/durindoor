@@ -20,6 +20,38 @@ import { WINDSURF_OUTCOME_UNKNOWN } from "open-sse/executors/windsurf.js";
  */
 const OUTCOME_UNKNOWN_CODE_PROVIDERS = new Set(["tencent-aistudio-web", "maxai"]);
 
+const BLACKBOX_PREWORK_CODE = "blackbox_session_prework";
+
+/**
+ * Blackbox session setup failed before any chat send. The code is copied from the
+ * executor envelope by its parseError, not from the client body or headers.
+ * 401/403/429 refusals and post-chat unknown outcomes use other codes.
+ */
+function trustedBlackboxPrework(provider, result) {
+  if (provider !== "blackbox-web") return false;
+  if (result?.claudeRequestScoped === true || result?.upstreamPartialOutput === true) return false;
+  if (result?.status !== 502 && result?.status !== 504) return false;
+  const code = result?.errorBody?.error?.code;
+  return isString(code) && code === BLACKBOX_PREWORK_CODE;
+}
+
+/** One session probe per eligible account, with no cooldown and no outer replay. */
+function blackboxPreworkOutcome(ctx, state, credentials, result) {
+  // A pin, including a pinned account that could otherwise rotate to anonymous, is terminal.
+  if (ctx.preferredConnectionId) {
+    result.response.claudeRequestScoped = true;
+    return terminal(result.response);
+  }
+  state.excludeConnectionIds.add(credentials.connectionId);
+  state.lastError = result.error;
+  state.lastStatus = result.status;
+  state.lastErrorCode = null;
+  // The loop returns this response when no eligible sibling remains, and stamps
+  // claudeRequestScoped there. Stamping it now would stop the sibling.
+  state.blackboxPreworkResponse = result.response;
+  return RETRY;
+}
+
 /** The executor-authored outcome-unknown code, or a header timeout thrown after sending. */
 function isMinimaxCodeOutcomeUnknown(result) {
   if (result.transportFailure === "connect_timeout" || result.transportFailure === "network") return true;
@@ -185,6 +217,8 @@ export async function processAttemptResult(ctx, state, attempt, result) {
   // local stream lifecycle event, NOT a provider failure. Return without cooling
   // down the account or accruing fallback state (OmniRoute #7907/#7908).
   if (requestAborted(request, requestSignal) || result.status === 499 || isLocalStreamLifecycleError(result.error)) return terminal(result.response);
+  // Soft session setup only. A caller abort already returned above, so it cannot start a sibling.
+  if (trustedBlackboxPrework(provider, result)) return blackboxPreworkOutcome(ctx, state, credentials, result);
   if (antigravityPreResponseTimeout(provider, result)) {
     // Internal metadata stays on the Response, never in the client payload.
     result.response.skipAntigravityTimeoutReplay = true;

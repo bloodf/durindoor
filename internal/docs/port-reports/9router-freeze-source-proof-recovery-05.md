@@ -30,7 +30,7 @@ The source adds account-token catalog fetching, token refresh and caching, model
 
 ## Row 557: #4303 proxy type picker
 
-Base `39e36d3d0c849e0e01dfeacddf111edf892448fc`, head `d05d03def843bb2249ad19c0a27f4a084387c0d5`. [Pinned three-file comparison](https://github.com/decolua/9router/compare/39e36d3d0c849e0e01dfeacddf111edf892448fc...d05d03def843bb2249ad19c0a27f4a084387c0d5.diff). The earlier [not-applicable claim, line 28](open-prs-nov25-09.md) said the UI was absent; the current [pool editor, line 119](../../../src/app/(dashboard)/dashboard/proxy-pools/page.js) exists.
+Base `39e36d3d0c849e0e01dfeacddf111edf892448fc`, head `d05d03def843bb2249ad19c0a27f4a084387c0d5`. [Pinned three-file comparison](https://github.com/decolua/9router/compare/39e36d3d0c849e0e01dfeacddf111edf892448fc...d05d03def843bb2249ad19c0a27f4a084387c0d5.diff). The earlier [not-applicable claim, line 28](open-prs-nov25-09.md) said the UI was absent; the current `src/app/(dashboard)/dashboard/proxy-pools/page.js`, line 119 exists.
 
 Upstream adds HTTP, SOCKS5, Cloudflare, Vercel and Deno selection, URL normalization and scheme/host detection, batch import formats and type badges; its create/update APIs accept the expanded types. Local [create API, line 14](../../../src/app/api/proxy-pools/route.js) and [update API, line 45](../../../src/app/api/proxy-pools/[id]/route.js) accept HTTP, Vercel and Cloudflare; the local editor saves a URL at line 134. Existing transport support elsewhere does not prove pool-type dispatch.
 

@@ -6,10 +6,10 @@ Refs #2689 and #2034. This is local recovery preparation only. It makes no READY
 
 No product candidate branch was created. The complete assigned frozen slice is already present on the specified current main (`1f86b3852f74cf07c8e04f8c925235d4e3d684b8`) with byte-identical blobs, so restoring it would create a duplicate branch. The source commit itself is not an ancestor of current main; blob equality is the evidence for the already-landed disposition. The frozen recovery inventory and plan contain no Hyperbolic image path or claim row/workorder. No separate open claim for these paths was established from the available claim map.
 
-Base: `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`  
-Frozen source: `8f4fc37ee778aeb99f59e450de5ff932e95dae1b`  
-Current main: `1f86b3852f74cf07c8e04f8c925235d4e3d684b8`  
-Inspection worktree HEAD: `e63ef40e006b7bae2f15915527ca86530f357923`  
+Base: `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`
+Frozen source: `8f4fc37ee778aeb99f59e450de5ff932e95dae1b`
+Current main: `1f86b3852f74cf07c8e04f8c925235d4e3d684b8`
+Inspection worktree HEAD: `e63ef40e006b7bae2f15915527ca86530f357923`
 Frozen and current-main adapter directory tree: `cff30e1b2b13780c970416f2a3d6c71cc0a7f9c7` (equal).
 
 ## Exact assigned path union and blob comparison

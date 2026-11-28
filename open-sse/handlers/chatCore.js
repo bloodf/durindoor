@@ -2237,12 +2237,21 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     }
     return callbacks.onStreamAbandoned(reason, snapshot);
   };
+  const settleCookieStream = (args) => {
+    if (cookieCompleted && !args[0]?.upstreamError) return callbacks.onStreamComplete(...args);
+    void recordCookieUnknown();
+    return callbacks.onStreamAbandoned("unknown_outcome");
+  };
   const onStreamComplete = (...args) => {
-    if (cookieAccepted && (args[0]?.upstreamError || !cookieCompleted)) {
-      void recordCookieUnknown();
-      return callbacks.onStreamAbandoned("unknown_outcome");
-    }
-    return callbacks.onStreamComplete(...args);
+    if (!cookieAccepted) return callbacks.onStreamComplete(...args);
+    if (args[0]?.upstreamError) return settleCookieStream(args);
+    // The stream transform's flush calls this first and only then, in the same synchronous
+    // flush, fires the deferred coherent-terminal success (stream.js upstreamTerminal.finalize),
+    // which sets cookieCompleted. Decide one microtask later so a coherent success keeps its
+    // ordinary usage row and only an incoherent end becomes the single unknown receipt.
+    queueMicrotask(() => {
+      try { settleCookieStream(args); } catch { log?.warn?.("USAGE", `${provider} stream accounting not recorded`); }
+    });
   };
   abandonStreamingDetail = onStreamAbandoned;
   try {

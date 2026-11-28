@@ -72,6 +72,30 @@ for (const id of providers) describe(id, () => {
       noSecrets(text);
       await unknownReceipt();
     });
+  // Pinned OmniRoute 4265bb2 maxai.ts: EOF completes the body; non-JSON keepalives and
+  // non-text frames are skipped; [DONE] is optional. Such a nonempty body is success.
+  // Tencent streams end with their own finish_reason and [DONE].
+  const genuine = (stream) => provider === "maxai"
+    ? new Response('data: {"data_key":"next_action","action":{}}\n\ndata: keepalive\n\ndata: {"data_key":"text","need_merge":true,"text":"source answer"}\n\n', { headers: { "content-type": "text/event-stream" } })
+    : stream
+      ? new Response('data: {"choices":[{"index":0,"delta":{"content":"source answer"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } })
+      : Response.json({ choices: [{ index: 0, message: { role: "assistant", content: "source answer" }, finish_reason: "stop" }] });
+  it.each([false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream])))(
+    "keeps genuine source-valid success out of uncertainty accounting anthropic=%s stream=%s", async (anthropic, stream) => {
+      flow.network.mockImplementation(() => genuine(stream));
+      const response = await flow.dispatch({ model: model(), anthropic, stream });
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      expect(text).toContain("source answer");
+      expect(text).not.toContain("upstream_outcome_unknown");
+      expect(flow.network).toHaveBeenCalledTimes(1);
+      await vi.waitFor(async () => expect(await history()).toHaveLength(1));
+      const [receipt] = await history();
+      expect(receipt).toMatchObject({ connectionId: selectedFor(flow.network.mock.calls[0]).row.id });
+      expect(receipt.status).not.toBe("error");
+      expect(receipt.meta.outcome).not.toBe("unknown");
+      noSecrets(text);
+    });
   it.each([401, 403, 429, "unsent"])("permits known refusal/proven-unsent fallback %s without unknown receipt", async (failure) => {
     flow.network.mockImplementationOnce(() => {
       if (failure === "unsent") throw Object.assign(new Error(secret), { code: "ECONNREFUSED" });

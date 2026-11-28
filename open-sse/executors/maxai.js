@@ -5,7 +5,7 @@ import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
 import { resolveMaxaiCredential } from "./maxaiCredentials.js";
 
 // Same code as MINIMAX_CODE_OUTCOME_UNKNOWN (minimax-code.js), which singleModel/postProcess.js
@@ -103,29 +103,36 @@ function openaiRequest(body, model) {
   const turns = (body.messages || []).map((m) => `${m.role}: ${isString(m.content) ? m.content : JSON.stringify(m.content ?? "")}`).join("\n");
   return { chat_mode: "pro_chat", conversation_id: crypto.randomUUID(), chat_history: [], message_content: [{ type: "text", text: turns }], chrome_extension_version: "webpage", model_name: model, prompt_id: "chat", prompt_name: "chat", prompt_inputs: { RELATED_QUESTION_CNT: "5", AI_RESPONSE_LANGUAGE: "English" }, doc_list: [], event_source: "web", streaming: true, prompt_type: "freestyle", feature_name: "immersive_chat", source_type: "NA", platform_feature: "web_app" };
 }
-/** Decode complete SSE lines across transport chunks. Only vendor terminals confirm completion.
- * Malformed/unreadable accepted bodies use fixed diagnostics; no socket/body text escapes.
+/** Decode complete SSE lines across transport chunks (#2034).
+ * Pinned OmniRoute 4265bb2 `buildStream`/`collectNonStream` read only `data:` lines, skip
+ * non-JSON keepalives and non-text frames (e.g. `next_action`), and treat EOF as completion
+ * without requiring `[DONE]` or a finish reason. A nonempty text body ending at EOF is
+ * therefore source-valid success. An empty body, a vendor error frame, or an unreadable body
+ * is uncertain accepted work. Fixed diagnostics only; no socket/body text escapes.
  */
 function asOpenAIStream(response, model) {
   if (!response.body) return outcomeUnknown();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  let pending = "", terminal = false, output = false;
+  let pending = "", finished = false, output = false;
   const chunk = (choices, usage) => `data: ${JSON.stringify({ id: "maxai", object: "chat.completion.chunk", model, choices, ...usage && { usage } })}\n\n`;
   const line = (raw) => {
-    const data = raw.replace(/^data:\s*/, "").trim();
-    if (!data || data.startsWith(":")) return "";
-    if (data === "[DONE]") { terminal = true; return ""; }
-    const d = JSON.parse(data);
+    const field = raw.trim();
+    if (!field.startsWith("data:")) return "";
+    const data = field.slice(5).trim();
+    if (!data || data === "[DONE]") return "";
+    let d;
+    try { d = JSON.parse(data); } catch { return ""; }
+    if (d === null || !isObject(d)) return "";
     if (d.error) throw new Error("Unconfirmed MaxAI response");
     const content = d.choices?.[0]?.delta?.content ?? d.delta ?? d.text ?? d.content;
     const finish = d.choices?.[0]?.finish_reason;
-    if (finish) terminal = true;
+    if (finish) finished = true;
     if (isString(content)) { output ||= content.length > 0; return chunk([{ index: 0, delta: { content }, finish_reason: finish || null }], d.usage); }
     if (finish) return chunk([{ index: 0, delta: {}, finish_reason: finish }], d.usage);
     if (d.usage) return chunk([], d.usage);
-    throw new Error("Unconfirmed MaxAI response");
+    return "";
   };
   const stream = new ReadableStream({
     async pull(controller) {
@@ -136,7 +143,9 @@ function asOpenAIStream(response, model) {
         pending = done ? "" : lines.pop();
         let text = lines.map(line).join("");
         if (done) {
-          if (!terminal || !output) throw new Error("Unconfirmed MaxAI response");
+          if (!output) throw new Error("Unconfirmed MaxAI response");
+          // The pinned source closes every completed body with a stop chunk and [DONE].
+          if (!finished) text += chunk([{ index: 0, delta: {}, finish_reason: "stop" }]);
           text += "data: [DONE]\n\n";
         }
         if (text) controller.enqueue(encoder.encode(text));

@@ -373,7 +373,14 @@ describe("unknown outcome after dispatch", () => {
     expect(calls[0].init.headers.Authorization).toBe(`Bearer ${A.access_token}`);
     expect(openSignature(calls[0].init.headers).d).toBe(A.device_id);
     expect(calls[0].proxyOptions).toMatchObject({ connectionProxyUrl: PROXY_A });
-    expect(await usageAccounts()).toEqual([]);
+    // #2034 accounting: the possibly accepted send leaves exactly one selected-account
+    // unknown-cost error receipt, never measured usage or an invented zero cost.
+    await vi.waitFor(async () => expect(await usageAccounts()).toEqual([id]));
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const receipts = (await getAdapter()).all("SELECT connectionId, cost, status, meta FROM usageHistory WHERE provider = 'maxai'");
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({ connectionId: id, cost: null, status: "error" });
+    expect(JSON.parse(receipts[0].meta)).toMatchObject({ outcome: "unknown", costStatus: "unknown", tokenStatus: "unknown" });
     expectNoSecrets(logs.join("\n"), secretsOf(A, B));
   });
 

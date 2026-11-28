@@ -87,3 +87,85 @@ cd tests && node node_modules/vitest/vitest.mjs run unit/native-gladia-stt.test.
 ```
 
 40 tests pass against closed mocks: auth/header/body wire shapes, both models, two credentials, `result_url` and `audio_url` safety, refusal and quota mapping, uncertain submit with no replay, the poll window and per-call deadlines, caller aborts, and malformed or unsafe results. `eslint` and `pnpm run lint:anti-slop` are clean for the new files. These tests make no live provider calls.
+
+## Frozen #2689 recovery preparation (2026-11-28)
+
+This is a local preparation report only. It does not mark the slice READY,
+registered, merged, or qualified for live parity. Frozen source range:
+`dc624113dc5728c04a01c1dd49e37f9a1dd80c4b` through
+`8f4fc37ee778aeb99f59e450de5ff932e95dae1b`. Current main inspected:
+`1f86b3852f74cf07c8e04f8c925235d4e3d684b8`. The separate recovery claim map
+referenced by the task was not present in the checkout or task-specific private
+evidence files, so open-claim clearance is unresolved.
+
+The frozen inventory assigns all seven paths to `slice-GLADIA_STT` (slice
+064), and records `mainBlob: ABSENT` for each. Exact frozen blobs:
+
+| Path | Frozen blob |
+| --- | --- |
+| `internal/docs/port-reports/native-gladia-stt.md` | `4d4229c4ee3a1c3e58e46e93a2fcff1d6ae8484e` |
+| `open-sse/services/providerParity/native-gladia-stt/config.js` | `31bf3b408fcbea88d337c32fcaaf586def8470e4` |
+| `open-sse/services/providerParity/native-gladia-stt/http.js` | `5b8e4ef3e049ab0a47ef9357342cf42a0c7cf78a` |
+| `open-sse/services/providerParity/native-gladia-stt/index.js` | `f02f4a2597a65f16c06929770bdac6a0a1cbdb31` |
+| `open-sse/services/providerParity/native-gladia-stt/registration.json` | `0aa1b1930d88856b8fabdf81a11da45784e8c4ba` |
+| `open-sse/services/providerParity/native-gladia-stt/stt.js` | `bef624c047922e1ac81ddc1c8612dfa8bca5745e` |
+| `tests/unit/native-gladia-stt.test.js` | `ab03ba62fda139a852355b5d057368135263ae96` |
+
+The source inventory maps each product/test file to source commit
+`6ef5e20b9e3d8121745c20e9c865b5483ec3b81f`; the report maps to that commit as
+well. Frozen source commit list: `6ef5e20b9e3d8121745c20e9c865b5483ec3b81f`.
+The MIT source and file attribution above is retained. Native launch `usedFamily`
+and source-patch identity evidence were unavailable; `authorSet` remains
+opaque/unresolved. Git identity is not used to infer author families.
+
+### Static closure and exact dependencies
+
+The adapter imports shared runtime helpers including `open-sse/utils/error.js`,
+`open-sse/config/runtimeConfig.js`, `open-sse/handlers/mediaAccounting.js`,
+`open-sse/handlers/imageProviders/_base.js`, `open-sse/utils/proxyFetch.js`,
+`open-sse/services/oauthCredentialManager.js`, and
+`src/shared/utils/typeChecks.js`. The test also imports
+`open-sse/providers/registry/index.js` and `open-sse/handlers/sttCore.js`.
+These are dependencies only; shared files, registry entries, generated indexes,
+and production wiring are outside this slice and are not copied or edited.
+
+An import-closure walk from the frozen adapter and test traversed 521 paths
+because the test statically imports the multi-provider registry. Comparing
+those paths with current main found 26 absent or changed paths. The complete changed/absent set from that closure walk is:
+
+- Changed: `open-sse/handlers/sttCore.js`,
+  `open-sse/providers/registry/index.js`,
+  `open-sse/providers/registry/{vertex.js,veoaifree-web.js,runwayml.js,novita.js,leonardo.js,kie.js,haiper.js,fal-ai.js,deepinfra.js,codex.js}`,
+  `open-sse/services/refreshSerializer.js`, `open-sse/utils/error.js`,
+  `open-sse/shared/codexQuotaWindow.js`,
+  `open-sse/services/tokenRefresh/providers.js`,
+  `src/lib/oauth/kiroExternalIdp.js`, and
+  `open-sse/services/providerParity/native-vertex-tts-stt/config.js`.
+- Absent on current main: `open-sse/providers/registry/segmind.js`,
+  `open-sse/providers/registry/deapi.js`, and
+  `src/lib/oauth/providerParity/codex/index.js`.
+
+The set includes changed source-slice files as well as transitive imports. This
+static walk is not proof of runtime closure. Those changed/absent shared paths
+require reconciliation or isolation before the focused test can qualify.
+No stubs, registry edits, or unrelated frozen files were added.
+
+### Candidate and validation state
+
+Candidate branch: `auth/recovery-2689-gladia-stt-prepared` from current main
+`1f86b3852f74cf07c8e04f8c925235d4e3d684b8`. Its source patch is intended to
+contain exactly the five adapter files, `tests/unit/native-gladia-stt.test.js`,
+and this report. No source/test assertions, guards, or MIT headers are
+intentionally changed. Per-file candidate blobs, patch checksum, and tree
+identity are retained in private `~/checkpoint-evidence/ownrun` evidence.
+
+The explicit test guard is `test -f tests/unit/native-gladia-stt.test.js`.
+Focused execution was not performed: the available graph belongs to the
+integration checkout and includes changed/absent closure files; borrowing it
+would not verify the candidate against an intact current-main dependency graph.
+There are no focused test counts to report. No install, lint, browser, build,
+full inventory, or live provider run was performed. Candidate closure and
+focused tests remain unresolved; this report makes no passing or live-parity
+claim.
+
+Refs #2689 and #2034.

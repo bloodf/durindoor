@@ -84,7 +84,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
   const autoSyncPanel = !isCompatible ? (
     <ModelAutoSyncPanel
-      key={providerId}
+      key={`auto-sync:${providerId}`}
       providerId={providerId}
       hasConnection={connections.some((conn) => conn.isActive !== false)}
       onModelsChange={setSyncedModels}
@@ -738,9 +738,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
           })()}
         </div>
-        {!!modelsTestError &&
-        <p className="text-xs text-dd-danger mb-3 break-words">{modelsTestError}</p>
-        }
+        <p role="status" aria-live="polite" className="text-xs text-dd-danger mb-3 break-words">{modelsTestError}</p>
         {!!modelsTestMessage &&
         <p className="text-xs text-dd-success mb-3 break-words">{modelsTestMessage}</p>
         }
@@ -1036,7 +1034,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
       {showVisibleModels && !isCompatible &&
       <VisibleModelsModal
-        key={providerStorageAlias}
+        key={`visible-models:${providerStorageAlias}`}
         isOpen
         onClose={() => setShowVisibleModels(false)}
         providerId={providerId}

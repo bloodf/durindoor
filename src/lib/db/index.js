@@ -33,7 +33,7 @@ import {
   scrubSettingsSecretsForExport } from
 "./helpers/providerSpecificDataSecrets.js";
 import { validateComboInvariant } from "@/lib/combos/invariants.js";
-import { normalizeComboMembers } from "./repos/combosRepo.js";
+import { normalizeComboMembers, normalizeComboCustomPrompt } from "./repos/combosRepo.js";
 import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { validateGroupName, validateGroupDescription } from "./repos/connectionGroupsRepo.js";
 import { backfillUsageEventReceiptsSync, getBillingEpochSync } from "./repos/usageRepo.js";
@@ -552,7 +552,7 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
       usageEventReceiptsVersion: db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'receiptsVersion'")?.value === "1" ? 1 : null,
       billingCutoverVersion: db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'cutoverVersion'")?.value === "1" ? 1 : null,
       quota: readQuotaPortableStateSync(db, { now: quotaNow }),
-      combos: db.all(`SELECT * FROM combos`).map((r) => ({ noLog: !!db.get(`SELECT value FROM kv WHERE scope = ? AND key = ? AND value = ?`, ["comboNoLog", r.id, "true"]), id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), members: parseJson(r.members, null), invariant: r.invariant ? parseJson(r.invariant, null) : null, capabilities: r.capabilities ? parseJson(r.capabilities, null) : null, allowedConnectionIds: parseJson(r.allowedConnectionIds, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
+      combos: db.all(`SELECT * FROM combos`).map((r) => ({ noLog: !!db.get(`SELECT value FROM kv WHERE scope = ? AND key = ? AND value = ?`, ["comboNoLog", r.id, "true"]), id: r.id, name: r.name, kind: r.kind, customPrompt: normalizeComboCustomPrompt(r.customPrompt), models: parseJson(r.models, []), members: parseJson(r.members, null), invariant: r.invariant ? parseJson(r.invariant, null) : null, capabilities: r.capabilities ? parseJson(r.capabilities, null) : null, allowedConnectionIds: parseJson(r.allowedConnectionIds, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
       connectionGroups: db.all(`SELECT * FROM connectionGroups`).map((r) => ({ id: r.id, name: r.name, description: r.description, createdAt: r.createdAt, updatedAt: r.updatedAt })),
       connectionGroupMembers: db.all(`SELECT * FROM connectionGroupMembers`).map((r) => ({ groupId: r.groupId, connectionId: r.connectionId, createdAt: r.createdAt })),
       modelAliases: {},
@@ -630,7 +630,7 @@ export async function importDb(payload, { now = Date.now() } = {}) {
       throw new Error("Combo import row is invalid");
     }
     if (Object.hasOwn(combo, "noLog") && !isBoolean(combo.noLog)) throw new Error("Combo noLog must be a boolean");
-    return { ...combo, members: normalizeComboMembers(combo.models, combo.members) };
+    return { ...combo, customPrompt: normalizeComboCustomPrompt(combo.customPrompt), members: normalizeComboMembers(combo.models, combo.members) };
   });
   const db = await getAdapter();
   // sql.js has process-local transactions, not a shared writer fence. Ordinary
@@ -855,8 +855,8 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     for (const c of comboWrites) {
       if (c.noLog === true) db.run(`INSERT INTO kv(scope, key, value) VALUES(?, ?, ?)`, ["comboNoLog", c.id, "true"]);
       db.run(
-        `INSERT OR REPLACE INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [c.id, c.name, c.kind || null, stringifyJson(c.models), c.members == null ? null : stringifyJson(c.members), c.invariant == null ? null : stringifyJson(c.invariant), c.capabilities == null ? null : stringifyJson(c.capabilities), stringifyJson(c.allowedConnectionIds || []), c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()]
+        `INSERT OR REPLACE INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [c.id, c.name, c.kind || null, stringifyJson(c.models), c.members == null ? null : stringifyJson(c.members), c.invariant == null ? null : stringifyJson(c.invariant), c.capabilities == null ? null : stringifyJson(c.capabilities), stringifyJson(c.allowedConnectionIds || []), c.customPrompt, c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()]
       );
     }
     for (const inst of mcpInstances) {
@@ -1057,7 +1057,7 @@ export async function getSelectiveTransferCatalog() {
 
 const TRANSFER_COMBO_NAME_REGEX = /^[a-zA-Z0-9_.-]+$/;
 const TRANSFER_COMBO_FIELDS = new Set([
-  "id", "name", "kind", "models", "members", "invariant", "capabilities", "allowedConnectionIds", "noLog", "createdAt", "updatedAt"
+  "id", "name", "kind", "models", "members", "invariant", "capabilities", "allowedConnectionIds", "customPrompt", "noLog", "createdAt", "updatedAt"
 ]);
 
 function transferCombo(row) {
@@ -1065,6 +1065,7 @@ function transferCombo(row) {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    customPrompt: normalizeComboCustomPrompt(row.customPrompt),
     models: parseJson(row.models, []),
     members: parseJson(row.members, null),
     invariant: parseJson(row.invariant, null),
@@ -1210,6 +1211,7 @@ export async function importSelectiveDb(bundle, selection) {
     normalizedCapabilities.capabilities :
     parseJson(existingRow?.capabilities, null);
     return {
+      customPrompt: normalizeComboCustomPrompt(combo.customPrompt),
       id, name, kind: combo.kind || null, models: stringifyJson(models), members: stringifyJson(members),
       invariant: combo.invariant ? stringifyJson(combo.invariant) : null,
       capabilities: capabilities === null ? null : stringifyJson(capabilities),
@@ -1233,9 +1235,9 @@ export async function importSelectiveDb(bundle, selection) {
     }
     for (const w of comboWrites) {
       db.run(
-        `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, models=excluded.models, members=excluded.members, invariant=excluded.invariant, capabilities=excluded.capabilities, allowedConnectionIds=excluded.allowedConnectionIds, updatedAt=excluded.updatedAt`,
-        [w.id, w.name, w.kind, w.models, w.members, w.invariant, w.capabilities, w.allowedConnectionIds, w.createdAt, w.updatedAt]
+        `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, models=excluded.models, members=excluded.members, invariant=excluded.invariant, capabilities=excluded.capabilities, allowedConnectionIds=excluded.allowedConnectionIds, customPrompt=excluded.customPrompt, updatedAt=excluded.updatedAt`,
+        [w.id, w.name, w.kind, w.models, w.members, w.invariant, w.capabilities, w.allowedConnectionIds, w.customPrompt, w.createdAt, w.updatedAt]
       );
       db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, ["comboNoLog", w.id]);
       if (w.noLog) db.run(`INSERT INTO kv(scope, key, value) VALUES(?, ?, ?)`, ["comboNoLog", w.id, "true"]);

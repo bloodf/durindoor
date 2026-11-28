@@ -110,9 +110,17 @@ const maybeAccepted = (result, { billable, modality, jobState = "submit-unknown"
   (billable ? withAcceptedJob(result, modality, jobState, jobId) : result);
 
 /**
- * A refused answer, by HTTP status. Gladia's text is never quoted. A 5xx other
- * than 503 may have come after Gladia did the work, so for a billable step its
- * outcome is unknown and it carries `acceptedJob`.
+ * A refused answer, by HTTP status. Gladia's text is never quoted. Any 5xx,
+ * 503 included, may have come after Gladia took the work: nothing here proves a
+ * 503 was refused unprocessed. For a billable step the outcome is therefore
+ * unknown and the result carries `acceptedJob` (`submit-unknown`, cost
+ * unknown), so the account loop records it and never resends the audio.
+ *
+ * A 503 keeps its status; other 5xx become 502. 429 and 503 keep a usable
+ * Retry-After (seconds or HTTP date, in the future and at most
+ * MAX_RATE_LIMIT_COOLDOWN_MS ahead); any other value is dropped. A 429 is a
+ * plain refusal with no `acceptedJob`, and so is every answer to a step with
+ * `billable: false`.
  */
 export function refusal(status, { modality, label, secrets, billable = true, retryAfter = null }) {
   if (status >= 500 && status !== 503) {
@@ -132,7 +140,8 @@ export function refusal(status, { modality, label, secrets, billable = true, ret
   if (status === 429 || status === 503) {
     const evidence = parseRateLimitEvidence({ status: 429, headers: new Headers({ "retry-after": retryAfter ?? "" }), now: Date.now() });
     const usable = evidence?.source === "retry_after" && Number.isFinite(evidence.resetAtMs) ? evidence : null;
-    return createErrorResult(status, `Gladia ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    const failed = createErrorResult(status, `Gladia ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    return status === 503 ? maybeAccepted(failed, { billable, modality }) : failed;
   }
   const passed = status >= 400 && status < 500 ? status : HTTP_STATUS.BAD_GATEWAY;
   return createErrorResult(passed, `Gladia refused the ${label} request with ${status}`, undefined, undefined, null, secrets);

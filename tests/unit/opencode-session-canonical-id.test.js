@@ -35,7 +35,7 @@ describe("OpenCode canonical free-tier session id", () => {
     expect(sessionFor("conv-a", "codex")).not.toBe(first);
   });
 
-  it("passes an already valid native session through untouched", () => {
+  it("namespaces an already valid native session", () => {
     const native = "ses_0123456789abghijklmnopqrst";
     const session = new OpenCodeExecutor().prepareRequestCredentials({
       credentials: { connectionId: "conn-a", rawHeaders: { "x-opencode-session": native } },
@@ -43,6 +43,15 @@ describe("OpenCode canonical free-tier session id", () => {
       clientTool: "claude",
     })._opencodeSession;
 
-    expect(session).toBe(native);
+    expect(session).toMatch(OPENCODE_SESSION_RE);
+    expect(session).not.toBe(native);
+    const resolve = (connectionId) => new OpenCodeExecutor().prepareRequestCredentials({
+      credentials: { connectionId, rawHeaders: { "x-opencode-session": native } },
+      providerSessionId: "conv-a", clientTool: "claude",
+    })._opencodeSession;
+    expect(resolve("conn-a")).toBe(session);
+    expect(resolve("conn-b")).not.toBe(session);
+    const nowUnits = (BigInt(Date.now()) * 0x1000n) & PREFIX_MASK;
+    expect(Math.abs(Number((decodedUnits(session) - nowUnits) / 0x1000n))).toBeLessThan(60_000);
   });
 });

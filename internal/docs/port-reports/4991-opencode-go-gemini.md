@@ -30,7 +30,7 @@ The input blob exactly matched cleared owner blob
 `4697907ce0b7563b720f70c60b11deecb3e4fd19` (no fetch needed).
 No family table/helper replacement; unknown admission and other providers stay intact.
 
-Validation: 13 scoped mock files, 118 assertions; maxWorkers=2; 300s per command.
+Validation: 13 scoped mock files, 119 assertions; maxWorkers=2; 300s per command.
 Selectors under `tests/unit/`, all with `.test.js` suffix:
 `opencode-go-gemini-4991`, `opencode-go-models`, `opencode-go-session`,
 `opencode-go-effort-parity`, `opencode-go-haiku-routing`,
@@ -50,3 +50,7 @@ No browser, e2e, Docker, live account or full suite validation; upstream accepta
 and live model availability remain unverified. No generated indices/catalog/UI edits.
 Baseline unchanged. No pushes, merges, GitHub writes or additional workers.
 Refs #2034.
+
+Gate correction: use explicit request-local transport assignment; retain the exact
+ordered legacy-lane assertion and separately assert the complete four-lane inventory.
+Anti-slop gate: zero diagnostics across 3757 files; no baseline changes.

@@ -1,0 +1,15 @@
+# Frozen 9router default-branch commit coverage
+
+## Boundary and interval
+
+The last recorded default-branch commit disposition is the release commit `5ae63d22847e07042e235b40e1d926b65e509013`. The [release intake, lines 1-13](1072-nov24-5ae63d.md) explicitly dispositions that exact commit as not applicable: its parent diff changes upstream release notes and package versions, while DurinDoor has its own release lifecycle. Its recorded parent and prior cutoff is `6b8b7ceb9f8809b6df73a4c3bf4d6c98295cd734`; the [master commit ledger, lines 1-7](1072-nov23-master-commits-0.md) records that parent as ported with source and fixture references. This is a commit disposition, not an inference from an open PR row.
+
+The owner freeze at `2026-11-27T23:49:25.752045+00:00` pins `decolua/9router` master to the same `5ae63d22847e07042e235b40e1d926b65e509013`. The local Git commit object confirms its single parent is `6b8b7ceb9f8809b6df73a4c3bf4d6c98295cd734` and its subject is `# v0.5.123 (2026-11-22)`. The exact reachability interval `5ae63d22847e07042e235b40e1d926b65e509013..5ae63d22847e07042e235b40e1d926b65e509013` contains **0 commits**, including merge and side-branch ancestors. `git rev-list --count` returned `0`. There are therefore no subsequent commits to classify as ported, already present, not applicable, or unresolved, and no merge relationships inside the interval. The boundary commit itself retains the recorded not-applicable disposition above; it is excluded from the interval.
+
+The [provider incremental census, lines 5-10 and 29-31](2026-11-27-provider-incremental-census.md) independently records the same master SHA and no movement since its baseline at the time of that census. Its provider-focused scope and open-PR counts do not establish disposition of all historical default-branch commits. The release intake supplies the later exact commit disposition. The earlier parent is a different, explicitly recorded cutoff, not an alternative needed to define this interval: using it would include one commit, `5ae63d22847e07042e235b40e1d926b65e509013`, whose separate disposition is already recorded.
+
+## Follow-up and limits
+
+There are no missing commit dispositions in this finite interval, so there are no commit follow-up units to propose here. This conclusion does not resolve the separate frozen open-PR census or assert complete upstream parity. The earlier master ledgers record their own dispositions and evidence; this audit did not redo them or verify every historical claim.
+
+This is a static, source-record and local Git-object audit. Prior reports cite source and fixtures, but their citations are not new test results. No mock, integration, browser, end-to-end, or live-provider behavior was exercised in this audit. No current upstream branch or live provider was queried, and no missing object or rate-limited retrieval was encountered for the stated interval. The result is limited to reachability after the recorded boundary through the frozen SHA, not a claim about behavior, deployment, or upstream parity.

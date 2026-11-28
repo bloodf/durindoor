@@ -55,3 +55,22 @@ The command uses loopback HTTP and the existing local CLI management token from
 the same `DATA_DIR` as the server. It does not start the gateway, run updates, or
 contact model providers. Remote profiles and credential provisioning remain
 outside this command's scope. Launcher flags such as `--host` are not accepted.
+
+## Developer boundary: package-local runtime predicates
+
+The published package ships `cli/` as `src/`, so an installed launcher has no
+repository tree next to it. Modules under `cli/src/cli/` therefore load the
+runtime predicates from the packaged copy in
+`cli/src/shared/utils/typeChecks.cjs`, using the package-local
+`../../shared/utils/typeChecks.cjs` specifier.
+
+A relative import that climbs above the package root resolves outside
+`node_modules/durindoor` and fails at runtime with `MODULE_NOT_FOUND`, even
+though the same import works in a repository checkout. Keep every CLI import
+inside the package.
+
+The packaged copy mirrors the canonical `src/shared/utils/typeChecks.cjs`. Keep
+the two in sync when the predicates change.
+`tests/unit/cli-package-predicate-boundary.test.js` loads the real CLI modules
+out of a private installed-package layout and fails when an import escapes the
+package.

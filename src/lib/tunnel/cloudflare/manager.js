@@ -132,7 +132,9 @@ export async function enableTunnel(localPort = getAppPort()) {
       if (onUnexpectedExit) onUnexpectedExit();
     });
 
-    const { tunnelUrl } = await spawnQuickTunnel(localPort, onUrlUpdate);
+    // The guard runs after ensureCloudflared. Disable during that await must
+    // not be followed by a config write or a child.
+    const { tunnelUrl } = await spawnQuickTunnel(localPort, onUrlUpdate, () => operationOwns(token));
     console.log(`[Tunnel] spawned: ${tunnelUrl}`);
     throwIfCancelled(token);
 

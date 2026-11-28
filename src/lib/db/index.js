@@ -333,6 +333,15 @@ export {
   QuotaReservationError, QuotaCapacityUnavailableError } from
 "./repos/quotaReservationsRepo.js";
 
+// WebAuthn credentials. Portable export/import does not read or write them.
+// getPasskeyById is the server record used by a later session check.
+// getPasskeys is the seven-field public shape from toPublicPasskey.
+export {
+  getPasskeys, getPasskeyById, countPasskeys, countRemotePasskeys,
+  createPasskey, commitVerifiedPasskeyCounter, renamePasskey, deletePasskey,
+  passkeySessionAllows } from
+"./repos/passkeysRepo.js";
+
 // Combos
 export {
   getCombos, getComboById, getComboByName, getComboForModel,
@@ -573,6 +582,7 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
       for (const key of SCRUBBED_SETTING_SECRET_KEYS) delete out.settings[key];
     }
 
+    // passkeys and passkeySessionRevocations are omitted on purpose.
     return out;
   });
 }
@@ -582,6 +592,8 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     throw new Error("Invalid database payload");
   }
   rejectAntigravityRotationPayload(payload);
+  // payload.passkeys and payload.passkeySessionRevocations are ignored.
+  // Import does not delete the live credential or revocation rows.
   const incomingNodes = payload.providerNodes ?? [];
   if (!Array.isArray(incomingNodes)) throw new Error("providerNodes must be an array");
   assertUniqueNonEmpty(incomingNodes, "id", "Provider node", { revealDuplicate: false });

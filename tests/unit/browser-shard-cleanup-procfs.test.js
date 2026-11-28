@@ -154,14 +154,24 @@ describe("identity classification", () => {
     expect(classify(proc, 40)).toMatchObject({ verdict: "uncertain", reason: "stat malformed" });
     expect(classify(proc, 41)).toMatchObject({ verdict: "uncertain", reason: "status malformed" });
     expect(classify(proc, 42)).toMatchObject({ verdict: "uncertain", reason: "status malformed" });
+    // Directory ownership is not a uid when the status body was readable.
+    // A third-party owner must not turn a missing Uid line into "another uid".
+    const read41 = readProcessIdentity(41, proc.root, { readFile: proc.readFile });
+    expect(classifyProcess({ ...read41, dirUid: 1001 }, owner, euid)).toMatchObject({
+      verdict: "uncertain",
+      reason: "status malformed",
+    });
     expect(classify(proc, 43)).toMatchObject({ verdict: "uncertain", reason: "stat EACCES" });
-    // With status unreadable, /proc/<pid>'s owner is the task's euid, or root
-    // for a non-dumpable task: only a third uid proves the process foreign.
+    // Status is unreadable. The directory owner is the uid evidence, and this
+    // fixture also carries the shard token, so a third-party owner stays
+    // uncertain. A third uid proves the process foreign only with no token.
     const dirUid = fs.statSync(path.join(proc.root, "44")).uid;
-    expect(classify(proc, 44).verdict).toBe(dirUid === euid || dirUid === 0 ? "uncertain" : "foreign");
+    const ownedDir = dirUid === euid || dirUid === 0;
+    expect(classify(proc, 44)).toMatchObject(ownedDir
+      ? { verdict: "uncertain", reason: "status EACCES" }
+      : { verdict: "uncertain", reason: "carries this shard's token under another uid", tokenSeen: true });
     const read44 = readProcessIdentity(44, proc.root, { readFile: proc.readFile });
     expect(classifyProcess({ ...read44, dirUid: 1001, environ: ["PATH=/usr/bin"] }, owner, euid).verdict).toBe("foreign");
-    // ...unless this shard's token is visible: then it stays uncertain.
     expect(classifyProcess({ ...read44, dirUid: 1001 }, owner, euid)).toMatchObject({ verdict: "uncertain", tokenSeen: true });
   });
 

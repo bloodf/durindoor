@@ -51,8 +51,10 @@ Private environment `/var/tmp/dd-orq.DqYYcQ` used stripped HOME, DATA_DIR, tempo
 
 On merge commit `910cd154ff1060a29bf6da5d73aaeee34055a4d3`, before the path correction, the private command `cd tests && node node_modules/vitest/vitest.mjs run unit/frozen-existing-contract-4959.test.js unit/qwen-cloud-region-discovery-2034.test.js --maxWorkers=2` exited 1. `frozen-existing-contract-4959.test.js` failed to collect: `Cannot find module '/open-sse/services/clinepassModels.js'`. `qwen-cloud-region-discovery-2034.test.js` ran 39 tests, 38 passed, and `leaves another provider's resolver untouched` failed with `Cannot read properties of undefined (reading 'map')` at line 393. Log: `/var/tmp/dd-orq.DqYYcQ/tmp/fixture-before.log`.
 
-The correction changes only those two specifiers to `open-sse/services/catalogs/clinepassModels.js` and `open-sse/services/catalogs/cloudflareModels.js`. Assertions, mocked DTOs, and production behavior stay as they were. Post-correction results are recorded after that commit is tested.
+The correction changes only those two specifiers to `open-sse/services/catalogs/clinepassModels.js` and `open-sse/services/catalogs/cloudflareModels.js`. Assertions, mocked DTOs, and production behavior stay as they were.
 
 ## Focused verification
 
-Recorded after the committed candidate runs. Not a passing claim until those commands finish.
+On fixture commit `4638347430dff2e637d7ecbd8c9691748d9a7f6d`, one private command ran the two corrected fixtures and the three focused files: `cd tests && node node_modules/vitest/vitest.mjs run unit/frozen-existing-contract-4959.test.js unit/qwen-cloud-region-discovery-2034.test.js unit/1300-v5-storybook-inventory.test.js unit/vitest-config-runtime.test.js unit/vitest-projects-classifier.test.js --maxWorkers=2`. Exit 0. Five files, 89 tests passed, 0 failed: classifier 43, Clinepass contract 2, config runtime 2, Qwen discovery 39, strict inventory 3. The Clinepass case still printed `Could not fetch System One provider nodes` and passed. Guards on that commit passed: non-empty report, config blob `f473e268cf8a820d0a04e42d02138b6ba4da1503`, empty known-fails blob, and ancestry of `3165f9f925`, `44c38b7b89`, `4dc15e6a50`, and `1a790a2b16`. Log: `/var/tmp/dd-orq.DqYYcQ/tmp/focused-after.log`.
+
+This documentation commit does not change source, inventory, config, or tests. Root integration was still `759f20a25574ccec2285060c79ed631e7e4c240f` before the commit. No full suite, browser, main push, or live qualification is claimed.

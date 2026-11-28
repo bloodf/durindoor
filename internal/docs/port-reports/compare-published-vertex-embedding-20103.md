@@ -1,91 +1,43 @@
 # Compare published Vertex embedding source with local scope (#20103)
 
-Status: **read-only comparison.** No product, test, CI, registry, auth-registration or probe change. No port, no install, no network probe. The embedding gaps recorded in [omni-20103-vertex-embeddings-scope.md](omni-20103-vertex-embeddings-scope.md) remain open. This report adds only what that report does not cover: the source-identity check for the published head, the region-versus-location resolution, and one host-mapping difference that a port must decide on.
+Status: **unresolved embedding implementation**. The published auth head was inspected and does not contain the Vertex embedding adapter or catalog described below. This corrects the earlier report's claim that the published object was unavailable. It does not change product code, registration or public activation. Flag the missing embedding slice to Auth; do not duplicate its activation work. No parity or runtime claim follows from this static comparison.
 
-Speech, audio and video are not embeddings. The staged native Vertex TTS/STT and music/video adapters are out of this comparison. See [native-vertex-tts-stt.md](native-vertex-tts-stt.md).
+The existing [#20103 scope disposition](omni-20103-vertex-embeddings-scope.md) records the five embedding gaps, decisions and proposed fixtures. The [#1072/#1073 post-#2690 dispositions](1072-1073-post-2690-dispositions.md) record the integration context. Those dispositions were read before this correction; unchanged work is not repeated. Earlier statements in the scope report about the published objects being unavailable describe that earlier checkout, not this comparison.
 
-## Read before work
+## Objects and boundaries
 
-Existing dispositions read first, so unchanged work is not repeated:
+- Source: OmniRoute #20103, exact commit `3a17f7e908308a217887a7617c2c793b95ea83c0`. Published Auth: exact commit `8f4fc37ee778aeb99f59e450de5ff932e95dae1b`. Both resolve as commits with `git cat-file -t` and their files were read with `git show`.
+- Local comparison: HEAD `e08b599d9349ddfec960b6b0cbe847ac555768e5`. Published and local files differ in places, so findings below identify the side inspected. Neither is assumed identical to the other.
+- `6ffbc92fd928deecf3b352709f167a9034c66de3` is an ancestor of the published head; its staged Vertex audio work is not embedding completion. The previously recorded full registration identifier `014c33b57a3a4a87119bb9038af420d1d00761c6d8` is not a valid object in this checkout. No conclusion about its contents follows. Speech, music and video remain separate capabilities; see [native Vertex TTS/STT](native-vertex-tts-stt.md).
 
-- [omni-20103-vertex-embeddings-scope.md](omni-20103-vertex-embeddings-scope.md): verified gaps 1 to 5, the four unresolved decisions (mint ordering, location field, client error ordering, mint cancellation), the usage decision, and the proposed offline fixtures. All still stand. This report does not re-derive them.
-- [1072-1073-post-2690-dispositions.md](1072-1073-post-2690-dispositions.md): integration reference recorded there. Not re-derived here.
-- [native-vertex-tts-stt.md](native-vertex-tts-stt.md) and [parity-catalog-vertex-21432.md](parity-catalog-vertex-21432.md): speech and catalog context. Not embedding completion.
+References below use `source:path:line` for `3a17f7e` and `auth:path:line` for `8f4fc37`; line numbers refer to the pinned Git objects, not the working tree.
 
-## Identity of the compared objects
+## Embedding comparison
 
-| Name in brief | Resolved here | Result |
+| Scope | Source at `3a17f7e` | Published Auth at `8f4fc37` |
 | --- | --- | --- |
-| Requested source `3a17f7e908308a217887a7617c2c793b95ea83c0` | Commit present in the local object store. Merge commit "Merge remote-tracking branch 'origin/release/v3.8.55' into HEAD". Parents `f86e7cab9978aacc4f33005534a43b5509798c8f` and `c71f0065a7efe9230ec23b96a12253b050c4d7ad`. | **Resolved.** Compared by `git show <sha>:<path>`. |
-| Published auth head `8f4fc37ee778aeb99f59e450de5ff932e95dae1b` | `git cat-file -t` returns `fatal: remote error: upload-pack: not our ref`. Not in this clone. | **Unresolved. Not compared.** Nothing below is a claim about its contents. |
-| Existing staging `6ffbc92fd928deecf3b352709f167a9034c66de3` | Commit present locally. Subject `fix(parity): satisfy anti-slop rules in staged Vertex audio adapters`. It is **not** an ancestor of the current HEAD. | **Resolved.** Speech and audio staging. Not embedding completion. |
-| Existing registration `014c33` | `git cat-file -t 014c33` returns `Not a valid object name`. The full registration identifier named in [omni-20103-vertex-embeddings-scope.md](omni-20103-vertex-embeddings-scope.md) (`014c33b57a3a4a87119bb9038af420d1d00761c6d8`) is also not a local object. | **Unresolved identity.** Not inspected. |
-| Local HEAD | `e69356476969acd969e167979ca903c82e9bfdde` on `orq/tp5znk/compare-published-vertex-embedding-20103-a1`. Tracked tree clean. Untracked `.omc/` directories only. | Local side of the comparison. |
+| Routing | `open-sse/handlers/embeddings.ts:56-68,521-522` imports the Vertex transport and auth helpers and selects `vertex-predict`. | `open-sse/handlers/embeddingsCore.js:7,72-76` imports `getEmbeddingAdapter` from `embeddingProviders/index.js` and returns unsupported when lookup fails. That registry's imports and entries at `index.js:3-41` contain no Vertex adapter or `vertex` key; its fallback only matches `openai-compatible-` and `custom-embedding-` prefixes. Thus lookup for `vertex` returns null. |
+| Catalog | `open-sse/config/embeddingRegistry.ts:229-246` registers `vertex-predict` and three models: `text-embedding-005` and `text-multilingual-embedding-002` at 768 dimensions, `gemini-embedding-001` at 3072. | `open-sse/providers/registry/vertex.js:59` lists LLM, image-to-text, video, TTS, STT and music, without embeddings. Its TTS, STT and music configurations at lines 65-89 are media capabilities, not an embedding catalog. |
+| Transport | `open-sse/handlers/vertexEmbeddings.ts:16-23,37-101` builds native `:predict` requests, validates inputs and dimensions, fans out `gemini-embedding-001`, maps predictions and checks their count. The handler dispatches the plan at `embeddings.ts:797-864`. | The published embedding registry has no Vertex route to a corresponding transport. The Vertex chat executor is not an embedding adapter. The earlier scope report records the request and response gaps in detail. |
+| Usage | `vertexEmbeddings.ts:93-101` estimates prompt tokens and returns the same total. | `embeddingsCore.js:185` calls `mediaAccounting`; `mediaAccounting.js:13-17,22-33` starts with empty tokens and unknown cost and populates tokens from a provider usage object when present. There is no Vertex embedding response path on which to observe accounting. The treatment of estimates remains a design decision. |
+| Credentials | `embeddings.ts:801-830` requires service-account JSON and its project, email and private key, validates the plan before dispatch, and reads `providerSpecificData.region`. Lines 842-847 mint a bearer token with a timeout before the predict calls. | `embeddingsCore.js:131` invokes media credential refresh after an authentication response; `open-sse/executors/vertex.js:151-158` delegates service-account refresh to `refreshVertexToken`. Chat's `execute` mints before sending at lines 161-173. Neither establishes a Vertex embedding mint path. Express keys are rejected by the source embedding prepare step; chat's raw-key behavior is not embedding support. |
 
-Flag to Auth: the published head `8f4fc37` and the registration `014c33…` are not reachable from this clone. Auth must make the object reachable from a ref this clone can fetch, or state the commit that the published claim names. Until then, no published-versus-source claim is made for this slice.
+The local scope report independently records the same missing Vertex adapter, catalog, transport, fan-out and usage estimate in its checkout. At the present local HEAD, these remain unresolved embedding work, not an already-present or not-applicable disposition. The existing credential helper is reusable infrastructure, not a completed embedding implementation. Mint ordering, validation ordering, cancellation and accounting remain with their recorded owners and decisions.
 
-## Embedding paths: source versus local
+## Region, location and hosts
 
-Source paths are read from `3a17f7e` (`git show`). Local paths are read from the working tree at HEAD.
+The field names describe the same intended location input, but reading a different property is observable behavior. Source `embeddings.ts:817-829` reads only `providerSpecificData.region`; `vertexEmbeddings.ts:16,37-44` defaults a missing or empty value to `us-central1`. Published chat `open-sse/executors/vertex.js:101-119` reads `providerSpecificData.location` and uses a model default where applicable, otherwise `us-central1`. A connection containing only one of these fields can therefore select different locations. No fallback between them is established by these paths. The field choice remains open.
 
-| Path | Source at `3a17f7e` | Local HEAD | Result |
+The host mapping is a separate difference. Source `open-sse/config/vertexModels.ts:20-31` returns the EU representative host only for `eu`, and the global host otherwise. Published `open-sse/executors/vertex.js:74-77` uses the matching representative host for both `us` and `eu`. The local executor also contains this mapping. For project-scoped paths:
+
+| Selected location | Source embedding host | Published chat host | Path location |
 | --- | --- | --- | --- |
-| Route dispatch | `open-sse/handlers/embeddings.ts` has a `vertex-predict` plan and a `vertexServiceAccount` slot. | `open-sse/handlers/embeddingsCore.js` looks up `getEmbeddingAdapter(provider)`. `EMBEDDING_ADAPTERS` has no `vertex` key. Returns 400 `does not support embeddings`. | Gap 1 in the scope report. Unchanged. |
-| Catalog | `open-sse/config/embeddingRegistry.ts` has a `vertex` entry with three models. | No Vertex embedding catalog. `open-sse/providers/registry/vertex.js` `serviceKinds` has no embedding kind. | Gap 2. Unchanged. |
-| Predict URL | `resolveVertexEmbeddingUrl(model, project, region)` in `open-sse/handlers/vertexEmbeddings.ts`. Default location `us-central1`. | None. Chat URLs come from `vertexLocationBase` in `open-sse/executors/vertex.js`. | Gap 3. Unchanged. |
-| Body and fan-out | `instances` with `RETRIEVAL_QUERY`. `parameters.outputDimensionality` only for a positive integer. Max 250 instances. Single-instance model sends one body per input. | None. | Gaps 3 and 4. Unchanged. |
-| Response and count check | `predictions[].embeddings.values` mapped to OpenAI list. Count mismatch fails closed. Reply capped at 16 MiB. | None. | Gap 3. Unchanged. |
-| Usage | `estimateInputTokens` sets `prompt_tokens` and `total_tokens` (no provider usage block). | `open-sse/handlers/mediaAccounting.js` defaults to `state: "complete"`, empty tokens, `cost: null`. | Gap 5 and the usage decision. Unchanged. |
-| Region or location credential | Embedding path reads `region`. Source comment says `region || us-central1`. | Chat executor reads `providerSpecificData.location` (`open-sse/executors/vertex.js` line 103). No embedding reader. | **Naming gap, plus a host behavior gap below.** |
-| Host helper | `getVertexHost(region)` in `open-sse/config/vertexModels.ts`. | Absent. `git grep getVertexHost` in HEAD finds no match. Local `vertexLocationBase` in `open-sse/executors/vertex.js` lines 74 to 76 instead. | Helper not in tree. Port must write one (already in scope report). |
-| Express key | Refused with 400 before any network call. | Chat path puts a raw key into the URL query. | Must hold in any port (already in scope report). |
-| Token mint | Embedding dispatch mints in the dispatch stage. | `refreshVertexToken` in `open-sse/services/tokenRefresh.js`, reactive 401/403 refresh in `embeddingsCore.js`. No `signal` parameter. | Mint ordering and cancellation decisions. Unchanged. |
-| Tests | `tests/unit/vertex-embeddings-handler.test.ts` present at source. | None for Vertex embeddings. | Fixture plan in scope report. Unchanged. |
+| `eu` | `aiplatform.eu.rep.googleapis.com` | `aiplatform.eu.rep.googleapis.com` | `eu` |
+| `us` | `aiplatform.googleapis.com` | `aiplatform.us.rep.googleapis.com` | `us` |
+| `us-central1`, `global` or another value | `aiplatform.googleapis.com` | `aiplatform.googleapis.com` | selected value |
 
-## Region versus location: resolution
+This table compares the URL construction in the two paths, not live endpoint behavior. The source comment says multi-region hosts and paths must match, while its implementation sends `us` to the global host. The reason and provider acceptance are unverified. A future embedding implementation must explicitly decide and test both the field and host mapping; this report does not decide that source or published chat behavior is correct.
 
-Question: is the source `region` field a naming difference or a behavior difference from the local `location` field?
+## Verification and limits
 
-**Naming.** Both names select the same thing, a Vertex location (`us-central1`, `us`, `eu`, `global`). Source embeddings read `providerSpecificData.region`. Local chat reads `providerSpecificData.location`. A port that reads `region` gives a second field name for one connection. A port that reads `location` differs from source. The scope report already lists this as an open decision. It is still open.
-
-**Behavior.** The field name is not the only difference. The host mapping differs for `us`:
-
-| Input | Source `getVertexHost` plus source path | Local `vertexLocationBase` |
-| --- | --- | --- |
-| `eu` | host `aiplatform.eu.rep.googleapis.com`, path `locations/eu` | host `aiplatform.eu.rep.googleapis.com`, path `locations/eu` |
-| `us` | host `aiplatform.googleapis.com` (global), path `locations/us` | host `aiplatform.us.rep.googleapis.com`, path `locations/us` |
-| `us-central1` or other | host `aiplatform.googleapis.com`, path `locations/<name>` | host `aiplatform.googleapis.com`, path `locations/<name>` |
-| empty | host global, path `locations/us-central1` | `us-central1` default, global host |
-
-Source's own comment in `vertexModels.ts` says the host and location "cannot be mixed". A multi-region path (`locations/us`) on the global host is the mix it describes. So the `us` row of the source is either a source defect or an undocumented choice. This comparison cannot tell which. No live probe was run, so neither outcome is confirmed against Google.
-
-Disposition: a port must not copy `getVertexHost` literally. It must choose one of two mappings and test it:
-
-1. Match local chat (`us` and `eu` both use `.rep` hosts). Consistent with the chat path that already works in this tree.
-2. Match source (`eu` only). Consistent with upstream, but gives a different host for `us` than local chat uses for the same connection.
-
-This decision belongs with the location-field decision. It is not resolved by this report.
-
-## Confirmed without change
-
-- Source embedding paths exist only at `3a17f7e`. None of the source embedding files are in HEAD. The source-only files are `open-sse/handlers/vertexEmbeddings.ts`, `open-sse/config/vertexModels.ts`, `open-sse/executors/vertexAuth.ts`, `open-sse/executors/vertex.ts` (source version), and `tests/unit/vertex-embeddings-handler.test.ts`. `open-sse/handlers/embeddings.ts` exists in both trees with different content. Port work is still open for all five gaps.
-- No speech, music or video file is an embedding path. The `native-vertex-*` directories are not consumed by any embedding route in HEAD.
-
-## Auth boundary
-
-- Published-head claim (`8f4fc37`): not verified. Not duplicated here.
-- Registration `014c33…`: not verified. Not duplicated here.
-- Public activation work: not part of this report. This report records only the comparison result for the embedding slice.
-
-## Verification
-
-Read-only evidence collected:
-
-- `git cat-file -t` on `3a17f7e…`, `6ffbc92…`, `8f4fc37…`, `014c33` (results in the identity table).
-- `git log -1` and `git cat-file -e` for the source embedding paths at `3a17f7e…` and for HEAD.
-- `git show 3a17f7e…:<path>` for the source embedding handler, the host helper, and the `embeddings.ts` dispatch.
-- `git grep` and `grep` over HEAD for `getVertexHost`, the `vertex` embedding adapter key, the `text-embedding-005` catalog entry and the Vertex location reads.
-
-Not run: installs, the test suite, provider or network probes, `gh` calls, any upstream script, filesystem-wide search, and any write outside this file. No product, test, CI or registry file changed.
-
-The docs check and whitespace check run against this file only. Results are in the commit notes.
+Read the pinned objects with `git cat-file` and `git show`, including the source embedding dispatch, transport, catalog and host helper, and the published embedding registry, core, Vertex registry, executor and accounting. Checked ancestry of `6ffbc92` against the published head and inspected the local comparison paths. Static inspection does not prove provider availability, quota, endpoint acceptance or runtime execution. No installs, network or provider calls, registration, probes, production, test, CI or registry edits were made. The required docs checker and `git diff --check` are run for this correction separately.

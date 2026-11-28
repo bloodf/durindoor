@@ -16,6 +16,7 @@ const buildDistDir = path.join(appDir, buildDistDirName);
 
 // Exclude patterns for files/folders we don't want to copy
 const EXCLUDE_PATTERNS = [
+  ".build-home",    // Private synthetic build HOME
   "@img",           // Sharp image processing (not needed with unoptimized images)
   "sharp",          // Sharp core lib (not needed with unoptimized images)
   "detect-libc",    // Sharp dependency
@@ -159,6 +160,7 @@ function copyRuntimeModules(sources, dest, sourceRoot) {
 
 // Reject external links instead of pulling shared dependencies or ancestors in.
 function copyRecursive(src, dest, sourceRoot, fallbackModules = null) {
+  if (src.split(/[\\/]/).includes(".build-home")) return;
   if (!fs.existsSync(src)) {
     console.warn(`Warning: Source ${src} does not exist`);
     return;
@@ -426,6 +428,10 @@ try {
   console.error("❌ MITM build failed");
   process.exit(1);
 }
+
+const { scrubBuildHomeTraces, assertNoBuildHomeArtifacts } = require("./buildHomeArtifacts");
+scrubBuildHomeTraces(cliAppDir);
+assertNoBuildHomeArtifacts(cliAppDir);
 
 console.log("✨ CLI package build completed!");
 console.log(`📁 Output: ${cliAppDir}`);

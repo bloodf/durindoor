@@ -113,6 +113,7 @@ describe("DurinDoor model mapping", () => {
   });
 
   it("maps exact gateway model effort surfaces", () => {
+    const declaredEfforts = ["low", "high", "max"];
     const { models } = mapDurinDoorModels([
       {
         id: "kimi/kimi-k3",
@@ -120,6 +121,7 @@ describe("DurinDoor model mapping", () => {
           reasoning: true,
           thinkingFormat: "kimi",
           thinkingCanDisable: false,
+          thinkingEfforts: declaredEfforts,
           contextWindow: 262_144,
           maxOutput: 131_072,
         },
@@ -136,7 +138,7 @@ describe("DurinDoor model mapping", () => {
       },
     ]);
 
-    expect(models[0]?.thinking).toEqual({ mode: "effort", efforts: ["max"], requiresEffort: true });
+    expect(models[0]?.thinking).toEqual({ mode: "effort", efforts: declaredEfforts, requiresEffort: true });
     expect(models[1]?.thinking).toEqual({
       mode: "effort",
       efforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
@@ -285,7 +287,7 @@ describe("DurinDoor extension lifecycle", () => {
         durindoorExtension(state.pi as never);
 
         await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
-        expect(requestUrl).toBe("http://127.0.0.1:11434/v1/models");
+        expect(requestUrl).toBe("http://127.0.0.1:20128/v1/models");
         expect(requestInit?.headers).toBeUndefined();
         const provider = (state.registrations[0] as [string, Record<string, unknown>])[1];
         expect(provider.apiKey).toBe("N/A");

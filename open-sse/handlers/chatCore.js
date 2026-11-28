@@ -1,4 +1,5 @@
 import { isolateZaiRequestProof } from "../services/zaiRequestProof.js";
+import { normalizeCompressionEvent } from "../services/compression/telemetry.js";
 import { estimateCompressionTokens } from "../services/compression/stats.js";
 import { githubRateLimit } from "./chatCore/githubRateLimit.js";
 import { updateProviderConnection } from "@/lib/localDb.js";
@@ -33,7 +34,7 @@ import { HTTP_STATUS, VALIDATE_OUTBOUND } from "../config/runtimeConfig.js";
 import { applyStatusRestatement, parseRestatedRateLimitEvidence } from "../config/upstreamStatusRestatement.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
 import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } from "../utils/tokenSaverBridge.js";
-import { trackPendingRequest, finishActiveSession, appendRequestLog, saveRequestDetail } from "@/lib/usageDb.js";
+import { trackPendingRequest, finishActiveSession, appendRequestLog, saveRequestDetail, saveRequestUsage } from "@/lib/usageDb.js";
 import { PayloadAdmissionError } from "../services/payloadAdmission.js";
 import { acquireMany, getConcurrencyLimit, ConcurrencyGateTimeoutError } from "../services/concurrencyGate.js";
 import {
@@ -67,7 +68,7 @@ import { salvageOrphanedToolResults, ensureToolCallIds, fixMissingToolResponses,
 import { injectCaveman } from "../rtk/caveman.js";
 import { injectPonytail } from "../rtk/ponytail.js";
 import { injectCustomPrompt } from "../rtk/customPrompt.js";
-import { compressMessages, resolveTokenSaverEnabled, normalizeTokenSaverEvent } from "../rtk/index.js";
+import { compressMessages, resolveTokenSaverEnabled } from "../rtk/index.js";
 import { compressWithHeadroom, formatHeadroomLog, formatHeadroomSizeLog, isHeadroomPhantomSavings, classifyHeadroomDiagnostic } from "../rtk/headroom.js";
 import { compressWithPxpipe, normalizePxpipeResult } from "../rtk/pxpipe.js";
 import { enforceCursorCapabilities, getCapabilitiesForModel, resolveModelLimits } from "../providers/capabilities.js";
@@ -81,7 +82,8 @@ import { estimateTokens, countInputTokens } from "./countTokensCore.js";
 import { runCompressionSeam } from "./chatCore/compressionHook.js";
 import { shouldProtectCachedPrefix } from "../config/promptCacheProviders.js";
 import { isOpenRouterAnthropicModel } from "../translator/concerns/openrouterAnthropicCache.js";
-import { gateStep } from "../services/compression/fidelityGate.js";
+import { runCompressionStage } from "../services/compression/stage.js";
+import { resolveCompressionConfig } from "../../src/shared/utils/compressionConfig.js";
 import { maskRequestContent, normalizeMaskingMode } from "../services/contentMasking.js";
 import { applyResponseMasking } from "../services/responseMasking.js";
 import { stripUnsupportedModalities, hasMediaBlocks } from "../translator/concerns/modality.js";
@@ -130,16 +132,8 @@ const COMPRESSION_HEADER = "X-DurinDoor-Compression";
  * and reports no stats.
  */
 function compressRtkGated(target, enabled, gate, log) {
-  if (!gate || !enabled) return compressMessages(target, enabled);
-  const before = structuredClone(target);
-  const stats = compressMessages(target, enabled);
-  if (!stats?.hits?.length) return stats;
-  const verdict = gateStep(before, target, gate);
-  if (verdict.passed) return stats;
-  log?.warn?.("COMPRESS", `engine rtk failed, step rolled back: fidelity gate rejected step (${verdict.failedInvariant}: ${verdict.detail})`);
-  for (const key of Object.keys(target)) delete target[key];
-  Object.assign(target, before);
-  return null;
+  if (!enabled) return null;
+  return runCompressionStage(target, (working) => compressMessages(working, true), { id: "rtk", gate, log });
 }
 
 /**
@@ -389,6 +383,27 @@ function buildChatProxyOptions(credentials) {
  * @param {object} [options.executorOverride] - Server-bound executor for a scoped dispatch.
  * @param {string} options.sourceFormatOverride - Override detected source format (e.g. "openai-responses")
  */
+
+/**
+ * Cookie providers whose executor marks a billable send it cannot prove.
+ * `claudeRequestScoped` on the executor result, or on an error thrown after that
+ * send, is the only selector. Client bodies, headers and error codes are not.
+ * The row is a possible-billing marker for transport the tests mock. It is not
+ * a measured charge and it is not evidence the live vendor accepted the turn.
+ * Tencent and MaxAI keep their existing accepted-body path.
+ */
+const COOKIE_OUTCOME_RECEIPT_PROVIDERS = new Set([
+  "blackbox-web",
+  "yuanbao-web",
+  "tinycms-web",
+  "notrack-web",
+  "notion-web",
+  "poe-web",
+  "promptql",
+  "muse-spark-web",
+  "conol-web",
+]);
+
 export async function handleChatCore(options) {
   const pendingGuard = { release: null };
   try {
@@ -402,7 +417,7 @@ export async function handleChatCore(options) {
   }
 }
 
-async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCredentials, executorOverride, log, refreshCredentials, onCredentialsRefreshed, onRequestSuccess, onEmptyStream, onProviderAttempt, quotaReservation = null, abortSignal = null, onDisconnect, onUpstreamEmptyExhausted, clientRawRequest, connectionId, comboId = null, comboName = null, comboNoLog = false, userAgent, apiKey, apiKeyId = null, billingEpoch, apiKeyName = "Local (No API Key)", ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, comboPrompts = [], pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeAllowedModels, onPxpipeEvent, onHeadroomEvent, onTokenSaverEvent, sourceFormatOverride, providerThinking, providerConcurrencyLimit, globalConcurrentRequests = 0, compressionEnabled, compressionEngines, contentMasking = null, compressionFidelityGate = false, compressionAdaptive = null, skipPonytailCommands = false, claudeClassifierCompat, modelCapabilities = null, accountSwitched = false, accountFailoverAvailable = false }, pendingGuard) {
+async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCredentials, executorOverride, log, refreshCredentials, onCredentialsRefreshed, onRequestSuccess, onEmptyStream, onProviderAttempt, quotaReservation = null, abortSignal = null, onDisconnect, onUpstreamEmptyExhausted, clientRawRequest, connectionId, comboId = null, comboName = null, comboNoLog = false, userAgent, apiKey, apiKeyId = null, billingEpoch, apiKeyName = "Local (No API Key)", ccFilterNaming, rtkEnabled = false, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, comboPrompts = [], pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeAllowedModels, onPxpipeEvent, onHeadroomEvent, onTokenSaverEvent, sourceFormatOverride, providerThinking, providerConcurrencyLimit, globalConcurrentRequests = 0, compressionEnabled, compressionEngines, contentMasking = null, compressionFidelityGate = false, compressionAdaptive = null, skipPonytailCommands = false, claudeClassifierCompat, modelCapabilities = null, accountSwitched = false, accountFailoverAvailable = false }, pendingGuard) {
   const sourceFormat = sourceFormatOverride || detectFormat(body);
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
@@ -775,13 +790,30 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   salvageOrphanedToolResults(body);
   fixMissingToolResponses(body);
 
+  // Low-level callers historically opt into RTK; dispatch supplies the resolved
+  // settings default (on) explicitly. Keep that invocation contract separate from
+  // missing stored settings, which the shared resolver defaults centrally.
+  // One runtime config view; stack aliases retain the historical flat OR map read.
+  ({ rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
+    headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
+    pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
+    compressionFidelityGate, compressionAdaptive } = resolveCompressionConfig({
+    rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
+    headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
+    pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
+    compressionFidelityGate, compressionAdaptive,
+  }));
+
   // Headroom: compress the SOURCE messages BEFORE translation so every output
   // format (commandcode, ollama, gemini, ...) is covered, not just openai/claude.
   // Uses sourceFormat so body.messages is present. Reporting happens after
   // translation from the captured stats. Optional external proxy; fail-open.
   const headroomDiagnostics = {};
   const headroomStartedAt = Date.now();
-  const headroomStats = await compressWithHeadroom(body, { enabled: tokenSaverEnabled && headroomEnabled, url: headroomUrl, model: cleanUpstreamModel, format: sourceFormat, compressUserMessages: headroomCompressUserMessages, timeoutMs: headroomTimeoutMs, diagnostics: headroomDiagnostics });
+  const runHeadroom = tokenSaverEnabled && headroomEnabled;
+  const headroomStats = runHeadroom ? await runCompressionStage(body,
+    (working) => compressWithHeadroom(working, { enabled: true, url: headroomUrl, model: cleanUpstreamModel, format: sourceFormat, compressUserMessages: headroomCompressUserMessages, timeoutMs: headroomTimeoutMs, diagnostics: headroomDiagnostics }),
+    { id: "headroom", gate: { textInvariants: compressionFidelityGate === true }, log }) : null;
   const headroomDurationMs = Date.now() - headroomStartedAt;
 
   // RTK for cursor: its translator (openai-to-cursor.js) rewrites role:tool
@@ -794,9 +826,9 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // request at the dedicated position, so the stack step below is a no-op
   // (rtkApplied) and accounting matches the standalone toggle.
   const rtkInStack = compressionEnabled === true && compressionEngines?.rtk?.enabled === true;
-  const runRtk = tokenSaverEnabled && (rtkEnabled || rtkInStack);
+  const runRtk = tokenSaverEnabled && rtkEnabled;
   // A stack rtk step is fidelity-gated like every stack step; the plain RTK
-  // toggle alone keeps its ungated behavior.
+  // toggle alone keeps its existing ungated policy; both paths restore on errors.
   const rtkGate = rtkInStack ? { textInvariants: compressionFidelityGate === true } : null;
   const preTranslateRtk = isCursorProvider(provider) ?
   compressRtkGated(body, runRtk, rtkGate, log) :
@@ -1032,7 +1064,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
 
   // RTK: compress tool_result content. Skipped when already compressed
   // pre-translate above (cursor) so a retry never double-compresses a body.
-  const rtkStats = preTranslateRtk || compressRtkGated(translatedBody, runRtk, rtkGate, log);
+  const rtkStats = isCursorProvider(provider) ? preTranslateRtk : compressRtkGated(translatedBody, runRtk, rtkGate, log);
   if (rtkStats?.hits?.length) {
     const saved = rtkStats.bytesBefore - rtkStats.bytesAfter;
     const pct = rtkStats.bytesBefore > 0 ? (saved / rtkStats.bytesBefore * 100).toFixed(0) : "0";
@@ -1093,7 +1125,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
         engines: compressionEngines ?? {},
         // The resolved outgoing format disambiguates minimal Claude and OpenAI bodies.
         applyOpts: {
-          ...adaptiveBudget, rtkApplied: runRtk, headroomApplied: Boolean(headroomStats), format: finalFormat,
+          ...adaptiveBudget, rtkApplied: runRtk, headroomApplied: runHeadroom, format: finalFormat, sourceFormat,
           cachedPrefix: shouldProtectCachedPrefix({
             provider, format: finalFormat, estimatedTokens,
             contextWindow: effectiveModelCapabilities.contextWindow
@@ -1146,39 +1178,44 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
 
   // Caveman: inject terse-style system prompt
   if (tokenSaverEnabled && cavemanEnabled && cavemanLevel && !carriesMedia) {
-    injectCaveman(translatedBody, finalFormat, cavemanLevel);
-    xf.push(`CAVEMAN:${cavemanLevel}`);
+    const applied = runCompressionStage(translatedBody, (working) => {
+      injectCaveman(working, finalFormat, cavemanLevel);
+      return true;
+    }, { id: "caveman-prompt", gate: { additive: true }, log });
+    if (applied) xf.push(`CAVEMAN-PROMPT:${cavemanLevel}`);
   }
 
   // Ponytail: inject lazy-senior-dev system prompt
   if (tokenSaverEnabled && ponytailEnabled && ponytailLevel && !carriesMedia) {
-    injectPonytail(translatedBody, finalFormat, ponytailLevel);
-    xf.push(`PONYTAIL:${ponytailLevel}`);
+    const applied = runCompressionStage(translatedBody, (working) => {
+      injectPonytail(working, finalFormat, ponytailLevel);
+      return true;
+    }, { id: "ponytail-prompt", gate: { additive: true }, log });
+    if (applied) xf.push(`PONYTAIL:${ponytailLevel}`);
   }
 
   // Kiro stores instructions as a prefix in user content. Inject the global
   // and combo instructions together there to retain outer-to-inner order.
   const globalPrompt = tokenSaverEnabled && customPromptEnabled && isString(customPrompt) && customPrompt.trim() ? customPrompt : "";
   const kiroCombined = (finalFormat === FORMATS.KIRO || isString(translatedBody.conversationState?.currentMessage?.userInputMessage?.content)) && globalPrompt && comboPrompts.length;
-  if (globalPrompt && !kiroCombined && injectCustomPrompt(translatedBody, finalFormat, globalPrompt)) {
+  if (globalPrompt && !kiroCombined && runCompressionStage(translatedBody, (working) => injectCustomPrompt(working, finalFormat, globalPrompt), { id: "custom-prompt", gate: { additive: true }, log })) {
     xf.push(`CUSTOMPROMPT:${globalPrompt.trim().length}c`);
   }
   // Configured combo instructions are routing policy, independent of savers.
   if (comboPrompts.length) {
-    injectCustomPrompt(translatedBody, finalFormat, [...(kiroCombined ? [globalPrompt] : []), ...comboPrompts].join("\n\n"));
+    runCompressionStage(translatedBody, (working) => injectCustomPrompt(working, finalFormat, [...(kiroCombined ? [globalPrompt] : []), ...comboPrompts].join("\n\n")), { id: "combo-prompt", gate: { additive: true }, log });
   }
 
   // PXPIPE: image bulky context (Claude-format bodies only), last saver before dispatch
   let pxpipeSummary = null;
   if (tokenSaverEnabled && pxpipeEnabled) {
     const pxpipeDiagnostics = {};
-    const pxpipeResult = normalizePxpipeResult(await compressWithPxpipe(translatedBody, {
+    const pxpipeResult = normalizePxpipeResult(await runCompressionStage(translatedBody, (working) => compressWithPxpipe(working, {
       enabled: true, format: finalFormat, model: cleanUpstreamModel,
       minChars: pxpipeMinChars, timeoutMs: pxpipeTimeoutMs, transform: pxpipeTransform,
       diagnostics: pxpipeDiagnostics, allowedModels: pxpipeAllowedModels
-    }), pxpipeDiagnostics);
+    }), { id: "pxpipe", gate: { textInvariants: compressionFidelityGate === true }, log, resultBody: (result, working) => result.body ?? working }), pxpipeDiagnostics);
     pxpipeSummary = pxpipeResult.summary;
-    if (pxpipeResult.body) translatedBody = pxpipeResult.body;
     if (pxpipeSummary?.applied) xf.push(`PXPIPE:${pxpipeSummary.imageCount}img`);
     try {onPxpipeEvent?.({ provider, model: cleanModel, ...pxpipeSummary });} catch {/* stats must not break requests */}
   }
@@ -1215,7 +1252,14 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       const hrAfter = headroomDiagnostics?.after?.bodyBytes || 0;
       const hrState = headroomStats ? "compressed" : headroomEnabled ? "skipped" : "disabled";
       const hrDiagnostic = hrState === "skipped" ? classifyHeadroomDiagnostic(headroomDiagnostics, headroomStats, headroomEnabled) : null;
-      onTokenSaverEvent(normalizeTokenSaverEvent({
+      onTokenSaverEvent(normalizeCompressionEvent({
+        stages: [
+          ...(headroomStats ? ["headroom"] : []),
+          ...(rtkStats?.hits?.length ? ["rtk"] : []),
+          ...(compressionHeaderValue?.split("|")[0].split(",") ?? []),
+          ...(xf.some((value) => value.startsWith("CAVEMAN-PROMPT:")) ? ["caveman-prompt"] : []),
+          ...(pxpipeSummary?.applied ? ["pxpipe"] : []),
+        ],
         rtk: rtkStats ? {
           requestsWithHits: rtkStats.hits?.length ? 1 : 0,
           hits: rtkStats.hits?.length || 0,
@@ -1389,10 +1433,25 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // internal `completed` guard makes this mutually exclusive with onStreamComplete,
   // so a completion racing a disconnect can never double-write the row.
   let abandonStreamingDetail = null;
+  const cookieUnknownProvider = provider === "maxai" || provider === "tencent-aistudio-web";
+  const selectedCookieOutcome = COOKIE_OUTCOME_RECEIPT_PROVIDERS.has(provider);
+  let cookieAccepted = false;
+  // An HTTP 2xx from a selected provider means the executor returned the body
+  // to this process. A later break is the same one-receipt uncertainty.
+  let selectedAccepted = false;
+  let cookieCompleted = false;
+  let cookieUnknownPromise = null;
+  // Only server-observed accepted work or executor-authored uncertainty calls this.
+  // Request/body/header markers never enter this accounting decision.
+  const recordCookieUnknown = () => {
+    if (!(cookieUnknownProvider || selectedCookieOutcome) || cookieCompleted) return Promise.resolve();
+    return cookieUnknownPromise ||= recordMinimaxUnknown();
+  };
 
   const streamController = createStreamController({
     externalSignal: abortSignal,
     onDisconnect: (reason) => {
+      if (cookieAccepted || selectedAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, abortSignal?.aborted ? "abort" : "stream_cancel");
@@ -1400,6 +1459,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       if (onDisconnect) onDisconnect(reason);
     },
     onError: (error) => {
+      if (cookieAccepted || selectedAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, classifyQuotaTerminalReason(error));
@@ -1460,9 +1520,9 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
       saveRequestDetail(buildRequestDetail({
         comboNoLog,
-        provider, model: cleanModel, connectionId,
+          provider, model: cleanModel, connectionId,
         latency: { ttft: 0, total: Date.now() - requestStartTime },
-        tokens: { prompt_tokens: 0, completion_tokens: 0 },
+          tokens: { prompt_tokens: 0, completion_tokens: 0 },
         request: extractRequestConfig(body, stream),
         providerRequest: translatedBody || null,
         response: { error: errMsg, status: HTTP_STATUS.BAD_REQUEST, thinking: null },
@@ -1602,11 +1662,55 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     }
   }
 
+  // Unknown POST outcomes are billable uncertainty, never successful usage.
+  // Tencent/MaxAI reuse the MiniMax row contract without adding a quota receipt.
+  // Numeric token placeholders satisfy the frozen row shape; metadata says unmeasured.
+  // A ledger failure is logged, never turned into a second request or a lost error answer.
+  const recordMinimaxUnknown = async () => {
+    try {
+      await saveRequestUsage({
+        provider, model: cleanModel, modality: "chat", connectionId,
+        // The admitted key id attributes the row. The raw secret stays off a selected-provider receipt.
+        apiKey: selectedCookieOutcome ? null : apiKey, apiKeyId, billingEpoch, usageEventId: activeSessionRequestId,
+        endpoint: clientRawRequest?.endpoint || null,
+        comboId, comboName, usageAttribution: clientRawRequest?.usageAttribution,
+        tokens: { prompt_tokens: 0, completion_tokens: 0 },
+        cost: null, costStatus: "unknown", costSource: cookieUnknownProvider || selectedCookieOutcome ? `${provider}-unknown-outcome` : "minimax-unknown-outcome",
+        status: "error", meta: { outcome: "unknown", tokenStatus: "unknown" },
+      });
+    } catch (error) {
+      log?.warn?.("USAGE", `${provider} unknown-outcome receipt not recorded: ${error?.name || "Error"}`);
+    }
+  };
+
   let claudeRequestScoped = false;
   let claudeFast = false;
   try {
     const result = await executeProvider();
     providerResponse = result.response;
+    cookieAccepted = cookieUnknownProvider && providerResponse.ok;
+    selectedAccepted = selectedCookieOutcome && providerResponse.ok === true;
+    // The executor sets this after a send it cannot prove. Setup, auth and
+    // proven-unsent results leave it false and write no receipt.
+    if (selectedCookieOutcome && result.claudeRequestScoped === true && !providerResponse.ok) await recordCookieUnknown();
+    if (provider === "maxai" && providerResponse[Symbol.for("durindoor.maxaiOutcomeUnknown")] === true) await recordCookieUnknown();
+    if (cookieAccepted && stream && providerResponse.body) {
+      const reader = providerResponse.body.getReader();
+      // Transport exceptions can contain credentials or opaque socket text. Preserve
+      // bytes and cancellation, but give downstream consumers only a fixed failure.
+      providerResponse = new Response(new ReadableStream({
+        async pull(controller) {
+          try {
+            const { value, done } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          } catch {
+            controller.error(new Error("Provider response interrupted"));
+          }
+        },
+        cancel(reason) { return reader.cancel(reason); },
+      }), { status: providerResponse.status, headers: providerResponse.headers });
+    }
     providerUrl = result.url;
     providerHeaders = result.headers;
     finalBody = result.transformedBody;
@@ -1634,6 +1738,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       result.response[Symbol.for("durindoor.localSchemaError")] = true;
       return { ...result, attemptStartedAt: latestProviderAttemptStartedAt };
     }
+    if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) await recordMinimaxUnknown();
+    if (selectedCookieOutcome && error?.claudeRequestScoped === true) await recordCookieUnknown();
     finishProviderRequest();
     finishActiveDashboardSession("error");
     const terminalReason = classifyQuotaTerminalReason(error, { providerSignal, fallback: "transport_error" });
@@ -1665,7 +1771,9 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     if (wasClientAbort) {
       finishTimeline("aborted", "abort", "request aborted");
       streamController.handleError(error);
-      return { ...createErrorResult(499, "Request aborted"), attemptStartedAt: latestProviderAttemptStartedAt };
+      const aborted = createErrorResult(499, "Request aborted");
+      if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) aborted.response.upstreamPartialOutput = true;
+      return { ...aborted, attemptStartedAt: latestProviderAttemptStartedAt };
     }
     const errMsg = formatProviderError(error, provider, requestedModel, failureStatus);
 
@@ -1683,6 +1791,14 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     } catch (error) {
       if (error?.name === "AbortError") throw error;
       upstreamError = { statusCode: response.status || 502, message: "Upstream provider error", resetsAtMs: null, rateLimitEvidence: null };
+    }
+    if (cookieUnknownProvider && upstreamError.errorBody?.error?.code === "upstream_outcome_unknown") {
+      await recordCookieUnknown();
+      return upstreamError;
+    }
+    if (provider === "minimax-code" && ["upstream_outcome_unknown", "gateway_timeout"].includes(upstreamError.errorBody?.error?.code)) {
+      await recordMinimaxUnknown();
+      return upstreamError;
     }
     const retryAfterMs = Number.isFinite(upstreamError.resetsAtMs) ?
     Math.max(0, upstreamError.resetsAtMs - Date.now()) :
@@ -1979,6 +2095,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
         reexecute,
         signal: providerSignal,
         log,
+        // Native Gemini clients get a post-commit Google RPC error, never a replay.
+        replayCommitted: clientRawRequest?.geminiNativeResponse !== true,
         onInBandError: (error, attemptBody) => {
           if (error?.code === 401 || error?.code === 403) evictResponseDispatcher(attemptBody);
         },
@@ -2027,6 +2145,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     clientRawRequest,
     traceId: timelineTraceId,
     onRequestSuccess: async (context = {}) => {
+      cookieCompleted = true;
       await settleQuota(true, "success");
       finishActiveDashboardSession("done");
       return onRequestSuccess?.({
@@ -2041,7 +2160,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     log,
     usageEventId: activeSessionRequestId,
     claudeClassifierCompat,
-    terminalProvenance,
+    terminalProvenance: cookieAccepted ? "upstream" : terminalProvenance,
     // port(omniroute): per-connection upstream timeout override (#10885).
     // Falls through to each handler's own RESPONSE_BODY_TIMEOUT_MS default
     // when the connection has no providerSpecificData.timeoutMs.
@@ -2054,6 +2173,11 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishActiveDashboardSession("done");
   };
   const finalizeBufferedResult = async (result) => {
+    if ((cookieAccepted || selectedAccepted) && !result?.success) {
+      await recordCookieUnknown();
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+    }
     if (!result?.success && result?.quotaTerminalReason) {
       const error = new Error(result.quotaTerminalReason);
       error.name = result.quotaTerminalReason === "abort" ?
@@ -2075,6 +2199,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return claudeFast && !result?.success ? { ...result, claudeRequestScoped: true } : result;
   };
   const failPostResponseHandling = async (error) => {
+    if (cookieAccepted || selectedAccepted) await recordCookieUnknown();
     const reason = classifyQuotaTerminalReason(error, { providerSignal });
     const aborted = reason === "abort";
     // Await the durable terminal before closing the request controller. The
@@ -2085,6 +2210,10 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishTimeline(aborted ? "aborted" : "error", aborted ? "abort" : "error", "failed to process provider response");
     const result = createErrorResult(aborted ? 499 : HTTP_STATUS.BAD_GATEWAY,
       aborted ? "Request aborted" : "Failed to process provider response");
+    if (cookieAccepted || selectedAccepted) {
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+    }
     return withCompressionHeader(claudeFast ? { ...result, claudeRequestScoped: true } : result, compressionHeaderValue);
   };
 
@@ -2156,10 +2285,48 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   }
 
   // Streaming response
-  const { onStreamComplete, onCoherentTerminal, onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ ...sharedCtx, credentials });
+  const callbacks = buildOnStreamComplete({ ...sharedCtx, credentials });
+  const { onCoherentTerminal, streamDetailId } = callbacks;
+  const onStreamAbandoned = (reason, snapshot) => {
+    if ((cookieAccepted && !cookieCompleted) || selectedAccepted) {
+      void recordCookieUnknown();
+      // Partial token estimates are not a second, measured usage event.
+      return callbacks.onStreamAbandoned(reason, snapshot ? { ...snapshot, usage: null } : null);
+    }
+    return callbacks.onStreamAbandoned(reason, snapshot);
+  };
+  const settleCookieStream = (args) => {
+    if (cookieCompleted && !args[0]?.upstreamError) return callbacks.onStreamComplete(...args);
+    void recordCookieUnknown();
+    return callbacks.onStreamAbandoned("unknown_outcome");
+  };
+  const onStreamComplete = (...args) => {
+    // A selected provider already returned HTTP 2xx. An in-band upstream error
+    // is the one unknown receipt. A coherent finish keeps its ordinary usage row.
+    if (!cookieAccepted && selectedAccepted && args[0]?.upstreamError) {
+      void recordCookieUnknown();
+      return callbacks.onStreamAbandoned("unknown_outcome");
+    }
+    if (!cookieAccepted) return callbacks.onStreamComplete(...args);
+    if (args[0]?.upstreamError) return settleCookieStream(args);
+    // The stream transform's flush calls this first and only then, in the same synchronous
+    // flush, fires the deferred coherent-terminal success (stream.js upstreamTerminal.finalize),
+    // which sets cookieCompleted. Decide one microtask later so a coherent success keeps its
+    // ordinary usage row and only an incoherent end becomes the single unknown receipt.
+    queueMicrotask(() => {
+      try { settleCookieStream(args); } catch { log?.warn?.("USAGE", `${provider} stream accounting not recorded`); }
+    });
+  };
   abandonStreamingDetail = onStreamAbandoned;
   try {
     const result = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, streamController, onStreamComplete, onStreamAbandoned, onCoherentTerminal, streamDetailId, signal: providerSignal, credentials });
+    if (cookieAccepted) {
+      // Carry accepted-work provenance as internal metadata. The public success/early-EOF
+      // consumer still needs the narrowly scoped repair recorded in the #2034 report.
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+      if (!result?.success) await recordCookieUnknown();
+    }
     if (!result?.success) await settleQuota(false, "stream_error");
     return await finalizeResponse(claudeFast ? { ...result, claudeFast, claudeRequestScoped: !result.success } : result);
   } catch (error) {

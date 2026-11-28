@@ -609,9 +609,14 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         const liveModelById = new Map();
 
         // Build kind lookup for static models so we can filter even when only IDs are exposed
-        const staticModelKindById = new Map(
-          providerModels.map((m) => [m.id, modelKind(m)])
-        );
+        // One id may serve several media kinds (Haiper `gen2` is an image and a
+        // video row); it is listed under the kind this request asks for.
+        const staticModelKindById = new Map();
+        for (const m of providerModels) {
+          const kind = modelKind(m);
+          const known = staticModelKindById.get(m.id);
+          if (known === undefined || !kindFilter.includes(known) && kindFilter.includes(kind)) staticModelKindById.set(m.id, kind);
+        }
         const staticModelById = new Map(providerModels.map((m) => [m.id, m]));
         const hasUsableCredential = conn.id !== "noauth" && [conn.apiKey, conn.accessToken].
         some((value) => isString(value) &&
@@ -674,7 +679,10 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         // catalog > default. Compatible catalogs merge live and saved IDs.
         const providerLiveResolver = isCompatibleProvider ? LIVE_MODEL_RESOLVERS.compatible : LIVE_MODEL_RESOLVERS[providerId];
         const registryFetcher = AI_PROVIDERS[providerId]?.modelsFetcher;
-        const genericFetcher = registryFetcher && OPENAI_MODELS_FETCHER_TYPES.has(registryFetcher.type) ?
+        // resolveLiveOpenAIModels sends the stored credential as a Bearer token, so a session-cookie
+        // provider (ChatPlayground) is never routed there: its Cookie header must not become Bearer (#2034).
+        const genericFetcher = registryFetcher && OPENAI_MODELS_FETCHER_TYPES.has(registryFetcher.type) &&
+        AI_PROVIDERS[providerId]?.authType !== "cookie" ?
         registryFetcher :
         null;
         const isKimiLiveProvider = KIMI_LIVE_MODEL_PROVIDERS.has(providerId);

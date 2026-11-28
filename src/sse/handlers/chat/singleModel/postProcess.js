@@ -1,3 +1,4 @@
+import { codexBillingQuotaCode } from "open-sse/shared/codexQuotaWindow.js";
 import { markAccountUnavailable } from "../../../services/auth.js";
 import { withRouteResponseHeaders } from "open-sse/utils/routeResponseHeaders.js";
 import { validateProviderRequestId } from "../../../utils/requestCorrelation.js";
@@ -10,6 +11,53 @@ import * as log from "../../../utils/logger.js";
 import { requestAborted } from "../shared.js";
 import { RETRY, terminal } from "./context.js";
 import { antigravityPreResponseTimeout, evaluateProviderFailure } from "./providerHooks.js";
+import { MINIMAX_CODE_OUTCOME_UNKNOWN, MINIMAX_CODE_UNKNOWN_OUTCOME_CODES } from "open-sse/executors/minimax-code.js";
+import { WINDSURF_OUTCOME_UNKNOWN } from "open-sse/executors/windsurf.js";
+
+/**
+ * Executors that answer a billable send the vendor may have accepted with their own
+ * `upstream_outcome_unknown` code (tencent-aistudio-web.js, maxai.js).
+ */
+const OUTCOME_UNKNOWN_CODE_PROVIDERS = new Set(["tencent-aistudio-web", "maxai"]);
+
+const BLACKBOX_PREWORK_CODE = "blackbox_session_prework";
+
+/**
+ * Blackbox session setup failed before any chat send. The code is copied from the
+ * executor envelope by its parseError, not from the client body or headers.
+ * 401/403/429 refusals and post-chat unknown outcomes use other codes.
+ */
+function trustedBlackboxPrework(provider, result) {
+  if (provider !== "blackbox-web") return false;
+  if (result?.claudeRequestScoped === true || result?.upstreamPartialOutput === true) return false;
+  if (result?.status !== 502 && result?.status !== 504) return false;
+  const code = result?.errorBody?.error?.code;
+  return isString(code) && code === BLACKBOX_PREWORK_CODE;
+}
+
+/** One session probe per eligible account, with no cooldown and no outer replay. */
+function blackboxPreworkOutcome(ctx, state, credentials, result) {
+  // A pin, including a pinned account that could otherwise rotate to anonymous, is terminal.
+  if (ctx.preferredConnectionId) {
+    result.response.claudeRequestScoped = true;
+    return terminal(result.response);
+  }
+  state.excludeConnectionIds.add(credentials.connectionId);
+  state.lastError = result.error;
+  state.lastStatus = result.status;
+  state.lastErrorCode = null;
+  // The loop returns this response when no eligible sibling remains, and stamps
+  // claudeRequestScoped there. Stamping it now would stop the sibling.
+  state.blackboxPreworkResponse = result.response;
+  return RETRY;
+}
+
+/** The executor-authored outcome-unknown code, or a header timeout thrown after sending. */
+function isMinimaxCodeOutcomeUnknown(result) {
+  if (result.transportFailure === "connect_timeout" || result.transportFailure === "network") return true;
+  const code = result.errorBody?.error?.code;
+  return isString(code) && MINIMAX_CODE_UNKNOWN_OUTCOME_CODES.has(code);
+}
 
 /**
  * Peek a successful single-model stream for its first content frame
@@ -54,6 +102,21 @@ async function handleSuccess(ctx, state, attempt, result) {
   if (state.earlyEofOriginal || preferredConnectionId) return terminal(withRouteResponseHeaders(result.response, headerOptions));
   const held = await holdForEarlyEof(result.response);
   if (!held.failed || requestAborted(request, requestSignal)) return terminal(withRouteResponseHeaders(held.response, { provider, model, attempts: Math.max(1, state.accountAttempts) }));
+  // chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
+  // accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
+  // from a trusted executor failure frame while the peek reads it, so check after the
+  // peek. Both are in-process properties, never read from a client request, body or header.
+  const acceptedWork = (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
+  (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true)) ||
+  result.upstreamWorkEvidence?.partialOutput === true;
+  if (acceptedWork) {
+    // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
+    // account replays it, and the flag stops the outer transient and combo retries.
+    // A genuine success above keeps its ordinary unflagged response.
+    const response = withRouteResponseHeaders(held.response, headerOptions);
+    response.upstreamPartialOutput = true;
+    return terminal(response);
+  }
   log.warn("STREAM", `[${provider}/${model}] ACC:${credentials.connectionId.slice(0, 8)} stream ended before any content; trying one sibling`);
   state.earlyEofOriginal = held.response;
   state.excludeConnectionIds.add(credentials.connectionId);
@@ -112,6 +175,26 @@ export async function processAttemptResult(ctx, state, attempt, result) {
     result.response.upstreamPartialOutput = true;
     return terminal(result.response);
   }
+  // MiniMax Code reports an attempt the gateway may have accepted (a connection
+  // dropped after sending, a 502/504 from an intermediary, a header or call
+  // timeout). The same never-replay rule applies: no sibling account, no outer
+  // transient retry, and no cooldown, because nothing proves the account failed.
+  if (provider === "minimax-code" && isMinimaxCodeOutcomeUnknown(result)) {
+    result.response.upstreamPartialOutput = true;
+    return terminal(result.response);
+  }
+  // Tencent AI Studio and MaxAI author the same code for a send that may have been
+  // accepted; explicit 401/403/429 refusals keep their ordinary fallback.
+  if (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) && result.errorBody?.error?.code === MINIMAX_CODE_OUTCOME_UNKNOWN) {
+    result.response.upstreamPartialOutput = true;
+    return terminal(result.response);
+  }
+  // Windsurf marks work it accepted but did not complete (output frames before a
+  // failure, or a 200 body that broke) with the same never-replay rule.
+  if (provider === "windsurf" && result.errorBody?.error?.code === WINDSURF_OUTCOME_UNKNOWN) {
+    result.response.upstreamPartialOutput = true;
+    return terminal(result.response);
+  }
   if (state.antigravityTimeoutResponse) result.response.skipAntigravityTimeoutReplay = true;
   // Process-local admission pressure is terminal for this request. Retrying a
   // sibling would hit the same queue and must not cool a healthy account.
@@ -134,6 +217,8 @@ export async function processAttemptResult(ctx, state, attempt, result) {
   // local stream lifecycle event, NOT a provider failure. Return without cooling
   // down the account or accruing fallback state (OmniRoute #7907/#7908).
   if (requestAborted(request, requestSignal) || result.status === 499 || isLocalStreamLifecycleError(result.error)) return terminal(result.response);
+  // Soft session setup only. A caller abort already returned above, so it cannot start a sibling.
+  if (trustedBlackboxPrework(provider, result)) return blackboxPreworkOutcome(ctx, state, credentials, result);
   if (antigravityPreResponseTimeout(provider, result)) {
     // Internal metadata stays on the Response, never in the client payload.
     result.response.skipAntigravityTimeoutReplay = true;
@@ -185,7 +270,7 @@ export async function processAttemptResult(ctx, state, attempt, result) {
     result.status,
     result.error,
     provider,
-    model,
+    provider === "codex" && codexBillingQuotaCode(resultErrorBody) ? null : model,
     fallbackResetAt,
     {
       attemptStartedAt: resultAttemptStartedAt,

@@ -8,3 +8,4 @@ export default meta;
 export const Open = { ...reviewStory(original.Open, {"source":"src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx","standalone":false}) };
 export const InvalidInput = { ...reviewStory(original.InvalidInput, {"source":"src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx","standalone":false}) };
 export const Pending = { ...reviewStory(original.Pending, {"source":"src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx","standalone":false}) };
+export const VeoExistingSession = { ...reviewStory(original.VeoExistingSession, {"source":"src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx","standalone":false}) };

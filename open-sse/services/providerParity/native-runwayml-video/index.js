@@ -15,6 +15,10 @@ export const config = Object.freeze({
   models: ['gen4.5', 'gen4_turbo', 'gen3a_turbo', 'veo3.1', 'veo3.1_fast'],
 });
 const bad = () => { throw new Error('Unsupported Runway video input'); };
+// #2034: connect-phase codes (and the shared strict-route refusal) prove the submit never left.
+const UNSENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'ERR_PROXY_CONNECTION_FAILED']);
+const provenUnsent = error => UNSENT_CODES.has(error?.cause?.code ?? error?.code) ||
+  error?.message === '[ProxyFetch] Proxy required but unavailable (strictProxy=true)';
 function publicUrl(value) {
   const url = new URL(value);
   if (!isString(value) || value.length > 4096 || url.protocol !== 'https:' || url.username || url.password || isBlockedHost(url.hostname)) throw new Error('Unsafe Runway media URL');
@@ -79,8 +83,9 @@ export function createRunwayVideoAdapter({ timeoutMs = 300000, requestTimeoutMs 
           if (callSignal.aborted) onAbort();
         });
         const work = (async () => {
-          const options = { method: request ? 'POST' : 'GET', headers, redirect: 'manual', signal: callSignal, ...resolveCredentialProxyOptions(credentials) };
-          if (request) options.body = JSON.stringify(request);
+          // The patched global fetch reads only `proxyOptions`; a billable submit never replays (#2034).
+          const options = { method: request ? 'POST' : 'GET', headers, redirect: 'manual', signal: callSignal, proxyOptions: resolveCredentialProxyOptions(credentials) };
+          if (request) Object.assign(options, { body: JSON.stringify(request), noTransportReplay: true });
           const response = await fetch(config.baseUrl + path, options);
           if (callSignal.aborted) { await response.body?.cancel(); throw new Error('Interrupted'); }
           if (response.redirected || (response.url && response.url !== config.baseUrl + path) || response.status >= 300 && response.status < 400) { await response.body?.cancel(); throw new Error('Redirect refused'); }
@@ -100,7 +105,10 @@ export function createRunwayVideoAdapter({ timeoutMs = 300000, requestTimeoutMs 
       try {
         if (combined.aborted) throw new Error('Interrupted');
         mayBill = true;
-        const submitted = await call(built.path, built.request);
+        const submitted = await call(built.path, built.request).catch(error => {
+          if (provenUnsent(error) && !combined.aborted) mayBill = false;
+          throw error;
+        });
         if (!isString(submitted.id) || !/^[A-Za-z0-9_-]{1,128}$/.test(submitted.id)) throw new Error('Malformed task');
         while (!combined.aborted) {
           const task = await call(`/tasks/${encodeURIComponent(submitted.id)}`);

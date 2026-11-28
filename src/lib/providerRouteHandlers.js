@@ -23,6 +23,7 @@ import { isOperatorRequest } from "@/dashboardGuard";
 import { sanitizeConnectionProxyUrl } from "@/shared/utils/proxyUrlRedaction.js";
 import { checkBedrockProfileInput } from "open-sse/shared/awsCredentials.js";
 import { registryAllowsKeylessCredential } from "@/lib/providers/validation/registryCredentials.js";
+import { MAXAI_PROVIDER, isMaxaiSessionInput, maxaiSessionCredential } from "@/lib/providers/maxaiSessionCredential.js";
 import {
   compatibleNodeConflictMessage,
   resolveCompatibleNodeIdentity
@@ -372,6 +373,13 @@ export async function createProvider(request, { shouldCommit, requireNewCookieNa
     if (awsProfile.profile && !(await isOperatorRequest(request))) {
       return NextResponse.json({ error: "AWS profile connections can only be set up from the dashboard or CLI" }, { status: 403 });
     }
+    // MaxAI (#2034): a pasted session object becomes the access-token, refresh-token and
+    // identifier fields; a legacy Cookie header keeps its existing path.
+    const maxaiSession = provider === MAXAI_PROVIDER && isMaxaiSessionInput(apiKey) ?
+      maxaiSessionCredential(apiKey, { providerSpecificData: body.providerSpecificData }) : null;
+    if (maxaiSession && !maxaiSession.ok) {
+      return NextResponse.json({ error: maxaiSession.error }, { status: 400 });
+    }
     // A provider may declare a providerSpecificData field that stands in for an API key, e.g.
     // Bedrock's `profile`, where the credential lives in the local AWS config and there is no
     // key to paste. Without this, following such a provider's own setup notice returns 400.
@@ -493,6 +501,7 @@ export async function createProvider(request, { shouldCommit, requireNewCookieNa
 
     const mergedProviderSpecificData = {
       ...(providerSpecificData || {}),
+      ...(maxaiSession ? maxaiSession.providerSpecificData : null),
       connectionProxyEnabled: proxyConfig.connectionProxyEnabled,
       connectionProxyUrl: proxyConfig.connectionProxyUrl,
       connectionNoProxy: proxyConfig.connectionNoProxy
@@ -530,6 +539,7 @@ export async function createProvider(request, { shouldCommit, requireNewCookieNa
         name: connectionName,
         apiKey: adobeCredential ? adobeCredential.apiKey || "" : apiKey || "",
         ...(adobeCredential?.accessToken ? { accessToken: adobeCredential.accessToken } : null),
+        ...(maxaiSession ? maxaiSession.fields : null),
         ...(adobeCredential?.expiresAt ? { expiresAt: adobeCredential.expiresAt } : null),
         managementApiKey: provider === "xai" && isString(body.managementApiKey) ? body.managementApiKey.trim() : undefined,
         sessionToken: usesAwsCredentials ? awsSessionToken(sessionToken, body.providerSpecificData) : undefined,

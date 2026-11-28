@@ -9,7 +9,7 @@ describe("9router #5032 CodeBuddy channel verification (11128)", () => {
   describe.each([
     ["codebuddy-cn", new CodeBuddyExecutor()],
     ["codebuddy-intl", new CodeBuddyIntlExecutor()],
-  ])("%s", (_name, executor) => {
+  ])("%s", (name, executor) => {
     const send = (messages) => executor.transformRequest("fixture-model", { messages }, false, {}).messages;
 
     it("replaces external channel markers in system and developer text", () => {
@@ -40,7 +40,14 @@ describe("9router #5032 CodeBuddy channel verification (11128)", () => {
       const headers = executor.buildHeaders({ accessToken: "fixture", apiKey: "fixture" }, true);
       expect(headers["X-Conversation-ID"]).toBeTruthy();
       expect(headers["X-Conversation-Request-ID"]).toBe(headers["X-Request-ID"]);
-      expect(headers["X-Conversation-Message-ID"]).toBe(headers["X-Request-ID"]);
+      // The China gateway keeps one shared request id. The international
+      // gateway follows one conversation message per request and carries its
+      // own id (#5132).
+      if (name === "codebuddy-intl") {
+        expect(headers["X-Conversation-Message-ID"]).not.toBe(headers["X-Request-ID"]);
+      } else {
+        expect(headers["X-Conversation-Message-ID"]).toBe(headers["X-Request-ID"]);
+      }
       expect(headers["User-Agent"]).toMatch(/^CLI\//);
     });
   });

@@ -1,4 +1,5 @@
 import { isBoolean, isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
+import { validateCheckinConfig } from "@/lib/providerCheckin/config.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -25,6 +26,8 @@ const DEFAULT_SETTINGS = {
    */
   modelVisibilityAllowlist: [],
   modelVisibilityDenylist: [],
+  // Inherited three-state default. Explicit model choices override it.
+  combosOnlyProviders: [],
   tunnelEnabled: false,
   tunnelUrl: "",
   tunnelProvider: "cloudflare",
@@ -246,13 +249,29 @@ const DEFAULT_SETTINGS = {
   postgresUser: "",
   postgresSslmode: "prefer",
   postgresAuthSource: "settings", // or "env"
+  /**
+   * Dedicated provider check-in opt-in (#2034). Only the check-in endpoint may
+   * write it; the generic settings API rejects the key (see `scopedKeys`).
+   * Shape: { enabled, selections: [{ provider, accountId }], timezoneId? }.
+   * Disabled with no selections by default.
+   */
+  autoCheckin: { enabled: false, selections: [] },
+  /**
+   * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
+   * "off" | "on" | "only". Off by default -- no passkey sign-in code exists in
+   * this tree, so the declaration stays inert. Scoped: only the guarded
+   * passkey handler may write it; the generic settings API refuses the key
+   * before any write (see `scopedKeys`).
+   */
+  passkeyMode: "off",
 };
 
 
 const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "postgresUrl", "mfaEnabled", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled"];
+// Derive passkey authority metadata and exported inventory from the same source.
+const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const scopedKeys = ["claudeAutoPing", "codexAutoPing"];
+const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin", "passkeyMode"];
 
 const typeForDefault = (value) => {
   if (value === null) return "nullable";
@@ -271,6 +290,7 @@ const specialTypes = {
   requireApiKey: "boolean", password: "string", mitmSudoEncrypted: "string",
   postgresUrl: "string", operatorWebhooks: "array", openrouterRouting: "object",
   quotaProviderOrder: "array", antigravityAdaptiveHealth: "object", claudeAutoPing: "object", codexAutoPing: "object",
+  claudeCacheTtl: "string",
   theme: "string",
   pxpipeAutoInstall: "unknown",
 };
@@ -283,7 +303,7 @@ export const SETTINGS_SCHEMA = Object.fromEntries([
     scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key),
     merge: mergeByKey.has(key) ? "keys" : null,
   })]),
-  ...["password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
+  ...["claudeCacheTtl", "password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
     type: specialTypes[key], default: undefined, secret: secretKeys.includes(key), authCritical: authCriticalKeys.includes(key), scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key), merge: null
   })]),
   ...["newPassword", "currentPassword", "mfaCode"].map((key) => [key, Object.freeze({
@@ -311,6 +331,10 @@ const constraints = {
   dataRetentionDays: { minimum: 1, maximum: 3650, integer: true },
   globalConcurrentRequests: { minimum: 0, integer: true },
   quotaProseMaxCooldownMs: { minimum: 60000, maximum: 24 * 60 * 60 * 1000, integer: true },
+  // #1072: the passkey mode accepts exactly three values. Anything else -- a
+  // wrong type, an unknown mode, a padded or differently cased mode -- is
+  // invalid. Nothing is coerced into a mode.
+  passkeyMode: { enum: ["off", "on", "only"] },
 };
 const routeValidatedKeys = new Set([
   "enableSessionCapture", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains",
@@ -332,6 +356,14 @@ export function validateSettingsPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const rule = SETTINGS_SCHEMA[key];
     if (!rule) { invalid.push(key); continue; }
+    // #2034: the dedicated check-in config has exactly one strict validator,
+    // shared with the check-in endpoint. A malformed or unknown-shaped value
+    // is invalid here too; the generic API refuses the key outright.
+    if (key === "autoCheckin") {
+      if (!validateCheckinConfig(value)) invalid.push(key);
+      continue;
+    }
+    if (key === "combosOnlyProviders" && (!Array.isArray(value) || value.some((entry) => !isString(entry)))) { invalid.push(key); continue; }
     if (routeValidatedKeys.has(key)) continue;
     if (value === null) {
       if (rule.type === "nullable") continue;

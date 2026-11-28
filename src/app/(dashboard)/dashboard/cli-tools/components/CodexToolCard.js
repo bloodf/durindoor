@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
@@ -10,6 +10,9 @@ import Image from "next/image";
 import BaseUrlSelect from "./BaseUrlSelect";
 import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { parseTOML } from "confbox";
+import ContextWindowSelect from "./ContextWindowSelect";
+import CodexProfileControls from "./CodexProfileControls";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
 
@@ -21,6 +24,9 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
+  const [contextWindow, setContextWindow] = useState("");
+  const actionLock = useRef(false);
+  const statusVersion = useRef(0);
   const [subagentModel, setSubagentModel] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [subagentModalOpen, setSubagentModalOpen] = useState(false);
@@ -29,7 +35,7 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
   const [customBaseUrl, setCustomBaseUrl] = useState("");
 
   useEffect(() => {
-    if (initialStatus) setCodexStatus(initialStatus);
+    if (initialStatus) { statusVersion.current++; setCodexStatus(initialStatus); }
   }, [initialStatus]);
 
   useEffect(() => {
@@ -42,9 +48,12 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
 
   const fetchModelAliases = () => loadModelAliases(setModelAliases);
 
+  useEffect(() => () => { statusVersion.current++; }, []);
+
   // Parse model and subagent settings from config content
   useEffect(() => {
     if (codexStatus?.config) {
+      try { setContextWindow(String(parseTOML(codexStatus.config).model_context_window ?? "")); } catch { setContextWindow(""); }
       const modelMatch = codexStatus.config.match(/^model\s*=\s*"([^"]+)"/m);
       if (modelMatch) setSelectedModel(modelMatch[1]);
 
@@ -73,19 +82,23 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
   const getDisplayUrl = () => customBaseUrl || `${baseUrl}/v1`;
 
   const checkCodexStatus = async () => {
+    const version = ++statusVersion.current;
     setCheckingCodex(true);
     try {
       const res = await fetch("/api/cli-tools/codex-settings");
       const data = await res.json();
-      setCodexStatus(data);
+      if (!res.ok) throw new Error(data.error || "Could not read Codex settings. Retry.");
+      if (version === statusVersion.current) setCodexStatus(data);
     } catch (error) {
-      setCodexStatus({ installed: false, error: error.message });
+      if (version === statusVersion.current) setCodexStatus({ installed: false, error: error.message });
     } finally {
-      setCheckingCodex(false);
+      if (version === statusVersion.current) setCheckingCodex(false);
     }
   };
 
   const handleApplySettings = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setApplying(true);
     setMessage(null);
     try {
@@ -101,12 +114,13 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
           baseUrl: getEffectiveBaseUrl(),
           apiKey: keyToUse,
           model: selectedModel,
-          subagentModel: subagentModel || selectedModel
+          subagentModel: subagentModel || selectedModel,
+          contextWindow: contextWindow || null
         }),
       });
       const data = await res.json();
       if (res.ok) {
-        setMessage({ type: "success", text: "Settings applied successfully!" });
+        setMessage({ type: "success", text: "Settings applied. Restart or reopen Codex manually to use the change." });
         checkCodexStatus();
       } else {
         setMessage({ type: "error", text: data.error || "Failed to apply settings" });
@@ -114,11 +128,14 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      actionLock.current = false;
       setApplying(false);
     }
   };
 
   const handleResetSettings = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setRestoring(true);
     setMessage(null);
     try {
@@ -128,6 +145,7 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         setSubagentModel("");
+        setContextWindow("");
         checkCodexStatus();
       } else {
         setMessage({ type: "error", text: data.error || "Failed to reset settings" });
@@ -135,6 +153,7 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      actionLock.current = false;
       setRestoring(false);
     }
   };
@@ -158,7 +177,7 @@ export default function CodexToolCard({ tool, isExpanded, onToggle, baseUrl, api
     const configContent = `# DurinDoor Configuration for Codex CLI
 model = "${selectedModel}"
 model_provider = "9router"
-
+${contextWindow ? `model_context_window = ${contextWindow}\n` : ""}
 [model_providers.9router]
 name = "DurinDoor"
 base_url = "${getEffectiveBaseUrl()}"
@@ -287,6 +306,8 @@ model = "${effectiveSubagentModel}"
                   <Button onClick={() => setModalOpen(true)} disabled={!activeProviders?.length} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${activeProviders?.length ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select Model</Button>
                 </div>
 
+                <ContextWindowSelect value={contextWindow} onChange={setContextWindow} disabled={applying || restoring} />
+
                 {/* Subagent Model */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
                   <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Subagent Model</span>
@@ -315,23 +336,24 @@ model = "${effectiveSubagentModel}"
               </div>
 
               {message && (
-                <div className={`flex items-center gap-2 px-2 py-1.5 rounded-dd text-xs ${message.type === "success" ? "bg-dd-success/10 text-dd-success" : "bg-dd-danger/10 text-dd-danger"}`}>
+                <div role={message.type === "error" ? "alert" : "status"} className={`flex items-center gap-2 px-2 py-1.5 rounded-dd text-xs ${message.type === "success" ? "bg-dd-success/10 text-dd-success" : "bg-dd-danger/10 text-dd-danger"}`}>
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{message.type === "success" ? "check_circle" : "error"}</span>
                   <span>{message.text}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApplySettings} disabled={(!selectedApiKey && (cloudEnabled && apiKeys.length > 0)) || !selectedModel} loading={applying}>
+                <Button variant="primary" size="sm" onClick={handleApplySettings} disabled={applying || restoring || (!selectedApiKey && (cloudEnabled && apiKeys.length > 0)) || !selectedModel} loading={applying}>
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
                 </Button>
-                <Button variant="secondary" size="sm" onClick={handleResetSettings} disabled={restoring} loading={restoring}>
+                <Button variant="secondary" size="sm" onClick={handleResetSettings} disabled={restoring || applying} loading={restoring}>
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
                 </Button>
               </div>
+              <CodexProfileControls />
             </>
           )}
         </div>

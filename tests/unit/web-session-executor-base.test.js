@@ -89,8 +89,11 @@ describe("WebSessionExecutor", () => {
     const chat = new Response(new ReadableStream({ pull(c) { c.error(new Error("socket closed")); } }));
     mocks.proxyAwareFetch.mockImplementation(async (url) => String(url).endsWith("/api/chat") ? chat : Response.json({}));
     await expect(new BlackboxWebExecutor().execute({ model: "gpt-4", body: { messages }, credentials: { apiKey: "token" }, proxyOptions }))
-      .rejects.toThrow("socket closed");
+      .rejects.toSatisfy((e) => e.message === "Blackbox Web chat outcome is unknown; the request was not replayed" && e.code === "upstream_outcome_unknown" && e.claudeRequestScoped === true && e.cause === undefined && !String(e.stack).includes("socket closed"));
     expect(mocks.settle).toHaveBeenCalledWith(chat, { reason: "transport_error" });
+    // #2034: the fixed error replaces the socket error; its text never escapes, and the ticket settles once after one POST.
+    expect(mocks.settle).toHaveBeenCalledOnce();
+    expect(mocks.proxyAwareFetch.mock.calls.filter(([url]) => String(url).endsWith("/api/chat"))).toHaveLength(1);
   });
 
   it("redacts credentials in error replies", async () => {

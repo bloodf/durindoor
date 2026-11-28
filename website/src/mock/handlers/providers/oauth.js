@@ -126,6 +126,32 @@ export default function registerOAuth(router, { store }) {
     return importResults(store, "grok-cli", accounts, (account) => account?.email);
   });
 
+  // Cursor's IDE login uses a session id instead of the generic flowId.
+  // Keep the demo on this origin and reuse its synthetic device polling.
+  router.post("/api/oauth/cursor/login/start", ({ url, body = {} }) => {
+    const flow = startFlow("cursor", "device", body);
+    remember({ ...flow, expiresAt: Date.now() + 60000 });
+    return {
+      sessionId: flow.flowId,
+      loginUrl: new URL("/dashboard/providers/cursor?demoOAuth=1", url.origin).toString(),
+      expiresInSeconds: 60
+    };
+  });
+  router.post("/api/oauth/cursor/login/poll", ({ body = {} }) => {
+    const flow = flowFor("cursor", { flowId: body.sessionId });
+    if (!flow || Date.now() >= flow.expiresAt) {
+      if (flow) flows.delete(flow.flowId);
+      return { status: "error", error: "Login session expired. Start again." };
+    }
+    const result = handlers.poll({ params: { provider: "cursor" }, body: { flowId: flow.flowId } });
+    return result.success ? { ...result, status: "ok" } : { status: "pending" };
+  });
+  router.post("/api/oauth/cursor/login/cancel", ({ body = {} }) => {
+    const flow = flowFor("cursor", { flowId: body.sessionId });
+    if (flow) flows.delete(flow.flowId);
+    return { success: true };
+  });
+
   router.get("/api/oauth/cursor/auto-import", () => ({ found: true, accessToken: "demo-cursor-access-token", machineId: "demo-machine" }));
   router.post("/api/oauth/cursor/import", ({ body = {} }) => {
     if (!body.accessToken) return badRequest("Access token is required");

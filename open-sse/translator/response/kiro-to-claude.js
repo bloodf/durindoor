@@ -15,8 +15,9 @@
  */
 import { register } from "../registry.js";
 import { FORMATS } from "../formats.js";
+import { OPENAI_FINISH, CLAUDE_STOP } from "../schema/finishReasons.js";
 import { resolveToolCallSlot } from "../concerns/toolCall.js";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
 import { chargeRetained, replaceRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 
 function stopThinkingBlock(state, results) {
@@ -32,17 +33,53 @@ function stopTextBlock(state, results) {
   state.textBlockStarted = false;
 }
 
+/**
+ * Claude stop_reason for a Kiro turn the executor already classified.
+ *
+ * `content_filter` here only comes from a known Kiro safety stop
+ * (CONTENT_FILTERED / GUARDRAIL_INTERVENED, see executors/kiroTerminal.js).
+ * It maps to the existing CLAUDE_STOP.REFUSAL, the one Claude terminal the
+ * gateway's safety-stop guards (utils/safetyStopFrame.js, the streamed and
+ * buffered empty-completion checks) treat as a finished answer. With
+ * `end_turn` an empty filtered turn looked like an empty success and was
+ * replayed on a sibling account (#2034). The generic OpenAI→Claude policy in
+ * concerns/finishReason.js is unchanged; this applies to the Kiro route only.
+ * @param {string|null|undefined} reason OpenAI finish_reason from KiroExecutor
+ * @returns {string} Claude stop_reason
+ */
 function convertFinishReason(reason) {
   switch (reason) {
-    case "stop":
-      return "end_turn";
-    case "length":
-      return "max_tokens";
-    case "tool_calls":
-      return "tool_use";
+    case OPENAI_FINISH.STOP:
+      return CLAUDE_STOP.END_TURN;
+    case OPENAI_FINISH.LENGTH:
+      return CLAUDE_STOP.MAX_TOKENS;
+    case OPENAI_FINISH.TOOL_CALLS:
+      return CLAUDE_STOP.TOOL_USE;
+    case OPENAI_FINISH.CONTENT_FILTER:
+      return CLAUDE_STOP.REFUSAL;
     default:
-      return "end_turn";
+      return CLAUDE_STOP.END_TURN;
   }
+}
+
+/**
+ * Buffered Kiro → Claude: the non-streaming handler aggregates the executor's
+ * OpenAI SSE chunks into one completion and projects it with the generic
+ * completion projector, which maps `content_filter` to `end_turn`. Restore the
+ * Kiro safety terminal on that projection so buffered and streamed
+ * `/v1/messages` agree (#2034). Any other
+ * finish reason, and a stop reason the projector already set to something other
+ * than `end_turn`, is left unchanged. Mutates and returns `message`.
+ * @param {object} message projected Claude message
+ * @param {object} completion aggregated OpenAI completion it was projected from
+ * @returns {object}
+ */
+export function applyKiroClaudeSafetyStop(message, completion) {
+  const finish = completion?.choices?.[0]?.finish_reason;
+  if (isRecord(message) && finish === OPENAI_FINISH.CONTENT_FILTER && message.stop_reason === CLAUDE_STOP.END_TURN) {
+    message.stop_reason = convertFinishReason(finish);
+  }
+  return message;
 }
 
 /**

@@ -235,6 +235,33 @@ function logTransportDiagnostic(log, event, error) {
   log("[ProxyFetch]", details);
 }
 
+// Connect-phase failures: the proxied request never left this process (#2034).
+const PROVEN_UNSENT_CODES = new Set([
+  "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT", "ERR_PROXY_CONNECTION_FAILED",
+]);
+
+/**
+ * The fixed strict-proxy failure. It keeps only an exact allowlisted proven-unsent code
+ * from the original error chain (as `code` and a text-free `cause`), so executors can still
+ * fall back safely. Socket text, proxy URLs and credentials are never copied, and no direct
+ * transport fallback is enabled.
+ */
+function strictProxyFailure(proxyError) {
+  const failure = new Error("[ProxyFetch] Proxy required but failed (strictProxy=true)");
+  try {
+    for (let current = proxyError, depth = 0; depth < 4 && current; depth += 1, current = current.cause) {
+      const code = current.code;
+      if (isString(code) && PROVEN_UNSENT_CODES.has(code)) {
+        failure.code = code;
+        failure.cause = { code };
+        break;
+      }
+    }
+  } catch { /* Untrusted getters must not replace the fixed failure. */ }
+  return failure;
+}
+
 function signalAbortError(signal) {
   return signal?.reason instanceof Error ?
   signal.reason :
@@ -1174,7 +1201,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       noteProxyDispatcherFailure(proxyUrl);
       // If strictProxy is enabled, fail hard instead of falling back to direct
       if (proxyOptions?.strictProxy === true) {
-        throw new Error("[ProxyFetch] Proxy required but failed (strictProxy=true)");
+        throw strictProxyFailure(proxyError);
       }
       if (noTransportReplay || nonReplayable) throw proxyError;
       logTransportDiagnostic(console.debug, "proxy_direct_fallback", proxyError);

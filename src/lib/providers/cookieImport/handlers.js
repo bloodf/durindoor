@@ -18,9 +18,11 @@ import { createProvider } from "@/lib/providerRouteHandlers";
 import { normalizeProviderId } from "@/lib/providerNormalization";
 import { isIsolatedLoginRequest, ownerBinding } from "@/lib/webLoginSession";
 import { isString, isRecord } from "@/shared/utils/typeChecks";
-import { normalizeAccountEmail } from "@/shared/utils/cookieImportContract";
+import { normalizeAccountEmail, contractUsesCookies } from "@/shared/utils/cookieImportContract";
 import { getCookieImportContract, describeCookieImportContract, buildImportedCookieHeader, validateImportedLocalStorage } from "./contract";
 import { issuePairing, consumePairing, isWellFormedPairingToken, PAIRING_TTL_MS } from "./pairing";
+import { savedBrowserStateInvalidation } from "@/lib/providers/browserStateInvalidation";
+import { ZAI_WEB_PROVIDER, zaiProofResetPatch } from "@/lib/providers/zaiWebCredential";
 
 export const PAIRING_HEADER = "x-durindoor-pairing-token";
 export const MAX_IMPORT_BODY_BYTES = 32 * 1024;
@@ -208,10 +210,21 @@ export async function handleCookieImport(request) {
     // An explicit active status is what clears a pending reauthentication marker on credential replacement.
     // A localStorage-only import replaces the stored value and clears a pasted key, which would otherwise win.
     const update = { provider: pairing.provider, testStatus: "active" };
-    if (contract.cookieNames.length) update.apiKey = built.header;
+    if (contractUsesCookies(contract)) update.apiKey = built.header;
     else update.apiKey = null;
     if (hasStoredValues) update.providerSpecificData = { ...(existing.providerSpecificData || {}), ...stored.values };
-    const updated = await updateProviderConnection(target.connectionId, update, { replacesCredential: true });
+    // A Z.ai proof stored for the previous token is not carried to a different token.
+    if (pairing.provider === ZAI_WEB_PROVIDER) update.providerSpecificData = { ...(update.providerSpecificData || {}), ...zaiProofResetPatch(existing, stored.values.token) };
+    // A replaced ChatGPT cookie also drops that row's saved browser state, which the browser transport
+    // would otherwise keep using; the write applies only while the row still holds the cookie read here.
+    const invalidation = savedBrowserStateInvalidation(existing, update.apiKey);
+    if (invalidation) update.providerSpecificData = { ...(update.providerSpecificData || {}), ...invalidation.providerSpecificData };
+    const written = await updateProviderConnection(target.connectionId, update, {
+      replacesCredential: true,
+      ...(invalidation ? { shouldCommitConnection: invalidation.shouldCommitConnection, returnCommitResult: true } : null),
+    });
+    if (invalidation && written && !written.applied) return json({ error: "Connection changed during import; pair again" }, 409);
+    const updated = invalidation ? written?.connection : written;
     if (!updated) return json({ error: "Connection not found" }, 404);
     return json({ ok: true, action: "update", connection: { id: updated.id, provider: updated.provider, name: updated.name } });
   } catch (error) {

@@ -722,11 +722,16 @@ function applyFormat(fmt, body, cfg, caps, model = null, provider = null, reques
           body.thinking.budget_tokens = budget > 0 ?
           Math.max(effortToBudget("low"), budget) : effortToBudget("medium");
         }
-        // Z.ai reads scalar high|max; Ark-compatible wires read reasoning.effort.
+        // Coding Plan GLM-5.3/Flash scalar tiers: primary thinking guide,
+        // source-owner Decision38 qualification (2026-11-28). Chat Completion
+        // evidence does not establish Anthropic endpoint acceptance.
+        // Ark-compatible object effort remains independently normalized.
         const level = toLevel(eff);
         const objectEffort = ["minimal", "low", "medium", "high"].includes(level) ?
         level : ["xhigh", "max"].includes(level) ? "high" : "medium";
-        body.reasoning_effort = ["xhigh", "max"].includes(level) ? "max" : "high";
+        body.reasoning_effort = ["glm-5.3", "glm-5.3-flash"].includes(model?.toLowerCase()) &&
+        ["none", "minimal", "low"].includes(level) ? "low" :
+        ["xhigh", "max"].includes(level) ? "max" : "high";
         body.reasoning = { effort: objectEffort };
         break;
       }

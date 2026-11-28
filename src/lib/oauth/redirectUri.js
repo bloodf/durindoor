@@ -5,6 +5,10 @@ const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 export const CODEX_LOOPBACK_REDIRECT_URI = "http://localhost:1455/auth/callback";
 export const CLAUDE_MANUAL_REDIRECT_URI = "https://platform.claude.com/oauth/code/callback";
 export const XAI_LOOPBACK_REDIRECT_URI = "http://127.0.0.1:56121/callback";
+// Grok CLI browser PKCE (OmniRoute grok-cli-oauth.ts at b15b2ee). Distinct
+// from the xAI CLI loopback on 56121. Kept equal to GROK_BROWSER_REDIRECT_URI
+// in src/lib/oauth/providerParity/xai-grok-cli/index.js.
+export const GROK_BROWSER_REDIRECT_URI = "http://127.0.0.1:56122/callback";
 // Built-in Antigravity desktop client callback (CLIProxyAPI
 // internal/auth/antigravity/auth.go @47f18e4d, CallbackPort 51121). The server
 // applies it at authorize time whenever no custom client is configured, for
@@ -41,6 +45,7 @@ export function publicBaseUrl(location) {
  */
 export function defaultOAuthRedirectUri(provider) {
   if (provider === "claude") return CLAUDE_MANUAL_REDIRECT_URI;
+  if (provider === "grok-cli") return GROK_BROWSER_REDIRECT_URI;
   return null;
 }
 
@@ -64,6 +69,8 @@ export function buildOAuthRedirectUri(location, provider, hosted = false) {
     "20128";
     return `http://${host}:${location?.port || defaultPort}/callback`;
   }
+  // Grok CLI browser sign-in accepts only this loopback, including hosted dashboards.
+  if (provider === "grok-cli") return GROK_BROWSER_REDIRECT_URI;
   if (hosted && provider !== "claude") return `${publicBaseUrl(location)}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/callback`;
   // Fixed-port loopback flows: the CLI these providers pair with listens on a
   // known port, so the redirect is not ours to choose.

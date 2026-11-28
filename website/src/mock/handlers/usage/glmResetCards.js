@@ -1,3 +1,4 @@
+import { isString } from "@/shared/utils/typeChecks.js";
 import { reply } from "../../http.js";
 
 const CONNECTIONS = "providers.connections";
@@ -8,7 +9,7 @@ export const GLM_RESET_DEMO_CONTROLS = "usage.glmResetCards.controls";
 const unknown = "Reset outcome is unknown. Refresh inventory and check the Z.ai dashboard before using another card.";
 const failure = (code, error, status, uncertain = false) => reply({ reset: false, uncertain, code, error }, { status, headers: { "Cache-Control": "no-store" } });
 const eligible = (card) => ["FIVE_HOUR", "WEEK"].includes(card?.type) &&
-  (Number.isSafeInteger(card.recordId) || (typeof card.recordId === "string" && card.recordId.trim())) &&
+  (Number.isSafeInteger(card.recordId) || (isString(card.recordId) && card.recordId.trim())) &&
   Number.isFinite(Date.parse(card.expiresAt)) && Date.parse(card.expiresAt) > Date.now();
 
 export default function registerGlmResetCards(router, { store }) {
@@ -35,7 +36,7 @@ export default function registerGlmResetCards(router, { store }) {
   router.post("/api/usage/:connectionId/glm-reset-cards/redeem", ({ params, body }) => {
     const id = params.connectionId, account = connection(id);
     if (!body || Array.isArray(body) || Object.keys(body).some((key) => !["recordId", "type"].includes(key)) ||
-        !(Number.isSafeInteger(body.recordId) || (typeof body.recordId === "string" && body.recordId.trim() && body.recordId.length <= 512)) ||
+        !(Number.isSafeInteger(body.recordId) || (isString(body.recordId) && body.recordId.trim() && body.recordId.length <= 512)) ||
         !["FIVE_HOUR", "WEEK"].includes(body.type)) return failure("invalid_card", "Select a valid GLM reset card.", 400);
     if (!account) return failure("not_found", "Connection not found.", 404);
     if (account.provider !== "glm") return failure("unsupported_provider", "Reset cards require international GLM.", 400);

@@ -344,3 +344,16 @@ redundant broad local gate was run and no native current-head PASS is claimed.
 The earlier full-JS typecheck OOM receipt remains historical. Independent review
 of the new demo extension is still required. No push, PR, merge, real account,
 live credit, build, browser, server, full inventory, Docker or deployment ran.
+
+## Native anti-slop correction
+
+The native checks step rejected `fa07ad0847b47180bf1a93a558f8cd3698a1f731`
+with exit 1: `no-runtime-typeof` at demo helper lines 11 and 38. Replaced only
+those two string predicates with the existing shared `isString` helper. The
+trim/length, identity, expiry and no-replay contracts remain unchanged; no test
+or fixture edits were needed. `node scripts/check-anti-slop.mjs` now exits 0,
+zero diagnostics across 3777 files (`anti-slop-correction.log`). The same seven
+explicit focused suites exit 0, **142 tests passed**
+(`focused-type-predicate-correction.log`). Both used the existing private,
+credential-stripped runner with 295-second deadlines and at most two workers.
+Native gate and independent review still own overall acceptance.

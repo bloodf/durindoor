@@ -1,5 +1,7 @@
 "use client";
 
+import { dashboardRequest } from "../dashboardRequest";
+
 import { useState, useEffect, useRef } from "react";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { useRouter } from "next/navigation";
@@ -7,7 +9,8 @@ import { useRouter } from "next/navigation";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { formatModelProbeErrors, updateModelProbeErrors } from "@/shared/utils/modelTestResults.js";
+import useModelProbeErrors from "./useModelProbeErrors.js";
+import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels.js";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
 import { testAndDisableFailedModels, bulkDisableMessage } from "@/shared/utils/providerModelBulkActions.js";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
@@ -101,8 +104,6 @@ export default function useProviderDetail(providerId) {
   const [customModels, setCustomModels] = useState([]);
   const [modelTestResults, setModelTestResults] = useState({});
   const [bulkModelsTestError, setModelsTestError] = useState("");
-  const [modelProbeErrors, setModelProbeErrors] = useState({});
-  const modelsTestError = [bulkModelsTestError, formatModelProbeErrors(modelProbeErrors)].filter(Boolean).join("; ");
   const [modelsTestMessage, setModelsTestMessage] = useState("");
   const [bulkTestingModels, setBulkTestingModels] = useState(false);
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
@@ -130,7 +131,7 @@ export default function useProviderDetail(providerId) {
   const [scheduleConnection, setScheduleConnection] = useState(null);
   const [autoPingQueue] = useState(() => createLatestIntentQueue({
     write: async (_key, enabled, { connectionId }) => {
-      const response = await fetch(`/api/providers/${encodeURIComponent(connectionId)}/auto-ping`, {
+      const response = await dashboardRequest(`/api/providers/${encodeURIComponent(connectionId)}/auto-ping`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled })
@@ -326,6 +327,12 @@ export default function useProviderDetail(providerId) {
     return levels && levels.includes(thinkingMode) ? thinkingMode : null;
   };
   const providerStorageAlias = isCompatible ? providerId : providerAlias;
+  const probeConnectionId = connections.find((connection) => connection.isActive !== false)?.id;
+  const { error: modelProbeError, recordError: recordModelProbeError } = useModelProbeErrors(
+    providerStorageAlias, probeConnectionId,
+    [...models, ...kiloFreeModels, ...getProviderCustomModelRows({ customModels, modelAliases, providerAlias: providerStorageAlias })].map((model) => model.id),
+  );
+  const modelsTestError = [bulkModelsTestError, modelProbeError].filter(Boolean).join("; ");
   // Union of levels across this provider's reasoning models — drives the level picker options.
   // Include custom models too (e.g. manually added gpt-5.6-sol → max).
   const providerThinkingLevels = getProviderThinkingLevels({
@@ -345,7 +352,7 @@ export default function useProviderDetail(providerId) {
   // Fetch free models from Kilo API for kilocode provider
   useEffect(() => {
     if (providerId !== "kilocode") return;
-    fetch("/api/providers/kilo/free-models").
+    dashboardRequest("/api/providers/kilo/free-models").
     then((res) => res.json()).
     then((data) => {if (data.models?.length) setKiloFreeModels(data.models);}).
     catch(() => {});
@@ -380,7 +387,7 @@ export default function useProviderDetail(providerId) {
     let active = true;
     setChutesCatalog({ provider: providerId, status: "loading", models: [] });
     const params = new URLSearchParams({ url: "https://llm.chutes.ai/v1/models", type: "chutes-all" });
-    fetch(`/api/providers/suggested-models?${params}`).then(async (response) => {
+    dashboardRequest(`/api/providers/suggested-models?${params}`).then(async (response) => {
       const data = await response.json();
       if (!response.ok || data.error) throw new Error("Catalog unavailable");
       if (active) setChutesCatalog({ provider: providerId, status: data.data?.length ? "loaded" : "empty", models: data.data || [] });
@@ -445,7 +452,7 @@ export default function useProviderDetail(providerId) {
         }));
 
         try {
-          const res = await fetch(`/api/providers/${connection.id}/test`, { method: "POST", signal: run.signal });
+          const res = await dashboardRequest(`/api/providers/${connection.id}/test`, { method: "POST", signal: run.signal });
           const data = await res.json();
           if (!isCurrent()) return;
           const wasSkipped = !!data.skipped;
@@ -567,7 +574,7 @@ export default function useProviderDetail(providerId) {
       for (const { connectionId, proxyPoolId } of assignments) {
         if (generation !== providerGenerationRef.current) return;
         try {
-          const res = await fetch(`/api/providers/${connectionId}`, {
+          const res = await dashboardRequest(`/api/providers/${connectionId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ proxyPoolId })
@@ -650,7 +657,7 @@ export default function useProviderDetail(providerId) {
     setTestingModelIds((prev) => new Set(prev).add(modelId));
     const connectionId = connections.find((connection) => connection.isActive !== false)?.id;
     try {
-      const res = await fetch("/api/models/test", {
+      const res = await dashboardRequest("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -662,12 +669,12 @@ export default function useProviderDetail(providerId) {
       if (providerGenerationRef.current !== requestGeneration) return null;
       const outcome = probeOutcome(data);
       setModelTestResults((prev) => ({ ...prev, [modelId]: outcome }));
-      setModelProbeErrors((prev) => updateModelProbeErrors(prev, `${providerStorageAlias}/${modelId}`, connectionId, outcome === "error" ? data.error || "Model not reachable" : null));
+      recordModelProbeError(modelId, outcome === "error" ? data.error || "Model not reachable" : null);
       return outcome;
     } catch {
       if (providerGenerationRef.current !== requestGeneration) return null;
       setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
-      setModelProbeErrors((prev) => updateModelProbeErrors(prev, `${providerStorageAlias}/${modelId}`, connectionId, "Network error"));
+      recordModelProbeError(modelId, "Network error");
       return "error";
     } finally {
       if (providerGenerationRef.current === requestGeneration) {
@@ -697,7 +704,7 @@ export default function useProviderDetail(providerId) {
           return runModelTest(modelId);
         },
         disableModels: async (ids) => {
-          const res = await fetch("/api/models/disabled", {
+          const res = await dashboardRequest("/api/models/disabled", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ providerAlias: providerStorageAlias, ids })

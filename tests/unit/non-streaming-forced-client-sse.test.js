@@ -297,7 +297,10 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       { type: CLAUDE_BLOCK.THINKING, thinking: "planning step" },
       { type: CLAUDE_BLOCK.TEXT, text: "visible answer" },
     ]);
-    expect(body.usage).toEqual({ input_tokens: 1, output_tokens: 12, cache_read_input_tokens: 3 });
+    // #2753: OpenAI counts the reasoning subset INSIDE completion_tokens, so the
+    // Claude output total is the completion total (7) itself. Adding the 5
+    // reasoning tokens on top of it reported 12 and billed them twice.
+    expect(body.usage).toEqual({ input_tokens: 1, output_tokens: 7, cache_read_input_tokens: 3 });
   });
 
   it("passes an existing Claude message through the full handler unchanged", async () => {

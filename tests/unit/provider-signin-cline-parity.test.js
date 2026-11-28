@@ -85,7 +85,7 @@ describe("staged web integration", () => {
 
 describe("Cline catalog and requests", () => {
   it("uses the ClinePass public tier and preserves its wire namespace", async () => {
-    const { resolveClinepassModels } = await import("../../open-sse/services/clinepassModels.js");
+    const { resolveClinepassModels } = await import("../../open-sse/services/catalogs/clinepassModels.js");
     const fetchMock = vi.fn(async () => Response.json({ clinePass: [{ id: "cline-pass/example", name: "Example" }], free: [{ id: "cline-free/other" }] }));
     vi.stubGlobal("fetch", fetchMock);
     const catalog = await resolveClinepassModels({ accessToken: jwt });

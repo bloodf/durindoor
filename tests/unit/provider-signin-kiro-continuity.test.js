@@ -40,7 +40,7 @@ import { KiroService } from "../../src/lib/oauth/services/kiro.js";
 import { pollForToken, requestDeviceCode } from "../../src/lib/oauth/providers.js";
 import { clearOAuthFlowsForTests } from "../../src/lib/oauth/flowStore.js";
 import { refreshKiroToken } from "../../open-sse/services/tokenRefresh.js";
-import { clearKiroModelCache, resolveKiroModels } from "../../open-sse/services/kiroModels.js";
+import { clearKiroModelCache, resolveKiroModels } from "../../open-sse/services/catalogs/kiroModels.js";
 import { KiroExecutor } from "../../open-sse/executors/kiro.js";
 import { claudeToKiroRequest } from "../../open-sse/translator/request/claude-to-kiro.js";
 

@@ -134,8 +134,10 @@ function normalizeMessages(messages) {
     const content = normalizeContent(msg.content);
     const images = extractImagesFromContent(msg.content);
 
-    // Skip empty messages (except assistant)
-    if (!content && role !== ROLE.ASSISTANT) continue;
+    // Skip empty messages (except assistant). An image-only turn has empty
+    // text but is not empty: Ollama carries its payload in `images`, so the
+    // turn is kept and only truly empty messages are dropped (#2751).
+    if (!content && role !== ROLE.ASSISTANT && images.length === 0) continue;
 
     const out = {
       role: role,

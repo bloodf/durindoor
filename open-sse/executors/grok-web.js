@@ -186,8 +186,13 @@ async function* extractContent(eventStream, isThinkingModel, signal) {
         yield { error: "Invalid Grok final message", done: true };
         return;
       }
-      if (thinkOpened && isThinkingModel) {
-        if (message) yield { thinking: message };
+      // The upstream closes its thinking phase with this model response. Advance
+      // that state for every model: a non-thinking model hides the thought text,
+      // but it must not stay flagged, or a later unmarked final answer would be
+      // swallowed as another thought. The thinking result itself stays reasoning
+      // for thinking models only.
+      if (thinkOpened) {
+        if (isThinkingModel && message) yield { thinking: message };
         thinkOpened = false;
       }
       if (message && !messageIsThinking) yield { fullMessage: message, fingerprint, responseId };

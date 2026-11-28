@@ -1,3 +1,6 @@
+import { probeCodeBuddyKey } from "open-sse/executors/codebuddy-auth.js";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
+import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
 import { validateT3Session } from "open-sse/executors/t3-chat-web.js";
 import { NextResponse } from "next/server";
@@ -278,6 +281,16 @@ async function validateProviderKey(request) {
         return NextResponse.json({ valid: true, error: null });
       } catch (error) {
         return NextResponse.json({ valid: false, error: error?.message || "Adobe IMS refused the credential" });
+      }
+    }
+
+    if (provider === "codebuddy-cn" || provider === "codebuddy-intl") {
+      try {
+        const proxy = await resolveConnectionProxyConfig(providerSpecificData || {});
+        return NextResponse.json(await probeCodeBuddyKey(provider, apiKey,
+          (url, options) => proxyAwareFetch(url, options, proxy)));
+      } catch {
+        return NextResponse.json({ valid: false, error: "CodeBuddy config request failed." });
       }
     }
 

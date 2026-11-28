@@ -1,3 +1,4 @@
+import { applyCodeBuddyHeaders, codeBuddyKey } from "./codebuddy-auth.js";
 import { DefaultExecutor } from "./default.js";
 import { normalizeCodeBuddyRequest, normalizeCodeBuddyResponse, sanitizeCodeBuddyMessages } from "./codebuddy-protocol.js";
 import { ROLE } from "../translator/schema/index.js";
@@ -8,8 +9,15 @@ import { ROLE } from "../translator/schema/index.js";
 export class CodeBuddyIntlExecutor extends DefaultExecutor {
   constructor() { super("codebuddy-intl"); }
 
+  buildHeaders(credentials = {}, stream = true, requestContext = null, model = "", body = null, wireBody = body) {
+    const local = { ...credentials };
+    if (!local.accessToken) local.apiKey = codeBuddyKey(local);
+    const headers = super.buildHeaders(local, stream, requestContext, model, body, wireBody);
+    return applyCodeBuddyHeaders(headers, this.provider, credentials, requestContext, body);
+  }
+
   transformRequest(model, body, stream, credentials, requestContext) {
-    const result = super.transformRequest(model, body, stream, credentials, requestContext);
+    const result = super.transformRequest(model, structuredClone(body), stream, credentials, requestContext);
     result.stream = true;
     if (Array.isArray(result.messages)) {
       result.messages = sanitizeCodeBuddyMessages(this.provider, result.messages);

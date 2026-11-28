@@ -57,9 +57,9 @@ describe("CodeBuddy CN connection contract", () => {
     expect(await result.response.json()).toEqual({ error: { message: "provider error" } });
   });
 
-  it("preserves provider usage errors for API-key connections", async () => {
+  it("returns a fixed safe config error for API-key connections", async () => {
     fetch.mockResolvedValue(reply({ code: 123, msg: "quota unavailable" }));
-    expect(await getCodeBuddyCnUsage(null, "fake-key")).toEqual({ message: "CodeBuddy CN quota error: quota unavailable" });
+    expect(await getCodeBuddyCnUsage(null, "fake-key")).toEqual({ message: "CodeBuddy config response rejected." });
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer fake-key");
   });
 });

@@ -37,7 +37,19 @@ const REQUEST_TIMEOUT_MS = 0;
 // Fetch spec null-body statuses: `new Response(body)` throws for these.
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
+// Fresh lifetimes ported from decolua/9router PR5381; opt out for bounded route pooling.
+const FRESH_TLS = !["0", "false"].includes(process.env.OPENCODE_TLS_FRESH);
 let transportPromise = null;
+
+function closeTransport(loaded) {
+  if (loaded.closed || loaded.active || !loaded.retired) return;
+  loaded.closed = true;
+  try { Promise.resolve(loaded.transport.close?.()).catch(() => {}); } catch {}
+}
+function retire(loaded) {
+  loaded.retired = true;
+  closeTransport(loaded);
+}
 const proxiedTransports = new Map();
 const MAX_PROXY_TRANSPORTS = 16;
 let proxyEnvWarned = false;
@@ -72,7 +84,7 @@ async function loadTransport(proxyUrl = null) {
     emulation: { tlsOptions: { cipherList: OPENCODE_CIPHER_LIST } },
     ...(proxyUrl ? { proxy: proxyUrl } : null),
   });
-  return { wreq, transport };
+  return { wreq, transport, active: 0, retired: false, closed: false, claimed: false };
 }
 
 /**
@@ -90,20 +102,43 @@ export async function getOpencodeTlsFetch() {
     return null;
   }
   transportPromise ??= loadTransport();
+  const pendingDirect = transportPromise;
   let loaded;
   try {
-    loaded = await transportPromise;
+    loaded = await pendingDirect;
   } catch (error) {
     transportPromise = null;
     console.warn(`[opencode] wreq-js transport setup failed (${error?.message || "unknown error"}); using native fetch for this request.`);
     return null;
   }
   if (!loaded) return null;
-  const send = (url, options = {}) => opencodeTlsFetch(loaded, url, options);
+  const send = async (url, options = {}) => {
+    if (hasProxyEnv()) throw new Error("OpenCode TLS proxy environment changed");
+    if (loaded.retired && !FRESH_TLS) {
+      const current = await getOpencodeTlsFetch();
+      if (!current) throw new Error("OpenCode TLS transport unavailable");
+      return current(url, options);
+    }
+    let selected = loaded;
+    if (selected.retired || (FRESH_TLS && selected.claimed)) selected = await loadTransport();
+    if (!selected) throw new Error("OpenCode TLS transport unavailable");
+    selected.claimed = true;
+    // A fresh transport leaves the loader cache as soon as a request owns it.
+    // The next resolver still gets setup failure/native-fallback semantics.
+    if (FRESH_TLS && selected === loaded && transportPromise === pendingDirect) transportPromise = null;
+    return opencodeTlsFetch(selected, url, options);
+  };
   // Called only after the gateway has resolved the egress route and applied
   // relay, strict-proxy and guarded-dispatcher checks.
   send.withProxy = async (url, options, proxyUrl, dispatch) => {
     if (hasProxyEnv()) return null;
+    if (FRESH_TLS) {
+      return dispatch(async () => {
+        const selected = await loadTransport(proxyUrl);
+        if (!selected) throw new Error("OpenCode TLS transport unavailable");
+        return opencodeTlsFetch(selected, url, options);
+      });
+    }
     let pending = proxiedTransports.get(proxyUrl);
     if (!pending) {
       if (proxiedTransports.size >= MAX_PROXY_TRANSPORTS) {
@@ -130,36 +165,89 @@ export async function getOpencodeTlsFetch() {
  * Send one request through the impersonated TLS transport. Returns a native
  * Response with the live body stream, so downstream SSE consumers keep working.
  */
-async function opencodeTlsFetch({ wreq, transport }, url, options) {
-  const init = {
-    method: options.method || "GET",
-    headers: options.headers,
-    redirect: options.redirect || "follow",
-    timeout: REQUEST_TIMEOUT_MS,
-    transport,
-    cookieMode: "ephemeral",
-    disableDefaultHeaders: true,
+async function opencodeTlsFetch(loaded, url, options) {
+  const { wreq, transport } = loaded;
+  loaded.active++;
+  let released = false;
+  let reader;
+  let streamController;
+  const signal = options.signal;
+  const release = () => {
+    if (released) return;
+    released = true;
+    signal?.removeEventListener("abort", abort);
+    loaded.active--;
+    if (FRESH_TLS) loaded.retired = true;
+    closeTransport(loaded);
   };
-  if (options.body !== undefined) init.body = options.body;
-  if (options.signal) init.signal = options.signal;
-  const res = await wreq.fetch(url, init);
-  const headers = new Headers();
-  res.headers?.forEach?.((value, key) => headers.append(key, value));
-  let body = NULL_BODY_STATUSES.has(res.status) ? null : res.body ?? null;
-  // wreq drops its abort listener once headers arrive; piping with the signal
-  // keeps an abort cancelling the upstream body mid-stream.
-  if (body && options.signal) body = body.pipeThrough(new TransformStream(), { signal: options.signal });
-  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+  const abort = () => {
+    const reason = signal.reason ?? new DOMException("Aborted", "AbortError");
+    streamController?.error(reason);
+    if (reader) Promise.resolve(reader.cancel(reason)).catch(() => {});
+    release();
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    if (signal?.aborted) { abort(); throw signal.reason; }
+    const headers = new Headers(options.headers);
+    if (FRESH_TLS) headers.set("Connection", "close");
+    const init = {
+      method: options.method || "GET",
+      headers,
+      redirect: options.redirect || "follow",
+      timeout: REQUEST_TIMEOUT_MS,
+      transport,
+      cookieMode: "ephemeral",
+      disableDefaultHeaders: true,
+    };
+    if (options.body !== undefined) init.body = options.body;
+    if (signal) init.signal = signal;
+    const res = await wreq.fetch(url, init);
+    const responseHeaders = new Headers();
+    res.headers?.forEach?.((value, key) => responseHeaders.append(key, value));
+    const upstream = res.body;
+    if (released) {
+      if (upstream) Promise.resolve(upstream.cancel(signal?.reason)).catch(() => {});
+      throw signal?.reason ?? new Error("OpenCode TLS request aborted");
+    }
+    let body = null;
+    if (NULL_BODY_STATUSES.has(res.status) || !upstream) {
+      if (upstream) Promise.resolve(upstream.cancel()).catch(() => {});
+      release();
+    } else {
+      reader = upstream.getReader();
+      body = new ReadableStream({
+        start(controller) { streamController = controller; },
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (released) return;
+            if (done) { release(); controller.close(); }
+            else controller.enqueue(value);
+          } catch (error) { release(); controller.error(error); }
+        },
+        async cancel(reason) {
+          release();
+          await reader.cancel(reason);
+        },
+      });
+    }
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: responseHeaders });
+  } catch (error) {
+    if (reader) Promise.resolve(reader.cancel(error)).catch(() => {});
+    release();
+    throw error;
+  }
 }
 
-/** Drop the cached transport (tests). */
+/** Retire cached transports; active body consumers keep their lease until completion. */
 export function resetOpencodeTlsTransport() {
   const pending = transportPromise;
   transportPromise = null;
   const transports = [pending, ...proxiedTransports.values()];
   proxiedTransports.clear();
   for (const transport of transports) {
-    transport?.then((loaded) => loaded?.transport?.close?.()).catch(() => {});
+    transport?.then((loaded) => loaded && retire(loaded)).catch(() => {});
   }
 }
 

@@ -106,10 +106,10 @@ export function maskSensitiveHeaders(headers) {
   ));
 }
 
-function diagnosticHeaders(headers) {
+function diagnosticHeaders(headers, redact = (value) => value) {
   return Object.fromEntries(Object.entries(maskSensitiveHeaders(headers)).slice(0, 64).map(([key, value]) => [
     String(key).replace(/[\r\n\0]/g, " ").slice(0, 128),
-    String(value ?? "").replace(/[\r\n\0]/g, " ").slice(0, 1024)
+    redact(String(value ?? "")).replace(/[\r\n\0]/g, " ").slice(0, 1024)
   ]));
 }
 
@@ -142,8 +142,9 @@ export function maskSensitiveUrl(value) {
   }
 }
 
-function diagnosticUrl(value) {
+function diagnosticUrl(value, redact = (value) => value) {
   if (value == null) return value;
+  if (redact(String(value)) !== String(value)) return REDACTED;
   try {
     const raw = String(value);
     const absolute = /^[a-z][a-z\d+.-]*:\/\//i.test(raw);
@@ -204,6 +205,7 @@ function writeStreamMetadata(sessionPath, filename, state) {
 function createNoOpLogger() {
   return {
     sessionPath: null,
+    addRedactionValues() {},
     logClientRawRequest() {},
     logRawRequest() {},
     logOpenAIRequest() {},
@@ -223,13 +225,30 @@ function createNoOpLogger() {
  * @param {string} sourceFormat - Source format from client (claude, openai, etc.)
  * @param {string} targetFormat - Target format to provider (antigravity, gemini-cli, etc.)
  * @param {string} model - Model name
+ * @param {object} [options] - Request-local, memory-only diagnostic redaction
+ * @param {string[]} [options.redactValues] - Known raw or expanded values; empty strings are ignored
  * @returns {Promise<object>} Promise that resolves to logger object with methods to log each stage
  */
-export async function createRequestLogger(sourceFormat, targetFormat, model) {
+export async function createRequestLogger(sourceFormat, targetFormat, model, { redactValues = [] } = {}) {
   // Return no-op logger if logging is disabled
   if (!LOGGING_ENABLED) {
     return createNoOpLogger();
   }
+
+  // Copy strings into a private set. Never serialize it or retain caller arrays.
+  const knownValues = new Set();
+  const addRedactionValues = (values) => {
+    for (const value of values) {
+      if (isString(value) && value.length > 0) knownValues.add(value);
+    }
+  };
+  addRedactionValues(redactValues);
+  const redact = (value) => {
+    for (const known of knownValues) {
+      if (value.includes(known)) return REDACTED;
+    }
+    return value;
+  };
 
   // Wait for session to be created before returning logger
   const sessionPath = await createLogSession(sourceFormat, targetFormat, model);
@@ -245,13 +264,14 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
 
   return {
     get sessionPath() {return sessionPath;},
+    addRedactionValues,
 
     // 1. Log client raw request (before any conversion)
     logClientRawRequest(endpoint, body, headers = {}) {
       writeJsonFile(sessionPath, "1_req_client.json", {
         timestamp: new Date().toISOString(),
-        endpoint: diagnosticUrl(endpoint),
-        headers: diagnosticHeaders(headers),
+        endpoint: diagnosticUrl(endpoint, redact),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -260,7 +280,7 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
     logRawRequest(body, headers = {}) {
       writeJsonFile(sessionPath, "2_req_source.json", {
         timestamp: new Date().toISOString(),
-        headers: diagnosticHeaders(headers),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -277,8 +297,8 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
     logTargetRequest(url, headers, body) {
       writeJsonFile(sessionPath, "4_req_target.json", {
         timestamp: new Date().toISOString(),
-        url: diagnosticUrl(url),
-        headers: diagnosticHeaders(headers),
+        url: diagnosticUrl(url, redact),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -289,7 +309,7 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
       writeJsonFile(sessionPath, filename, {
         timestamp: new Date().toISOString(),
         status,
-        headers: diagnosticHeaders(headers),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },

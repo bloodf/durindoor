@@ -120,7 +120,14 @@ describe("CommandCode DeepSeek V4 Flash Vision aliases", () => {
 });
 
 describe("OpenCode Go multi-endpoint transports", () => {
-  it("declares OpenAI, Claude, Responses, and Gemini transports", () => {
+  it("declares OpenAI, Claude, and Responses transports", () => {
+    const legacyFormats = PROVIDERS["opencode-go"].transports
+      .filter((transport) => transport.format !== FORMATS.GEMINI)
+      .map((transport) => transport.format);
+    expect(legacyFormats).toEqual(["openai", "claude", "openai-responses"]);
+  });
+
+  it("adds Gemini to the exact existing transport inventory", () => {
     expect(PROVIDERS["opencode-go"].transports.map((transport) => transport.format))
       .toEqual(["openai", "claude", "openai-responses", "gemini"]);
   });

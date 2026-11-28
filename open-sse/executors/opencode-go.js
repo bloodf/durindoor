@@ -235,11 +235,12 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
       scope: "opencode-go",
     });
 
-    return {
+    const prepared = {
       ...sourceCredentials,
-      ...(isGeminiModel(model || body?.model) ? { runtimeTransport: GEMINI_TRANSPORT } : {}),
       [SESSION_FIELD]: translatedSession(resolved, clientTool),
     };
+    if (isGeminiModel(model || body?.model)) prepared.runtimeTransport = GEMINI_TRANSPORT;
+    return prepared;
   }
 
   async execute(args) {

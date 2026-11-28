@@ -1,53 +1,89 @@
 # PromptQL cookie flow (#2034)
 
-The repository's real PromptQL profile names `https://prompt.ql.app`, `__Host-next-auth.csrf-token` and `next-auth.session-token`. Both names are required. It declares no chunk prefixes, optional cookies or localStorage keys. Consequently a chunked session alone is refused; no claim is made that this describes every session the live site might issue. The descriptor identifies an experimental integration. Its existing attribution is OmniRoute, `open-sse/config/providers/registry/promptql/index.ts`, commit `4265bb2ad5477450a07d3a43ea33a62c6c874878`, MIT; no upstream behavior is independently asserted here.
+## Current scope and status
 
-The new focused suite connects the actual pairing handler and registry contract to extension selection against a mocked tab and cookie store, and sends the captured values to the actual import handler and isolated SQLite repository. It checks the selected store, bounded named reads, absence of localStorage access, redaction, update binding, account isolation, origin and expiry refusal, and the management guard boundary. It exercises the actual parser with Cookie, cURL and HAR inputs, including distinct HAR accounts and refusal of a wrong origin and unsupported chunks. A stored synthetic connection is passed to the existing executor with mocked token exchange and model-catalog responses. Existing `promptql-import-dispatch.test.js` already covers chat dispatch, refresh, account isolation and error paths; generic extension and import suites cover broader pairing, replay, bounds and transport rules.
+The three original cases and all 26 previously passing cases remain ordinary tests. The public-route block uses `tests/unit/helpers/cookiePublicFlow2034.js` unchanged: real authenticated operator pairing, import handlers, isolated SQLite, public OpenAI and Anthropic routes, registry selection, executor, stored client keys and strict proxy-pool selection. Browser capture and external vendor network are synthetic; operator permission checks are the narrow mocked boundary. No live sign-in, real cookies, vendor availability, real proxy transport or accounting completeness is claimed.
 
-These are network and browser mocks, not evidence of live sign-in, actual provider cookies, provider availability, proxy routing, or real account behavior. No browser run was performed. The new executor case uses direct mocked fetch, not a proxy. The parser cases do not submit each parsed candidate to the handler; the extension capture does submit its selected cookies. Those remain gaps in the owner's complete end-to-end requirement. No product defect is asserted on this evidence, and this report does not claim full parity.
+The authorized product repair touches only `open-sse/executors/promptql.js`. The initial change also touches the own suite and this report. The subsequent request to fix the rejected gate authorizes correcting the conflicting refusal fixture in `tests/unit/review-x-executor-dispatch-gaps.test.js`. No shared handler, fixture, registry, baseline, parser, HAR-expiry or chunk product code changed. Full local CI and independent review remain later qualification, outside this unit.
 
-Evidence command (from `tests/`, with dependencies installed in an isolated run and private HOME, DATA_DIR, TMPDIR and caches): `node node_modules/vitest/vitest.mjs run unit/cookie-flow-promptql-2034.test.js --maxWorkers=2`. **Not run locally:** the checkout has no test dependencies. The owner must run this focused command and the required full gate on the final head. CodeGraph query `promptql` was attempted but the required CodeGraph 1.6.2 was unavailable; bounded checkout search was used instead.
+## Frozen source and fallback semantics
 
-## Public-route follow-up
+Read only the existing cache at project `.orq/orders/upstream-source-cache-2034/omni`, using `GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 git show 4265bb2ad5477450a07d3a43ea33a62c6c874878:open-sse/executors/promptql.ts`. That blob is `883a33dfe422585f4cd186a3d081a5b3395584fb`. No upstream network fetch or post-freeze source was used. Attribution remains OmniRoute, MIT, at the registry's existing pin.
 
-Status: **partial mocked evidence, blocked by product defects**. The focused suite now has a `promptql public route dispatch (#2034)` block on the shared `tests/unit/helpers/cookiePublicFlow2034.js` fixture: real pairing and import, isolated SQLite, real `/api/v1/chat/completions` and `/api/v1/messages` routes, the registry and `PromptQlExecutor`, and strict proxy pools. Only the operator boundary and the vendor network are synthetic. The three original cases are unchanged. The only edit above them adds `describe` to the vitest import.
+The source's new-thread branch catches every `StartThreadWithModel` error and sends `StartThreadRoomless`. Its GraphQL reader throws for non-JSON bodies, HTTP failures and GraphQL errors. Thus the source proves that broad fallback exists; it does **not** prove that generic 400/5xx, parse errors or disconnects refused billable work. The local repair deliberately narrows this behavior. Catalog setup may choose the default before any message send. After a model send, only HTTP 200/400 with no data and exclusively the exact GraphQL unknown-`llmConfigId` argument validation error permits the alternative mutation. This validation frame is synthetic protocol evidence, not a claim that the live vendor currently emits it. Unrecognized refusal shapes fail closed.
 
-Each vendor call records its operation, the account identified by the exact cookie or bearer token it carried, and the strict-proxy dispatcher. The new cases assert:
+The real profile requires `__Host-next-auth.csrf-token` and `next-auth.session-token` from `https://prompt.ql.app`; it declares no chunk prefixes or localStorage keys. Cookie header, cURL and HAR inputs each pass through the actual parser, selected candidate, pairing/import endpoint, SQLite persistence and public dispatch. Unsupported storage/chunk forms are refused rather than silently accepted. Those tests do not change the separate HAR-expiry/chunk work.
 
-- Cookie header, cURL and HAR inputs are each parsed, submitted to the import endpoint and stored before a pinned dispatch. This runs on OpenAI and Anthropic routes, buffered and streamed (6 cases). The call sequence is exactly token exchange with the pinned cookie, model catalog, one `StartThreadWithModel`, then events with the pinned token, all on the pinned account's proxy. The refreshed token is persisted only on that connection. The reply, the connection listing and the captured logs contain no cookie or token from either account.
-- An unpinned request whose first-selected account fails the token exchange (401, before any message is sent) falls back to the other account. That account uses only its own cookie, token and proxy (buffered and streamed).
-- Pinned 429 on the message mutation, HTML token-exchange body and 403 exchange refusal (4 route/mode combinations each) return the expected error status. The response has no `[DONE]`, `message_stop`, `finish_reason: stop`, `end_turn` or reply text, the vendor sees no extra calls, and no token is persisted.
-- A caller abort during event polling ends with no success terminal and no replay.
-- Wrong origin, expired cookie, a `localStorage` value (the profile declares none, so the refusal is safe and actionable), a chunked session cookie, and an update pairing for one connection submitted with another's ID are refused with 400/400/400/400/409 and no row change. A non-operator pairing gets 403. A later update changes only the paired row. The next pinned dispatch exchanges the new cookie, so the token cached for the old session is not reused, and stays on the original proxy.
+CodeGraph 1.6.2 was unavailable (`sh scripts/codegraph.sh query promptql --limit 3 --json`); bounded checkout searches were used.
 
-### Product defects blocking the remaining required cases
+## Historical bounded reproductions and repair
 
-These were reproduced on the same fixture with the same `vendor()` helper. They are not in the suite as failing or weakened tests.
+The previous public-route report reproduced three defects using the shared real-route fixture and network-only vendor frames:
 
-1. **Replay after accepted work.** If `QueryThreadEvents` returns HTTP 500, malformed JSON or a GraphQL `errors` array after `StartThreadWithModel` succeeded, the executor returns a synthesized 502 `Response`. The gateway treats it as retryable. A pinned request runs the whole sequence three times on the same account, which means three quota-bearing messages. An unpinned request runs it on the second account too. Observed pinned sequence: `[exchange, FetchLlmConfigs, StartThreadWithModel, QueryThreadEvents] × 3`. Observed unpinned sequence: bob ×1 then alice ×1, each with its own `StartThreadWithModel`.
-2. **Second mutation after an uncertain one.** If `StartThreadWithModel` returns 502 (HTML) or a GraphQL error, the `catch` around model selection in `open-sse/executors/promptql.js` (`runThread`) falls back to `StartThreadRoomless`, a second quota-bearing mutation on the same account. Defect 1 then repeats both.
-3. **No body deadline.** GraphQL bodies are read with `r.json()` and no bound. An events response whose body never finishes keeps the request pending past `RESPONSE_BODY_TIMEOUT_MS=100`, until the 30-second test timeout.
+1. After accepted `StartThreadWithModel`, a failed HTTP 500, malformed or GraphQL-error poll returned a retryable error. A pinned request repeated `[exchange, FetchLlmConfigs, StartThreadWithModel, QueryThreadEvents]` three times; an unpinned request also submitted on the sibling account.
+2. An ambiguous model mutation sent a second billable `StartThreadRoomless` before gateway retries. Ordinary unreadable HTTP 200 JSON/HTML roomless cases from native branch `orq/tp47m5/complete-cookie-flow-promptql-a1` are restored, expanded across formats, modes and pinning, without skips, expected failures or unsafe accepted output.
+3. `r.json()` could wait indefinitely on an unfinished body, exceeding the fixture's 100 ms deadline until test timeout.
 
-Minimal repair path (product scope, not done here):
+The executor now records potentially billable work before dispatch. Explicit mutation auth/quota refusals clear that uncertainty; polling refusals after accepted work do not. A failure while work is uncertain returns a generic redacted 502 with `upstream_outcome_unknown` and the existing trusted `claudeRequestScoped` executor flag. `chatCore` carries that flag to the account loop and outer transient wrapper. No shared allowlist extension is needed. Correlation wrappers can remove the private property from the final public Response, so integration assertions prove the contract by exact network-call counts and public error content, not by expecting private metadata on that final object.
 
-- In `runThread`, fall back to `StartThreadRoomless` only when no message mutation was dispatched (`message === null`).
-- Once a message mutation has been dispatched, return every non-refusal failure with the `upstream_outcome_unknown` code (`MINIMAX_CODE_OUTCOME_UNKNOWN`). Keep plain 401/403/429 for explicit refusals.
-- Add `"promptql"` to `OUTCOME_UNKNOWN_CODE_PROVIDERS` in `src/sse/handlers/chat/singleModel/postProcess.js`. This makes the response terminal: no sibling account and no transient retry.
-- Read GraphQL bodies through the bounded reader with `MAX_PROVIDER_BODY_BYTES` and `RESPONSE_BODY_TIMEOUT_MS`, as `t3-chat-web.js` does.
+Session-exchange and GraphQL bodies use the existing bounded reader with `MAX_PROVIDER_BODY_BYTES`, `RESPONSE_BODY_TIMEOUT_MS` and the caller's signal. Unused refusal bodies are cancelled. Poll exhaustion requires completion instead of reporting partial progress as a successful turn.
 
-After the repair, the reproductions above become the required no-replay, malformed, HTML-5xx and body-deadline cases. Each needs exactly one `StartThreadWithModel` and no call on the other account.
+## Runtime evidence added
 
-The shared fixture needs no extension for these cases. Authenticated public-caller and foreign API-key owner cases would need the extension already reported for Conol: `dispatch` accepting extra headers.
+The expanded suite exercises both public formats, buffered and streamed, with two stored accounts and distinct strict proxies. Accepted/ambiguous failures run pinned and unpinned with a real persisted client key scoped to both accounts. Exact cookie/bearer/proxy snapshots establish one message mutation, no same-account, sibling or outer replay, no roomless second mutation, no success terminal, and no refreshed token persisted on failures. The cases cover:
 
-### Commands and results
+- accepted start followed by HTTP 500, malformed JSON, GraphQL errors, and mixed progress/error frames;
+- actual progress text on one poll followed by a failed second poll, with neither partial content nor a success terminal published;
+- ambiguous mutation HTTP 500, ordinary unreadable JSON/HTML 200, generic GraphQL error, generic HTTP 400 `bad model`, and a network disconnect after send;
+- the restored unreadable roomless 200 cases;
+- bounded stalled mutation/poll bodies, exactly one cancellation, and no replay;
+- caller abort while reading a poll body, cancellation and no replay;
+- stalled exchange bodies bounded/cancelled for each of the three safe pinned prework attempts, with no message mutation;
+- a proven unsupported-argument refusal that permits exactly one alternative roomless mutation;
+- safe explicit mutation 401/403/429 fallback to the other account, with exact credential and proxy separation;
+- real client-key authentication and stored connection scopes: each authorized key dispatches only its own connection; missing/invalid keys and a sibling-only key cannot dispatch the pinned connection; a foreign management caller cannot obtain update pairing; denied calls leave both stored rows unchanged;
+- response, listing and log redaction, including synthetic client keys.
 
-Isolated dependencies came from `pnpm install --frozen-lockfile` in this checkout and in `tests/`, with private HOME, DATA_DIR, TMPDIR, XDG cache and store under `/var/tmp/promptql2034-run/`. Each command ran under `env -i` with `timeout 300s`:
+Existing cases retain pairing/update binding, each parsed input's import before dispatch, wrong-origin/expired-metadata refusal without writes, account-local refreshed tokens, and cache invalidation after updating only the paired connection. The additive client-key helper uses the shared fixture's existing request-header hook; no extension or parallel gateway harness was necessary. The authority evidence covers API-key connection scopes and the management boundary, not a separate per-human row ownership model absent from this fixture.
+
+## Commands and results
+
+Run root: `/var/tmp/promptql-repair.5ig1B8y4`. Each test/install/lint command uses `env -i`, explicit `PATH=/home/stormtrooper/.local/bin:/usr/local/bin:/usr/bin:/bin`, `LANG=C.UTF-8`, `CI=1`, private HOME/DATA_DIR/TMPDIR/XDG cache/npm cache/store there, and `timeout 300s`. Tests use at most two workers. Root and test dependencies were installed in this real checkout with frozen lockfiles and the private store. No credentials were passed. An initial borrowed-graph collection failed because Playwright was absent; those links were removed without repairing their target, and private installs replaced them. No package-manager operation ran against borrowed dependencies.
+
+Commands (each prefixed by `sh /var/tmp/promptql-repair.5ig1B8y4/run`):
 
 ```sh
+pnpm install --frozen-lockfile --store-dir /var/tmp/promptql-repair.5ig1B8y4/store
+pnpm -C tests install --frozen-lockfile --store-dir /var/tmp/promptql-repair.5ig1B8y4/store
+node node_modules/eslint/bin/eslint.js src
+node scripts/build-anti-slop-plugin.mjs
+node scripts/check-anti-slop.mjs
+node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-2034.test.js tests/unit/promptql-import-dispatch.test.js tests/unit/promptql-provider.test.js tests/unit/review-w-promptql.test.js tests/unit/extend-cookie-public-auth-fixture-2034.test.js --config tests/vitest.config.js --maxWorkers=2
+node tests/node_modules/vitest/vitest.mjs run tests/unit/provider-registration-web-batch-c.test.js tests/unit/review-x-executor-dispatch-gaps.test.js --config tests/vitest.config.js --maxWorkers=2
 node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-2034.test.js --config tests/vitest.config.js --maxWorkers=2
-node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-2034.test.js tests/unit/promptql-import-dispatch.test.js --config tests/vitest.config.js --maxWorkers=2
 ```
 
-Results: 26 passed in one file, then 37 passed in two files. Separately, `node node_modules/eslint/bin/eslint.js src` exited 0 with 0 errors and 348 existing warnings. `node scripts/build-anti-slop-plugin.mjs` exited 0. `node scripts/check-anti-slop.mjs` exited 0 with 0 diagnostics. `git diff --check` passed. Full CI was not run; it is outside this unit's scope.
+Root ESLint: exit 0, 0 errors and 348 warnings. Anti-slop bundle and gate: exit 0, 0 diagnostics; no generated tracked diff. Related run: **189 passed in five files**, including the then-current 162-case own suite. The added exchange-deadline selector separately passed four cases. The initial development run's private-property expectations failed and were corrected to public behavior as described above. Final complete own suite: **174 passed, 0 failed, 0 skipped**, exit 0, 147.97 seconds. All 26 pre-existing cases are preserved and pass. Final anti-slop recheck also exited 0 with 0 diagnostics; `git diff --check` passed.
 
-Remaining uncertainty: all evidence is mocked. Nothing here shows live sign-in, real cookie shapes, provider availability or real proxy behavior. The fallback order between the two accounts is whatever the gateway chose; the test finds the first account and does not fix it. No upstream source was read for this follow-up.
+Initial protected related run: **94 passed, 1 failed in two files**, exit 1. This was an unresolved qualification conflict at the initial handoff, not a passing gate. `tests/unit/review-x-executor-dispatch-gaps.test.js:131` expects two dispatch tickets after HTTP 400 with only `errors:[{message:"bad model"}]`. The safer behavior sends once because that generic prose proves no pre-execution refusal. At that initial handoff the protected file was unchanged. The own suite explicitly tests this same generic 400 as an ordinary no-replay case.
+
+The gate-repair follow-up applies the minimal fixture correction: the settlement-order case now receives the explicit GraphQL unknown-`llmConfigId` validation refusal (HTTP 400, no data), as exercised by the own public-route success case. Every settlement assertion remains, with additional assertions for HTTP 200 and the exact catalog/model-refusal/default-start/poll operation sequence. Generic `bad model`, generic GraphQL errors and 5xx still cannot authorize an alternative mutation; the real public-route regressions for those cases remain unchanged. No product code was changed in this follow-up.
+
+Remaining uncertainty: mocked vendor frames establish local runtime behavior only. No live session, vendor protocol completeness or physical proxy behavior is established. The shared receipt/accounting batch owns selected unknown-cost qualification; this unit does not claim it complete. No full inventory, build, browser, live-provider traffic, push, merge or PR watch was run.
+
+
+## Rejected-gate correction
+
+The native gate reported 289 passed and one failed across the six related files. Its deletion heuristic also flagged two removed lines in the own suite: those lines were the historical comment describing the original replay gap, not tests or assertions. Both original lines are restored byte-for-byte, followed by an additive clarification that the regressions below now prove the repair. Relative to the pre-repair base, the own suite has 205 additions and zero deletions. All original 26 cases and all new safety assertions remain intact.
+
+Follow-up run root: `/var/tmp/promptql-gate-fix.rpwH4DOR`, with a fresh private HOME, DATA_DIR, TMPDIR, caches and store, an empty inherited environment, explicit PATH/LANG/CI, 300-second command limits and two test workers. Dependencies are the existing private installation in this checkout. Commands are prefixed by `sh /var/tmp/promptql-gate-fix.rpwH4DOR/run`:
+
+```sh
+node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-2034.test.js tests/unit/promptql-import-dispatch.test.js tests/unit/promptql-provider.test.js tests/unit/provider-registration-web-batch-c.test.js tests/unit/review-w-promptql.test.js tests/unit/review-x-executor-dispatch-gaps.test.js --config tests/vitest.config.js --maxWorkers=2
+node node_modules/eslint/bin/eslint.js src
+node scripts/build-anti-slop-plugin.mjs
+node scripts/check-anti-slop.mjs
+git diff --check
+```
+
+Follow-up results: **290 passed, 0 failed, 0 skipped across six files**, exit 0, 129.83 seconds, including all 174 own-suite cases and the corrected settlement-order case. Root ESLint exited 0 with 0 errors and 348 warnings. The anti-slop bundle and gate both exited 0; the gate reported 0 diagnostics. `git diff --check` passed, and no generated tracked file changed. The earlier mocked-only and accounting limitations still apply.

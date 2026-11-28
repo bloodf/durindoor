@@ -227,6 +227,9 @@ describe("promptql public route dispatch (#2034)", () => {
 
   // Only failures that end before or at the single message mutation are listed; see the report
   // for malformed, GraphQL-error, 5xx and stalled-body cases, which currently replay the thread.
+  // Historical description above retained verbatim; the additive regressions below
+  // now prove those replay defects are repaired. Explicit refusals keep their status.
+  // Explicit prework/session/quota refusals retain their existing status contract.
   const failures = [
     ["quota", { StartThreadWithModel: () => new Response("slow down", { status: 429 }) }, ["exchange", "FetchLlmConfigs", "StartThreadWithModel"], 429],
     ["HTML token exchange", { exchange: () => new Response("<html>sign in</html>", { headers: { "content-type": "text/html" } }) }, ["exchange"], 401],
@@ -304,4 +307,206 @@ describe("promptql public route dispatch (#2034)", () => {
       for (const secret of secrets()) expect(await visibleOutput(flow, text)).not.toContain(secret);
     });
   });
+
+  // Additive authority fixture: actual client keys and stored connection scopes,
+  // using the shared helper's header hook without replacing authentication.
+  async function client(flow, ids) {
+    const key = await flow.db.createApiKey("PromptQL public client", "synthetic-machine", [], null, null, { providerConnectionIds: ids });
+    await flow.db.updateSettings({ requireApiKey: true });
+    return { authorization: `Bearer ${key.key}` };
+  }
+  const modes = [false, true].flatMap((anthropic) => [false, true].flatMap((stream) => [false, true].map((pinned) => [anthropic, stream, pinned])));
+  function noSuccess(text) {
+    for (const terminal of ["[DONE]", "message_stop", '"finish_reason":"stop"', "end_turn", "synthetic reply", "partial upstream text"]) expect(text).not.toContain(terminal);
+  }
+  async function failedOnce(flow, overrides, { anthropic, stream, pinned, roomless = false }) {
+    const { alice, bob } = await twoAccounts(flow);
+    const headers = await client(flow, [alice.id, bob.id]);
+    const calls = vendor(flow, overrides);
+    const result = await flow.dispatch({ model: MODEL, anthropic, stream, ...(pinned ? { id: alice.id } : {}), headers });
+    const text = await result.text();
+    expect(result.status, text).toBe(502);
+    noSuccess(text);
+    expect(text).toContain("PromptQL message outcome is unknown");
+    const who = calls[0].who;
+    expect(who).toBeDefined();
+    if (pinned) expect(who).toBe("alice");
+    const operations = calls.map((c) => c.op);
+    expect(operations.filter((op) => op.startsWith("StartThread"))).toEqual([roomless ? "StartThreadRoomless" : "StartThreadWithModel"]);
+    expect(calls.every((c) => c.who === who && c.dispatcher === who)).toBe(true);
+    expect(calls).toEqual(happy(who, who).map((c) => roomless && c.op === "StartThreadWithModel" ? { ...c, op: "StartThreadRoomless" } : c).slice(0, calls.length));
+    for (const row of [alice, bob]) expect((await flow.db.getProviderConnectionById(row.id)).accessToken ?? null).toBe(null);
+    for (const secret of [...secrets(), headers.authorization.slice(7)]) expect(await visibleOutput(flow, text)).not.toContain(secret);
+    return calls;
+  }
+  const brokenPolls = [
+    ["HTTP 500", () => Response.json({ error: "synthetic vendor failure" }, { status: 500 })],
+    ["malformed JSON", () => new Response("{broken")],
+    ["GraphQL error", () => Response.json({ errors: [{ message: `private ${header("alice")} ${jwt("bob")}` }] })],
+    ["partial text then error", () => Response.json({ data: { thread_events: [{ thread_event_id: 1, event_data: { type: "progress", text: "partial upstream text" } }] }, errors: [{ message: "failed after text" }] })],
+  ];
+  it.each(brokenPolls.flatMap(([label, frame]) => modes.map((mode) => [label, ...mode, frame])))(
+    "never replays accepted work after poll %s (anthropic=%s, stream=%s, pinned=%s)", async (_label, anthropic, stream, pinned, frame) => {
+      await withFlow(async (flow) => {
+        const calls = await failedOnce(flow, { QueryThreadEvents: frame }, { anthropic, stream, pinned });
+        expect(calls).toHaveLength(4);
+      });
+    });
+  const ambiguousSubmits = [
+    ["HTTP 400 generic model error", () => Response.json({ errors: [{ message: "bad model" }] }, { status: 400 })],
+    ["HTTP 500", () => new Response("<html>uncertain</html>", { status: 500 })],
+    ["unreadable 200 JSON", () => new Response("{broken")],
+    ["unreadable 200 HTML", () => new Response("<html>uncertain</html>")],
+    ["GraphQL error", () => Response.json({ errors: [{ message: `private ${header("alice")}` }] })],
+    ["network disconnect", () => { throw new TypeError("synthetic disconnect after send"); }],
+  ];
+  it.each(ambiguousSubmits.flatMap(([label, frame]) => modes.map((mode) => [label, ...mode, frame])))(
+    "does not send a second mutation after ambiguous %s (anthropic=%s, stream=%s, pinned=%s)", async (_label, anthropic, stream, pinned, frame) => {
+      await withFlow(async (flow) => {
+        const calls = await failedOnce(flow, { StartThreadWithModel: frame }, { anthropic, stream, pinned });
+        expect(calls).toHaveLength(3);
+      });
+    });
+  // Restores the native previous attempt's ordinary unreadable-200 roomless
+  // reproductions: an empty catalog selects the default before any mutation.
+  it.each(["{broken", "<html>sign in</html>"].flatMap((payload) => modes.map((mode) => [payload, ...mode])))(
+    "does not replay an unreadable accepted roomless mutation %s (anthropic=%s, stream=%s, pinned=%s)", async (payload, anthropic, stream, pinned) => {
+      await withFlow(async (flow) => {
+        const calls = await failedOnce(flow, { FetchLlmConfigs: () => Response.json({ data: { llm_config: [] } }), StartThreadRoomless: () => new Response(payload) }, { anthropic, stream, pinned, roomless: true });
+        expect(calls).toHaveLength(3);
+      });
+    });
+  it.each(["StartThreadWithModel", "QueryThreadEvents"].flatMap((op) => modes.map((mode) => [op, ...mode])))(
+    "bounds and cancels stalled %s bodies (anthropic=%s, stream=%s, pinned=%s)", async (op, anthropic, stream, pinned) => {
+      await withFlow(async (flow) => {
+        const cancelled = vi.fn();
+        const started = Date.now();
+        const calls = await failedOnce(flow, { [op]: () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"data":')); }, cancel: cancelled })) }, { anthropic, stream, pinned });
+        expect(cancelled).toHaveBeenCalledTimes(1);
+        expect(Date.now() - started).toBeLessThan(5000);
+        expect(calls).toHaveLength(op === "QueryThreadEvents" ? 4 : 3);
+      });
+    });
+  it.each([false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream])))(
+    "authenticates real client keys and refuses foreign connection scope (anthropic=%s, stream=%s)", async (anthropic, stream) => {
+      await withFlow(async (flow) => {
+        const { alice, bob } = await twoAccounts(flow);
+        const a = await client(flow, [alice.id]);
+        const b = await client(flow, [bob.id]);
+        const snapshot = await Promise.all([alice.id, bob.id].map(flow.db.getProviderConnectionById));
+        const calls = vendor(flow);
+        for (const headers of [{}, { authorization: "Bearer synthetic-invalid" }, b]) {
+          const response = await flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers });
+          expect(response.status).toBeGreaterThanOrEqual(400);
+          noSuccess(await response.text());
+        }
+        expect(calls).toEqual([]);
+        expect((await flow.pairResponse({ action: "update", connectionId: alice.id }, b.authorization)).status).toBe(403);
+        expect(await Promise.all([alice.id, bob.id].map(flow.db.getProviderConnectionById))).toEqual(snapshot);
+        for (const [row, headers, who] of [[alice, a, "alice"], [bob, b, "bob"]]) {
+          const response = await flow.dispatch({ model: MODEL, anthropic, stream, id: row.id, headers });
+          const text = await response.text();
+          expect(response.status, text).toBe(200);
+          expect(text).toContain(`synthetic reply ${who}`);
+          if (stream) expect(text).toContain(anthropic ? "message_stop" : "[DONE]");
+          for (const secret of [...secrets(), a.authorization.slice(7), b.authorization.slice(7)]) expect(await visibleOutput(flow, text)).not.toContain(secret);
+        }
+        expect(calls).toEqual([...happy("alice", "alice"), ...happy("bob", "bob")]);
+      });
+    });
+
+  it.each([false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream])))(
+    "uses the default only after a proven model validation refusal (anthropic=%s, stream=%s)", async (anthropic, stream) => {
+      await withFlow(async (flow) => {
+        const { alice, bob } = await twoAccounts(flow);
+        const headers = await client(flow, [alice.id, bob.id]);
+        const calls = vendor(flow, {
+          StartThreadWithModel: () => Response.json({ errors: [{ message: 'Unknown argument "llmConfigId" on field "Mutation.start_thread".' }] }, { status: 400 }),
+          StartThreadRoomless: defaults.StartThreadWithModel,
+        });
+        const response = await flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers });
+        const text = await response.text();
+        expect(response.status, text).toBe(200);
+        expect(text).toContain("synthetic reply alice");
+        const expected = happy("alice", "alice");
+        expected.splice(3, 0, { ...expected[2], op: "StartThreadRoomless" });
+        expect(calls).toEqual(expected);
+      });
+    });
+
+  it.each(modes)("does not replay after partial poll text (anthropic=%s, stream=%s, pinned=%s)", async (anthropic, stream, pinned) => {
+    await withFlow(async (flow) => {
+      const { alice, bob } = await twoAccounts(flow);
+      const headers = await client(flow, [alice.id, bob.id]);
+      let polls = 0;
+      const calls = vendor(flow, { QueryThreadEvents: () => ++polls === 1
+        ? Response.json({ data: { thread_events: [{ thread_event_id: 1, event_data: { type: "progress", text: "partial upstream text" } }] } })
+        : Response.json({ errors: [{ message: "synthetic failure after progress" }] }) });
+      const response = await flow.dispatch({ model: MODEL, anthropic, stream, ...(pinned ? { id: alice.id } : {}), headers });
+      const text = await response.text();
+      expect(response.status, text).toBe(502);
+      noSuccess(text);
+      expect(text).toContain("PromptQL message outcome is unknown");
+      expect(calls).toEqual([...happy(calls[0].who, calls[0].who), happy(calls[0].who, calls[0].who)[3]]);
+    });
+  });
+  it.each([401, 403, 429].flatMap((status) => [false, true].flatMap((anthropic) => [false, true].map((stream) => [status, anthropic, stream]))))(
+    "keeps safe mutation HTTP %s account fallback (anthropic=%s, stream=%s)", async (status, anthropic, stream) => {
+      await withFlow(async (flow) => {
+        const { alice, bob } = await twoAccounts(flow);
+        const headers = await client(flow, [alice.id, bob.id]);
+        let refused;
+        const calls = vendor(flow, { StartThreadWithModel: (who) => {
+          refused ??= who;
+          return who === refused ? new Response("synthetic explicit refusal", { status }) : defaults.StartThreadWithModel(who);
+        } });
+        const response = await flow.dispatch({ model: MODEL, anthropic, stream, headers });
+        const text = await response.text();
+        expect(response.status, text).toBe(200);
+        const other = refused === "alice" ? "bob" : "alice";
+        expect(text).toContain(`synthetic reply ${other}`);
+        expect(calls).toEqual([...happy(refused, refused).slice(0, 3), ...happy(other, other)]);
+      });
+    });
+  it.each([false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream])))(
+    "cancels an aborted poll body without replay (anthropic=%s, stream=%s)", async (anthropic, stream) => {
+      await withFlow(async (flow) => {
+        const { alice, bob } = await twoAccounts(flow);
+        const headers = await client(flow, [alice.id, bob.id]);
+        const controller = new AbortController();
+        const cancelled = vi.fn();
+        let abortTimer;
+        const calls = vendor(flow, { QueryThreadEvents: () => new Response(new ReadableStream({ start(c) {
+          c.enqueue(new TextEncoder().encode('{"data":'));
+          abortTimer = setTimeout(() => controller.abort(), 10);
+        }, cancel: cancelled })) });
+        try {
+          const response = await flow.dispatch({ model: MODEL, anthropic, stream, headers, signal: controller.signal });
+          expect(response.status).toBeGreaterThanOrEqual(400);
+          noSuccess(await response.text());
+        } finally { clearTimeout(abortTimer); }
+        expect(cancelled).toHaveBeenCalledTimes(1);
+        expect(calls).toEqual(happy(calls[0].who, calls[0].who));
+      });
+    });
+
+  it.each([false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream])))(
+    "bounds token-exchange bodies before any message (anthropic=%s, stream=%s)", async (anthropic, stream) => {
+      await withFlow(async (flow) => {
+        const { alice, bob } = await twoAccounts(flow);
+        const headers = await client(flow, [alice.id, bob.id]);
+        const cancelled = vi.fn();
+        const calls = vendor(flow, { exchange: () => new Response(new ReadableStream({ start() {}, cancel: cancelled })) });
+        const started = Date.now();
+        const response = await flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers });
+        expect(response.status).toBe(502);
+        noSuccess(await response.text());
+        // Prework remains retryable on the pinned account, but every body is
+        // bounded and cancelled and no message has been submitted anywhere.
+        expect(calls).toEqual(Array.from({ length: 3 }, () => happy("alice", "alice")[0]));
+        expect(cancelled).toHaveBeenCalledTimes(3);
+        expect(Date.now() - started).toBeLessThan(10000);
+      });
+    });
+
 });

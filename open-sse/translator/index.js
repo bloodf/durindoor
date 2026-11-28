@@ -2,6 +2,7 @@ import { isOpenRouterAnthropicModel, capOpenAICacheBreakpoints } from "./concern
 import { responsesToClaudeResponse } from "./response/responses-to-claude.js";
 import { FORMATS } from "./formats.js";
 import { normalizeDsmlChunks } from "./concerns/dsml.js";
+import { ensureStreamToolCallIds } from "../utils/streamHelpers.js";
 import { validateCursorImages } from "./request/openai-to-cursor.js";
 import { composeToolNameMaps, ensureToolCallIds, fixMissingToolResponses, normalizeOpenAIToolNames, repairDisplacedToolResults, salvageOrphanedToolResults } from "./concerns/toolCall.js";
 import { enforceClaudeToolChoiceThinking, normalizeClaudePassthrough, prepareClaudeRequest, removeNamelessOpenAIToolHistory } from "./formats/claude.js";
@@ -505,9 +506,16 @@ export function translateResponse(targetFormat, sourceFormat, chunk, state) {
     const converted = responsesToClaudeResponse(chunk, state);
     return converted ? Array.isArray(converted) ? converted : [converted] : [];
   }
-  // If same format, return as-is
+  // Same-format DeepSeek streams still pass through translation for DSML.
+  // Normalize tool fragments too: empty placeholders must not reach strict
+  // OpenAI clients or consume an opening id. Keep every surrounding frame.
   if (sourceFormat === targetFormat) {
-    return (targetFormat === FORMATS.OPENAI ? normalizeDsmlChunks([chunk], state) : [chunk]).filter((event) => event != null);
+    const events = (targetFormat === FORMATS.OPENAI ? normalizeDsmlChunks([chunk], state) : [chunk]).filter((event) => event != null);
+    if (targetFormat === FORMATS.OPENAI) {
+      state.openaiToolCallIndices ??= new Set();
+      for (const event of events) ensureStreamToolCallIds(event, state.openaiToolCallIndices);
+    }
+    return events;
   }
 
   let results = [chunk];

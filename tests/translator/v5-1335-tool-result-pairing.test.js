@@ -343,3 +343,41 @@ describe("#1335 turn-scoped tool-result pairing", () => {
     ]);
   });
 });
+
+/**
+ * #2752 — a Gemini functionResponse that carries an explicit id answers one
+ * queued call of the current turn. The queued entry it answers must be
+ * consumed, so the next idless result falls to the *next* call instead of
+ * reusing the answered id and colliding with it.
+ */
+describe("#2752 Gemini explicit and idless result pairing", () => {
+  const geminiRequest = (contents) =>
+    translateRequest(GEMINI, CHAT, "gemini-2.5-pro", { contents }, false);
+
+  const modelTurn = (ids) => ({
+    role: "model",
+    parts: ids.map((id) => ({ functionCall: { id, name: "run", args: {} } })),
+  });
+
+  it("pairs an explicit result and a later idless result with different calls", () => {
+    const out = geminiRequest([
+      modelTurn(["a", "b"]),
+      {
+        role: "user",
+        parts: [
+          { functionResponse: { id: "a", name: "run", response: { result: "first" } } },
+          { functionResponse: { name: "run", response: { result: "second" } } },
+        ],
+      },
+    ]);
+
+    const assistant = out.messages.find((message) => message.role === ROLE.ASSISTANT && message.tool_calls);
+    expect(assistant.tool_calls.map((toolCall) => toolCall.id)).toEqual(["a", "b"]);
+    expect(out.messages.filter((message) => message.role === ROLE.TOOL).map((message) => [
+      message.tool_call_id,
+      message.content,
+    ])).toEqual([["a", "first"], ["b", "second"]]);
+    // The second result is a real answer, not a placeholder for an unanswered call.
+    expect(JSON.stringify(out.messages)).not.toContain("[No response received]");
+  });
+});

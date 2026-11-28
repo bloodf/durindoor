@@ -43,7 +43,7 @@ vi.mock("open-sse/services/qoderModels.js", () => ({ resolveQoderModels: vi.fn()
 
 // Another provider's resolver, kept as the control for the shared custom
 // resolver path.
-vi.mock("open-sse/services/cloudflareModels.js", () => ({
+vi.mock("open-sse/services/catalogs/cloudflareModels.js", () => ({
   discoverCloudflareModels: cloudflareDiscover,
 }));
 

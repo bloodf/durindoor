@@ -81,11 +81,15 @@ imports under `tools/oxlint/anti-slop/` require. The compiler rejected those
 The configuration error is gone, and the 23 `omp-extension/` compiler
 diagnostics named above are gone with it. Root
 `node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json` exits 0
-with an empty log on the frozen lock. The six anti-slop diagnostics that
+with an empty log on this lock. The six anti-slop diagnostics that
 typecheck does not cover, in `omp-extension/index.ts`, are fixed in that
 file. `node scripts/check-anti-slop.mjs` reports 0 diagnostics across 3483
-files. The dev-graph advisory GHSA-mrhx-c7xc-m3w5 is a separate residual
-and is recorded in `omp-extension/README.md`.
+files. The dev-graph advisory GHSA-mrhx-c7xc-m3w5 is off this lock. A
+parent-scoped override in `pnpm-workspace.yaml` points
+`@oh-my-pi/pi-coding-agent@19.2.1` at cached `puppeteer-core@25.18.1`.
+Root `pnpm audit` reports no known vulnerabilities. The selector, the
+deviation from OMP's exact 25.3.0 pin, and the unverified browser path
+are recorded in `omp-extension/README.md`.
 
 ## Workflow coverage
 

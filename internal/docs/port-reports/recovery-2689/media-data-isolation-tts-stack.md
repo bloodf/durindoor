@@ -51,24 +51,27 @@ Source provenance recorded from the task context: the isolation source is attrib
 
 A duplicate cherry-pick was inadvertently started after the six source commits had already completed. That extra operation produced an add/add conflict in `open-sse/services/providerParity/native-huggingface-tts/http.js`; it was aborted without resolving or editing the hunk. The duplicate conflict showed the existing default transport wrapper versus the staged `proxyAwareFetch` default at `boundedSend`. B remains the clean six-commit mapping above; no conflict resolution or test rewrite is part of B.
 
-The exact conflict excerpts from that aborted duplicate operation were:
+The exact competing hunk contents from that aborted duplicate operation were:
 
-```diff
-<<<<<<< HEAD
+HEAD side, before `boundedSend`:
+
+```js
 // The default transport. A POST whose outcome is unknown after a proxy failure
 // must never be resent directly, so the replayable JSON body is not replayed.
 // An injected fetchImpl receives the init unchanged.
 const defaultFetch = (url, init, proxyOptions) => proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
-=======
->>>>>>> 1337445d854 (port(omniroute): stage native HuggingFace TTS recovery)
 ```
 
-```diff
-<<<<<<< HEAD
+HEAD side, function signature:
+
+```js
 export async function boundedSend(url, init, { fetchImpl = defaultFetch, credentials, signal, timeoutMs }) {
-=======
+```
+
+Incoming side, function signature:
+
+```js
 export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, credentials, signal, timeoutMs }) {
->>>>>>> 1337445d854 (port(omniroute): stage native HuggingFace TTS recovery)
 ```
 
 ## Static inspection and outstanding gates
@@ -78,4 +81,3 @@ A static local-import closure walk from the 20 changed JavaScript entrypoints re
 The earlier `228c9e` evidence remains red: `provider-media-registration-1127` refused chat with 500 rather than 400 and `register-native-01` returned 500 rather than 200; both logs reported `SqliteError: database is locked`. Those observations belong to the old head and were not retried here.
 
 Required next work belongs to the parent gate/review process: run the exact four package gates separately for A and B, then obtain independent outside-family reviews for both exact heads. Do not reduce worker counts, skip tests, or infer green status from static checks. No readiness, PR, push, merge or watch status is asserted by this report.
-

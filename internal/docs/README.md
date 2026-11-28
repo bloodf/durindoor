@@ -172,6 +172,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 
 - [upstream-intake-1148.md](./upstream-intake-1148.md)
 - [upstream-port-1072.md](./upstream-port-1072.md)
+- [Upstream port review findings (#2627)](./upstream-review-2627-e6aed9d.md)
 
 ### Issue acceptance and audit records
 

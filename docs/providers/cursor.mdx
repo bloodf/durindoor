@@ -5,7 +5,7 @@ description: Import a Cursor IDE session, select a model, and recover an expired
 
 The Cursor provider (`cursor`, alias `cu`) lets DurinDoor send requests to Cursor's own chat backend with the session from your Cursor IDE. It is the opposite direction from the [Cursor integration](../integrations/cursor.mdx), which points the Cursor editor at DurinDoor.
 
-There is no browser login. You import the access token and machine id the IDE already stores.
+You can import the access token and machine id the IDE already stores. The same dialog can also start Cursor's Deep Control login, which is an explicit sign-in and may replace the matching IDE account. An access token on its own does not.
 
 ## Connect
 
@@ -27,11 +27,17 @@ It reads `cursorAuth/accessToken` (or `cursorAuth/token`) for the token, `storag
 
 If DurinDoor runs somewhere else, copy those two values out of the IDE's `state.vscdb` yourself and paste them into the modal. The access token must be at least 50 characters. The machine id must look like a UUID. DurinDoor only checks the format; it does not call Cursor before saving.
 
-The HTTP route is `POST /api/oauth/cursor/import` with `accessToken`, `machineId`, and optional `cachedEmail`.
+The HTTP route is `POST /api/oauth/cursor/import` with `accessToken`, `machineId`, optional `cachedEmail`, and optional `refreshToken`.
 
-## No refresh
+Leave the refresh token empty to save an access-token-only connection. That path creates a new row with `refreshToken: null` and does not replace an existing Cursor IDE session. Auto-detect fills a refresh token when `cursorAuth/refreshToken` is present, and it still waits for you to import.
 
-DurinDoor has no supported Cursor sign-in or refresh contract for this connection. The imported connection is saved with no refresh token and an estimated expiry 24 hours out; that estimate does not verify the session. When requests start failing with auth errors, sign in to the IDE again and repeat the import. Signing out of the IDE usually ends the imported session too.
+## Optional refresh token
+
+Paste `cursorAuth/refreshToken` only when you want DurinDoor to renew the session. Attaching a refresh token lets DurinDoor renew this session. Renewal may sign the source Cursor IDE out. There is no extra confirmation dialog. If the JWT subject matches an existing Cursor OAuth connection, that row is updated and keeps its proxy ownership. An access token without a refresh token never takes that path.
+
+**Sign in with Cursor** in the same dialog calls the existing Deep Control routes (`/api/oauth/cursor/login/start`, `poll`, and `cancel`). That login is separate from import. It stores the access token and the refresh token Cursor returns.
+
+An opaque access token still uses the 24-hour expiry estimate. A JWT uses its own `exp`. Neither check calls Cursor before save. When requests fail with auth errors, sign in again and repeat the import. Signing out of the IDE usually ends an access-token-only session.
 
 ## Choose and verify a model
 

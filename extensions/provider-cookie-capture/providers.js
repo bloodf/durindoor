@@ -35,6 +35,8 @@ export const PROVIDERS = deepFreeze({
     origin: "https://claude.ai",
     cookieNames: ["sessionKey"],
     cookiePrefixes: [],
+    // Organization hint the executor reads; a capture without it still succeeds.
+    optionalCookies: ["lastActiveOrg"],
   },
   // DeepSeek has no session cookie the API accepts: the token is the `userToken` localStorage item.
   "deepseek-web": {
@@ -61,6 +63,8 @@ export const PROVIDERS = deepFreeze({
     origin: "https://grok.com",
     cookieNames: ["sso"],
     cookiePrefixes: [],
+    // Paired write cookie; included when the browser has it, never required.
+    optionalCookies: ["sso-rw"],
   },
   "lmarena": {
     label: "Arena",
@@ -68,23 +72,19 @@ export const PROVIDERS = deepFreeze({
     cookieNames: ["arena-auth-prod-v1"],
     cookiePrefixes: ["arena-auth-prod-v1."],
   },
-  "maxai": {
-    label: "MaxAI",
-    origin: "https://www.maxai.co",
-    cookieNames: ["access_token", "device_id", "user_id"],
-    cookiePrefixes: [],
-  },
   "muse-spark-web": {
     label: "Muse Spark Web",
     origin: "https://www.meta.ai",
     cookieNames: ["ecto_1_sess"],
     cookiePrefixes: [],
   },
+  // Z.ai keeps its session in the `token` Local Storage item (source token extraction config).
   "zai-web": {
     label: "Z.ai Web",
     origin: "https://chat.z.ai",
-    cookieNames: ["token"],
+    cookieNames: [],
     cookiePrefixes: [],
+    localStorageKeys: ["token"],
   },
   "yuanbao-web": {
     label: "Tencent Yuanbao Web",
@@ -161,6 +161,14 @@ export const PROVIDERS = deepFreeze({
     origin: "https://clerk.venice.ai",
     cookieNames: ["__client"],
     cookiePrefixes: [],
+  },
+  // Optional WordPress session: one bounded URL/store enumeration matches any lowercase md5 family member.
+  "veoaifree-web": {
+    label: "Veo AI Free Web",
+    origin: "https://veoaifree.com",
+    cookieNames: [],
+    cookiePrefixes: [],
+    hashedCookiePrefixes: ["wordpress_logged_in_"],
   },
   // TinyCMS has no session cookie: the device UUID is a localStorage item of the site.
   "tinycms-web": {

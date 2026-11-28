@@ -1,3 +1,4 @@
+import { probeCodeBuddyKey } from "open-sse/executors/codebuddy-auth.js";
 import { buildKiroIdentityHeaders } from "../../../../../../open-sse/shared/kiroHeaders.js";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
 import { probeAssemblyAiKey } from "open-sse/services/assemblyai.js";
@@ -42,7 +43,8 @@ import { rotationGroupFor } from "open-sse/services/refreshSerializer.js";
 import { OPENCODE_GO_USAGE_URL, classifyOpenCodeGoValidation } from "open-sse/services/usage/opencode-go.js";
 import { OutboundUrlGuardError, guardedProbeFetch } from "open-sse/utils/outboundUrlGuard.js";
 import { normalizeKiroRegion } from "open-sse/config/kiroRegions.js";
-import { normalizeGheUrl } from "open-sse/config/gheCopilot.js";
+import { storedGheBinding, gheBoundFetch } from "@/lib/oauth/providerParity/copilot/gheConnection.js";
+import { gheSelectedProxy } from "open-sse/executors/gheBindingInput.js";
 
 import { isConversationProbeProvider, skippedWebSessionError } from "@/lib/providers/conversationProbe.js";
 
@@ -112,12 +114,8 @@ export const OAUTH_TEST_CONFIG = {
     extraHeaders: { "User-Agent": "9Router", "Accept": "application/vnd.github+json" }
   },
   "ghe-copilot": {
-    // Probe the enterprise user API on the connection's own GHE host.
-    buildUrl: (_token, connection) => {
-      const gheUrl = normalizeGheUrl(connection.providerSpecificData?.gheUrl);
-      if (!gheUrl) throw new Error("GitHub Enterprise URL missing; reconnect this account");
-      return `${gheUrl}/api/v3/user`;
-    },
+    // Resolve the OAuth issuer from durable provenance before probing it.
+    buildUrl: (_token, connection) => `${storedGheBinding(connection, null, { refresh: true }).gheUrl}/api/v3/user`,
     method: "GET",
     authHeader: "Authorization",
     authPrefix: "Bearer ",
@@ -495,7 +493,10 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
     return await tryProbe(accessToken);
   }
 
-    const testUrl = config.buildUrl ? config.buildUrl(accessToken, connection) : config.url;
+    const gheBinding = connection.provider === "ghe-copilot" ?
+      storedGheBinding(connection, gheSelectedProxy(connection, effectiveProxy), { refresh: true }) : null;
+    const testUrl = gheBinding ? `${gheBinding.gheUrl}/api/v3/user` :
+      config.buildUrl ? config.buildUrl(accessToken, connection) : config.url;
     const headers = config.noAuth ?
     { ...config.extraHeaders } :
     { [config.authHeader]: `${config.authPrefix}${accessToken}`, ...config.extraHeaders };
@@ -504,7 +505,8 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
     }
     const fetchOpts = { method: config.method, headers };
     if (config.body) fetchOpts.body = config.body;
-    const res = await fetchWithConnectionProxy(testUrl, fetchOpts, effectiveProxy);
+    const res = gheBinding ? await gheBoundFetch(gheBinding, testUrl, fetchOpts) :
+      await fetchWithConnectionProxy(testUrl, fetchOpts, effectiveProxy);
 
     const accepted = res.ok || config.acceptStatuses && config.acceptStatuses.includes(res.status);
     if (accepted) return { valid: true, error: null, refreshed, newTokens };
@@ -694,7 +696,25 @@ async function testRegistryOpenAIConnection(connection, effectiveProxy = null) {
   return { valid, error: valid ? null : "Invalid API key" };
 }
 
+// proxyAwareFetch refuses a guarded probe dispatcher on a proxy route before any byte is sent, since the
+// proxy would bypass the guard's DNS check. That refusal says nothing about the credential.
+const GUARDED_PROBE_PROXY_REFUSAL = "Guarded provider probe cannot use an outbound proxy";
+const UNVERIFIED_PROXY_TEST_ERROR = "Not verified: provider probes cannot use this connection's outbound proxy, so nothing was sent";
+
+/** The exact predispatch proxy refusal, thrown or returned as a blocked probe result. */
+function isGuardedProbeProxyRefusal(value) {
+  if (!value) return false;
+  if (value instanceof OutboundUrlGuardError) return value.code === "OUTBOUND_URL_GUARD_BLOCKED" && value.message === GUARDED_PROBE_PROXY_REFUSAL;
+  return value.blocked === true && value.error === GUARDED_PROBE_PROXY_REFUSAL;
+}
+
+/** Unverified, not invalid: testSingleConnection keeps the stored status and error unchanged. */
+const unverifiedTestResult = (error) => ({ valid: false, skipped: true, unverified: true, error });
+
 async function testApiKeyConnection(connection, effectiveProxy = null) {
+  if (["codebuddy-cn", "codebuddy-intl"].includes(connection.provider) && connection.accessToken) {
+    return testOAuthConnection(connection, effectiveProxy);
+  }
   if (connection.provider === "opencode-server") {
     const result = await fetchOpenCodeServerModels(connection);
     return { valid: !result.error, error: result.error ?? null };
@@ -1194,8 +1214,9 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
           );
           return { valid: res.ok, error: res.ok ? null : "Invalid Personal Access Token" };
         }
-      case "codebuddy-cn":{
-          // API key and auth_token connections both carry the bearer token in apiKey.
+      case "codebuddy-cn": {
+        if (connection.authType === "auth_token") {
+          // Staged auth_token connections carry the OAuth bearer token in apiKey.
           // Probe the billing endpoint — code:0 means valid, 401/403 means revoked/invalid.
           const billingUrl = PROVIDERS["codebuddy-cn"]?.usage?.url || "https://copilot.tencent.com/v2/billing/meter/get-user-resource";
           const res = await fetchWithConnectionProxy(billingUrl, {
@@ -1223,6 +1244,12 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
           }
           return { valid: true, error: null };
         }
+        return probeCodeBuddyKey(connection.provider, connection.apiKey,
+          (url, options) => fetchWithConnectionProxy(url, options, effectiveProxy));
+      }
+      case "codebuddy-intl":
+        return probeCodeBuddyKey(connection.provider, connection.apiKey,
+          (url, options) => fetchWithConnectionProxy(url, options, effectiveProxy));
       default:{
           const result = await probeRegistryProvider(
             connection.provider,
@@ -1232,6 +1259,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
             { sessionToken: connection.sessionToken }
           );
           if (result) {
+            if (isGuardedProbeProxyRefusal(result)) return unverifiedTestResult(UNVERIFIED_PROXY_TEST_ERROR);
             if (!result.blocked && (result.unavailable === true || result.status >= 500)) {
               return { valid: false, unavailable: true, error: result.error || "Provider unavailable - try again later" };
             }
@@ -1244,12 +1272,14 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
         }
     }
   } catch (err) {
+    if (isGuardedProbeProxyRefusal(err)) return unverifiedTestResult(UNVERIFIED_PROXY_TEST_ERROR);
     return { valid: false, error: err.message };
   }
 }
 
 /**
  * Test a single connection by ID, update DB, and return result.
+ * An unverified result (no request reached a verdict) is returned without writing the row.
  */
 export async function testSingleConnection(id) {
   const connection = await getProviderConnectionById(id);
@@ -1308,6 +1338,10 @@ export async function testSingleConnection(id) {
   null :
   sanitizeErrorMessage(result.error || "Connection validation failed");
 
+  // An unverified probe (no request reached a verdict) says nothing about the stored credential either.
+  if (result.unverified === true && !result.newTokens) {
+    return { valid: false, skipped: true, unverified: true, error: resultError, refreshed: false, latencyMs, testedAt: new Date().toISOString() };
+  }
   // A provider outage says nothing about the stored credential or prior status.
   if (result.unavailable === true && !result.newTokens) {
     return { valid: false, unavailable: true, error: resultError, refreshed: !!result.refreshed, latencyMs, testedAt: new Date().toISOString() };

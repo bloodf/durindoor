@@ -1,16 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { BaseExecutor } from "./base.js";
-import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
+import { createExecutorSender, requestAbortError, withBillableDispatch, cancelDiscardedResponse } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { errorResponse } from "../utils/error.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { isString } from "../../src/shared/utils/typeChecks.js";
+
+import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
+import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 
 const ORIGIN = "https://app.notion.com";
 const INFERENCE = `${ORIGIN}/api/v3/runInferenceTranscript`;
 const MODELS = `${ORIGIN}/api/v3/getAvailableModels`;
 const SPACES = `${ORIGIN}/api/v3/getSpaces`;
 const sessions = new Map();
+// Errors authored by this module carry fixed, credential-free messages that may
+// reach the client; anything else (transport, JSON parse) is replaced by a fixed one.
+const ownErrors = new WeakSet();
+function notionError(message, status) {
+  const error = Object.assign(new Error(message), { status });
+  ownErrors.add(error);
+  return error;
+}
 
 export function normalizeNotionCookie(raw = "") {
   const value = String(raw).trim();
@@ -41,7 +52,7 @@ function headers(cookie, spaceId = "", userId = "") {
 async function request(url, init, fetcher) {
   const response = await fetcher(url, { ...init, redirect: "manual" });
   if (response.status >= 300 && response.status < 400) {
-    throw Object.assign(new Error("Notion session was rejected"), { status: 401 });
+    throw notionError("Notion session was rejected", 401);
   }
   return response;
 }
@@ -57,17 +68,17 @@ export async function discoverNotionModels(cookie, fetcher = proxyAwareFetch) {
   const userId = cookieValue(cookie, "notion_user_id") || cookieValue(cookie, "user_id");
   if (!spaceId) {
     const spaces = await request(SPACES, { method: "POST", headers: headers(cookie, "", userId), body: "{}" }, fetcher);
-    if (spaces.status === 401 || spaces.status === 403) throw Object.assign(new Error("Notion session expired"), { status: spaces.status });
+    if (spaces.status === 401 || spaces.status === 403) throw notionError("Notion session expired", spaces.status);
     const data = await spaces.json();
     for (const item of Object.values(data || {})) {
       const ids = Object.keys(item?.space || {});
       if (ids.length) { spaceId = ids[0]; break; }
     }
   }
-  if (!spaceId) throw Object.assign(new Error("Could not resolve a Notion workspace; include space_id in the Cookie header"), { status: 400 });
+  if (!spaceId) throw notionError("Could not resolve a Notion workspace; include space_id in the Cookie header", 400);
   const response = await request(MODELS, { method: "POST", headers: headers(cookie, spaceId, userId), body: JSON.stringify({ spaceId }) }, fetcher);
-  if (response.status === 401 || response.status === 403) throw Object.assign(new Error("Notion session expired"), { status: response.status });
-  if (!response.ok) throw Object.assign(new Error(`Notion model discovery failed (${response.status})`), { status: response.status });
+  if (response.status === 401 || response.status === 403) throw notionError("Notion session expired", response.status);
+  if (!response.ok) throw notionError(`Notion model discovery failed (${response.status})`, response.status);
   return { spaceId, userId, models: parseModels(await response.json()) };
 }
 
@@ -120,15 +131,19 @@ export class NotionWebExecutor extends BaseExecutor {
     const body = input.body || {};
     if (!cookie || !/(?:^|;\s*)token_v2=/i.test(cookie)) return this.fail(401, "Missing Notion token_v2 cookie", body);
     if (!Array.isArray(body.messages) || !body.messages.some((message) => message.role === "user")) return this.fail(400, "No user message found", body);
+    let inferenceSent = false;
+    let inferenceResponseReceived = false;
     try {
       // Workspace and model discovery are not charged; the inference send is quota-bearing.
       // An injected fetcher replaces the network send under the same transport policy.
       const fetcher = async (target, init) => {
         const quotaBearing = target === INFERENCE;
+        if (quotaBearing) inferenceSent = true;
         const response = await sender.sendRequest(target, { signal: input.signal, ...init }, input.proxyOptions, {
           quotaBearing,
           transport: this.fetcher ? (options) => this.fetcher(target, options, input.proxyOptions) : null,
         });
+        if (quotaBearing) inferenceResponseReceived = true;
         return quotaBearing ? billed(response) : response;
       };
       const { spaceId, userId } = await discoverNotionModels(cookie, fetcher);
@@ -140,12 +155,25 @@ export class NotionWebExecutor extends BaseExecutor {
       const oldId = key ? sessions.get(key) : null;
       const threadId = oldId || randomUUID();
       const payload = { traceId: randomUUID(), spaceId, threadId, createThread: !oldId, generateTitle: !oldId, asPatchResponse: true, patchResponseVersion: 2, isPartialTranscript: Boolean(oldId), saveAllThreadOperations: true, setUnreadState: !oldId, createdSource: "ai_module", threadType: "workflow", transcript: transcript(body.messages, body.model, spaceId, userId), threadParentPointer: { table: "space", id: spaceId, spaceId }, debugOverrides: { annotationInferences: {}, cachedInferences: {}, emitAgentSearchExtractedResults: true, emitInferences: false } };
-      const response = await request(INFERENCE, { method: "POST", headers: headers(cookie, spaceId, userId), body: JSON.stringify(payload), signal: input.signal }, fetcher);
+      const response = await fetcher(INFERENCE, { method: "POST", headers: headers(cookie, spaceId, userId), body: JSON.stringify(payload), signal: input.signal, redirect: "manual" });
+      if (!response.ok) cancelDiscardedResponse(response);
+      if (response.status >= 300 && response.status < 400) return this.fail(401, "Notion session was rejected", body);
       if (response.status === 401 || response.status === 403) return this.fail(response.status, "Notion session expired or invalid; re-import token_v2", body);
       if (response.status === 429) return this.fail(429, "Notion AI quota or rate limit reached", body);
-      if (!response.ok) return this.fail(response.status >= 500 ? 502 : response.status, `Notion inference failed (${response.status})`, body);
-      const text = parseNotionInference(await response.text());
-      if (!text) return this.fail(502, "Notion returned no assistant text", body);
+      if (!response.ok) return this.unknown(body);
+      const raw = await readBodyWithTimeout(response, { signal: input.signal, maxBytes: MAX_PROVIDER_BODY_BYTES, timeoutMs: PROVIDER_BODY_TIMEOUT_MS });
+      // Preserve the frozen text-frame/EOF contract without inventing a vendor
+      // completion frame. Explicit errors and broken JSON cannot confirm success.
+      for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        if (/^\s*[\[{]/.test(line)) {
+          let row;
+          try { row = JSON.parse(line); } catch { return this.unknown(body); }
+          if (row?.error || row?.type === "error" || row?.value?.error) return this.unknown(body);
+        }
+      }
+      const text = parseNotionInference(raw);
+      if (!text || /text\/html/i.test(response.headers.get("content-type") || "")) return this.unknown(body);
       if (key) sessions.set(key, threadId);
       const model = String(body.model || "notion-ai").replace(/^(notion-web|nw)\//, "");
       const id = `chatcmpl-notion-${threadId}`;
@@ -155,8 +183,24 @@ export class NotionWebExecutor extends BaseExecutor {
       return { response: result, url: INFERENCE, headers: { ...headers(cookie, spaceId, userId), cookie: "[REDACTED]" }, transformedBody: payload };
     } catch (error) {
       if (isQuotaDispatchUnavailable(error)) throw error;
-      return this.fail(error.status || 502, error.message || "Notion request failed", body);
+      // A transport failure after inference may represent accepted work. Only a
+      // proven connection/setup refusal permits fallback; never expose vendor prose.
+      const unsent = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT", "ERR_PROXY_CONNECTION_FAILED"]);
+      let provenUnsent = false;
+      for (let cause = error, depth = 0; cause && depth < 4; cause = cause.cause, depth++) {
+        if (unsent.has(cause.code)) provenUnsent = true;
+      }
+      if (inferenceSent && (inferenceResponseReceived || !provenUnsent)) return this.unknown(body);
+      return this.fail(error?.status || 502, ownErrors.has(error) ? error.message : "Notion request failed", body);
     }
+  }
+  /** Private gateway terminal contract: uncertain accepted work must never replay.
+   * Accounting registration is owned by register-cookie-outcome-accounting-02.
+   */
+  unknown(body) {
+    return { ...this.fail(502, "Notion did not confirm the request outcome; check the conversation before retrying", body),
+      response: errorResponse(502, "Notion did not confirm the request outcome; check the conversation before retrying", { type: "upstream_error", code: "upstream_outcome_unknown" }),
+      claudeRequestScoped: true };
   }
   fail(status, message, body) { return { response: errorResponse(status, message, { type: "upstream_error", code: `HTTP_${status}` }), url: INFERENCE, headers: {}, transformedBody: body }; }
 }

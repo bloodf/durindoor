@@ -193,7 +193,10 @@ async function refusedAnswer(response, secrets) {
  */
 export function createNebiusImageAdapter(options = {}) {
   const {
-    fetchImpl = (...args) => globalThis.fetch(...args),
+    // The default is the patched global fetch (proxyFetch.js patchedFetch ->
+    // proxyAwareFetch). Its submit is billable and its outcome unknown after a
+    // proxy-leg failure, so it must never fall back to a direct resend.
+    fetchImpl = (url, init) => globalThis.fetch(url, { ...init, noTransportReplay: true }),
     submitTimeoutMs = NEBIUS_SUBMIT_TIMEOUT_MS,
     timeoutMs = NEBIUS_TOTAL_TIMEOUT_MS,
     now = Date.now,

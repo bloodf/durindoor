@@ -8,6 +8,7 @@ import Modal from "@/shared/ui/components/Modal";
 import Button from "@/shared/ui/components/Button";
 import Input from "@/shared/ui/components/Input";
 import Select from "@/shared/ui/components/Select";
+import Textarea from "@/shared/ui/components/Textarea";
 import IconButton from "@/shared/ui/components/IconButton";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import {
@@ -87,6 +88,10 @@ export default function OAuthModal({
   // it is the option for a remote dashboard.
   const [codexSignInMethod, setCodexSignInMethod] = useState("browser");
   const [minimaxCodeRegion, setMinimaxCodeRegion] = useState("en");
+  const [grokSignInMethod, setGrokSignInMethod] = useState("device");
+  const [grokAuthJson, setGrokAuthJson] = useState("");
+  const [grokAccounts, setGrokAccounts] = useState([]);
+  const [grokSelectedKey, setGrokSelectedKey] = useState("");
   const { copied, copy } = useCopyToClipboard();
 
   const lifecycleRef = useRef(null);
@@ -108,9 +113,10 @@ export default function OAuthModal({
       connectionId,
       codexFingerprintMode,
       codexSignInMethod,
-      minimaxCodeRegion
+      minimaxCodeRegion,
+      grokSignInMethod
     };
-  }, [codexFingerprintMode, codexSignInMethod, idcConfig, isOpen, minimaxCodeRegion, oauthMeta, onClose, onSuccess, provider, proxyPoolsReady, connectionId]);
+  }, [codexFingerprintMode, codexSignInMethod, grokSignInMethod, idcConfig, isOpen, minimaxCodeRegion, oauthMeta, onClose, onSuccess, provider, proxyPoolsReady, connectionId]);
 
   const resetView = useCallback(() => {
     setAuthData(null);
@@ -120,6 +126,9 @@ export default function OAuthModal({
     setIsDeviceCode(false);
     setPolling(false);
     setStep("waiting");
+    setGrokAuthJson("");
+    setGrokAccounts([]);
+    setGrokSelectedKey("");
   }, []);
 
   const stopFixedProxy = useCallback((flow) => {
@@ -279,7 +288,13 @@ export default function OAuthModal({
     const options = latestRef.current;
     const selection = oauthProxySelection(flow.proxyPoolId);
     try {
-      if (DEVICE_CODE_PROVIDERS.has(flow.provider) ||
+      const grokMethod = flow.provider === "grok-cli" ? options.grokSignInMethod : null;
+      if (grokMethod === "import") {
+        setIsDeviceCode(false);
+        setStep("grok-import");
+        return;
+      }
+      if ((DEVICE_CODE_PROVIDERS.has(flow.provider) && grokMethod !== "browser") ||
         (flow.provider === "codex" && options.codexSignInMethod === "device"))
       {
         setIsDeviceCode(true);
@@ -332,7 +347,12 @@ export default function OAuthModal({
           redirectUri,
           ownerId: flow.ownerId,
           ...selection,
-          ...(options.oauthMeta ? { meta: options.oauthMeta } : null),
+          ...((options.oauthMeta || grokMethod === "browser") ? {
+            meta: {
+              ...(options.oauthMeta || {}),
+              ...(grokMethod === "browser" ? { signInMode: "browser" } : null)
+            }
+          } : null),
           ...(flow.provider === "codex" ? { codexFingerprintMode: options.codexFingerprintMode } : null),
           ...(options.connectionId ? { connectionId: options.connectionId } : null)
         }),
@@ -531,6 +551,50 @@ export default function OAuthModal({
     void restartFlow(selectedProxyPoolIdRef.current);
   };
 
+  const handleGrokSignInMethodChange = (method) => {
+    setGrokSignInMethod(method);
+    if (latestRef.current) latestRef.current.grokSignInMethod = method;
+    void restartFlow(selectedProxyPoolIdRef.current);
+  };
+
+  const listGrokAccounts = async () => {
+    setError(null);
+    try {
+      const response = await fetch("/api/oauth/grok-cli/import-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ authJson: grokAuthJson, preview: true, ...oauthProxySelection(selectedProxyPoolIdRef.current) })
+      });
+      const data = await readJson(response);
+      const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+      setGrokAccounts(accounts);
+      setGrokSelectedKey(accounts[0] || "");
+    } catch (listError) {
+      setGrokAccounts([]);
+      setError(errorMessage(listError));
+    }
+  };
+
+  const importGrokAccount = async () => {
+    setError(null);
+    try {
+      const response = await fetch("/api/oauth/grok-cli/import-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          authJson: grokAuthJson,
+          selectedKey: grokSelectedKey,
+          ...oauthProxySelection(selectedProxyPoolIdRef.current)
+        })
+      });
+      await readJson(response);
+      latestRef.current.onSuccess?.();
+      await handleClose();
+    } catch (importError) {
+      setError(errorMessage(importError));
+    }
+  };
+
   const handleManualSubmit = async () => {
     const lifecycle = lifecycleRef.current;
     const flow = lifecycle.current();
@@ -666,6 +730,38 @@ export default function OAuthModal({
                 ...activeProxyPools.map((pool) => ({ value: pool.id, label: pool.name }))
               ]}
             />
+          </div>
+        )}
+
+        {provider === "grok-cli" && proxyPoolsReady && (step === "waiting" || step === "input" || step === "grok-import") && (
+          <Select
+            value={grokSignInMethod}
+            onChange={handleGrokSignInMethodChange}
+            aria-label="Grok sign-in method"
+            options={[
+              { value: "device", label: "Device code" },
+              { value: "browser", label: "Browser — loopback 56122" },
+              { value: "import", label: "Import auth.json" }
+            ]}
+          />
+        )}
+
+        {provider === "grok-cli" && step === "grok-import" && (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-dd-muted">Paste ~/.grok/auth.json, list the accounts, then import one. Other accounts in the file are not stored.</p>
+            <Textarea label="auth.json" value={grokAuthJson} onChange={(event) => setGrokAuthJson(event.target.value)} rows={4} className="resize-none font-mono" />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => { void listGrokAccounts(); }}>List accounts</Button>
+              <Button variant="primary" disabled={!grokSelectedKey} onClick={() => { void importGrokAccount(); }}>Import selected account</Button>
+            </div>
+            {grokAccounts.length > 0 && (
+              <Select
+                value={grokSelectedKey}
+                onChange={setGrokSelectedKey}
+                aria-label="Grok account"
+                options={grokAccounts.map((account) => ({ value: account, label: account }))}
+              />
+            )}
           </div>
         )}
 

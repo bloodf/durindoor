@@ -24,3 +24,13 @@ The separate CLI flow in `src/lib/oauth/services/iflow.js` generates state but d
 The CLI service also imports `../config/index.js`, `../utils/server.js`, and `../utils/ui.js`, which are absent under `src/lib/oauth/`; importing that service currently fails before its flow can run. The offline parity-pass tests therefore exercise the dashboard OAuth implementation, not this CLI service.
 
 `tests/unit/iflow-signin-parity.test.js` uses fake credentials and closed fetch mocks to exercise the retained dashboard OAuth exchange, refresh, static list, chat stream, an upstream 429 and local quota message. It does not verify provider acceptance, full gateway error mapping, the CLI callback or live quota. No provider, browser or credential access is needed for these tests.
+
+## Bounded OAuth reads, fixed errors and cancellation
+
+`src/lib/oauth/providers.js` reads both successful iFlow OAuth bodies (the token exchange and the user-info profile) through `readBoundedResponseText`, the same helper the Antigravity OAuth reads use.
+
+- **Bounds.** A successful body is capped at 1 MiB and read under a 30 s read deadline; the request itself is capped at 45 s. A body above the cap is disposed by the bounded reader instead of being buffered, and a stalled body is cancelled at the deadline.
+- **Fixed errors.** Upstream body text and JSON parser text never reach the caller. A rejected body keeps the existing fixed messages (`iFlow token exchange failed`, `iFlow user info request failed`); a successful but unusable body reports `iFlow token exchange response was empty or exceeded the size limit`, `iFlow token exchange response timed out`, `Invalid JSON in iFlow token exchange response` or `Invalid iFlow token exchange response`, and the profile stages report the matching `... user info ...` wording.
+- **Cancellation.** The iFlow callbacks accept the optional caller signal that `exchangeTokens` already supplies and honour it in flight: an aborted exchange raises `OAuthCancelledError` (`OAUTH_CANCELLED`, HTTP 499) instead of a provider failure, and nothing is saved. The request deadline and the abort listener are released on every exit path, so a finished exchange leaves no pending timer.
+
+The selected proxy, the Basic client authentication, the request form and the response mapping are unchanged, and iFlow still declares no PKCE parameters. `tests/unit/iflow-bounded-oauth-2034.test.js` covers the stalled reads, the in-flight abort, the deadline cleanup and the malformed body with controlled streams and clocks; it never touches the network.

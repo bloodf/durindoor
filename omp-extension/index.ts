@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { isBoolean, isNumber, isObject, isString } from "../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "./typeChecks.js";
 
 type ProviderModel = NonNullable<Parameters<ExtensionAPI["registerProvider"]>[1]["models"]>[number];
 type OmpModel = ProviderModel & { supportsTools: boolean };
@@ -10,6 +10,7 @@ type CapabilityBag = {
   reasoning?: boolean;
   thinkingFormat?: string;
   thinkingCanDisable?: boolean;
+  thinkingEfforts?: readonly string[];
   contextWindow?: number;
   maxOutput?: number;
   vision?: boolean;
@@ -37,7 +38,7 @@ const EFFORT = {
   max: "max" as Effort,
 };
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_BASE_URL = "http://127.0.0.1:20128/v1";
 const GATEWAY_THINKING_COMPAT: OmpModel["compat"] = { thinkingFormat: "openai" };
 
 type JsonScalar = string | number | boolean | null;
@@ -85,13 +86,48 @@ function effortsForThinkingFormat(format: string): readonly Effort[] | null {
   }
 }
 
-/** Maps exact gateway model contracts before falling back to format-level effort support. */
+function supportedEffort(value: string): Effort | null {
+  switch (value) {
+    case "minimal":
+      return EFFORT.minimal;
+    case "low":
+      return EFFORT.low;
+    case "medium":
+      return EFFORT.medium;
+    case "high":
+      return EFFORT.high;
+    case "xhigh":
+      return EFFORT.xhigh;
+    case "max":
+      return EFFORT.max;
+    default:
+      return null;
+  }
+}
+
+/** Keeps declared omp effort literals. An empty supported list falls through to format mapping. */
+function declaredEfforts(capabilities: CapabilityBag): readonly Effort[] | null {
+  if (!Array.isArray(capabilities.thinkingEfforts)) return null;
+  const efforts: Effort[] = [];
+  for (const item of capabilities.thinkingEfforts) {
+    if (!isString(item)) continue;
+    const effort = supportedEffort(item);
+    if (!effort || efforts.includes(effort)) continue;
+    efforts.push(effort);
+  }
+  return efforts.length > 0 ? efforts : null;
+}
+
+/** Uses declared thinkingEfforts before model and format fallbacks. */
 function thinkingConfig(modelId: string, capabilities: CapabilityBag): OmpModel["thinking"] {
   if (capabilities.reasoning !== true) return undefined;
+  const declared = declaredEfforts(capabilities);
   const bareModelId = modelId.toLowerCase().split("/").at(-1);
   const format = capabilities.thinkingFormat;
   let efforts: readonly Effort[] = [EFFORT.low, EFFORT.medium, EFFORT.high];
-  if (bareModelId === "k3") {
+  if (declared) {
+    efforts = declared;
+  } else if (bareModelId === "k3") {
     efforts = [EFFORT.low, EFFORT.high, EFFORT.max];
   } else if (
     bareModelId?.includes("gpt-5.6-sol") ||
@@ -124,6 +160,13 @@ function readCapabilityBag(value: JsonValue): CapabilityBag | null {
   if (isBoolean(record.reasoning)) out.reasoning = record.reasoning;
   if (isString(record.thinkingFormat)) out.thinkingFormat = record.thinkingFormat;
   if (isBoolean(record.thinkingCanDisable)) out.thinkingCanDisable = record.thinkingCanDisable;
+  if (Array.isArray(record.thinkingEfforts)) {
+    const efforts: string[] = [];
+    for (const item of record.thinkingEfforts) {
+      if (isString(item)) efforts.push(item);
+    }
+    out.thinkingEfforts = efforts;
+  }
   if (isNumber(record.contextWindow)) out.contextWindow = record.contextWindow;
   if (isNumber(record.maxOutput)) out.maxOutput = record.maxOutput;
   if (isBoolean(record.vision)) out.vision = record.vision;
@@ -140,11 +183,15 @@ function readGatewayModelEntry(value: JsonValue): GatewayModelEntry | null {
 }
 
 /** Maps DurinDoor capability metadata to omp's model budget and feature fields. */
-export function mapDurinDoorModels(entries: readonly GatewayModelEntry[]) {
+export function mapDurinDoorModels(entries: readonly (GatewayModelEntry | null)[]) {
   const models: OmpModel[] = [];
   let skipped = 0;
 
   for (const entry of entries) {
+    if (!isObject(entry) || entry === null || Array.isArray(entry) || !entry.capabilities) {
+      skipped++;
+      continue;
+    }
     const { capabilities } = entry;
     if (!positiveNumber(capabilities.contextWindow) || !positiveNumber(capabilities.maxOutput)) {
       skipped++;

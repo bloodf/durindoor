@@ -4,7 +4,7 @@ Discovers DurinDoor models at session start and registers them in omp's in-memor
 
 ## Install
 
-Copy this directory into omp's user extension directory:
+Copy this directory into omp's user extension directory. The copy is self-contained: it includes `typeChecks.js` and does not import the DurinDoor source tree.
 
 ```bash
 mkdir -p ~/.omp/agent/extensions/
@@ -17,11 +17,11 @@ Restart omp after installing.
 
 Set these environment variables before starting omp:
 
-- `DURINDOOR_BASE_URL`: OpenAI-compatible API base URL. Defaults to `http://127.0.0.1:11434/v1`.
-- `DURINDOOR_API_KEY`: Optional DurinDoor API key used for discovery and model requests. Leave unset when the gateway permits unauthenticated access.
+- `DURINDOOR_BASE_URL`: OpenAI-compatible API base URL. Defaults to `http://127.0.0.1:20128/v1`, the gateway port from `UPDATER_CONFIG.appPort` and the CLI install docs. Set this when the gateway listens elsewhere.
+- `DURINDOOR_API_KEY`: Optional DurinDoor API key used for discovery and model requests. Leave unset when the gateway permits unauthenticated access. The extension logs whether a key is present and does not log the key itself.
 
 ```bash
-export DURINDOOR_BASE_URL=http://127.0.0.1:11434/v1
+export DURINDOOR_BASE_URL=http://127.0.0.1:20128/v1
 export DURINDOOR_API_KEY=YOUR_DURINDOOR_KEY
 omp
 ```
@@ -38,7 +38,8 @@ omp always calls DurinDoor through `/v1/chat/completions`, so every discovered m
 | `capabilities.vision` | `input` includes `image` |
 | `capabilities.tools` | `supportsTools` |
 | `capabilities.reasoning` | `reasoning` and `thinking` availability |
-| `capabilities.thinkingFormat` | Supported omp `thinking.efforts`; wire `compat.thinkingFormat` stays `openai` because gateway translates it |
+| `capabilities.thinkingEfforts` | Declared omp effort literals, in order, before the format fallback. Unsupported labels such as `none` are dropped |
+| `capabilities.thinkingFormat` | Supported omp `thinking.efforts` when `thinkingEfforts` has no supported literal; wire `compat.thinkingFormat` stays `openai` because gateway translates it |
 | `capabilities.thinkingCanDisable` | `thinking.requiresEffort` when false |
 
 omp exposes per-effort thinking budgets, but they apply to direct budget-based provider transports. This extension deliberately does not map DurinDoor's `thinkingRange`: omp speaks effort labels over Chat Completions, and DurinDoor owns native budget selection and range clamping.

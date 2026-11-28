@@ -79,6 +79,34 @@ describe("combo management", () => {
     expect(mocks.createCombo).not.toHaveBeenCalled();
   });
 
+  it("rejects an explicitly empty name on create", async () => {
+    await expect(createComboManaged({ name: "" })).rejects.toMatchObject({
+      message: "Name is required",
+      status: 400,
+    });
+    expect(mocks.createCombo).not.toHaveBeenCalled();
+  });
+
+  it("rejects a null name on create", async () => {
+    await expect(createComboManaged({ name: null })).rejects.toMatchObject({
+      message: "Name is required",
+      status: 400,
+    });
+    expect(mocks.createCombo).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-string name on create", async () => {
+    await expect(createComboManaged({ name: 123 })).rejects.toMatchObject({
+      message: "Name must be a string",
+      status: 400,
+    });
+    await expect(createComboManaged({ name: true })).rejects.toMatchObject({
+      message: "Name must be a string",
+      status: 400,
+    });
+    expect(mocks.createCombo).not.toHaveBeenCalled();
+  });
+
   it("accepts dots, dashes and underscores in a name", async () => {
     mocks.createCombo.mockResolvedValue({ id: "cb1", name: "fast-2.0_x" });
     await expect(createComboManaged({ name: "fast-2.0_x" })).resolves.toMatchObject({ id: "cb1" });
@@ -135,6 +163,47 @@ describe("combo management", () => {
       status: 400,
     });
     expect(mocks.updateCombo).not.toHaveBeenCalled();
+  });
+
+  it("rejects an explicitly empty name on update", async () => {
+    await expect(updateComboManaged("cb1", { name: "" })).rejects.toMatchObject({
+      message: "Name is required",
+      status: 400,
+    });
+    expect(mocks.updateCombo).not.toHaveBeenCalled();
+  });
+
+  it("rejects a null name on update", async () => {
+    await expect(updateComboManaged("cb1", { name: null })).rejects.toMatchObject({
+      message: "Name is required",
+      status: 400,
+    });
+    expect(mocks.updateCombo).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-string name on update", async () => {
+    await expect(updateComboManaged("cb1", { name: 42 })).rejects.toMatchObject({
+      message: "Name must be a string",
+      status: 400,
+    });
+    expect(mocks.updateCombo).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stored name when the update omits it", async () => {
+    mocks.getComboById.mockResolvedValue({ id: "cb1", name: "fast" });
+    mocks.updateCombo.mockResolvedValue({ id: "cb1", name: "fast" });
+
+    await updateComboManaged("cb1", { models: ["openai/gpt-4"] });
+
+    expect(mocks.updateCombo).toHaveBeenCalledWith("cb1", { models: ["openai/gpt-4"] });
+  });
+
+  it("passes a valid string name on update through to the repository", async () => {
+    mocks.getComboById.mockResolvedValue({ id: "cb1", name: "fast" });
+    mocks.updateCombo.mockResolvedValue({ id: "cb1", name: "slow" });
+
+    await expect(updateComboManaged("cb1", { name: "slow" })).resolves.toMatchObject({ id: "cb1" });
+    expect(mocks.updateCombo).toHaveBeenCalledWith("cb1", { name: "slow" });
   });
 
   it("resets rotation for both the old and the new name on rename", async () => {

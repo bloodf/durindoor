@@ -29,7 +29,7 @@ Local mapping: [`open-sse/providers/registry/antigravity.js`](../../open-sse/pro
 | `gemini-claude-sonnet-4-5-thinking` | `claude-sonnet-4-6` | — | sent as-is | `claude-sonnet-4-6` | **added** (mock-covered) |
 | `gemini-claude-opus-4-5-thinking` | `claude-opus-4-6-thinking` | — | sent as-is | `claude-opus-4-6-thinking` | **added** (mock-covered) |
 
-A different bare-ID default tier is a behavior change for existing users, so those rows were not touched. Changing them needs its own decision.
+A different bare-ID default tier is a behavior change for existing users, so those rows were not touched in this comparison. The later [frozen Argon port](argon-frozen-contract-2034.md) changes only Argon to medium under the #2034 handoff.
 
 ## Catalog ID comparison
 

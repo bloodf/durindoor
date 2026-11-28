@@ -72,13 +72,13 @@ Transcription (`api.soniox.com`, upload, create, poll, transcript):
 
 - **Fixed origins.** The key goes only to `https://tts-rt.soniox.com` and `https://api.soniox.com`. Connection base URLs are ignored. Requests go through `proxyAwareFetch` with the connection's own proxy options.
 - **Redirects.** Every request uses `redirect: "manual"`. A 3xx or redirected answer is never followed.
-- **Deadlines.** Speech has one 120 s deadline for the send and the body. Transcription has one 240 s total deadline, and each HTTP call has at most 60 s. The poll interval is the source's 2 s. Polling also ends 120 s after it starts, or at the total deadline if that comes first. The upload, create and transcript read are outside that window. See [2034-soniox-stt-poll-window.md](2034-soniox-stt-poll-window.md). The adapter stops waiting even when the transport ignores its signal. The caller's signal aborts sends, body reads and the poll wait.
+- **Deadlines.** Speech has one 120 s deadline for the send and the body. Transcription has one 240 s total deadline, and each HTTP call has at most 60 s. The poll interval is the source's 2 s. The adapter stops waiting even when the transport ignores its signal. The caller's signal aborts sends, body reads and the poll wait.
 - **No replay.** The upload, the job create and the speech request are sent once. Status checks repeat only after 408/425/429/5xx or a transport error, and only inside the deadline. The job is never re-created.
 - **Accepted-job accounting** (`acceptedJob`, cost unknown, `costSource: "accepted-job"`, job id in `meta` when known):
   - `submit-unknown`: a create or speech request got a 5xx other than 503, a redirect, a reset, a timeout or a caller abort after send.
   - `accepted`: a job id is unusable, the caller aborted while the job ran, or the transcript or audio was lost, malformed, oversized, HTML, an error envelope, or refused.
   - `poll-failed`: a status check was refused, redirected or unreadable, or reported an unknown state.
-  - `poll-timeout`: the poll window, the total deadline or the pass cap was reached while the job ran.
+  - `poll-timeout`: the deadline passed while the job ran.
   - A provably unsent request (DNS or connection refused, or the caller left before sending) carries none.
 - **Upload is not billable.** A failed or uncertain upload carries no `acceptedJob`, and no job is created. An unusable file id is refused.
 - **Failed jobs.** `status: "error"` returns 502 "Soniox transcription job failed", without `acceptedJob`. Soniox's `error_message` is not quoted. The source returned it with status 500.

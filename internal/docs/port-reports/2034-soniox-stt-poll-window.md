@@ -3,6 +3,10 @@
 Scope: the staged, unregistered `native-soniox-tts-stt` module only. Refs #2034 and #2689. Base: integration
 commit `7727feb5c9c8eebb41c96d1965938ec1d8970a6e`.
 
+This report supersedes two lines in [native-soniox-tts-stt.md](native-soniox-tts-stt.md), which this change
+leaves as it was: under **Deadlines**, polling now has its own earlier end as well as the 240 s total; and
+`poll-timeout` now means the poll window, the total deadline or the pass cap was reached while the job ran.
+
 ## Finding
 
 `config.js` declares the source ceiling `SONIOX_POLL_WINDOW_MS = 120_000`, but nothing read it.
@@ -61,7 +65,7 @@ The 240 s total starts before the upload. It does not include local request chec
 
 ## Evidence
 
-Test file: `tests/unit/soniox-stt-source-poll-window-2034.test.js` (26 tests). It uses an injected transport
+Test file: `tests/unit/soniox-stt-poll-window-2034.test.js` (26 tests). It uses an injected transport
 with either an injected clock and `wait`, or Vitest fake timers with the default `wait` and `now`. After 500
 status checks the transport answers with an unknown state, so an unbounded loop fails a test instead of
 hanging the run.

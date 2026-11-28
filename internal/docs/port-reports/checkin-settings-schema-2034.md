@@ -36,6 +36,31 @@ No other file is touched. `src/lib/db/**`, `src/lib/auth/**`,
 `tests/__baseline__/**`, `tests/unit/review-r-settings-complete.test.js`, and
 `tests/unit/provider-checkin-frozen-4937.test.js` are unchanged.
 
+## Composed shared repairs
+
+The native gate on the pre-composition head `ad5a7168006` failed on the stale
+shared NoTrack unknown-cost expectation, not on this candidate's code; the
+same shared expectation failed the API and CodeBuddy units. The parent
+inspected and accepted the scoped-list addition and the old-schema test
+extension in `tests/unit/review-r-settings-schema.test.js`.
+
+The composed head merges the integration head `f3a10f2b4b0c`, which already
+carries both shared repairs:
+
+- NoTrack `5096119b4e8e4ad48147e32b972d6f5592e67770`
+  (`tests/unit/cookie-flow-notrack-web-2034.test.js`), native 71 PASS.
+- Blackbox `18476cf1b83348b1636726555b1b8ff703fc176b`
+  (`tests/unit/blackbox-safe-prework-fallback-2034.test.js`), native 24 PASS.
+
+Neither shared test is authored here; they arrive only through the merge. The
+merge changes no file of this candidate: the strict validator, the scoped
+schema registration, the scoped refusal message, and the two test files keep
+their exact bytes (blobs `cf595e416ed2b43a91de9000cf67e476242c6a5d`,
+`5361ff821324567e22ffebb93a189e4fd10afd19`,
+`d66c0def169224159c84f80bc5c8c535b9b781e8`,
+`c69265ff150c3e5bd4b5ec728e475694ae22ac34`,
+`ead7186029952f857ceeff31199495bf8a0ea965`).
+
 ## The pure validator
 
 `src/lib/providerCheckin/config.js` keeps every outcome of the candidate
@@ -116,7 +141,31 @@ cd tests && node node_modules/vitest/vitest.mjs run \
   unit/provider-checkin-frozen-4937.test.js --maxWorkers=2
 ```
 
-Result: 3 files, 48 tests passed.
+Result on the composed head `36e47c68dbd`: 3 files, 48 tests passed.
+
+Root lint on the candidate: `pnpm run lint` passed with 0 errors (365
+pre-existing warnings in unrelated files) and the anti-slop gate reported 0
+diagnostics across 3761 files.
+
+`npx commitlint --from=11aec893e74 --to=HEAD` exits 0.
+
+A wider local related run over the settings, check-in, MCP and review test
+files (311 files, `--maxWorkers=2`) completed on the pre-composition head:
+2622 passed, 2 skipped, and one failure in
+`tests/unit/review-a-contrib-docs.test.js`, which asks for five top-level
+`internal/docs/*.md` files to be indexed in the internal README
+(`argon-frozen-contract-2034.md`, `argon-medium-default-2034.md`,
+`provider-checkin-backend-2034.md`, `provider-parity-refresh-2026-11-28.md`,
+`veo-optional-quota-preflight-2034.md`). All five exist at the base commit
+and are unindexed there, so the failure predates this candidate; this change
+adds no top-level internal document. The test was not weakened.
+
+Not run to completion locally: the full native gate (full lint, the complete
+related selection in 50-file batches at `--maxWorkers=2`, the root and CLI
+builds, the docs/registry/agent/catalog checks, and the private commitlint
+pass). A local reproduction was started and canceled once it was clear that
+the mandatory native gate runs on the committed head as the parent's job; no
+duplicate full run is claimed here.
 
 Account-only acceptance was not tested live (waived by Heitor, 2026-11-28): no
 real credential, live account, provider call, Docker, deploy, or remote write

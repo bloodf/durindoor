@@ -383,6 +383,27 @@ function buildChatProxyOptions(credentials) {
  * @param {object} [options.executorOverride] - Server-bound executor for a scoped dispatch.
  * @param {string} options.sourceFormatOverride - Override detected source format (e.g. "openai-responses")
  */
+
+/**
+ * Cookie providers whose executor marks a billable send it cannot prove.
+ * `claudeRequestScoped` on the executor result, or on an error thrown after that
+ * send, is the only selector. Client bodies, headers and error codes are not.
+ * The row is a possible-billing marker for transport the tests mock. It is not
+ * a measured charge and it is not evidence the live vendor accepted the turn.
+ * Tencent and MaxAI keep their existing accepted-body path.
+ */
+const COOKIE_OUTCOME_RECEIPT_PROVIDERS = new Set([
+  "blackbox-web",
+  "yuanbao-web",
+  "tinycms-web",
+  "notrack-web",
+  "notion-web",
+  "poe-web",
+  "promptql",
+  "muse-spark-web",
+  "conol-web",
+]);
+
 export async function handleChatCore(options) {
   const pendingGuard = { release: null };
   try {
@@ -1413,20 +1434,24 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // so a completion racing a disconnect can never double-write the row.
   let abandonStreamingDetail = null;
   const cookieUnknownProvider = provider === "maxai" || provider === "tencent-aistudio-web";
+  const selectedCookieOutcome = COOKIE_OUTCOME_RECEIPT_PROVIDERS.has(provider);
   let cookieAccepted = false;
+  // An HTTP 2xx from a selected provider means the executor returned the body
+  // to this process. A later break is the same one-receipt uncertainty.
+  let selectedAccepted = false;
   let cookieCompleted = false;
   let cookieUnknownPromise = null;
   // Only server-observed accepted work or executor-authored uncertainty calls this.
   // Request/body/header markers never enter this accounting decision.
   const recordCookieUnknown = () => {
-    if (!cookieUnknownProvider || cookieCompleted) return Promise.resolve();
+    if (!(cookieUnknownProvider || selectedCookieOutcome) || cookieCompleted) return Promise.resolve();
     return cookieUnknownPromise ||= recordMinimaxUnknown();
   };
 
   const streamController = createStreamController({
     externalSignal: abortSignal,
     onDisconnect: (reason) => {
-      if (cookieAccepted) void recordCookieUnknown();
+      if (cookieAccepted || selectedAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, abortSignal?.aborted ? "abort" : "stream_cancel");
@@ -1434,7 +1459,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       if (onDisconnect) onDisconnect(reason);
     },
     onError: (error) => {
-      if (cookieAccepted) void recordCookieUnknown();
+      if (cookieAccepted || selectedAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, classifyQuotaTerminalReason(error));
@@ -1645,11 +1670,12 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     try {
       await saveRequestUsage({
         provider, model: cleanModel, modality: "chat", connectionId,
-        apiKey, apiKeyId, billingEpoch, usageEventId: activeSessionRequestId,
+        // The admitted key id attributes the row. The raw secret stays off a selected-provider receipt.
+        apiKey: selectedCookieOutcome ? null : apiKey, apiKeyId, billingEpoch, usageEventId: activeSessionRequestId,
         endpoint: clientRawRequest?.endpoint || null,
         comboId, comboName, usageAttribution: clientRawRequest?.usageAttribution,
         tokens: { prompt_tokens: 0, completion_tokens: 0 },
-        cost: null, costStatus: "unknown", costSource: cookieUnknownProvider ? `${provider}-unknown-outcome` : "minimax-unknown-outcome",
+        cost: null, costStatus: "unknown", costSource: cookieUnknownProvider || selectedCookieOutcome ? `${provider}-unknown-outcome` : "minimax-unknown-outcome",
         status: "error", meta: { outcome: "unknown", tokenStatus: "unknown" },
       });
     } catch (error) {
@@ -1663,6 +1689,10 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     const result = await executeProvider();
     providerResponse = result.response;
     cookieAccepted = cookieUnknownProvider && providerResponse.ok;
+    selectedAccepted = selectedCookieOutcome && providerResponse.ok === true;
+    // The executor sets this after a send it cannot prove. Setup, auth and
+    // proven-unsent results leave it false and write no receipt.
+    if (selectedCookieOutcome && result.claudeRequestScoped === true && !providerResponse.ok) await recordCookieUnknown();
     if (provider === "maxai" && providerResponse[Symbol.for("durindoor.maxaiOutcomeUnknown")] === true) await recordCookieUnknown();
     if (cookieAccepted && stream && providerResponse.body) {
       const reader = providerResponse.body.getReader();
@@ -1709,6 +1739,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       return { ...result, attemptStartedAt: latestProviderAttemptStartedAt };
     }
     if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) await recordMinimaxUnknown();
+    if (selectedCookieOutcome && error?.claudeRequestScoped === true) await recordCookieUnknown();
     finishProviderRequest();
     finishActiveDashboardSession("error");
     const terminalReason = classifyQuotaTerminalReason(error, { providerSignal, fallback: "transport_error" });
@@ -2142,7 +2173,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishActiveDashboardSession("done");
   };
   const finalizeBufferedResult = async (result) => {
-    if (cookieAccepted && !result?.success) {
+    if ((cookieAccepted || selectedAccepted) && !result?.success) {
       await recordCookieUnknown();
       result.upstreamPartialOutput = true;
       result.response.upstreamPartialOutput = true;
@@ -2168,7 +2199,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return claudeFast && !result?.success ? { ...result, claudeRequestScoped: true } : result;
   };
   const failPostResponseHandling = async (error) => {
-    if (cookieAccepted) await recordCookieUnknown();
+    if (cookieAccepted || selectedAccepted) await recordCookieUnknown();
     const reason = classifyQuotaTerminalReason(error, { providerSignal });
     const aborted = reason === "abort";
     // Await the durable terminal before closing the request controller. The
@@ -2179,7 +2210,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishTimeline(aborted ? "aborted" : "error", aborted ? "abort" : "error", "failed to process provider response");
     const result = createErrorResult(aborted ? 499 : HTTP_STATUS.BAD_GATEWAY,
       aborted ? "Request aborted" : "Failed to process provider response");
-    if (cookieAccepted) {
+    if (cookieAccepted || selectedAccepted) {
       result.upstreamPartialOutput = true;
       result.response.upstreamPartialOutput = true;
     }
@@ -2257,7 +2288,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   const callbacks = buildOnStreamComplete({ ...sharedCtx, credentials });
   const { onCoherentTerminal, streamDetailId } = callbacks;
   const onStreamAbandoned = (reason, snapshot) => {
-    if (cookieAccepted && !cookieCompleted) {
+    if ((cookieAccepted && !cookieCompleted) || selectedAccepted) {
       void recordCookieUnknown();
       // Partial token estimates are not a second, measured usage event.
       return callbacks.onStreamAbandoned(reason, snapshot ? { ...snapshot, usage: null } : null);
@@ -2270,6 +2301,12 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return callbacks.onStreamAbandoned("unknown_outcome");
   };
   const onStreamComplete = (...args) => {
+    // A selected provider already returned HTTP 2xx. An in-band upstream error
+    // is the one unknown receipt. A coherent finish keeps its ordinary usage row.
+    if (!cookieAccepted && selectedAccepted && args[0]?.upstreamError) {
+      void recordCookieUnknown();
+      return callbacks.onStreamAbandoned("unknown_outcome");
+    }
     if (!cookieAccepted) return callbacks.onStreamComplete(...args);
     if (args[0]?.upstreamError) return settleCookieStream(args);
     // The stream transform's flush calls this first and only then, in the same synchronous

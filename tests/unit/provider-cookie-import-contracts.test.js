@@ -3,7 +3,7 @@ import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { parsePairing } from "../../extensions/provider-cookie-capture/capture.js";
 import { PAIRING_HEADER, PROVIDERS as EXTENSION_PROVIDERS } from "../../extensions/provider-cookie-capture/providers.js";
 import { WEB_COOKIE_PROVIDERS } from "../../src/shared/constants/providers.js";
-import { buildImportedCookieHeader, describeCookieImportContract, getCookieImportContract } from "../../src/lib/providers/cookieImport/contract.js";
+import { buildImportedCookieHeader, describeCookieImportContract, getCookieImportContract, validateImportedLocalStorage } from "../../src/lib/providers/cookieImport/contract.js";
 import { buildImportCandidates } from "../../src/shared/utils/cookieImportParser.js";
 
 const session = "__Secure-next-auth.session-token";
@@ -18,10 +18,10 @@ const profiles = [
   ["claude-web", "https://claude.ai", ["sessionKey"], true],
   ["gemini-web", "https://gemini.google.com", ["__Secure-1PSID", "__Secure-1PSIDTS"], true],
   ["doubao-web", "https://www.dola.com", ["sessionid", "s_v_web_id"], true],
-  ["zai-web", "https://chat.z.ai", ["token"], true],
   ["chatplayground", "https://web.chatplayground.ai", ["__client", "__session"], true],
   ["lmarena", "https://arena.ai", ["arena-auth-prod-v1"], true, ["arena-auth-prod-v1."]],
-  ["maxai", "https://www.maxai.co", ["access_token", "device_id", "user_id"], true],
+  // #2034: no source names MaxAI site cookies, so only the manual dashboard import remains.
+  ["maxai", "https://www.maxai.co", ["access_token", "device_id", "user_id"], false],
   ["promptql", "https://prompt.ql.app", ["__Host-next-auth.csrf-token", "next-auth.session-token"], true],
   ["notion-web", "https://app.notion.com", ["token_v2"], true],
   ["notrack-web", "https://notrack.ai", ["uid", "si_usr_id", "si_ses_id"], true],
@@ -41,6 +41,11 @@ const localStorageProfiles = [
   ["tinycms-web", "https://site.tinycms.xyz", ["app-config-uuid"]],
   ["deepseek-web", "https://chat.deepseek.com", ["userToken"]],
 ];
+// Web-cookie providers whose only importable credential is a localStorage item (#2034: Z.ai's
+// source token extraction config names the `token` item and no cookie).
+const webCookieLocalStorageProfiles = [
+  ["zai-web", "https://chat.z.ai", ["token"]],
+];
 // Optional sign-in sessions of anonymous (no-auth) providers: exact origin and exact cookie name.
 const optionalSessionProfiles = [
   ["veoaifree-web", "https://veoaifree.com", ["wordpress_logged_in_04e805bfa8c7064a04c2e480966a748b"]],
@@ -53,9 +58,9 @@ const manual = [
 describe("web cookie import profiles", () => {
   it("accounts for the complete web-cookie registry and extension allowlist", () => {
     expect(REGISTRY.filter((entry) => entry.category === "webCookie").map((entry) => entry.id).sort())
-      .toEqual([...profiles.map(([id]) => id), ...manual].sort());
+      .toEqual([...profiles.map(([id]) => id), ...webCookieLocalStorageProfiles.map(([id]) => id), ...manual].sort());
     expect(Object.keys(EXTENSION_PROVIDERS).sort())
-      .toEqual([...profiles.filter(([, , , capture]) => capture).map(([id]) => id), ...localStorageProfiles.map(([id]) => id), ...optionalSessionProfiles.map(([id]) => id)].sort());
+      .toEqual([...profiles.filter(([, , , capture]) => capture).map(([id]) => id), ...localStorageProfiles.map(([id]) => id), ...webCookieLocalStorageProfiles.map(([id]) => id), ...optionalSessionProfiles.map(([id]) => id)].sort());
   });
 
   it.each(profiles)("filters credentials for %s", (id, origin, cookieNames, extensionCapture, cookiePrefixes = []) => {
@@ -80,6 +85,22 @@ describe("web cookie import profiles", () => {
     expect(buildImportedCookieHeader(contract, cookies.slice(1)).ok).toBe(false);
     expect(buildImportedCookieHeader(contract, [...cookies, noise]).ok).toBe(false);
     expect(buildImportedCookieHeader(contract, [{ ...cookies[0], domain: "other.example" }, ...cookies.slice(1)]).ok).toBe(false);
+  });
+
+  it.each(webCookieLocalStorageProfiles)("imports only the %s localStorage item, never a cookie", (id, origin, localStorageKeys) => {
+    const contract = getCookieImportContract(id);
+    const description = { origin, cookieNames: [], cookiePrefixes: [], localStorageKeys };
+    expect(describeCookieImportContract(contract)).toEqual(description);
+    expect(contract.authType).toBe("cookie");
+    expect(WEB_COOKIE_PROVIDERS[id].cookieImport).toMatchObject({ ...description, extensionCapture: true });
+    expect(EXTENSION_PROVIDERS[id]).toMatchObject(description);
+    const cookies = localStorageKeys.map((name) => ({ name, value: "synthetic", secure: true, domain: new URL(origin).hostname }));
+    expect(buildImportedCookieHeader(contract, cookies)).toEqual({ ok: false, error: "Cookie name is not approved for this provider" });
+    expect(buildImportedCookieHeader(contract, undefined)).toEqual({ ok: true, header: "" });
+    expect(validateImportedLocalStorage(contract, Object.fromEntries(localStorageKeys.map((key) => [key, " synthetic "]))))
+      .toEqual({ ok: true, values: Object.fromEntries(localStorageKeys.map((key) => [key, "synthetic"])) });
+    expect(validateImportedLocalStorage(contract, { ...Object.fromEntries(localStorageKeys.map((key) => [key, "synthetic"])), extra: "x" }).ok).toBe(false);
+    expect(validateImportedLocalStorage(contract, undefined).ok).toBe(false);
   });
 
   it("requires both Yuanbao names and keeps the Clerk profile out of extension capture", () => {

@@ -22,6 +22,7 @@ import { normalizeAccountEmail, contractUsesCookies } from "@/shared/utils/cooki
 import { getCookieImportContract, describeCookieImportContract, buildImportedCookieHeader, validateImportedLocalStorage } from "./contract";
 import { issuePairing, consumePairing, isWellFormedPairingToken, PAIRING_TTL_MS } from "./pairing";
 import { savedBrowserStateInvalidation } from "@/lib/providers/browserStateInvalidation";
+import { ZAI_WEB_PROVIDER, zaiProofResetPatch } from "@/lib/providers/zaiWebCredential";
 
 export const PAIRING_HEADER = "x-durindoor-pairing-token";
 export const MAX_IMPORT_BODY_BYTES = 32 * 1024;
@@ -212,6 +213,8 @@ export async function handleCookieImport(request) {
     if (contractUsesCookies(contract)) update.apiKey = built.header;
     else update.apiKey = null;
     if (hasStoredValues) update.providerSpecificData = { ...(existing.providerSpecificData || {}), ...stored.values };
+    // A Z.ai proof stored for the previous token is not carried to a different token.
+    if (pairing.provider === ZAI_WEB_PROVIDER) update.providerSpecificData = { ...(update.providerSpecificData || {}), ...zaiProofResetPatch(existing, stored.values.token) };
     // A replaced ChatGPT cookie also drops that row's saved browser state, which the browser transport
     // would otherwise keep using; the write applies only while the row still holds the cookie read here.
     const invalidation = savedBrowserStateInvalidation(existing, update.apiKey);

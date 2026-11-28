@@ -5,8 +5,9 @@ import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
 import { resolveMaxaiCredential } from "./maxaiCredentials.js";
+import { accessTokenExpiry, renewMaxaiSession } from "../services/providerParity/native-maxai-session/index.js";
 
 // Same code as MINIMAX_CODE_OUTCOME_UNKNOWN (minimax-code.js), which singleModel/postProcess.js
 // treats as terminal: the send may have been accepted, so it is never replayed.
@@ -89,8 +90,15 @@ async function signedHeaders(path, credentials, auth, fetcher = proxyAwareFetch)
   const sealed = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
   return { Authorization: `Bearer ${auth.token}`, "X-Authorization": Buffer.concat([magic, salt, sealed]).toString("base64"), "X-App-Version": c.appVersion, "X-Browser-Name": "Firefox", "X-Browser-Version": "150.0", "X-Browser-Major": "150", "X-App-Env": "MaxAI-Browser-Extension", "X-Client-Domain": "maxai.co", "X-Client-Path": "https://www.maxai.co/app/", "X-Random": payload["X-Random"], "Content-Type": "application/json", Accept: "text/event-stream" };
 }
+/**
+ * A session-imported row (#2034) stores its bare access token as the credential, beside the
+ * device and user IDs; the probe passes only `apiKey`, so a bare value also stands for the
+ * plain-family access token. A Cookie header still resolves from the header alone.
+ */
+const probeCredentials = (credentials) => (isString(credentials?.apiKey) && credentials.apiKey && !/[=;]/.test(credentials.apiKey) && credentials.accessToken === undefined &&
+  !credentials.providerSpecificData?.accessToken ? { ...credentials, accessToken: credentials.apiKey } : credentials);
 export async function validateMaxaiSession(credentials, fetcher = proxyAwareFetch) {
-  const auth = cookieValues(credentials);
+  const auth = cookieValues(probeCredentials(credentials));
   if (!auth.ok) return { valid: false, status: null, error: auth.reason === "conflict" ? "MaxAI credentials name more than one account; reconnect the browser session" : "MaxAI access token, device ID and user ID are required" };
   const headers = await signedHeaders("/models/get_config", credentials, auth, fetcher);
   if (!headers) return { valid: false, status: null, error: "MaxAI signing constants are unavailable; reconnect the browser session" };
@@ -160,6 +168,62 @@ function asOpenAIStream(response, model) {
   });
   return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
 }
+// Renewal before the chat send (#2034). OmniRoute (MIT) refresh.ts, blob
+// a9c3d922cc64264dea63046cf63135ddb71bd2d7 at 4265bb2/b15b2ee6, renews 3600 seconds ahead.
+const RENEW_MARGIN_SECONDS = 3600;
+const ENV_PROXY_KEYS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"];
+/**
+ * The selected route in the renewal helper's terms, or null when it cannot be reproduced exactly:
+ * a relay, a no-proxy list, a failed strict pool, or a route that may fall back to an environment
+ * proxy. A null route never renews, so renewal never leaves by another egress.
+ */
+function renewalRoute(proxyOptions) {
+  const options = isObject(proxyOptions) ? proxyOptions : {};
+  if (options.vercelRelayUrl || options.connectionNoProxy) return null;
+  if (options.connectionProxyEnabled === true) return isString(options.connectionProxyUrl) && options.connectionProxyUrl ? { connectionProxyEnabled: true, connectionProxyUrl: options.connectionProxyUrl } : null;
+  if (options.strictProxy === true) return null;
+  if (options.disableEnvProxy !== true && ENV_PROXY_KEYS.some((key) => process.env[key])) return null;
+  return {};
+}
+/** Only a session-imported row renews: plain-family tuple, top-level access and refresh token. */
+function renewableSnapshot(credentials, auth) {
+  const data = isObject(credentials?.providerSpecificData) ? credentials.providerSpecificData : {};
+  if (auth.source !== "providerSpecificData" || credentials?.accessToken !== auth.token) return null;
+  if (["maxaiAccessToken", "maxaiDeviceId", "maxaiUserId"].some((key) => data[key])) return null;
+  if (!isString(credentials.refreshToken) || !credentials.refreshToken) return null;
+  return { accessToken: auth.token, refreshToken: credentials.refreshToken, deviceId: auth.deviceId, userId: auth.userId };
+}
+/**
+ * Renew the selected account's session before its billable send when the access JWT's own expiry
+ * is within the source margin. The renewed token is used only after the compare-and-swap through
+ * `onCredentialsRefreshed` confirms the row is unchanged. An unknown expiry never renews.
+ * @returns {Promise<{ auth: object } | { response: Response }>}
+ */
+async function renewBeforeDispatch(input, auth, setup) {
+  const { credentials, signal } = input;
+  const previous = renewableSnapshot(credentials, auth);
+  const exp = previous ? accessTokenExpiry(auth.token) : undefined;
+  const now = Math.floor(Date.now() / 1000);
+  if (exp === undefined || exp - now > RENEW_MARGIN_SECONDS) return { auth };
+  const unrenewed = () => (exp <= now ? { response: fail(401, "MaxAI session expired and could not be renewed; import a new session") } : { auth });
+  const route = renewalRoute(input.proxyOptions);
+  if (!isFunction(input.onCredentialsRefreshed) || !route) return unrenewed();
+  const constants = await signingConstants(credentials, setup);
+  if (signal?.aborted) throw requestAbortError(signal.reason);
+  if (!constants) return unrenewed();
+  const renewed = await renewMaxaiSession({ credentials: { accessToken: previous.accessToken, refreshToken: previous.refreshToken, providerSpecificData: { deviceId: previous.deviceId, userId: previous.userId } }, proxyOptions: route, constants, signal });
+  if (signal?.aborted) throw requestAbortError(signal.reason);
+  if (!renewed.ok) return unrenewed();
+  let saved = false;
+  try {
+    saved = (await input.onCredentialsRefreshed({ maxaiSession: { previous, renewed: { accessToken: renewed.accessToken, refreshToken: renewed.refreshToken, deviceId: renewed.deviceId, userId: renewed.userId, expiresAt: renewed.expiresAt } } })) === true;
+  } catch { saved = false; }
+  if (signal?.aborted) throw requestAbortError(signal.reason);
+  // A reconnect, delete, disable or proxy change won the race: the renewed token belongs to a row
+  // that no longer exists as selected, so nothing is sent with either token.
+  if (!saved) return { response: fail(409, "MaxAI connection changed while its session was renewed; send the request again") };
+  return { auth: { ...auth, token: renewed.accessToken } };
+}
 export class MaxaiExecutor extends BaseExecutor {
   constructor(config = {}) { super("maxai", { baseUrl: BASE + PATH, ...config }); }
   buildUrl() { return BASE + PATH; }
@@ -185,8 +249,11 @@ export class MaxaiExecutor extends BaseExecutor {
     // Loading the signing constants is not charged; only the chat send is quota-bearing.
     const setup = (url, init) => sender.sendRequest(url, { ...init, signal: signal ? AbortSignal.any([signal, init.signal]) : init.signal }, proxyOptions, { quotaBearing: false });
     // Refuse an incomplete or mixed account tuple before any send, setup loads included.
-    const auth = cookieValues(credentials);
-    if (!auth.ok) return { response: fail(401, "MaxAI session is missing or expired"), url: this.buildUrl(), headers: {}, transformedBody: null };
+    const selected = cookieValues(credentials);
+    if (!selected.ok) return { response: fail(401, "MaxAI session is missing or expired"), url: this.buildUrl(), headers: {}, transformedBody: null };
+    const renewal = await renewBeforeDispatch(input, selected, setup);
+    if (renewal.response) return { response: renewal.response, url: this.buildUrl(), headers: {}, transformedBody: null };
+    const { auth } = renewal;
     const headers = await signedHeaders(PATH, credentials, auth, setup);
     // The constants loader swallows errors, an abort included.
     if (signal?.aborted) throw requestAbortError(signal.reason);

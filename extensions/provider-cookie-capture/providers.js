@@ -72,23 +72,19 @@ export const PROVIDERS = deepFreeze({
     cookieNames: ["arena-auth-prod-v1"],
     cookiePrefixes: ["arena-auth-prod-v1."],
   },
-  "maxai": {
-    label: "MaxAI",
-    origin: "https://www.maxai.co",
-    cookieNames: ["access_token", "device_id", "user_id"],
-    cookiePrefixes: [],
-  },
   "muse-spark-web": {
     label: "Muse Spark Web",
     origin: "https://www.meta.ai",
     cookieNames: ["ecto_1_sess"],
     cookiePrefixes: [],
   },
+  // Z.ai keeps its session in the `token` Local Storage item (source token extraction config).
   "zai-web": {
     label: "Z.ai Web",
     origin: "https://chat.z.ai",
-    cookieNames: ["token"],
+    cookieNames: [],
     cookiePrefixes: [],
+    localStorageKeys: ["token"],
   },
   "yuanbao-web": {
     label: "Tencent Yuanbao Web",

@@ -7,12 +7,18 @@ Z.ai Web routes chat requests through the consumer service at [chat.z.ai](https:
 
 ## Setup
 
-Sign in at [chat.z.ai](https://chat.z.ai), then add a Z.ai Web connection and import the `token` session value. The cookie capture extension can capture the `token` cookie for `chat.z.ai`. You can also paste a `token=<value>` cookie pair, a full `Cookie:` header containing that pair, or the token value from the site's browser Local Storage. Treat the value as a password. Re-import it when the session expires.
+Sign in at [chat.z.ai](https://chat.z.ai). The session is the `token` item in the site's Local Storage, not a cookie. Use one of these:
 
-For DevTools, open Network after signing in, select a request to `chat.z.ai`, and copy its Cookie request header. For a HAR file, use the cookie entry named `token`. The importer accepts only the declared Z.ai domain and cookie name.
+- **Cookie capture extension:** keep a `https://chat.z.ai` tab active and send the `token` item. The extension runs one read-only script in that tab and reads no cookie.
+- **Import cookies dialog:** paste the `token` value into its Local Storage field. In DevTools it is under **Application → Local Storage → https://chat.z.ai**.
+- **Add Connection:** paste the value, `token=<value>` or `Bearer <value>`.
+
+Cookie headers, cURL commands and HAR files are not imported, because no source names a chat.z.ai session cookie. The in-page sign-in is not offered for the same reason. Treat the value as a password. Re-import it when the session expires. An import or Edit with a different token also removes a stored CAPTCHA proof, so the next request needs a new one.
 
 ## Models and limits
 
-The catalog includes GLM-5.3-Flash, GLM-5.3, and GLM-5.2. Availability, quotas, and model access are controlled by Z.ai. The web session flow may require CAPTCHA proof; requests rejected for missing or stale proof can fail even while the session token remains valid. HTTP 401/403 indicate a rejected or expired session, and HTTP 429 indicates quota or rate limiting.
+The catalog includes GLM-5.3-Flash, GLM-5.3, and GLM-5.2. Availability, quotas, and model access are controlled by Z.ai.
+
+Every text request needs a browser-issued CAPTCHA proof. Send it as `captcha_verify_param` in an OpenAI request body, or store it on the connection as `captcha_verify_param`, `captchaVerifyParam` or `zaiCaptchaVerifyParam`. The stored proof is encrypted and hidden from provider responses, and it is the only option for Anthropic Messages requests. Without a proof, or with image input, the request fails locally with HTTP 400 `zai_proof_required` before anything is sent to Z.ai. DurinDoor has no browser transport for this step and does not solve or mint proofs. The proof has no known lifetime: a stale proof fails only when Z.ai rejects it, and that failure is not retried. HTTP 401/403 indicate a rejected or expired session, and HTTP 429 indicates quota or rate limiting.
 
 The integration supports chat creation, signed completion requests, and SSE frames.

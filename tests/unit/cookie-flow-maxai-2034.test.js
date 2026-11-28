@@ -7,6 +7,9 @@
  * reachability check and outbound bytes (`proxyAwareFetch` and global fetch). Every credential and
  * signing value is synthetic.
  * Nothing here shows that the live MaxAI site sets these cookies or accepts these requests.
+ * #2034 (register-cookie-repairs-02): no inspected source names MaxAI site cookies, so the extension
+ * no longer captures them. The capture cases now pin that refusal; the dashboard's manual Cookie,
+ * cURL and HAR import keeps serving existing accounts and carries the storage and request checks.
  *
  * The synthetic web-app bundle follows the shape parsed by OmniRoute (MIT),
  * open-sse/executors/maxai/constants.ts. X-Authorization is opened with the system `openssl`,
@@ -266,9 +269,9 @@ afterEach(async () => {
 });
 
 describe("MaxAI extension capture against the registry descriptor", () => {
-  it("reads three exact cookies from the tab's store and saves one encrypted, redacted cookie connection", async () => {
+  it("refuses extension capture before any read, and the dashboard import saves one encrypted, redacted cookie connection", async () => {
     const pairing = await pairingFor({ action: "create", name: "Synthetic MaxAI" });
-    expect(pairing.contract).toEqual({ origin: ORIGIN, cookieNames: NAMES, cookiePrefixes: [] });
+    expect(pairing.contract).toEqual({ origin: ORIGIN, cookieNames: NAMES, cookiePrefixes: [], extensionCapture: false });
 
     const jar = [
       // Another browser session holds the same names, listed first.
@@ -280,24 +283,20 @@ describe("MaxAI extension capture against the registry descriptor", () => {
         { name: "refresh_token", value: `${NOISE}-refresh`, domain: "www.maxai.co", secure: true },
       ]),
     ];
-    const { result, posts, calls, plan } = await capture(pairing, jar);
+    const { result, posts, calls } = await capture(pairing, jar);
 
-    expect(result).toMatchObject({ ok: true, action: "create", cookieCount: 3, connection: { name: "Synthetic MaxAI" } });
-    expect(calls.get).toEqual(NAMES.map((name) => ({ url: `${ORIGIN}/`, name, storeId: "store-tab" })));
-    const grant = { permissions: ["cookies"], origins: ["https://www.maxai.co/*", "https://dashboard.example.invalid/*"] };
-    expect(calls.request).toEqual([grant]);
-    expect(calls.remove).toEqual([grant]);
-    expect(posts).toHaveLength(1);
-    expect(posts[0].url).toBe(`${DASHBOARD}/api/providers/cookie-import`);
-    const submitted = JSON.parse(posts[0].init.body);
-    expect(Object.keys(submitted).sort()).toEqual(["cookies", "origin", "provider"]);
-    expect(submitted.cookies.map((cookie) => [cookie.name, cookie.value])).toEqual(NAMES.map((name) => [name, A[name]]));
-    expectNoSecrets(posts[0].init.body, [...secretsOf(DECOY), NOISE]);
+    // The compiled extension table has no MaxAI entry: nothing is read, granted or sent.
+    expect(result).toMatchObject({ ok: false, code: "unsupported_provider" });
+    expect([calls.get, calls.request, calls.remove, posts]).toEqual([[], [], [], []]);
     expectNoSecrets(result, [...secretsOf(A), pairing.token]);
-    expect(plan.token).toBe("");
+
+    // The same three cookies, imported by hand through the dashboard dialog with a fresh pairing.
+    const imported = await importCookies({ action: "create", name: "Synthetic MaxAI" }, cookiesOf(A));
+    expect(imported).toMatchObject({ status: 201, body: { ok: true, action: "create", connection: { name: "Synthetic MaxAI" } } });
+    expectNoSecrets(imported.body, [...secretsOf(A), pairing.token]);
 
     const [stored] = await rows();
-    expect(stored).toMatchObject({ id: result.connection.id, provider: "maxai", authType: "cookie", apiKey: headerOf(A) });
+    expect(stored).toMatchObject({ id: imported.body.connection.id, provider: "maxai", authType: "cookie", apiKey: headerOf(A) });
     // The import adds no providerSpecificData credential that could compete with the cookie header.
     expect(Object.keys(stored.providerSpecificData).filter((key) => /maxai|token|device|user/i.test(key))).toEqual([]);
     const atRest = global._dbAdapter.instance.all("SELECT * FROM providerConnections");
@@ -320,7 +319,8 @@ describe("MaxAI extension capture against the registry descriptor", () => {
     async (tabUrl) => {
       const pairing = await pairingFor({ action: "create", name: "Wrong tab" });
       const { result, posts, calls } = await capture(pairing, inStore("store-tab", cookiesOf(A)), { tabUrl });
-      expect(result).toMatchObject({ ok: false, code: "wrong_tab", expectedOrigin: ORIGIN });
+      // Refused for the provider itself, before the tab is even looked at.
+      expect(result).toMatchObject({ ok: false, code: "unsupported_provider" });
       expect([calls.get, calls.request, posts]).toEqual([[], [], []]);
       expect(await rows()).toEqual([]);
     },
@@ -332,10 +332,12 @@ describe("MaxAI extension capture against the registry descriptor", () => {
     ["only a chunked access_token", () => [{ ...cookiesOf(A)[0], name: "access_token.0" }, ...cookiesOf(A).slice(1)], "rejected"],
     ["an expired access_token", () => cookiesOf(A).map((cookie, i) => (i ? cookie : { ...cookie, expirationDate: 1 })), "rejected"],
     ["an insecure device_id", () => cookiesOf(A).map((cookie, i) => (i === 1 ? { ...cookie, secure: false } : cookie)), "rejected"],
-  ])("saves nothing for %s", async (_label, jar, code) => {
+  ])("saves nothing for %s", async (_label, jar, _formerCode) => {
     const pairing = await pairingFor({ action: "create", name: "Incomplete" });
-    const { result } = await capture(pairing, inStore("store-tab", jar()));
-    expect(result).toEqual({ ok: false, code, message: MESSAGES[code] });
+    const { result, calls, posts } = await capture(pairing, inStore("store-tab", jar()));
+    // Formerly refused later with `_formerCode`; the extension now refuses MaxAI before any read.
+    expect(result).toEqual({ ok: false, code: "unsupported_provider", message: MESSAGES.unsupported_provider });
+    expect([calls.get, calls.request, posts]).toEqual([[], [], []]);
     expect(await rows()).toEqual([]);
     expect(sent).toEqual([]);
     expectNoSecrets(logs.join("\n"), secretsOf(A));
@@ -344,14 +346,16 @@ describe("MaxAI extension capture against the registry descriptor", () => {
   it("refuses a pairing that drops a required name and ignores one that asks for localStorage", async () => {
     const pairing = await pairingFor({ action: "create", name: "Tampered" });
     const narrowed = await capture({ ...pairing, contract: { ...pairing.contract, cookieNames: NAMES.slice(0, 2) } }, []);
-    expect(narrowed.result).toMatchObject({ ok: false, code: "invalid_pairing" });
+    expect(narrowed.result).toMatchObject({ ok: false, code: "unsupported_provider" });
     expect([narrowed.calls.get, narrowed.posts]).toEqual([[], []]);
 
-    // The fake throws on any scripting call, so success proves no page storage was read.
-    const widened = { ...pairing, contract: { ...pairing.contract, localStorageKeys: ["access_token"] } };
-    const { result, calls } = await capture(widened, inStore("store-tab", cookiesOf(A)));
-    expect(result).toMatchObject({ ok: true });
-    expect(calls.request[0].permissions).toEqual(["cookies"]);
+    // The fake throws on any scripting call; a pairing that asks for page storage (or re-enables
+    // capture) cannot add MaxAI to the compiled table either.
+    const widened = { ...pairing, contract: { ...pairing.contract, extensionCapture: true, localStorageKeys: ["access_token"] } };
+    const { result, calls, posts } = await capture(widened, inStore("store-tab", cookiesOf(A)));
+    expect(result).toMatchObject({ ok: false, code: "unsupported_provider" });
+    expect([calls.get, calls.request, posts]).toEqual([[], [], []]);
+    expect(await rows()).toEqual([]);
   });
 });
 
@@ -549,16 +553,16 @@ describe("MaxAI stored credential consumption", () => {
     expect((await sign()).p).toBe(original.p);
 
     // Only user_id changes: the proof must change with it.
-    const userOnly = await capture(await pairingFor({ action: "update", connectionId: idA }),
-      inStore("store-tab", cookiesOf({ ...A, user_id: C.user_id })));
-    expect(userOnly.result).toMatchObject({ ok: true, action: "update", connection: { id: idA, name: "MaxAI alpha" } });
+    // Updates go through the dashboard import; the extension no longer captures MaxAI.
+    const userOnly = await importCookies({ action: "update", connectionId: idA }, cookiesOf({ ...A, user_id: C.user_id }));
+    expect(userOnly).toMatchObject({ status: 200, body: { ok: true, action: "update", connection: { id: idA, name: "MaxAI alpha" } } });
     const afterUser = await sign();
     expect(afterUser).toMatchObject({ bearer: original.bearer, d: A.device_id });
     expect(afterUser.p).not.toBe(original.p);
 
-    const replaced = await capture(await pairingFor({ action: "update", connectionId: idA }), inStore("store-tab", cookiesOf(C)));
-    expect(replaced.result).toMatchObject({ ok: true, action: "update" });
-    expectNoSecrets(replaced.result, secretsOf(A, B, C));
+    const replaced = await importCookies({ action: "update", connectionId: idA }, cookiesOf(C));
+    expect(replaced).toMatchObject({ status: 200, body: { ok: true, action: "update" } });
+    expectNoSecrets(replaced.body, secretsOf(A, B, C));
     const afterAll = await sign();
     expect(afterAll).toMatchObject({ bearer: `Bearer ${C.access_token}`, d: C.device_id, p: afterUser.p });
     expect(apiCalls(CHAT_URL)[0].proxyOptions).toMatchObject({ connectionProxyUrl: PROXY_A });

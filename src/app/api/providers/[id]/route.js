@@ -25,6 +25,8 @@ import { AI_PROVIDERS, isSystemoneCompatibleProvider, isOpenAICompatibleProvider
 import { checkBedrockProfileInput } from "open-sse/shared/awsCredentials.js";
 import { adobeFireflyCredentialFields } from "open-sse/services/adobeFireflyApi/auth.js";
 import { savedBrowserStateInvalidation } from "@/lib/providers/browserStateInvalidation";
+import { MAXAI_PROVIDER, isMaxaiSessionInput, maxaiSessionCredential } from "@/lib/providers/maxaiSessionCredential.js";
+import { ZAI_WEB_PROVIDER, zaiWebPastedTokenUpdate } from "@/lib/providers/zaiWebCredential";
 import {
   compatibleNodeConflictMessage,
   resolveCompatibleNodeIdentity
@@ -585,6 +587,21 @@ export async function PUT(request, { params }) {
       const adobe = adobeFireflyCredentialUpdate(existing, body, updateData);
       if (adobe.error) return NextResponse.json({ error: adobe.error }, { status: 400 });
       Object.assign(updateData, adobe.fields);
+    }
+
+    // MaxAI (#2034): pasting a session object replaces the whole account tuple in this one write.
+    if (existing.provider === MAXAI_PROVIDER && existing.authType === "cookie" && isMaxaiSessionInput(apiKey)) {
+      const session = maxaiSessionCredential(apiKey, { providerSpecificData, existing });
+      if (!session.ok) return NextResponse.json({ error: session.error }, { status: 400 });
+      Object.assign(updateData, session.fields);
+      updateData.providerSpecificData = { ...(updateData.providerSpecificData || {}), ...session.providerSpecificData };
+    }
+    // Z.ai Web (#2034): a re-pasted token also replaces a stored Local Storage copy, and a proof
+    // stored for the previous token is dropped.
+    if (existing.provider === ZAI_WEB_PROVIDER && isString(updateData.apiKey) && updateData.apiKey !== existing.apiKey) {
+      const zai = zaiWebPastedTokenUpdate(existing, updateData.apiKey);
+      if (!zai.ok) return NextResponse.json({ error: zai.error }, { status: 400 });
+      updateData.providerSpecificData = { ...(updateData.providerSpecificData || {}), ...zai.providerSpecificData };
     }
 
     // A re-pasted ChatGPT cookie also drops the row's saved browser state, unless this request sets

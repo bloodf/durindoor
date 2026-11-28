@@ -23,7 +23,10 @@ const models = [
 ];
 export default {
   id: "maxai", alias: "mx",
-  display: { name: "MaxAI", icon: "hub", color: "#6B5CE7", textIcon: "MX", website: "https://www.maxai.co", notice: { text: "Capture the MaxAI browser session and its access token, device ID and user ID. The token is minted by MaxAI's web app.", apiKeyUrl: "https://www.maxai.co/app/" } },
-  category: "webCookie", authType: "cookie", authHint: "Import MaxAI session cookies and the browser-minted access_token, device_id and user_id values.", cookieImport: { ...cookieCaptureProfile, extensionCapture: true },
+  display: { name: "MaxAI", icon: "hub", color: "#6B5CE7", textIcon: "MX", website: "https://www.maxai.co", notice: { text: "Paste a complete MaxAI session object with accessToken, deviceId and userId, plus refreshToken if you have it. The extension cannot capture MaxAI: no source names its site cookies or storage keys.", apiKeyUrl: "https://www.maxai.co/app/" } },
+  category: "webCookie", authType: "cookie", authHint: "Paste a complete session object {\"accessToken\",\"deviceId\",\"userId\",\"refreshToken\"} from an authorized export. A legacy access_token, device_id and user_id Cookie header is still accepted.",
+  // #2034: no inspected source names MaxAI site cookies, so the extension cannot capture them.
+  // The dashboard keeps the legacy manual Cookie header, cURL and HAR import for existing accounts.
+  cookieImport: { ...cookieCaptureProfile, extensionCapture: false },
   serviceKinds: ["llm"], transport: { baseUrl: "https://api.maxai.me/gpt/cwc/chat", format: "openai", executor: "maxai", authType: "cookie" }, models, passthroughModels: true,
 };

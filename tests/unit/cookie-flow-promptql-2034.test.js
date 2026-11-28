@@ -316,8 +316,58 @@ describe("promptql public route dispatch (#2034)", () => {
     return { authorization: `Bearer ${key.key}` };
   }
   const modes = [false, true].flatMap((anthropic) => [false, true].flatMap((stream) => [false, true].map((pinned) => [anthropic, stream, pinned])));
+  // Captured before any controlled clock is installed: the pump needs a real
+  // macrotask to let host-bound setup finish without spending scheduled time.
+  const realSetTimeout = globalThis.setTimeout;
   function noSuccess(text) {
     for (const terminal of ["[DONE]", "message_stop", '"finish_reason":"stop"', "end_turn", "synthetic reply", "partial upstream text"]) expect(text).not.toContain(terminal);
+  }
+  /**
+   * Deterministic scheduler for the token-exchange deadline cases.
+   *
+   * The real handler, executor, account loop and storage run unchanged; only the
+   * clock and the approved retry-jitter source are controlled, so the outcome
+   * no longer depends on host CPU load.
+   *
+   * The gateway does host-bound work before it reaches the vendor (request
+   * parsing, credential, proxy and account resolution). That work must not be
+   * charged to the clock: on a loaded host it can take longer than the 2 s
+   * keepalive threshold, and charging it would reproduce exactly the race this
+   * case must stay clear of. The pump therefore yields with a real macrotask
+   * until `reachedVendor()` reports the first vendor call, and only then
+   * advances the controlled clock. The elapsed time therefore measures the
+   * scheduled delays alone (the synthetic 100 ms body deadlines and the
+   * existing retry waits), which is what the keepalive threshold compares.
+   */
+  async function pumpControlledClock(promise, { reachedVendor, stepMs = 1, maxSteps = 8000 } = {}) {
+    let settled = false, value, failure;
+    promise.then((v) => { settled = true; value = v; }, (e) => { settled = true; failure = e; });
+    for (let step = 0; step < maxSteps && !settled; step++) {
+      if (reachedVendor && !reachedVendor()) await new Promise((resolve) => realSetTimeout(resolve, 1));
+      else await vi.advanceTimersByTimeAsync(stepMs);
+    }
+    if (failure) throw failure;
+    if (!settled) throw new Error("controlled clock did not settle the request inside its scheduled budget");
+    return value;
+  }
+  /**
+   * Run `work` on a controlled clock. `random` reaches only the approved
+   * retry-jitter source: 0 selects the real lower bound (200 ms + 200 ms) and a
+   * high fraction selects the real upper branch that crosses the keepalive
+   * threshold. Real timers are restored even when the case fails.
+   */
+  async function withControlledClock(random, work) {
+    vi.useFakeTimers();
+    const jitter = vi.spyOn(Math, "random").mockReturnValue(random);
+    try { return await work(); } finally { jitter.mockRestore(); vi.useRealTimers(); }
+  }
+  /** Parse an SSE body into `{ event, data }` frames. */
+  function sseFrames(text) {
+    return text.split("\n\n").filter((block) => block.trim()).map((block) => {
+      const event = /^event:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? null;
+      const raw = /^data:\s*(.*)$/m.exec(block)?.[1] ?? null;
+      return { event, data: raw === null ? null : JSON.parse(raw) };
+    });
   }
   async function failedOnce(flow, overrides, { anthropic, stream, pinned, roomless = false }) {
     const { alice, bob } = await twoAccounts(flow);
@@ -496,17 +546,78 @@ describe("promptql public route dispatch (#2034)", () => {
         const { alice, bob } = await twoAccounts(flow);
         const headers = await client(flow, [alice.id, bob.id]);
         const cancelled = vi.fn();
-        const calls = vendor(flow, { exchange: () => new Response(new ReadableStream({ start() {}, cancel: cancelled })) });
+        let reachedVendor = false;
+        const calls = vendor(flow, { exchange: () => { reachedVendor = true; return new Response(new ReadableStream({ start() {}, cancel: cancelled })); } });
+        // The deadline case runs on a controlled clock. The three synthetic
+        // 100 ms body deadlines and the two existing retry waits (the real
+        // 200 ms lower bound each) always complete before the 2 s keepalive
+        // threshold, whatever the host CPU load happens to be. The expected
+        // status stays the original 502: the keepalive wrapper must not
+        // commit a stream for this request.
+        await withControlledClock(0, async () => {
+          const started = Date.now();
+          const response = await pumpControlledClock(flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers }), { reachedVendor: () => reachedVendor });
+          expect(response.status).toBe(502);
+          noSuccess(await pumpControlledClock(response.text(), { reachedVendor: () => reachedVendor }));
+          // Prework remains retryable on the pinned account, but every body is
+          // bounded and cancelled and no message has been submitted anywhere.
+          expect(calls).toEqual(Array.from({ length: 3 }, () => happy("alice", "alice")[0]));
+          expect(cancelled).toHaveBeenCalledTimes(3);
+          // The scheduled work (three 100 ms body deadlines plus two 200 ms
+          // retry waits) stays below the 2 s keepalive threshold, so the
+          // wrapper never gets the chance to commit a stream for this request.
+          expect(Date.now() - started).toBeLessThan(2000);
+          expect(Date.now() - started).toBeLessThan(10000);
+        });
+      });
+    });
+
+  /**
+   * The same deadline failure, but deliberately scheduled past the 2 s
+   * keepalive threshold that only the Anthropic Messages stream carries. The
+   * wrapper has already committed a 200 SSE stream, so the handler's failure
+   * can only be reported in band. This documents the second legitimate
+   * transport contract; it does not replace the strict fast-path 502 above.
+   */
+  it("commits the Messages keepalive and reports the same 502 in band past the keepalive threshold", async () => {
+    await withFlow(async (flow) => {
+      const { alice, bob } = await twoAccounts(flow);
+      const headers = await client(flow, [alice.id, bob.id]);
+      const cancelled = vi.fn();
+      let reachedVendor = false;
+      const calls = vendor(flow, { exchange: () => { reachedVendor = true; return new Response(new ReadableStream({ start() {}, cancel: cancelled })); } });
+      let text = "";
+      await withControlledClock(0.999, async () => {
         const started = Date.now();
-        const response = await flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers });
-        expect(response.status).toBe(502);
-        noSuccess(await response.text());
-        // Prework remains retryable on the pinned account, but every body is
-        // bounded and cancelled and no message has been submitted anywhere.
+        const response = await pumpControlledClock(flow.dispatch({ model: MODEL, anthropic: true, stream: true, id: alice.id, headers }), { reachedVendor: () => reachedVendor });
+        // The head was committed at the threshold itself, so the handler's
+        // failure can no longer travel as a status code.
+        expect(Date.now() - started).toBeGreaterThanOrEqual(2000);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toContain("text/event-stream");
+        text = await pumpControlledClock(response.text(), { reachedVendor: () => reachedVendor });
+        // The failure is reported in band, after the committed head.
+        expect(Date.now() - started).toBeGreaterThan(2000);
+        const frames = sseFrames(text);
+        expect(frames[0].event).toBe("ping");
+        const failures = frames.filter((frame) => frame.event === "error");
+        expect(failures).toHaveLength(1);
+        const failure = failures[0].data;
+        expect(failure.type).toBe("error");
+        expect(failure.error.type).toBe("api_error");
+        expect(failure.error.status_code).toBe(502);
+        expect(failure.error.message).toContain("PromptQL request failed");
+        for (const terminal of ["[DONE]", "message_stop", '"finish_reason":"stop"', "end_turn", "synthetic reply", "partial upstream text", "message_start", "usage"]) expect(text).not.toContain(terminal);
+        // Same prework contract as the fast path: three bounded and cancelled
+        // exchanges on the pinned account, no billable message, no replay and
+        // no account leak.
         expect(calls).toEqual(Array.from({ length: 3 }, () => happy("alice", "alice")[0]));
         expect(cancelled).toHaveBeenCalledTimes(3);
         expect(Date.now() - started).toBeLessThan(10000);
       });
+      for (const row of [alice, bob]) expect((await flow.db.getProviderConnectionById(row.id)).accessToken ?? null).toBe(null);
+      for (const secret of [...secrets(), headers.authorization.slice(7)]) expect(await visibleOutput(flow, text)).not.toContain(secret);
     });
+  });
 
 });

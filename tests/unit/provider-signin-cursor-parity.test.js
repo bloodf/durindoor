@@ -359,6 +359,13 @@ describe("local token import and encrypted-store fixtures (production)", () => {
     db.prepare("INSERT INTO itemTable VALUES (?, ?)").run("cursorAuth/refreshToken", "refresh-must-not-be-imported");
     db.close();
     expect(readCursorLocalAuthSync(keychain)).toEqual({ accessToken: null, machineId, cachedEmail: null });
+    const refreshDb = new Database(keychain, { readonly: true, fileMustExist: true });
+    try {
+      const { readCursorRefreshTokenFromDb } = await import("../../src/lib/oauth/providerParity/cursor/index.js");
+      expect(readCursorRefreshTokenFromDb(refreshDb)).toBe("refresh-must-not-be-imported");
+    } finally {
+      refreshDb.close();
+    }
     expect(readCursorLocalAuthSync(join(dir, "missing.vscdb"))).toBeNull();
   });
 });
@@ -392,6 +399,9 @@ describe("staged web wiring (src/lib/oauth/providerParity/cursor)", () => {
     const helper = await import("../../src/lib/oauth/providerParity/cursor/index.js");
     const registration = JSON.parse(readFileSync(join(dir, "registration.json"), "utf8"));
     expect(registration).toMatchObject({ issue: "#2034", status: "staged-unregistered", webSafe: true });
+    const importRoute = readFileSync(resolve(__dirname, "../../src/app/api/oauth/cursor/import/route.js"), "utf8");
+    expect(importRoute).toContain("cursorImportConnectionValues");
+    expect(importRoute).toContain("may sign the source Cursor IDE out");
     expect(registration.source.commit).toBe("b15b2ee6ac0f57af254be4a3cc60ba8a6cc9a523");
     expect(Object.keys(registration.exports).sort()).toEqual(Object.keys(helper).sort());
     expect(readFileSync(join(dir, "index.js"), "utf8")).not.toMatch(/from "(node:|fs|path|os|child_process|better-sqlite3)/);

@@ -1,4 +1,11 @@
 import { assertCodexLoginMode } from "@/lib/oauth/providerParity/codex/index.js";
+import { normalizeKimiDeviceId } from "@/lib/oauth/providerParity/kimi/index.js";
+import { assertMinimaxCodeWebAction } from "@/lib/oauth/providerParity/minimax-code/web.js";
+import {
+  assertGrokSignInMode,
+  mapGrokImportedToken,
+  parseGrokAuthJsonPaste } from
+"@/lib/oauth/providerParity/xai-grok-cli/index.js";
 import { isHosted } from "@/shared/utils/deploymentMode";
 import "open-sse/utils/proxyFetch.js";
 
@@ -31,7 +38,7 @@ import {
 "@/lib/oauth/providers.js";
 import { resolveOAuthProxySelection } from "@/lib/oauth/proxySelection.js";
 import { codexWorkspaceFromMeta } from "@/lib/oauth/codexWorkspace.js";
-import { defaultOAuthRedirectUri } from "@/lib/oauth/redirectUri.js";
+import { GROK_BROWSER_REDIRECT_URI, defaultOAuthRedirectUri } from "@/lib/oauth/redirectUri.js";
 import { ensureOutboundProxyInitialized } from "@/lib/network/initOutboundProxy";
 import {
   clearCodexSession,
@@ -131,6 +138,27 @@ class OAuthRouteError extends Error {
 
 function oauthRouteError(code, message, cause = null) {
   return new OAuthRouteError(code, message, cause);
+}
+
+function enforceSignInAction(provider, action) {
+  if (provider === "minimax-code") {
+    try {
+      assertMinimaxCodeWebAction(action);
+    } catch (error) {
+      throw oauthRouteError("OAUTH_VALIDATION_FAILED", error.message, error);
+    }
+  }
+  if (provider !== "grok-cli") return;
+  const mode = action === "authorize" || action === "exchange" ? "browser" :
+    action === "device-code" || action === "poll" ? "device" :
+    action === "import-token" ? "import" :
+    null;
+  if (!mode) return;
+  try {
+    assertGrokSignInMode(mode);
+  } catch (error) {
+    throw oauthRouteError("OAUTH_VALIDATION_FAILED", error.message, error);
+  }
 }
 
 function requireOAuthProvider(provider) {
@@ -314,12 +342,21 @@ async function beginAuthorization(provider, input) {
   // client, so a caller that omits one must not fall back to the generic
   // dashboard callback. The value is stored in the flow payload, so the token
   // exchange reuses the same redirect_uri.
-  const redirectUri = input.redirectUri || input.redirect_uri ||
+  let redirectUri = input.redirectUri || input.redirect_uri ||
   defaultOAuthRedirectUri(provider) ||
   "http://localhost:8080/callback";
   let meta = provider === "openference" ?
   { clientId: process.env.OPENFERENCE_OAUTH_CLIENT_ID?.trim() || "" } :
   input.meta && isObject(input.meta) ? input.meta : undefined;
+  if (provider === "grok-cli") {
+    redirectUri = GROK_BROWSER_REDIRECT_URI;
+    if (isObject(meta)) {
+      meta = { ...meta };
+    } else {
+      meta = {};
+    }
+    meta.signInMode = "browser";
+  }
   const workspaceId = provider === "codex" ? codexWorkspaceFromMeta(meta) : "";
   if (workspaceId) meta = { ...meta, allowed_workspace_id: workspaceId };
   const resolvedProxy = await resolveOAuthProxySelection(proxySelectionInput(input));
@@ -400,6 +437,12 @@ async function beginDeviceCode(provider, input) {
   } else if (provider === "minimax-code") {
     // The account region picks the host that issues the device code.
     deviceOptions = input.region ? { region: input.region } : undefined;
+  } else if (provider === "kimi-coding" || provider === "kimi-ai") {
+    if (isString(input.deviceId) && input.deviceId.trim()) {
+      const deviceId = normalizeKimiDeviceId(input.deviceId);
+      if (!deviceId) throw oauthRouteError("OAUTH_VALIDATION_FAILED", "Invalid Kimi device id");
+      deviceOptions = { deviceId };
+    }
   }
   const deviceData = await callOAuthUpstream(() => requestDeviceCode(
     provider,
@@ -762,6 +805,34 @@ async function completeXaiManualCode(input) {
   }
 }
 
+async function importGrokCliAccount(body) {
+  let parsed;
+  try {
+    parsed = parseGrokAuthJsonPaste(isString(body.authJson) ? body.authJson : "");
+  } catch (error) {
+    throw oauthRouteError("OAUTH_VALIDATION_FAILED", error.message, error);
+  }
+  if (body.preview === true) return { accounts: parsed.accounts };
+  let mapped;
+  try {
+    mapped = mapGrokImportedToken(parsed.doc, isString(body.selectedKey) ? body.selectedKey : "");
+  } catch (error) {
+    throw oauthRouteError("OAUTH_VALIDATION_FAILED", error.message, error);
+  }
+  const resolvedProxy = await resolveOAuthProxySelection(proxySelectionInput(body));
+  const connection = await createProviderConnection({
+    provider: "grok-cli",
+    authType: "oauth",
+    accessToken: mapped.accessToken,
+    refreshToken: mapped.refreshToken,
+    email: mapped.email,
+    expiresAt: mapped.expiresIn ? new Date(Date.now() + mapped.expiresIn * 1000).toISOString() : null,
+    providerSpecificData: withOAuthProxyMetadata(mapped.providerSpecificData, resolvedProxy),
+    testStatus: "active"
+  });
+  return { success: true, connection: publicConnection(connection) };
+}
+
 async function importToken(provider, body) {
   const providerData = requireOAuthProvider(provider);
   if (providerData.flowType !== "import_token" || !isFunction(providerData.mapTokens)) {
@@ -809,6 +880,7 @@ export async function GET(request, { params }) {
     await ensureOutboundProxyInitialized();
     const { provider, action } = await params;
     operation = `${provider}/${action}`;
+    enforceSignInAction(provider, action);
     const { searchParams } = new URL(request.url);
 
     if (action === "authorize") {
@@ -872,6 +944,7 @@ export async function POST(request, { params }) {
     await ensureOutboundProxyInitialized();
     const { provider, action } = await params;
     operation = `${provider}/${action}`;
+    enforceSignInAction(provider, action);
     let body;
     try {
       body = await request.json();
@@ -902,6 +975,7 @@ export async function POST(request, { params }) {
       return NextResponse.json(cancelServerOAuthFlow(provider, body));
     }
     if (action === "import-token") {
+      if (provider === "grok-cli") return NextResponse.json(await importGrokCliAccount(body));
       const connection = await importToken(provider, body);
       return NextResponse.json({ success: true, connection: publicConnection(connection) });
     }

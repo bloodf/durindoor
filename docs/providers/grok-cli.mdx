@@ -1,0 +1,30 @@
+---
+title: Grok CLI
+description: Connect a Grok CLI subscription with device code, a loopback browser grant, or one selected auth.json account.
+---
+
+Grok CLI (`grok-cli`, catalog alias `gb`, also `gcli` and `grok-build`; CLI menu alias `grok`) spends a Grok Build subscription through `https://cli-chat-proxy.grok.com`. It is not [xAI](./xai.mdx) (`api.x.ai`, loopback port 56121), not [Grokified](./grokified.mdx), and not a Grok web cookie. The CLI alias `gc` stays on Gemini CLI.
+
+The same Connect dialog offers three methods. The provider's saved flow type remains device code. Browser sign-in is an extra mode on that provider, not a second provider.
+
+## Device code
+
+1. Open **Dashboard → Providers → Grok CLI (Grok Build) → Connect** and leave the method on **Device code**, or choose `grok` in the CLI device menu.
+2. Open the verification URL and enter the user code.
+3. The dashboard poll is one request. The CLI poll follows the device helper: it waits at least 5 seconds, adds 5 seconds after `slow_down`, and stops at the earlier of the code expiry and 30 minutes. Denial and expiry end the flow. An accepted code is not polled again.
+
+Upstream error text is not returned to the client.
+
+## Browser
+
+Choose **Browser — loopback 56122**. DurinDoor builds a PKCE authorization URL for `http://127.0.0.1:56122/callback` with scope `openid profile email offline_access grok-cli:access`. Approve it in the browser and return the callback to the same Connect attempt. Any other redirect is refused before the token request. This mode does not use the xAI loopback on port 56121.
+
+## Import one account
+
+1. Choose **Import auth.json**.
+2. Paste the contents of `~/.grok/auth.json`.
+3. Choose **List accounts**, then pick one account and choose **Import selected account**.
+
+Only the selected account is stored. Other refresh tokens in the file are dropped. Leaving the selection empty returns `Select a Grok account` and writes nothing. A preview lists account keys and does not return tokens.
+
+Send `gb/<model>`. Requests use that account's bearer. A mocked sign-in does not prove live subscription access.

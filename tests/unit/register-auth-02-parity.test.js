@@ -85,6 +85,9 @@ describe("CLI reachability of the batch 2 sign-in modes", () => {
     const menu = read("cli/src/cli/menus/providers.js");
     const client = read("cli/src/cli/api/client.js");
     expect(menu).toContain('const DEVICE_CODE_PROVIDERS = ["github", "qwen", "kiro"];');
+    const listed = menu.match(/const DEVICE_CODE_PROVIDERS = \[([^\]]+)\]/);
+    expect(listed).toBeTruthy();
+    for (const id of ["github", "qwen", "kiro"]) expect(listed[1]).toContain(`"${id}"`);
     for (const id of ["github", "qwen", "kiro", "iflow"]) expect(menu).toMatch(new RegExp(`\\b${id}: \\{ id: "${id}"`));
     expect(client).toContain("`/api/oauth/${provider}/device-code`");
     expect(client).toContain("`/api/oauth/${provider}/poll`");

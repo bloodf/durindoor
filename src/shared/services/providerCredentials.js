@@ -23,7 +23,10 @@ const REFRESH_METADATA_FIELDS = new Set([
 "tokenEndpoint",
 "scope",
 "copilotApiUrl",
-"gheSession"]
+"gheSession",
+// First Kimi Coding device id for this credential epoch (#2034). A later
+// refresh token must not mint a second id. Other metadata stays rejected.
+"deviceId"]
 );
 const REFRESH_LOG_CATEGORIES = new Set(["AUTH", "KIRO", "TOKEN", "TOKEN_REFRESH", "VERTEX"]);
 const MAX_REFRESH_SECRET_LENGTH = 64 * 1024;
@@ -232,6 +235,7 @@ function safeGheSession(value) {
 }
 
 function validatedMetadataValue(field, value) {
+  if (field === "deviceId") return safeMetadataString(value, { maxLength: 128, pattern: /^[\x21-\x7e]+$/ });
   if (field === "gheSession") return safeGheSession(value);
   if (field === "baseUrl" || field === "resourceUrl") return safeMetadataUrl(value);
   if (field === "tokenEndpoint" || field === "copilotApiUrl") return safeMetadataUrl(value, { httpsOnly: true });

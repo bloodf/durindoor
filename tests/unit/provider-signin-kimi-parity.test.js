@@ -712,6 +712,11 @@ describe("Kimi sign-in and request parity (#2034)", () => {
       expect(KIMI_DEVICE_PENDING_ERRORS).toEqual(["authorization_pending", "slow_down"]);
       expect(KIMI_DEVICE_TERMINAL_ERRORS).toEqual(["expired_token", "access_denied"]);
       expect(Object.keys(KIMI_OAUTH_REGIONS)).toEqual(["kimi-coding", "kimi-ai"]);
+      const { readFileSync } = await import("node:fs");
+      const refresh = readFileSync(new URL("../../open-sse/services/tokenRefresh/providers.js", import.meta.url), "utf8");
+      const executor = readFileSync(new URL("../../open-sse/executors/default.js", import.meta.url), "utf8");
+      expect(refresh).toContain("resolveKimiDeviceId");
+      expect(executor).toContain("assignKimiCodingIdentity");
       expect(KIMI_OAUTH_REGIONS["kimi-coding"]).toMatchObject({
         deviceCodeUrl: "https://auth.kimi.com/api/oauth/device_authorization",
         tokenUrl: "https://auth.kimi.com/api/oauth/token",

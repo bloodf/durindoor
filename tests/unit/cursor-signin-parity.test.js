@@ -47,6 +47,7 @@ describe("Cursor user-authorized import", () => {
       db.close();
       const { readCursorLocalAuthSync } = await vi.importActual("@/lib/oauth/services/cursorLocalStore.js");
       expect(readCursorLocalAuthSync(dbPath)).toEqual({ accessToken: token, machineId, cachedEmail: "test@example.invalid" });
+      expect(readCursorLocalAuthSync(dbPath).refreshToken).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

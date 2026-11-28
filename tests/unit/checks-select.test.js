@@ -37,7 +37,13 @@ describe("repository check selection", () => {
   });
 
   it("caps test workers", () => {
-    expect(read("scripts/checks.sh")).toContain("--maxWorkers=50%");
+    const vitestLines = read("scripts/checks.sh").split("\n").filter((line) => line.includes("vitest.mjs"));
+    expect(vitestLines).toHaveLength(2);
+    for (const line of vitestLines) {
+      expect(line).toContain("--maxWorkers=4");
+      expect(line).toContain("--pool=forks");
+      expect(line).toContain("--isolate");
+    }
     expect(read("playwright.config.mjs")).toMatch(/workers: Math\.min\(2,/);
     expect(read("website/playwright.config.mjs")).toMatch(/workers: 2/);
   });

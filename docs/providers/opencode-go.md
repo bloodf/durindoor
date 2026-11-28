@@ -14,7 +14,7 @@ An unlisted `gemini-*` identifier on the OpenCode Go passthrough now selects the
 This is format recognition only. It does not change admission.
 
 - The model catalog is not extended by this change. `gemini-4-argon-contributor` remains the one catalogued Gemini model on this provider, and `longcat-2.5-preview-free`, `step-5-preview` and `beam-free` remain on the chat lane.
-- Recognition never adds an identifier to the catalog. An identifier that the catalog and the provider admission rules do not allow is still refused, and unknown identifiers stay refused.
+- Recognition never adds an identifier to the catalog. With passthrough disabled, unknown identifiers remain refused; enabling passthrough does not extend the catalog.
 
 ## Unchanged lanes and endpoints
 

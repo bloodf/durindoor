@@ -69,6 +69,30 @@ byte-identical to HEAD and to the runner copies. Raw logs: `before.log`, `after.
 These are diagnostic evidence, not merge receipts. Full local CI and independent
 review are still later qualification work.
 
+## Gate follow-up: exact Kiro error-frame shape
+
+The work-order checks then failed in `tests/unit/kiro-one-shot-toolcall-repair.test.js`
+(line 167). Its exact-equality assertion on an `invalid_tool_call` frame received an
+extra `"upstreamPartialOutput": false`. The checkpoint executor helper added the key to
+every Kiro failure frame, including frames with no observed work. Nothing depends on a
+`false` value: every consumer checks `=== true`.
+
+Fix, in `open-sse/executors/kiro.js` only: `failureOutcome` now adds
+`upstreamPartialOutput: true` only after emitted output or positive metered credits, and
+returns other payloads unchanged. Frames with no observed work keep their original shape.
+The existing test was not edited.
+
+| Run (same private runner and `env -i` prefix, `--maxWorkers=2`, 300 s) | Result |
+| --- | --- |
+| `unit/kiro-one-shot-toolcall-repair.test.js` with the previous executor | exit 1, 1 failed, 2 passed (gate failure reproduced) |
+| Every `unit/*kiro*` file (67), plus `tencent-aistudio-web-provider` and `provider-retry-delay-settings-2895` | exit 0, 69 files, 571 passed |
+| The 18 related streaming/post-process suites listed above, plus `kiro-one-shot-toolcall-repair` | exit 0, 19 files, 354 passed |
+| `eslint src`, `build-anti-slop-plugin`, `check-anti-slop`, scoped ESLint on the five changed files | each exit 0; anti-slop reports 0 diagnostics across 3714 files |
+
+Logs: `oneshot-before.log`, `kiro-all.log`, `related2.log`, `lint2-1..4.log` under
+`/var/tmp/kiro-stream-2034.qL8dNNXo/`. The 103-case focused result is included in the
+all-Kiro run. The protected suites are still unchanged.
+
 ## Preserved checkpoint `011d8f4882d` result (buffered fix, streamed failures open)
 
 This section and the ones after it are earlier evidence, kept unchanged. The two

@@ -768,10 +768,9 @@ export class KiroExecutor extends BaseExecutor {
     };
     // Only executor-observed work may inhibit account-loop replay. Never read this
     // marker from the client request; positive metering is uncertain billable work.
-    const failureOutcome = (payload) => ({
-      ...payload,
-      upstreamPartialOutput: chunkIndex > 0 || Number(state.usage?.kiro_credits) > 0
-    });
+    // Add the key only when it is true, so frames with no observed work keep their exact shape.
+    const failureOutcome = (payload) => chunkIndex > 0 || Number(state.usage?.kiro_credits) > 0 ?
+      { ...payload, upstreamPartialOutput: true } : payload;
     const rejectFraming = (controller) => {
       if (state.failureSeen) return;
       state.failureSeen = true;

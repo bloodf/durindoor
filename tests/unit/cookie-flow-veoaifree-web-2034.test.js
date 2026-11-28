@@ -240,6 +240,77 @@ it("rejects unauthorized video requests and malformed vendor frames without a su
   } finally { await flow.close(); }
 }, 90000);
 
+it("attributes an interrupted submit once to the pinned account and refuses foreign operators", async () => {
+  const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+  const flow = await cookiePublicFlow2034("veoaifree-web");
+  try {
+    const a = await flow.imported({ action: "create", name: "receipt A" }, body("synthetic-receipt-a"));
+    const b = await flow.imported({ action: "create", name: "receipt B" }, body("synthetic-receipt-b"));
+    const proxyA = await flow.bind(a.id, "receipt-a");
+    const proxyB = await flow.bind(b.id, "receipt-b");
+    const before = global._dbAdapter.instance.all("SELECT id, data FROM providerConnections ORDER BY id");
+    for (const target of [{ action: "create", name: "foreign" }, { action: "update", connectionId: a.id }]) {
+      const denied = await flow.pairResponse(target, "synthetic-foreign-operator");
+      expect(denied.status).toBe(403);
+      expect(await denied.text()).not.toContain("synthetic-receipt-a");
+    }
+    expect(global._dbAdapter.instance.all("SELECT id, data FROM providerConnections ORDER BY id")).toEqual(before);
+    const client = await flow.db.createApiKey("receipt client", "receipt machine");
+    await flow.db.updateSettings({ requireApiKey: true });
+    const { POST } = await import("../../src/app/api/v1/video/generations/route.js");
+    const controller = new AbortController();
+    flow.network.mockResolvedValueOnce(new Response('nonce":"abc123"'))
+      .mockImplementationOnce(async () => { controller.abort(); throw new Error("synthetic-receipt-a"); });
+    const response = await POST(new Request("https://dashboard.example/api/v1/video/generations", {
+      method: "POST", headers: { "content-type": "application/json", "x-connection-id": a.id, authorization: `Bearer ${client.key}` },
+      body: JSON.stringify({ model: "veo-free/veo", prompt: "synthetic rain" }), signal: controller.signal,
+    }));
+    expect(response.status).toBe(499);
+    expect(response.headers.get("x-durindoor-accepted-job")).toBe("1");
+    const responseText = await response.text();
+    expect(flow.network).toHaveBeenCalledTimes(2);
+    expect(flow.network.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "POST"]);
+    expect(flow.network.mock.calls.every(([, init]) => init.dispatcher === proxyA)).toBe(true);
+    expect(flow.network.mock.calls.some(([, init]) => init.dispatcher === proxyB)).toBe(false);
+    const rows = global._dbAdapter.instance.all("SELECT * FROM usageHistory WHERE endpoint = ?", ["/v1/video/generations"]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ connectionId: a.id, cost: null, status: "accepted" });
+    expect(JSON.parse(rows[0].meta)).toMatchObject({ costStatus: "unknown", costSource: "accepted-job", jobState: "submit-unknown" });
+    expect(rows[0].usageEventId).toBeTruthy();
+    const observable = JSON.stringify([responseText, await (await flow.list()).text(), flow.logs.flatMap((spy) => spy.mock.calls)]);
+    for (const value of [client.key, "synthetic-receipt-a", "synthetic-receipt-b"]) expect(observable).not.toContain(value);
+  } finally { await flow.close(); }
+}, 90000);
+
+it("falls back to the second account only after a pre-submit refusal", async () => {
+  const { cookiePublicFlow2034 } = await import("./helpers/cookiePublicFlow2034.js");
+  const flow = await cookiePublicFlow2034("veoaifree-web");
+  try {
+    const a = await flow.imported({ action: "create", name: "fallback A" }, body("synthetic-fallback-a"));
+    const b = await flow.imported({ action: "create", name: "fallback B" }, body("synthetic-fallback-b"));
+    await flow.db.updateProviderConnection(a.id, { priority: 1 });
+    await flow.db.updateProviderConnection(b.id, { priority: 2 });
+    const proxyA = await flow.bind(a.id, "fallback-a");
+    const proxyB = await flow.bind(b.id, "fallback-b");
+    const client = await flow.db.createApiKey("fallback client", "fallback machine");
+    await flow.db.updateSettings({ requireApiKey: true });
+    const { POST } = await import("../../src/app/api/v1/video/generations/route.js");
+    flow.network.mockResolvedValueOnce(new Response("refused", { status: 401 }))
+      .mockResolvedValueOnce(new Response('nonce":"abc123"'))
+      .mockResolvedValueOnce(new Response("synthetic-scene"))
+      .mockResolvedValueOnce(new Response("https://cdn.example.com/video.mp4"));
+    const response = await POST(new Request("https://dashboard.example/api/v1/video/generations", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${client.key}` },
+      body: JSON.stringify({ model: "veo-free/veo", prompt: "synthetic rain" }),
+    }));
+    expect(flow.network.mock.calls[0][1]).toMatchObject({ method: "GET", dispatcher: proxyA });
+    expect(response.status).toBe(200);
+    expect(flow.network.mock.calls.map(([, init]) => init.dispatcher)).toEqual([proxyA, proxyB, proxyB, proxyB]);
+    expect(flow.network.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET", "POST", "POST"]);
+    expect(flow.network.mock.calls[2][1].headers.Cookie).toBe(`${name}=synthetic-fallback-b`);
+  } finally { await flow.close(); }
+}, 90000);
+
 /**
  * Shared setup for the account-selection cases below: two stored sessions on
  * the real repository, each behind its own strict proxy, A ordered before B,
@@ -278,6 +349,9 @@ it("moves to B only after A refuses before submission and never resubmits accept
   try {
     // A safe refusal: the nonce page GET is anonymous and nothing billable was sent.
     flow.network.mockResolvedValueOnce(new Response("synthetic denial", { status: 401 }));
+    // B is held inactive for this phase, so no other row can serve this unpinned request:
+    // A's pre-submit refusal is answered as-is, never by B and never anonymously.
+    await flow.db.updateProviderConnection(b.id, { isActive: false });
     const refused = await generate();
     expect(refused.status).toBe(401);
     expect(refused.headers.get("x-durindoor-accepted-job")).toBeNull();
@@ -285,6 +359,8 @@ it("moves to B only after A refuses before submission and never resubmits accept
     expect(usageRows()).toEqual([]);
     expect(Object.keys(await flow.db.getProviderConnectionById(a.id))).toContain("modelLock_veo");
     expect(Object.keys(await flow.db.getProviderConnectionById(b.id)).some((key) => key.startsWith("modelLock_"))).toBe(false);
+    // B is active again and A stays cooling, so the next unpinned request selects B.
+    await flow.db.updateProviderConnection(b.id, { isActive: true });
 
     // The next unpinned request selects B. B accepts the submit, then answers with a malformed frame.
     flow.network.mockReset();

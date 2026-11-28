@@ -135,7 +135,17 @@ function nextCallId({ serialByName, queueByName }, call) {
 }
 
 function responseCallId({ queueByName }, response) {
-  if (response.id) return safeId(response.id);
+  if (response.id) {
+    const id = safeId(response.id);
+    // An explicit result answers one queued call of the current turn: consume
+    // that entry so a later idless result cannot be handed the same id and
+    // collide with it (#2752). The queue entry that is not answered stays
+    // queued, and idless results still fall back to it in FIFO order.
+    const queue = queueByName.get(response.name);
+    const answered = queue ? queue.indexOf(id) : -1;
+    if (answered !== -1) queue.splice(answered, 1);
+    return id;
+  }
   const queue = queueByName.get(response.name) || [];
   return queue.shift() ?? generatedCallId(response.name);
 }

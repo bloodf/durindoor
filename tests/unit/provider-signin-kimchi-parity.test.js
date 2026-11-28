@@ -22,7 +22,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", async (original) => ({ ...(await o
 
 import { exchangeTokens, generateAuthData, getProvider, pollForToken, requestDeviceCode } from "../../src/lib/oauth/providers.js";
 import { KimchiService } from "../../src/lib/oauth/services/kimchi.js";
-import { clearKimchiCatalog, resolveKimchiModels } from "../../open-sse/services/kimchiModels.js";
+import { clearKimchiCatalog, resolveKimchiModels } from "../../open-sse/services/catalogs/kimchiModels.js";
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import kimchi from "../../open-sse/providers/registry/kimchi.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QoderService } from "../../src/lib/oauth/services/qoder.js";
 import { pollForToken, requestDeviceCode } from "../../src/lib/oauth/providers.js";
 import { QoderExecutor } from "../../open-sse/executors/qoder.js";
-import { clearQoderCatalog } from "../../open-sse/services/qoderModels.js";
+import { clearQoderCatalog } from "../../open-sse/services/catalogs/qoderModels.js";
 
 const transport = vi.hoisted(() => vi.fn());
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: transport }));

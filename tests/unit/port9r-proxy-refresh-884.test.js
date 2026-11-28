@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(async () => ({ applied: true })), refresh: vi.fn(), copilot: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(async (_id, _updates, options) => options?.returnCommitResult ? { applied: true } : true), refresh: vi.fn(), copilot: vi.fn() }));
 vi.mock("../../src/lib/localDb.js", async (original) => ({ ...(await original()), updateProviderConnection: mocks.update }));
 vi.mock("../../open-sse/services/oauthCredentialManager.js", async (original) => ({
   ...(await original()), refreshProviderCredentials: mocks.refresh, shouldRefreshCredentials: () => true,
@@ -52,5 +52,9 @@ it("keeps saved proxy settings when a Copilot token rotates", async () => {
   expect(guard({ ...credentials, providerSpecificData: { proxyPoolId: "pool" } })).toBe(true);
   expect(guard({ ...credentials, accessToken: "reconnected", providerSpecificData: { proxyPoolId: "new-pool" } })).toBe(false);
   expect(guard(null)).toBe(false);
+  expect(guard({ accessToken: "github-token", providerSpecificData: { copilotToken: "newer-token" } })).toBe(false);
+  // #2708 accepted an empty providerSpecificData row. The auth snapshot also
+  // requires the saved proxy pool, so that row no longer commits.
+  expect(guard({ accessToken: "github-token", providerSpecificData: {} })).toBe(false);
   expect(refreshed.providerSpecificData.connectionProxyUrl).toBe("http://runtime");
 });

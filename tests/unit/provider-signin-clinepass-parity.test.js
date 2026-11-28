@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exchangeTokens, generateAuthData, getProvider, requestDeviceCode, pollForToken } from "../../src/lib/oauth/providers.js";
-import { resolveClinepassModels } from "../../open-sse/services/clinepassModels.js";
+import { resolveClinepassModels } from "../../open-sse/services/catalogs/clinepassModels.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { refreshTokenByProvider } from "../../open-sse/services/tokenRefresh.js";
 import { getClinepassUsage } from "../../open-sse/services/usage/clinepass.js";

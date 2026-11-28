@@ -42,3 +42,60 @@ describe("Ollama Cloud reasoning effort", () => {
     expect(translate(FORMATS.OPENAI, "openai", "xhigh").reasoning_effort).toBe("xhigh");
   });
 });
+
+/**
+ * #2751 — Ollama carries image payloads in `message.images[]`, not in the
+ * message text. A user turn that holds only an image normalizes to empty text
+ * and is not an empty message: dropping it loses the whole image turn.
+ */
+describe("Ollama image-only turns (#2751)", () => {
+  const image = "iVBORw0KGgo=";
+  const dataUri = `data:image/png;base64,${image}`;
+
+  it("keeps a user turn that carries only an image", () => {
+    const out = openaiToOllamaRequest("gpt-oss-120b", {
+      messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: dataUri } }] }],
+    }, false);
+
+    expect(out.messages).toEqual([{ role: "user", content: "", images: [image] }]);
+  });
+
+  it("keeps text and images together", () => {
+    const out = openaiToOllamaRequest("gpt-oss-120b", {
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: "look" },
+          { type: "image_url", image_url: { url: dataUri } },
+        ],
+      }],
+    }, false);
+
+    expect(out.messages).toEqual([{ role: "user", content: "look", images: [image] }]);
+  });
+
+  it("still drops a truly empty message", () => {
+    const out = openaiToOllamaRequest("gpt-oss-120b", {
+      messages: [
+        { role: "user", content: [] },
+        { role: "user", content: [{ type: "text", text: "" }] },
+      ],
+    }, false);
+
+    expect(out.messages).toEqual([]);
+  });
+
+  it("keeps an image-only turn through the registered route", () => {
+    const out = translateRequest(
+      FORMATS.OPENAI,
+      FORMATS.OLLAMA,
+      "gpt-oss-120b",
+      { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: dataUri } }] }] },
+      false,
+      null,
+      "ollama",
+    );
+
+    expect(out.messages).toEqual([{ role: "user", content: "", images: [image] }]);
+  });
+});

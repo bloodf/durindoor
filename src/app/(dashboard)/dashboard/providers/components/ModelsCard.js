@@ -1,5 +1,7 @@
 "use client";
 
+import api from "@/shared/utils/api";
+
 import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import PropTypes from "prop-types";
 import { Card, Button, Modal, ConfirmModal } from "@/shared/components";
@@ -9,7 +11,9 @@ import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useMultiSelect } from "@/shared/hooks/useMultiSelect";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
-import { createBatchResultCollector, formatModelProbeErrors, loadModelTestResults, modelTestResultKey, persistModelTestResults, updateModelProbeErrors } from "@/shared/utils/modelTestResults.js";
+import { createBatchResultCollector, loadModelTestResults, modelTestResultKey, persistModelTestResults } from "@/shared/utils/modelTestResults.js";
+
+import useModelProbeErrors from "../[id]/hooks/useModelProbeErrors.js";
 
 // ── ModelRow ───────────────────────────────────────────────────
 export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, checkbox }) {
@@ -133,15 +137,17 @@ AddCustomModelModal.propTypes = {
 // ── ModelsCard ─────────────────────────────────────────────────
 // Self-contained card: shows models for a provider, filtered by optional `kindFilter`.
 // kindFilter: if provided, only shows models with matching type/kinds field.
-export default function ModelsCard({ providerId, kindFilter, providerAliasOverride }) {
+export default function ModelsCard(props) {
+  return <ModelsCardContext key={JSON.stringify([props.providerId, props.kindFilter, props.providerAliasOverride])} {...props} />;
+}
+
+function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   const { copied, copy } = useCopyToClipboard();
   const [modelAliases, setModelAliases] = useState({});
   const [customModels, setCustomModels] = useState([]);
   const [modelTestResults, setModelTestResults] = useState({});
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
   const [testingBulk, setTestingBulk] = useState(false);
-  const [probeErrors, setProbeErrors] = useState({});
-  const testError = formatModelProbeErrors(probeErrors);
   const [showAddCustomModel, setShowAddCustomModel] = useState(false);
   const [connections, setConnections] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
@@ -160,23 +166,23 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const providerAlias = providerAliasOverride || getProviderAlias(providerId);
   const effectiveType = kindFilter || "llm";
 
+  const refreshGeneration = useRef(0);
   const fetchData = useCallback(async () => {
+    const generation = ++refreshGeneration.current;
     try {
-      const [aliasRes, connRes, customRes] = await Promise.all([
-        fetch("/api/models/alias"),
-        fetch("/api/providers", { cache: "no-store" }),
-        fetch("/api/models/custom", { cache: "no-store" }),
+      const [aliasData, connData, customData] = await Promise.all([
+        api.get("/api/models/alias", { defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
+        api.get("/api/providers", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
+        api.get("/api/models/custom", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
       ]);
-      const aliasData = await aliasRes.json();
-      const connData = await connRes.json();
-      const customData = await customRes.json();
-      if (aliasRes.ok) setModelAliases(aliasData.aliases || {});
-      if (connRes.ok) setConnections((connData.connections || []).filter((c) => c.provider === providerId));
-      if (customRes.ok) setCustomModels(customData.models || []);
+      if (generation !== refreshGeneration.current) return;
+      if (aliasData !== undefined) setModelAliases(aliasData?.aliases || {});
+      if (connData !== undefined) setConnections((connData?.connections || []).filter((c) => c.provider === providerId));
+      if (customData !== undefined) setCustomModels(customData?.models || []);
     } catch (e) { console.log("ModelsCard fetch error:", e); }
   }, [providerId]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { fetchData(); return () => { refreshGeneration.current++; }; }, [fetchData]);
 
   useEffect(() => {
     let cancelled = false;
@@ -187,6 +193,14 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   }, [providerId, effectiveType]);
 
   const activeConnectionId = connections.find((connection) => connection.isActive !== false)?.id;
+
+  useEffect(() => {
+    setModelTestResults({});
+    setTestingModelIds(new Set());
+    setTestingBulk(false);
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  }, [activeConnectionId]);
 
   // Restore the last persisted status for this provider's models on the active
   // connection. Live results from this session win over stored ones.
@@ -207,44 +221,32 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const handleSetAlias = async (modelId, alias) => {
     const fullModel = `${providerAlias}/${modelId}`;
     try {
-      const res = await fetch("/api/models/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: fullModel, alias }),
-      });
-      if (res.ok) await fetchData();
+      await api.put("/api/models/alias", { model: fullModel, alias });
+      await fetchData();
     } catch (e) { console.log("set alias error:", e); }
   };
 
   const handleDeleteAlias = async (alias) => {
     try {
-      const res = await fetch(`/api/models/alias?alias=${encodeURIComponent(alias)}`, { method: "DELETE" });
-      if (res.ok) await fetchData();
+      await api.del(`/api/models/alias?alias=${encodeURIComponent(alias)}`, { defaultHeaders: false });
+      await fetchData();
     } catch (e) { console.log("delete alias error:", e); }
   };
 
   const handleAddCustomModel = async (modelId) => {
     try {
-      const res = await fetch("/api/models/custom", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerAlias, id: modelId, type: effectiveType }),
-      });
-      if (res.ok) {
-        await fetchData();
-        window.dispatchEvent(new CustomEvent("customModelChanged"));
-      }
+      await api.post("/api/models/custom", { providerAlias, id: modelId, type: effectiveType });
+      await fetchData();
+      window.dispatchEvent(new CustomEvent("customModelChanged"));
     } catch (e) { console.log("add custom model error:", e); }
   };
 
   const handleDeleteCustomModel = async (modelId) => {
     try {
       const params = new URLSearchParams({ providerAlias, id: modelId, type: effectiveType });
-      const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
-      if (res.ok) {
-        await fetchData();
-        window.dispatchEvent(new CustomEvent("customModelChanged"));
-      }
+      await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
+      await fetchData();
+      window.dispatchEvent(new CustomEvent("customModelChanged"));
     } catch (e) { console.log("delete custom model error:", e); }
   };
 
@@ -253,22 +255,22 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
     setTestingModelIds((prev) => new Set(prev).add(modelId));
     const connectionId = activeConnectionId;
     try {
-      const res = await fetch("/api/models/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }),
+      const data = await api.post("/api/models/test", { model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }).catch((error) => {
+        if (error.body) return error.body;
+        throw error;
       });
-      const data = await res.json();
       const outcome = probeOutcome(data);
+      if (!isCurrentProbe(modelId)) return;
       setModelTestResults((prev) => ({ ...prev, [modelId]: outcome }));
-      setProbeErrors((prev) => updateModelProbeErrors(prev, `${providerAlias}/${modelId}`, connectionId, outcome === "error" ? data.error || "Model not reachable" : null));
+      recordProbeError(modelId, outcome === "error" ? data.error || "Model not reachable" : null);
       persistModelTestResults({
         [modelTestResultKey(`${providerAlias}/${modelId}`, connectionId)]: { state: outcome, error: data.error || null },
       });
     } catch {
+      if (!isCurrentProbe(modelId)) return;
       setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
-      setProbeErrors((prev) => updateModelProbeErrors(prev, `${providerAlias}/${modelId}`, connectionId, "Network error"));
-    } finally { setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; }); }
+      recordProbeError(modelId, "Network error");
+    } finally { if (isCurrentProbe(modelId)) setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; }); }
   };
 
   // Built-in models — filter by kindFilter if provided
@@ -286,6 +288,19 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
       && getModelKind(m, "llm") === effectiveType
       && !builtInModels.some((b) => b.id === m.id)
   );
+
+  // The media surface can change provider/kind without changing its alias.
+  const { error: testError, recordError: recordProbeError, isCurrent: isCurrentProbe } = useModelProbeErrors(
+    providerAlias, activeConnectionId, [...builtInModels, ...myCustomModels].map((model) => model.id),
+    JSON.stringify([providerId, effectiveType]),
+  );
+
+  const probeInventory = JSON.stringify([...builtInModels, ...myCustomModels].map((model) => model.id).sort());
+  useEffect(() => {
+    const ids = new Set(JSON.parse(probeInventory));
+    setTestingModelIds((previous) => new Set([...previous].filter((id) => ids.has(id))));
+    setModelTestResults((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => ids.has(id))));
+  }, [probeInventory]);
 
   const displayModels = builtInModels;
   const suggestedNotAdded = suggestedModels.filter((model) =>
@@ -321,11 +336,9 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
           for (const model of currentSelected) {
             try {
               const params = new URLSearchParams({ providerAlias: model.providerAlias, id: model.id, type: model.type });
-              const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
-              if (res.ok) {
-                ok++;
-                deletedKeys.add(model._key);
-              } else failed++;
+              await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
+              ok++;
+              deletedKeys.add(model._key);
             } catch (err) { console.error("Delete failed:", model.id, err); failed++; }
           }
           // Acknowledged deletions stay removed even when the following refresh fails.
@@ -396,7 +409,6 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const handleCancelBulkTest = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
-      abortControllerRef.current = null;
     }
   };
 
@@ -423,6 +435,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         kind: model.type || "llm",
       }));
 
+      // SSE streaming requires the raw response body.
       const res = await fetch("/api/models/test/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -430,6 +443,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         signal: abortCtrl.signal,
       });
 
+      if (abortControllerRef.current !== abortCtrl) return;
       if (!res.ok) {
         setModelTestResults(prev => {
           const updated = { ...prev };
@@ -444,15 +458,18 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
       await readSSEStream(res, (result) => {
         if (result.model) {
           const status = probeOutcome(result);
-          // Drop events that arrive after Stop so a cancelled run cannot write.
+          const modelId = result.model.slice(`${providerAlias}/`.length);
+          // Reject context changes as well as events arriving after Stop.
+          if (!result.model.startsWith(`${providerAlias}/`) || !isCurrentProbe(modelId)) return;
           if (!collector.accept(result.model, status, result.error)) return;
-          const modelId = result.model.substring(result.model.lastIndexOf("/") + 1);
+          recordProbeError(modelId, status === "error" ? result.error || "Model not reachable" : null);
           setModelTestResults(prev => ({ ...prev, [modelId]: status }));
         } else if (result.error) {
           console.error("Batch test server error:", result.error);
         }
       });
 
+      if (abortControllerRef.current !== abortCtrl) return;
       setModelTestResults(prev => {
         const updated = { ...prev };
         let changed = false;
@@ -462,6 +479,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         return changed ? updated : prev;
       });
     } catch (err) {
+      if (abortControllerRef.current !== abortCtrl) return;
       if (err.name !== "AbortError") console.error("Bulk test failed:", err);
       setModelTestResults(prev => {
         const updated = { ...prev };
@@ -472,8 +490,10 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
       });
     } finally {
       persistModelTestResults(collector.results());
-      setTestingBulk(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === abortCtrl) {
+        setTestingBulk(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -615,7 +635,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   );
 }
 
-ModelsCard.propTypes = {
+ModelsCard.propTypes = ModelsCardContext.propTypes = {
   providerId: PropTypes.string.isRequired,
   kindFilter: PropTypes.string, // e.g. "tts", "embedding" — filters models shown
   providerAliasOverride: PropTypes.string, // override alias (e.g. for custom-embedding nodes using prefix)

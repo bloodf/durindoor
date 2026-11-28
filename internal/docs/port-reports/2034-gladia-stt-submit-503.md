@@ -32,7 +32,7 @@ Nothing in the source or the module shows that a Gladia 503 means the job was re
 
 - `http.js` `refusal`: the 503 branch now goes through the existing `maybeAccepted` helper, which adds the marker only when `billable` is true. The JSDoc states the behavior.
 - `native-gladia-stt.md`: corrected the two statements that left 503 out of accepted-job accounting.
-- New suite `tests/unit/gladia-stt-submit-503-accounting-2034.test.js` (27 tests).
+- New suite `tests/unit/gladia-stt-submit-503-2034.test.js` (27 tests).
 - No change to transport, deadlines, poll handling, registration or shared code. The protected `tests/unit/native-gladia-stt.test.js` is byte-identical (sha256 `49328ce14301cf399356ff8d5e503c5847334fe3d4a948bf5fa44c732cecf7e5`). Neither earlier suite expects a submit 503 to be unmarked, so there was no conflict.
 
 ## Evidence

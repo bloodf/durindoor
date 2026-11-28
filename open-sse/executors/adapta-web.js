@@ -149,6 +149,11 @@ export class AdaptaWebExecutor extends WebSessionExecutor {
   constructor() { super("adapta-web", { baseUrl: URL }, { observePatchedFetch: false }); }
   // This executor performs authentication internally; callers must never obtain credentials from metadata.
   buildHeaders() { return {}; }
+  async execute(input) {
+    // Preserve Adapta's 499 cancellation response before the shared abort guard.
+    if (input.signal?.aborted) return this.runSession(input);
+    return super.execute(input);
+  }
   async runSession(input, transport) {
     const { model, body = {}, stream, credentials = {}, signal, proxyOptions } = input;
     const cookie = cookieValue(credentials.apiKey);

@@ -11,7 +11,7 @@ import { deepinfraEmbeddingAdapter } from "../../services/providerParity/native-
 import { deapiEmbeddingAdapter } from "../../services/providerParity/native-deapi-embedding/index.js";
 
 const OPENAI_COMPAT_PROVIDERS = [
-  "paraloncloud", "morph",
+  "paraloncloud", "morph", "trustedrouter",
   "openai", "openrouter", "mistral", "voyage-ai", "fireworks",
   "together", "nebius", "nvidia", "jina-ai",
   "vercel-ai-gateway", "venice", "nan",

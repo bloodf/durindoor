@@ -178,7 +178,10 @@ node node_modules/vitest/vitest.mjs run \
 The paragraph above records the second commit's state. Its fixture-failure claim is
 superseded by the next section.
 
-## Integration reconciliation (superseded)
+## Integration reconciliation
+
+This reconciliation supersedes the earlier integration result; it does not
+qualify the withdrawn opt-in proof behavior.
 
 `82d15a5a7c0` added an opt-in flag to accommodate three-request fixtures and
 changed the legacy incomplete-delta case from HTTP502 to HTTP200. Those changes

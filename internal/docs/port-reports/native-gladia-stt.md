@@ -60,12 +60,12 @@ Production code imports none of these files.
 - **Deadlines.** One 240 s total deadline. The upload and submit have at most 60 s each. Each poll has the source's 15 s, every 2 s, inside the source's 120 s window after the submit. The adapter stops waiting even when the transport ignores its signal. The caller's signal aborts sends, body reads and the poll wait.
 - **No replay.** The upload and the submit are sent once. Polls repeat only after 408/425/429/5xx or a transport error, and only inside the window. Any other poll refusal stops the poll. The job is never resubmitted.
 - **Accepted-job accounting** (`acceptedJob`, cost unknown, `costSource: "accepted-job"`, job id in `meta` when known):
-  - `submit-unknown`: the submit got a 5xx other than 503, a redirect, a reset, a timeout or a caller abort after send.
+  - `submit-unknown`: the submit got any 5xx (503 included, see `2034-gladia-stt-submit-503.md`), a redirect, a reset, a timeout or a caller abort after send.
   - `accepted`: the submit answer had no usable `result_url`, the caller aborted while the job ran, or a finished result had no readable transcript.
   - `poll-failed`: a poll was refused, redirected or unreadable, or reported an unknown state.
   - `poll-timeout`: the window or the total deadline ran out.
   - The upload bills nothing, so an uncertain upload carries no accepted job. A provably unsent submit (refused connection, DNS failure, caller gone before send) carries none either.
-- **Refusals** keep only the HTTP status. 401/403 is a bad key. 402 is `quotaExhausted` on the selected connection only. 429/503 carry a Retry-After reset when one is given. Gladia's text is never quoted. A failed job (`status: "error"`) is a 502 that adds only a numeric `error_code` in 400–599, with no accepted job.
+- **Refusals** keep only the HTTP status. 401/403 is a bad key. 402 is `quotaExhausted` on the selected connection only. 429/503 carry a Retry-After reset when a usable one is given. A submit 503 is also an accepted job; a 429 is not. Gladia's text is never quoted. A failed job (`status: "error"`) is a 502 that adds only a numeric `error_code` in 400–599, with no accepted job.
 - **Bounded reads.** Upload and submit answers are read up to 64 KiB, and poll answers up to 16 MiB. They must be JSON objects. HTML, malformed JSON and oversized answers are treated as unreadable.
 - Uploads and jobs are left on the Gladia account, as in the source.
 

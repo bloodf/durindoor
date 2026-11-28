@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/localDb";
-import { DEFAULT_HEADROOM_URL, getHeadroomStatus } from "@/lib/headroom/detect";
+import { DEFAULT_HEADROOM_URL, getHeadroomStatus, parsePortFromUrl } from "@/lib/headroom/detect";
 import { getManagedPid } from "@/lib/headroom/process";
 import { getHeadroomStatusStats } from "../../../../../open-sse/rtk/headroomCircuit.js";
 import { SetupError, createDiagnostic, isUserFixable, toDiagnosticResponse } from "@/shared/utils/setupDiagnostics";
@@ -28,7 +28,7 @@ export async function GET(request) {
     const settings = await getSettings();
     const url = settings.headroomUrl || DEFAULT_HEADROOM_URL;
     const status = await getHeadroomStatus(url);
-    const managedPid = getManagedPid();
+    const managedPid = getManagedPid(parsePortFromUrl(url));
     // headroomUrl may embed `user:password@`. The management gate accepts an
     // application API key, which is an inference credential rather than an
     // operator session, so its userinfo is redacted for that caller.

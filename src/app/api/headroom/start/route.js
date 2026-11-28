@@ -1,19 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/localDb";
 import { startHeadroomProxy, getHeadroomLogTail } from "@/lib/headroom/process";
-import { DEFAULT_HEADROOM_URL, isLoopbackHeadroomUrl } from "@/lib/headroom/detect";
+import { DEFAULT_HEADROOM_URL, isLoopbackHeadroomUrl, parsePortFromUrl } from "@/lib/headroom/detect";
 import { SetupError, createDiagnostic, isUserFixable, toDiagnosticResponse } from "@/shared/utils/setupDiagnostics";
 
 export const dynamic = "force-dynamic";
-
-function parsePortFromUrl(url) {
-  try {
-    const u = new URL(url);
-    const p = parseInt(u.port, 10);
-    if (p > 0 && p < 65536) return p;
-  } catch { /* ignore, fall through to default */ }
-  return null;
-}
 
 function respondWithError(error) {
   if (error instanceof SetupError) {
@@ -44,10 +35,13 @@ export async function POST() {
       });
       return NextResponse.json(toDiagnosticResponse(diagnostic), { status: isUserFixable(diagnostic.code) ? 400 : 500 });
     }
-    const port = parsePortFromUrl(url) || 8787;
+    const port = parsePortFromUrl(url);
     const result = await startHeadroomProxy({ url, port });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
+    if (error instanceof SetupError && (error.code === "PORT_MISMATCH" || error.code === "FOREIGN_LISTENER")) {
+      return NextResponse.json(toDiagnosticResponse(error.diagnostic), { status: 409 });
+    }
     if (error instanceof Error && error.code === "EARLY_EXIT" && !(error instanceof SetupError)) {
       const diagnostic = createDiagnostic({
         code: "EARLY_EXIT",

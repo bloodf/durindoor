@@ -37,26 +37,61 @@ async function update(node, headers = updated) {
 }
 
 describe("#5731 compatible node custom-header boundary", () => {
-  it("accepts the source-shaped input but drops it on create, read and update", async () => {
-    const node = await create("boundary");
-    expect(node.id).toBe("openai-compatible-chat-test5731boundary");
+  it("keeps omitted custom headers absent on create, read and update", async () => {
+    const created = await routes.POST(request(fields("omitted", undefined)));
+    expect(created.status).toBe(201);
+    const node = (await created.json()).node;
     expect(node.customHeaders).toBeUndefined();
     expect((await db.getProviderNodeById(node.id)).customHeaders).toBeUndefined();
     const list = await (await routes.GET()).json();
     expect(list.nodes.find((item) => item.id === node.id).customHeaders).toBeUndefined();
-    const result = await update(node);
+    const response = await nodeRoute.PUT(request(fields("omitted-updated", undefined)), { params: Promise.resolve({ id: node.id }) });
+    expect(response.status).toBe(200);
+    const result = (await response.json()).node;
     expect(result.customHeaders).toBeUndefined();
     expect((await db.getProviderNodeById(node.id)).customHeaders).toBeUndefined();
     const afterUpdate = await (await routes.GET()).json();
     expect(afterUpdate.nodes.find((item) => item.id === node.id).customHeaders).toBeUndefined();
   });
 
-  it.fails("retains the submitted custom headers on a created node", async () => {
+  it("retains encrypted headers internally and masks create, list and update responses", async () => {
+    const node = await create("boundary");
+    expect(node.id).toBe("openai-compatible-chat-test5731boundary");
+    expect(node.customHeaders).toEqual([{ name: "X-Custom", value: "••••••••" }, { name: "X-Key", value: "••••••••" }, { name: "Authorization", value: "••••••••" }]);
+    expect((await db.getProviderNodeById(node.id)).customHeaders).toEqual(initial);
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const adapter = await getAdapter();
+    const raw = adapter.get("SELECT data FROM providerNodes WHERE id = ?", [node.id]).data;
+    expect(raw).not.toContain("synthetic-one");
+    expect(raw).not.toContain("{{API_KEY}}");
+    expect(raw).not.toContain("Bearer override");
+    expect(JSON.parse(raw).customHeaders.map((entry) => entry.value.v)).toEqual([2, 2, 2]);
+    const list = await (await routes.GET()).json();
+    expect(list.nodes.find((item) => item.id === node.id).customHeaders).toEqual(node.customHeaders);
+    expect(list.nodes.find((item) => item.id === node.id).customHeaders).toEqual([
+      { name: "X-Custom", value: "••••••••" },
+      { name: "X-Key", value: "••••••••" },
+      { name: "Authorization", value: "••••••••" },
+    ]);
+    const result = await update(node);
+    expect(result.customHeaders).toEqual([{ name: "X-Custom", value: "••••••••" }]);
+    expect((await db.getProviderNodeById(node.id)).customHeaders).toEqual(updated);
+    const afterUpdate = await (await routes.GET()).json();
+    expect(afterUpdate.nodes.find((item) => item.id === node.id).customHeaders).toEqual([{ name: "X-Custom", value: "••••••••" }]);
+    const persistedUpdate = adapter.get("SELECT data FROM providerNodes WHERE id = ?", [node.id]).data;
+    expect(persistedUpdate).not.toContain("synthetic-updated");
+    expect(persistedUpdate).not.toContain("synthetic-one");
+    expect(JSON.parse(persistedUpdate).customHeaders).toEqual([
+      { name: "X-Custom", value: { v: 2, iv: expect.any(String), ct: expect.any(String) } },
+    ]);
+  });
+
+  it("retains the submitted custom headers on a created node", async () => {
     const node = await create("desired");
     expect((await db.getProviderNodeById(node.id)).customHeaders).toEqual(initial);
   });
 
-  it("sends the selected stored connection's credential without the discarded node headers or another account", async () => {
+  it("sends the selected stored connection's credential while private stored node headers remain unwired", async () => {
     const node = await create("send");
     const otherNode = await create("other", [{ name: "X-Other", value: "other-canary" }]);
     const selected = await db.createProviderConnection({ provider: node.id, authType: "apikey", name: "selected", apiKey: "selected-synthetic-key", providerSpecificData: { baseUrl: node.baseUrl, apiType: node.apiType } });

@@ -11,7 +11,9 @@
 import { normalizeSystemoneBaseUrl } from "open-sse/config/systemone.js";
 import { assertOutboundUrlAllowed } from "open-sse/utils/outboundUrlGuard.js";
 import { isValidProviderIconUrl } from "../../shared/utils/providerIcon.js";
-import { isString } from "../../shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../shared/utils/typeChecks.js";
+import { normalizeCustomHeaders, resolveCustomHeadersForSave } from "open-sse/utils/customHeaders.js";
+import { CUSTOM_HEADER_MASK } from "open-sse/config/customHeaders.js";
 
 export const PROVIDER_NODE_INVALID = "PROVIDER_NODE_INVALID";
 export const OPENAI_COMPATIBLE_API_TYPES = ["chat", "responses"];
@@ -55,14 +57,22 @@ export function normalizeNodeBaseUrl(type, baseUrl) {
 
 /**
  * @param {object} input node fields (name, prefix, apiType, baseUrl, iconUrl)
- * @param {{ type?: string, strict?: boolean, baseUrlDefault?: string }} [options]
+ * Masks may pass structural route validation with `deferHeaderResolution`;
+ * repository updates supply transaction-local `storedCustomHeaders` instead.
+ * `requireIdentity` validates complete portable nodes before import mutation.
+ * @param {{ type?: string, strict?: boolean, baseUrlDefault?: string, storedCustomHeaders?: Array, deferHeaderResolution?: boolean, requireIdentity?: boolean }} [options]
  * @returns {{ ok: true, value: object } | { ok: false, error: string, status: number }}
  */
-export function validateProviderNode(input, { type, strict = false, baseUrlDefault } = {}) {
+export function validateProviderNode(input, { type, strict = false, baseUrlDefault, storedCustomHeaders = [], deferHeaderResolution = false, requireIdentity = false } = {}) {
   const { name, prefix, apiType, baseUrl, iconUrl } = input || {};
   const value = {};
   // Routes treat only `undefined` as absent; repo callers also pass null for "unset".
   const present = (field) => (strict ? field !== undefined : field != null);
+
+  if (requireIdentity || (input?.customHeaders !== undefined && input?.id !== undefined)) {
+    if (!["openai-compatible", "anthropic-compatible", "custom-embedding", "systemone-compatible"].includes(type) ||
+        !isString(input?.id) || !input.id.startsWith(`${type}-`) || !/^[a-zA-Z0-9_.-]+$/.test(input.id.slice(type.length + 1))) return fail("Invalid provider node identity");
+  }
 
   if (baseUrl !== undefined && baseUrl !== null && !isString(baseUrl)) return fail("Invalid base URL");
 
@@ -96,6 +106,21 @@ export function validateProviderNode(input, { type, strict = false, baseUrlDefau
       return fail(error.message);
     }
     if (!isAllowedNodeBaseUrl(value.baseUrl)) return fail("Invalid or blocked base URL");
+  }
+
+  if (input?.customHeaders !== undefined) {
+    if (!["openai-compatible", "anthropic-compatible"].includes(type)) return fail("Custom headers require a compatible node");
+    // Routes check shape without resolving a mask against their stale read.
+    // Only the repository supplies current decrypted headers inside its transaction.
+    const incoming = input.customHeaders;
+    const entries = Array.isArray(incoming) ? incoming : isRecord(incoming) ? Object.entries(incoming).map(([name, value]) => ({ name, value })) : null;
+    if (deferHeaderResolution && entries?.some((entry) => entry?.value === CUSTOM_HEADER_MASK && (!isString(entry.name) || !entry.name.trim()))) return fail("Re-enter the header value");
+    const maskedNames = new Set((entries || []).filter((entry) => entry?.value === CUSTOM_HEADER_MASK && isString(entry.name)).map((entry) => entry.name.trim().toLowerCase()));
+    const checked = deferHeaderResolution && entries ?
+      normalizeCustomHeaders(entries.map((entry) => entry?.value === CUSTOM_HEADER_MASK ? { ...entry, value: "" } : entry)) :
+      resolveCustomHeadersForSave(incoming, storedCustomHeaders);
+    if (checked.error) return fail(checked.error);
+    value.customHeaders = checked.headers.map((entry) => deferHeaderResolution && maskedNames.has(entry.name.toLowerCase()) ? { ...entry, value: CUSTOM_HEADER_MASK } : entry);
   }
 
   return { ok: true, value };

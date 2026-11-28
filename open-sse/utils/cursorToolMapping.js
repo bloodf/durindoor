@@ -165,6 +165,7 @@ export function getSupportedToolEnumsFromOpenAiTools(tools = []) {
 const NATIVE_TOOL_CALL_MARKER = "<\\|[^|]*tool_calls?_(?:begin|end)[^|]*\\|>";
 const NATIVE_TOOL_CALL_NAME = /[A-Za-z0-9_-]+/y;
 const NATIVE_TOOL_CALL_SPACE = /\s*/y;
+const NO_MARKERS = [];
 
 /**
  * Cursor native tool-call framing contract.
@@ -185,6 +186,17 @@ const NATIVE_TOOL_CALL_SPACE = /\s*/y;
  * boundary: the object is read in full before the next marker is interpreted,
  * so a literal marker in an argument string is preserved instead of
  * truncating the call.
+ *
+ * Linear scan contract. Markers are collected once into a shared list. Each
+ * frame scans only its own JSON object, in the original text, from that
+ * object's absolute offset. The list is not copied, and the tail of the text
+ * is not copied for the scan. A cursor into the list starts at the first
+ * marker after the opener and only moves forward. The next frame starts at
+ * the next opening marker at or after this object's end. Adjacent marked
+ * calls therefore do work proportional to the text length and the marker
+ * count. A marker outside a JSON string still ends that object, so a
+ * malformed frame stops at its next marker and a later marked call can be
+ * read.
  *
  * Text outside a frame is never a tool call. Prose that merely mentions a
  * tool name next to a JSON object stays prose, so the caller can return it as
@@ -253,6 +265,8 @@ function readNativeToolCallMarkers(text) {
  * begin marker and the end of the JSON object that holds its arguments; the
  * next begin marker after that point opens the next frame.
  *
+ * The marker cursor only moves forward. See the linear scan contract above.
+ *
  * @param {string} text
  * @returns {string[]}
  */
@@ -268,11 +282,12 @@ function readNativeToolCallFrames(text) {
       continue;
     }
 
+    const markerIndex = index + 1;
     const bodyStart = opener.index + opener.length;
-    const bodyEnd = readFrameBodyEnd(text, bodyStart, markers, index + 1);
-    frames.push(text.slice(bodyStart, bodyEnd));
+    const extent = readFrameBodyEnd(text, bodyStart, markers, markerIndex);
+    frames.push(text.slice(bodyStart, extent.end));
 
-    index = readNextOpeningMarker(markers, bodyEnd, index + 1);
+    index = readNextOpeningMarker(markers, extent.end, extent.nextMarker);
   }
 
   return frames;
@@ -297,39 +312,42 @@ function readNextOpeningMarker(markers, position, from) {
 }
 
 /**
- * Read where the body of a frame ends.
+ * Read where the body of a frame ends, and where the marker cursor resumes.
  *
  * The body is the tool name followed by a JSON object, and it ends where that
- * object ends. The markers that follow are the boundaries of that object
- * read: a marker outside the JSON strings ends the object, a marker inside a
- * string value is argument content and does not.
+ * object ends. The shared marker list is the boundary set for that read: a
+ * marker outside the JSON strings ends the object, a marker inside a string
+ * value is argument content and does not. The scan starts at the object's
+ * absolute offset and does not copy the marker list or the text after the
+ * object.
+ *
+ * When the object cannot be read, the body ends at the first marker after
+ * the opener (or the end of the text). The cursor stays on that marker so a
+ * later opening marker can still start a frame.
  *
  * @param {string} text
  * @param {number} bodyStart
  * @param {{ index: number }[]} markers
  * @param {number} markerIndex the first marker after the opening marker
- * @returns {number}
+ * @returns {{ end: number, nextMarker: number }}
  */
 function readFrameBodyEnd(text, bodyStart, markers, markerIndex) {
-  const boundary = markerIndex < markers.length ? markers[markerIndex].index : text.length;
+  const fallback = {
+    end: markerIndex < markers.length ? markers[markerIndex].index : text.length,
+    nextMarker: markerIndex
+  };
 
   const nameStart = skipToolCallSpace(text, bodyStart);
   const name = readToolName(text, nameStart);
-  if (!name) return boundary;
+  if (!name) return fallback;
 
   const argsStart = skipToolCallSpace(text, nameStart + name.length);
-  if (text[argsStart] !== "{") return boundary;
+  if (text[argsStart] !== "{") return fallback;
 
-  const boundaries = [];
-  for (let index = markerIndex; index < markers.length; index += 1) {
-    const offset = markers[index].index - argsStart;
-    if (offset >= 0) boundaries.push(offset);
-  }
+  const scanned = readJsonObjectText(text, argsStart, markers, markerIndex);
+  if (!scanned) return fallback;
 
-  const scanned = readJsonObjectText(text.slice(argsStart), boundaries);
-  if (!scanned) return boundary;
-
-  return argsStart + scanned.end;
+  return { end: scanned.end, nextMarker: scanned.nextMarker };
 }
 
 /**
@@ -379,29 +397,37 @@ function readFramedNativeToolCall(frame) {
 }
 
 /**
- * Read the balanced JSON object at the start of the text. Returns null when
- * the text does not hold one complete JSON object.
+ * Read the balanced JSON object that starts at `start` in `text`. Returns
+ * null when that offset does not hold one complete JSON object.
  *
- * `boundaries` holds the offsets of the framing markers that follow. A
- * boundary that is not inside a JSON string ends the object, so the arguments
- * are incomplete. A boundary inside a string value is argument content and
- * does not end the object.
+ * `markers` is the shared framing-marker list. `markerIndex` is the first
+ * marker that may fall inside this object, and the returned `nextMarker`
+ * is the first marker at or after the object's end. The cursor only moves
+ * forward. A marker that is not inside a JSON string ends the object, so
+ * the arguments are incomplete. A marker inside a string value is argument
+ * content and does not end the object. Characters after the object are not
+ * read.
+ *
+ * The frame parser calls this on an already bounded frame with no markers.
  *
  * @param {string} text
- * @param {number[]} [boundaries]
- * @returns {{ raw: string, end: number } | null}
+ * @param {number} [start] absolute offset of the opening brace
+ * @param {{ index: number }[] | null} [markers]
+ * @param {number} [markerIndex]
+ * @returns {{ raw: string, end: number, nextMarker: number } | null}
  */
-function readJsonObjectText(text, boundaries = []) {
+function readJsonObjectText(text, start = 0, markers = null, markerIndex = 0) {
+  const markerList = markers || NO_MARKERS;
+  let cursor = markerIndex;
   let depth = 0;
   let inString = false;
   let escaped = false;
-  let boundaryIndex = 0;
 
-  for (let index = 0; index < text.length; index += 1) {
-    while (boundaryIndex < boundaries.length && boundaries[boundaryIndex] < index) {
-      boundaryIndex += 1;
+  for (let index = start; index < text.length; index += 1) {
+    while (cursor < markerList.length && markerList[cursor].index < index) {
+      cursor += 1;
     }
-    if (!inString && boundaryIndex < boundaries.length && boundaries[boundaryIndex] === index) {
+    if (!inString && cursor < markerList.length && markerList[cursor].index === index) {
       return null;
     }
 
@@ -419,10 +445,15 @@ function readJsonObjectText(text, boundaries = []) {
     else if (char === "}") {
       depth -= 1;
       if (depth === 0) {
-        const raw = text.slice(0, index + 1);
+        const end = index + 1;
+        let nextMarker = cursor;
+        while (nextMarker < markerList.length && markerList[nextMarker].index < end) {
+          nextMarker += 1;
+        }
+        const raw = text.slice(start, end);
         try {
           const parsed = JSON.parse(raw);
-          return isRecord(parsed) ? { raw, end: index + 1 } : null;
+          return isRecord(parsed) ? { raw, end, nextMarker } : null;
         } catch {
           return null;
         }

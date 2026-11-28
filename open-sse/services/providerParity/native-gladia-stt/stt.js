@@ -277,12 +277,13 @@ export function createGladiaSttAdapter({
       if (!audioUrl) return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Gladia audio upload returned no usable audio_url");
       if (budget() <= 0) return createErrorResult(HTTP_STATUS.GATEWAY_TIMEOUT, "Gladia transcription ran out of time before the job was submitted");
 
-      // 2. Submit the pre-recorded job: billable, sent once, never replayed.
+      // 2. Submit the pre-recorded job: billable, sent once, never replayed,
+      // not even directly by the default transport after a proxy failure.
       const submitted = await sendOnce(GLADIA_PRE_RECORDED_URL, {
         method: "POST",
         headers: { ...auth, "Content-Type": "application/json" },
         body: JSON.stringify(gladiaJobBody(audioUrl, built.model)),
-      }, { ...context, modality: MODALITY, label: LABEL, timeoutMs: budget(), billable: true });
+      }, { ...context, modality: MODALITY, label: LABEL, timeoutMs: budget(), billable: true, noTransportReplay: true });
       if (submitted.failure) return submitted.failure;
       let jobRecord;
       try {

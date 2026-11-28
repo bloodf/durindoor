@@ -53,8 +53,13 @@ const timeoutError = () => Object.assign(new Error("request timed out"), { name:
  * One request bounded by the caller's signal and a deadline. The wait ends on
  * either even when a transport ignores its signal; a late answer is discarded.
  * Throws an AbortError tagged `notSent` when the caller left before the send.
+ * `noTransportReplay` asks the default transport (proxyAwareFetch) never to
+ * resend the body directly after a proxy failure; an injected `fetchImpl`
+ * receives the same init either way.
  */
-export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, credentials, signal, timeoutMs }) {
+export async function boundedSend(url, init, { fetchImpl, credentials, signal, timeoutMs, noTransportReplay = false }) {
+  const transport = fetchImpl ?? ((target, options, proxyOptions) =>
+    proxyAwareFetch(target, noTransportReplay ? { ...options, noTransportReplay: true } : options, proxyOptions));
   if (signal?.aborted) throw Object.assign(new Error("aborted before send"), { name: "AbortError", notSent: true });
   const deadline = new AbortController();
   const fetchSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
@@ -69,7 +74,7 @@ export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, cred
     fetchSignal.addEventListener("abort", stopWaiting, { once: true });
   });
   const pending = Promise.resolve().then(() =>
-    fetchImpl(url, { ...init, redirect: "manual", signal: fetchSignal }, resolveCredentialProxyOptions(credentials)));
+    transport(url, { ...init, redirect: "manual", signal: fetchSignal }, resolveCredentialProxyOptions(credentials)));
   let delivered = null;
   try {
     delivered = await Promise.race([pending, bound]);
@@ -147,14 +152,15 @@ export async function refusedAnswer(response, { signal, ...context }) {
  * Send one request and classify everything that is not a readable 2xx. Never
  * retried. `billable` says whether an uncertain outcome may have started work
  * Gladia bills (the pre-recorded job submit) or not (the file upload).
+ * `noTransportReplay` is passed to boundedSend for the billable submit.
  *
  * @returns {Promise<{ response, fetchSignal, clear, timedOut } | { failure: object }>}
  */
-export async function sendOnce(url, init, { modality, label, credentials, signal, timeoutMs, fetchImpl, billable = true }) {
+export async function sendOnce(url, init, { modality, label, credentials, signal, timeoutMs, fetchImpl, billable = true, noTransportReplay = false }) {
   const secrets = gladiaSecrets(credentials);
   let sent;
   try {
-    sent = await boundedSend(url, init, { fetchImpl, credentials, signal, timeoutMs });
+    sent = await boundedSend(url, init, { fetchImpl, credentials, signal, timeoutMs, noTransportReplay });
   } catch (error) {
     if (provenUnsent(error)) {
       return { failure: signal?.aborted

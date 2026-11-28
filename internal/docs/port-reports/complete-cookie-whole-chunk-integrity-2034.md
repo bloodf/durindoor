@@ -112,5 +112,32 @@ TMPDIR, cache and pnpm store. Each run had a 300 s ceiling and `--maxWorkers=2`.
   1 isolated run with the original `capture.js`. That provider has no chunk family.
 - `eslint src`, the anti-slop gate and eslint on the changed files: all clean.
 
+### Rerun after the PromptQL clock fix
+
+The change was recovered without edits as `9d23231c1d9`, a cherry-pick of
+`c3028954b62` onto `bbe9b860887`. That head already contains the
+`fix-promptql-keepalive-test-clock` change (`26308974961`). The only conflict
+was in the neighbouring README table row: this head adds Z.ai Web `token` to
+the localStorage row. The resolution keeps this change's cookie row and the
+head's localStorage row. Every file delta is identical to `c3028954b62`.
+
+The suites ran under `env -i` with a private `/var/tmp` HOME, DATA_DIR, TMPDIR
+and cache. Dependencies were installed with a frozen install into a private
+`--store-dir`, and the `better-sqlite3` binding listed in `allowBuilds` was
+built in this checkout. Every command had a 300 s ceiling and used
+`--maxWorkers=2`.
+
+- The same 41 capture-importing files, in two fixed batches of 21 and 20
+  files: 846/846 and 892/892 pass, 1738/1738 in total. The total is higher
+  than the earlier 1645 because this head adds cases to suites such as
+  PromptQL. `cookie-flow-promptql-2034` passes all 175 of its cases, including
+  "bounds token-exchange bodies". The new file passes 35/35, the HAR integrity
+  file 30/30, the HAR expiry file 20/20 and Arena 30/30.
+- One more file imports `capture.js` at this head,
+  `register-cookie-repairs-02-2034`. Run on its own, it passes 44/44.
+- `eslint src` reports 0 errors. Its 348 warnings are all in `src`, which this
+  change does not touch. The anti-slop gate reports 0 diagnostics, and eslint
+  on the changed files is clean.
+
 These results come from offline verification only. Nothing was checked against
 a live provider site.

@@ -414,11 +414,21 @@ for (const c of cases) describe(c.name, () => {
 
   if (c.kind === "imageEdit") {
     it("cancels during the non-billable init-image phase without usage or a second account", async () => {
-      steps.push(hang);
+      // Phase latch: wait for the init-image call itself (or the request's end),
+      // not for host time. The route's database setup before that call is not
+      // provider time, and a request left running here would answer the next
+      // cases from their own queued steps, so it is always cancelled.
+      let reached;
+      const initImage = new Promise((resolve) => { reached = resolve; });
+      steps.push((url, init) => { reached(); return hang(url, init); });
       const controller = new AbortController();
       const pending = c.invoke(c.models[0], {}, controller.signal);
-      await vi.waitFor(() => expect(calls).toHaveLength(1));
-      controller.abort();
+      try {
+        await Promise.race([initImage, pending]);
+        expect(calls).toHaveLength(1);
+      } finally {
+        controller.abort();
+      }
       expect((await pending).status).toBe(499);
       expect(m.credentials).toHaveBeenCalledTimes(1);
       expect(usage()).toEqual([]);

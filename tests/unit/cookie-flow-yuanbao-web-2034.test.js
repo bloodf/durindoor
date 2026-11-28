@@ -143,3 +143,380 @@ describe("real Yuanbao capture and import", () => {
     expect(buildImportCandidates({ kind: "header", parsed: parseCookieHeaderValue("hy_user.0=a; hy_token=b") }, contract)).toMatchObject({ ok: false });
   });
 });
+
+// Exercise the public gateway with its real account selection and strict proxy routing.
+import { cookiePublicFlow2034 } from "./helpers/cookiePublicFlow2034.js";
+describe("Yuanbao imports through public chat routes", () => {
+  let flow;
+  const otherValues = { hy_user: "synthetic-user-b", hy_token: "synthetic-token-b" };
+  const candidate = (v) => ({ origin, cookies: cookies(v) });
+  const cookie = (v) => `hy_source=web; hy_user=${v.hy_user}; hy_token=${v.hy_token}`;
+  beforeEach(async () => {
+    vi.doUnmock("open-sse/utils/proxyFetch.js");
+    flow = await cookiePublicFlow2034("yuanbao-web");
+  });
+  afterEach(async () => { await flow?.close(); });
+  async function accounts() {
+    const a = await flow.imported({ action: "create", name: "Public A" }, candidate(values));
+    const b = await flow.imported({ action: "create", name: "Public B" }, candidate(otherValues));
+    return { a, b, da: await flow.bind(a.id, "a"), db: await flow.bind(b.id, "b") };
+  }
+  function success() {
+    flow.network.mockImplementation(async (url) => String(url).endsWith("/create")
+      ? Response.json({ id: "synthetic-conversation" })
+      : new Response('data: {"type":"text","msg":"fixture answer"}\n\n', { headers: { "content-type": "text/event-stream" } }));
+  }
+  function snapshot(v, dispatcher) {
+    expect(flow.network).toHaveBeenCalledTimes(2);
+    for (const [url, init] of flow.network.mock.calls) {
+      expect(String(url)).toMatch(/^https:\/\/yuanbao\.tencent\.com\/api\//);
+      expect(init.headers.Cookie).toBe(cookie(v));
+      expect(init.dispatcher).toBe(dispatcher);
+      expect(init.redirect).toBe("error");
+    }
+    expect(String(flow.network.mock.calls[0][0]).endsWith("/create")).toBe(true);
+    expect(String(flow.network.mock.calls[1][0]).endsWith("/api/chat/synthetic-conversation")).toBe(true);
+  }
+  const dispatch = (options = {}) => flow.dispatch({ model: "yuanbao-web/deepseek-v3", ...options });
+  it.each([false, true].flatMap((anthropic) => [false, true].flatMap((stream) => ["a", "b"].map((label) => [anthropic, stream, label]))))(
+    "routes the pinned imported account anthropic=%s stream=%s account=%s", async (anthropic, stream, label) => {
+      const { a, b, da, db: dbDispatcher } = await accounts();
+      success();
+      const response = await dispatch({ anthropic, stream, id: label === "a" ? a.id : b.id });
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      expect(text).toContain("fixture answer");
+      snapshot(label === "a" ? values : otherValues, label === "a" ? da : dbDispatcher);
+      const listed = await (await flow.list()).text();
+      const exposed = JSON.stringify([listed, text, flow.logs.flatMap((spy) => spy.mock.calls)]);
+      for (const secret of [...Object.values(values), ...Object.values(otherValues)]) expect(exposed).not.toContain(secret);
+    });
+  it.each(["header", "curl", "har"])("imports parsed %s before public dispatch", async (kind) => {
+    const header = `hy_user=${values.hy_user}; hy_token=${values.hy_token}`;
+    const parsed = kind === "header" ? parseCookieHeaderValue(header) : kind === "curl"
+      ? parseCurlCommand(`curl '${origin}/api/chat' -H 'Cookie: ${header}'`)
+      : parseHarDocument(JSON.stringify({ log: { entries: [{ request: { url: `${origin}/api/chat`, headers: [{ name: "Cookie", value: header }] } }] } }));
+    const built = buildImportCandidates({ kind, parsed }, getCookieImportContract("yuanbao-web"));
+    expect(built.ok).toBe(true);
+    expect(built.candidates).toHaveLength(1);
+    const row = await flow.imported({ action: "create", name: `Parsed ${kind}` }, built.candidates[0]);
+    expect(row.apiKey).toContain(values.hy_token);
+    const dispatcher = await flow.bind(row.id, kind);
+    success();
+    const response = await dispatch({ id: row.id });
+    expect(response.status, await response.text()).toBe(200);
+    snapshot(values, dispatcher);
+  });
+  it("updates only its paired connection and rejects an attempt to change its target", async () => {
+    const { a, b, da } = await accounts();
+    const beforeA = await flow.db.getProviderConnectionById(a.id);
+    const beforeB = await flow.db.getProviderConnectionById(b.id);
+    const p = await flow.issue({ action: "update", connectionId: a.id });
+    expect((await flow.submit(p, { ...candidate(values), connectionId: b.id })).status).toBe(409);
+    expect(await flow.db.getProviderConnectionById(a.id)).toEqual(beforeA);
+    expect(await flow.db.getProviderConnectionById(b.id)).toEqual(beforeB);
+    await flow.imported({ action: "update", connectionId: a.id }, candidate(otherValues));
+    expect((await flow.db.getProviderConnectionById(a.id)).apiKey).toContain(otherValues.hy_token);
+    expect(await flow.db.getProviderConnectionById(b.id)).toEqual(beforeB);
+    success();
+    const response = await dispatch({ id: a.id });
+    expect(response.status, await response.text()).toBe(200);
+    snapshot(otherValues, da);
+  });
+  it.each([
+    ["wrong origin", { origin: "https://foreign.example" }],
+    ["expired metadata", { cookies: cookies().map((c) => ({ ...c, expirationDate: 1 })) }],
+    ["unsupported localStorage", { localStorage: { token: "synthetic-local-storage" } }],
+  ])("rejects %s without a write", async (_label, change) => {
+    const { a, b } = await accounts();
+    const before = await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById));
+    const p = await flow.issue({ action: "update", connectionId: a.id });
+    const response = await flow.submit(p, { ...candidate(values), connectionId: a.id, ...change });
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain(values.hy_token);
+    expect(await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById))).toEqual(before);
+    expect(flow.network).not.toHaveBeenCalled();
+  });
+  it("refuses a foreign operator without a write", async () => {
+    const { a, b } = await accounts();
+    const before = await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById));
+    expect((await flow.pairResponse({ action: "update", connectionId: a.id }, "synthetic-foreign-owner")).status).toBe(403);
+    expect(await Promise.all([a.id, b.id].map(flow.db.getProviderConnectionById))).toEqual(before);
+  });
+  it.each([401, 429, 502])("returns create refusal %s without a success terminal on the pinned account", async (status) => {
+    const { a, da } = await accounts();
+    flow.network.mockImplementation(() => Response.json({ error: "synthetic refusal" }, { status }));
+    const response = await dispatch({ id: a.id, stream: true });
+    const text = await response.text();
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(text).not.toContain("[DONE]");
+    expect(text).not.toContain('"finish_reason":"stop"');
+    expect(flow.network.mock.calls.length).toBeGreaterThan(0);
+    for (const [url, init] of flow.network.mock.calls) {
+      expect(String(url).endsWith("/create")).toBe(true);
+      expect(init.headers.Cookie).toBe(cookie(values));
+      expect(init.dispatcher).toBe(da);
+    }
+  });
+  it("does not replay or emit success after partial chat text and a broken stream", async () => {
+    const { a } = await accounts();
+    let sent = false;
+    flow.network.mockImplementation(async (url) => String(url).endsWith("/create")
+      ? Response.json({ id: "synthetic-conversation" })
+      : new Response(new ReadableStream({
+        pull(controller) {
+          if (!sent) { sent = true; controller.enqueue(new TextEncoder().encode('data: {"type":"text","msg":"partial fixture"}\n\n')); }
+          else controller.error(new TypeError("synthetic body failure"));
+        },
+      }), { headers: { "content-type": "text/event-stream" } }));
+    const response = await dispatch({ id: a.id, stream: true });
+    let text = "";
+    const reader = response.body.getReader();
+    try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += new TextDecoder().decode(value); } } catch { /* Retain any delivered text. */ }
+    expect(sent).toBe(true);
+    expect(text).not.toContain("[DONE]");
+    expect(text).not.toContain('"finish_reason":"stop"');
+    expect(flow.network).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back after a conversation-create 401 refusal", async () => {
+    const { a, b, da, db: dispatcher } = await accounts();
+    await flow.db.updateProviderConnection(a.id, { priority: 1 });
+    await flow.db.updateProviderConnection(b.id, { priority: 2 });
+    flow.network.mockResolvedValueOnce(Response.json({ error: "expired" }, { status: 401 }));
+    flow.network.mockImplementationOnce(() => Response.json({ id: "synthetic-conversation" }));
+    flow.network.mockImplementationOnce(() => new Response('data: {"type":"text","msg":"fixture answer"}\n\n'));
+    const response = await dispatch();
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(text).toContain("fixture answer");
+    expect(flow.network.mock.calls.map(([, init]) => [init.headers.Cookie, init.dispatcher])).toEqual([
+      [cookie(values), da], [cookie(otherValues), dispatcher], [cookie(otherValues), dispatcher],
+    ]);
+  });
+  it.each(["<html>sign in</html>", 'data: {broken}\n\n', 'data: {"error":{"message":"synthetic quota refusal"}}\n\n'])
+  ("does not turn an unusable chat response into a success terminal: %s", async (payload) => {
+    const { a } = await accounts();
+    flow.network.mockImplementation(async (url) => String(url).endsWith("/create")
+      ? Response.json({ id: "synthetic-conversation" })
+      : new Response(payload, { headers: { "content-type": "text/event-stream" } }));
+    const response = await dispatch({ id: a.id, stream: true });
+    const text = await response.text();
+    expect(text).not.toContain("[DONE]");
+    expect(text).not.toContain('"finish_reason":"stop"');
+    expect(flow.network).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["reset", "abort", "deadline"])("does not replay an uncertain chat send on %s", async (mode) => {
+    await accounts();
+    const abort = new AbortController();
+    flow.network.mockImplementation(async (url) => {
+      if (String(url).endsWith("/create")) return Response.json({ id: "synthetic-conversation" });
+      if (mode === "abort") { abort.abort(); throw new DOMException("aborted", "AbortError"); }
+      if (mode === "reset") throw new TypeError("synthetic connection reset");
+      return new Response(new ReadableStream({ start(controller) { setTimeout(() => { try { controller.close(); } catch {} }, 2000); } }), { headers: { "content-type": "text/event-stream" } });
+    });
+    const response = await dispatch({ signal: abort.signal });
+    const text = await response.text();
+    expect(response.status, text).toBeGreaterThanOrEqual(400);
+    expect(text).not.toContain("[DONE]");
+    expect(flow.network.mock.calls.map(([url, init]) => [String(url), init.headers.Cookie, init.dispatcher?.label])).toHaveLength(2);
+  });
+
+});
+
+// The raw executor must not fabricate success from a reply it cannot use, and must
+// tag every failure after the chat POST may have been accepted as request-scoped.
+describe("Yuanbao executor outcomes after the chat send", () => {
+  const credentials = { apiKey: `hy_user=${values.hy_user}; hy_token=${values.hy_token}` };
+  const sse = (payload) => new Response(payload, { headers: { "content-type": "text/event-stream" } });
+  function upstream(chat) {
+    const outbound = vi.fn(async (url) => String(url).endsWith("/create") ? Response.json({ id: "synthetic-conversation" }) : chat());
+    vi.stubGlobal("fetch", outbound);
+    return outbound;
+  }
+  const run = (stream) => getExecutor("yuanbao-web").execute({ model: "deepseek-v3", body: { messages: [{ role: "user", content: "hello" }] }, stream, credentials });
+  async function drain(response) {
+    let text = "";
+    const reader = response.body.getReader();
+    try { for (;;) { const { done, value } = await reader.read(); if (done) return { text, failed: false }; text += new TextDecoder().decode(value); } } catch { return { text, failed: true }; }
+  }
+  it.each([false, true].flatMap((stream) => ["<html>sign in</html>", "data: {broken}\n\n", 'data: {"error":{"message":"synthetic quota refusal"}}\n\n', 'data: {"type":"error","msg":"synthetic quota refusal"}\n\n', "data: [TRACEID:synthetic]\n\n"].map((payload) => [stream, payload])))(
+    "returns a terminal fixed error instead of success stream=%s for %j", async (stream, payload) => {
+      const outbound = upstream(() => sse(payload));
+      const result = await run(stream);
+      const text = await result.response.text();
+      expect(result.response.status).toBe(502);
+      expect(result.claudeRequestScoped).toBe(true);
+      expect(result.response.upstreamPartialOutput).toBe(true);
+      expect(JSON.parse(text).error).toMatchObject({ message: "Yuanbao stream returned an unusable or failed frame", code: "upstream_outcome_unknown" });
+      for (const forbidden of ["[DONE]", "finish_reason", "usage", "synthetic quota refusal", "sign in"]) expect(text).not.toContain(forbidden);
+      expect(outbound).toHaveBeenCalledTimes(2);
+    });
+  it("keeps a valid stream, skipping framing markers, with one success terminal", async () => {
+    upstream(() => sse('data: [TRACEID:synthetic]\n\ndata: {"type":"think","content":"plan"}\n\ndata: {"type":"text","msg":"fixture "}\n\ndata: {"type":"text","msg":"answer"}\n\ndata: [DONE]\n\n'));
+    const result = await run(true);
+    expect(result.response.status).toBe(200);
+    expect(result.claudeRequestScoped).toBeUndefined();
+    const { text, failed } = await drain(result.response);
+    expect(failed).toBe(false);
+    const frames = text.trim().split("\n\n");
+    expect(frames.at(-1)).toBe("data: [DONE]");
+    expect(frames.filter((frame) => frame.includes('"finish_reason":"stop"'))).toHaveLength(1);
+    expect(text).toContain('"reasoning_content":"plan"');
+    expect(text).toContain('"content":"answer"');
+  });
+  it("keeps a valid buffered reply with its content and usage", async () => {
+    upstream(() => sse('data: [TRACEID:synthetic]\n\ndata: {"type":"text","msg":"fixture answer"}\n\n'));
+    const result = await run(false);
+    const json = await result.response.json();
+    expect(json.choices[0]).toMatchObject({ message: { content: "fixture answer" }, finish_reason: "stop" });
+    expect(json.usage.completion_tokens).toBeGreaterThan(0);
+  });
+  it.each(["data: {broken}\n\n", 'data: {"error":{"message":"synthetic quota refusal"}}\n\n'])("errors a stream after partial text without a success terminal: %j", async (tail) => {
+    upstream(() => sse(`data: {"type":"text","msg":"partial fixture"}\n\n${tail}data: {"type":"text","msg":"after failure"}\n\n`));
+    const result = await run(true);
+    expect(result.response.status).toBe(200);
+    const { text, failed } = await drain(result.response);
+    expect(failed).toBe(true);
+    expect(text).toContain("partial fixture");
+    for (const forbidden of ["after failure", "[DONE]", '"finish_reason":"stop"', "synthetic quota refusal"]) expect(text).not.toContain(forbidden);
+  });
+  it.each([
+    ["reset", () => { throw new TypeError("synthetic connection reset"); }, 502, true],
+    ["5xx", () => Response.json({ error: "synthetic" }, { status: 503 }), 503, true],
+    ["auth refusal", () => Response.json({ error: "synthetic" }, { status: 401 }), 401, false],
+    ["quota refusal", () => Response.json({ error: "synthetic" }, { status: 429 }), 429, false],
+  ])("classifies a chat %s", async (_label, chat, status, scoped) => {
+    upstream(chat);
+    const result = await run(false);
+    expect(result.response.status).toBe(status);
+    expect(result.claudeRequestScoped === true).toBe(scoped);
+    expect(result.response.upstreamPartialOutput === true).toBe(scoped);
+  });
+  it("keeps a conversation-create failure eligible for fallback", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "synthetic" }, { status: 502 })));
+    const result = await run(false);
+    expect(result.response.status).toBe(502);
+    expect(result.claudeRequestScoped).toBeUndefined();
+  });
+});
+
+describe("Yuanbao public routes after an uncertain chat send", () => {
+  let flow;
+  const otherValues = { hy_user: "synthetic-user-b", hy_token: "synthetic-token-b" };
+  const cookie = (v) => `hy_source=web; hy_user=${v.hy_user}; hy_token=${v.hy_token}`;
+  const CREATE = "https://yuanbao.tencent.com/api/user/agent/conversation/create";
+  const CHAT = "https://yuanbao.tencent.com/api/chat/synthetic-conversation";
+  const model = "yuanbao-web/deepseek-v3";
+  beforeEach(async () => {
+    vi.doUnmock("open-sse/utils/proxyFetch.js");
+    flow = await cookiePublicFlow2034("yuanbao-web");
+  });
+  afterEach(async () => { await flow?.close(); flow = undefined; });
+  async function accounts() {
+    const a = await flow.imported({ action: "create", name: "First" }, { origin, cookies: cookies(values) });
+    const b = await flow.imported({ action: "create", name: "Second" }, { origin, cookies: cookies(otherValues) });
+    await flow.db.updateProviderConnection(a.id, { priority: 1 });
+    await flow.db.updateProviderConnection(b.id, { priority: 2 });
+    return { a, b, da: await flow.bind(a.id, "a"), db: await flow.bind(b.id, "b") };
+  }
+  // Every physical send: exact URL, wire cookie, strict proxy dispatcher and redirect policy.
+  const sent = () => flow.network.mock.calls.map(([url, init]) => [String(url), init.headers.Cookie, init.dispatcher, init.redirect]);
+  const onA = (da) => [[CREATE, cookie(values), da, "error"], [CHAT, cookie(values), da, "error"]];
+  function chatReturns(chat) {
+    flow.network.mockImplementation(async (url, init) => String(url).endsWith("/create") ? Response.json({ id: "synthetic-conversation" }) : chat(init));
+  }
+  async function read(response) {
+    let text = "";
+    const reader = response.body.getReader();
+    try { for (;;) { const { done, value } = await reader.read(); if (done) return text; text += new TextDecoder().decode(value); } } catch { return text; }
+  }
+  function noSuccess(text, anthropic) {
+    // message_start carries a zero usage placeholder; final usage would arrive in message_delta.
+    for (const forbidden of ['"finish_reason":"stop"', "end_turn", "message_stop", "message_delta", "completion_tokens"]) expect(text).not.toContain(forbidden);
+    if (anthropic) expect(text).not.toContain("[DONE]");
+  }
+  const routes = [false, true].flatMap((anthropic) => [false, true].map((stream) => [anthropic, stream]));
+
+  it.each(routes.flatMap(([anthropic, stream]) => ["<html>sign in</html>", "data: {broken}\n\n", 'data: {"error":{"message":"synthetic quota refusal"}}\n\n'].map((payload) => [anthropic, stream, payload])))(
+    "returns an explicit error for an unusable reply without replay anthropic=%s stream=%s %j", async (anthropic, stream, payload) => {
+      const { da } = await accounts();
+      chatReturns(() => new Response(payload, { headers: { "content-type": "text/event-stream" } }));
+      const response = await flow.dispatch({ model, anthropic, stream });
+      const text = await read(response);
+      expect(response.status, text).toBe(502);
+      expect(text).toContain("unusable or failed frame");
+      expect(text).not.toContain("synthetic quota refusal");
+      noSuccess(text, anthropic);
+      expect(sent()).toEqual(onA(da));
+      const exposed = JSON.stringify([text, await (await flow.list()).text(), flow.logs.flatMap((spy) => spy.mock.calls)]);
+      for (const secret of [...Object.values(values), ...Object.values(otherValues)]) expect(exposed).not.toContain(secret);
+    });
+
+  it.each(routes.flatMap(([anthropic, stream]) => ["reset", "5xx", "deadline"].map((mode) => [anthropic, stream, mode])))(
+    "does not replay anthropic=%s stream=%s after a chat %s", async (anthropic, stream, mode) => {
+      const { da } = await accounts();
+      chatReturns(() => {
+        if (mode === "reset") throw new TypeError("synthetic connection reset");
+        if (mode === "5xx") return Response.json({ error: "synthetic" }, { status: 503 });
+        return new Response(new ReadableStream({ start(controller) { setTimeout(() => { try { controller.close(); } catch { /* cancelled */ } }, 2000); } }), { headers: { "content-type": "text/event-stream" } });
+      });
+      const response = await flow.dispatch({ model, anthropic, stream });
+      const text = await read(response);
+      expect(response.status, text).toBeGreaterThanOrEqual(500);
+      noSuccess(text, anthropic);
+      expect(sent()).toEqual(onA(da));
+    });
+
+  it.each([false, true])("ends a broken stream after partial text without replay anthropic=%s", async (anthropic) => {
+    const { da } = await accounts();
+    chatReturns(() => new Response('data: {"type":"text","msg":"partial fixture"}\n\ndata: {broken}\n\n', { headers: { "content-type": "text/event-stream" } }));
+    const text = await read(await flow.dispatch({ model, anthropic, stream: true }));
+    expect(text).toContain("partial fixture");
+    noSuccess(text, anthropic);
+    if (!anthropic) expect(text).not.toMatch(/\[DONE\][\s\S]*partial fixture/);
+    expect(sent()).toEqual(onA(da));
+  });
+
+  it.each([false, true])("does not replay a client abort during the chat send anthropic=%s", async (anthropic) => {
+    const { da } = await accounts();
+    const abort = new AbortController();
+    chatReturns(() => { abort.abort(); throw new DOMException("aborted", "AbortError"); });
+    const response = await flow.dispatch({ model, anthropic, signal: abort.signal });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    noSuccess(await read(response), anthropic);
+    expect(sent()).toEqual(onA(da));
+  });
+
+  it.each([401, 429])("falls back to the second account after a proven chat refusal %s", async (status) => {
+    const { da, db: dispatcher } = await accounts();
+    let chats = 0;
+    chatReturns(() => ++chats === 1 ? Response.json({ error: "synthetic" }, { status }) : new Response('data: {"type":"text","msg":"fixture answer"}\n\n', { headers: { "content-type": "text/event-stream" } }));
+    const response = await flow.dispatch({ model });
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(text).toContain("fixture answer");
+    expect(sent()).toEqual([...onA(da), [CREATE, cookie(otherValues), dispatcher, "error"], [CHAT, cookie(otherValues), dispatcher, "error"]]);
+  });
+
+  it.each([false, true])("enforces a real client API key's connection scope anthropic=%s", async (anthropic) => {
+    const { a, b, da, db: dispatcher } = await accounts();
+    const keyA = await flow.db.createApiKey("first", "synthetic-machine", [], null, null, { providerConnectionIds: [a.id] });
+    const keyB = await flow.db.createApiKey("second", "synthetic-machine", [], null, null, { providerConnectionIds: [b.id] });
+    await flow.db.updateSettings({ requireApiKey: true });
+    chatReturns(() => new Response('data: {"type":"text","msg":"fixture answer"}\n\n', { headers: { "content-type": "text/event-stream" } }));
+    for (const headers of [{ authorization: `Bearer ${keyB.key}` }, { authorization: "Bearer synthetic-invalid" }, {}]) {
+      const refused = await flow.dispatch({ model, anthropic, id: a.id, headers });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+    }
+    expect(flow.network).not.toHaveBeenCalled();
+    const response = await flow.dispatch({ model, anthropic, id: a.id, headers: { authorization: `Bearer ${keyA.key}` } });
+    expect(response.status, await response.text()).toBe(200);
+    expect(sent()).toEqual(onA(da));
+    flow.network.mockClear();
+    const unpinned = await flow.dispatch({ model, anthropic, headers: { authorization: `Bearer ${keyB.key}` } });
+    expect(unpinned.status, await unpinned.text()).toBe(200);
+    expect(sent()).toEqual([[CREATE, cookie(otherValues), dispatcher, "error"], [CHAT, cookie(otherValues), dispatcher, "error"]]);
+  });
+});

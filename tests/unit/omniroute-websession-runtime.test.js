@@ -243,13 +243,16 @@ describe("ported OmniRoute web/session runtime helpers", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const executor = new YuanbaoWebExecutor();
-    const result = await executor.execute({
+    // The executor validates the first usable frame before returning its stream,
+    // so the fake clock must advance while execute() is still pending.
+    const pending = executor.execute({
       model: "deepseek-v3",
       body: { messages: [{ role: "user", content: "hi" }] },
       stream: true,
       credentials: { apiKey: "hy_user=u; hy_token=t" },
       signal: controller.signal,
     });
+    await vi.advanceTimersByTimeAsync(0);
 
     const chatCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/chat/conv1"));
     expect(chatCalls.length).toBe(1);
@@ -261,6 +264,7 @@ describe("ported OmniRoute web/session runtime helpers", () => {
     expect(chatSignal?.aborted).toBe(false);
 
     await vi.advanceTimersByTimeAsync(10_000);
+    const result = await pending;
     const text = await result.response.text();
     expect(text).toContain("hello");
   });

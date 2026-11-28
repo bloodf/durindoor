@@ -423,8 +423,11 @@ describe("credential filtering and session binding", () => {
 
   it("never exceeds the dashboard's cookie ceiling when probing chunks", async () => {
     const jar = new Proxy({}, { get: (_t, name) => cookie(String(name), VALUE, { domain: "chatgpt.com" }) });
-    const { fetch } = await capture({ p: chatgptPairing(), chromeOpts: { tabUrl: "https://chatgpt.com/", cookies: jar } });
-    expect(JSON.parse(fetch.mock.calls[0][1].body).cookies.length).toBeLessThanOrEqual(MAX_COOKIES);
+    const { fetch, result } = await capture({ p: chatgptPairing(), chromeOpts: { tabUrl: "https://chatgpt.com/", cookies: jar } });
+    // Whole cookie plus `.0`..`.16`: the overflow is refused before any POST instead of being cut to the ceiling.
+    expect(fetch.mock.calls.every(([, init]) => JSON.parse(init.body).cookies.length <= MAX_COOKIES)).toBe(true);
+    expect(result).toMatchObject({ ok: false, code: "incomplete_cookies" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each([

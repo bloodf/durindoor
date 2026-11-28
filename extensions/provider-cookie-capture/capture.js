@@ -254,14 +254,26 @@ async function readHashedFamily(chrome, plan, storeId, cancelled, now) {
 }
 
 /**
+ * Chunk families whose consumer reassembles every indexed chunk it is given, gap or not.
+ * NextAuth (`buildNextAuthSessionCookie`) keeps every `.N` sorted by index and drops the whole
+ * cookie as soon as any chunk exists, so a whole cookie never stands in for a broken chunk set.
+ * Other families (Arena's Supabase chunks) are read by their consumer from `.0` up to the first gap.
+ */
+const ALL_INDEX_CHUNK_PREFIXES = new Set(["__Secure-next-auth.session-token."]);
+
+/**
  * Exact-name reads of the approved cookies in the tab's own store; never enumerates the jar.
  *
  * Chunked families (`<name>.<n>`):
- *  - whole cookie present: chunks are read from `.0` up to the first gap or the cookie ceiling,
- *    exactly as before (the import contract lets complete chunks supersede the whole copy);
- *  - whole cookie missing: every canonical index `.0`..`.15` is read, even after a hole, plus the
- *    overflow sentinel `.16`. An approved chunk after a hole, or the sentinel, makes the capture
- *    `incomplete`: nothing is sent and nothing is truncated silently.
+ *  - whole cookie missing, or present in a family whose consumer reassembles every index
+ *    (NextAuth): every canonical index `.0`..`.15` is read, even after a hole, plus the overflow
+ *    sentinel `.16`. An approved chunk after a hole, or the sentinel, makes the capture
+ *    `incomplete`: nothing is sent and nothing is truncated silently;
+ *  - whole cookie present in a family read up to its first gap (Arena): chunks are read from `.0`
+ *    up to the first gap; when `.0`..`.15` are all present the `.16` sentinel is read too.
+ * The cookie ceiling never cuts a chunk family short. When the whole cookie plus its chunks would
+ * exceed it, the whole copy is left out, because every consumer drops it once chunks exist; a set
+ * that still does not fit is `incomplete`.
  * A chunk that is not a secure cookie of this host counts as absent, like any unapproved cookie.
  * A missing final chunk with no higher index present cannot be told apart from a complete set.
  *
@@ -290,27 +302,40 @@ async function readApprovedCookies(chrome, plan, storeId, cancelled) {
     await take(name);
     if (cancelled()) return done();
   }
+  const shadowed = new Set();
   for (const prefix of plan.cookiePrefixes) {
     const whole = plan.cookieNames.find((name) => prefix === `${name}.`);
-    if (whole !== undefined && found.some((cookie) => cookie.name === whole)) {
-      // Whole cookie present: probe contiguous chunks only, stopping at the first gap or the ceiling.
-      for (let index = 0; index < MAX_COOKIES && found.length < MAX_COOKIES; index += 1) {
-        if (!(await take(`${prefix}${index}`)) || cancelled()) break;
+    const wholePresent = whole !== undefined && found.some((cookie) => cookie.name === whole);
+    let chunkCount = 0;
+    if (wholePresent && !ALL_INDEX_CHUNK_PREFIXES.has(prefix)) {
+      // Read up to the first gap, as the consumer does; all of `.0`..`.15` present means `.16` is checked.
+      for (let index = 0; index <= MAX_COOKIES; index += 1) {
+        const chunk = await take(`${prefix}${index}`);
+        if (cancelled()) return done();
+        if (!chunk) break;
+        if (index === MAX_COOKIES) return done(false, true);
+        chunkCount += 1;
       }
-      if (cancelled()) return done();
-      continue;
+    } else {
+      // The chunks are (or override) the session. Read 0..MAX_COOKIES-1 and the sentinel.
+      let hole = false;
+      for (let index = 0; index <= MAX_COOKIES; index += 1) {
+        const chunk = await take(`${prefix}${index}`);
+        if (cancelled()) return done();
+        if (!chunk) { hole = true; continue; }
+        // The overflow sentinel, or a chunk after a hole: the set is not one complete session.
+        if (index === MAX_COOKIES || hole) return done(false, true);
+        chunkCount += 1;
+      }
     }
-    // Whole cookie missing: the chunks are the session. Read 0..MAX_COOKIES-1 and the sentinel.
-    let hole = false;
-    for (let index = 0; index <= MAX_COOKIES; index += 1) {
-      const chunk = await take(`${prefix}${index}`);
-      if (cancelled()) return done();
-      if (!chunk) { hole = true; continue; }
-      // The overflow sentinel, or a chunk after a hole: the set is not one complete session.
-      if (index === MAX_COOKIES || hole) return done(false, true);
-    }
+    if (wholePresent && chunkCount > 0) shadowed.add(whole);
   }
-  if (found.length > MAX_COOKIES || found.some((cookie) => cookie.value.length > 8192 || /[^\x20-\x7e]|;|^\s|\s$/.test(cookie.value))) return done(true);
+  if (found.some((cookie) => cookie.value.length > 8192 || /[^\x20-\x7e]|;|^\s|\s$/.test(cookie.value))) return done(true);
+  if (found.length > MAX_COOKIES) {
+    // Leave out whole copies that chunks supersede rather than cut a chunk family short.
+    for (let i = found.length - 1; i >= 0; i -= 1) if (shadowed.has(found[i].name)) found.splice(i, 1);
+    if (found.length > MAX_COOKIES) return done(false, true);
+  }
   return done();
 }
 

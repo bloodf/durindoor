@@ -262,7 +262,7 @@ describe("extension capture with the real chatgpt-web-codex descriptor", () => {
     const { result, sent } = await captureWith(pairing, harness);
 
     expect(result).toMatchObject({ ok: true, action: "create", cookieCount: 3 });
-    expect(harness.reads).toEqual([SESSION, `${SESSION}.0`, `${SESSION}.1`, `${SESSION}.2`]
+    expect(harness.reads).toEqual([SESSION, ...Array.from({ length: 17 }, (_, index) => `${SESSION}.${index}`)]
       .map((name) => ({ url: `${ORIGIN}/`, name, storeId: "tab-profile" })));
     expect(harness.grants.requested).toEqual([{ permissions: ["cookies"], origins: [`${ORIGIN}/*`, `${DASHBOARD}/*`] }]);
     expect(harness.grants.removed).toEqual(harness.grants.requested);

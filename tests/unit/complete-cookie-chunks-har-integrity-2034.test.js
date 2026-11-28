@@ -178,12 +178,12 @@ describe("capture with the whole cookie present", () => {
   it("keeps the contiguous probe after the whole cookie and lets complete chunks supersede it", async () => {
     const whole = await capture(await mint(PROVIDER, { action: "create", name: "whole" }), [jarCookie(BASE, SECRET)]);
     expect(whole.result).toMatchObject({ ok: true, cookieCount: 1 });
-    expect(whole.reads).toEqual([BASE, chunk(0)]);
+    expect(whole.reads).toEqual([BASE, ...chunkNames(MAX_COOKIES + 1)]);
     expect((await db.getProviderConnectionById(whole.result.connection.id)).apiKey).toBe(`${BASE}=${SECRET}`);
 
     const both = await capture(await mint(PROVIDER, { action: "create", name: "both" }), [jarCookie(BASE, "stale"), jarCookie(chunk(0), "head"), jarCookie(chunk(1), "tail")]);
     expect(both.result).toMatchObject({ ok: true, cookieCount: 3 });
-    expect(both.reads).toEqual([BASE, ...chunkNames(3)]);
+    expect(both.reads).toEqual([BASE, ...chunkNames(MAX_COOKIES + 1)]);
     expect((await db.getProviderConnectionById(both.result.connection.id)).apiKey).toBe(`${chunk(0)}=head; ${chunk(1)}=tail`);
   });
 });

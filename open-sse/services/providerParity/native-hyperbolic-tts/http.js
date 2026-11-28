@@ -42,14 +42,18 @@ export const withAcceptedJob = (result, modality, jobState = "accepted") => ({ .
 /** A caller input error: never the account's fault. */
 export const invalid = (message) => ({ ...createErrorResult(HTTP_STATUS.BAD_REQUEST, message), local: true });
 
-const timeoutError = () => Object.assign(new Error("request timed out"), { name: "TimeoutError" });
+// The default transport. A billable send whose outcome is unknown must never be
+// resent directly after a proxy failure. An injected fetchImpl gets the plain init.
+const defaultSend = (url, init, proxyOptions) => proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
+
+const timeoutError = () =>Object.assign(new Error("request timed out"), { name: "TimeoutError" });
 
 /**
  * One POST bounded by the caller's signal and a deadline. The wait ends on
  * either even when a transport ignores its signal; a late answer is discarded.
  * Throws an AbortError tagged `notSent` when the caller left before the send.
  */
-export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, credentials, signal, timeoutMs }) {
+export async function boundedSend(url, init, { fetchImpl = defaultSend, credentials, signal, timeoutMs }) {
   if (signal?.aborted) throw Object.assign(new Error("aborted before send"), { name: "AbortError", notSent: true });
   const deadline = new AbortController();
   const fetchSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;

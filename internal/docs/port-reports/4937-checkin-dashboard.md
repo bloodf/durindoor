@@ -1,0 +1,37 @@
+# Frozen #4937 check-in dashboard
+
+The dedicated `/dashboard/checkin` route exposes saved opt-in settings and explicit request-scoped actions. Monitor navigation adds one Check-in destination in the production data and mirrored shell data. Existing navigation markup, classes, props and entries remain unchanged.
+
+## Contract and behavior
+
+The UI follows the immutable API route at `10554b02c28d6e6aca67974b87c1f247004ce0c4`, route blob `16273c6b9ee09e0cb3fce8560cf0944dfd70ec25`, and pure configuration at `e28ba9725915055c36081b55436f9cc56b640d2e`, config blob `cf595e416ed2b43a91de9000cf67e476242c6a5d`. The UI and its test import no backend/auth modules.
+
+- Mount and reload issue GET `/api/checkin` and GET `/api/providers`. The latter is the existing dashboard connection DTO, stripped of credential fields server-side. UI state keeps only provider, account id and name. It filters active CodeBuddy CN/international, Qoder/global/CN, and MiniMax CN session-dispatch connections. The API remains authoritative for credential and proxy eligibility.
+- Save issues application/json PATCH `/api/checkin` with exactly `{enabled, selections:[{provider, accountId}], timezoneId?}`. Optional empty timezone is omitted. It validates unique pairs, the 100-account limit, nonempty enabled selection, and IANA timezone, required for MiniMax CN. Save is confirmed only after a fresh GET reload. No mount, selection, toggle, reload or save issues an action POST.
+- Probe issues POST `/api/checkin` with exactly `{mode:"probe"}`. Claim opens the shared confirmation dialog before POST `{mode:"claim"}`. The server uses saved selections only. Unsaved edits and disabled saved opt-in block actions. A synchronous in-flight guard prevents duplicate saves and actions.
+- Results follow the immutable controller/adapter DTO `{provider?, kind, message, credit?}`. There is no account id in this DTO, so the page does not invent account attribution. It renders only known provider ids, fixed kind descriptions, and finite nonnegative credit on confirmed claims. Raw messages, JSON and credential fields are never rendered. Empty, failed, unknown and malformed outcomes never imply success. They block further claims in this page session, including after reload, and never trigger automatic retries. Durable unknown fencing remains the server's responsibility.
+- GET lifecycle is `stopped`. Enabled means saved permission only. All explicit actions last for the request. Root startup and scheduler ownership are still required separately; the page makes no background activation claim.
+
+The UI reuses PageHeader, Card, Field, Input, Select, Checkbox, Button, ConfirmDialog and the existing API helper. Loading, empty choices, missing saved accounts, validation, pending, success, fixed HTTP/network errors and stale/unmounted responses have explicit handling. Sign-in and canonical-origin errors require reload. Failed saves retain the draft and block actions until reload.
+
+## Verification and limits
+
+The focused happy-dom suite renders the actual route and all shared controls with HTTP mocks only. It checks literal config/action/result fixtures, additive actual nav data, eligibility/filtering, timezone validation and focus, exact PATCH and reload, disabled behavior, confirmation/cancellation, duplicate prevention, fixed failures, ambiguous outcomes and stale responses. Anti-slop runs before this suite.
+
+Recorded checks: `pnpm run lint:anti-slop` passed with zero diagnostics, followed by `cd tests && node node_modules/vitest/vitest.mjs run unit/checkin-dashboard-4937.test.js --maxWorkers=2`, 32 tests passed. Scoped ESLint on the route, client and both nav files passed with `--max-warnings=0`, zero errors and zero warnings. Commands used private temporary HOME, DATA_DIR, TMPDIR and cache directories with a clean environment. No failure baseline changed. The starting checkout was `b52abf2bad787ee9f20afd49b7907021ef20679a`.
+
+UI mock-contract PASS is a bounded claim. It does not establish integrated #4937, native API/schema gate success, whole-provider parity, browser rendering, live claim success, or startup/scheduler integration. No browser, full suite, build, provider network, service restart or real account/data directory is used by this task.
+
+## Navigation gate recovery
+
+The recovery preserves all incumbent navigation entries and their order, adds Check-in to the two exact navigation expectation fixtures, and uses the existing concrete `checklist` animation. The unchanged `v5-icon-help` uniqueness test passes. The website mirrors `/dashboard/checkin` through its existing page re-export pattern.
+
+A dedicated demo handler registers GET, PATCH and POST `/api/checkin` additively. Its saved config defaults to disabled with no selections, and its only eligible account is the non-secret synthetic Qoder connection `demo-checkin-qoder`. GET returns lifecycle `stopped`; PATCH saves the explicit config; POST probe reports claimable without claiming, while confirmed claim produces a mock claimed result and subsequent claims report already-claimed within that handler session. No rewards or credit are issued, no provider is contacted, and no scheduler starts. The demo is not evidence of native API integration or durable server fencing.
+
+Recovery verification: anti-slop passed with zero diagnostics before the five-file run. From `tests/`, `node node_modules/vitest/vitest.mjs run unit/sidebar-icons.test.js unit/v5-int-03-shell.test.js unit/v5-icon-help.test.js unit/website-demo-contract.test.js unit/checkin-dashboard-4937.test.js --maxWorkers=2` passed all 162 assertions across five files, including 33 actual Check-in UI assertions. The added assertion drives the actual UI through the demo HTTP router, verifies default-off load, exact save/reload, probe, confirmed claim, and already-claimed outcomes, and rejects unexpected fetch routes. Scoped ESLint passed with zero warnings. The gate used private temporary HOME, DATA_DIR, TMPDIR and cache directories and a clean child environment. Test dependencies were restored offline from the frozen lockfile. Browser, build and full-inventory tests were excluded by the work order. API/schema gates and startup integration remain outstanding.
+
+## Third native gate recovery
+
+Reapplied the bounded candidate from `88c874d0fb35bdc9a061d8531fc33f4ccde7ed55` onto base `759f20a25574ccec2285060c79ed631e7e4c240f`. Added only Qoder to the account mock contract's expected provider list and a complementary non-secret Qoder backup with a distinct name, priority 2, disabled availability and inactive status. No quota is invented. The demo check-in handler still accepts only `demo-checkin-qoder`; the backup is excluded from the UI's active choices and from action eligibility. All incumbent provider assertions remain intact.
+
+Verification on this recovery: anti-slop passed first with zero diagnostics across 3526 files. The six explicit files `website-demo-contract.test.js`, `website-account-mocks.test.js`, `sidebar-icons.test.js`, `v5-int-03-shell.test.js`, `v5-icon-help.test.js` and `checkin-dashboard-4937.test.js` passed, 167 tests total including 33 actual UI tests. Scoped ESLint passed with zero warnings; `git diff --check` passed. Checks used private temporary HOME, DATA_DIR, TMPDIR and cache paths with a clean child environment. Browser, build, full inventory, provider requests and service operations were excluded. Native API/schema integration and startup/scheduler ownership remain pending. This is UI mock-contract PASS only.

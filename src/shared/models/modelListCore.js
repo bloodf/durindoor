@@ -28,7 +28,7 @@ import { comboMatchesKinds, comboToEntry, visibleComboMembers, buildComboOnlyMod
 import { makeKv } from "@/lib/db/helpers/kvStore.js";
 import { getProviderNodes } from "@/lib/db/repos/nodesRepo.js";
 import { createModelVisibilityLookup } from "@/sse/services/hiddenModelLookup.js";
-import { withCatalogDeadline } from "./catalogDeadline.js";
+import { LIVE_CATALOG_WAIT_MS, withCatalogDeadline } from "./catalogDeadline.js";
 import { isEffortSuffixedVariantOfListedId } from "../utils/effortSuffixedId.js";
 
 const modelsInFlight = new Map();
@@ -232,7 +232,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   new Set(options.allowedConnectionIds) : null;
   const activeConnectionByProvider = new Map();
   for (const conn of connections) {
-    if (scopedConnectionIds && isConnectionScopedSyncProvider(conn.provider) && !scopedConnectionIds.has(conn.id)) continue;
+    if (scopedConnectionIds && (conn.provider === "qwen-cloud" || isConnectionScopedSyncProvider(conn.provider)) && !scopedConnectionIds.has(conn.id)) continue;
     if (!activeConnectionByProvider.has(conn.provider)) {
       activeConnectionByProvider.set(conn.provider, conn);
     }
@@ -764,7 +764,11 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         const liveResolver = syncedModels || hasCuratedCompatibleModels ? null : providerLiveResolver || openAIStyleLiveResolver;
         // Taken before any lookup: a resolver may refresh the connection's tokens in place.
         const catalogIdentity = [providerId, conn.id, conn.apiKey, conn.accessToken, conn.providerSpecificData, guard];
-        const resolveLive = () => withCatalogDeadline(["live", ...catalogIdentity], () => liveResolver(conn, guard));
+        // Caller-owned Qwen work cannot join a shared flight: one disconnect
+        // must never abort another caller's catalog or replace its cached rows.
+        const resolveLive = () => providerId === "qwen-cloud" && options.signal
+          ? liveResolver(conn, guard, { signal: AbortSignal.any([options.signal, AbortSignal.timeout(LIVE_CATALOG_WAIT_MS)]) })
+          : withCatalogDeadline(["live", ...catalogIdentity], () => liveResolver(conn, guard));
         if (liveResolver && (!hasExplicitEnabledModels || providerLiveResolver || openAIStyleLiveResolver)) {
           try {
             const live = await resolveLive();
@@ -1133,14 +1137,19 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
  *   mode for discovery fetches. Defaults to `getProviderValidationGuard()` so
  *   direct callers (policy catalog, tests) always run guarded; the models
  *   routes pass the same resolution explicitly.
- * @param {{ exposeComboOnly?: boolean, allowedConnectionIds?: string[]|null }} [options] -
+ * @param {{ exposeComboOnly?: boolean, allowedConnectionIds?: string[]|null, signal?: AbortSignal }} [options] -
  *   `exposeComboOnly` is an internal override for callers that require the full
  *   direct-model catalog. `allowedConnectionIds` is the caller's API-key scope
  *   (empty or absent means unrestricted); it selects the connection whose
  *   models connection-scoped providers (including MLX, OpenCode Server and Grokified) list.
+ *   `signal` cancels only Qwen Cloud discovery; caller-owned builds do not share
+ *   their Qwen pending work or cache with other callers.
  * @returns {Promise<object[]>} OpenAI-format model entries.
  */
 export function buildModelsList(kindFilter, guard = getProviderValidationGuard(), options = {}) {
+  // Qwen consumes the signal below. Other resolvers retain their two arguments
+  // and existing catalog coalescing, deadlines and cache identities.
+  if (options.signal) return buildModelsListImpl(kindFilter, guard, options);
   // A verified request must never share an account-bound result with another key.
   if (options.verifiedKey) return buildModelsListImpl(kindFilter, guard, options);
   // #6440: store the impl promise itself so concurrent same-kind callers get

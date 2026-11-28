@@ -1,4 +1,4 @@
-const { isFunction } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isFunction } = require("../../shared/utils/typeChecks.cjs");
 const { exec } = require("child_process");
 const fs = require("fs");
 const path = require("path");

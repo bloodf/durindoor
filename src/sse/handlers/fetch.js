@@ -10,6 +10,7 @@ import {
 import { getCombos, getComboForModel, getApiKeyByKey, getProviderConnections } from "@/lib/localDb";
 import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
 import { handleFetchCore } from "open-sse/handlers/fetch/index.js";
+import { parseContext7LibraryId } from "open-sse/shared/context7LibraryId.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
@@ -73,22 +74,9 @@ async function routeFetch(request, body, { reqUrl, providerInput, targetUrl }, {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: url");
   }
 
-  // Validate URL format
-  try {
-    new URL(targetUrl);
-  } catch {
-    log.warn("FETCH", "Invalid URL", { url: targetUrl });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid URL format");
-  }
-
-  // SSRF guard: reject internal/private/metadata targets, including
-  // hostnames that merely resolve to one (DNS lookup, not just literal checks).
-  try {
-    await assertPublicUrlResolved(targetUrl);
-  } catch (err) {
-    log.warn("FETCH", "Blocked URL", { url: targetUrl });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
-  }
+  // Target checks wait until handleSingleProviderFetch. A raw URL/DNS check
+  // here runs before combo expansion and alias resolution, so a Context7
+  // library reference is rejected before any member provider exists.
 
   // Keep the admission epoch unchanged across combo and account fallback attempts.
   const usageContext = { billingEpoch: apiKeyAuth.billingEpoch, usageEventId: `${getRequestId(request)}:${reqUrl.pathname}`, endpoint: reqUrl.pathname, comboId: null, comboName: null };
@@ -182,6 +170,49 @@ export function normalizeFetchProviderInput(providerInput) {
   return providerInput;
 }
 
+// Context7's `url` is a library reference, not a generic fetch target. Check
+// it only after the member provider is resolved, and before credentials or
+// transport. The shared parser is the strict grammar. The public DNS/URL
+// check uses the fixed canonical https://context7.com target, never the
+// client host. Every other provider still requires an absolute URL and the
+// same public-DNS rejection on that URL. A combo name is not a provider:
+// an unexpanded combo is never treated as Context7, and each member of a
+// mixed combo keeps its own guard.
+const CONTEXT7_CANONICAL_FETCH_TARGET = "https://context7.com";
+const CONTEXT7_LIBRARY_REFERENCE_ERROR =
+  'Context7 fetch expects a library reference such as "https://context7.com/reactjs/react.dev" or "/reactjs/react.dev"';
+
+async function validateResolvedFetchTarget(providerId, targetUrl) {
+  if (providerId === "context7") {
+    if (!parseContext7LibraryId(targetUrl)) {
+      log.warn("FETCH", "Invalid Context7 library reference", { url: targetUrl });
+      return errorResponse(HTTP_STATUS.BAD_REQUEST, CONTEXT7_LIBRARY_REFERENCE_ERROR);
+    }
+    try {
+      await assertPublicUrlResolved(CONTEXT7_CANONICAL_FETCH_TARGET);
+    } catch (err) {
+      log.warn("FETCH", "Blocked URL", { url: CONTEXT7_CANONICAL_FETCH_TARGET });
+      return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
+    }
+    return null;
+  }
+
+  try {
+    new URL(targetUrl);
+  } catch {
+    log.warn("FETCH", "Invalid URL", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid URL format");
+  }
+
+  try {
+    await assertPublicUrlResolved(targetUrl);
+  } catch (err) {
+    log.warn("FETCH", "Blocked URL", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
+  }
+  return null;
+}
+
 async function handleSingleProviderFetch(body, providerInput, request, apiKey, apiKeyId, usageContext, settings, comboRouting = null) {
   const targetUrl = body.url;
   const format = body.format;
@@ -203,6 +234,9 @@ async function handleSingleProviderFetch(body, providerInput, request, apiKey, a
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `Provider ${providerId} does not support web fetch`);
   }
   const fetchConfig = { ...providerConfig, firecrawlBaseUrl: settings.firecrawlBaseUrl || "" };
+
+  const targetError = await validateResolvedFetchTarget(providerId, targetUrl);
+  if (targetError) return targetError;
 
   if (providerInput !== providerId) {
     log.info("ROUTING", `${providerInput} → ${providerId}`);

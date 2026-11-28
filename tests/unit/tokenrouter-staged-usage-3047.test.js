@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: vi.fn() }));
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
-import { getTokenRouterUsage } from "../../open-sse/services/usage/tokenrouter.js";
+import { getTokenRouterUsage } from "../../open-sse/services/usage/tokenrouterQuotaAdapter.js";
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const wallet = { data: { topUpBalance: 70, voucherEfficientAmount: 30.019508 } };

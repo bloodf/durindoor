@@ -1,14 +1,38 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({
-  dir: "", launcher: null, operator: true,
-  credentials: vi.fn(),
-  markUnavailable: vi.fn(),
-  save: vi.fn(),
-  created: vi.fn(),
-  connection: vi.fn(),
-  updated: vi.fn(),
-}));
+const m = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  // Isolation boundary (#2790): the routes below reach the real DB layer through
+  // request correlation's billing-epoch read, which opens ${DATA_DIR}/db/data.sqlite.
+  // Claim a fixture-private data directory before any import runs, so the DB modules
+  // never resolve to the run-wide DATA_DIR where parallel fixtures would open the
+  // same SQLite file and fail with "database is locked". The browser profiles keep
+  // their own private root, and the handle is closed before the directory is removed.
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-web-registration-data-"));
+  const profileRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-web-registration-profile-"));
+  const previous = {
+    DATA_DIR: process.env.DATA_DIR,
+    DURINDOOR_DATABASE_ENGINE: process.env.DURINDOOR_DATABASE_ENGINE,
+    DURINDOOR_PG_URL: process.env.DURINDOOR_PG_URL,
+  };
+  process.env.DATA_DIR = dataDir;
+  process.env.DURINDOOR_DATABASE_ENGINE = "sqlite";
+  delete process.env.DURINDOOR_PG_URL;
+  // Another fixture's adapter handle must never be reused for this private file.
+  delete global._dbAdapter;
+  return {
+    dir: profileRoot, dataDir, profileRoot, previous,
+    launcher: null, operator: true,
+    credentials: vi.fn(),
+    markUnavailable: vi.fn(),
+    save: vi.fn(),
+    created: vi.fn(),
+    connection: vi.fn(),
+    updated: vi.fn(),
+  };
+});
 
 vi.mock("@/dashboardGuard", () => ({
   isOperatorRequest: vi.fn(async () => m.operator),
@@ -88,6 +112,14 @@ const route = (kind, extra = {}, init = {}) => {
   const endpoint = kind === "image" ? "/v1/images/generations" : "/v1/video/generations";
   return (kind === "image" ? images : videos)(new Request(`http://localhost${endpoint}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: JSON.stringify({ model: `adobe-firefly-web/synthetic-${kind}`, prompt: "synthetic prompt", ...extra }), ...(init.signal ? { signal: init.signal } : {}) }));
 };
+beforeAll(async () => {
+  // Open the fixture's own database before any request: the correlation
+  // boundary reads the billing epoch from it, and a handle opened here is
+  // outside the fake-timer windows the request tests install.
+  const { getAdapter } = await import("@/lib/db/driver.js");
+  await getAdapter();
+});
+
 beforeEach(() => {
   vi.clearAllMocks(); m.save.mockResolvedValue(true); m.markUnavailable.mockResolvedValue({ shouldFallback: false }); rows.clear(); counter = 0; m.operator = true;
   m.dir = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-registration-"));
@@ -99,6 +131,19 @@ beforeEach(() => {
   m.credentials.mockImplementation(async () => { const row = rows.values().next().value; return row ? { ...row, connectionId: row.id } : null; });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); fs.rmSync(m.dir, { recursive: true, force: true }); });
+
+afterAll(async () => {
+  // Close the driver's handle before the directory goes away: sql.js flushes
+  // unsaved pages during close().
+  try { await global._dbAdapter?.instance?.close?.(); } catch { /* already closed */ }
+  delete global._dbAdapter;
+  for (const [key, value] of Object.entries(m.previous)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  fs.rmSync(m.dataDir, { recursive: true, force: true });
+  fs.rmSync(m.profileRoot, { recursive: true, force: true });
+});
 
 describe("registered consumer Firefly lifecycle and public media paths (closed mocks)", () => {
   it("creates a disabled auth-none profile, redacts handles, rejects handle replacement and creates distinct profiles", async () => {

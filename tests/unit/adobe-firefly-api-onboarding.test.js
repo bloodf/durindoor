@@ -10,7 +10,8 @@
 // answered below, an unexpected URL fails the test, and every credential is
 // synthetic. Passing here says nothing about the live service or about any
 // organization's entitlement.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
 
 const m = vi.hoisted(() => ({
   credentials: vi.fn(),
@@ -20,6 +21,30 @@ const m = vi.hoisted(() => ({
   connection: vi.fn(),
   updated: vi.fn(),
 }));
+
+// Isolation boundary (#2790): the routes below reach the real DB layer through
+// request correlation's billing-epoch read, which opens ${DATA_DIR}/db/data.sqlite.
+// Claim a fixture-private data directory before any import runs, so the DB modules
+// never resolve to the run-wide DATA_DIR where parallel fixtures would open the same
+// SQLite file and fail with "database is locked". The handle is closed before the
+// directory is removed.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "firefly-onboarding-data-"));
+  const previous = {
+    DATA_DIR: process.env.DATA_DIR,
+    DURINDOOR_DATABASE_ENGINE: process.env.DURINDOOR_DATABASE_ENGINE,
+    DURINDOOR_PG_URL: process.env.DURINDOOR_PG_URL,
+  };
+  process.env.DATA_DIR = dir;
+  process.env.DURINDOOR_DATABASE_ENGINE = "sqlite";
+  delete process.env.DURINDOOR_PG_URL;
+  // Another fixture's adapter handle must never be reused for this private file.
+  delete global._dbAdapter;
+  return { dir, previous };
+});
 
 vi.mock("@/dashboardGuard", () => ({
   isOperatorRequest: vi.fn(async () => true),
@@ -189,6 +214,14 @@ async function expectNoSecrets(response) {
   for (const secret of SECRETS) expect(text).not.toContain(secret);
 }
 
+beforeAll(async () => {
+  // Open the fixture's own database before any request: the correlation
+  // boundary reads the billing epoch from it, and a handle opened here is
+  // outside the fake-timer windows the request tests install.
+  const { getAdapter } = await import("@/lib/db/driver.js");
+  await getAdapter();
+});
+
 beforeEach(() => {
   calls = [];
   vi.clearAllMocks();
@@ -211,6 +244,18 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   global.fetch = originalFetch;
+});
+
+afterAll(async () => {
+  // Close the driver's handle before the directory goes away: sql.js flushes
+  // unsaved pages during close().
+  try { await global._dbAdapter?.instance?.close?.(); } catch { /* already closed */ }
+  delete global._dbAdapter;
+  for (const [key, value] of Object.entries(isolated.previous)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  fs.rmSync(isolated.dir, { recursive: true, force: true });
 });
 
 describe("create: two explicit modes, client ID in both", () => {

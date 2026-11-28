@@ -22,6 +22,7 @@ const SEDIMENT_PREFIX = "sediment://";
 
 
 async function fetchDownloadUrl(endpoint, ctx) {
+  if (ctx.signal?.aborted) return null;
   const headers = {
     ...browserHeaders(),
     ...oaiHeaders(ctx.sessionId, ctx.deviceId),
@@ -68,6 +69,7 @@ const IMAGE_DOWNLOAD_MAX_BYTES = 8 * 1024 * 1024;
 
 
 async function imageUrlToCachedImageUrl(signedUrl, ctx, imageContext) {
+  if (ctx.signal?.aborted) return null;
   const headers = buildImageDownloadHeaders(signedUrl, ctx);
   if (!headers) return null;
 
@@ -80,24 +82,29 @@ async function imageUrlToCachedImageUrl(signedUrl, ctx, imageContext) {
       signal: ctx.signal,
       // Required for binary payloads; otherwise raw image bytes get mangled by UTF-8 decoding.
       byteResponse: true,
+      sameOriginRedirects: true,
     });
-  } catch (err) {
-    ctx.log?.warn?.(
-      "CGPT-WEB",
-      `Image fetch failed: ${err instanceof Error ? err.message : String(err)}`
-    );
+  } catch {
+    ctx.log?.warn?.("CGPT-WEB", "Image fetch failed");
     return null;
   }
 
   if (response.status !== 200) {
     ctx.log?.warn?.(
       "CGPT-WEB",
-      `Image fetch returned HTTP ${response.status} (${(response.text || "").slice(0, 120)})`
+      `Image fetch returned HTTP ${response.status}`
     );
     return null;
   }
 
-  if (response.text == null || response.text.length === 0) return null;
+  if (ctx.signal?.aborted || response.text == null || response.text.length === 0) return null;
+  // Bound the encoded body before allocating the decoded buffer. The TLS
+  // transport buffers its reply; this caps decoding/cache allocation, not wire bytes.
+  if (response.text.length > Math.ceil(IMAGE_DOWNLOAD_MAX_BYTES / 3) * 4 + 512) return null;
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > IMAGE_DOWNLOAD_MAX_BYTES) return null;
+  const responseMime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (!/^image\/(?:png|jpeg|webp|gif|avif)$/.test(responseMime ?? "")) return null;
 
   // tls-client-node already returns binary bodies as a "data:<mime>;base64,..."
   // string (see node_modules/tls-client-node/dist/response.js — its bytes()
@@ -116,6 +123,7 @@ async function imageUrlToCachedImageUrl(signedUrl, ctx, imageContext) {
     bytes = Buffer.from(response.text, "binary");
     mime = response.headers.get("content-type")?.split(";")[0]?.trim() || "image/png";
   }
+  if (mime !== responseMime || ctx.signal?.aborted) return null;
   if (bytes.length === 0 || bytes.length > IMAGE_DOWNLOAD_MAX_BYTES) {
     if (bytes.length > IMAGE_DOWNLOAD_MAX_BYTES) {
       ctx.log?.warn?.(
@@ -144,8 +152,9 @@ function buildImageDownloadHeaders(signedUrl, ctx) {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:") return null;
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
   const isChatGptHost = url.hostname === "chatgpt.com" || url.hostname.endsWith(".chatgpt.com");
+  if (!isChatGptHost && url.hostname !== "files.oaiusercontent.com") return null;
   const headers = {
     ...browserHeaders(),
     Accept: "image/*,*/*;q=0.8",
@@ -162,6 +171,14 @@ function buildImageDownloadHeaders(signedUrl, ctx) {
 const __buildImageDownloadHeadersForTesting = buildImageDownloadHeaders;
 
 
+/**
+ * Resolve #5324 direct download_url candidates through the same selected TLS
+ * egress, 60s timeout, abort signal, 8 MiB cache limit and raster MIME check as
+ * pointer lookups. HTTPS ChatGPT hosts retain session headers; the fixed
+ * files.oaiusercontent.com CDN never receives session/bearer/account headers.
+ * Foreign origins, URL credentials/ports and cross-origin redirects fail closed.
+ * No generation replay, browser fallback, signed-URL logging or direct fetch.
+ */
 function makeImageResolver(ctx) {
   // Cache resolutions across the same request — the same pointer can show up
   // on multiple SSE events (in-progress + finished_successfully). One HTTP
@@ -176,11 +193,10 @@ function makeImageResolver(ctx) {
       fileId = assetPointer.slice(FILE_SERVICE_PREFIX.length);
     } else if (assetPointer.startsWith(SEDIMENT_PREFIX)) {
       fileId = assetPointer.slice(SEDIMENT_PREFIX.length);
-    } else {
-      ctx.log?.warn?.("CGPT-WEB", `Unknown asset_pointer scheme: ${assetPointer}`);
     }
+    // Direct download_url candidates use the same validated binary pipeline.
 
-    let signedUrl = null;
+    let signedUrl = fileId ? null : assetPointer;
     if (fileId) {
       // Both endpoints return a chatgpt.com estuary URL signed for the
       // user's current session — that URL 403s without the cookie, so
@@ -223,12 +239,6 @@ function makeImageResolver(ctx) {
       );
     }
     cache.set(assetPointer, finalUrl);
-    if (finalUrl) {
-      const preview = finalUrl.startsWith("data:")
-        ? `data:... (${finalUrl.length} chars)`
-        : finalUrl.slice(0, 80) + "...";
-      ctx.log?.debug?.("CGPT-WEB", `Resolved ${assetPointer} → ${preview}`);
-    }
     return finalUrl;
   };
 }

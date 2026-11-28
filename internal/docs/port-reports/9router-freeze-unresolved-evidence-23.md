@@ -1,0 +1,63 @@
+# Frozen unresolved evidence 23
+
+Source boundary: 9router master `5ae63d22847e07042e235b40e1d926b65e509013`, frozen at `2026-11-27T23:49:25.752045Z`. Local implementation inspected at `bfe6f6eb8535855978614f6ffa2f7a6e7fe3f985`. This is a source-only evidence report, not product qualification or a parity-complete claim. No product or test changes, test execution, provider calls, browser work, installations, pushes or merges were performed.
+
+The starting evidence is [the primary report](9router-freeze-pr-dispositions-0376-0400.md), lines 9–11. [Frozen ownership](v5-upstream-freeze.md), line 18, assigns 9router to the root sync lane. That existing owner retains all three residuals; no separate implementation-owner claim was established in the bounded records inspected. This report creates no implementation assignment.
+
+## Pinned dispositions
+
+| Pinned PR | Disposition | Source, local proof, smallest remaining gap and owner |
+| --- | --- | --- |
+| [#4764](https://github.com/decolua/9router/pull/4764), `a759781a502ce92108351467882734aa030923e7` | unresolved, overlapping local behavior | [Exact comparison](https://github.com/decolua/9router/compare/ce4460ef79382bfddb4aa5fc0ff9f3cb0d5f95a8...a759781a502ce92108351467882734aa030923e7) adds provider wildcards, typed entries and restricted creation; local [modelAccess.js](../../../src/sse/services/modelAccess.js), lines 19–67, and [assertions](../../../tests/unit/api-key-model-access.test.js), lines 46–63 and 80–83, establish wildcard/alias overlap, while [key creation](../../../src/app/api/keys/route.js), lines 96–131, accepts local policy. Remaining proof is wildcard exclusion of combos, provider-as-model discovery/enforcement, restricted creation round-trip and the typed/provider picker flow, rather than absent filenames. Owner: root sync lane. |
+| [#4762](https://github.com/decolua/9router/pull/4762), `36c04cbf368cc465a4da58dd409cfaa18a12eaaf` | unresolved, marker residual already covered | [Exact comparison](https://github.com/decolua/9router/compare/1855aa44473e88feac9d3f131b9c0c5fc9706b68...36c04cbf368cc465a4da58dd409cfaa18a12eaaf) includes provider, catalog, translator, transport, CLI and quota changes beyond the marker; [prior port](open-prs-nov25-06-port-1.md), line 15, explicitly leaves those unreviewed. Local [decoder](../../../src/shared/models/_claudeCompat.js), lines 37–53, and [assertions](../../../tests/unit/claude-context-markers-4762.test.js), lines 31–55, prove recognized trailing-marker decoding only. Smallest next proof is a behavior ledger for the remaining exact-head patches against their existing provider/catalog owners and assertions, starting with DeepRelay transport/catalog below; do not repeat the marker port. Owner: root sync lane coordinating existing owners. |
+| [#4759](https://github.com/decolua/9router/pull/4759), `238d187a753220c7fbd649c876efce18f79cbdf3` | unresolved, deterministic-selection candidate | [Exact comparison](https://github.com/decolua/9router/compare/f39d8f07481ae8518e93175f0ecaaafa61573c6c...238d187a753220c7fbd649c876efce18f79cbdf3) selects exactly one ordered tier, rejects auto chaining and preserves selected-target adapters/access; local [combo.js](../../../open-sse/services/combo.js), lines 712–714, 1639–1655 and 1730–1733, treats auto as task reordering followed by fallback attempts. [Existing assertions](../../../tests/unit/combo-autoswitch.test.js), lines 135–174, prove light/critical classification and first-model preference, not one-tier selection. Smallest gap is an owner decision and focused assertion for one selected tier with no spillover into other tiers, then conservative rank/chaining/access cases. Owner: root sync lane. |
+
+## #4764 comparison detail
+
+All eight source paths have textual patches. The changed behavior is:
+
+- `EndpointPageClient.js` sends access on creation and resets its draft after success, cancel and close.
+- `KeyAccessControls.js` accepts trimmed typed entries, suppresses case-insensitive duplicates, loads connected providers and aliases, offers one sorted alias wildcard per provider, and labels whole-provider badges. It retains the model/combo picker and removal controls.
+- POST `/api/keys` validates optional access, rejects invalid input, passes it into creation and returns normalized access. The repository persists that normalized value, with unrestricted default.
+- `constants/keyAccess.js` recognizes only a nonempty single-segment `provider/*` wildcard. `services/keyAccess.js` resolves provider aliases/custom node prefixes, grants matching resolved models and search/fetch providers, filters model discovery, and does not grant combos through a provider wildcard.
+- Source tests assert restricted creation with trimming/deduplication and persistence; alias/full-id and custom-node wildcard routing; cross-provider and combo exclusion; resolved gates, provider-as-model access and catalog filtering; malformed wildcard rejection.
+
+Local access is a different schema. [modelAccess.js](../../../src/sse/services/modelAccess.js), lines 19–35, supports arbitrary globs and allow/deny rules; lines 39–67 build provider-id/alias/custom-node candidates and filter discovery. [api-key-model-access.test.js](../../../tests/unit/api-key-model-access.test.js), lines 47–63, asserts glob behavior, alias candidates and empty allow denial. In contrast, [apiKeyPolicy.js](../../../src/sse/services/apiKeyPolicy.js), lines 14–37, gives empty legacy allowedModels unrestricted semantics and exact identity matching with a bare-provider web compatibility rule. Neither schema can be equated to upstream access without checking the request boundary and combo grant rules.
+
+Local POST creation accepts policy through `resolveApiKeyPolicyInput` and returns it. The [round-trip test](../../../tests/unit/db-api-key-policy-roundtrip.test.js), lines 234–249, creates a key and then updates policy before export; that assertion is not proof of restricted-at-creation behavior. The [dashboard policy test](../../../tests/unit/dashboard-api-key-policy.test.js), lines 14–27, checks payload conversion and model toggling, not the pinned typed/provider controls. These are focused follow-up targets, not tests run by this report. The earlier [absence-based exclusion](open-prs-nov25-06.md), line 16, cannot close this row.
+
+## #4759 comparison detail
+
+All six source paths have textual patches. The dashboard adds the auto strategy and explains single-tier selection. `autoRouterClassifier.js` reads supported chat/Responses/Gemini/nested request shapes without double-counting, ignores system envelopes for semantic escalation, counts actual tool activity, size and modalities, tokenizes task intent to avoid quoted/identifier false positives, caps historical contribution and public score separately, and conservatively escalates empty, malformed, contextless or failed classification.
+
+`autoRouterSelection.js` validates distinct ordered nonempty targets, rejects self-reference and auto targets, selects rank from uncapped escalation score with no tier ceiling, and sends conservative classifications to the strongest target. The chat handler enables auto only per combo, validates selected combo chains, returns configuration errors as 400 without reclassifying unrelated lookup failures, delegates ordinary selected combos, preserves capacity adapters for selected plain models and propagates the auto path through recursion. A global auto setting falls back to ordinary fallback behavior. Outer-combo key access remains sufficient for its selected member.
+
+Source `auto-router.test.js` asserts semantic/structural classification, request-shape equivalence, cyclic input, all ranks, uncapped scores, invalid/self/chained targets and failed classifier fallback. Changed `key-access-handlers.test.js` asserts selected ordinary combos, selected-model adapters, restricted outer-combo access, global-auto fallback, lookup-error propagation and indirect chain rejection.
+
+Local smart routing retains all reordered members for the attempt loop. Its cited tests assert preferred ordering. This is concrete behavioral divergence, but does not by itself authorize replacing the local router or prove every source case absent. Extend the existing [combo-autoswitch.test.js](../../../tests/unit/combo-autoswitch.test.js) and handler targets only under the existing owner's implementation work. The earlier [absence-based exclusion](open-prs-nov25-06.md), line 18, cannot close this row.
+
+## #4762 proof boundary
+
+The comparison reports 59 commits and 200 changed files. That inventory is a source boundary, not a reason to exclude the PR. Text patches are available for 196 paths; four provider PNG assets have no textual patch and were not inspected. This pass inspected the marker, non-streaming projection and DeepRelay registry patches; it does not claim a complete behavior audit of the remaining patches.
+
+The pinned `modelMarkers.js` widens trailing markers to digits plus m/k. Local decoding deliberately requires a recognized routable model and preserves exact literal bracket IDs. The [prior residual report](1072-claude-context-markers.md), lines 3–17 and 49–68, records its narrower reviewed head, test contract and integration-owner boundary. [Classifier assertions](../../../tests/unit/chatcore-classifier-default-allow.test.js), lines 221–247, assert compatibility propagation and the synthetic severity response. Those assertions do not establish all pinned non-streaming projection behavior. The source also changes Gemini blocked/empty envelopes, thinking display propagation and error-payload handling in `nonStreamingHandler.js`.
+
+As one concrete later change, the [pinned DeepRelay registry](https://github.com/decolua/9router/blob/36c04cbf368cc465a4da58dd409cfaa18a12eaaf/open-sse/providers/registry/deeprelay.js), lines 39–79, defines the api.deeprelay.ai endpoint, balance usage, three wire transports, chat seed inventory and passthrough. Local [registry](../../../open-sse/providers/registry/deeprelay.js), lines 39–79, contains those contracts. The upstream comparison also adds `tests/unit/deeprelay-provider.test.js`; that exact local test path is absent. Matching inspected registry content is partial static evidence, not routing, usage or whole-PR proof. Reuse the active provider owner's evidence before any implementation. Other changed registries, usage services, translators, executors, OAuth/model discovery, CLI and dashboard paths still require exact-head behavior/assertion reconciliation; no terminal disposition is assigned here.
+
+## Source acquisition and validation
+
+Frozen base/head pairs come from [the tracked snapshot](v5-freeze-9router-open-prs.json), lines 4157–4187. Public immutable compare API reads succeeded for all three pairs, and each returned merge base equals its pinned base. No current PR metadata or post-freeze search was used. Responses were retained privately under `/var/tmp/durindoor-evidence-pc02m7sd/tmp/`; their SHA-256 values are respectively `a02deb0932909313cebffbac3e4ccf03d96a585002dc3d87562ccce441d2c118`, `500b6664ccf66dcee48d30c96976e004accc3356b53a510ccbba979494c29b3f`, and `49e332279aab17ea93ad33372c8d28d2a460f81c29f6f8baaec19c475fda8065` for #4764, #4762 and #4759. Acquisition used the supplied isolated-evidence runner, private HOME/DATA_DIR/TMPDIR/caches, stripped credentials, a 295-second outer ceiling and 45-second HTTP timeouts.
+
+An initial `git cat-file -t a759781a502ce92108351467882734aa030923e7` triggered the partial clone's lazy fetch and failed with `fatal: remote error: upload-pack: not our ref a759781a502ce92108351467882734aa030923e7`, printed twice. No Git fetch retry followed; the immutable HTTP comparisons supplied the source instead. Bounded reads also found no `~/.codex/RTK.md`, `src/shared/utils/apiKeyPolicy.js`, `src/sse/handlers/chat/comboRouting.js` or local `tests/unit/deeprelay-provider.test.js`; actual local implementations cited above were used, with no filename shims.
+
+The required docs check exited 0 with `Documentation integrity checks passed.` using this exact command:
+
+```sh
+timeout --kill-after=5 295 python3 /home/cortexos/Developer/github.com/bloodf/durindoor-sync/.orq/orders/run-isolated-evidence.py -- 'umask 077
+p=$(mktemp -d /var/tmp/dd-stream-boundary.XXXXXXXX) || exit 1
+trap '\''rm -rf -- "$p"'\'' EXIT
+mkdir -p "$p/home" "$p/data" "$p/tmp" "$p/cache" || exit 1
+env -i PATH="$PATH" HOME="$p/home" DATA_DIR="$p/data" TMPDIR="$p/tmp" XDG_CACHE_HOME="$p/cache" LANG=C.UTF-8 CI=true timeout 300 node scripts/check-docs.mjs'
+```
+
+Whitespace validation with `git diff --cached --check` passed. These checks establish documentation integrity only. Existing test assertions were read, not executed.

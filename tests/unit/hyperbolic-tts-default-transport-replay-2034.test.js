@@ -205,7 +205,7 @@ describe("Hyperbolic speech default transport", () => {
     expect(result.acceptedJob).toBeUndefined();
   });
 
-  it("sends once on a proxied 500 (unknown outcome) and a proxied 503 (refused, no accepted work)", async () => {
+  it("sends once on a proxied 500 and a proxied 503 with unknown outcomes", async () => {
     serve(json({ error: "x" }, 500), json({ error: "x" }, 503, { "retry-after": "3" }), speech());
     const adapter = createHyperbolicTtsAdapter();
     const failed = await synth(adapter);
@@ -214,7 +214,7 @@ describe("Hyperbolic speech default transport", () => {
     expect(legs()).toEqual(["proxy-a", "proxy-a"]);
     expectUnknownCost(failed, "submit-unknown");
     expect(busy.status).toBe(503);
-    expect(busy.acceptedJob).toBeUndefined();
+    expect(busy.acceptedJob).toMatchObject({ cost: null, costStatus: "unknown", meta: { jobState: "submit-unknown" } });
   });
 
   it("keeps static model discovery: no send without a synthesize call", async () => {

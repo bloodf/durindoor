@@ -239,7 +239,7 @@ describe("Hyperbolic speech failures", () => {
     expect(limited.resetsAtMs).toBeGreaterThan(Date.now());
     expect(unavailable).toMatchObject({ success: false, status: 503 });
     expect(limited.acceptedJob).toBeUndefined();
-    expect(unavailable.acceptedJob).toBeUndefined();
+    expect(unavailable.acceptedJob).toMatchObject({ cost: null, costStatus: "unknown", meta: { jobState: "submit-unknown" } });
     expectNoLeak(limited);
   });
 

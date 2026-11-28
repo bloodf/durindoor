@@ -34,18 +34,11 @@ Suite: `tests/unit/hyperbolic-tts-submit-503-accepted-job-2034.test.js` (20 test
 
 The seven cases that pass on both trees are the 429 and 4xx refusals and the control that shows the same loop does fail over after a 429.
 
-## Open conflict with two older assertions
+## Approved assertion migration
 
-Two older cases require the previous behavior. Both files are left byte-identical, so both cases **fail** on the fixed tree:
+The parent approved replacing the two older 503 absence assertions with positive `submit-unknown`, `cost: null`, and `costStatus: "unknown"` checks, and updating the default-transport case title. The 429 expectation and all other assertions and cases remain unchanged. The original source fix remains the first commit; this migration is separate.
 
-| File and line | Case | Assertion |
-| --- | --- | --- |
-| `tests/unit/native-hyperbolic-tts.test.js:242` | `keeps a bounded Retry-After on 429 and 503` | `expect(unavailable.acceptedJob).toBeUndefined()` |
-| `tests/unit/hyperbolic-tts-default-transport-replay-2034.test.js:217` | `sends once on a proxied 500 (unknown outcome) and a proxied 503 (refused, no accepted work)` | `expect(busy.acceptedJob).toBeUndefined()` |
-
-The assertions that precede each of these in the same case pass. The 429 assertion at line 241 of the first file passes. In the first file, the leak check on the 429 result comes after the failing line, so it no longer runs there. The new suite runs a leak check on both a 429 and a 503 result.
-
-`tests/__baseline__/known-fails.txt` is empty, so these two failures block the test gate until the two expectations are changed to require the `submit-unknown` job. That change needs the owner of those files to allow it. It is not part of this patch.
+With that exception applied, the affected suites pass together: `native-hyperbolic-tts.test.js` 52 tests, `hyperbolic-tts-default-transport-replay-2034.test.js` 16 tests, and `hyperbolic-tts-submit-503-accepted-job-2034.test.js` 20 tests, for 88 passed. The new regression suite was also rerun with the pre-fix `http.js`: 13 failed and 7 passed; restoring the fix produced 20 passed. Both runs used private temporary HOME, DATA_DIR, TMPDIR and cache directories, no credentials, and at most two workers.
 
 ## Limits
 

@@ -1396,10 +1396,21 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // internal `completed` guard makes this mutually exclusive with onStreamComplete,
   // so a completion racing a disconnect can never double-write the row.
   let abandonStreamingDetail = null;
+  const cookieUnknownProvider = provider === "maxai" || provider === "tencent-aistudio-web";
+  let cookieAccepted = false;
+  let cookieCompleted = false;
+  let cookieUnknownPromise = null;
+  // Only server-observed accepted work or executor-authored uncertainty calls this.
+  // Request/body/header markers never enter this accounting decision.
+  const recordCookieUnknown = () => {
+    if (!cookieUnknownProvider || cookieCompleted) return Promise.resolve();
+    return cookieUnknownPromise ||= recordMinimaxUnknown();
+  };
 
   const streamController = createStreamController({
     externalSignal: abortSignal,
     onDisconnect: (reason) => {
+      if (cookieAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, abortSignal?.aborted ? "abort" : "stream_cancel");
@@ -1407,6 +1418,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       if (onDisconnect) onDisconnect(reason);
     },
     onError: (error) => {
+      if (cookieAccepted) void recordCookieUnknown();
       finishProviderRequest();
       finishActiveDashboardSession("error");
       settleQuota(false, classifyQuotaTerminalReason(error));
@@ -1609,7 +1621,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     }
   }
 
-  // Unknown MiniMax POST outcomes are billable uncertainty, never successful usage.
+  // Unknown POST outcomes are billable uncertainty, never successful usage.
+  // Tencent/MaxAI reuse the MiniMax row contract without adding a quota receipt.
   // Numeric token placeholders satisfy the frozen row shape; metadata says unmeasured.
   // A ledger failure is logged, never turned into a second request or a lost error answer.
   const recordMinimaxUnknown = async () => {
@@ -1620,11 +1633,11 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
         endpoint: clientRawRequest?.endpoint || null,
         comboId, comboName, usageAttribution: clientRawRequest?.usageAttribution,
         tokens: { prompt_tokens: 0, completion_tokens: 0 },
-        cost: null, costStatus: "unknown", costSource: "minimax-unknown-outcome",
+        cost: null, costStatus: "unknown", costSource: cookieUnknownProvider ? `${provider}-unknown-outcome` : "minimax-unknown-outcome",
         status: "error", meta: { outcome: "unknown", tokenStatus: "unknown" },
       });
     } catch (error) {
-      log?.warn?.("USAGE", `minimax-code unknown-outcome receipt not recorded: ${error?.name || "Error"}`);
+      log?.warn?.("USAGE", `${provider} unknown-outcome receipt not recorded: ${error?.name || "Error"}`);
     }
   };
 
@@ -1633,6 +1646,25 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   try {
     const result = await executeProvider();
     providerResponse = result.response;
+    cookieAccepted = cookieUnknownProvider && providerResponse.ok;
+    if (provider === "maxai" && providerResponse[Symbol.for("durindoor.maxaiOutcomeUnknown")] === true) await recordCookieUnknown();
+    if (cookieAccepted && stream && providerResponse.body) {
+      const reader = providerResponse.body.getReader();
+      // Transport exceptions can contain credentials or opaque socket text. Preserve
+      // bytes and cancellation, but give downstream consumers only a fixed failure.
+      providerResponse = new Response(new ReadableStream({
+        async pull(controller) {
+          try {
+            const { value, done } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          } catch {
+            controller.error(new Error("Provider response interrupted"));
+          }
+        },
+        cancel(reason) { return reader.cancel(reason); },
+      }), { status: providerResponse.status, headers: providerResponse.headers });
+    }
     providerUrl = result.url;
     providerHeaders = result.headers;
     finalBody = result.transformedBody;
@@ -1712,6 +1744,10 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     } catch (error) {
       if (error?.name === "AbortError") throw error;
       upstreamError = { statusCode: response.status || 502, message: "Upstream provider error", resetsAtMs: null, rateLimitEvidence: null };
+    }
+    if (cookieUnknownProvider && upstreamError.errorBody?.error?.code === "upstream_outcome_unknown") {
+      await recordCookieUnknown();
+      return upstreamError;
     }
     if (provider === "minimax-code" && ["upstream_outcome_unknown", "gateway_timeout"].includes(upstreamError.errorBody?.error?.code)) {
       await recordMinimaxUnknown();
@@ -2051,6 +2087,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     clientRawRequest,
     traceId: timelineTraceId,
     onRequestSuccess: async (context = {}) => {
+      cookieCompleted = true;
       await settleQuota(true, "success");
       finishActiveDashboardSession("done");
       return onRequestSuccess?.({
@@ -2065,7 +2102,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     log,
     usageEventId: activeSessionRequestId,
     claudeClassifierCompat,
-    terminalProvenance,
+    terminalProvenance: cookieAccepted ? "upstream" : terminalProvenance,
     // port(omniroute): per-connection upstream timeout override (#10885).
     // Falls through to each handler's own RESPONSE_BODY_TIMEOUT_MS default
     // when the connection has no providerSpecificData.timeoutMs.
@@ -2078,6 +2115,11 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishActiveDashboardSession("done");
   };
   const finalizeBufferedResult = async (result) => {
+    if (cookieAccepted && !result?.success) {
+      await recordCookieUnknown();
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+    }
     if (!result?.success && result?.quotaTerminalReason) {
       const error = new Error(result.quotaTerminalReason);
       error.name = result.quotaTerminalReason === "abort" ?
@@ -2099,6 +2141,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return claudeFast && !result?.success ? { ...result, claudeRequestScoped: true } : result;
   };
   const failPostResponseHandling = async (error) => {
+    if (cookieAccepted) await recordCookieUnknown();
     const reason = classifyQuotaTerminalReason(error, { providerSignal });
     const aborted = reason === "abort";
     // Await the durable terminal before closing the request controller. The
@@ -2109,6 +2152,10 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     finishTimeline(aborted ? "aborted" : "error", aborted ? "abort" : "error", "failed to process provider response");
     const result = createErrorResult(aborted ? 499 : HTTP_STATUS.BAD_GATEWAY,
       aborted ? "Request aborted" : "Failed to process provider response");
+    if (cookieAccepted) {
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+    }
     return withCompressionHeader(claudeFast ? { ...result, claudeRequestScoped: true } : result, compressionHeaderValue);
   };
 
@@ -2180,10 +2227,33 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   }
 
   // Streaming response
-  const { onStreamComplete, onCoherentTerminal, onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ ...sharedCtx, credentials });
+  const callbacks = buildOnStreamComplete({ ...sharedCtx, credentials });
+  const { onCoherentTerminal, streamDetailId } = callbacks;
+  const onStreamAbandoned = (reason, snapshot) => {
+    if (cookieAccepted && !cookieCompleted) {
+      void recordCookieUnknown();
+      // Partial token estimates are not a second, measured usage event.
+      return callbacks.onStreamAbandoned(reason, snapshot ? { ...snapshot, usage: null } : null);
+    }
+    return callbacks.onStreamAbandoned(reason, snapshot);
+  };
+  const onStreamComplete = (...args) => {
+    if (cookieAccepted && (args[0]?.upstreamError || !cookieCompleted)) {
+      void recordCookieUnknown();
+      return callbacks.onStreamAbandoned("unknown_outcome");
+    }
+    return callbacks.onStreamComplete(...args);
+  };
   abandonStreamingDetail = onStreamAbandoned;
   try {
     const result = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, streamController, onStreamComplete, onStreamAbandoned, onCoherentTerminal, streamDetailId, signal: providerSignal, credentials });
+    if (cookieAccepted) {
+      // Carry accepted-work provenance as internal metadata. The public success/early-EOF
+      // consumer still needs the narrowly scoped repair recorded in the #2034 report.
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+      if (!result?.success) await recordCookieUnknown();
+    }
     if (!result?.success) await settleQuota(false, "stream_error");
     return await finalizeResponse(claudeFast ? { ...result, claudeFast, claudeRequestScoped: !result.success } : result);
   } catch (error) {

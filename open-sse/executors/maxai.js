@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
+import { MAX_PROVIDER_BODY_BYTES, RESPONSE_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
@@ -9,6 +11,13 @@ import { resolveMaxaiCredential } from "./maxaiCredentials.js";
 // Same code as MINIMAX_CODE_OUTCOME_UNKNOWN (minimax-code.js), which singleModel/postProcess.js
 // treats as terminal: the send may have been accepted, so it is never replayed.
 const OUTCOME_UNKNOWN = "upstream_outcome_unknown";
+const UNKNOWN_MESSAGE = "MaxAI did not confirm whether it processed the request. It was not retried; check the conversation before sending it again.";
+const outcomeUnknown = (status = 502) => {
+  const response = Response.json({ error: { message: UNKNOWN_MESSAGE, type: "provider_error", code: OUTCOME_UNKNOWN } }, { status });
+  // Server-only provenance survives caller cancellation before the error body is read.
+  response[Symbol.for("durindoor.maxaiOutcomeUnknown")] = true;
+  return response;
+};
 // Connection failures raised before the request could reach the vendor.
 const UNSENT_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT", "ERR_PROXY_CONNECTION_FAILED"]);
 /** True only when the thrown transport error proves the request never left. */
@@ -94,10 +103,52 @@ function openaiRequest(body, model) {
   const turns = (body.messages || []).map((m) => `${m.role}: ${isString(m.content) ? m.content : JSON.stringify(m.content ?? "")}`).join("\n");
   return { chat_mode: "pro_chat", conversation_id: crypto.randomUUID(), chat_history: [], message_content: [{ type: "text", text: turns }], chrome_extension_version: "webpage", model_name: model, prompt_id: "chat", prompt_name: "chat", prompt_inputs: { RELATED_QUESTION_CNT: "5", AI_RESPONSE_LANGUAGE: "English" }, doc_list: [], event_source: "web", streaming: true, prompt_type: "freestyle", feature_name: "immersive_chat", source_type: "NA", platform_feature: "web_app" };
 }
+/** Decode complete SSE lines across transport chunks. Only vendor terminals confirm completion.
+ * Malformed/unreadable accepted bodies use fixed diagnostics; no socket/body text escapes.
+ */
 function asOpenAIStream(response, model) {
-  if (!response.body) return response;
-  const reader = response.body.getReader(); const decoder = new TextDecoder();
-  const stream = new ReadableStream({ async pull(controller) { const { value, done } = await reader.read(); if (done) { controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n")); controller.close(); return; } const raw = decoder.decode(value, { stream: true }); const text = raw.replace(/^data:\s*/gm, "").split(/\r?\n/).filter((x) => x && x !== "[DONE]").map((line) => { try { const d = JSON.parse(line); if (d.usage) return `data: ${JSON.stringify({ id: "maxai", object: "chat.completion.chunk", model, choices: [], usage: d.usage })}\n\n`; const content = d.choices?.[0]?.delta?.content ?? d.delta ?? d.text ?? d.content; if (!isString(content)) return ""; return `data: ${JSON.stringify({ id: "maxai", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { content }, finish_reason: null }] })}\n\n`; } catch { return ""; } }).join(""); if (text) controller.enqueue(new TextEncoder().encode(text)); }, cancel(reason) { return reader.cancel(reason); } });
+  if (!response.body) return outcomeUnknown();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let pending = "", terminal = false, output = false;
+  const chunk = (choices, usage) => `data: ${JSON.stringify({ id: "maxai", object: "chat.completion.chunk", model, choices, ...usage && { usage } })}\n\n`;
+  const line = (raw) => {
+    const data = raw.replace(/^data:\s*/, "").trim();
+    if (!data || data.startsWith(":")) return "";
+    if (data === "[DONE]") { terminal = true; return ""; }
+    const d = JSON.parse(data);
+    if (d.error) throw new Error("Unconfirmed MaxAI response");
+    const content = d.choices?.[0]?.delta?.content ?? d.delta ?? d.text ?? d.content;
+    const finish = d.choices?.[0]?.finish_reason;
+    if (finish) terminal = true;
+    if (isString(content)) { output ||= content.length > 0; return chunk([{ index: 0, delta: { content }, finish_reason: finish || null }], d.usage); }
+    if (finish) return chunk([{ index: 0, delta: {}, finish_reason: finish }], d.usage);
+    if (d.usage) return chunk([], d.usage);
+    throw new Error("Unconfirmed MaxAI response");
+  };
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        const { value, done } = await reader.read();
+        pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        const lines = pending.split(/\r?\n/);
+        pending = done ? "" : lines.pop();
+        let text = lines.map(line).join("");
+        if (done) {
+          if (!terminal || !output) throw new Error("Unconfirmed MaxAI response");
+          text += "data: [DONE]\n\n";
+        }
+        if (text) controller.enqueue(encoder.encode(text));
+        if (done) controller.close();
+      } catch {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: { message: UNKNOWN_MESSAGE, type: "provider_error", code: OUTCOME_UNKNOWN } })}\n\n`));
+        controller.close();
+        void reader.cancel().catch(() => {});
+      }
+    },
+    cancel(reason) { return reader.cancel(reason); }
+  });
   return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });
 }
 export class MaxaiExecutor extends BaseExecutor {
@@ -135,26 +186,42 @@ export class MaxaiExecutor extends BaseExecutor {
     try { upstream = billed(await sender.sendRequest(this.buildUrl(), { method: "POST", headers, body: JSON.stringify(openaiRequest(body || {}, model)), redirect: "manual", signal }, proxyOptions)); }
     catch (error) {
       if (isQuotaDispatchUnavailable(error)) throw error;
-      const message = error?.message || "MaxAI request failed";
+      const message = "MaxAI request failed: network error";
       // The chat POST may have reached MaxAI before the connection failed. Only a connection
       // proven never to have been sent stays an ordinary failure; otherwise the outcome is
       // unknown and singleModel/postProcess.js never replays it.
-      const response = isUnsentError(error) ? fail(502, message) : Response.json({ error: { message, type: "provider_error", code: OUTCOME_UNKNOWN } }, { status: 502 });
+      const response = isUnsentError(error) ? fail(502, message) : outcomeUnknown();
       return { response, url: this.buildUrl(), headers, transformedBody: body };
     }
     if (upstream.status === 418 || (upstream.status >= 300 && upstream.status < 400)) return { response: fail(401, "MaxAI session expired"), url: this.buildUrl(), headers, transformedBody: body };
     if (upstream.status === 401 || upstream.status === 403) return { response: fail(upstream.status, "MaxAI session expired or rejected"), url: this.buildUrl(), headers, transformedBody: body };
-    if (!upstream.ok) return { response: upstream, url: this.buildUrl(), headers, transformedBody: body };
-    const response = stream ? asOpenAIStream(upstream, model) : await collectMaxai(upstream, model);
+    // No source guarantee establishes that a billable POST 5xx did no work, including 503.
+    if (upstream.status >= 500) return { response: outcomeUnknown(upstream.status), url: this.buildUrl(), headers, transformedBody: body };
+    if (!upstream.ok) return { response: fail(upstream.status, upstream.status === 429 ? "MaxAI quota or rate limit reached" : "MaxAI request rejected"), url: this.buildUrl(), headers, transformedBody: body };
+    const response = stream ? asOpenAIStream(upstream, model) : await collectMaxai(upstream, model, signal);
     return { response, url: this.buildUrl(), headers, transformedBody: body };
   }
 }
-async function collectMaxai(response, model) {
-  const text = await response.text(); const fragments = []; let usage;
-  for (const line of text.split(/\r?\n/)) { const data = line.replace(/^data:\s*/, ""); if (!data || data === "[DONE]") continue; try { const d = JSON.parse(data); if (d.usage) usage = d.usage; const value = d.choices?.[0]?.delta?.content ?? d.delta ?? d.text ?? d.content; if (isString(value)) fragments.push(value); } catch {} }
-  const content = fragments.join("");
-  const result = { id: "maxai", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] };
-  if (usage) result.usage = usage;
-  return Response.json(result);
+async function collectMaxai(response, model, signal) {
+  try {
+    // The same validated SSE decoder serves buffered and streamed callers. A bounded
+    // read also covers accepted HTTP 200 responses whose body never arrives.
+    const decoded = asOpenAIStream(response, model);
+    if (!decoded.ok) return decoded;
+    const text = await readBodyWithTimeout(decoded, { signal, timeoutMs: RESPONSE_BODY_TIMEOUT_MS, maxBytes: MAX_PROVIDER_BODY_BYTES });
+    const fragments = []; let usage;
+    for (const line of text.split(/\r?\n/)) {
+      const data = line.replace(/^data:\s*/, "");
+      if (!data || data === "[DONE]") continue;
+      const d = JSON.parse(data);
+      if (d.error) return outcomeUnknown();
+      if (d.usage) usage = d.usage;
+      const value = d.choices?.[0]?.delta?.content;
+      if (isString(value)) fragments.push(value);
+    }
+    const result = { id: "maxai", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: fragments.join("") }, finish_reason: "stop" }] };
+    if (usage) result.usage = usage;
+    return Response.json(result);
+  } catch { return outcomeUnknown(); }
 }
 export { CONFIG_URL as MAXAI_CONFIG_URL };

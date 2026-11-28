@@ -1,3 +1,4 @@
+import { getCapabilitiesWithSource } from "open-sse/providers/capabilities.js";
 import { NextResponse } from "next/server";
 import { getModelAliases, setModelAlias } from "@/lib/localDb";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
@@ -44,6 +45,7 @@ export async function GET() {
           // Includes independently known limits/defaults and every resolved
           // capability. Unknown ceilings stay unknown; no runtime token floor.
           caps: resolved.capabilities,
+          capsSource: getCapabilitiesWithSource(providerId, row.id, row.kind || row.type, resolved).capsSource,
         });
       }
     }

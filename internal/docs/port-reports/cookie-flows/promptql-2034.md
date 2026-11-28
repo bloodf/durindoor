@@ -4,7 +4,7 @@
 
 The three original cases and all 26 previously passing cases remain ordinary tests. The public-route block uses `tests/unit/helpers/cookiePublicFlow2034.js` unchanged: real authenticated operator pairing, import handlers, isolated SQLite, public OpenAI and Anthropic routes, registry selection, executor, stored client keys and strict proxy-pool selection. Browser capture and external vendor network are synthetic; operator permission checks are the narrow mocked boundary. No live sign-in, real cookies, vendor availability, real proxy transport or accounting completeness is claimed.
 
-The authorized product repair touches only `open-sse/executors/promptql.js`. The suite and this report are the only other changed files. No shared handler, fixture, registry, baseline, parser, HAR-expiry or chunk product code changed. Full local CI and independent review remain later qualification, outside this unit.
+The authorized product repair touches only `open-sse/executors/promptql.js`. The initial change also touches the own suite and this report. The subsequent request to fix the rejected gate authorizes correcting the conflicting refusal fixture in `tests/unit/review-x-executor-dispatch-gaps.test.js`. No shared handler, fixture, registry, baseline, parser, HAR-expiry or chunk product code changed. Full local CI and independent review remain later qualification, outside this unit.
 
 ## Frozen source and fallback semantics
 
@@ -65,8 +65,25 @@ node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-20
 
 Root ESLint: exit 0, 0 errors and 348 warnings. Anti-slop bundle and gate: exit 0, 0 diagnostics; no generated tracked diff. Related run: **189 passed in five files**, including the then-current 162-case own suite. The added exchange-deadline selector separately passed four cases. The initial development run's private-property expectations failed and were corrected to public behavior as described above. Final complete own suite: **174 passed, 0 failed, 0 skipped**, exit 0, 147.97 seconds. All 26 pre-existing cases are preserved and pass. Final anti-slop recheck also exited 0 with 0 diagnostics; `git diff --check` passed.
 
-Protected related run: **94 passed, 1 failed in two files**, exit 1. This is a real unresolved qualification conflict, not a passing gate. `tests/unit/review-x-executor-dispatch-gaps.test.js:131` expects two dispatch tickets after HTTP 400 with only `errors:[{message:"bad model"}]`. The safer behavior sends once because that generic prose proves no pre-execution refusal. The protected file is unchanged. The own suite now explicitly tests this same generic 400 as an ordinary no-replay case.
+Initial protected related run: **94 passed, 1 failed in two files**, exit 1. This was an unresolved qualification conflict at the initial handoff, not a passing gate. `tests/unit/review-x-executor-dispatch-gaps.test.js:131` expects two dispatch tickets after HTTP 400 with only `errors:[{message:"bad model"}]`. The safer behavior sends once because that generic prose proves no pre-execution refusal. At that initial handoff the protected file was unchanged. The own suite explicitly tests this same generic 400 as an ordinary no-replay case.
 
-Exact minimal orchestrator repair: retain the protected settlement-order assertions, but change its model-refusal network frame to the explicit GraphQL unknown-`llmConfigId` validation refusal (HTTP 400, no data), as exercised by the own public-route success case. Do not restore fallback for a generic `bad model`, generic GraphQL error or 5xx to satisfy the old fixture. Then rerun that protected file and subsequent qualification. No additional product repair is indicated by this conflict.
+The gate-repair follow-up applies the minimal fixture correction: the settlement-order case now receives the explicit GraphQL unknown-`llmConfigId` validation refusal (HTTP 400, no data), as exercised by the own public-route success case. Every settlement assertion remains, with additional assertions for HTTP 200 and the exact catalog/model-refusal/default-start/poll operation sequence. Generic `bad model`, generic GraphQL errors and 5xx still cannot authorize an alternative mutation; the real public-route regressions for those cases remain unchanged. No product code was changed in this follow-up.
 
 Remaining uncertainty: mocked vendor frames establish local runtime behavior only. No live session, vendor protocol completeness or physical proxy behavior is established. The shared receipt/accounting batch owns selected unknown-cost qualification; this unit does not claim it complete. No full inventory, build, browser, live-provider traffic, push, merge or PR watch was run.
+
+
+## Rejected-gate correction
+
+The native gate reported 289 passed and one failed across the six related files. Its deletion heuristic also flagged two removed lines in the own suite: those lines were the historical comment describing the original replay gap, not tests or assertions. Both original lines are restored byte-for-byte, followed by an additive clarification that the regressions below now prove the repair. Relative to the pre-repair base, the own suite has 205 additions and zero deletions. All original 26 cases and all new safety assertions remain intact.
+
+Follow-up run root: `/var/tmp/promptql-gate-fix.rpwH4DOR`, with a fresh private HOME, DATA_DIR, TMPDIR, caches and store, an empty inherited environment, explicit PATH/LANG/CI, 300-second command limits and two test workers. Dependencies are the existing private installation in this checkout. Commands are prefixed by `sh /var/tmp/promptql-gate-fix.rpwH4DOR/run`:
+
+```sh
+node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-promptql-2034.test.js tests/unit/promptql-import-dispatch.test.js tests/unit/promptql-provider.test.js tests/unit/provider-registration-web-batch-c.test.js tests/unit/review-w-promptql.test.js tests/unit/review-x-executor-dispatch-gaps.test.js --config tests/vitest.config.js --maxWorkers=2
+node node_modules/eslint/bin/eslint.js src
+node scripts/build-anti-slop-plugin.mjs
+node scripts/check-anti-slop.mjs
+git diff --check
+```
+
+Follow-up results: **290 passed, 0 failed, 0 skipped across six files**, exit 0, 129.83 seconds, including all 174 own-suite cases and the corrected settlement-order case. Root ESLint exited 0 with 0 errors and 348 warnings. The anti-slop bundle and gate both exited 0; the gate reported 0 diagnostics. `git diff --check` passed, and no generated tracked file changed. The earlier mocked-only and accounting limitations still apply.

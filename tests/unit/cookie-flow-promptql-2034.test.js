@@ -225,6 +225,10 @@ describe("promptql public route dispatch (#2034)", () => {
     });
   });
 
+  // Only failures that end before or at the single message mutation are listed; see the report
+  // for malformed, GraphQL-error, 5xx and stalled-body cases, which currently replay the thread.
+  // Historical description above retained verbatim; the additive regressions below
+  // now prove those replay defects are repaired. Explicit refusals keep their status.
   // Explicit prework/session/quota refusals retain their existing status contract.
   const failures = [
     ["quota", { StartThreadWithModel: () => new Response("slow down", { status: 429 }) }, ["exchange", "FetchLlmConfigs", "StartThreadWithModel"], 429],

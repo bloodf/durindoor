@@ -49,8 +49,10 @@ Private environment `/var/tmp/dd-orq.DqYYcQ` used stripped HOME, DATA_DIR, tempo
 
 ## Fixture reproduction
 
-The two authorized catalog relocations are not in the merge commit. On that commit, `tests/unit/frozen-existing-contract-4959.test.js` still imports `open-sse/services/clinepassModels.js`, and `tests/unit/qwen-cloud-region-discovery-2034.test.js` still mocks `open-sse/services/cloudflareModels.js`. The merged modules are `open-sse/services/catalogs/clinepassModels.js` and `open-sse/services/catalogs/cloudflareModels.js`. Pre-correction and post-correction results on committed trees follow in the next section after those commands finish.
+On merge commit `910cd154ff1060a29bf6da5d73aaeee34055a4d3`, before the path correction, the private command `cd tests && node node_modules/vitest/vitest.mjs run unit/frozen-existing-contract-4959.test.js unit/qwen-cloud-region-discovery-2034.test.js --maxWorkers=2` exited 1. `frozen-existing-contract-4959.test.js` failed to collect: `Cannot find module '/open-sse/services/clinepassModels.js'`. `qwen-cloud-region-discovery-2034.test.js` ran 39 tests, 38 passed, and `leaves another provider's resolver untouched` failed with `Cannot read properties of undefined (reading 'map')` at line 393. Log: `/var/tmp/dd-orq.DqYYcQ/tmp/fixture-before.log`.
+
+The correction changes only those two specifiers to `open-sse/services/catalogs/clinepassModels.js` and `open-sse/services/catalogs/cloudflareModels.js`. Assertions, mocked DTOs, and production behavior stay as they were. Post-correction results are recorded after that commit is tested.
 
 ## Focused verification
 
-Recorded after the committed candidate runs. Not a passing claim until the commands below exist.
+Recorded after the committed candidate runs. Not a passing claim until those commands finish.

@@ -13,19 +13,24 @@ import { ROLE } from "../translator/schema/index.js";
 // executor aliases the conversation-message id to the request id, so this
 // executor mints a fresh conversation-message uuid for every dispatch. The
 // request id, the root-request id and the account/session conversation
-// derivation stay as the shared executor produced them, and the China and
-// WorkBuddy gateways keep the shared alias untouched.
+// derivation stay as the shared executor produced them. The override covers
+// every international credential mode: OAuth, mixed credentials and the pure
+// API-key WorkBuddy mode all carry the fresh message id. Only the China
+// gateway keeps the shared alias untouched.
 export class CodeBuddyIntlExecutor extends DefaultExecutor {
   constructor() { super("codebuddy-intl"); }
 
   /**
    * Build the international gateway headers.
    *
-   * Only the conversation-message id is provider-local: it becomes a fresh
-   * uuid distinct from the request id. `X-Request-ID`,
+   * The conversation-message id is the only field this executor overrides: it
+   * becomes a fresh uuid distinct from the request id in every credential
+   * mode, including the pure API-key WorkBuddy mode. `X-Request-ID`,
    * `X-Conversation-Request-ID` and `X-Root-Request-ID` keep their shared
    * relationship, and `X-Conversation-ID` keeps the account/session
    * derivation (a fresh conversation when the request carries no session).
+   * The WorkBuddy auth, channel, regional, proxy and account/session
+   * contracts are otherwise unchanged.
    */
   buildHeaders(credentials = {}, stream = true, requestContext = null, model = "", body = null, wireBody = body) {
     const local = { ...credentials };

@@ -670,10 +670,15 @@ function startServer(updatePromise, installAccelerator) {
         const { initTray } = require("./src/cli/tray/tray");
         initTray({
           port,
+          // Quit contract: this launcher owns shutdown cleanup. exitAfterCleanup
+          // returns false when cleanup is refused (for example, MITM ownership
+          // could not be confirmed), and the tray must keep the launcher alive in
+          // that case instead of exiting and orphaning the app worker that still
+          // holds the system redirect state.
           onQuit: () => {
             isShuttingDown = true;
             console.log("\n👋 Shutting down from tray...");
-            exitAfterCleanup(0);
+            return exitAfterCleanup(0);
           },
           onOpenDashboard: () => openBrowser(url),
           ...callbacks

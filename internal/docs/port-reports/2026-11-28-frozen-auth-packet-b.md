@@ -6,9 +6,11 @@ Source-only qualification of five immutable `decolua/9router` comparisons. The c
 
 - Exact comparison: `decolua/9router` `f39d8f07481ae8518e93175f0ecaaafa61573c6c…78127501f43fe96eeb2a0ba265ba1db0f1cca41a`; diff SHA-256 `9735b21b24a097a8f07c3d980aeb0de9de6fe55042e979aec710008a917db269`.
 - Changed files / functional hunks: `open-sse/executors/codex.js` (detect and drop foreign reasoning by UUID-shaped ID or non-`gAAAAA` ciphertext before stored-ID stripping); `tests/unit/codex-foreign-reasoning.test.js` (three assertions covering foreign Grok blobs, id-less blobs, and retaining OpenAI/plain reasoning).
-- Local source witness: `open-sse/executors/grok-cli.js:152-175` drops foreign encrypted blobs on the *Grok* request path. This is the inverse direction and does not establish Codex filtering.
-- Fixture: no local fixture asserts Codex drops a Grok-encrypted item while preserving an OpenAI-sealed item. `tests/unit/grok-cli-foreign-reasoning.test.js:33-43` covers the opposite target/provider direction only.
-- Status: **unresolved**. Credited subset: none for this assigned Codex behavior. Execution: not run (source-only packet); live/account checks waived, not tested live. Remaining gap: Codex target filtering plus exact fixture are absent from the inspected local tree. Active claim: foreign-ID drop does not prove the `gAAAAA` ciphertext-class contract. Smallest next evidence: offline Codex transform fixture with foreign identified and id-less blobs, OpenAI-sealed blob, and plaintext-only reasoning assertions.
+- Local source witness: `open-sse/executors/codex.js:682-710` exports the UUID-shaped foreign-ID filter; `:1163-1168` calls it before stateless normalization. `:651-665` and `:888-896` support one-shot same-account recovery for invalid encrypted content.
+- Fixture witness: `tests/unit/azure-codex-request-compat-1072.test.js:151-240` already covers the transform, unknown provenance, tools and recovery in a broader fixture. The new `tests/unit/codex-foreign-reasoning-5141.test.js` directly exercises the exported filter and transform; see the separate proof report for execution.
+- Status: **unresolved** for the whole frozen head. Credited subset: Codex drops UUID-identified foreign reasoning before normalization. The original packet was source-only and its fixtures were not run; the new native proof is separate. Local policy deliberately preserves id-less and unrecognized-provenance ciphertext for recovery, while the frozen diff uses a `gAAAAA` prefix heuristic. This policy difference remains unresolved; no automatic defect or parity claim follows.
+
+Machine format: the accompanying JSON now contains one object with `meta` and five `entries`; its original source-only execution records remain distinct from the new native proof.
 
 ## #5134 — Grok CLI model catalog
 

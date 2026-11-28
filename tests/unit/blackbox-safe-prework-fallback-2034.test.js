@@ -235,7 +235,7 @@ describe("blackbox-web safe session prework fallback (#2034)", () => {
   });
 
   it.each(chatFailures)("keeps B's chat %s terminal after A's setup failed", async (label, answer) => {
-    const { da, db, headers } = await accounts();
+    const { a, b, da, db, key, headers } = await accounts();
     let sessions = 0;
     flow.network.mockImplementation((url) => {
       if (String(url).endsWith("/api/auth/session")) {
@@ -255,7 +255,29 @@ describe("blackbox-web safe session prework fallback (#2034)", () => {
     expect(text).not.toContain(PARTIAL);
     expect(text).not.toContain("synthetic provider detail");
     expect(text).not.toContain("cause:");
-    expect(rows().filter((row) => row?.status !== "error" || row?.costStatus === "unknown")).toEqual([]);
+    // The chat POST on B was sent and its outcome cannot be proven, so the executor
+    // marks it request-scoped and the hook records exactly one unknown-outcome
+    // receipt for the selected account. A never sent a chat, so it stays unbilled.
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    const [receipt] = rows();
+    expect(receipt).toMatchObject({
+      provider: "blackbox-web",
+      model: "gpt-4",
+      modality: "chat",
+      endpoint: "/api/v1/chat/completions",
+      connectionId: b.id,
+      apiKeyId: key.id,
+      apiKey: null,
+      status: "error",
+      cost: null,
+      costStatus: "unknown",
+      costSource: "blackbox-web-unknown-outcome",
+      tokens: { prompt_tokens: 0, completion_tokens: 0 },
+      meta: { outcome: "unknown", tokenStatus: "unknown" },
+    });
+    expect(JSON.stringify(receipt)).not.toContain(key.key);
+    expect(rows().filter((row) => row?.connectionId === a.id)).toEqual([]);
+    expect(rows().filter((row) => row?.status !== "error")).toEqual([]);
   });
 
   it("ignores client metadata on a healthy turn", async () => {

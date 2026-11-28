@@ -1,0 +1,9 @@
+# Cloudflare Workers AI neuron usage, backend stage
+
+Source: 9router #4957, base `87a74e1bda3677193c6f71a7e2100c90311f0689`, head `5e0bb52d7d5f95d876e7e320745c5235c72f1aaf`. The five-file comparison was inspected, including the dashboard normalizer and upstream test. Evidence19 and nov28-9router-existing-evidence-05 identify the handler, dispatch, registry flags and dashboard normalizer as the remaining path.
+
+The `cloudflare-ai` dispatcher sends the selected API token and account ID to the fixed Cloudflare GraphQL endpoint through the selected proxy. It queries `aiInferenceAdaptiveGroups` since UTC midnight. It reports the 10,000-neuron daily free allocation as a reference, not a spending cap. Fractional usage and over-allocation remain visible; the remaining percentage bottoms out at zero. Missing credentials, permission errors, invalid data and transport failures return a message rather than zero usage. Error bodies and exception text are not returned because they may contain credentials. Analytics can be delayed or sampled.
+
+The dashboard handoff DTO is `{ plan, requests, resetDate, quotas: { neurons: { name, used, total, unit, unlimited, remainingPercentage, resetAt } } }`. The separate dashboard follow-up must normalize the entries of `data.quotas` for `cloudflare-ai`, using the entry key when `name` is absent. This backend stage does not modify or verify the shared UI normalizer.
+
+Validation: the supplied isolated evidence command ran `unit/cloudflare-usage-4957.test.js`, `unit/cloudflare-ai-registry.test.js`, and `unit/provider-usage-route.test.js` with `--maxWorkers=2` and passed. Scoped `eslint` on the three changed backend files and the new test passed with one existing registry anonymous-export warning; `pnpm run check:docs` passed. No live account test was run; Heitor waived account access on 2026-11-28. Browser, full-suite and end-of-project checks were outside this stage.

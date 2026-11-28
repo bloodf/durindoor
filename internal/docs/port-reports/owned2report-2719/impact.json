@@ -61,6 +61,14 @@
   ],
   "otherPackageNameOccurrences": [
     {
+      "path": "package.json",
+      "match": "dependency-manifest importer declaration for the added package; dependency declaration, not source import"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "match": "dependency-manifest importer, package resolution/integrity/engine record, and snapshot; dependency metadata, not source import"
+    },
+    {
       "path": "open-sse/services/providerParity/native-bedrock-discovery/index.js",
       "match": "line 8: comment occurrence of exact added package name; not an import"
     },
@@ -129,9 +137,11 @@
   "requiredSuiteTotal": 100,
   "additionalNotPresent": {
     "path": "tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js",
-    "existsAtCandidate": false,
-    "existsAt2725Head": "1d128e86e052397affee4f75af269ee2d4cf28b9",
-    "disposition": "excluded; this 23-case suite exists only at #2725 head 1d128e86e052397affee4f75af269ee2d4cf28b9 under the fix-prefixed path; no future ancestry or selector fabricated",
+    "absentAtCandidate": "bf9b826e3ec31f301c582b39ef83b8ae47eedbd3",
+    "presentAt2725Head": "1d128e86e052397affee4f75af269ee2d4cf28b9",
+    "alsoPresentAtAuthoredEquivalent": "7a85b063",
+    "disposition": "excluded; the 23-case suite is absent at frozen candidate bf9b826e3ec31f301c582b39ef83b8ae47eedbd3, present at #2725 head 1d128e86e052397affee4f75af269ee2d4cf28b9 under the fix-prefixed path, and also present at authored-equivalent commit 7a85b063; no future ancestry or selector fabricated",
+    "caseCountDerivationAt2725": "describe.each has 3 orders, each with two plain tests (6 cases); it.each has 4 statuses (12 cases); the neighbouring failures describe has five plain tests (5 cases); total 6 + 12 + 5 = 23",
     "requiredCaseCountAt2725": 23
   },
   "staticCoverage": {
@@ -152,7 +162,7 @@
     "modeInspected": "--discover",
     "execution": "not-run",
     "staticFinding": "--discover constructs Vitest with related changed paths and writes selected files; ordinary related mode subsequently executes selected files in batches of 50, maxWorkers 4, forks, isolate.",
-    "fanoutFinding": "Review lane observed package-only related-discovery fanout at its train head; that selection was rejected before tests. This is an observation from a different train/artifact context, not an assertion that 3408 is this candidate\u2019s tracked inventory. The underlying Vitest default cause is unproven.",
+    "fanoutFinding": "Review lane observed package-only related-discovery fanout at its train head; that selection was rejected before tests. This is an observation from a different train/artifact context, not an assertion that 3408 is a frozen-head inventory count. The underlying Vitest default cause is unproven.",
     "reviewLaneConstraint": "Root gate owner must inspect --discover output before execution, investigate any unexpected additional selection, refuse full-inventory/browser/e2e fanout, and re-ask if discovery fans out. No arbitrary skip/filter is permitted; all genuinely selected related tests must pass."
   },
   "gateStatus": "evidence-only; no gate pass/readiness claim",
@@ -197,5 +207,5 @@
     "tests/unit/bedrock-aws-credentials.test.js",
     "tests/unit/bedrock-credential-boundaries.test.js"
   ],
-  "discoveryInputDisposition": "exact six changed source/test paths; excludes package.json, pnpm-lock.yaml, and unchanged local source imports; all added/changed dependency-consumer coverage is represented"
+  "discoveryInputDisposition": "exact six discovery paths: four changed source/test anchors (two source files and two tests) plus two unchanged required-present credential suites; excludes package.json, pnpm-lock.yaml, and unchanged local source imports; all added/changed dependency-consumer coverage is represented"
 }

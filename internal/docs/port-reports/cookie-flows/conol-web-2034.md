@@ -1,6 +1,6 @@
 # Conol Web cookie flow — #2034
 
-Status: **partial mocked evidence**. The focused integration test was run locally; the remaining acceptance gaps are listed below. No live sign-in or provider request was performed.
+Status: **mocked public-route evidence passes** (70 of 70 after the executor repair recorded in [the repair report](../repair-conol-public-terminal-flow-2034.md)). No live sign-in or provider request was performed. The completion-attempt notes below are historical: the predicted partial-EOF defect and the replay defects were reproduced and repaired there.
 
 The real registry descriptor at `open-sse/providers/registry/conol-web.js` describes `https://conol.ai` and the required `__Secure-better-auth.session_token` cookie. It declares no cookie chunk prefix, optional cookie, or localStorage key. The extension's fixed provider table has the same contract. The dashboard supports Cookie header, cURL and HAR parsing; cURL and HAR must identify the exact provider origin. A bare Cookie header cannot establish its origin. A numbered chunk or localStorage value is not an approved Conol credential here; the test checks server refusal rather than inventing support.
 
@@ -20,9 +20,35 @@ No upstream source was inspected or ported for this unit; the local registry's e
 
 The follow-up adds real public chat and messages route cases, each buffered and streamed. Two accounts are created through pairing and import, persisted in isolated SQLite, and bound to distinct strict proxy pools. Header, cURL and HAR parser candidates are imported and checked in storage before a pinned dispatch. Synthetic vendor responses are the only external network; each of the six requests is checked for the pinned account's cookie and dispatcher, and the response, connection listing and captured logs are checked for both account secrets. This is mocked evidence only, not a live-provider claim.
 
-The shared fixture does not allow caller-supplied public-request headers or body fields: `dispatch` constructs the request internally and only accepts the connection pin. The orchestrator should extend `dispatch` to accept explicit additional headers (and, for ownership tests, an optional body override), without replacing public route, admission, storage or selection. Seed real client API keys with `db.createApiKey`, enable `requireApiKey`, and pass their bearer or x-api-key headers through that extension. This is needed to test authenticated public dispatch and foreign-owner rejection; management pairing already uses the synthetic operator boundary.
+The additive shared fixture now accepts request headers and body fields. This unit consumes that interface unchanged. No shared helper extension is currently required. The initial nine cases, including the direct executor and builder/parser coverage, remain unchanged.
 
-Remaining acceptance work: safe-refusal fallback versus no replay after partial or uncertain accepted work; quota, malformed/HTML, abort and body deadline failures and absence of a success terminal; authenticated caller and foreign-owner cases; and public-route error redaction. The existing update and invalid-origin/expiry tests use the older isolated adapter fixture, not this public-route fixture. The new positive cases do not establish these behaviors. No product defect is established by this follow-up.
+## Completion attempt (2026-11-28)
+
+Added 61 ordinary cases (70 total including the original nine), with no skipped, expected-failure or weakened cases:
+
+- All four endpoint/mode combinations authenticate a real stored client key scoped to account A, dispatch that account through its strict proxy, and refuse account B, invalid keys and missing keys before network access. Both bearer and Anthropic x-api-key admission are exercised.
+- All three parser inputs are submitted through pairing/import as an update, checked in real storage, and dispatched under a real stored key across all four combinations. The sibling account must remain unchanged. Cookie headers have no intrinsic origin; the existing explicit Conol origin is supplied to import.
+- Real public fixture imports reject wrong origin, expired metadata, unsupported localStorage and a different update target without connection writes; foreign operator pairing is refused. A valid replacement changes only the paired account.
+- Explicit session-creation 401/403/429 refusal must fall back from priority A to B, with exactly one A request and six B requests and the corresponding cookie/proxy snapshots.
+- Malformed frames, HTML, partial EOF, partial body reset, uncertain billable submission, pinned quota refusal, abort and body deadline each run across both endpoints and modes. Error status, no success terminal, no replay and redaction remain strict assertions. Abort/deadline additionally require body cancellation.
+
+This is added coverage, **not passing evidence**. No claim of completed acceptance or live provider behavior is made. Native isolated dependencies are required to execute it; no installation or shared dependency repair was attempted for this source-only unit.
+
+Exact attempted focused command (repository root):
+
+```sh
+env -i PATH="$PATH" LANG=C.UTF-8 CI=1 HOME=/var/tmp/conol2034-evidence-kvmeiW/home DATA_DIR=/var/tmp/conol2034-evidence-kvmeiW/data TMPDIR=/var/tmp/conol2034-evidence-kvmeiW/tmp XDG_CACHE_HOME=/var/tmp/conol2034-evidence-kvmeiW/cache timeout 300s node tests/node_modules/vitest/vitest.mjs run tests/unit/cookie-flow-conol-web-2034.test.js --config tests/vitest.config.js --maxWorkers=2
+```
+
+Result: exit 1 before collection, missing `tests/node_modules/vitest/vitest.mjs`. Using the same private environment and individual 300-second ceilings, direct root lint components also exited 1: `node node_modules/eslint/bin/eslint.js src` (missing ESLint), `node scripts/build-anti-slop-plugin.mjs` (missing esbuild), and `node scripts/check-anti-slop.mjs` (missing oxlint). Raw logs are `/var/tmp/conol2034-evidence-kvmeiW/{test,eslint,bundle,slop}.log`. No generated bundle changed. Full inventory and local CI were not run.
+
+### Bounded reproduction and repair boundary
+
+The `partial EOF` rows deliberately send successful session/model setup, a 202 billable message acceptance, then one `stream_event` text delta and EOF without `done`. They demand an error and no success terminal with no second account dispatch. Local source inspection shows `collectEvents` returns at EOF and `assistantText` accepts streamed text without requiring a completion marker. This predicts a false success; it is **not runtime-validated in this checkout** because collection was blocked. The exact minimal product repair to evaluate is in `open-sse/executors/conol-web.js`: retain whether the vendor stream reached an explicit completion marker and reject an incomplete stream before constructing a success response. Preserve the billable attempt's terminal state so the gateway cannot replay on another account. No product file was changed. Other potential failures, including abort/deadline cancellation and fallback behavior, must be determined by running these ordinary tests; they are not asserted as established defects.
+
+The orchestrator must supply isolated dependencies and rerun the focused file and lint on the new commit, retain any failing reproductions, and repair confirmed product defects separately before calling acceptance complete. There is no source acquisition after the freeze in this unit.
+
+## Historical evidence (preceding nine-case revision only)
 
 The focused command above was run with isolated dependencies and private paths under `/var/tmp/conol2034-run-*`; its final result is recorded below. Root lint components were run separately with the same environment and 300-second ceilings. Full CI is outside this worker's scope.
 

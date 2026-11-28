@@ -58,6 +58,9 @@ describe("review r origin helpers", () => {
       "/api/key-groups",
       "/api/key-groups/[id]",
       "/api/logs/export",
+      "/api/models-dev",
+      "/api/models-dev/import",
+      "/api/models-dev/refresh",
       "/api/token-saver/stream",
     ];
     expect(defaultSessionRoutes).toContain("/api/key-groups");

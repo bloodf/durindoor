@@ -73,10 +73,10 @@ Static source inspection found 97 relative imports in the added JavaScript files
 
 ## Evidence scope, provenance, and limits
 
-Historical source evidence comes from the frozen stage and transport commits and their tracked reports. Actual evidence here is limited to commit/path/blob identity, matching correction patch IDs, diff checksum, and the static import scan above. No dependencies were installed, no tests or package gates were run, and no live provider call was made. The parent private provenance index records original Deepgram and Fish Audio source evidence across two model families and HuggingFace across one; the new transport fixes are Anthropic-family work. The author set recorded in the tracked source report is opaque and is not an independent-review identity. Git author/committer metadata is not proof of model family or review.
+Historical source evidence comes from the frozen stage and transport commits and their tracked reports. Actual evidence here is limited to commit/path/blob identity, matching correction patch IDs, diff checksum, and the static import scan above. No dependencies were installed, no tests or package gates were run, and no live provider call was made. The parent private provenance index (authorSet; private evidence outside Git) records the source evidence. The author set recorded in the tracked source report is opaque and is not an independent-review identity. Repository Git identity is not proof of model family or review.
 
 The parent private four-package gate and an outside-family final review remain separate prerequisites. Their evidence is not established by this assembly. Therefore this candidate remains **NOT READY**.
 
 ## Commits
 
-The six candidate commits above retain source authorship and `-x` mapping where applicable. The Fish source-copy commit and transport commit metadata use the existing repository human identity. Subjects are Conventional Commit compliant; no model/AI identity, robot identity, or co-author trailer was added.
+The six candidate commits above retain source authorship and `-x` mapping where applicable. The Fish source-copy commit and transport commit metadata use the existing repository Git identity. Subjects are Conventional Commit compliant; no model/AI identity, robot identity, or co-author trailer was added.

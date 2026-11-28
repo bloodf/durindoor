@@ -84,6 +84,14 @@ export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, cred
   }
 }
 
+// The default transport for the billable job submit. The multipart FormData
+// body is not a shape proxyAwareFetch's own body guard refuses to replay, so a
+// submit whose outcome is unknown after a proxy failure must be kept from being
+// resent directly. Reads keep the plain default; an injected fetchImpl is
+// called unchanged.
+const submitTransport = (url, init, proxyOptions) =>
+  proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
+
 /** Whether a failed send provably never reached Rev AI. */
 export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code);
 
@@ -153,7 +161,9 @@ export async function sendOnce(url, init, { modality, label, credentials, signal
   const secrets = revaiSecrets(credentials);
   let sent;
   try {
-    sent = await boundedSend(url, init, { fetchImpl, credentials, signal, timeoutMs });
+    sent = await boundedSend(url, init, {
+      fetchImpl: fetchImpl ?? (billable ? submitTransport : undefined), credentials, signal, timeoutMs,
+    });
   } catch (error) {
     if (provenUnsent(error)) {
       return { failure: signal?.aborted

@@ -445,3 +445,81 @@ it.each([
   expect(mocks.network.mock.calls.filter(([url]) => String(url).includes("generateAssistantResponse"))).toHaveLength(1);
   expect(mocks.updateProviderConnection).not.toHaveBeenCalled();
 });
+
+// The streamed metering repair trusts only executor-authored frames. These cases pin
+// the boundary: no-work EOF keeps its single sibling, a marker split across chunks
+// still counts, other providers' frames are not trusted, and no marker reaches clients.
+it("still gives a streamed Kiro EOF without output or metering its one sibling", async () => {
+  const { handleSingleModelChat } = await import("../../src/sse/handlers/chat/singleModel.js");
+  mocks.network.mockImplementation(async (url, init) => {
+    if (String(url).includes("getUsageLimits")) return Response.json({ usageBreakdownList: [] });
+    if (init.headers.Authorization === "Bearer synthetic-account-a") return response([]);
+    return response([frame("assistantResponseEvent", { content: "sibling completed" }), frame("messageStopEvent", {})]);
+  });
+  const result = await handleSingleModelChat({ model: `kiro/${MODEL}`, messages: [{ role: ROLE.USER, content: "test" }], stream: true },
+    `kiro/${MODEL}`, null, new Request("http://gateway.invalid/v1/chat/completions"), null, null, null,
+    { settings: mocks.settings, preResolvedCapabilities: {} });
+  const text = await result.text();
+  expect(text).toContain("sibling completed");
+  expect(result.upstreamPartialOutput).not.toBe(true);
+  const sends = mocks.network.mock.calls.filter(([url]) => String(url).includes("generateAssistantResponse"));
+  expect(sends.map(([, init]) => init.headers.Authorization)).toEqual(["Bearer synthetic-account-a", "Bearer synthetic-account-b"]);
+});
+
+it.each(["openai", "claude"])("keeps the internal work marker out of %s streamed client bytes", async (format) => {
+  const { handleSingleModelChat } = await import("../../src/sse/handlers/chat/singleModel.js");
+  mocks.network.mockImplementation(async (url) => {
+    if (String(url).includes("getUsageLimits")) return Response.json({ usageBreakdownList: [] });
+    return response([frame("meteringEvent", { usage: 0.01, unit: "credit" })]);
+  });
+  const result = await handleSingleModelChat({ model: `kiro/${MODEL}`, messages: [{ role: ROLE.USER, content: "test" }], stream: true,
+    ...(format === "claude" ? { system: "Synthetic test" } : {}) }, `kiro/${MODEL}`, null,
+  new Request(`http://gateway.invalid/v1/${format === "claude" ? "messages" : "chat/completions"}`), null, null, null,
+  { settings: mocks.settings, preResolvedCapabilities: {} });
+  const text = await result.text();
+  expect(result.upstreamPartialOutput).toBe(true);
+  expect(text).toMatch(/"error"/);
+  expect(text).not.toContain("upstreamPartialOutput");
+  expect([...result.headers.keys()].join(",")).not.toMatch(/partial/i);
+});
+
+describe("streaming handler work-evidence tap", () => {
+  const encoder = new TextEncoder();
+  const marker = 'data: {"error":{"message":"Kiro stream ended before messageStopEvent","type":"stream_error"},"upstreamPartialOutput":true}\n\n';
+  async function run(provider, chunks) {
+    const { buildOnStreamComplete, handleStreamingResponse } = await import("../../open-sse/handlers/chatCore/streamingHandler.js");
+    const { createStreamController } = await import("../../open-sse/utils/streamHandler.js");
+    const onEmptyStream = vi.fn();
+    const ctx = { provider, model: MODEL, connectionId: "account-a", requestStartTime: Date.now(), body: { messages: [] },
+      stream: true, clientRawRequest: { endpoint: "/v1/chat/completions" }, reqTag: "T", log: null, onEmptyStream };
+    const callbacks = buildOnStreamComplete(ctx);
+    const providerResponse = new Response(new ReadableStream({ start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    } }), { headers: { "content-type": "text/event-stream" } });
+    const result = await handleStreamingResponse({ ...ctx, providerResponse, sourceFormat: "openai", targetFormat: "openai",
+      streamController: createStreamController({ provider, model: MODEL }), onStreamComplete: callbacks.onStreamComplete,
+      onStreamAbandoned: callbacks.onStreamAbandoned, streamDetailId: callbacks.streamDetailId });
+    const text = await result.response.text();
+    return { result, text, onEmptyStream };
+  }
+
+  it("records a Kiro marker split across provider chunks and skips the empty-account bench", async () => {
+    const split = marker.indexOf("Partial");
+    const { result, onEmptyStream } = await run("kiro", [marker.slice(0, split), marker.slice(split)]);
+    expect(result.upstreamWorkEvidence).toEqual({ partialOutput: true });
+    expect(onEmptyStream).not.toHaveBeenCalled();
+  });
+
+  it("does not trust the marker from a provider whose frames come from upstream", async () => {
+    const { result, onEmptyStream } = await run("openai", [marker]);
+    expect(result.upstreamWorkEvidence).toBeUndefined();
+    expect(onEmptyStream).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a Kiro failure without the marker as ordinary empty-stream evidence", async () => {
+    const { result, onEmptyStream } = await run("kiro", [marker.replace("true}", "false}")]);
+    expect(result.upstreamWorkEvidence).toEqual({ partialOutput: false });
+    expect(onEmptyStream).toHaveBeenCalledOnce();
+  });
+});

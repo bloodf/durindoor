@@ -68,13 +68,15 @@ async function handleSuccess(ctx, state, attempt, result) {
     return terminal(response);
   }
   if (state.earlyEofOriginal || preferredConnectionId) return terminal(withRouteResponseHeaders(result.response, headerOptions));
-  // chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
-  // accepted with HTTP 2xx (#2034). It is an in-process property, never read from a client
-  // request, body or header.
-  const acceptedWork = OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
-  (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true);
   const held = await holdForEarlyEof(result.response);
   if (!held.failed || requestAborted(request, requestSignal)) return terminal(withRouteResponseHeaders(held.response, { provider, model, attempts: Math.max(1, state.accountAttempts) }));
+  // chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
+  // accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
+  // from a trusted executor failure frame while the peek reads it, so check after the
+  // peek. Both are in-process properties, never read from a client request, body or header.
+  const acceptedWork = (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
+  (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true)) ||
+  result.upstreamWorkEvidence?.partialOutput === true;
   if (acceptedWork) {
     // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
     // account replays it, and the flag stops the outer transient and combo retries.

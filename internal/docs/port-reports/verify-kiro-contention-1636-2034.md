@@ -1,6 +1,78 @@
 # Kiro contention runtime verification (#1636, #2034)
 
-## Current fix result
+## Current result: streamed metering replay fixed
+
+All 103 focused cases pass, none skipped. That covers the 97-case matrix, the
+protected suites and six new boundary cases. The last two failures are fixed:
+`keeps openai stream=true metered incomplete turns failed` and
+`keeps claude stream=true metered incomplete turns failed`. Each now makes one
+generation, returns an in-band error, saves no successful usage, and puts no
+cooldown on account A. No content is invented, and accounting events alone never
+produce a success terminal. The missing-`messageStopEvent` failure, registry
+`429: 0`, explicit retry-delay settings, the safe explicit prework fallback and
+cancellation cases are unchanged and still pass.
+
+Product changes in this revision, limited to the two newly authorized consumer paths:
+
+1. `open-sse/handlers/chatCore/streamingHandler.js`, `handleStreamingResponse`:
+   for providers whose executor writes every SSE frame (only `kiro`), a pass-through
+   tap reads provider frames before translation. It records the existing top-level
+   `upstreamPartialOutput: true` failure marker in an in-process holder,
+   `result.upstreamWorkEvidence`. The bytes are not changed. A marker split across
+   chunks is still recognized. Frames from other providers are not trusted for it.
+   On completion, `buildOnStreamComplete` skips the empty-stream account bench when
+   that evidence is present.
+2. `src/sse/handlers/chat/singleModel/postProcess.js`, `handleSuccess`: the
+   accepted-work check now runs after the early-EOF peek, when the stream has filled
+   the holder. When the evidence is present, the peeked failure is terminal and is
+   flagged `upstreamPartialOutput`, so neither the sibling account nor the outer retry
+   replays it. The Tencent/MaxAI behavior is the same as before.
+
+The marker is set only by executor state (emitted output or positive metered
+Kiro credits). No client request field, body or header can set or bypass it. The
+new cases assert that the key and the header never reach OpenAI or Anthropic
+streamed client bytes. A Kiro EOF with no output and no metering still gets its
+single early-EOF sibling. No shared accounting code, other `src` path, protected
+suite, baseline or gate config was changed. These are mocked observations and say
+nothing about actual charges.
+
+Base for this revision: integration `a8aee429ac4` with recovered checkpoint
+`011d8f4882d` cherry-picked. Private runner `/var/tmp/kiro-stream-2034.qL8dNNXo/repo`
+was filled from read-only `git archive HEAD`. Root and tests installs used
+`pnpm install --frozen-lockfile --store-dir /var/tmp/kiro-stream-2034.qL8dNNXo/store`
+(both exit 0). No borrowed dependency graph was used. Every command used this
+prefix and a 300-second ceiling:
+
+```sh
+env -i PATH=/home/stormtrooper/.local/bin:/usr/local/bin:/usr/bin:/bin \
+ LANG=C.UTF-8 CI=1 HOME=/var/tmp/kiro-stream-2034.qL8dNNXo/home \
+ DATA_DIR=/var/tmp/kiro-stream-2034.qL8dNNXo/data TMPDIR=/var/tmp/kiro-stream-2034.qL8dNNXo/tmp \
+ XDG_CACHE_HOME=/var/tmp/kiro-stream-2034.qL8dNNXo/cache timeout 300 <command>
+```
+
+| Run (from private `repo/tests/`, `--maxWorkers=2`) | Result |
+| --- | --- |
+| Before fix, same five files as below, on the recovered checkpoint | exit 1, 95 passed, 2 failed (the two streamed metering cases), 97 collected |
+| Intermediate: account-loop consumer only | one generation, but the empty-stream bench still cooled account A (`updateProviderConnection` called once); fixed by the completion-callback guard |
+| Final: `unit/verify-kiro-contention-1636-2034.test.js unit/kiro-credit-cooldown-2664.test.js unit/provider-retry-delay-settings-2895.test.js unit/kiro-exception-terminal-19723.test.js unit/tencent-aistudio-web-provider.test.js` | exit 0, 103 passed, 0 failed, 0 skipped |
+| Related streaming/post-process suites (18 files, e.g. `stream-early-eof-failover`, `review-x-single-model-stages`, `complete-cookie-unknown-cost-accounting-2034`, `windsurf-gateway-accounting-2034`, `antigravity-partial-output-no-replay-2034`, `claude-refusal-stream-empty-cooldown`, `port9r-empty-stream-detail-status-5092`) | exit 0, 351 passed |
+
+Lint from private `repo/`, each a separate command, all exit 0:
+`node node_modules/eslint/bin/eslint.js src` (0 errors; existing warnings only, none in
+changed files), `node scripts/build-anti-slop-plugin.mjs`,
+`node scripts/check-anti-slop.mjs` (0 diagnostics across 3714 files), and scoped
+ESLint on the four product files and the test file. The generated bundle exists
+only in the disposable runner. `git diff --check` exits 0. The protected
+`kiro-credit-cooldown-2664` and `provider-retry-delay-settings-2895` files are
+byte-identical to HEAD and to the runner copies. Raw logs: `before.log`, `after.log`,
+`related.log`, `final.log`, `lint-1..4.log` under `/var/tmp/kiro-stream-2034.qL8dNNXo/`.
+These are diagnostic evidence, not merge receipts. Full local CI and independent
+review are still later qualification work.
+
+## Preserved checkpoint `011d8f4882d` result (buffered fix, streamed failures open)
+
+This section and the ones after it are earlier evidence, kept unchanged. The two
+streamed failures they describe are fixed by the current result above.
 
 The two original buffered replay failures are fixed by the authorized product
 changes in `open-sse/executors/kiro.js` and
@@ -36,7 +108,7 @@ assert no saved successful usage. The protected files remain unchanged. Registry
 `429: 0`, explicit delay behavior and safe prework fallback remain covered and
 passing. Parent terminal and Tencent suites also pass unchanged.
 
-## Current runtime commands and results
+### Checkpoint runtime commands and results
 
 Base: `08bcf3244b3` plus the four delivered files. Private runner:
 `/var/tmp/kiro-fix.RTvmbVdD/repo`, populated using read-only `git archive HEAD`,

@@ -68,6 +68,46 @@ function warnMeasuredLowToolOutput({ provider, model, usage, tools }) {
   console.warn(`[WARN] [EMPTY-RESPONSE] ${provider} | ${model} | out=${outTokens} tok but ${tools.length} tools sent — provider may not handle large tool lists. Remove this provider from tool-heavy combos.`);
 }
 
+// Executors that author every SSE frame themselves (Kiro decodes CRC-checked binary
+// EventStream frames) put a top-level `upstreamPartialOutput: true` on their failure
+// frame after emitted output or positive metering (#2034). Upstream and client text
+// cannot produce that key, so only these providers' frames are trusted for it.
+const EXECUTOR_OUTCOME_FRAME_PROVIDERS = new Set(["kiro"]);
+const OUTCOME_FRAME_MARKER = "\"upstreamPartialOutput\":true";
+const OUTCOME_FRAME_MAX_LINE = 64 * 1024;
+
+/**
+ * Pass provider bytes through unchanged while recording a trusted work marker on
+ * `evidence`. The account loop reads it after the early-EOF peek, which consumes
+ * the client-side frames where translation may already have dropped the key.
+ */
+function tapExecutorOutcomeFrames(body, evidence) {
+  const decoder = new TextDecoder();
+  let pending = "";
+  const scan = (line) => {
+    if (evidence.partialOutput || !line.startsWith("data:") || !line.includes(OUTCOME_FRAME_MARKER)) return;
+    try {
+      const parsed = JSON.parse(line.slice(5).trim());
+      if (parsed?.upstreamPartialOutput === true && isRecord(parsed.error)) evidence.partialOutput = true;
+    } catch {}
+  };
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      if (!evidence.partialOutput) {
+        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+        pending = lines.pop();
+        // Marker frames are small executor JSON; an oversized partial line is content.
+        if (pending.length > OUTCOME_FRAME_MAX_LINE) pending = "";
+        lines.forEach((line) => scan(line.trimEnd()));
+      }
+      controller.enqueue(chunk);
+    },
+    flush() {
+      scan((pending + decoder.decode()).trimEnd());
+    }
+  }));
+}
+
 /** Frame a complete OpenAI response for the normal streaming pipeline. */
 export function completionToStream(completion) {
   if (completion?.error || !Array.isArray(completion?.choices) || !completion.choices.length ||
@@ -213,8 +253,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   // cases). See upstream PR #3222.
   const nativeGemini = clientRawRequest?.geminiNativeResponse === true && ["antigravity", "agy"].includes(provider) && targetFormat === FORMATS.ANTIGRAVITY;
   let emptyVerdict = null;
+  // Live server-side holder; it is never read from or written to the client payload.
+  const upstreamWorkEvidence = EXECUTOR_OUTCOME_FRAME_PROVIDERS.has(provider) ? { partialOutput: false } : null;
   const observeCompletion = (...args) => {
     emptyVerdict = isEmptyCompletion(args[0], args[1], args[3]);
+    // The tap sees each provider frame before the transform flushes, so a trusted
+    // work marker is known here. Metered work is not an empty account failure.
+    if (upstreamWorkEvidence?.partialOutput) args[3] = { ...args[3], upstreamPartialOutput: true };
     onStreamComplete?.(...args);
   };
   const { stream: transformStream, emittedFormat } = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, model, connectionId, body, providerBody: finalBody || translatedBody, onStreamComplete: observeCompletion, onCoherentTerminal, apiKey, claudeClassifierCompat, credentials, nativeGemini });
@@ -265,7 +310,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     onStreamAbandoned?.(normalizedReason, transformStream.getStreamSnapshot?.() || null);
   });
   const transformedBody = pipeWithDisconnect(
-    providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs, terminalTracker,
+    upstreamWorkEvidence ? { body: tapExecutorOutcomeFrames(providerResponse.body, upstreamWorkEvidence) } : providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs, terminalTracker,
     clientTap?.onClientBytes || null, onClientEnd, onClientAbort, keepaliveFrame, SSE_KEEPALIVE_MS, undefined, emptyTerminalGuard,
   );
 
@@ -292,7 +337,8 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     success: true,
     response: new Response(transformedBody, {
       headers: responseHeaders
-    })
+    }),
+    ...(upstreamWorkEvidence ? { upstreamWorkEvidence } : null)
   };
 }
 
@@ -403,6 +449,8 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     !isStreamedClaudeRefusal &&
     !summary?.hasTokenLimitTerminal &&
     !isRequestScopedRefusal &&
+    // Trusted executor work evidence (#2034): uncertain billable work, not a dead account.
+    summary?.upstreamPartialOutput !== true &&
     !contentObj?.content?.trim?.() &&
     !contentObj?.hadToolCalls &&
     !contentObj?.hasSnapshotOutput &&

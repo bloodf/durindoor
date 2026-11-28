@@ -2,6 +2,8 @@
 
 Frozen range `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`..`8f4fc37ee778aeb99f59e450de5ff932e95dae1b`: 779 exact paths. Current main reread: `1f86b3852f74cf07c8e04f8c925235d4e3d684b8`. Preparation report only; it makes no READY, merge, or qualification claim.
 
+Correction (this revision): the earlier validation counted only five PR-claimed rows and placed the 26 #2727 claimed rows in the slice union. Corrected: 31 PR-claimed paths = 28 blob-complete + 3 partial residual. No product, candidate, PR, or head was edited. Nothing is READY, landed, or qualified by this revision.
+
 ## Verified ownership
 
 - #2722 OPEN, base `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`, head `886df9aa50e47cf64e4ef7d9eacb3f049ba39326`; five exact frozen paths claimed.
@@ -9,10 +11,11 @@ Frozen range `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`..`8f4fc37ee778aeb99f59e4
 - #2719 OPEN discovery PR, base `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`, head `bf9b826e3ec31f301c582b39ef83b8ae47eedbd3`; 11 PR paths, zero frozen overlap.
 - #2725 OPEN timeout child, base `bf9b826e3ec31f301c582b39ef83b8ae47eedbd3`, head `1d128e86e052397affee4f75af269ee2d4cf28b9`; three PR paths, zero frozen overlap.
 - Zai commit `9493964d31eb0b058e9ef36d304831569c33513` on `dc624113` remains localcandidate; its two changed tests are outside the inventory.
+- Ancestry (checked): neither claim head is an ancestor of the frozen tip or of main; 0 of 18 claimed source SHAs are reachable from either head; frozen tip is not an ancestor of main. Coverage is therefore per-path blob equality (see Claim coverage detail).
 
 ## Workorders
 
-The following are concrete source-preserving preparation units, not READY slices. Every workorder retains exact frozen paths below. Before dispatch: resolve private author set from native launch `usedFamily` and source-patch identity; rebase on then-current main; audit frozen static imports, including cross-group imports; scope the related gate; obtain an exact outside-family review. Keep all tests/assertions/guards and MIT attribution; add no source newer than the freeze.
+The following are concrete source-preserving preparation units, not READY slices. Every workorder retains exact frozen paths below. Before dispatch: resolve private author set from native launch `usedFamily` and source-patch identity; rebase on then-current main; the exact static closure of each slice is given in its Prerequisite line (no open-ended "imports identified later"); scope the related gate; obtain an exact outside-family review. Keep all tests/assertions/guards and MIT attribution; add no source newer than the freeze.
 
 ### slice-COMPRESSION
 
@@ -27,7 +30,7 @@ The following are concrete source-preserving preparation units, not READY slices
 
 Test selectors: `tests/unit/arch-2289-compression-pipeline.test.js`
 Docs: `internal/docs/compression-pipeline-2289.md`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37). Source files (six code files: compressionHook, headroomAdapter, fidelityGate, stage, telemetry, compressionConfig): 538 closure files; in-779 externals: claimed 1 (`open-sse/translator/formats/gemini.js`, #2727), slice-REGISTRATION-FINAL 13 (reached via compressionHook -> services/compression/index.js -> engines/headroomAdapter.js -> rtk/headroom.js -> translator/request/claude-to-openai.js -> providers/capabilities.js -> providers/registry/index.js); 0 outside-779 closure files differ from main. The arch-2289 test is a separate gate: its closure reaches `open-sse/handlers/chatCore.js` (claimed #2727, residual slice-CHATCORE-COMPRESSION-ACCOUNTING), so the test lands after that residual, never before it. Opening gate: #2727 landed, slice-REGISTRATION-FINAL landed (or explicitly re-ordered, see Dependencies), then COMPRESSION sources, then chatCore residual, then the test.
 
 ### slice-FAL_REALTIME
 
@@ -44,7 +47,7 @@ Prerequisite: current main plus any shared imports identified by frozen static-i
 
 Test selectors: `tests/unit/native-fal-realtime.test.js`
 Docs: `internal/docs/port-reports/native-fal-realtime.md`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37, seeds = this slice's code and test files, 12 closure files; in-779 dependencies outside this slice: slice-REGISTRATION-FINAL (1); 0 closure files outside the 779 union differ from main 1f86b38). Opening gate: every listed disposition has landed with main blob proof. Only open residual is the registry file `open-sse/providers/registry/fal-ai.js` (slice-REGISTRATION-FINAL), which the closure reaches through the shared provider capability graph.
 
 ### slice-LMARENA_IMAGE
 
@@ -58,7 +61,7 @@ Prerequisite: current main plus any shared imports identified by frozen static-i
 
 Test selectors: `tests/unit/native-lmarena-image.test.js`
 Docs: `internal/docs/port-reports/native-lmarena-image.md`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37, seeds = this slice's code and test files, 1143 closure files; 63 in-779 members outside the seeds: claimed by open PR paths (8); slice-002 (1); slice-020 (3); slice-022 (1); slice-030 (1); slice-036 (1); slice-050 (2); slice-051 (1); slice-073 (1); slice-089 (1); slice-095 (1); slice-098 (1); slice-099 (2); slice-105 (3); slice-121 (2); slice-131 (5); slice-143 (2); slice-ACCOUNT-FALLBACK (2); slice-COMPRESSION (1); slice-OAUTH-CLAUDE (1); slice-OAUTH-CODEX (1); slice-OAUTH-COPILOT (3); slice-OAUTH-GEMINI_CLI (1); slice-OAUTH-GITLAB (1); slice-OAUTH-KIRO (1); slice-OAUTH-MINIMAX_CODE (1); slice-OAUTH-QODER (1); slice-OAUTH-XAI_GROK_CLI (1); slice-REGISTRATION-FINAL (13); 0 closure files outside the 779 union differ from main 1f86b38). Opening gate: every listed disposition has landed with main blob proof. Not ready: the closure reaches the claimed #2722/#2727 paths and most open groups.
 
 ### slice-OAUTH-CURSOR
 
@@ -71,7 +74,7 @@ Prerequisite: current main plus any shared imports identified by frozen static-i
 
 Test selectors: `tests/unit/provider-signin-cursor-parity.test.js`
 Docs: `internal/docs/port-reports/provider-signin-cursor-parity.md`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37, seeds = this slice's code and test files, 652 closure files; 18 in-779 members outside the seeds: slice-020 (2); slice-095 (1); slice-099 (1); slice-COMPRESSION (1); slice-REGISTRATION-FINAL (13); 0 closure files outside the 779 union differ from main 1f86b38). Opening gate: every listed disposition has landed with main blob proof. Blocked on slice-REGISTRATION-FINAL ordering (see Dependencies).
 
 ### slice-CLI-OAUTH
 
@@ -82,7 +85,7 @@ Prerequisite: current main plus any shared imports identified by frozen static-i
 
 Test selectors: `tests/unit/cli-provider-flow-ownership.test.js`
 Docs: `internal/docs/cli-oauth-flow-ownership-2034.md`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37, seeds = this slice's code and test files, 718 closure files; 32 in-779 members outside the seeds: slice-020 (2); slice-095 (1); slice-099 (1); slice-105 (2); slice-143 (2); slice-ACCOUNT-FALLBACK (2); slice-COMPRESSION (1); slice-OAUTH-CLAUDE (1); slice-OAUTH-CODEX (1); slice-OAUTH-COPILOT (3); slice-OAUTH-GEMINI_CLI (1); slice-OAUTH-MINIMAX_CODE (1); slice-OAUTH-QODER (1); slice-REGISTRATION-FINAL (13); 0 closure files outside the 779 union differ from main 1f86b38). Opening gate: every listed disposition has landed with main blob proof. Not ready: depends on the OAuth and registry groups listed.
 
 ### slice-ACCOUNT-FALLBACK
 
@@ -93,13 +96,133 @@ Prerequisite: current main plus any shared imports identified by frozen static-i
 
 Test selectors: none in frozen paths; preserve existing applicable tests and identify selectors during import audit.
 Docs: `docs/features/error-rules-and-egress-cooldown.mdx`
-Prerequisite: current main plus any shared imports identified by frozen static-import audit. Checks: related tests for changed files; docs/catalog/inventory checks as relevant; commitlint range/title; exact outside-family review.
+Prerequisite (exact frozen static-import closure from 8f4fc37, seeds = this slice's code and test files, 660 closure files; 20 in-779 members outside the seeds: slice-020 (2); slice-095 (1); slice-099 (1); slice-121 (2); slice-COMPRESSION (1); slice-REGISTRATION-FINAL (13); 0 closure files outside the 779 union differ from main 1f86b38). Opening gate: every listed disposition has landed with main blob proof. Blocked on slice-REGISTRATION-FINAL ordering (see Dependencies).
+
+### slice-CHATCORE-COMPRESSION-ACCOUNTING (residual of claimed #2727 path)
+
+- `open-sse/handlers/chatCore.js`
+
+Coverage: #2727 head `9bd0a92` differs from frozen in 26 hunks (+81/-32). Claim coverage is partial; this residual owns the rest, after #2727 lands.
+Patch recipe: start from the post-#2727 (and post-Zai-proof-normalization) `chatCore.js` on main, then apply hunk groups A (19 hunks, compression wiring, with the import/usage plumbing they need) and B (7 hunks, accounting). Do not overwrite the file with the frozen version: the #2727 signature hunks in the claim head and the later Zai proof normalization must survive. Group B needs `saveRequestUsage` from `src/lib/usageDb.js` (main content identical to frozen).
+Dependencies (exact closure, 1244 files): claimed (14); slice-002 (1); slice-020 (3); slice-030 (1); slice-036 (1); slice-050 (2); slice-051 (1); slice-073 (1); slice-089 (1); slice-095 (1); slice-098 (1); slice-099 (2); slice-105 (3); slice-121 (2); slice-131 (5); slice-143 (2); slice-ACCOUNT-FALLBACK (2); slice-COMPRESSION (6); slice-OAUTH-CLAUDE (1); slice-OAUTH-CODEX (1); slice-OAUTH-COPILOT (3); slice-OAUTH-GEMINI_CLI (1); slice-OAUTH-GITLAB (1); slice-OAUTH-KIRO (1); slice-OAUTH-MINIMAX_CODE (1); slice-OAUTH-QODER (1); slice-OAUTH-XAI_GROK_CLI (1); slice-REGISTRATION-FINAL (13). Group B's producer `minimaxOutcomeUnknown` lives in `open-sse/executors/minimax-code.js` (slice-098). The compression part requires the six COMPRESSION sources first.
+Gate: #2727 landed; COMPRESSION sources landed; slice-REGISTRATION-FINAL landed (or re-ordered, see Dependencies); slice-098 landed; the other closure groups in `closureChecks.CHATCORE` landed. Status: not-ready.
+Test selectors: `tests/unit/arch-2289-compression-pipeline.test.js` (group A, lands after this slice); `tests/unit/minimax-code-budget.test.js`, `tests/unit/minimax-code-provider.test.js`, `tests/unit/port9r-5889-minimax-header-timeout.test.js`, `tests/unit/provider-signin-minimax-code-parity.test.js` (group B).
+Docs: `internal/docs/compression-pipeline-2289.md`, `internal/docs/minimax-code-2034.md`, `internal/docs/port-reports/provider-signin-minimax-code-parity.md`.
+Hunk groups (frozen 8f4fc37 line numbers, from the candidate-to-frozen diff):
+
+| frozen lines | group | change | origin commit(s) | reachable from claim head |
+|---|---|---|---|---|
+| 1-1 | A | -0 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 36-36 | B | -1 +1 | `59d3d2678e` fix(minimax): prevent replay of uncertain accepted work | false |
+| 69-69 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 83-84 | A | -1 +2 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 133-134 | A | -10 +2 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 397-397 | A | -1 +1 | `8a6ec64bd0` fix(compression): preserve low-level RTK invocation compatibility | false |
+| 763-776 | A | -0 +14 | `8a6ec64bd0` fix(compression): preserve low-level RTK invocation compatibility; `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false, false |
+| 783-786 | A | -1 +4 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 799-799 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 801-801 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1030-1030 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1091-1091 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1144-1148 | A | -2 +5 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1153-1157 | A | -2 +5 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1164-1164 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1169-1169 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1176-1176 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1180-1180 | A | -1 +1 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1181-1181 | A | -1 +0 | (removed-only hunk) | n/a |
+| 1218-1225 | A | -1 +8 | `9df8363de9` fix(compression): unify runtime config and guarded pipeline | false |
+| 1470-1470 | B-whitespace | -1 +1 | `317aab1bb5` fix(minimax): veto operator retries of uncertain work and harden receipts | false |
+| 1472-1472 | B-whitespace | -1 +1 | `317aab1bb5` fix(minimax): veto operator retries of uncertain work and harden receipts | false |
+| 1612-1630 | B | -0 +19 | `317aab1bb5` fix(minimax): veto operator retries of uncertain work and harden receipts; `59d3d2678e` fix(minimax): prevent replay of uncertain accepted work | false, false |
+| 1663-1663 | B | -0 +1 | `59d3d2678e` fix(minimax): prevent replay of uncertain accepted work | false |
+| 1695-1697 | B | -1 +3 | `59d3d2678e` fix(minimax): prevent replay of uncertain accepted work | false |
+| 1716-1719 | B | -0 +4 | `59d3d2678e` fix(minimax): prevent replay of uncertain accepted work | false |
+
+Checks: related tests for changed files; commitlint range/title; exact outside-family review. Zai 9493964d is a local candidate on dc624113 and is not in the frozen tip; its later proof normalization must be preserved, not replaced.
+
+### slice-SSE-TO-JSON-CODEX-BILLING (residual of claimed #2727 path)
+
+- `open-sse/handlers/chatCore/sseToJsonHandler.js`
+
+Coverage: #2727 head differs in 2 hunks (+20). The residual is the codex billing-quota terminal guard from `287f64e262` (fix(codex): scope billing quota failures to credentials), which is not in the claim head. Patch recipe: add the import of `codexBillingQuotaCode` and the codex terminal guard block only; keep the claim head's other lines.
+Dependencies (exact closure, 761 files): claimed (8); slice-020 (2); slice-095 (1); slice-099 (1); slice-COMPRESSION (1); slice-REGISTRATION-FINAL (13). The import needs `open-sse/shared/codexQuotaWindow.js` and `open-sse/utils/error.js` (slice-020).
+Gate: #2727 landed; slice-020 landed; slice-099 and slice-095 closure members landed; slice-REGISTRATION-FINAL landed (or re-ordered). Status: not-ready.
+Test selectors: `tests/unit/cpa-codex-quota-parity.test.js` (slice-020). Docs: `internal/docs/port-reports/cpa-codex-quota-dbe641f.md` (slice-020).
+
+| frozen lines | group | change | origin commit(s) | reachable from claim head |
+|---|---|---|---|---|
+| 1-1 | C | -0 +1 | `287f64e262` fix(codex): scope billing quota failures to credentials | false |
+| 521-539 | C | -0 +19 | `287f64e262` fix(codex): scope billing quota failures to credentials | false |
+
+### slice-AGY-SIGNATURE-STORE-RESIDUAL (residual of claimed #2727 path)
+
+- `open-sse/services/thoughtSignatureStore.js`
+
+Coverage: #2727 head differs in 12 hunks (+18/-26). Frozen carries `e67f61331e` (fix(antigravity): keep cold signature writes through a locked adapter open), a #2727 source SHA whose content is absent from the claim head. The claim head is not a superset of the frozen file. Its closure is self-contained (125 files; no in-779 member outside this path).
+Unresolved decisions before any patch: (1) whether #2727 intentionally supersedes `e67f61331e`'s locked-adapter behavior or the content was dropped; (2) hunk S4 removes the unpersisted pending-entry read in `getKeyedThoughtSignature`, which the claim head keeps. Neither may be resolved by overwriting the file.
+Gate: #2727 landed; both decisions recorded with exact test evidence. Status: not-ready-unresolved.
+Test selectors: `tests/unit/antigravity-signature-isolation-completion.test.js`, `tests/unit/antigravity-thought-signature-family.test.js` (both #2727 claims). Docs: `internal/docs/port-reports/2034-agy-signature-isolation-completion.md` (#2727 claim).
+
+| frozen lines | group | change | origin commit(s) | reachable from claim head |
+|---|---|---|---|---|
+| 172-173 | S1 | -2 +2 | `9a8ebd9e6e` refactor(services): share catalog cache, signature store, media path (#2503); `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | true, false |
+| 175-175 | S1 | -4 +0 | (removed-only hunk) | n/a |
+| 177-181 | S1 | -0 +5 | `9a8ebd9e6e` refactor(services): share catalog cache, signature store, media path (#2503); `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | true, false |
+| 182-182 | S1 | -1 +0 | (removed-only hunk) | n/a |
+| 203-203 | S2 | -5 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 208-211 | S3 | -0 +4 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 217-217 | S2 | -1 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 220-220 | S2 | -2 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 224-224 | S2 | -4 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 226-226 | S2 | -2 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 230-230 | S2 | -4 +1 | `e67f61331e` fix(antigravity): keep cold signature writes through a locked adapter open | false |
+| 442-442 | S4 | -1 +1 | `9a8ebd9e6e` refactor(services): share catalog cache, signature store, media path (#2503) | true |
+
+
+## Claim coverage detail (31 claimed paths)
+
+Counts are from `git diff` between blobs at 8f4fc37 (frozen), the claim head (886df9aa for #2722, 9bd0a92 for #2727) and main 1f86b38. Hunks count the candidate-to-frozen diff; "main" is the current main blob.
+
+| path | claim | state | frozen vs claim head (hunks, +/-) | claim head vs main (hunks) | disposition |
+|---|---|---|---|---|---|
+| `internal/docs/port-reports/2034-agy-signature-isolation-completion.md` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `internal/docs/port-reports/2034-agy-signature-scope-21439-3366.md` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `internal/docs/port-reports/cpa-gemini-replay-dbe641f.md` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `internal/docs/port-reports/cpa-gemini-replay-retained-2034.md` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `internal/docs/port-reports/provider-signin-antigravity-parity.md` | #2722 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `open-sse/executors/antigravity.js` | #2727 | blob-equal | 0 (+0/-0) | 8 | `claimed` |
+| `open-sse/executors/vertex.js` | #2727 | blob-equal | 0 (+0/-0) | 2 | `claimed` |
+| `open-sse/handlers/chatCore.js` | #2727 | partial (residual) | 26 (+81/-32) | 1 | `slice-CHATCORE-COMPRESSION-ACCOUNTING` |
+| `open-sse/handlers/chatCore/antigravityGeminiNative.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `open-sse/handlers/chatCore/emptyStreamGuard.js` | #2727 | blob-equal | 0 (+0/-0) | 8 | `claimed` |
+| `open-sse/handlers/chatCore/nonStreamingHandler.js` | #2727 | blob-equal | 0 (+0/-0) | 4 | `claimed` |
+| `open-sse/handlers/chatCore/sseToJsonHandler.js` | #2727 | partial (residual) | 2 (+20/-0) | 4 | `slice-SSE-TO-JSON-CODEX-BILLING` |
+| `open-sse/services/thoughtSignatureStore.js` | #2727 | partial (residual) | 12 (+18/-26) | 18 | `slice-AGY-SIGNATURE-STORE-RESIDUAL` |
+| `open-sse/translator/concerns/geminiTrailingModelTurn.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `open-sse/translator/formats/gemini.js` | #2727 | blob-equal | 0 (+0/-0) | 6 | `claimed` |
+| `open-sse/translator/request/openai-to-gemini.js` | #2727 | blob-equal | 0 (+0/-0) | 6 | `claimed` |
+| `open-sse/translator/response/gemini-to-claude.js` | #2727 | blob-equal | 0 (+0/-0) | 4 | `claimed` |
+| `open-sse/translator/response/gemini-to-openai.js` | #2727 | blob-equal | 0 (+0/-0) | 6 | `claimed` |
+| `open-sse/utils/antigravityGeminiNative.js` | #2727 | blob-equal | 0 (+0/-0) | 2 | `claimed` |
+| `open-sse/utils/stream.js` | #2727 | blob-equal | 0 (+0/-0) | 4 | `claimed` |
+| `src/app/api/v1beta/models/[...path]/geminiBridge.js` | #2727 | blob-equal | 0 (+0/-0) | 19 | `claimed` |
+| `src/app/api/v1beta/models/[...path]/route.js` | #2727 | blob-equal | 0 (+0/-0) | 3 | `claimed` |
+| `src/lib/oauth/services/antigravity.js` | #2722 | blob-equal | 0 (+0/-0) | 14 | `claimed` |
+| `tests/unit/antigravity-cli-onboarding-wire.test.js` | #2722 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `tests/unit/antigravity-signature-isolation-completion.test.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `tests/unit/antigravity-signature-scope-21439-3366.test.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `tests/unit/antigravity-thought-signature-family.test.js` | #2727 | blob-equal | 0 (+0/-0) | 3 | `claimed` |
+| `tests/unit/cpa-gemini-replay-parity.test.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `tests/unit/cpa-gemini-replay-retained.test.js` | #2727 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
+| `tests/unit/port9r-141-antigravity-onboarding-mode.test.js` | #2722 | blob-equal | 0 (+0/-0) | 2 | `claimed` |
+| `tests/unit/provider-signin-antigravity-parity.test.js` | #2722 | blob-equal | 0 (+0/-0) | 1 | `claimed` |
 
 ## Exhaustive disposition map
 
-All 779 rows are listed once below. Inventory union: 779 unique paths. Existing original blob IDs, source commits, and per-path evidence are retained; only verified PR ownership and coherent provider/subsystem grouping were updated.
+All 779 rows are listed exactly once below: 28 `claimed` rows (blob-equal to their claim head), 3 residual rows owned by new residual slices, and 748 non-claimed rows. Each heading's count is verified against the inventory. Blob IDs, source commits and per-path evidence are in the inventory JSON.
 
-### claimed (31 paths)
+### claimed (28 paths, blob-equal to claim head; not landed)
 
 - `internal/docs/port-reports/2034-agy-signature-isolation-completion.md`
 - `internal/docs/port-reports/2034-agy-signature-scope-21439-3366.md`
@@ -108,12 +231,9 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `internal/docs/port-reports/provider-signin-antigravity-parity.md`
 - `open-sse/executors/antigravity.js`
 - `open-sse/executors/vertex.js`
-- `open-sse/handlers/chatCore.js`
 - `open-sse/handlers/chatCore/antigravityGeminiNative.js`
 - `open-sse/handlers/chatCore/emptyStreamGuard.js`
 - `open-sse/handlers/chatCore/nonStreamingHandler.js`
-- `open-sse/handlers/chatCore/sseToJsonHandler.js`
-- `open-sse/services/thoughtSignatureStore.js`
 - `open-sse/translator/concerns/geminiTrailingModelTurn.js`
 - `open-sse/translator/formats/gemini.js`
 - `open-sse/translator/request/openai-to-gemini.js`
@@ -505,6 +625,17 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 
 - `tools/oxlint/anti-slop/index.bundle.js`
 
+### slice-ACCOUNT-FALLBACK (4 paths)
+
+- `docs/features/error-rules-and-egress-cooldown.mdx`
+- `open-sse/services/accountFallback.js`
+- `open-sse/services/anthropicAccountCredit.js`
+- `src/sse/services/auth/accountErrors.js`
+
+### slice-AGY-SIGNATURE-STORE-RESIDUAL (1 paths)
+
+- `open-sse/services/thoughtSignatureStore.js`
+
 ### slice-BEDROCK_EMBEDDING (9 paths)
 
 - `internal/docs/port-reports/native-bedrock-embedding.md`
@@ -516,6 +647,17 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `open-sse/services/providerParity/native-bedrock-embedding/registration.json`
 - `open-sse/services/providerParity/native-bedrock-embedding/request.js`
 - `tests/unit/native-bedrock-embedding.test.js`
+
+### slice-CHATCORE-COMPRESSION-ACCOUNTING (1 paths)
+
+- `open-sse/handlers/chatCore.js`
+
+### slice-CLI-OAUTH (4 paths)
+
+- `cli/src/cli/api/client.js`
+- `cli/src/cli/utils/oauthFlow.js`
+- `internal/docs/cli-oauth-flow-ownership-2034.md`
+- `tests/unit/cli-provider-flow-ownership.test.js`
 
 ### slice-CLOVA_STUDIO_EMBEDDING (8 paths)
 
@@ -537,6 +679,17 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `open-sse/services/providerParity/native-codex-search-search/registration.json`
 - `open-sse/services/providerParity/native-codex-search-search/service.js`
 - `tests/unit/native-codex-search-search.test.js`
+
+### slice-COMPRESSION (8 paths)
+
+- `internal/docs/compression-pipeline-2289.md`
+- `open-sse/handlers/chatCore/compressionHook.js`
+- `open-sse/services/compression/engines/headroomAdapter.js`
+- `open-sse/services/compression/fidelityGate.js`
+- `open-sse/services/compression/stage.js`
+- `open-sse/services/compression/telemetry.js`
+- `src/shared/utils/compressionConfig.js`
+- `tests/unit/arch-2289-compression-pipeline.test.js`
 
 ### slice-DASHSCOPE_IMAGE (8 paths)
 
@@ -612,6 +765,19 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `open-sse/services/providerParity/native-fal-http-websocket/reply.js`
 - `open-sse/services/providerParity/native-fal-http-websocket/schema.js`
 - `tests/unit/native-fal-http-websocket.test.js`
+
+### slice-FAL_REALTIME (10 paths)
+
+- `internal/docs/port-reports/native-fal-realtime.md`
+- `open-sse/services/providerParity/native-fal-realtime/config.js`
+- `open-sse/services/providerParity/native-fal-realtime/index.js`
+- `open-sse/services/providerParity/native-fal-realtime/msgpack.js`
+- `open-sse/services/providerParity/native-fal-realtime/realtime.js`
+- `open-sse/services/providerParity/native-fal-realtime/realtimeSchema.json`
+- `open-sse/services/providerParity/native-fal-realtime/registration.json`
+- `open-sse/services/providerParity/native-fal-realtime/schema.js`
+- `open-sse/services/providerParity/native-fal-realtime/socket.js`
+- `tests/unit/native-fal-realtime.test.js`
 
 ### slice-FIRECRAWL_SEARCH (7 paths)
 
@@ -751,6 +917,16 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `open-sse/services/providerParity/native-lmarena-chat-catalog/resolver.js`
 - `tests/unit/native-lmarena-chat-catalog.test.js`
 
+### slice-LMARENA_IMAGE (7 paths)
+
+- `internal/docs/port-reports/native-lmarena-image.md`
+- `open-sse/services/providerParity/native-lmarena-image/adapter.js`
+- `open-sse/services/providerParity/native-lmarena-image/config.js`
+- `open-sse/services/providerParity/native-lmarena-image/contract.js`
+- `open-sse/services/providerParity/native-lmarena-image/index.js`
+- `open-sse/services/providerParity/native-lmarena-image/registration.json`
+- `tests/unit/native-lmarena-image.test.js`
+
 ### slice-MISTRAL_STT (7 paths)
 
 - `internal/docs/port-reports/native-mistral-stt.md`
@@ -854,6 +1030,15 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `src/lib/oauth/providerParity/copilot/index.js`
 - `src/lib/oauth/providerParity/copilot/registration.json`
 - `tests/unit/provider-signin-copilot-parity.test.js`
+
+### slice-OAUTH-CURSOR (6 paths)
+
+- `internal/docs/port-reports/provider-signin-cursor-parity.md`
+- `src/lib/oauth/providerParity/cursor/index.js`
+- `src/lib/oauth/providerParity/cursor/registration.json`
+- `src/lib/oauth/services/cursor.js`
+- `src/lib/oauth/services/cursorLogin.js`
+- `tests/unit/provider-signin-cursor-parity.test.js`
 
 ### slice-OAUTH-DEVIN (4 paths)
 
@@ -1094,6 +1279,10 @@ All 779 rows are listed once below. Inventory union: 779 unique paths. Existing 
 - `open-sse/services/providerParity/native-speechmatics-stt/stt.js`
 - `tests/unit/native-speechmatics-stt.test.js`
 
+### slice-SSE-TO-JSON-CODEX-BILLING (1 paths)
+
+- `open-sse/handlers/chatCore/sseToJsonHandler.js`
+
 ### slice-SYNTX_CHAT_AUTH (12 paths)
 
 - `internal/docs/port-reports/native-syntx-chat-auth.md`
@@ -1236,3 +1425,14 @@ Recovery order: account/replay/database/CLI/compression/logging architecture fou
 Private checkpoint records inspected for this task did not expose a native launch `usedFamily` joined to frozen source-patch identity. Accordingly author families remain unresolved where that exact evidence is absent; Git identity is not used. Any private reference stays under `~/checkpoint-evidence`; tracked reports contain only opaque author-set IDs. Unknown provenance is not READY.
 
 Required gates for eventual candidate dispatch remain: source-preserving preparation, scoped related gate against the exact changed paths, docs/catalog/inventory checks when applicable, commitlint range/title, and exact outside-family review. This report task did not run installs, tests, builds, browser checks, or full inventory.
+
+
+## Corrections from exact-closure and coverage audit
+
+- Claim count: 31 paths are claimed by open PRs (#2722: 5, #2727: 26). 28 are byte-identical to their claim-head blob (`claimCoverage`, `claimKind: blob-equal`). 3 are partial (`partialClaimCoverage`) and now carry residual slice dispositions: `slice-CHATCORE-COMPRESSION-ACCOUNTING`, `slice-SSE-TO-JSON-CODEX-BILLING`, `slice-AGY-SIGNATURE-STORE-RESIDUAL`. The prior validation (`claimedRows` 5, `sliceRows` 774) miscounted the #2727 rows; the corrected counts are in `validation`.
+- Coverage basis: claim heads 886df9aa and 9bd0a92 are not ancestors of the frozen tip or of main, and none of the 18 claimed source SHAs is reachable from either head (`claimSourceCommitReachability`). Coverage is therefore per-path blob equality, not SHA ancestry or pathname. None of the 779 rows is marked landed; no frozen blob equals its main blob.
+- Ordering conflict (open decision, not resolved here): `slice-REGISTRATION-FINAL` (13 code files) is recorded as last, but its own exact closure is closed (445 files, no in-779 member outside its 13 files, 0 drift). Exact closures show that COMPRESSION, FAL_REALTIME, LMARENA_IMAGE, OAUTH-CURSOR, CLI-OAUTH, ACCOUNT-FALLBACK, and the chatCore and SSE residual slices import the provider registry and therefore need it first. The signature-store residual does not. Options: (a) promote the 13 registry code files ahead of those groups (closure-safe); (b) keep registration last and mark those groups not-ready. No group is READY under either option until a maintainer picks one.
+- Test cycle: COMPRESSION's arch-2289 test reaches chatCore.js, and the chatCore residual needs COMPRESSION sources. This is not a source cycle: COMPRESSION sources land first, chatCore residual second, the test last.
+- Zai: local candidate 9493964d (on dc624113) is not an ancestor of the frozen tip, so none of its content is in the frozen tree by SHA. Keep the later Zai proof normalization (held locally pending the client-proof cross-provider fix) when the chatCore residual lands; do not overwrite it.
+- Resolver note: the one unresolved closure entry is a comment-only example in `src/lib/oauth/services/minimax-code.js` line 5; it is not a runtime edge.
+- Private provenance remains unresolved; authors are opaque. This revision adds no model or execution names.

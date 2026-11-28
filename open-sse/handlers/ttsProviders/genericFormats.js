@@ -165,10 +165,13 @@ async function tortoise({ baseUrl, text, voiceId }) {
 }
 
 // OpenAI-compatible upstream (qwen3-tts, etc.)
+// The caller's AbortSignal belongs to the fetch init, never to the provider
+// body: an AbortSignal serializes to `{}`, so a client disconnect reached the
+// upstream provider as an empty field instead of cancelling the request (#2770).
 async function openaiCompat({ baseUrl, apiKey, text, modelId, voiceId, proxyOptions, responseFormat, ...options }) {
   const headers = { "Content-Type": "application/json" };
   if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
-  const { language, model: _model, input: _input, voice, ...bodyOptions } = options;
+  const { language, model: _model, input: _input, voice, signal, ...bodyOptions } = options;
   const body = {
     model: modelId,
     input: text,
@@ -178,7 +181,7 @@ async function openaiCompat({ baseUrl, apiKey, text, modelId, voiceId, proxyOpti
     ...bodyOptions,
   };
   const res = await proxyAwareFetch(baseUrl, {
-    method: "POST", headers, body: JSON.stringify(body)
+    method: "POST", headers, body: JSON.stringify(body), signal
   }, proxyOptions);
   if (!res.ok) await throwUpstreamError(res);
   if (responseFormat !== "json") {
@@ -188,13 +191,17 @@ async function openaiCompat({ baseUrl, apiKey, text, modelId, voiceId, proxyOpti
 }
 
 // xAI Voice: no model field; raw MP3 by default, JSON when timestamps requested.
+// The caller's AbortSignal belongs to the fetch init, never to the provider
+// body: an AbortSignal serializes to `{}`, so a client disconnect reached the
+// upstream provider as an empty field instead of cancelling the request (#2770).
 async function xaiTts({ baseUrl, apiKey, text, voiceId, proxyOptions, language, ...options }) {
   if (!language) throw new Error("xAI TTS requires language");
-  const { model: _model, input: _input, voice, response_format: _responseFormat, ...bodyOptions } = options;
+  const { model: _model, input: _input, voice, response_format: _responseFormat, signal, ...bodyOptions } = options;
   const res = await proxyAwareFetch(baseUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
     body: JSON.stringify({ text, voice_id: voice || voiceId || "eve", language, ...bodyOptions }),
+    signal,
   }, proxyOptions);
   if (!res.ok) await throwUpstreamError(res);
   return { success: true, response: new Response(res.body, { headers: { "Content-Type": res.headers.get("content-type") || "audio/mpeg", "Access-Control-Allow-Origin": "*" } }) };

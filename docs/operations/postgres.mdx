@@ -68,12 +68,12 @@ These are server settings, not `initdb` options. The image passes `POSTGRES_INIT
 
 ### Moving an existing PostgreSQL 18 volume
 
-Changing the mount target does not move data. A `durindoor-pg18-data` volume created under the previous layout keeps its cluster in the volume's `data` subdirectory, while the new mount exposes an empty `/var/lib/postgresql/18/docker`. The container then initializes a fresh empty cluster instead of the existing one.
+Changing the mount target does not move data. The previous profile mounted the volume at `/var/lib/postgresql/data`, and the PostgreSQL 18 image refuses to start when that path is a mount point, so a volume left by that profile usually holds no initialized cluster. Whatever such a volume does hold depends on the data directory and mount that actually created it, not on a fixed location this page can name.
 
-DurinDoor performs no automatic migration, and this page gives no migration command that deletes or overwrites a volume. Plan the move before switching the mount target:
+Changing the mount can therefore expose a different or empty `PGDATA`, and the container then initializes another cluster. Treat the volume as unknown until you have looked at it. DurinDoor performs no automatic migration, and this page gives no migration command that deletes or overwrites a volume. Plan the move before switching the mount target:
 
-1. Inspect the volume before starting the profile, and confirm whether it already holds a cluster.
-2. Move the data yourself, either by dumping the cluster from the old path and restoring it into the new one, or by using PostgreSQL's own `pg_upgrade` across major versions.
+1. Inspect the existing volume and identify its actual cluster layout before starting the profile.
+2. If it holds a cluster you need, move it yourself: restore it into the layout the new data directory expects, or rearrange the volume so the cluster sits there. Moving a cluster within the same major version is a data move, not a version upgrade.
 3. Keep the old volume until the new cluster is verified, and confirm the cutover target before switching the gateway over.
 
 ## Quick start

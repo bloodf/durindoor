@@ -208,6 +208,15 @@ const HEADROOM_RESTART_LOCAL_DELTA = [
   "/api/headroom/restart/%E0%A4%A",
 ];
 
+// Passkey login is public for POST only. Enrollment and credential routes stay
+// on the session gate. Keep the frozen pre-table lists unchanged.
+const PASSKEY_LOGIN_POST_DELTA = [
+  "/api/auth/passkey/login/options",
+  "/api/auth/passkey/login/verify",
+];
+const passkeyLoginPostDelta = (method) =>
+  String(method || "GET").toUpperCase() === "POST" ? PASSKEY_LOGIN_POST_DELTA : [];
+
 describe("review x route policy table", () => {
   it("scans a real corpus", () => {
     expect(ROUTES.length).toBeGreaterThan(100);
@@ -216,7 +225,7 @@ describe("review x route policy table", () => {
 
   it.each(METHODS)("classifies every path as the old list logic did (method %j)", (method) => {
     expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method)))
-      .toEqual([...HEADROOM_RESTART_LOCAL_DELTA, ...PROVIDER_MODELS_MANAGEMENT_DELTA]);
+      .toEqual([...passkeyLoginPostDelta(method), ...HEADROOM_RESTART_LOCAL_DELTA, ...PROVIDER_MODELS_MANAGEMENT_DELTA]);
     for (const pathname of HEADROOM_RESTART_LOCAL_DELTA) {
       expect(oldClassify(pathname, method)).toBe(pathname.endsWith("%E0%A4%A") ? "management" : "session");
       expect(classifyRoute(pathname, method)).toBe("local-only");
@@ -225,7 +234,24 @@ describe("review x route policy table", () => {
       expect(oldClassify(pathname, method)).toBe("session");
       expect(classifyRoute(pathname, method)).toBe("management");
     }
-    expect(differences((p) => isInRouteClass(p, "public", method), (p) => oldIsPublicApi(p, method))).toEqual([]);
+    for (const pathname of PASSKEY_LOGIN_POST_DELTA) {
+      const post = String(method || "GET").toUpperCase() === "POST";
+      expect(oldClassify(pathname, method)).toBe("session");
+      expect(classifyRoute(pathname, method)).toBe(post ? "public" : "session");
+      expect(oldIsPublicApi(pathname, method)).toBe(false);
+      expect(isInRouteClass(pathname, "public", method)).toBe(post);
+    }
+    for (const pathname of [
+      "/api/auth/passkey/register/options",
+      "/api/auth/passkey/register/verify",
+      "/api/auth/passkey/credentials",
+      "/api/auth/passkey/credentials/id1",
+    ]) {
+      expect(classifyRoute(pathname, method)).not.toBe("public");
+      expect(isInRouteClass(pathname, "public", method)).toBe(false);
+    }
+    expect(differences((p) => isInRouteClass(p, "public", method), (p) => oldIsPublicApi(p, method)))
+      .toEqual(passkeyLoginPostDelta(method));
   });
 
   it("keeps overlapping gate membership independent of first-match order", () => {

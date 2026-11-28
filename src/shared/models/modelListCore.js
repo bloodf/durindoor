@@ -1,3 +1,4 @@
+import { getImportedModelMetadata } from "@/lib/db/repos/modelCapabilityOverridesRepo.js";
 import { getThinkingLevelsFromCapabilities } from "open-sse/providers/thinkingLevels.js";
 import { KIMI_CODING_MODELS_URL } from "../../../open-sse/providers/shared.js";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
@@ -165,6 +166,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   }
 
   const sharedMetadata = await getSharedModelMetadata().catch(() => null);
+  const importedMetadata = await getImportedModelMetadata();
   let disabledByAlias = {};
   try {
     disabledByAlias = await getDisabledModels();
@@ -1130,7 +1132,16 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
       const modelId = model.id.slice(slash + 1);
       if (visibilityFor(model.kind || LLM_KIND).isBlockedFromDirectUse(aliasToProviderId[provider] ?? provider, modelId)) continue;
       if (!isModelExposureAllowed(provider, modelId, settings, (p) => aliasToProviderId[p])) continue;
-      enforceCursorCapabilities(aliasToProviderId[provider] ?? provider, model.capabilities);
+      const providerId = aliasToProviderId[provider] ?? provider;
+      const imported = model.kind === LLM_KIND ? importedMetadata[providerId]?.[modelId]?.caps : null;
+      if (imported) {
+        const manual = customModels.find((row) => row.id === modelId && (row.type || "llm") === LLM_KIND &&
+          [providerId, provider, getProviderAlias(providerId), PROVIDER_ID_TO_ALIAS[providerId]].includes(row.providerAlias))?.capabilities || {};
+        model.capabilities = { ...model.capabilities, ...imported, ...manual };
+        if (imported.contextWindow !== undefined && manual.contextWindow === undefined) model.context_length = imported.contextWindow;
+        if (imported.maxOutput !== undefined && manual.maxOutput === undefined) model.max_completion_tokens = imported.maxOutput;
+      }
+      enforceCursorCapabilities(providerId, model.capabilities);
     }
     // Codex clients consume effort objects; advertise only the levels already
     // resolved for this model rather than a provider-wide guessed list. An

@@ -1,3 +1,5 @@
+import { changeMode, http as passkeyHttp } from "../auth/passkey/service";
+import { passkeyErrorResponse } from "@/lib/auth/passkeyResponses";
 import { NextResponse } from "next/server";
 import { FREE_NO_AUTH_PROVIDER_IDS } from "@/shared/constants/freeNoAuthProviders";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -175,6 +177,19 @@ export async function PATCH(request) {
 
     if (!isRecord(body)) {
       return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
+    }
+
+    if (Object.hasOwn(body, "passkeyMode")) {
+      // Reject mixed scoped updates before any reauthentication or epoch write.
+      // changeMode rejects all other keys, preserving generic PATCH boundaries.
+      try {
+        const result = await changeMode(request, body);
+        if (result instanceof Response) return result;
+        const { safeSettings } = sanitizeSettingsForResponse(result.settings, { privileged: true });
+        return NextResponse.json(safeSettings, { headers: SETTINGS_RESPONSE_HEADERS });
+      } catch (error) {
+        return passkeyHttp(passkeyErrorResponse(error, "Failed to change passkey mode"));
+      }
     }
 
     if (Object.hasOwn(body, "quotaProviderOrder")) {

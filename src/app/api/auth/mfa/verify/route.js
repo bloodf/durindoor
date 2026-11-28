@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/dashboardSession";
 import { hasExactRequestOrigin } from "@/lib/auth/requestOrigin";
 import { verifySecondFactor } from "@/lib/auth/mfa";
+import { loginState, tunnelBlocked } from "../../passkey/service";
 import {
   checkLock,
   recordFail,
@@ -54,7 +55,8 @@ export async function POST(request) {
     settled = false;
 
     const cookieStore = await cookies();
-    const pending = await getMfaPendingSession(cookieStore.get(MFA_PENDING_COOKIE)?.value);
+    const pendingToken = cookieStore.get(MFA_PENDING_COOKIE)?.value;
+    const pending = await getMfaPendingSession(pendingToken);
     if (!pending) {
       releaseReservation(ip);
       settled = true;
@@ -62,6 +64,14 @@ export async function POST(request) {
         { error: "MFA session expired. Sign in again." },
         { status: 401, headers: NO_STORE_HEADERS },
       );
+    }
+
+    if (pending.passkey === true) {
+      const settings = await getSettings();
+      if (!(await loginState(request, settings)).passkeyLoginAllowed || tunnelBlocked(request, settings)) {
+        clearMfaPendingCookie(cookieStore);
+        return NextResponse.json({ error: "Passkey sign-in is disabled" }, { status: 403, headers: NO_STORE_HEADERS });
+      }
     }
 
     const { code } = await request.json();
@@ -90,10 +100,23 @@ export async function POST(request) {
     settled = true;
     clearMfaPendingCookie(cookieStore);
 
+    const currentPending = pending.passkey === true ? await getMfaPendingSession(pendingToken) : null;
     const settings = await getSettings();
-    const passwordSessionEpoch = settings.passwordSessionEpoch ?? "initial";
+    const passwordSessionEpoch = pending.passkey === true
+      ? pending.passwordSessionEpoch : settings.passwordSessionEpoch ?? "initial";
+    // Second-factor verification can yield while credentials or policy change.
+    // Never turn a revoked passkey into a fresh password session. Copy only
+    // server-issued identity fields, not pending scope, JWT times or MFA claims.
+    let claims = { mfa: result.method, passwordSessionEpoch };
+    if (pending.passkey === true) {
+      if (!currentPending ||
+          !(await loginState(request, settings)).passkeyLoginAllowed || tunnelBlocked(request, settings)) {
+        return NextResponse.json({ error: "Login state changed, please retry" }, { status: 409, headers: NO_STORE_HEADERS });
+      }
+      claims = { ...claims, passkey: true, passkeyId: pending.passkeyId, passkeyName: pending.passkeyName };
+    }
     try {
-      await setDashboardAuthCookie(cookieStore, request, { mfa: result.method, passwordSessionEpoch }, passwordSessionEpoch);
+      await setDashboardAuthCookie(cookieStore, request, claims, passwordSessionEpoch);
     } catch (error) {
       if (error && error.message === "AUTH_EPOCH_RACE") {
         return NextResponse.json({ error: "Login state changed, please retry" }, { status: 409, headers: NO_STORE_HEADERS });

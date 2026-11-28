@@ -1,6 +1,6 @@
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { parseModel, resolveProviderAlias } from "open-sse/services/model.js";
-import { getModelCapabilityOverride } from "./db/repos/modelCapabilityOverridesRepo.js";
+import { getImportedModelMetadata, getModelCapabilityOverride } from "./db/repos/modelCapabilityOverridesRepo.js";
 
 /**
  * Resolve effective model capabilities, applying manual DB overrides on top of the
@@ -29,8 +29,9 @@ export async function getResolvedModelCapabilities(input) {
   }
 
   const base = getCapabilitiesForModel(provider, model);
-  const maxOutputTokens =
-  (await getModelCapabilityOverride(provider, model, "max_token")) ?? base.maxOutput ?? null;
+  const manual = await getModelCapabilityOverride(provider, model, "max_token");
+  const imported = (await getImportedModelMetadata())[provider]?.[model]?.caps;
+  const maxOutputTokens = manual ?? imported?.maxOutput ?? base.maxOutput ?? null;
 
   return { provider, model, maxOutputTokens };
 }

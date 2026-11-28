@@ -32,12 +32,20 @@ type GatewayModelInput = {
   capabilities?: GatewayCapabilityInput | null;
 };
 
+/** Fields this extension writes on omp log records. Values stay JSON scalars. */
+type RefreshLogContext = {
+  found?: boolean;
+  registered?: number;
+  skipped?: number;
+  error?: string;
+};
+
 /** omp calls this extension with its full API. Only the surface below is used. */
 type DurinDoorPi = {
   logger: {
-    debug(message: string, context?: Record<string, unknown>): void;
-    info(message: string, context?: Record<string, unknown>): void;
-    warn(message: string, context?: Record<string, unknown>): void;
+    debug(message: string, context?: RefreshLogContext): void;
+    info(message: string, context?: RefreshLogContext): void;
+    warn(message: string, context?: RefreshLogContext): void;
   };
   on(event: "session_start", handler: () => Promise<void> | void): void;
   registerCommand(
@@ -185,19 +193,24 @@ function readJsonRecord(value: JsonValue): { [key: string]: JsonValue } | null {
   return value;
 }
 
-/** Tags produced by JSON.parse. Nested values are checked so the predicate matches the JSON domain. */
-function isJsonValue(value: unknown): value is JsonValue {
-  if (value === null || isString(value) || isNumber(value) || isBoolean(value)) return true;
-  if (Array.isArray(value)) return value.every(isJsonValue);
-  if (!isJsonRecordUnknown(value)) return false;
-  for (const nested of Object.values(value)) {
-    if (!isJsonValue(nested)) return false;
-  }
-  return true;
+/**
+ * Accepts one JSON.parse node. Nested nodes are visited first, so an array or
+ * record is kept only when every child already passed this same check.
+ */
+function acceptJsonNode(_key: string, value: JsonValue): JsonValue {
+  if (value === null || isString(value) || isNumber(value) || isBoolean(value)) return value;
+  if (Array.isArray(value) || isJsonRecord(value)) return value;
+  throw new TypeError("GET /models returned a non-JSON value");
 }
 
-function isJsonRecordUnknown(value: unknown): value is { [key: string]: unknown } {
-  return isObject(value) && value !== null && !Array.isArray(value);
+/** Parses the `/models` body text. Invalid JSON and non-JSON nodes both fail. */
+function parseModelsJson(text: string): JsonValue {
+  try {
+    return JSON.parse(text, acceptJsonNode);
+  } catch (cause) {
+    if (cause instanceof SyntaxError) throw cause;
+    throw new Error("GET /models returned malformed JSON", { cause });
+  }
 }
 
 function readCapabilityBag(value: JsonValue): CapabilityBag | null {
@@ -301,10 +314,7 @@ async function refresh(pi: DurinDoorPi): Promise<void> {
     });
     if (!response.ok) throw new Error(`GET /models returned HTTP ${response.status}`);
 
-    const body: unknown = await response.json();
-    if (!isJsonValue(body)) throw new Error("GET /models returned malformed JSON");
-    const rawJson: JsonValue = body;
-
+    const rawJson = parseModelsJson(await response.text());
     const parsedEntries = parseModelsPayload(rawJson);
     const { models, skipped } = mapDurinDoorModels(parsedEntries);
     if (models.length === 0) {

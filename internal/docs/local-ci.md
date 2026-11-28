@@ -78,10 +78,14 @@ unresolved to `open-sse/index.js`. No file in the program imports the bare
 imports under `tools/oxlint/anti-slop/` require. The compiler rejected those
 35 imports with TS5097 while the option was off.
 
-The stage is still not green on its own. It now reports the 23 remaining
-`omp-extension/` diagnostics of the sibling unit and the configuration error
-is gone; the sibling diagnostics are fixed in that unit's separately reviewed
-scope.
+The configuration error is gone, and the 23 `omp-extension/` compiler
+diagnostics named above are gone with it. Root
+`node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json` exits 0
+with an empty log on the frozen lock. The six anti-slop diagnostics that
+typecheck does not cover, in `omp-extension/index.ts`, are fixed in that
+file. `node scripts/check-anti-slop.mjs` reports 0 diagnostics across 3483
+files. The dev-graph advisory GHSA-mrhx-c7xc-m3w5 is a separate residual
+and is recorded in `omp-extension/README.md`.
 
 ## Workflow coverage
 

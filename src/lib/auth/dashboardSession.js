@@ -255,20 +255,7 @@ export async function createDashboardAuthToken(claims = {}) {
 }
 
 export async function verifyDashboardAuthToken(token) {
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, getSecretBytes());
-    // An MFA-pending token proves only the first factor. Treating it as a
-    // session would make the second factor bypassable by replaying the
-    // intermediate cookie, so it is rejected everywhere a session is expected.
-    if (payload.scope === MFA_PENDING_SCOPE) return false;
-    const settings = await getSettings();
-    if (settings.mfaEnabled === true && settings.mfaSecret &&
-        !payload.mfa && !(payload.oidc === true && payload.mfa === "oidc")) return false;
-    return payload.passwordSessionEpoch === settings.passwordSessionEpoch;
-  } catch {
-    return false;
-  }
+  return !!(await getDashboardAuthSession(token));
 }
 
 export async function getDashboardAuthSession(token) {
@@ -277,6 +264,10 @@ export async function getDashboardAuthSession(token) {
     const { payload } = await jwtVerify(token, getSecretBytes());
     if (payload.scope === MFA_PENDING_SCOPE) return null;
     const settings = await getSettings();
+    if (payload.passkey === true && !(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({
+      passkeyId: payload.passkeyId, sessionEpoch: payload.passwordSessionEpoch,
+      issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
+    })).allowed) return null;
     if (settings.mfaEnabled === true && settings.mfaSecret &&
         !payload.mfa && !(payload.oidc === true && payload.mfa === "oidc")) return null;
     return payload.passwordSessionEpoch === settings.passwordSessionEpoch ? payload : null;
@@ -304,6 +295,16 @@ export async function getMfaPendingSession(token) {
   try {
     const { payload } = await jwtVerify(token, getSecretBytes());
     if (payload.scope !== MFA_PENDING_SCOPE) return null;
+    if (payload.passkey === true) {
+      const settings = await getSettings();
+      if (payload.passwordSessionEpoch !== (settings.passwordSessionEpoch ?? "initial")) return null;
+      if (!(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({ passkeyId: payload.passkeyId,
+        sessionEpoch: payload.passwordSessionEpoch,
+        issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
+      })).allowed) return null;
+      // Until the MFA route retains passkey claims, refuse its upgrade path.
+      return null;
+    }
     return payload;
   } catch {
     return null;

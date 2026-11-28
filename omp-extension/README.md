@@ -53,6 +53,19 @@ Run the extension's Bun-only package script from the repository root:
 cd omp-extension && bun test
 ```
 
+The root install regression is `tests/unit/omp-extension-install.test.js` (Node type stripping). It does not need a global Bun.
+
+## Developer type setup
+
+The copied extension stays self-contained. Root devDependencies supply published declarations, and extension source imports them with `import type` only.
+
+- `@oh-my-pi/pi-coding-agent@19.2.1` from `https://registry.npmjs.org/` (`types` entry `./dist/types/index.d.ts`).
+- `@types/bun@1.4.5` from `https://registry.npmjs.org/` (matches Bun 1.4.5 and depends on `bun-types@1.4.5`).
+
+Both pins are exact in the frozen `pnpm-lock.yaml`. TypeScript 6.0.3, command `node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json`, exits 0 with no diagnostics on that lock. Behavior checks: Vitest `unit/omp-extension-install.test.js` 5 passed; private `bun test --no-env-file` 11 pass / 0 fail.
+
+jsconfig migration: merge `1c7aa9419bc20c613b032b5819afdfb48d9aaa68` of `3649cf91f7bbe62336150bd45152dfebd0ef456b`. Type-setup commit: `75afb6e0d7103063d3b7e89868a3ef77622756ce`.
+
 ## Verify
 
 Start omp, then watch today's log for the `DurinDoor models refreshed` entry:

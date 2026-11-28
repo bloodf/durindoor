@@ -8,7 +8,7 @@ import { assertVideoBillingEpoch } from "@/lib/db/repos/reportQueriesRepo.js";
 import { retractAcceptedUsage } from "@/lib/db/repos/usageRepo.js";
 import { nativeUsageFromValue } from "../services/nativeUsage.js";
 import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from "../utils/requestCorrelation.js";
-import { getNoAuthProviderCredentials, getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
+import { getNoAuthProviderCredentials, getProviderCredentials, getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
 import { getProviderConnectionById, getApiKeyProviderConnectionIds } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
@@ -73,12 +73,27 @@ function shouldMarkAccountUnavailable(status) {
 // back to anonymous.
 const OPTIONAL_SESSION_VIDEO_PROVIDERS = new Set(["veoaifree-web"]);
 
-function optionalSessionCredentials(request, modelInfo, apiKeyId) {
+// `excluded` holds the rows this request already tried. Only an unpinned
+// request reselects; the selector applies the same key scope and proxy rules.
+async function optionalSessionCredentials(request, modelInfo, apiKeyId, excluded = null) {
   const pinned = request.headers.get("x-connection-id") || null;
-  return getNoAuthProviderCredentials(modelInfo.provider, modelInfo.model, {
-    apiKeyId,
-    ...(pinned ? { preferredConnectionId: pinned, strictConnectionId: pinned } : null),
-  });
+  const options = { apiKeyId, ...(pinned ? { preferredConnectionId: pinned, strictConnectionId: pinned } : null) };
+  if (!excluded?.size) return getNoAuthProviderCredentials(modelInfo.provider, modelInfo.model, options);
+  const credentials = await getProviderCredentials(modelInfo.provider, excluded, modelInfo.model, { ...options, noAuthPath: true });
+  return credentials?.connectionId === "noauth" ? {} : credentials;
+}
+
+/**
+ * Same-request account fallback for optional-session providers. Allowed only
+ * when the adapter proves the failure came before the billable submit
+ * (`preSubmitFailure`, no `acceptedJob`), the status is account evidence, the
+ * caller is still connected, the request is not pinned, and a stored row was
+ * used. Accepted or ambiguous work is never retried on any account or model.
+ */
+function canTryNextVideoAccount(request, credentials, result) {
+  return result.preSubmitFailure === true && !result.acceptedJob
+    && Boolean(credentials?.connectionId) && !request.headers.get("x-connection-id")
+    && !request.signal?.aborted && Number(result.status) !== 499 && shouldMarkAccountUnavailable(result.status);
 }
 
 async function handleVideoGenerationHandler(request) {
@@ -135,19 +150,42 @@ async function handleSingleModelVideo(body, modelStr, request, apiKey, apiKeyId,
   // job-only provider is not "unsupported at video", it is a different endpoint.
   const endpointSupport = mediaEndpointSupport("video", "/v1/video/generations", modelInfo.provider, modelInfo.model);
   if (!endpointSupport.supported) return errorResponse(HTTP_STATUS.BAD_REQUEST, endpointSupport.reason);
-  const credentials = OPTIONAL_SESSION_VIDEO_PROVIDERS.has(modelInfo.provider)
-    ? await optionalSessionCredentials(request, modelInfo, apiKeyId)
-    : await getProviderCredentialsWithQuotaPreflight(modelInfo.provider, null, modelInfo.model, { apiKeyId });
+  if (!OPTIONAL_SESSION_VIDEO_PROVIDERS.has(modelInfo.provider)) {
+    const credentials = await getProviderCredentialsWithQuotaPreflight(modelInfo.provider, null, modelInfo.model, { apiKeyId });
+    return (await dispatchSingleModelVideo(body, modelInfo, credentials, request, apiKey, apiKeyId, billingEpoch, comboName)).response;
+  }
+  // Rows this request already dispatched to; each is attempted at most once,
+  // which also bounds the loop by the number of eligible rows.
+  const tried = new Set();
+  // The last proven pre-submit failure, answered when no other row remains.
+  let lastPreSubmit = null;
+  for (;;) {
+    const credentials = await optionalSessionCredentials(request, modelInfo, apiKeyId, tried);
+    if (lastPreSubmit && (!credentials?.connectionId || tried.has(credentials.connectionId))) return lastPreSubmit;
+    const attempt = await dispatchSingleModelVideo(body, modelInfo, credentials, request, apiKey, apiKeyId, billingEpoch, comboName);
+    if (!attempt.nextAccount) return attempt.response;
+    tried.add(credentials.connectionId);
+    lastPreSubmit = attempt.response;
+  }
+}
+
+/**
+ * One attempt on the selected credentials. `nextAccount` is set only for a
+ * proven pre-submit failure (see canTryNextVideoAccount); every other outcome,
+ * including an accepted or ambiguous job, is final for the request.
+ */
+async function dispatchSingleModelVideo(body, modelInfo, credentials, request, apiKey, apiKeyId, billingEpoch, comboName) {
+  const final = (response) => ({ response, nextAccount: false });
   if (credentials?.providerDisabled) {
     log.warn("VIDEO", `[${modelInfo.provider}/${modelInfo.model}] free no-auth provider disabled by settings`);
-    return errorResponse(HTTP_STATUS.FORBIDDEN, `Provider '${modelInfo.provider}' is disabled. Enable it in Settings > Providers.`);
+    return final(errorResponse(HTTP_STATUS.FORBIDDEN, `Provider '${modelInfo.provider}' is disabled. Enable it in Settings > Providers.`));
   }
   if (credentials?.allRateLimited) {
     const status = Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
     const message = credentials.lastError || `All accounts unavailable for provider: ${modelInfo.provider}`;
-    return unavailableResponse(status, message, credentials.retryAfter, credentials.retryAfterHuman);
+    return final(unavailableResponse(status, message, credentials.retryAfter, credentials.retryAfterHuman));
   }
-  if (!credentials) return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${modelInfo.provider}`);
+  if (!credentials) return final(errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${modelInfo.provider}`));
 
   // A RenderHour plan sign-in is refreshed before its job is submitted.
   const dispatched = modelInfo.provider === "renderhour" ? await checkAndRefreshToken(modelInfo.provider, credentials) : credentials;
@@ -191,11 +229,11 @@ async function handleSingleModelVideo(body, modelStr, request, apiKey, apiKeyId,
       });
       const headers = new Headers(result.response.headers);
       headers.set(ACCEPTED_JOB_HEADER, "1");
-      return new Response(result.response.body, { status: result.response.status, headers });
+      return final(new Response(result.response.body, { status: result.response.status, headers }));
     }
-    return result.response;
+    return { response: result.response, nextAccount: canTryNextVideoAccount(request, credentials, result) };
   }
-  return recordApiKeyUsageForResponse(apiKey, result.response, {
+  return final(await recordApiKeyUsageForResponse(apiKey, result.response, {
     ...result.accounting,
     billingEpoch,
     usageEventId: `${getRequestId(request)}:/v1/video/generations`,
@@ -204,7 +242,7 @@ async function handleSingleModelVideo(body, modelStr, request, apiKey, apiKeyId,
     endpoint: "/v1/video/generations", comboId: null, comboName,
     // The stable id of the admitted key travels with the usage.
     apiKeyId,
-  });
+  }));
 }
 
 /**

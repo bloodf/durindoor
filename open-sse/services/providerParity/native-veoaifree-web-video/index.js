@@ -56,7 +56,11 @@ export function buildRequest(model, body) {
   return { prompt: body.prompt, totalVariations: "1", aspectRatio: ratio, actionType: "full-video-generate" };
 }
 
-/** One submit only. Per-call session state; no nonce, cookies, or jobs cross connections. */
+/**
+ * One submit only. Per-call session state; no nonce, cookies, or jobs cross connections.
+ * A failure carries `acceptedJob` once the billable POST was attempted, or
+ * `preSubmitFailure: true` when it failed before that POST (not on caller abort).
+ */
 export function createVeoAiFreeVideoAdapter({ timeoutMs = 660000, requestTimeoutMs = 30000, pollIntervalMs = 20000, maxPolls = 30 } = {}) {
   return {
     provider: config.id, models: config.models, async: true, responseFormats: ["url"], defaultResponseFormat: "url",
@@ -157,6 +161,9 @@ export function createVeoAiFreeVideoAdapter({ timeoutMs = 660000, requestTimeout
         const status = signal?.aborted ? 499 : controller.signal.aborted || error?.name === "TimeoutError" ? 504 : error.status || 502;
         const result = createErrorResult(status, "Veo AI Free video request failed");
         if (submitted) result.acceptedJob = { ...mediaAccounting(null, config.id, "video"), costSource: "accepted-job", meta: { jobState } };
+        // Proven pre-submit: only the cookie-less nonce GET ran, so nothing
+        // billable reached the vendor. A caller abort is never marked.
+        else if (status !== 499) result.preSubmitFailure = true;
         return result;
       } finally { clearTimeout(totalTimer); }
     },

@@ -80,3 +80,36 @@ Results:
 - **ESLint:** exit 0, with 0 errors and 348 warnings.
 - **Anti-slop:** both commands exited 0, and the generated bundle was unchanged.
 - **Not run:** full CI, builds, browser and e2e were out of scope.
+
+## Same-request pre-submit fallback repair
+
+This section supersedes the "Safe refusal, A to B" bullet above. That bullet described the shipped behaviour: A's refusal was returned to the caller, and B was used only by the next request. The original case `falls back to the second account only after a pre-submit refusal` expects a move to B in the same request, and it failed on that code with `expected 401 to be 200`. That case and `attributes an interrupted submit once to the pinned account and refuses foreign operators` are restored verbatim from `c4c23d5462077ef03f1ed9d4aee229b34910dc01`.
+
+Product change, limited to two files:
+
+- `open-sse/services/providerParity/native-veoaifree-web-video/index.js`: a failure before the billable submit POST now returns `preSubmitFailure: true`. A caller abort (499) is never marked. Failures after the POST was attempted keep `acceptedJob` as before. The two flags never appear together. Input or session parse errors (400) return before any network call and are not marked.
+- `src/sse/handlers/video.js`: for optional-session providers (`veoaifree-web` only), `handleSingleModelVideo` loops over stored rows. Each failed row joins a per-request exclusion set that is passed to the existing `getProviderCredentials` selector with `noAuthPath`. The selector applies the same API-key relation scope, model locks and per-row proxy as before, so every eligible row is tried at most once. The loop moves on only when `canTryNextVideoAccount` holds: the failure is `preSubmitFailure`, there is no `acceptedJob`, the status is account evidence (401/402/403/429/5xx), the caller is still connected, the request is unpinned and a stored row was used. If no other row is left, the last pre-submit failure is returned. The request never falls back to anonymous. The existing per-attempt health write still runs. Accepted or ambiguous work still returns at once with `x-durindoor-accepted-job: 1` and one unknown-cost row, so the default route never tries another model or account after it. Other providers keep one attempt. The generic retry budget, combo options and other adapters are unchanged.
+
+Tests in `tests/unit/cookie-flow-veoaifree-web-2034.test.js` (12 cases: 8 from `145b90a1743`, 2 restored, 2 new):
+
+- **Restored fallback:** A's GET returns 401, then B's GET, POST and POST run, and the same unpinned request returns 200. It runs on B's proxy with B's cookie.
+- **Restored interrupted receipt:** this case already passed before the repair. A pinned submit that the caller aborts returns 499, writes one accepted unknown-cost row on A and sends nothing to B. Foreign operators are refused without writes.
+- **`moves to B only after A refuses…`:** its first phase is rewritten. It used to require the 401 to reach the caller with B used only on the next request, which is the rejected behaviour. It now requires A's cookie-less GET, then B's GET and one submit in the same request, followed by 502 with the marker and one accepted row on B. A is locked. The later phases are unchanged: when both rows are cooling nothing is contacted, and a request pinned to A never uses B.
+- **New, `retries a proven pre-submit refusal on B…`:** the request returns 200 with the video URL. A gets one cookie-less GET. The submit and the poll run once each, on B. Exactly one usage row exists, on B, and it is not `accepted`. No row names A. Only A is locked.
+- **New, `keeps pinned, key-scoped, aborted and exhausted requests…`:** a request pinned to A that is refused returns 401 with only A contacted. A key scoped to A that is refused returns 401 and B is never contacted. A caller abort during A's GET returns 499, with no fallback, no lock and no row. When both rows refuse before submit, each gets one GET, the last status (429) is returned, no row is written and no call is anonymous. The next request contacts nothing. Nothing observable leaks the key or either session.
+- On the pre-repair product code, the restored fallback case, the rewritten case and both new cases fail with the old 401 status. The guard phases before the exhaustion phase pass on both versions.
+
+Limits: all vendor frames are synthetic, and no live sign-in, vendor acceptance or billing is claimed. The success cases wait for the adapter's real 20-second poll interval, about 20 s each. The stalled-body case still ends at the adapter's 30-second per-call deadline. The helper's 100 ms body-timeout variables do not control that deadline. The keyless-probe question above is unchanged.
+
+Commands, each run with `/usr/bin/env -i` and an explicit `PATH`, `LANG=C.UTF-8` and `CI=1`. `HOME`, `DATA_DIR`, `TMPDIR` and `XDG_CACHE_HOME` were private under a fresh `/var/tmp/veo2034-*` directory, with `timeout 300` and `--maxWorkers=2`. Both frozen installs used an explicit private `--store-dir` in that directory.
+
+```sh
+pnpm install --frozen-lockfile --store-dir <private store>            # root, then tests/
+node_modules/.bin/vitest run unit/cookie-flow-veoaifree-web-2034.test.js   # from tests/
+node_modules/.bin/vitest run <16 Veo/video/no-auth selection suites>      # 247 tests passed
+node_modules/.bin/vitest run <16 media/video/key-scope suites>            # 2538 tests passed
+node node_modules/eslint/bin/eslint.js src                                # 0 errors, 348 warnings
+node scripts/build-anti-slop-plugin.mjs && node scripts/check-anti-slop.mjs   # OK
+```
+
+Results: all 12 cookie-flow cases pass, and `native-veoaifree-web-video.test.js` passes 26 of 26 with the file unchanged. Full CI, builds, browser, e2e and Docker were not run.

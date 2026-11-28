@@ -14,6 +14,75 @@ Source census SHA-256 changes from retained `4343f05fc0dd584d6cf53b9f3aac43f24c3
 
 Private run directory is `/var/tmp/dd-inventory-final.5oqkjy5y`. Offline installation lacked pinned package-manager metadata. Existing installed dependencies were copied into this checkout and broken copied links repaired; no dependency manifests changed. All build and test children use a credential-stripped environment, private HOME/DATA_DIR/TMPDIR/cache, two test workers, and a 295-second command ceiling. The two fixture tests plus exact-list settings, complete-settings, and MCP guards passed 94/94 before commit. Required focused tests on the committed result are recorded in the subsequent receipt. No full checkpoint, browser, live provider, main push, or release qualification is claimed. Earlier broad native timeouts remain failed, not superseded by focused checks.
 
+## Committed focused receipt
+
+Candidate `df3079c5c88722f24bff16ffc993fccc00a5387c` passed the unchanged strict inventory, config runtime, and project classifier suites: 3 files, 48 tests, exit 0. The config immutable-blob guard and public `3165f9f925` / `1a790a2b16` ancestry guards passed in the same private command. Log: `/var/tmp/dd-inventory-final.5oqkjy5y/tmp/focused-committed.log`. Its merge parents are `b8240281baba72444cab7cef33ee3e333c0a1922` and `0260bbb0e45f3e50e78ecaf76d8d084912aef19d`. The automatic merge tree comparison allows exactly the generated inventory and this report. This receipt establishes focused correctness only and does not qualify the newer integration described below.
+
+## New integration conflict blocks final handoff
+
+The final recheck found root integration had advanced from `66a4940b0480f09b8f42216009a89bfc1682ebf2` to `64a99a2a899cb31e5f42d4ed7913741a167b01af`, merging provider batch-probe candidate `be006e7a3a7f41975441612e357103e0f34783ac`. This is an eight-file source/test/report delta. It is not silently omitted from the qualification claim: this candidate is incomplete against that new root and is not a qualified handoff.
+
+Read-only `git merge-tree --write-tree df3079c5c88722f24bff16ffc993fccc00a5387c 64a99a2a899cb31e5f42d4ed7913741a167b01af` produced conflicted automatic tree `aa7007bef88525a1cbc8e554fdab77bb5a11cc17`. The only conflicting path is `src/app/(dashboard)/dashboard/providers/components/ModelsCard.js`. No merge was started and no source resolution was authored. The current authorization requires reporting new source conflicts before editing. Exact conflict hunks from that tree follow. The line numbers refer to the temporary merge-tree blob, not production source.
+
+```text
+155: <<<<<<< HEAD
+156: ||||||| 66a4940b04
+157:   const [probeErrors, setProbeErrors] = useState({});
+158:   const testError = formatModelProbeErrors(probeErrors);
+159: =======
+160:   const [batchMessage, setBatchMessage] = useState("");
+161:   const [batchError, setBatchError] = useState("");
+162:   const [probeConnectionId, setProbeConnectionId] = useState("");
+163: >>>>>>> orq/tp5znk/integration
+
+495: <<<<<<< HEAD
+496:           const modelId = result.model.slice(`${providerAlias}/`.length);
+497: ||||||| 66a4940b04
+498:           // Drop events that arrive after Stop so a cancelled run cannot write.
+499: =======
+500:           const modelId = expected.get(result.model);
+501: >>>>>>> orq/tp5znk/integration
+
+505: <<<<<<< HEAD
+506: ||||||| 66a4940b04
+507:           const modelId = result.model.substring(result.model.lastIndexOf("/") + 1);
+508: =======
+509:           completed.add(result.model);
+510:           setBatchMessage(`Testing ${completed.size} of ${currentSelected.length} models…`);
+511: >>>>>>> orq/tp5znk/integration
+
+520: <<<<<<< HEAD
+521: ||||||| 66a4940b04
+522: =======
+523:       if (!abortCtrl.signal.aborted && (streamError || !streamDone || completed.size !== currentSelected.length)) {
+524:         setBatchError(streamError || "The batch ended before all selected models completed. Retry selected models.");
+525:       }
+526:       setBatchMessage(`${abortCtrl.signal.aborted ? "Cancelled" : "Completed"} ${completed.size} of ${currentSelected.length} models.`);
+527: >>>>>>> orq/tp5znk/integration
+
+538: <<<<<<< HEAD
+539:       if (err.name !== "AbortError") console.error("Bulk test failed:", err);
+540: ||||||| 66a4940b04
+541:       if (err.name !== "AbortError") console.error("Bulk test failed:", err);
+542: =======
+543:       if (!abortCtrl.signal.aborted) setBatchError(err.message || "Batch test failed. Retry selected models.");
+544:       setBatchMessage(`${abortCtrl.signal.aborted ? "Cancelled" : "Completed"} ${completed.size} of ${currentSelected.length} models.`);
+545: >>>>>>> orq/tp5znk/integration
+
+554: <<<<<<< HEAD
+555:       persistModelTestResults(collector.results());
+556: ||||||| 66a4940b04
+557:       persistModelTestResults(collector.results());
+558:       setTestingBulk(false);
+559:       abortControllerRef.current = null;
+560: =======
+561:       // A retired context cannot write over its replacement run.
+562:       if (abortControllerRef.current === abortCtrl) persistModelTestResults(collector.results());
+563: >>>>>>> orq/tp5znk/integration
+```
+
+The source merge must be resolved under a further explicit scope judgment, then the inventory must be regenerated on that combined source and exact-head checks rerun. Full native qualification remains outstanding. The retained broad runs that timed out remain failed.
+
 ---
 
 # Main 3165 inventory reconciliation

@@ -128,4 +128,14 @@ describe("request-local known-value diagnostics staging", () => {
     expect(read(logger, "2_req_source.json").headers["X-Neutral"]).toBe("any value");
   });
 
+  it.each([
+    ["syn secret", "https://syn%20secret.example.test/v1"],
+    ["café-token", "https://café-token.example.test/v1"],
+    ["{{API_KEY}}", "https://{{API_KEY}}.example.test/v1"]
+  ])("masks retained raw or escaped host value %s before URL normalization", async (secret, url) => {
+    const logger = await (await factory())("source", "target", "host", { redactValues: [secret] });
+    logger.logTargetRequest(url, {}, "body");
+    expect(read(logger, "4_req_target.json").url).toBe("[redacted]");
+  });
+
 });

@@ -143,8 +143,13 @@ export function maskSensitiveUrl(value) {
 
 function diagnosticUrl(value, redact = (value) => value) {
   if (value == null) return value;
+  const raw = String(value);
+  // Match before URL normalizes hosts; discarded userinfo/query are never retained.
+  const retained = raw.split(/[?#]/, 1)[0].replace(/^([a-z][a-z\d+.-]*:\/\/)[^/]*@/i, "$1");
+  let decoded = retained;
+  try { decoded = decodeURIComponent(retained); } catch { /* Keep malformed escapes literal. */ }
+  if (redact(retained) !== retained || redact(decoded) !== decoded) return REDACTED;
   try {
-    const raw = String(value);
     const absolute = /^[a-z][a-z\d+.-]*:\/\//i.test(raw);
     const parsed = new URL(raw, "http://request-log.invalid");
     parsed.username = "";

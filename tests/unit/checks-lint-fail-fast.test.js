@@ -11,7 +11,7 @@ function runGate(failure = "") {
   const root = mkdtempSync(join(tmpdir(), "gate-"));
   try {
     for (const dir of ["scripts/lib", "src", "tests/unit", "tests/node_modules/vitest", "bin", "home", "data", "tmp", "cache"]) mkdirSync(join(root, dir), { recursive: true });
-    for (const file of ["scripts/checks.sh", "scripts/checks-" + "select.mjs", "scripts/lib/is-main-module.mjs"]) copyFileSync(join(repo, file), join(root, file));
+    for (const file of ["scripts/checks.sh", "scripts/checks-select.mjs", "scripts/lib/is-main-module.mjs"]) copyFileSync(join(repo, file), join(root, file));
     writeFileSync(join(root, "src/example.js"), "export const example = 1;\n");
     const tests = Array.from({ length: 151 }, (_, i) => `tests/unit/case-${i}.test.js`);
     for (const file of tests) writeFileSync(join(root, file), "");

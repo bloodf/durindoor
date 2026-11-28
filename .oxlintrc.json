@@ -10,6 +10,7 @@
     "nursery": "off"
   },
   "ignorePatterns": [
+    ".local-ci/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",

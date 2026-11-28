@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeMessage,
+  decodeField,
+  decodeVarint,
   encodeField,
   encodeAgentValue,
   decodeAgentValue,
@@ -11,6 +13,7 @@ import {
   encodeMcpResultError,
   encodeMcpResultToolNotFound,
 } from "../../open-sse/utils/cursorProtobuf.js";
+import * as cursorProtobuf from "../../open-sse/utils/cursorProtobuf.js";
 import {
   isAgentCapableRequest,
   buildAgentRunFrame,
@@ -217,6 +220,147 @@ describe("Cursor AgentService codec (cursorProtobuf.js)", () => {
       expect(msg.has(5)).toBe(true);
       const tnf = decodeMessage(msg.get(5)[0].value);
       expect(Buffer.from(tnf.get(1)[0].value).toString("utf8")).toBe("missing_tool");
+    });
+  });
+
+  // #2755: the shared decoder used to read a LEN length through the signed
+  // 32-bit varint accumulator. A 5-byte length varint came back negative, the
+  // field decoder moved the cursor backwards and decodeMessage re-read the same
+  // bytes forever. Malformed input is now rejected deterministically.
+  describe("malformed input rejection", () => {
+    // Tag bytes are field number << 3 | wire type.
+    const TAG_LEN_FIELD_1 = 0x0a;      // field 1, wire type 2 (LEN)
+    const TAG_VARINT_FIELD_1 = 0x08;   // field 1, wire type 0 (VARINT)
+    const TAG_FIXED64_FIELD_1 = 0x09;  // field 1, wire type 1 (FIXED64)
+    const TAG_FIXED32_FIELD_1 = 0x0d;  // field 1, wire type 5 (FIXED32)
+
+    /**
+     * Assert that a decoder call rejects malformed input.
+     *
+     * The error name is asserted instead of an imported class so this
+     * regression still fails with a readable assertion (rather than an import
+     * error) when it runs against a revision without the hardened decoder.
+     */
+    const expectDecodeRejection = (fn) => {
+      let error = null;
+      try {
+        fn();
+      } catch (err) {
+        error = err;
+      }
+      expect(error, "expected the decoder to reject malformed input").toBeInstanceOf(Error);
+      expect(error.name).toBe("CursorProtobufDecodeError");
+      expect(error).toBeInstanceOf(cursorProtobuf.CursorProtobufDecodeError);
+      return error;
+    };
+
+    it("decodes a valid empty LEN field", () => {
+      const msg = decodeMessage(Buffer.from([TAG_LEN_FIELD_1, 0x00]));
+      expect(msg.has(1)).toBe(true);
+      expect(msg.get(1)[0].value.length).toBe(0);
+
+      const encoded = decodeMessage(Buffer.from(encodeField(1, LEN, "")));
+      expect(encoded.has(1)).toBe(true);
+      expect(encoded.get(1)[0].value.length).toBe(0);
+    });
+
+    it("decodes a valid message mixing LEN, VARINT and fixed-width fields", () => {
+      const msg = decodeMessage(Buffer.from([
+        TAG_LEN_FIELD_1, 0x02, 0x41, 0x42,    // field 1: LEN "AB"
+        0x10, 0x07,                           // field 2: VARINT 7
+        0x19, 1, 2, 3, 4, 5, 6, 7, 8,         // field 3: FIXED64
+        0x25, 1, 2, 3, 4,                     // field 4: FIXED32
+      ]));
+      expect(Buffer.from(msg.get(1)[0].value).toString("utf8")).toBe("AB");
+      expect(msg.get(2)[0].value).toBe(7);
+      expect(msg.get(3)[0].value.length).toBe(8);
+      expect(msg.get(4)[0].value.length).toBe(4);
+    });
+
+    it("keeps signed and 64-bit scalar varint semantics unchanged", () => {
+      // The scalar path still folds the varint into the historical 32-bit
+      // accumulator, so signed / 64-bit fields keep decoding exactly as before.
+      expect(decodeVarint(Buffer.from([0xff, 0xff, 0xff, 0xff, 0x07]), 0)[0]).toBe(2147483647);
+      expect(decodeVarint(Buffer.from([0x80, 0x80, 0x80, 0x80, 0x08]), 0)[0]).toBe(-2147483648);
+      expect(decodeVarint(Buffer.from([0xff, 0xff, 0xff, 0xff, 0x0f]), 0)[0]).toBe(-1);
+      expect(decodeVarint(Buffer.from([0x80, 0x80, 0x80, 0x80, 0x10]), 0)[0]).toBe(0);
+      expect(decodeVarint(Buffer.from([
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+      ]), 0)[0]).toBe(-1);
+    });
+
+    it("rejects a LEN length that overflows the signed 32-bit accumulator", () => {
+      // 0x80 0x80 0x80 0x80 0x08 is a 5-byte length varint. The decoder used to
+      // read it as -2147483648 and moved the cursor to -2147483642, so
+      // decodeMessage re-read the same bytes forever. That byte pattern is
+      // asserted through decodeField only: decodeMessage on it could not be
+      // exercised safely against the unfixed decoder.
+      const bytes = Buffer.from([TAG_LEN_FIELD_1, 0x80, 0x80, 0x80, 0x80, 0x08, 0x41, 0x42]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/length/);
+    });
+
+    it("rejects a LEN length of 0xffffffff instead of rewinding one byte", () => {
+      const bytes = Buffer.from([TAG_LEN_FIELD_1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0x41, 0x42]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/length/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects a LEN length larger than the remaining bytes", () => {
+      const bytes = Buffer.from([TAG_LEN_FIELD_1, 0x10, 0x41, 0x42]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/remaining bytes/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects an unterminated length varint", () => {
+      const bytes = Buffer.from([TAG_LEN_FIELD_1, 0x80]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/unterminated/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects an unterminated scalar varint", () => {
+      const bytes = Buffer.from([TAG_VARINT_FIELD_1, 0x80]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/unterminated/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects a truncated fixed64 field", () => {
+      const bytes = Buffer.from([TAG_FIXED64_FIELD_1, 0x01, 0x02]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/fixed64/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects a truncated fixed32 field", () => {
+      const bytes = Buffer.from([TAG_FIXED32_FIELD_1, 0x01, 0x02]);
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/fixed32/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("rejects an unsupported wire type", () => {
+      const bytes = Buffer.from([0x0b]); // field 1, wire type 3 (START_GROUP)
+      const error = expectDecodeRejection(() => decodeField(bytes, 0));
+      expect(error.message).toMatch(/wire type/);
+      expectDecodeRejection(() => decodeMessage(bytes));
+    });
+
+    it("never returns a decode cursor that does not advance", () => {
+      const malformed = Buffer.from([TAG_LEN_FIELD_1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0x41, 0x42]);
+      expectDecodeRejection(() => decodeField(malformed, 0));
+
+      const valid = Buffer.from([TAG_LEN_FIELD_1, 0x02, 0x41, 0x42, 0x10, 0x07]);
+      let cursor = 0;
+      while (cursor < valid.length) {
+        const [, , , next] = decodeField(valid, cursor);
+        expect(next).toBeGreaterThan(cursor);
+        expect(next).toBeLessThanOrEqual(valid.length);
+        cursor = next;
+      }
     });
   });
 });

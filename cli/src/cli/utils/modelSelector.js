@@ -59,11 +59,11 @@ async function getAvailableModelsGrouped() {
  * Display model list and prompt for selection
  * @param {string} title - Title to display
  * @param {string} currentValue - Current selected value (optional)
- * @param {Object} options - { excludeCombos?: boolean }
+ * @param {Object} options - { excludeCombos?: boolean, defaultModel?: string }
  * @returns {Promise<string|null>} Selected model ID or null if cancelled
  */
 async function selectModelFromList(title, currentValue = "", options = {}) {
-  const { excludeCombos = false } = options;
+  const { excludeCombos = false, defaultModel = "" } = options;
   const { combos: rawCombos, groups } = await getAvailableModelsGrouped();
   const combos = excludeCombos ? [] : rawCombos;
 
@@ -116,10 +116,13 @@ async function selectModelFromList(title, currentValue = "", options = {}) {
     console.log();
   });
   
+  const availableDefault = allModels.includes(defaultModel) ? defaultModel : "";
+  if (!currentValue && availableDefault) console.log(`Default: ${availableDefault}\n`);
   console.log("  0. Cancel\n");
   
   // Prompt for number input
   const input = await prompt("Enter number: ");
+  if (!input.trim()) return availableDefault || null;
   const num = parseInt(input, 10);
   
   if (isNaN(num) || num === 0 || num < 0 || num > allModels.length) {

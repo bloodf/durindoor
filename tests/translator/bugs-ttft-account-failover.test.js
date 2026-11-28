@@ -69,14 +69,17 @@ beforeEach(() => {
     const headers = new Headers(init.headers);
     const account = headers.get("authorization")?.replace(/^Bearer /i, "");
     calls.push(account);
-    if (calls.length === 1) {
-      vi.useFakeTimers();
-      signalFirst();
+    if (calls.length === 1 || mode === "both-silent") {
+      if (calls.length === 1) {
+        vi.useFakeTimers();
+        signalFirst();
+      }
       let controller;
       const body = new ReadableStream({
         start(c) {
           controller = c;
-          if (mode === "first-byte") c.enqueue(encoder.encode(frame));
+          if (mode === "first-byte" || mode === "complete") c.enqueue(encoder.encode(frame));
+          if (mode === "complete") { c.enqueue(encoder.encode(done)); c.close(); }
           if (mode === "eof") c.close();
         },
         cancel() { cancellations.push(account); },
@@ -110,6 +113,67 @@ afterAll(async () => {
 });
 
 describe("pre-client TTFT account fallback", () => {
+  it.fails("returns one initial error when both accounts reach TTFT without bytes", async () => {
+    mode = "both-silent";
+    const abort = new AbortController();
+    const pending = request(abort.signal);
+    try {
+      await firstCall;
+      await flush();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(calls).toEqual(["fixture-A", "fixture-B"]);
+      await vi.advanceTimersByTimeAsync(50);
+      const response = await pending;
+      expect(response.status).toBe(408);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(await response.json()).toHaveProperty("error");
+      expect(aborts).toEqual(["fixture-A", "fixture-B"]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(calls).toEqual(["fixture-A", "fixture-B"]);
+      expect(aborts).toEqual(["fixture-A", "fixture-B"]);
+    } finally { abort.abort(); await flush(); }
+  });
+
+  // This control pins exact replay and successful cleanup independently of the
+  // pending precommit repair. No timeout may abort an already completed A.
+  it("keeps a completed first account and clears its watchdogs", async () => {
+    mode = "complete";
+    const pending = request();
+    await firstCall;
+    await flush();
+    const response = await pending;
+    expect(response.status).toBe(200);
+    const events = (await response.text()).trim().split("\n\n");
+    expect(events).toHaveLength(2);
+    expect(JSON.parse(events[0].slice(6)).choices[0].delta.content).toBe("account B");
+    expect(events[1]).toBe("data: [DONE]");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls).toEqual(["fixture-A"]);
+    expect(aborts).toEqual([]);
+    expect(cancellations).toEqual([]);
+  });
+
+  // Keep the missing precommit behavior explicit until the isolated runtime
+  // gate can execute the repair. An expected failure is not acceptance evidence.
+  it.fails("returns a local abort before committing headers and never selects B", async () => {
+    const abort = new AbortController();
+    const pending = request(abort.signal);
+    await firstCall;
+    await flush();
+    await vi.advanceTimersByTimeAsync(10);
+    abort.abort();
+    const response = await pending;
+    await response.body?.cancel().catch(() => {});
+    await flush();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls).toEqual(["fixture-A"]);
+    expect(aborts).toEqual(["fixture-A"]);
+    const stored = await db.getProviderConnectionById("A");
+    expect(stored["modelLock_gpt-4o-mini"]).toBeFalsy();
+    expect(stored.modelLock___all).toBeFalsy();
+    expect(response.status).toBe(499);
+  });
+
   it.fails("holds a header-only account until TTFT, then retries B before exposing bytes", async () => {
     const abort = new AbortController();
     let settled = false;

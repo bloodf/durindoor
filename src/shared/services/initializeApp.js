@@ -8,7 +8,6 @@ import {
   isTunnelManuallyDisabled, isTunnelReconnecting, isTailscaleReconnecting,
   getTunnelService, getTailscaleService, setTunnelUnexpectedExitCallback,
   killCloudflared, isCloudflaredRunning, ensureCloudflared,
-  isTailscaleRunning, isTailscaleRunningStrict, isDaemonAlive, startFunnel,
   checkInternet,
   RESTART_COOLDOWN_MS, NETWORK_SETTLE_MS,
   WATCHDOG_INTERVAL_MS, NETWORK_CHECK_INTERVAL_MS, VIRTUAL_IFACE_REGEX,
@@ -244,22 +243,26 @@ async function safeRestartTailscale(reason) {
   if (svc.cancelToken.cancelled) return;
   if (svc.spawnInProgress) return;
 
-  // Tailscale daemon is OS-level with built-in reconnect; trust it when running (even on netchange).
-  // Startup uses strict probe — cached state is cold after process/dev reload.
-  const running = reason === "startup" ? await isTailscaleRunningStrict() : isTailscaleRunning();
-  if (running) return;
+  // The daemon reconnects on its own, including across a network change, so a
+  // running funnel is left alone. Startup still uses the strict probe because
+  // the cache is cold after a process reload; other reasons keep the cached
+  // check. The import yield sits outside the ownership snapshot. Re-check,
+  // then let the manager capture the generation before that probe and queue
+  // the --bg command. A retired attempt does not log in or restart the daemon.
+  const { recoverTailscaleFunnel } = await import("@/lib/tunnel/tailscale/manager.js");
+  if (svc.cancelToken.cancelled || svc.spawnInProgress) return;
 
-  // Daemon alive but funnel dropped → recover funnel only; never full-restart (preserves login/daemon).
-  if (isDaemonAlive() && svc.activeLocalPort) {
-    try {
-      await startFunnel(svc.activeLocalPort);
-      svc.lastRestartAt = Date.now();
-      console.log("[Tailscale] funnel re-established (daemon alive)");
-    } catch (err) {
-      console.log("[Tailscale] funnel recovery failed:", err.message);
-    }
+  const recovery = await recoverTailscaleFunnel({ strict: reason === "startup" });
+  if (recovery.outcome === "failed") {
+    console.log("[Tailscale] funnel recovery failed:", recovery.error.message);
     return;
   }
+  if (recovery.outcome === "recovered") {
+    svc.lastRestartAt = Date.now();
+    console.log("[Tailscale] funnel re-established (daemon alive)");
+    return;
+  }
+  if (recovery.outcome === "retired" || recovery.outcome === "running") return;
 
   const force = FORCE_RESTART_REASONS.test(reason);
   if (!force && Date.now() - svc.lastRestartAt < RESTART_COOLDOWN_MS) {

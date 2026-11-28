@@ -7,7 +7,7 @@ Source PR [decolua/9router#5423](https://github.com/decolua/9router/pull/5423). 
 - `resolveHeadroomExecutable` and `findPython310` resolve a symlinked `headroom` console script and prefer `python3`, `python3.14`, `python3.13`, or `python` beside that real file when the managed venv has no interpreter. The managed venv interpreter still wins when it exists.
 - `describeExternalInstall` compares executable identity with `realpath`. A PATH symlink to the managed console script stays the managed install.
 - Unix Headroom probe `PATH` includes `/Library/Frameworks/Python.framework/Versions/3.14/bin`, next to the existing 3.13 framework entry.
-- `parsePortFromUrl` is shared by start, stop, status, and restart. An explicit URL port is the requested port. A URL with no port stays on 8787.
+- `parsePortFromUrl` is shared by start, stop, and restart. Status uses the same rules in the route: an explicit URL port is the requested port, and a URL with no port stays on 8787. Status does not import the detect export, so a detect stand-in that only stubs `getHeadroomStatus` still returns the redacted URL.
 - `startHeadroomProxy` records `pid` and port. A later start for a different recorded port throws `PORT_MISMATCH` and does not spawn or signal. A healthy URL with no owned child is still the external reuse result from #5850.
 - `stopHeadroomProxy({ port })` signals only the child recorded for that port. A different owned port returns `port_mismatch`. No owned child returns `not_running`. Neither path signals a host listener.
 - `GET /api/headroom/status` reports `managedPid` only for the requested port.

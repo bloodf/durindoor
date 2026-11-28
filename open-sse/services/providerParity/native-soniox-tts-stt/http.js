@@ -112,9 +112,19 @@ const maybeAccepted = (result, { billable, modality, jobState = "submit-unknown"
   (billable ? withAcceptedJob(result, modality, jobState, jobId) : result);
 
 /**
- * A refused answer, by HTTP status. Soniox's text is never quoted. A 5xx other
- * than 503 may have come after Soniox did the work, so for a billable step its
- * outcome is unknown and it carries `acceptedJob`.
+ * A refused answer, by HTTP status. Soniox's text is never quoted.
+ *
+ * Any 5xx may have come after Soniox did the work, 503 included: nothing in
+ * this module's sources says a 503 means the request was not processed or is
+ * not billed. For a billable step (the speech POST, the job create) it
+ * therefore carries `acceptedJob` (`submit-unknown`, cost unknown), so the
+ * account loop records it on the sending account and does not send it on
+ * another one. A 503 keeps its own status; other 5xx become 502. A 429 is a
+ * plain refusal. 429 and 503 keep a Retry-After only when it parses to a
+ * future reset within the shared cooldown ceiling.
+ *
+ * With `billable: false` (the free upload, the status and transcript reads) no
+ * `acceptedJob` is added here; stt.js tracks an already created job itself.
  */
 export function refusal(status, { modality, label, secrets, billable = true, retryAfter = null }) {
   if (status >= 500 && status !== 503) {
@@ -134,7 +144,8 @@ export function refusal(status, { modality, label, secrets, billable = true, ret
   if (status === 429 || status === 503) {
     const evidence = parseRateLimitEvidence({ status: 429, headers: new Headers({ "retry-after": retryAfter ?? "" }), now: Date.now() });
     const usable = evidence?.source === "retry_after" && Number.isFinite(evidence.resetAtMs) ? evidence : null;
-    return createErrorResult(status, `Soniox ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    const limited = createErrorResult(status, `Soniox ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    return status === 503 ? maybeAccepted(limited, { billable, modality }) : limited;
   }
   const passed = status >= 400 && status < 500 ? status : HTTP_STATUS.BAD_GATEWAY;
   return createErrorResult(passed, `Soniox refused the ${label} request with ${status}`, undefined, undefined, null, secrets);

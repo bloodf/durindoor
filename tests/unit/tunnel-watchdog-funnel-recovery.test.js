@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkInternet } from "@/lib/tunnel/shared/internetCheck.js";
 import { WATCHDOG_INTERVAL_MS } from "@/lib/tunnel/shared/watchdogConfig.js";
 
 // Watchdog funnel recovery must use the same physical queue and generation as
 // enable and disable. A disable during the awaited status probe starts nothing.
 // A --bg command already queued settles before disable resets. A newer enable
 // stays the owner: stale recovery does not stop its funnel or publish.
+// A full enable is a separate yield. The watchdog captures its cancel token
+// before checkInternet. Disable cancels that token. A newer enable replaces
+// it. Either one, landing while the internet check is still pending, retires
+// the attempt so enableTailscale is not called.
 // Filesystem, process, network, DNS, database, relay, MITM, and timer edges
 // below are inert fakes installed before initializeApp and the manager load.
 // The watchdog interval is captured and never armed. Signal listeners are not
@@ -240,6 +245,8 @@ let killSpy;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  checkInternet.mockReset();
+  checkInternet.mockImplementation(async () => true);
   vi.resetModules();
   delete global.__appSingleton;
   intervals.length = 0;
@@ -438,5 +445,65 @@ describe("watchdog funnel recovery ownership", () => {
     expect(manager.getTailscaleService().lastRestartAt).toBe(0);
     expect(manager.getTailscaleService().spawnInProgress).toBe(false);
     expect(logged("funnel re-established")).toBe(false);
+  });
+
+  it("does not enable when disable lands while the internet check is pending", async () => {
+    const internet = deferred();
+    checkInternet.mockImplementation(() => internet.promise);
+    isDaemonAlive.mockReturnValue(false);
+    const manager = await boot();
+    settings.tailscaleEnabled = true;
+    watchdogTick();
+    await waitUntil("internet check", () => checkInternet.mock.calls.length === 1);
+    expect(startFunnel).not.toHaveBeenCalled();
+    expect(startDaemonWithPassword).not.toHaveBeenCalled();
+    expect(startLogin).not.toHaveBeenCalled();
+
+    await manager.disableTailscale();
+    internet.resolve(true);
+    await flush();
+
+    expect(startDaemonWithPassword).not.toHaveBeenCalled();
+    expect(startFunnel).not.toHaveBeenCalled();
+    expect(startLogin).not.toHaveBeenCalled();
+    expect(logged("daemon not running")).toBe(false);
+    expect(patches().at(-1)).toMatchObject({ tailscaleEnabled: false, tailscaleUrl: "" });
+    expect(manager.getTailscaleService().spawnInProgress).toBe(false);
+  });
+
+  it("does not enable when a newer operation lands while the internet check is pending", async () => {
+    const internet = deferred();
+    checkInternet.mockImplementation(() => internet.promise);
+    isDaemonAlive.mockReturnValue(false);
+    isTailscaleRunningStrict.mockResolvedValue(true);
+    const manager = await boot();
+    settings.tailscaleEnabled = true;
+    watchdogTick();
+    await waitUntil("internet check", () => checkInternet.mock.calls.length === 1);
+    expect(startDaemonWithPassword).not.toHaveBeenCalled();
+    expect(startFunnel).not.toHaveBeenCalled();
+
+    await expect(manager.enableTailscale()).resolves.toMatchObject({
+      success: true,
+      tunnelUrl: FUNNEL_URL,
+    });
+    // The newer enable resets once, then starts. A retired watchdog must not
+    // do that again when the deferred internet check resolves.
+    expect(startDaemonWithPassword).toHaveBeenCalledTimes(1);
+    expect(startFunnel).toHaveBeenCalledTimes(1);
+    expect(stopFunnel).toHaveBeenCalledTimes(1);
+
+    internet.resolve(true);
+    await flush();
+
+    expect(startDaemonWithPassword).toHaveBeenCalledTimes(1);
+    expect(startFunnel).toHaveBeenCalledTimes(1);
+    expect(stopFunnel).toHaveBeenCalledTimes(1);
+    expect(startLogin).not.toHaveBeenCalled();
+    const published = patches().filter((patch) => Object.hasOwn(patch, "tailscaleEnabled"));
+    expect(published).toHaveLength(1);
+    expect(published[0]).toMatchObject({ tailscaleEnabled: true, tailscaleUrl: FUNNEL_URL });
+    expect(logged("daemon not running")).toBe(false);
+    expect(manager.getTailscaleService().spawnInProgress).toBe(false);
   });
 });

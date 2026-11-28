@@ -238,21 +238,30 @@ async function safeRestartTunnel(reason) {
 
 async function safeRestartTailscale(reason) {
   const svc = getTailscaleService();
-  const settings = await getSettings();
-  if (!settings.tailscaleEnabled) return;
-  if (svc.cancelToken.cancelled) return;
-  if (svc.spawnInProgress) return;
+  // Ownership boundary: this attempt is the cancel-token object captured
+  // before any await. Disable marks that object cancelled and leaves it in
+  // place. A newer enable replaces svc.cancelToken. The manager generation
+  // stays inside the manager. Recheck after settings, the manager import,
+  // funnel recovery, and checkInternet. A retired attempt must not call
+  // enableTailscale, including when the internet check was already waiting.
+  // The manager still snapshots its generation around the status probe and
+  // the queued --bg command. A running funnel is left alone. Startup uses the
+  // strict probe because the cache is cold; other reasons keep the cached
+  // check. A retired attempt does not log in or restart the daemon.
+  const attempt = svc.cancelToken;
+  const attemptOwns = () => attempt != null
+    && svc.cancelToken === attempt
+    && attempt.cancelled !== true;
 
-  // The daemon reconnects on its own, including across a network change, so a
-  // running funnel is left alone. Startup still uses the strict probe because
-  // the cache is cold after a process reload; other reasons keep the cached
-  // check. The import yield sits outside the ownership snapshot. Re-check,
-  // then let the manager capture the generation before that probe and queue
-  // the --bg command. A retired attempt does not log in or restart the daemon.
+  const settings = await getSettings();
+  if (!attemptOwns() || svc.spawnInProgress) return;
+  if (!settings.tailscaleEnabled) return;
+
   const { recoverTailscaleFunnel } = await import("@/lib/tunnel/tailscale/manager.js");
-  if (svc.cancelToken.cancelled || svc.spawnInProgress) return;
+  if (!attemptOwns() || svc.spawnInProgress) return;
 
   const recovery = await recoverTailscaleFunnel({ strict: reason === "startup" });
+  if (!attemptOwns() || svc.spawnInProgress) return;
   if (recovery.outcome === "failed") {
     console.log("[Tailscale] funnel recovery failed:", recovery.error.message);
     return;
@@ -270,6 +279,7 @@ async function safeRestartTailscale(reason) {
     return;
   }
   if (!await checkInternet()) return;
+  if (!attemptOwns() || svc.spawnInProgress) return;
 
   console.log(`[Tailscale] safeRestart (${reason}) — daemon not running${force ? " [force]" : ""}`);
   try {

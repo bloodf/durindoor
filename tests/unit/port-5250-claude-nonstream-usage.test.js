@@ -27,6 +27,17 @@ const projections = {
   "forced SSE": (body) => projectCompletionToClientFormat(body, FORMATS.CLAUDE),
 };
 
+/**
+ * #2753: the non-streaming Chat-to-Claude projection owned by
+ * open-sse/translator/response/openai-to-claude-json.js. The forced-SSE
+ * projector (open-sse/translator/response/completionProjector.js) is a
+ * separate module and keeps its own accounting.
+ */
+const nonStreamProjections = {
+  "JSON upstream": (body) => translateNonStreamingResponse(body, FORMATS.OPENAI, FORMATS.CLAUDE),
+  "Gemini pivot": (body) => translateOpenAIToClaudeIfNeeded(body, FORMATS.CLAUDE),
+};
+
 describe("port(upstream) #5250: non-streaming Claude messages", () => {
   it.each(Object.entries(projections))("counts cached prompt tokens once (%s)", (_name, project) => {
     expect(project(completion(cachedUsage)).usage).toEqual(claudeUsage);
@@ -54,5 +65,37 @@ describe("port(upstream) #5250: non-streaming Claude messages", () => {
       type: "message",
       usage: { input_tokens: 2_000, output_tokens: 250, cache_read_input_tokens: 8_000 },
     });
+  });
+});
+
+/**
+ * #2753: OpenAI reports the reasoning subset INSIDE completion_tokens, so the
+ * Claude output total is the completion total itself. Adding
+ * completion_tokens_details.reasoning_tokens on top of it billed the same
+ * reasoning tokens twice (completion 20 + reasoning 15 -> output 35).
+ */
+describe("port(#2753): non-streaming Claude output tokens keep the completion total", () => {
+  it.each(Object.entries(nonStreamProjections))("does not add the reasoning subset twice (%s)", (_name, project) => {
+    const usage = { prompt_tokens: 30, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 15 } };
+    expect(project(completion(usage)).usage.output_tokens).toBe(20);
+  });
+
+  it.each(Object.entries(nonStreamProjections))("keeps a reported zero reasoning count at the completion total (%s)", (_name, project) => {
+    const usage = { prompt_tokens: 30, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 0 } };
+    expect(project(completion(usage)).usage.output_tokens).toBe(20);
+  });
+
+  it.each(Object.entries(nonStreamProjections))("keeps the completion total without a reasoning detail (%s)", (_name, project) => {
+    const usage = { prompt_tokens: 30, completion_tokens: 20 };
+    expect(project(completion(usage)).usage.output_tokens).toBe(20);
+  });
+
+  it.each(Object.entries(nonStreamProjections))("reports the ordinary output total (%s)", (_name, project) => {
+    const usage = { prompt_tokens: 30, completion_tokens: 20 };
+    expect(project(completion(usage)).usage).toEqual({ input_tokens: 30, output_tokens: 20 });
+  });
+
+  it.each(Object.entries(nonStreamProjections))("invents no usage when the upstream reports none (%s)", (_name, project) => {
+    expect(project(completion(undefined)).usage).toEqual({});
   });
 });

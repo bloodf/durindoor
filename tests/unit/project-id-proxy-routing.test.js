@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 const mocks = vi.hoisted(() => ({
   proxyAwareFetch: vi.fn(),
   refreshProviderCredentials: vi.fn(),
-  updateProviderConnection: vi.fn(async () => true),
+  updateProviderConnection: vi.fn(async (_id, _updates, options) => options?.returnCommitResult ? { applied: true } : true),
 }));
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({

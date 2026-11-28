@@ -1,3 +1,4 @@
+import "../translator/registerAll.js";
 import { describe, expect, it } from "vitest";
 import { PROVIDER_MODELS, getModelSupportedFormats, getModelTargetFormat, getModelUpstreamId } from "../../open-sse/config/providerModels.js";
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
@@ -40,6 +41,10 @@ describe("OpenCode Go model catalog", () => {
       ...CLAUDE_CAPABLE,
       CLAUDE_ONLY,
       OX_ALPHA,
+      "gemini-4-argon-contributor",
+      "longcat-2.5-preview-free",
+      "step-5-preview",
+      "beam-free",
     ]);
   });
 });
@@ -116,8 +121,15 @@ describe("CommandCode DeepSeek V4 Flash Vision aliases", () => {
 
 describe("OpenCode Go multi-endpoint transports", () => {
   it("declares OpenAI, Claude, and Responses transports", () => {
+    const legacyFormats = PROVIDERS["opencode-go"].transports
+      .filter((transport) => transport.format !== FORMATS.GEMINI)
+      .map((transport) => transport.format);
+    expect(legacyFormats).toEqual(["openai", "claude", "openai-responses"]);
+  });
+
+  it("adds Gemini to the exact existing transport inventory", () => {
     expect(PROVIDERS["opencode-go"].transports.map((transport) => transport.format))
-      .toEqual(["openai", "claude", "openai-responses"]);
+      .toEqual(["openai", "claude", "openai-responses", "gemini"]);
   });
 
   it("resolves endpoints matching client format", () => {

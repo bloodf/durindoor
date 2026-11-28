@@ -20,7 +20,7 @@ Primary [row 458, line 14](9router-freeze-pr-dispositions-0451-0475.md); prior [
 
 Downstream [capabilities, line 272](../../../open-sse/providers/capabilities.js#L272) explicitly assigns 256000 context, null output, no reasoning or search to `grok-build`. Existing [reasoning-strip tests, line 9](../../../tests/unit/grok-cli-reasoning-strip.test.js#L9) describe and test a non-reasoning Grok Build path. This is a substantive conflict with an existing downstream behavior, not a missing registry entry or proof that the upstream limits are correct.
 
-**Disposition: unresolved behavior conflict.** Flag the existing Grok CLI contract to root/auth/review owners for an evidence-backed decision on subscription limits and capabilities before any change; retain the existing tests as mock/source evidence, not live verification.
+**Disposition: intentionally retain the local Grok Build contract for this recovery.** Exact-source review records the authorized decision to keep the downstream `grok-build` non-reasoning/no-search behavior, 256000 context and null output limit, consistent with the existing capability entry and protected reasoning-strip assertions. The pinned upstream change conflicts on metadata, so this is a narrow intentional nonport of that capability/limits change. It does not mean the upstream's full capability or limits change is present downstream, and it is not live-provider verification. The cited capability source and existing assertions are repository evidence only; the protected tests were not changed or newly run for this disposition. Other upstream scope qualifications in this row remain in force.
 
 ## Row 463: #4565
 
@@ -28,7 +28,7 @@ Primary [row 463, line 19](9router-freeze-pr-dispositions-0451-0475.md); prior [
 
 The downstream [launcher](../../../cli/cli.js) and [models route](../../../src/app/api/v1/models/route.js) exist, while the source ACP and connect command paths have no direct counterparts at the pinned downstream head. The existing [Zed sign-in tests, line 12](../../../tests/unit/zed-signin-parity.test.js#L12) cover provider identity and OAuth, not this editor-side ACP integration. This is not an authorization to add or activate an agent.
 
-**Disposition: unresolved behavior gap.** Root/auth/review owners should compare ACP tool permissions and credential storage, Zed configuration, connect parsing and no-auth model visibility with existing claims and tests before selecting any implementation. Separate those decisions from Zed provider OAuth.
+**Disposition: unresolved.** Correct identity is 9router #4565 at exact head `439ace559c8e6f803f01080f05abb58fdf4d3007`; a prior root question accidentally named #4574. #4574 is a separate PR, exact head `080a930bbaca261858e0be36b4eefe824cc90b1d`, and its ported Responses-usage disposition is unchanged. The recovered #4565 scope remains bounded to the pinned ACP/Zed integration and associated CLI changes: ACP agent permissions and credential storage, session and gateway/SSE behavior, connect parsing and Zed settings, no-auth model visibility, and related documentation/tests. The repository evidence above establishes missing direct counterparts at the frozen downstream head and that the cited Zed tests cover OAuth rather than ACP; it does not resolve whether any behavior should be added. Lane exclusion or absence is not terminal, and no product work is authorized by this record. Keep unresolved unless an actual existing source-backed owner disposition is found.
 
 ## Row 464: #4564
 
@@ -36,7 +36,7 @@ Primary [row 464, line 20](9router-freeze-pr-dispositions-0451-0475.md); prior [
 
 Downstream [TokenHarbor registry, lines 1-27](../../../open-sse/providers/registry/tokenharbor.js#L1) intentionally uses an empty seed list and authenticated discovery. [Provider test, lines 38-48](../../../tests/unit/tokenharbor-provider.test.js#L38) asserts empty seeds and mocks the catalog; [model-list test, lines 19-30](../../../tests/unit/tokenharbor-model-list.test.js#L19) mocks discovery. Neither proves the upstream offline fallback or current live availability.
 
-**Disposition: unresolved behavior difference.** Ask root to adjudicate the deliberate authenticated-catalog policy versus an unauthenticated offline seed list, including capability and price resolution; do not add duplicate provider registration.
+**Disposition: intentionally decline the static seed and notice scope.** Exact-source review records the authorized decision to retain the downstream authenticated-discovery/empty-seed contract and decline the upstream static free/paid fallback seeds and unsupported free-tier notice. This is limited to that fallback and notice decision. Capability suffix resolution and pricing behavior remain separately assessed scope; this disposition does not establish whole-PR parity, free billing, or live availability. The pinned comparison is static source evidence. The cited downstream provider and tests use mocked discovery and do not verify a live provider or the upstream offline fallback.
 
 ## Row 469: #4546
 

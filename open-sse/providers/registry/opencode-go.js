@@ -34,6 +34,7 @@ export default {
     { format: "claude", baseUrl: "https://opencode.ai/inference/go/anthropic/v1/messages", auth: { combined: true, header: "x-api-key", scheme: "raw", anthropicVersion: true } },
     // Upstream saw 503 "Endpoint is unavailable" when Chat-shaped thinking fields reached /responses (unverified live).
     { format: "openai-responses", baseUrl: "https://opencode.ai/inference/go/openai/v1/responses", auth: { combined: true, header: "Authorization", scheme: "bearer" }, thinkingFormat: "openai-responses" },
+    { format: "gemini", baseUrl: "https://opencode.ai/inference/go/v1/models", auth: { combined: true, header: "x-goog-api-key", scheme: "raw" } },
   ],
   models: [
     { id: "glm-5.2", name: "GLM 5.2" },
@@ -48,7 +49,7 @@ export default {
     { id: "mimo-v2.5", name: "MiMo V2.5", supportedFormats: ["openai"] },
     { id: "mimo-v2.5-pro", name: "MiMo V2.5 Pro", supportedFormats: ["openai"] },
     { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", supportedFormats: ["openai"] },
-    // Muse Spark is served by /zen/go/v1/responses only (upstream #3819/#3820) —
+    // Muse Spark is served by /inference/go/openai/v1/responses only (upstream #3819/#3820) —
     // responses-only entry forces chatCore past sourceFormat-matched transports
     // into translation (see chatCore guard). forceStream keeps JSON clients on
     // the SSE→JSON path because the executor always streams upstream.
@@ -60,9 +61,14 @@ export default {
     { id: "qwen3.7-max", name: "Qwen 3.7 Max", targetFormat: "claude", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.7-plus", name: "Qwen 3.7 Plus", targetFormat: "claude", supportedFormats: ["openai", "claude"] },
     { id: "qwen3.6-plus", name: "Qwen 3.6 Plus", targetFormat: "claude", supportedFormats: ["openai", "claude"] },
-    // Upstream c8644368: served by /zen/go/v1/messages only; /chat/completions answers "ModelProtocolUnsupported".
+    // Upstream c8644368: served by /inference/go/anthropic/v1/messages only; /chat/completions answers "ModelProtocolUnsupported".
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", targetFormat: "claude", supportedFormats: ["claude"] },
     { id: "ox-alpha-free", name: "Ox Alpha Free", supportedFormats: ["openai"] },
+    // Frozen upstream #4991: Gemini uses the native Google wire only.
+    { id: "gemini-4-argon-contributor", name: "Gemini 4 Argon Contributor", targetFormat: "gemini", supportedFormats: ["gemini"] },
+    { id: "longcat-2.5-preview-free", name: "LongCat 2.5 Preview (Free)", supportedFormats: ["openai"] },
+    { id: "step-5-preview", name: "Step 5 Preview", supportedFormats: ["openai"] },
+    { id: "beam-free", name: "Beam (Free)", supportedFormats: ["openai"] },
   ],
   features: {
     usage: true,

@@ -47,11 +47,19 @@ export const invalid = (message) => ({ ...createErrorResult(HTTP_STATUS.BAD_REQU
 const timeoutError = () => Object.assign(new Error("request timed out"), { name: "TimeoutError" });
 
 /**
+ * The default transport. proxyAwareFetch treats a FormData body (even one
+ * holding a Blob) as replayable and, on a non-strict proxy failure, would send
+ * it again directly; a POST whose outcome is unknown must go out only once.
+ * An injected fetchImpl receives the init unchanged.
+ */
+const defaultSend = (url, init, proxyOptions) => proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
+
+/**
  * One POST bounded by the caller's signal and a deadline. The wait ends on
  * either even when a transport ignores its signal; a late answer is discarded.
  * Throws an AbortError tagged `notSent` when the caller left before the send.
  */
-async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, credentials, signal, timeoutMs }) {
+async function boundedSend(url, init, { fetchImpl = defaultSend, credentials, signal, timeoutMs }) {
   if (signal?.aborted) throw Object.assign(new Error("aborted before send"), { name: "AbortError", notSent: true });
   const deadline = new AbortController();
   const fetchSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;

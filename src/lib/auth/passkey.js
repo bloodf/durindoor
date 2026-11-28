@@ -21,6 +21,7 @@ import {
   passkeySignInGate,
   requireEnrollmentSession,
 } from "./passkeyMode.js";
+import { isRecord, isString } from "../../shared/utils/typeChecks.js";
 
 export const PASSKEY_RP_NAME = "DurinDoor";
 export const PASSKEY_USER_NAME = "admin";
@@ -91,7 +92,7 @@ export function publicOriginsFromConfig(env) {
   const origins = [];
   for (const key of ["BASE_URL", "NEXT_PUBLIC_BASE_URL"]) {
     const raw = env?.[key];
-    if (typeof raw !== "string" || !raw.trim()) continue;
+    if (!isString(raw) || !raw.trim()) continue;
     try {
       const url = new URL(raw);
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
@@ -111,7 +112,7 @@ function allowedOrigins(configuredOrigins) {
   if (!Array.isArray(configuredOrigins)) return [];
   const allowed = [];
   for (const entry of configuredOrigins) {
-    if (typeof entry !== "string" || !entry) continue;
+    if (!isString(entry) || !entry) continue;
     try {
       const url = new URL(entry);
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
@@ -129,7 +130,7 @@ function allowedOrigins(configuredOrigins) {
  * @returns {{ rpId: string, origin: string, localhost: boolean }}
  */
 export function resolveRelyingParty({ origin, configuredOrigins, trustLocalhost = false } = {}) {
-  if (typeof origin !== "string" || !origin) throw new PasskeyError(PASSKEY_ORIGIN_ERROR);
+  if (!isString(origin) || !origin) throw new PasskeyError(PASSKEY_ORIGIN_ERROR);
   let url;
   try {
     url = new URL(origin);
@@ -193,7 +194,7 @@ function sameSecret(left, right) {
  */
 function sessionMatches(entry, session) {
   if (entry.type !== "register") return true;
-  if (!session || typeof session.sessionId !== "string" || typeof session.sessionEpoch !== "string") return false;
+  if (!session || !isString(session.sessionId) || !isString(session.sessionEpoch)) return false;
   return sameSecret(entry.sessionId, session.sessionId) && sameSecret(entry.sessionEpoch, session.sessionEpoch);
 }
 
@@ -202,7 +203,7 @@ function sessionMatches(entry, session) {
  * @returns {string | null}
  */
 function challengeOwner(client) {
-  if (typeof client !== "string" || !client || client === "unknown" || client.length > 256) return null;
+  if (!isString(client) || !client || client === "unknown" || client.length > 256) return null;
   return client;
 }
 
@@ -214,10 +215,10 @@ function challengeOwner(client) {
  * @returns {string}
  */
 export function saveChallenge({ challenge, type, rpId, origin, client, sessionId, sessionEpoch }, now = Date.now()) {
-  if (typeof challenge !== "string" || !challenge || challenge.length > 256) {
+  if (!isString(challenge) || !challenge || challenge.length > 256) {
     throw new PasskeyError("Passkey challenge is invalid");
   }
-  if (typeof rpId !== "string" || !rpId || typeof origin !== "string" || !origin) {
+  if (!isString(rpId) || !rpId || !isString(origin) || !origin) {
     throw new PasskeyError(PASSKEY_ORIGIN_ERROR);
   }
   const pool = challengePools()[type];
@@ -269,7 +270,7 @@ export function saveChallenge({ challenge, type, rpId, origin, client, sessionId
  * @returns {object | null}
  */
 export function consumeChallenge(id, type, now = Date.now(), session = null) {
-  if (typeof id !== "string" || !id || id.length > 128) return null;
+  if (!isString(id) || !id || id.length > 128) return null;
   let entry = null;
   for (const [poolType, pool] of Object.entries(challengePools())) {
     const found = pool.get(id);
@@ -511,7 +512,7 @@ function classifyVerifyError(error) {
  * @returns {boolean}
  */
 export function isValidCredentialId(id) {
-  return typeof id === "string" && id.length > 0 && id.length <= 1024 && /^[A-Za-z0-9_-]+$/.test(id);
+  return isString(id) && id.length > 0 && id.length <= 1024 && /^[A-Za-z0-9_-]+$/.test(id);
 }
 
 /**
@@ -519,7 +520,7 @@ export function isValidCredentialId(id) {
  * @returns {string}
  */
 export function sanitizePasskeyName(name) {
-  if (typeof name !== "string") return "Passkey";
+  if (!isString(name)) return "Passkey";
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, PASSKEY_NAME_MAX).trim();
   return clean || "Passkey";
 }
@@ -561,7 +562,7 @@ export function fromBase64Url(value) {
  * @returns {boolean}
  */
 function isResponseObject(response) {
-  return Boolean(response) && typeof response === "object" && !Array.isArray(response);
+  return isRecord(response);
 }
 
 /**
@@ -655,7 +656,7 @@ export async function verifyRegistrationCeremony({
  */
 function credentialPublicKey(credential) {
   if (credential?.publicKey instanceof Uint8Array) return new Uint8Array(credential.publicKey);
-  if (typeof credential?.publicKey === "string" && credential.publicKey) return fromBase64Url(credential.publicKey);
+  if (isString(credential?.publicKey) && credential.publicKey) return fromBase64Url(credential.publicKey);
   return null;
 }
 

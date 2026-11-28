@@ -82,6 +82,8 @@ The protocol file calls the installed verifier. Fixtures are a deterministic P-2
 
 `pnpm exec eslint src/lib/auth/passkey.js src/lib/auth/passkeyMode.js src/lib/auth/passkeyResponses.js` exited 0 with `ESLint: No issues found`.
 
+The first gate run failed `pnpm run lint:anti-slop` with 17 `anti-slop/no-runtime-typeof` errors in the three passkey modules. String and record checks now use `isString` and `isRecord` from `src/shared/utils/typeChecks.js`. A later `pnpm run lint:anti-slop` exited 0: `anti-slop gate OK (0 diagnostics across 3426 files)`. The same protocol file then passed again: 27 tests, Vitest v4.1.12, exit 0. Scoped ESLint was clean after the change. The anti-slop bundle rewrite was not part of the diff.
+
 `node --check` exited 0 for `src/lib/auth/passkey.js`, `src/lib/auth/passkeyMode.js`, `src/lib/auth/passkeyResponses.js`, and `tests/unit/passkey-protocol-5393.test.js`.
 
 `node scripts/check-docs.mjs` exited 0: `Documentation integrity checks passed.` The new report was in the index, so `git ls-files` included it.

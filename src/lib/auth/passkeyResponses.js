@@ -2,6 +2,7 @@
  * HTTP-shaped passkey results. No Next.js response type and no secret logging.
  * Route adapters in a later stage copy `status`, `body`, and `headers`.
  */
+import { isRecord } from "../../shared/utils/typeChecks.js";
 import { PasskeyError, NO_STORE_HEADERS } from "./passkey.js";
 
 /**
@@ -47,7 +48,7 @@ export function passkeyErrorResponse(error, fallbackMessage) {
 export async function readJsonBody(request) {
   try {
     const body = await request.json();
-    return body && typeof body === "object" && !Array.isArray(body) ? body : {};
+    return isRecord(body) ? body : {};
   } catch {
     return {};
   }

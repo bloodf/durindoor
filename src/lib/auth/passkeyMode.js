@@ -9,6 +9,8 @@
  * Enrollment still requires a canonical dashboard session when login is disabled.
  */
 
+import { isString } from "../../shared/utils/typeChecks.js";
+
 export const PASSKEY_MODES = ["off", "on", "only"];
 
 const MODE_RANK = { off: 0, on: 1, only: 2 };
@@ -153,10 +155,10 @@ export function passkeySignInGate({ effectiveMode, tunnelBlocked = false, mfaEna
 export function requireEnrollmentSession(session) {
   const sessionId = session?.sessionId;
   const sessionEpoch = session?.sessionEpoch;
-  if (typeof sessionId !== "string" || sessionId.length < 1 || sessionId.length > 256) {
+  if (!isString(sessionId) || sessionId.length < 1 || sessionId.length > 256) {
     return { ok: false, status: 401, error: "Unauthorized" };
   }
-  if (typeof sessionEpoch !== "string" || sessionEpoch.length < 1 || sessionEpoch.length > 128) {
+  if (!isString(sessionEpoch) || sessionEpoch.length < 1 || sessionEpoch.length > 128) {
     return { ok: false, status: 401, error: "Unauthorized" };
   }
   return { ok: true, sessionId, sessionEpoch };

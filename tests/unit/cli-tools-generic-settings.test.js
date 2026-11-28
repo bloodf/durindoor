@@ -26,6 +26,19 @@ beforeEach(async () => {
   vi.resetModules();
   tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "generic-cli-settings-test-"));
   vi.stubEnv("XDG_CONFIG_HOME", "");
+  // Home mocking alone does not isolate metadata's process-level DATA_DIR.
+  vi.stubEnv("DATA_DIR", path.join(tmpHome, "data"));
+  // These format/preservation fixtures use an empty operator catalog. Keep
+  // real static model parsing/capabilities, without importing the DB resolver.
+  vi.doMock("@/lib/localDb", () => ({ getCombos: async () => [] }));
+  vi.doMock("@/sse/services/model", async () => {
+    const { parseModel, getModelInfoCore } = await import("open-sse/services/model.js");
+    return {
+      parseModel,
+      getModelInfo: (id) => getModelInfoCore(id, {}),
+      loadCustomCapabilities: async () => null,
+    };
+  });
   vi.doMock("os", async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, default: { ...actual, homedir: () => tmpHome }, homedir: () => tmpHome };
@@ -39,6 +52,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.doUnmock("@/sse/services/model");
+  vi.doUnmock("@/lib/localDb");
   vi.doUnmock("os");
   vi.doUnmock("child_process");
   vi.doUnmock("next/server");

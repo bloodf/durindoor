@@ -5,6 +5,7 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { PROVIDER_OAUTH } from "../../providers/index.js";
 import { U, parseResetTime } from "./shared.js";
+import { isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
 
 // GitHub API config — single source from registry oauth block
 const GITHUB_CONFIG = {
@@ -90,6 +91,35 @@ export async function getGitHubUsage(accessToken, providerSpecificData, proxyOpt
   }
 }
 
+/**
+ * Read GitHub's raw `credits_used` field.
+ *
+ * The field is a running AI Credits total for the billing period, and the
+ * local credit cutoff trusts it alone. Its raw type must be checked before
+ * any conversion, because `Number(null)`, `Number("")`, `Number("   ")` and
+ * `Number(false)` all fabricate `0`, and `Number([])` fabricates `0` too: a
+ * blind conversion turns "no reading" into "no credits spent" and lets a
+ * request past a configured cutoff.
+ *
+ * Accepted: a finite non-negative number, or a nonblank string that parses to
+ * one. Rejected: null, booleans, blanks, arrays, objects, negative and
+ * non-finite values. An absent field reads as absent.
+ *
+ * @param {unknown} raw - The raw `credits_used` value as GitHub sent it
+ * @returns {number|null} The credit count, or null when the value is unusable
+ */
+function readGitHubCreditsUsed(raw) {
+  if (isNumber(raw)) {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  if (isString(raw)) {
+    if (!raw.trim()) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
 function formatGitHubQuotaSnapshot(quota) {
   if (!quota) return { used: 0, total: 0, unlimited: true };
 
@@ -105,8 +135,8 @@ function formatGitHubQuotaSnapshot(quota) {
   // surfaced verbatim and only when GitHub reported a usable number — an
   // absent field must stay absent so the cutoff fails closed instead of
   // reading a fabricated zero.
-  const creditsUsed = Number(quota.credits_used);
-  if (Number.isFinite(creditsUsed) && creditsUsed >= 0) {
+  const creditsUsed = readGitHubCreditsUsed(quota.credits_used);
+  if (creditsUsed !== null) {
     snapshot.creditsUsed = creditsUsed;
   }
 

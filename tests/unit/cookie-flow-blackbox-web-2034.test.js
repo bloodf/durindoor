@@ -310,13 +310,16 @@ describe("blackbox-web public request safety", () => {
   });
 
   it.each([["HTML", () => new Response("<!doctype html><title>Sign in</title>", { headers: { "content-type": "text/html" } })], ["malformed JSON", () => new Response("{synthetic", { headers: { "content-type": "application/json" } })], ["array JSON", () => Response.json([])], ["session 503", () => new Response("synthetic provider detail", { status: 503 })]])(
-    "stops a %s session answer before the billable chat without replay", async (_label, answer) => {
-      const { headers } = await accounts({ key: true });
+    "probes each selected account once when a %s session answer fails before any chat", async (_label, answer) => {
+      const { da, db, headers } = await accounts({ key: true });
       flow.network.mockImplementation(answer);
       const response = await dispatch({ stream: true, headers });
       const text = await response.text();
       expect(response.status).toBeGreaterThanOrEqual(500);
-      expect(urls()).toEqual([SESSION]);
+      expect(urls()).toEqual([SESSION, SESSION]);
+      expect(cookies()).toEqual([[`${NAME}=${A}`, da], [`${NAME}=${B}`, db]]);
+      expect(urls().filter((url) => url === CHAT)).toEqual([]);
+      expect(flow.usage.mock.calls.map(([row]) => row).filter((row) => row?.costStatus === "unknown")).toEqual([]);
       redacted(text);
       noSuccessUsage();
     }

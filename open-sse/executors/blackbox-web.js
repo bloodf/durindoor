@@ -13,6 +13,8 @@ const SETUP_BODY_BYTES = 64 * 1024;
 const EXPIRED = "Blackbox session expired; sign in again";
 // Same code other executors author for a send the provider may have accepted.
 const OUTCOME_UNKNOWN = "upstream_outcome_unknown";
+// Executor-authored setup envelope. Request JSON and headers cannot mint this code.
+const PREWORK_CODE = "blackbox_session_prework";
 
 function completion(content, model) { return new Response(JSON.stringify({ id: `chatcmpl-${crypto.randomUUID()}`, object: "chat.completion", created: Math.floor(Date.now()/1000), model, choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] }), { headers: { "content-type": "application/json" } }); }
 function chunks(content, model) { const id = `chatcmpl-${crypto.randomUUID()}`; return [[{role:"assistant"},null],[{content},null],[{},"stop"]].map(([delta,finish_reason]) => ({ id, object:"chat.completion.chunk", created: Math.floor(Date.now()/1000), model, choices:[{index:0,delta,finish_reason}] })); }
@@ -27,17 +29,32 @@ const outcomeUnknownError = () => Object.assign(new Error(UNKNOWN_MESSAGE), { co
 
 export class BlackboxWebExecutor extends WebSessionExecutor {
  constructor() { super("blackbox-web", { id:"blackbox-web", baseUrl:API }); }
+ // Base parseError keeps only the raw text. Recognize the setup envelope so the
+ // account loop can see a code the client request cannot supply.
+ parseError(response, bodyText) {
+  let json;
+  try { json = JSON.parse(bodyText); } catch { return super.parseError(response, bodyText); }
+  if (!isRecord(json) || json.error?.code !== PREWORK_CODE) return super.parseError(response, bodyText);
+  const message = isString(json.error.message) ? json.error.message : "Blackbox session check returned an unusable response";
+  return { status: response.status, message, errorBody: { error: { message, type: "upstream_error", code: PREWORK_CODE } } };
+ }
  async runSession(input, { send, sendBillable }) {
   // Session and subscription checks are setup; only the chat request is quota-bearing.
   const model=input.model, body=input.body||{}, c=this.sessionCookie(input.credentials,"next-auth.session-token");
   const error=(status,message)=>({response:this.errorReply(status,message),url:API,headers:{},transformedBody:body});
-  // A setup failure that is neither an account refusal nor a quota answer: nothing was
-  // billed, but the provider did not explain it, so no layer replays the session probe.
-  const setupFailure=(status,message)=>({...error(status,message),claudeRequestScoped:true});
+  // Nothing was billed. Eligible siblings may try once; 401/403/429 stay ordinary refusals.
+  // claudeRequestScoped stays off here so a pin or the last account can stamp the response
+  // that actually leaves the loop. The code is not read from the client request.
+  const setupFailure=(status,message)=>({response:errorResponse(status,message,{type:"upstream_error",code:PREWORK_CODE}),url:API,headers:{},transformedBody:body,claudeRequestScoped:false});
   if (!Array.isArray(body.messages)||!body.messages.length) return error(400,"Missing or empty messages array");
   if (!c) return error(401,"Missing Blackbox session cookie");
   const headers={Cookie:c,Origin:"https://app.blackbox.ai",Referer:"https://app.blackbox.ai/",Accept:"text/plain, */*","Content-Type":"application/json","User-Agent":"Mozilla/5.0"};
-  const sessionRes=await send(SESSION,{headers:{...headers,Accept:"application/json"}});
+  let sessionRes;
+  try { sessionRes=await send(SESSION,{headers:{...headers,Accept:"application/json"}}); }
+  catch (cause) {
+   if (isQuotaDispatchUnavailable(cause) || input.signal?.aborted || cause?.name==="AbortError") throw cause;
+   return setupFailure(502,"Blackbox session check returned an unusable response");
+  }
   if (!sessionRes.ok) {
    cancelDiscardedResponse(sessionRes);
    if (sessionRes.status >= 300 && sessionRes.status < 400) return error(401,EXPIRED);

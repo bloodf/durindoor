@@ -90,7 +90,7 @@ Consequence: a node field is exported in plaintext in every export mode, and an 
 
 ## Gaps this trace leaves for an owner (not decided here)
 
-1. Storage location for any operator header value: node `data` (plaintext, exported) or connection PSD (encrypted only if the key matches the rule or the field is listed). This is an auth-owned boundary per the existing scope report, and no decision is made here.
+1. Storage location for any operator header value: node `data` (plaintext, exported) or connection PSD (encrypted only if the key matches the rule or the field is listed). Generic compatible-node CRUD, storage, and send-header support are unresolved and separately owned pending an explicit ownership and product decision; auth owns concrete provider fixed-header credential mappings only. The #4321 exclusion remains scoped to the auth task and is not an owner-wide ban. No decision is made here.
 2. Export: node `data` is exported in full in every mode. A header value stored there would be exported plaintext in a scrubbed backup. The export path needs a scrub or field filter before any secret-bearing node field exists.
 3. Import: node import bypasses `assertValidProviderNode`. Any new node field would be imported without validation unless import is changed.
 4. Read masking: GET returns the stored `data` unmasked. A masked read has to be added in the route or the repo, not assumed from the store.

@@ -22,8 +22,10 @@
 // (`soniox` transcription row: stt-async-v5, stt-async-v4).
 //
 // Fork deviations: see ./http.js for transport; in addition one total
-// deadline and a per-call ceiling; translations, streaming, a `url` input,
-// srt/vtt and unknown response formats, `prompt`, a non-zero `temperature`,
+// deadline and a per-call ceiling (polling ends at the earlier of that deadline
+// and the source's 120 s window, counted from the start of polling; unlike the
+// source's window, it also aborts a status check in flight); translations,
+// streaming, a `url` input, srt/vtt and unknown response formats, `prompt`, a non-zero `temperature`,
 // timestamp granularities without a verbose body, `text` output with
 // diarization, malformed language or context, and a missing, empty or
 // oversized file are refused before anything is uploaded; `text` output is
@@ -41,7 +43,7 @@ import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
 import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
 import {
-  SONIOX_FILES_URL, SONIOX_MAX_STT_FILE_BYTES, SONIOX_MAX_TRANSCRIPT_BYTES, SONIOX_POLL_INTERVAL_MS, SONIOX_PROVIDER_ID,
+  SONIOX_FILES_URL, SONIOX_MAX_STT_FILE_BYTES, SONIOX_MAX_TRANSCRIPT_BYTES, SONIOX_POLL_INTERVAL_MS, SONIOX_POLL_WINDOW_MS, SONIOX_PROVIDER_ID,
   SONIOX_STT_CALL_TIMEOUT_MS, SONIOX_STT_MODELS, SONIOX_STT_TOTAL_TIMEOUT_MS, SONIOX_TRANSCRIPTIONS_URL, sonioxSttModel,
 } from "./config.js";
 import {
@@ -215,7 +217,8 @@ const remaining = (deadline, now) => deadline - now();
 /**
  * @param {object} [options]
  * @param {Function} [options.fetchImpl] - transport, proxyAwareFetch by default; tests inject a mock
- * @param {number} [options.totalTimeoutMs] - one deadline for upload, create, polling and transcript
+ * @param {number} [options.totalTimeoutMs] - one deadline for upload, create, polling and transcript;
+ *   polling also ends SONIOX_POLL_WINDOW_MS after it starts
  * @param {number} [options.callTimeoutMs] - ceiling for each single HTTP call
  * @param {number} [options.pollIntervalMs]
  * @param {number} [options.maxTranscriptBytes]
@@ -232,7 +235,12 @@ export function createSonioxSttAdapter({
   now = Date.now,
 } = {}) {
   /**
-   * Poll one accepted job until it settles. Never re-creates the job.
+   * Poll one accepted job until it settles. Never re-creates the job. Waits,
+   * status checks and status bodies end at the earlier of the total deadline and
+   * SONIOX_POLL_WINDOW_MS from now; the transcript read is not part of that
+   * window. Passes are also capped at the window divided by the interval, so a
+   * `now` or `wait` that does not advance time cannot poll forever. A clock and
+   * wait that agree reach the window first.
    * @returns {Promise<{ done: true } | { failure: object }>}
    */
   async function awaitJob(jobId, { headers, credentials, signal, deadline }) {
@@ -240,16 +248,19 @@ export function createSonioxSttAdapter({
     const aborted = () => ({ failure: withAcceptedJob(createErrorResult(499, "Soniox transcription aborted while the job was running"), MODALITY, "accepted", jobId) });
     const unknown = (message, status = HTTP_STATUS.BAD_GATEWAY, jobState = "poll-failed") =>
       ({ failure: lostResult(MODALITY, LABEL, message, status, jobState, jobId) });
-    for (;;) {
-      const left = remaining(deadline, now);
-      if (left <= 0) return unknown("did not finish in time; the job may still complete and bill", HTTP_STATUS.GATEWAY_TIMEOUT, "poll-timeout");
+    const pollDeadline = Math.min(deadline, now() + SONIOX_POLL_WINDOW_MS);
+    // An interval below 1 ms (or not a number) counts as 1 ms, so the cap stays finite.
+    const maxPasses = Math.max(1, Math.ceil(SONIOX_POLL_WINDOW_MS / (pollIntervalMs >= 1 ? pollIntervalMs : 1)));
+    for (let pass = 0; ; pass += 1) {
+      const left = remaining(pollDeadline, now);
+      if (pass >= maxPasses || left <= 0) return unknown("did not finish in time; the job may still complete and bill", HTTP_STATUS.GATEWAY_TIMEOUT, "poll-timeout");
       try {
         await wait(Math.min(pollIntervalMs, left), signal);
       } catch {
         return aborted();
       }
       if (signal?.aborted) return aborted();
-      const budget = Math.min(callTimeoutMs, remaining(deadline, now));
+      const budget = Math.min(callTimeoutMs, remaining(pollDeadline, now));
       if (budget <= 0) continue;
       let sent;
       try {
@@ -269,7 +280,7 @@ export function createSonioxSttAdapter({
           const refused = await refusedAnswer(response, { signal, modality: MODALITY, label: `${LABEL} status`, secrets: sonioxSecrets(credentials), billable: false });
           return { failure: withAcceptedJob(refused, MODALITY, "poll-failed", jobId) };
         }
-        const record = await readJsonObject(response, { signal: fetchSignal, timeoutMs: Math.max(1, Math.min(budget, remaining(deadline, now))) });
+        const record = await readJsonObject(response, { signal: fetchSignal, timeoutMs: Math.max(1, Math.min(budget, remaining(pollDeadline, now))) });
         if (signal?.aborted) return aborted();
         if (!record || !isString(record.status)) return unknown("status check returned an unreadable answer");
         const state = record.status.toLowerCase();

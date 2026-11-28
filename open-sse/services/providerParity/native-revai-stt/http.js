@@ -112,9 +112,12 @@ const maybeAccepted = (result, { billable, modality, jobState = "submit-unknown"
   (billable ? withAcceptedJob(result, modality, jobState, jobId) : result);
 
 /**
- * A refused answer, by HTTP status. Rev AI's text is never quoted. A 5xx other
- * than 503 may have come after Rev AI did the work, so for a billable step its
- * outcome is unknown and it carries `acceptedJob`.
+ * A refused answer, by HTTP status. Rev AI's text is never quoted. Any 5xx, 503
+ * included, may have come after Rev AI took the work, so for a billable step its
+ * outcome is unknown and it carries `acceptedJob` (`submit-unknown`, cost
+ * unknown). A 503 keeps its status; every other 5xx becomes 502. 429 and 503
+ * keep a `Retry-After` only when parseRateLimitEvidence accepts it (at most
+ * seven days ahead). A 429, and any non-billable refusal, carries no marker.
  */
 export function refusal(status, { modality, label, secrets, billable = true, retryAfter = null }) {
   if (status >= 500 && status !== 503) {
@@ -134,7 +137,8 @@ export function refusal(status, { modality, label, secrets, billable = true, ret
   if (status === 429 || status === 503) {
     const evidence = parseRateLimitEvidence({ status: 429, headers: new Headers({ "retry-after": retryAfter ?? "" }), now: Date.now() });
     const usable = evidence?.source === "retry_after" && Number.isFinite(evidence.resetAtMs) ? evidence : null;
-    return createErrorResult(status, `Rev AI ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    const refused = createErrorResult(status, `Rev AI ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    return status === HTTP_STATUS.SERVICE_UNAVAILABLE ? maybeAccepted(refused, { billable, modality }) : refused;
   }
   const passed = status >= 400 && status < 500 ? status : HTTP_STATUS.BAD_GATEWAY;
   return createErrorResult(passed, `Rev AI refused the ${label} request with ${status}`, undefined, undefined, null, secrets);

@@ -27,3 +27,5 @@ cd /var/tmp/demo-continuation-3218/tests && timeout 300 node node_modules/vitest
 ```
 
 The source checkout's first focused invocation failed before collection because `tests/node_modules/vitest/vitest.mjs` was absent. The isolated run above supplied the evidence instead. `git diff --check` passed. The full scoped gate and independent review are not claimed here. Browser and visual acceptance are deferred to the owner.
+
+The subsequent unit gate rejected head `af1016090988911baff9a8ea0659736c21a7c4a1` in its checks step, although the displayed selected-test batch passed. An isolated `pnpm run lint:anti-slop` reproduced two `no-conditional-empty-object-spread` errors in the demo handler's record and row copies. The copies now use conditional object literals with the same own-property behavior. The isolated anti-slop check then passed with zero diagnostics, and the focused contract command again passed all 33 tests. The full gate has not been rerun here.

@@ -92,9 +92,9 @@ export default function registerModels(router, { store }) {
     const key = canonicalVisibilityProvider(provider, nodes);
     const ids = [...new Set(modelIds.map((id) => normalizeVisibilityModelId(provider, id.trim(), nodes)))];
     const all = store.update(MODEL_VISIBILITY, (current) => {
-      const records = { ...(Object.hasOwn(current, key) ? current[key] : {}) };
+      const records = Object.hasOwn(current, key) ? { ...current[key] } : {};
       for (const id of ids) {
-        const row = { ...(Object.hasOwn(records, id) ? records[id] : {}) };
+        const row = Object.hasOwn(records, id) ? { ...records[id] } : {};
         if (body.modality !== undefined) {
           row.visibilityModalities = { ...row.visibilityModalities, [body.modality]: mode };
           row.hiddenModalities = { ...row.hiddenModalities };

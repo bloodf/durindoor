@@ -289,12 +289,28 @@ describe("applyThinking per provider format", () => {
     });
   });
   it.each([
+    ["low", "high", "low"],
+    ["minimal", "high", "minimal"],
+  ])("older Z.ai models retain %s scalar %s and object %s", (input, scalar, object) => {
+    for (const model of ["glm-4.6", "glm-5.2", "glm-5.3-future"]) {
+      const out = apply("openai", model, { reasoning_effort: input }, "glm-cn");
+      expect(out.thinking).toEqual({ type: "enabled" });
+      expect(out.reasoning_effort).toBe(scalar);
+      expect(out.reasoning).toEqual({ effort: object });
+    }
+  });
+  // Source-owner Decision38 primary thinking guide (2026-11-28), SHA256
+  // a012b9845687fd3e72944b60cf2390149df588997db87a0e2cfc80ff1c6171a9:
+  // exact GLM-5.3/Flash scalar low/minimal/none → low. The object effort
+  // remains independent; older GLM models retain the high scalar floor.
+  it.each([
     ["high", "high", "high"],
     ["max", "max", "high"],
     ["xhigh", "max", "high"],
-    ["low", "high", "low"],
+    ["low", "low", "low"],
     ["medium", "high", "medium"],
-    ["minimal", "high", "minimal"],
+    ["minimal", "low", "minimal"],
+    ["none", "low", "minimal"],
   ])("Z.ai maps %s to scalar %s and object effort %s", (input, scalar, object) => {
     const out = apply("openai", "glm-5.3", { reasoning_effort: input }, "glm-cn");
     expect(out.thinking).toEqual({ type: "enabled" });

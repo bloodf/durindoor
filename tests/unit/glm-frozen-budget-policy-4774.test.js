@@ -14,6 +14,16 @@
 // Source: https://docs.z.ai/guides/capabilities/thinking.md
 // SHA256 a012b9845687fd3e72944b60cf2390149df588997db87a0e2cfc80ff1c6171a9.
 // Explicit budgets and the global budget map remain independent contracts.
+// Historical Decision38 preservation rationale (before primary qualification):
+// the pinned upstream fixture alone did not authorize none→low, Flash effort
+// omission, or a global budget-map rewrite. That evidentiary limitation remains:
+// this migration relies on the later source-owner primary document, not the
+// fixture. No Flash effort is omitted and no global budget-map entry changes.
+// The old absence-of-enum assertion characterized the local table, not vendor
+// capability. The later Chat Completion primary enum supersedes that assertion.
+// Neither primary document establishes Anthropic acceptance/read of the scalar.
+// All marker, non-disableability, literal budget and output-cap cases remain.
+// The six-file existence guard below includes all four immutable controls.
 //
 // Every assertion below reads shipped behavior through the real translator and
 // the real capability table.

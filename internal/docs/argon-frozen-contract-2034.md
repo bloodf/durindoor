@@ -59,3 +59,7 @@ An initial executor fixture mistakenly relied on directFetch and sent one synthe
 (returned 401); it was replaced by the explicit transport mock and socket guard before final runs.
 No real credentials/accounts, browser, e2e, Docker, full suite, push or GitHub writes were used.
 `wholeHeadParityClaim = false`: pricing remains unresolved; bare default deliberately differs; unrelated hunks are not claimed.
+
+## Decision34 follow-up
+
+The historical high-default gate decision above is superseded for bare Antigravity Argon: the default now resolves to medium. The PDF and CLI work remains in place. Pricing remains UNRESOLVED and unchanged. See [the scoped follow-up](argon-medium-default-2034.md).

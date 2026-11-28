@@ -19,6 +19,8 @@ import {
 "@/shared/services/opencodeConfig";
 import { isString } from "../../../../shared/utils/typeChecks.js";
 
+import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
+
 const execAsync = promisify(exec);
 
 const getConfigDir = () => resolveOpenCodeConfigDir();
@@ -134,9 +136,13 @@ export async function POST(request) {
       const modelPath = ["provider", "9router", "models", m];
       if (!saved) {
         next = modifyOpenCodeConfig(next, modelPath, {
-          name: m,
+          name: resolveModelDisplayName(m),
           modalities: { input: ["text", "image"], output: ["text"] }
         });
+      }
+      if (saved) {
+        // Preserve curated names and metadata; replace only absent/raw-ID labels.
+        next = modifyOpenCodeConfig(next, [...modelPath, "name"], resolveModelDisplayName(m, saved.name));
       }
       const separator = m.indexOf("/");
       if (separator <= 0 || Object.hasOwn(saved || {}, "variants")) continue;

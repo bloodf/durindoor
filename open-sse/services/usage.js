@@ -15,6 +15,7 @@ export { consumeCodexRateLimitResetCredit, getCodexRateLimitResetCredits, consum
 import { getKiroUsage } from "./usage/kiro.js";
 import { getMiniMaxUsage } from "./usage/minimax.js";
 import { getCodeBuddyCnUsage } from "./usage/codebuddy-cn.js";
+import { getCloudflareUsage } from "./usage/cloudflare.js";
 import { getCursorUsage } from "./usage/cursor.js";
 import { getClinepassUsage } from "./usage/clinepass.js";
 import { getDeepRelayUsage } from "./usage/deeprelay.js";
@@ -72,6 +73,7 @@ const USAGE_HANDLERS = {
   synthetic: (c) => getSyntheticUsage(c.apiKey, c.proxyOptions),
   deeprelay: (c) => getDeepRelayUsage(c.apiKey, c.proxyOptions),
   "opendesign-go": (c) => getOpenDesignUsage(c),
+  "cloudflare-ai": (c) => getCloudflareUsage(c.apiKey, c.providerSpecificData, c.proxyOptions),
   cursor: (c) => getCursorUsage(c.accessToken, c.providerSpecificData, c.proxyOptions),
   gemini: () => fetchGeminiApiKeyQuota(),
   xai: async (c) => {

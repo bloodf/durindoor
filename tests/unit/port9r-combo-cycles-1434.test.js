@@ -50,4 +50,47 @@ describe("combo graph validation", () => {
     await expect(createComboManaged({ name: "Touches1434", models: [y.name] })).rejects.toMatchObject({ status: 400 });
     await expect(createComboManaged({ name: "Independent1434", models: ["provider/model"] })).resolves.toMatchObject({ name: "Independent1434" });
   });
+  it("keeps the stored combo id when the update body carries another id", async () => {
+    const a = await db.createCombo({ name: "SelfRefA1434", models: ["provider/model"] });
+    expect(a.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+
+    // The body forges the combo id. The graph check must still replace the
+    // stored row, otherwise the self-reference hides behind a second row with
+    // the same name and the combo is persisted pointing at itself.
+    await expect(updateComboManaged(a.id, { id: "~", models: ["SelfRefA1434"] }))
+      .rejects.toMatchObject({ status: 400 });
+
+    const stored = await db.getComboById(a.id);
+    expect(stored.models).toEqual(["provider/model"]);
+    expect(stored.id).toBe(a.id);
+  });
+  it("rejects a self-reference whatever the forged id sorts like", async () => {
+    const a = await db.createCombo({ name: "SelfRefOrder1434", models: ["provider/model"] });
+
+    // "zz" sorts after the stored uuid, so the combo name resolves to the
+    // stored row while the forged id is still in the graph. The self-reference
+    // must still fail instead of being persisted.
+    await expect(updateComboManaged(a.id, { id: "zz", models: ["SelfRefOrder1434"] }))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect((await db.getComboById(a.id)).models).toEqual(["provider/model"]);
+  });
+  it("ignores a forged id in the body and returns the stored id", async () => {
+    const a = await db.createCombo({ name: "ForgedId1434", models: ["provider/model"] });
+
+    const updated = await updateComboManaged(a.id, { id: "~", models: ["provider/model-two"] });
+
+    expect(updated.id).toBe(a.id);
+    const stored = await db.getComboById(a.id);
+    expect(stored.id).toBe(a.id);
+    expect(stored.models).toEqual(["provider/model-two"]);
+  });
+  it("accepts an update that carries the stored id", async () => {
+    const a = await db.createCombo({ name: "ValidId1434", models: ["provider/model"] });
+
+    const updated = await updateComboManaged(a.id, { id: a.id, models: ["provider/model-two"] });
+
+    expect(updated.id).toBe(a.id);
+    expect((await db.getComboById(a.id)).models).toEqual(["provider/model-two"]);
+  });
 });

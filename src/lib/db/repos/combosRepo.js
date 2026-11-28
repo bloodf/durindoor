@@ -256,6 +256,12 @@ export async function updateCombo(id, data) {
     if (!row) return;
     // prunedSteps is written only by pruneComboSteps / restorePrunedSteps.
     const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), updatedAt: new Date().toISOString() };
+    // The combo identity is the stored route id: a body carrying its own `id`
+    // must not rename the combo inside the graph. Keeping `merged.id` on the
+    // stored row makes `validateComboCycles` replace that row instead of
+    // adding a second one with the same name, so a self-reference is always
+    // detected as a cycle, and the returned row keeps the stored id.
+    merged.id = row.id;
     const priorMembers = rowToCombo(row).members;
     merged.models = Array.isArray(data.models) ? data.models : merged.models;
     merged.members = data.members !== undefined ?

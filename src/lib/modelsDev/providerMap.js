@@ -4,6 +4,8 @@
 //
 // models.dev catalog: https://models.dev/api.json
 
+import { isString } from "../../shared/utils/typeChecks.js";
+
 export const MODELS_DEV_PROVIDER_CANDIDATES = {
   claude: ["anthropic"],
   anthropic: ["anthropic"],
@@ -79,7 +81,7 @@ function normalizeId(id) {
  * @returns {string|null} models.dev provider id or null when unmappable
  */
 export function resolveModelsDevProviderId(providerKey, catalogIds) {
-  if (typeof providerKey !== "string" || !providerKey.trim()) return null;
+  if (!isString(providerKey) || !providerKey.trim()) return null;
   const ids = catalogIds instanceof Set ? catalogIds : new Set(catalogIds || []);
 
   const candidates = Object.hasOwn(MODELS_DEV_PROVIDER_CANDIDATES, providerKey)
@@ -94,7 +96,7 @@ export function resolveModelsDevProviderId(providerKey, catalogIds) {
   // Normalized match (strip dashes/case): "vercel-ai-gateway" → "vercelaigateway"
   const normalized = normalizeId(providerKey);
   for (const id of ids) {
-    if (typeof id === "string" && normalized && normalizeId(id) === normalized) return id;
+    if (isString(id) && normalized && normalizeId(id) === normalized) return id;
   }
 
   return null;

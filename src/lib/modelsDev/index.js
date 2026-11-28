@@ -1,8 +1,8 @@
 import { extractApiCapabilities } from "../../../open-sse/services/modelMetadata.js";
+import { isRecord, isString } from "../../shared/utils/typeChecks.js";
 import { resolveModelsDevProviderId } from "./providerMap.js";
 
-const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const optionalString = (value) => typeof value === "string" && value.trim() ? value : null;
+const optionalString = (value) => isString(value) && value.trim() ? value : null;
 
 /**
  * Normalize one models.dev row without I/O or persistence. Prices are dollars
@@ -12,19 +12,19 @@ const optionalString = (value) => typeof value === "string" && value.trim() ? va
  * Missing tool_call stays unknown; explicit false remains false.
  */
 export function normalizeModel(entry) {
-  if (!isRecord(entry) || typeof entry.id !== "string" || !entry.id.trim() ||
+  if (!isRecord(entry) || !isString(entry.id) || !entry.id.trim() ||
     entry.id.includes("|") || entry.id.length > 512) return null;
 
   const limit = isRecord(entry.limit) ? entry.limit : {};
   const modalities = isRecord(entry.modalities) ? entry.modalities : {};
+  const numericLimits = {};
+  if (Number.isSafeInteger(limit.context)) numericLimits.context = limit.context;
+  if (Number.isSafeInteger(limit.output)) numericLimits.output = limit.output;
   const extracted = extractApiCapabilities({
     modalities,
     reasoning: entry.reasoning === true,
     tool_call: entry.tool_call,
-    limit: {
-      ...(Number.isSafeInteger(limit.context) ? { context: limit.context } : {}),
-      ...(Number.isSafeInteger(limit.output) ? { output: limit.output } : {}),
-    },
+    limit: numericLimits,
   });
   const caps = {};
   for (const key of ["vision", "pdf", "audioInput", "videoInput", "imageOutput", "audioOutput", "reasoning"]) {

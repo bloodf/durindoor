@@ -43,5 +43,25 @@ Only scoped mocked unit tests and lint are run. No live account, browser, e2e,
 Docker, shared dispatcher, production configuration or GitHub writes are involved.
 Refs #2034.
 
-Scoped validation: 24 mock test files / 168 assertions passed. Root lint passed
-with existing warnings and no errors; anti-slop passed. No baseline changes.
+Composed validation (2026-11-28): base 11aec893e741a8e1724ec4402aa7b7d238f3a90e
+already includes check-in naming dependency f2edf3c9f297b2d32a6a3c6684f334a2115587e6.
+Candidate 9d4ab7f5794f087ae0247143355e4e1a03c89b47 is preserved as
+39529a0fce65af75488a38b7b2b2d79d0043f02e; all ten source/test files match it.
+Private evidence: /var/tmp/codebuddy-5342-9suy7poq/commands.sh and sibling logs.
+Full frozen root/CLI/tests installations passed; no dependency file changes.
+Guarded required-five.log: WorkBuddy, CN parity, Intl provider, plan fallback,
+and staged provider sign-in: 5 files / 78 tests passed on this checkout.
+Guarded five-files.log: WorkBuddy, CN parity, Intl provider, CLI identity,
+and actual account-fallback-request-scoped-4xx: 5 files / 52 tests passed.
+The protected fallback/sign-in files remain byte-identical to the base.
+settings.log: unchanged review-r-settings-complete: 1 file / 2 tests passed.
+lint.log: root lint passed (365 warnings, zero errors); anti-slop passed.
+Earlier 81-test and 168-test receipts are historical, not this gate's result.
+Commitlint CLI is absent from the full frozen graph (MODULE_NOT_FOUND);
+no ad-hoc package installation was used. Subject/body follow the local contract.
+Related graph run (six owned production paths, --maxWorkers=2) exhausted
+Node's default 4 GiB heap before collection (exit 134, related.log).
+One retry with NODE_OPTIONS=--max-old-space-size=8192 reached execution but
+hit timeout 300 (exit 124, related-retry.log). This is an incomplete check,
+not a test pass. No further retry or native gate PASS is claimed.
+Original failed gate receipts were not modified. No pushes or external writes.

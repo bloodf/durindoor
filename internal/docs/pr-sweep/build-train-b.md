@@ -48,13 +48,13 @@ squash simulation branch: diag/squash-train-b @ 18a50a8186f0489b4518766d63279911
 2. Low — `internal/docs/v5-interface-integration-1300.md:13` — #2695 and #2627 each append a section at
    the same point; both kept. Repro: `git merge --no-ff --no-edit dcf39f4c75e8d869d0ce2d96f983eb14fd540a3d`
    → exit 1.
-3. Info — `tests/e2e/storybook-surfaces.json` — generated inventory, conflicted in the #2705 merge; the current
-   branch side was taken and the inventory regenerated, so the committed file is the regenerated one.
-4. Info — #2716 contains #2705 (`git merge-base db8b178e 14629b9f` → db8b178e; identical `ModelsCard.js`
-   blob e86286ba81), so the specified order applies the same change twice; #2716 then merges clean.
+3. Info — `tests/e2e/storybook-surfaces.json` — generated inventory, conflicted in the #2705 merge; current branch side taken, then regenerated.
+4. Info — #2716 contains #2705 (`git merge-base db8b178e 14629b9f` → db8b178e; identical `ModelsCard.js` blob e86286ba81), so the specified order applies the same change twice; #2716 then merges clean.
 5. Info — the `ModelsCard.js` resolution must be hunk-scoped: taking the whole incoming side drops #2627's
    `useModelProbeErrors` wiring and fails `tests/unit/models-card-probe-context.test.js` (9 failures).
    Repro: resolve that conflict with `git checkout --theirs`, then run that test file → 9 failed.
+6. Info — the six merge commits keep git's default subject (`Merge commit '<sha>' into sweep/train-b`), as the
+   work order's `--no-edit` prescribes; `type-enum` is case-sensitive and lists `merge` lowercase, so
+   `npx commitlint` may reject them if this branch is pushed through that gate.
 
-No browser, e2e or full-inventory suite was run; no `pnpm`/`npm`/`corepack` install was run (`node_modules` was symlinked
-from the main checkout); `~/.9router` was never read or written; no live provider, credential or service was used.
+No browser, e2e or full-inventory suite was run; no `pnpm`/`npm`/`corepack` install was run (`node_modules` was symlinked from the main checkout); `~/.9router` was never read or written; no live provider or service was used.

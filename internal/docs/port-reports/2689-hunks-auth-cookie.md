@@ -65,7 +65,7 @@ Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Grok W
 
 ## docs/providers/web-cookie.mdx#3
 
-Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Claude Web | `claude-web` | `sessionKey` cookie or full header from claude.ai; dashboard import and the extension also keep the optional `lastActiveOrg` cookie. In-page login. Runnable; see [Claude Web](./claude-web.mdx). |; | Claude Web | `claude-web` | `sessionKey` cookie or full header from claude.ai; dashboard import, extension and in-page login. Runnable; see [Claude Web](./claude-web.mdx). |
+Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Claude Web | `claude-web` | `sessionKey` cookie or full header from claude.ai; dashboard import and the extension also keep the optional `lastActiveOrg` cookie. In-page login. Runnable; see [Claude Web](../../../docs/providers/claude-web.mdx). |; | Claude Web | `claude-web` | `sessionKey` cookie or full header from claude.ai; dashboard import, extension and in-page login. Runnable; see [Claude Web](../../../docs/providers/claude-web.mdx). |
 
 - Source: `9c8be83837203425dcd6b7461ce5c2044d2e6fc1` lines {'start': 73, 'count': 1}
 - Candidate: `8b6079b266124d967e4f67239bd8cd25b56fc557` lines {'start': 73, 'count': 1}
@@ -82,7 +82,7 @@ Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Claude
 
 ## docs/providers/web-cookie.mdx#4
 
-Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Z.ai Web | `zai-web` | `token` Local Storage item from chat.z.ai (no cookie); dashboard import, extension or pasted value. Each request needs a CAPTCHA proof; see [Z.ai Web](./zai-web.mdx). |; | Z.ai Web | `zai-web` | `token` cookie from chat.z.ai; dashboard import, extension and in-page login. Runnable; see [Z.ai Web](./zai-web.mdx). |
+Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Z.ai Web | `zai-web` | `token` Local Storage item from chat.z.ai (no cookie); dashboard import, extension or pasted value. Each request needs a CAPTCHA proof; see [Z.ai Web](../../../docs/providers/zai-web.mdx). |; | Z.ai Web | `zai-web` | `token` cookie from chat.z.ai; dashboard import, extension and in-page login. Runnable; see [Z.ai Web](../../../docs/providers/zai-web.mdx). |
 
 - Source: `9c8be83837203425dcd6b7461ce5c2044d2e6fc1` lines {'start': 77, 'count': 1}
 - Candidate: `8b6079b266124d967e4f67239bd8cd25b56fc557` lines {'start': 77, 'count': 1}
@@ -99,7 +99,7 @@ Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | Z.ai W
 
 ## docs/providers/web-cookie.mdx#5
 
-Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | MaxAI | `maxai` | A pasted session object with access token, device ID, user ID and optional refresh token, renewed before expiry. The legacy `access_token`, `device_id`, `user_id` Cookie header also works through dashboard import. No extension capture. See [MaxAI](./maxai.mdx). |; | MaxAI | `maxai` | `access_token`, `device_id` and `user_id` from www.maxai.co; dashboard import and extension. Runnable; see [MaxAI](./maxai.mdx). |
+Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: | MaxAI | `maxai` | A pasted session object with access token, device ID, user ID and optional refresh token, renewed before expiry. The legacy `access_token`, `device_id`, `user_id` Cookie header also works through dashboard import. No extension capture. See [MaxAI](../../../docs/providers/maxai.mdx). |; | MaxAI | `maxai` | `access_token`, `device_id` and `user_id` from www.maxai.co; dashboard import and extension. Runnable; see [MaxAI](../../../docs/providers/maxai.mdx). |
 
 - Source: `9c8be83837203425dcd6b7461ce5c2044d2e6fc1` lines {'start': 79, 'count': 1}
 - Candidate: `8b6079b266124d967e4f67239bd8cd25b56fc557` lines {'start': 79, 'count': 1}
@@ -133,7 +133,7 @@ Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: ChatGPT 
 
 ## docs/providers/web-cookie.mdx#7
 
-Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: A browser extension can send a signed-in session to DurinDoor instead of you pasting it. It works for ChatGPT Web, ChatGPT Web Codex, Claude Web, Gemini Web, Doubao Web, Arena, ChatPlayground, PromptQL, Notion AI Web, NoTrack Web, Tencent AI Studio Web, Blackbox Web, Conol Web, Perplexity Web, Grok Web, Muse Spark Web, Tencent Yuanbao Web, Poe Web, v0 Vercel Web, Inner.ai Web and Venice Web, plus the optional signed-in session of [Veo AI Free Web](./veoaifree-web.md), and reads three local stora
+Disposition: **retained** (cluster `docs`). Frozen-to-candidate change: A browser extension can send a signed-in session to DurinDoor instead of you pasting it. It works for ChatGPT Web, ChatGPT Web Codex, Claude Web, Gemini Web, Doubao Web, Arena, ChatPlayground, PromptQL, Notion AI Web, NoTrack Web, Tencent AI Studio Web, Blackbox Web, Conol Web, Perplexity Web, Grok Web, Muse Spark Web, Tencent Yuanbao Web, Poe Web, v0 Vercel Web, Inner.ai Web and Venice Web, plus the optional signed-in session of [Veo AI Free Web](../../../docs/providers/veoaifree-web.md), and reads three local stora
 
 - Source: `9c8be83837203425dcd6b7461ce5c2044d2e6fc1` lines {'start': 129, 'count': 1}
 - Candidate: `8b6079b266124d967e4f67239bd8cd25b56fc557` lines {'start': 129, 'count': 1}

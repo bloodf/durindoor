@@ -7,7 +7,7 @@ Status: DONE for provider/connection intake refresh, #2690 landing ledger, and p
 Sequential read-only GitHub REST snapshots completed on 2026-11-27 between 15:56 and 15:58 UTC. Upstream sources are `decolua/9router` and `cheaper-inference/OmniRoute` (redirected from `diegosouzapw/OmniRoute`). The local repository is `bloodf/durindoor`.
 
 - **Local base (`origin/main`, `origin/HEAD`)**: `29490b783e83176d4d6a4162f76ee3dc79db66ea` (`fix(usage): reconcile observed quotas and cache creation aliases (#2690)`).
-- **Integration review snapshot HEAD**: `29d143ee80e22e70508da63d8253e750b71753dc` (snapshot at time of review; current integration HEAD is `a60b8c97ea3a96be8207d580e0f3acad422f7329`).
+- **Integration review snapshot HEAD**: `29d143ee80e22e70508da63d8253e750b71753dc` (snapshot at time of review; current integration HEAD is `a60b8c97ea3a96be8207d580e0f3acad422f7329`). Main `4697907ce0b7563b720f70c60b11deecb3e4fd19` records that snapshot as merging `84dfb5a15f546aef436f97aa75f170cdf0bbe786`, `22048f71188a9966e5a0cc062b11ad6dd003af76`, `29490b783e83176d4d6a4162f76ee3dc79db66ea`, and `d3b2c176f365afabcd831a5b54bb3b12adac6edc` onto `origin/main`, with status pending independent review, full local CI, and PR creation.
 - **Target scope**: records landed PR #2690 ledger, integration review snapshot `29d143ee80e22e70508da63d8253e750b71753dc`, review REQUEST CHANGES and active correction unit (`review-exclusive-catalog-corrections`), running bounded units (`parity-unknown-model-404` and `parity-abort-refresh-scope`), sole active merge lock (#2670, NOT #2688), closed out-of-lane review (#5906), and upstream live deltas.
 
 ### Pinned baseline comparison

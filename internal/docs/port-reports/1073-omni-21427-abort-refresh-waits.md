@@ -1,6 +1,6 @@
 # OmniRoute #21427: abort-aware refresh caller waits parity
 
-Status: implementation in this worktree branch (`orq/tp5znk/abort-refresh-waits-a1`); no DurinDoor PR link or full local CI run is claimed here.
+Status: implementation was recorded on `orq/tp5znk/abort-refresh-waits-a1` and assembled for [DurinDoor #2710](https://github.com/bloodf/durindoor/pull/2710). This report does not itself claim a full local CI run. Unit evidence below is historical; the PR records the current exact-head review and full local CI status.
 
 ## Source and local base
 
@@ -9,7 +9,7 @@ Status: implementation in this worktree branch (`orq/tp5znk/abort-refresh-waits-
 
 ## Scope and architectural contract
 
-Authoritative reuse pattern: `src/shared/services/providerCredentials.js` (`callerWait` and detached shared-refresh persistence) was left untouched and followed as the persistence-decoupling contract. Existing abort primitives (`requestAbortError` in `open-sse/executors/sendRequest.js` and `waitForRetryDelay` in `open-sse/executors/base.js`) were reused rather than adding an upstream-style `open-sse/utils/clientAbort.js` framework.
+The implementation follows the caller-wait and detached persistence contract while leaving `src/shared/services/providerCredentials.js` untouched. It reuses `requestAbortError` from `open-sse/executors/sendRequest.js`. Refresh-specific `waitWithAbort` was added in `open-sse/services/tokenRefresh.js`; this report does not claim that helper reuses `waitForRetryDelay`. No general `open-sse/utils/clientAbort.js` framework was added.
 
 Changed owned source files:
 

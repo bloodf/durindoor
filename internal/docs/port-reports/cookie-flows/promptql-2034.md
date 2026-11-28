@@ -87,3 +87,19 @@ git diff --check
 ```
 
 Follow-up results: **290 passed, 0 failed, 0 skipped across six files**, exit 0, 129.83 seconds, including all 174 own-suite cases and the corrected settlement-order case. Root ESLint exited 0 with 0 errors and 348 warnings. The anti-slop bundle and gate both exited 0; the gate reported 0 diagnostics. `git diff --check` passed, and no generated tracked file changed. The earlier mocked-only and accounting limitations still apply.
+
+## Integration 21e7ffb65 token-exchange stream status diagnosis
+
+Integration head `21e7ffb65000ed499fae0ed0d58b61f9c976adb4` reported `bounds token-exchange bodies before any message (anthropic=true, stream=true)`: expected 502, received 200. The PromptQL executor, this suite and the shared public-flow helper are byte-identical between that head and `a8aee429ac43`.
+
+Focused reproduction: a private root, `/var/tmp/pql2034-diag.kQeOFF`, with `git archive` trees, private HOME, DATA_DIR, TMPDIR and caches, an empty inherited environment and two workers. The dependencies are a copy of a lockfile-identical private installation. The unmodified own suite at 21e7ffb65 passed 174 of 174 cases. The failing case took 1799 ms.
+
+Timing marks were added in a scratch copy only. In all four modes, the three exchange reads are cancelled about 100 ms after dispatch by `RESPONSE_BODY_TIMEOUT_MS=100`. No message mutation is sent, every call stays on the pinned account, and a 502 JSON head returns after 1.1 to 1.6 s. The executor adds about 100 ms per attempt. Most of the time is the 250 to 1200 ms between attempts, which is spent in chat dispatch outside the executor.
+
+Cause: `src/sse/handlers/chat/keepalive.js` wraps only Anthropic `/v1/messages` with `stream: true` in `withEarlyStreamKeepalive` (`open-sse/utils/earlyStreamKeepalive.js`). Its default threshold is a fixed 2000 ms and no environment variable changes it. When chat handling runs past the threshold, the wrapper commits a 200 `text/event-stream` and reports the failure in-band. The other three modes have no such 2-second wrapper.
+
+The scratch copy also added per-exchange latency. With 250 ms per exchange, the response was still a 502 at 1835 ms. With 500 ms, the head was committed at 2001 ms as a 200. The body was a `ping` followed by `event: error` with `status_code: 502`. There were still three exchanges, three cancels and no message, and the assertion failed with `expected 200 to be 502`, the same as in integration.
+
+Conclusion: this is a scheduling race between the batched suite's event-loop or SQLite latency and the route's keepalive threshold. It is not a PromptQL protocol or status defect, a cache state or a nondeterministic vendor fixture. No product or test code changed, and every assertion remains: status 502, three cancelled exchange reads, no submitted message, no success terminal, the pinned account and the 10-second deadline. A deterministic repair needs a configurable early-stream keepalive threshold in `open-sse/utils/earlyStreamKeepalive.js` and `src/sse/handlers/chat/keepalive.js`, which are outside this unit's ownership. The status assertion should not be relaxed to accept a committed 200.
+
+Evidence at `a8aee429ac43` came from the same private root and two workers, running the six-file PromptQL command listed above against a `git archive` tree. **290 passed, 0 failed, 0 skipped across six files**, exit 0, 127.65 seconds. The anthropic stream token-exchange case took 1551 ms. Logs are under `/var/tmp/pql2034-diag.kQeOFF`: `failed-run1.log`, `diag1.log`, `diag-lag250.log`, `diag-lag500.log` and `head-evidence.log`.

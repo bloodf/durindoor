@@ -248,13 +248,22 @@ const DEFAULT_SETTINGS = {
   postgresUser: "",
   postgresSslmode: "prefer",
   postgresAuthSource: "settings", // or "env"
+  /**
+   * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
+   * "off" | "on" | "only". Off by default -- no passkey sign-in code exists in
+   * this tree, so the declaration stays inert. Scoped: only the guarded
+   * passkey handler may write it; the generic settings API refuses the key
+   * before any write (see `scopedKeys`).
+   */
+  passkeyMode: "off",
 };
 
 
 const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "postgresUrl", "mfaEnabled", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled"];
+// Derive passkey authority metadata and exported inventory from the same source.
+const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const scopedKeys = ["claudeAutoPing", "codexAutoPing"];
+const scopedKeys = ["claudeAutoPing", "codexAutoPing", "passkeyMode"];
 
 const typeForDefault = (value) => {
   if (value === null) return "nullable";
@@ -314,6 +323,10 @@ const constraints = {
   dataRetentionDays: { minimum: 1, maximum: 3650, integer: true },
   globalConcurrentRequests: { minimum: 0, integer: true },
   quotaProseMaxCooldownMs: { minimum: 60000, maximum: 24 * 60 * 60 * 1000, integer: true },
+  // #1072: the passkey mode accepts exactly three values. Anything else -- a
+  // wrong type, an unknown mode, a padded or differently cased mode -- is
+  // invalid. Nothing is coerced into a mode.
+  passkeyMode: { enum: ["off", "on", "only"] },
 };
 const routeValidatedKeys = new Set([
   "enableSessionCapture", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains",

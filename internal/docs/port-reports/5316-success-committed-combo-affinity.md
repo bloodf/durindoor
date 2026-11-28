@@ -9,7 +9,7 @@ Slice only. This does not close [9router #5316](https://github.com/decolua/9rout
 - Prior assessment: [1072-combo-session-affinity-5316.md](1072-combo-session-affinity-5316.md)
 - E12 row: [2026-11-28-frozen-release-blockers.md](2026-11-28-frozen-release-blockers.md)
 
-The pinned comparison still has 64 paths. The affinity behavior this slice takes from that diff is narrower than the head: after fallback or round-robin, remember the member that returned usable output and try it first on the next request for the same combo, conversation, and API-key id.
+The pinned comparison still has 64 paths. The affinity behavior this slice takes from that diff is narrower than the head: after fallback or round-robin, remember the member that returned usable output and try it first on the next request for the same combo, declared conversation, and API-key id.
 
 ## Already present, unchanged
 
@@ -23,11 +23,11 @@ The pinned comparison still has 64 paths. The affinity behavior this slice takes
 
 ## This slice
 
-`handleComboChat` commits the successful member into the existing process-local conversation map. The storage key is the current caller key plus `:ok`, so it does not replace the pre-dispatch pin. `getRotatedModels` reads it for `fallback`, and for round-robin only when `stickyLimit` is above 1, before the request-count advance. A hit does not move the shared round-robin pointer. `stickyLimit=1` round-robin does not read or write the success pin, so a repeated prompt still rotates. That is the protected pointer contract.
+`handleComboChat` commits the successful member into the existing process-local conversation map. The storage key is the current caller key plus `:ok`, so it does not replace the pre-dispatch pin. The write happens only when the body carries an explicit conversation, session, or thread id, on the body or under `metadata`. A prompt fingerprint or request URL still produces a cache key for the older request-count pin, and it does not commit a success pin. Repeated fetches and undeclared prompts keep the first-member fallback order. `getRotatedModels` reads the success pin for `fallback`, and for round-robin only when `stickyLimit` is above 1, before the request-count advance. A hit does not move the shared round-robin pointer. `stickyLimit=1` round-robin does not read or write the success pin, so a repeated prompt still rotates. That is the protected pointer contract.
 
 The same map supplies the one-hour sliding TTL and the 1,000-entry cap per API-key scope. A committed member that is no longer in the eligible list is dropped. If the committed member is the first attempt and that attempt fails or aborts inside the combo loop, that success pin is deleted. A later member that then succeeds becomes the new pin. A request that never succeeds leaves no pin.
 
-Fallback has no request-count pin, so the success pin is what keeps one conversation on the member that survived. Round-robin already had a conversation pin when `stickyLimit` is above 1; that pin stored the member selected first. The success pin replaces that choice with the member that returned output, for the same conversation only. Other conversations still follow the request-count gate. `stickyLimit=1` stays per request.
+Fallback has no request-count pin, so the success pin is what keeps one declared conversation on the member that survived. Round-robin already had a conversation pin when `stickyLimit` is above 1; that pin stored the member selected first. The success pin replaces that choice with the member that returned output, for the same declared conversation only. Other conversations still follow the request-count gate. `stickyLimit=1` stays per request. A request with no conversation, session, or thread id does not write the success pin.
 
 No second API-key parser, raw key cache, log of key material, or auth admission change.
 

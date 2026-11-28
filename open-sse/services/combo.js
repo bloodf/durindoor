@@ -17,7 +17,7 @@ import { isUnavailableNotice } from "../utils/unavailableNotice.js";
 import { resolveProviderId } from "../../src/shared/constants/providers.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./combo/contextRequirements.js";
-import { resolveCommittedMember, successAffinityStorageKey } from "./combo/sessionAffinity.js";
+import { explicitConversationSeed, resolveCommittedMember, successAffinityStorageKey } from "./combo/sessionAffinity.js";
 import { resolveReasoningBufferedMaxTokens } from "./reasoningTokenBuffer.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { ROLE, OPENAI_BLOCK } from "../translator/schema/index.js";
@@ -818,7 +818,9 @@ function applyCommittedMember(models, rotationKey, conversationCacheKey, apiKeyI
   return rotateModelsFromIndex(models, resolved.index);
 }
 
-function commitSuccessfulComboMember({ strategy, comboName, models, model, conversationCacheKey, apiKeyId, stickyLimit }) {
+function commitSuccessfulComboMember({ strategy, comboName, models, model, conversationCacheKey, apiKeyId, stickyLimit, body }) {
+  // A prompt fingerprint or URL still forms a cache key. It must not pin fallback.
+  if (!explicitConversationSeed(body)) return;
   if (!conversationCacheKey || (strategy !== "fallback" && strategy !== "round-robin")) return;
   const rotationKey = comboName || "__default__";
   // stickyLimit=1 round-robin stays per request, including a repeated prompt.
@@ -1213,22 +1215,8 @@ function hashConversationSeed(seed, maxChars) {
 export function getConversationCacheKey(body) {
   if (!body || !isObject(body)) return null;
 
-  const explicitCandidates = [
-  body.conversation_id,
-  body.conversationId,
-  body.thread_id,
-  body.threadId,
-  body.session_id,
-  body.sessionId,
-  body.metadata?.conversation_id,
-  body.metadata?.conversationId,
-  body.metadata?.thread_id,
-  body.metadata?.threadId,
-  body.metadata?.session_id,
-  body.metadata?.sessionId];
-
-  const explicit = explicitCandidates.find((v) => v != null && String(v).trim());
-  if (explicit != null) return hashConversationSeed(`explicit:${String(explicit).trim()}`);
+  const explicitSeed = explicitConversationSeed(body);
+  if (explicitSeed) return hashConversationSeed(explicitSeed);
 
   const systemRoles = new Set(["system", "developer"]);
   const userRoles = new Set(["user"]);
@@ -1984,7 +1972,8 @@ export async function handleComboChat({
             model: modelStr,
             conversationCacheKey,
             apiKeyId,
-            stickyLimit: comboStickyLimit
+            stickyLimit: comboStickyLimit,
+            body
           });
         }
         log.info("COMBO", `Model ${modelStr} succeeded · ATTEMPT ${i + 1}/${rotatedModels.length}`);

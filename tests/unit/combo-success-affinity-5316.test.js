@@ -34,14 +34,15 @@ async function chat({
   members = [],
   message = "hello",
   stateless = false,
+  body: requestBody = null,
   signal = null,
   serve = (model) => (model === A ? fail(429, "rate limit") : ok(model))
 }) {
   const attempts = [];
-  const body = stateless ? { messages: [] } : {
+  const body = requestBody || (stateless ? { messages: [] } : {
     conversation_id: session,
     messages: [{ role: "user", content: message }]
-  };
+  });
   const response = await handleComboChat({
     body,
     models,
@@ -80,6 +81,21 @@ describe("successful combo member affinity", () => {
     expect(first.output).toBe(`out:${B}`);
     expect(second.attempts).toEqual([B]);
     expect(second.output).toBe(`out:${B}`);
+  });
+
+  it("does not pin a repeated prompt or url that has no conversation id", async () => {
+    const undeclared = [
+      { comboName: "success-undeclared-prompt", body: { messages: [{ role: "user", content: "hi" }] } },
+      { comboName: "success-undeclared-url", body: { url: "https://example.com/page" } }
+    ];
+    for (const request of undeclared) {
+      const first = await chat(request);
+      const second = await chat({ ...request, serve: (model) => ok(model) });
+      expect(first.attempts).toEqual([A, B]);
+      expect(first.output).toBe(`out:${B}`);
+      expect(second.attempts).toEqual([A]);
+      expect(second.output).toBe(`out:${A}`);
+    }
   });
 
   it("keeps keys, sessions, and combos on separate members", async () => {

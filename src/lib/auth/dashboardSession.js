@@ -24,7 +24,7 @@ export const JWT_SECRET_FILE_BASENAME = "jwt-secret";
 export const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 
 /**
- * Short-lived cookie/token issued between "password accepted" and "MFA
+ * Short-lived cookie/token issued between "first factor accepted" and "MFA
  * satisfied" (decolua/9router#4144). Its `scope` claim keeps it from ever
  * being read back as a real session, even if it were replayed under the
  * `auth_token` cookie name.
@@ -277,7 +277,7 @@ export async function getDashboardAuthSession(token) {
 }
 
 /**
- * Issue the intermediate token for a login that passed the password check but
+ * Issue the intermediate token for a login that passed its first-factor check but
  * still owes a TOTP/backup code. Deliberately carries no `authenticated`
  * session semantics -- its `scope` alone gates it out of every session check.
  */
@@ -302,8 +302,8 @@ export async function getMfaPendingSession(token) {
         sessionEpoch: payload.passwordSessionEpoch,
         issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
       })).allowed) return null;
-      // Until the MFA route retains passkey claims, refuse its upgrade path.
-      return null;
+      // The MFA route retains only verified identity claims and revalidates
+      // this token after consuming the second factor, before issuing a session.
     }
     return payload;
   } catch {

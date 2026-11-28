@@ -85,4 +85,79 @@ describe("usage stream shares one stats computation per scope", () => {
     controller.abort();
     await Promise.all(readers.map(({ reader }) => reader.cancel()));
   });
+
+  // #2758: a shared computation failure has to end every body of that scope,
+  // while a single subscriber leaving must not disturb the others.
+  it("keeps the shared computation alive when one subscriber cancels", async () => {
+    const controller = new AbortController();
+    const first = await GET(request("7d", "a", controller));
+    const second = await GET(request("7d", "b", controller));
+    await vi.advanceTimersByTimeAsync(10);
+    const firstReader = first.body.getReader();
+    const secondReader = second.body.getReader();
+    expect(decode(await firstReader.read())).toMatchObject({ period: "7d" });
+    expect(decode(await secondReader.read())).toMatchObject({ period: "7d" });
+    expect(mocks.getUsageStats).toHaveBeenCalledTimes(1);
+
+    await firstReader.cancel();
+
+    mocks.getUsageStats.mockClear();
+    emitter.value.emit("update");
+    await vi.advanceTimersByTimeAsync(1100);
+
+    expect(mocks.getUsageStats).toHaveBeenCalledTimes(1);
+    expect(decode(await secondReader.read())).toMatchObject({ period: "7d", version: 2 });
+
+    controller.abort();
+    await secondReader.cancel();
+    expect(emitter.value.listenerCount("update")).toBe(0);
+    expect(emitter.value.listenerCount("pending")).toBe(0);
+  });
+
+  it("keeps the shared computation alive when one subscriber aborts", async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const firstResponse = await GET(request("7d", "a", first));
+    const secondResponse = await GET(request("7d", "b", second));
+    await vi.advanceTimersByTimeAsync(10);
+    const firstReader = firstResponse.body.getReader();
+    const secondReader = secondResponse.body.getReader();
+    expect(decode(await firstReader.read())).toMatchObject({ period: "7d" });
+    expect(decode(await secondReader.read())).toMatchObject({ period: "7d" });
+
+    first.abort();
+    await vi.advanceTimersByTimeAsync(10);
+
+    mocks.getUsageStats.mockClear();
+    emitter.value.emit("update");
+    await vi.advanceTimersByTimeAsync(1100);
+
+    expect(mocks.getUsageStats).toHaveBeenCalledTimes(1);
+    expect(decode(await secondReader.read())).toMatchObject({ period: "7d", version: 2 });
+
+    second.abort();
+    await secondReader.cancel();
+    expect(emitter.value.listenerCount("update")).toBe(0);
+    expect(emitter.value.listenerCount("pending")).toBe(0);
+  });
+
+  it("ends every subscriber of a scope when the shared computation fails", async () => {
+    const controller = new AbortController();
+    const first = await GET(request("7d", "a", controller));
+    const second = await GET(request("7d", "b", controller));
+    await vi.advanceTimersByTimeAsync(10);
+    const firstReader = first.body.getReader();
+    const secondReader = second.body.getReader();
+    await firstReader.read();
+    await secondReader.read();
+
+    mocks.getUsageStats.mockRejectedValue(new Error("shared failure"));
+    emitter.value.emit("update");
+    await vi.advanceTimersByTimeAsync(1100);
+
+    await expect(firstReader.read()).rejects.toThrow(/shared failure/);
+    await expect(secondReader.read()).rejects.toThrow(/shared failure/);
+    expect(emitter.value.listenerCount("update")).toBe(0);
+    expect(emitter.value.listenerCount("pending")).toBe(0);
+  });
 });

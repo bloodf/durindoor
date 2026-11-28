@@ -15,6 +15,12 @@ const svc = {
   activeLocalPort: null,
 };
 
+// The live generation owns enabled-state publication and the progress flag.
+// A newer enable or disable retires every older token, including work that
+// is already awaiting relay registration or a URL callback.
+let operationGeneration = 0;
+let settingsWrite = Promise.resolve();
+
 export function getTunnelService() { return svc; }
 export function isTunnelManuallyDisabled() { return svc.cancelToken.cancelled; }
 export function isTunnelReconnecting() { return svc.spawnInProgress; }
@@ -37,16 +43,48 @@ async function registerTunnelUrl(shortId, tunnelUrl, ownershipSecret) {
   });
 }
 
+function operationOwns(token) {
+  return token.generation === operationGeneration && token.cancelled !== true;
+}
+
 function throwIfCancelled(token) {
-  if (token.cancelled) throw new Error("tunnel cancelled");
+  if (!operationOwns(token)) throw new Error("tunnel cancelled");
+}
+
+function beginOperation(localPort) {
+  svc.cancelToken.cancelled = true;
+  operationGeneration += 1;
+  const token = { cancelled: false, generation: operationGeneration };
+  svc.cancelToken = token;
+  svc.activeLocalPort = localPort;
+  svc.spawnInProgress = true;
+  return token;
+}
+
+function retireCurrentOperation() {
+  svc.cancelToken.cancelled = true;
+  operationGeneration += 1;
+  return operationGeneration;
+}
+
+// A superseded enable's finally must not clear the flag owned by the newer operation.
+function releaseProgress(token) {
+  if (token.generation === operationGeneration) svc.spawnInProgress = false;
+}
+
+// Settings writes are serialized and skipped when a newer decision now owns publication.
+function commitDecision(decisionGeneration, patch) {
+  const write = settingsWrite.then(async () => {
+    if (decisionGeneration !== operationGeneration) return;
+    await updateSettings(patch);
+  });
+  settingsWrite = write.then(() => {}, () => {});
+  return write;
 }
 
 export async function enableTunnel(localPort = getAppPort()) {
   console.log(`[Tunnel] enable start (port=${localPort})`);
-  svc.cancelToken = { cancelled: false };
-  svc.activeLocalPort = localPort;
-  svc.spawnInProgress = true;
-  const token = svc.cancelToken;
+  const token = beginOperation(localPort);
 
   try {
     if (isCloudflaredRunning()) {
@@ -58,6 +96,7 @@ export async function enableTunnel(localPort = getAppPort()) {
           probeUrlAlive(existing.tunnelUrl),
           publicUrl ? probeUrlAlive(publicUrl) : Promise.resolve(true),
         ]);
+        throwIfCancelled(token);
         if (directOk && publicOk) {
           console.log(`[Tunnel] already running, reuse: ${existing.tunnelUrl}`);
           return { success: true, tunnelUrl: existing.tunnelUrl, shortId: existing.shortId, publicUrl, alreadyRunning: true };
@@ -66,9 +105,10 @@ export async function enableTunnel(localPort = getAppPort()) {
       }
     }
 
+    // A newer enable or disable owns the process. Do not kill it from retired work.
+    throwIfCancelled(token);
     killCloudflared(localPort);
     console.log("[Tunnel] killed existing cloudflared");
-    throwIfCancelled(token);
 
     const existing = loadState();
     const shortId = existing?.shortId || generateShortId();
@@ -77,11 +117,13 @@ export async function enableTunnel(localPort = getAppPort()) {
     saveState({ shortId, ownershipSecret });
 
     const onUrlUpdate = async (url) => {
-      if (token.cancelled) return;
+      // The callback can resume after disable. Check again after the relay await.
+      if (!operationOwns(token)) return;
       console.log(`[Tunnel] url updated: ${url}`);
       await registerTunnelUrl(shortId, url, ownershipSecret);
+      if (!operationOwns(token)) return;
       saveState({ shortId, tunnelUrl: url });
-      await updateSettings({ tunnelEnabled: true, tunnelUrl: url });
+      await commitDecision(token.generation, { tunnelEnabled: true, tunnelUrl: url });
     };
 
     // Register exit handler BEFORE spawn so it fires even on early exit
@@ -96,13 +138,17 @@ export async function enableTunnel(localPort = getAppPort()) {
 
     const publicUrl = stableUrl(shortId);
     await registerTunnelUrl(shortId, tunnelUrl, ownershipSecret);
+    // Disable during registration must not save or publish enabled state.
+    throwIfCancelled(token);
     saveState({ shortId, tunnelUrl });
-    await updateSettings({ tunnelEnabled: true, tunnelUrl });
+    await commitDecision(token.generation, { tunnelEnabled: true, tunnelUrl });
+    throwIfCancelled(token);
     if (publicUrl) console.log(`[Tunnel] registered shortId=${shortId} publicUrl=${publicUrl}`);
 
     // Either registered health endpoint proves this tunnel is serving;
     // keep the relay first because its stable public URL remains the preferred path.
     const healthyUrl = await waitForHealth([publicUrl, tunnelUrl].filter(Boolean), token);
+    throwIfCancelled(token);
     if (healthyUrl === publicUrl) {
       console.log("[Tunnel] public URL healthy");
       // Direct tunnel probe is best-effort: DNS for *.trycloudflare.com can be slow/blocked
@@ -111,10 +157,12 @@ export async function enableTunnel(localPort = getAppPort()) {
       } else {
         console.log("[Tunnel] direct URL healthy");
       }
+      throwIfCancelled(token);
     } else if (publicUrl) {
       console.warn(`[Tunnel] relay not answering yet, continuing via direct URL: ${healthyUrl}`);
     }
 
+    throwIfCancelled(token);
     console.log("[Tunnel] enable success");
     return { success: true, tunnelUrl, shortId, publicUrl };
   } catch (e) {
@@ -124,14 +172,14 @@ export async function enableTunnel(localPort = getAppPort()) {
     }
     throw e;
   } finally {
-    svc.spawnInProgress = false;
+    releaseProgress(token);
   }
 }
 
 export async function disableTunnel() {
   console.log("[Tunnel] disable");
-  // Abort any in-flight enable so it cannot resurrect state after we clear it
-  svc.cancelToken.cancelled = true;
+  // Retire every in-flight enable so a late callback cannot republish enabled.
+  const decision = retireCurrentOperation();
   setUnexpectedExitHandler(null);
 
   try { killCloudflared(svc.activeLocalPort); } catch (e) { console.warn(`[Tunnel] kill warn: ${e.message}`); }
@@ -140,10 +188,12 @@ export async function disableTunnel() {
   const state = loadState();
   if (state) saveState({ shortId: state.shortId, tunnelUrl: null });
 
-  await updateSettings({ tunnelEnabled: false, tunnelUrl: "" });
-  // Force-clear flags so a subsequent enable is not blocked by a stuck spawnInProgress
-  svc.spawnInProgress = false;
-  svc.activeLocalPort = null;
+  await commitDecision(decision, { tunnelEnabled: false, tunnelUrl: "" });
+  // A newer enable that started during the settings write owns the flag and port.
+  if (decision === operationGeneration) {
+    svc.spawnInProgress = false;
+    svc.activeLocalPort = null;
+  }
   return { success: true };
 }
 

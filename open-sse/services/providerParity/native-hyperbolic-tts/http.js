@@ -1,9 +1,10 @@
 // Transport for the staged Hyperbolic speech adapter: one bounded, abortable
 // POST to the fixed Hyperbolic origin through the connection's egress policy,
 // redirect refusal, refused-answer mapping that never quotes the upstream body,
-// and accepted-job accounting for answers whose outcome is not known. Same
-// contract as the staged deAPI speech transport (native-deapi-tts-stt/http.js).
-// See ./config.js for the source attribution.
+// and accepted-job accounting for answers whose outcome is not known. Modeled on
+// the staged deAPI speech transport (native-deapi-tts-stt/http.js); see
+// refusal() for how a 503 is classified here. The one request this module sends
+// is the billable speech submit. See ./config.js for the source attribution.
 //
 // The source (handleHyperbolicSpeech) sends the request once with no deadline,
 // follows redirects and returns Hyperbolic's error text to the caller. Here the
@@ -97,9 +98,15 @@ export function redirected(response) {
 }
 
 /**
- * A refused answer, by HTTP status. Hyperbolic's text is never quoted. A 5xx other
- * than 503 may have come after Hyperbolic did the work, so its outcome is unknown
- * and it carries `acceptedJob`.
+ * Classify a refused answer to the billable speech submit by its HTTP status.
+ * Hyperbolic's text is never quoted.
+ *
+ * Any 5xx, including 503, may have come after Hyperbolic did the work, so its
+ * outcome is unknown: the result carries `acceptedJob` (`submit-unknown`, unknown
+ * cost), which makes the account loop record it on the selected connection and
+ * stop instead of resubmitting on another one. A 503 keeps its status and any
+ * bounded `Retry-After`; every other 5xx becomes a 502. A 429 keeps its bounded
+ * `Retry-After` and, like the other 4xx refusals, carries no `acceptedJob`.
  */
 export function refusal(status, { modality, label, secrets, retryAfter = null }) {
   if (status >= 500 && status !== 503) {
@@ -120,7 +127,8 @@ export function refusal(status, { modality, label, secrets, retryAfter = null })
   if (status === 429 || status === 503) {
     const evidence = parseRateLimitEvidence({ status: 429, headers: new Headers({ "retry-after": retryAfter ?? "" }), now: Date.now() });
     const usable = evidence?.source === "retry_after" && Number.isFinite(evidence.resetAtMs) ? evidence : null;
-    return createErrorResult(status, `Hyperbolic ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    const failed = createErrorResult(status, `Hyperbolic ${status === 429 ? "rate limited" : "is unavailable for"} ${label}`, usable?.resetAtMs, undefined, usable, secrets);
+    return status === 503 ? withAcceptedJob(failed, modality, "submit-unknown") : failed;
   }
   const passed = status >= 400 && status < 500 ? status : HTTP_STATUS.BAD_GATEWAY;
   return createErrorResult(passed, `Hyperbolic refused the ${label} request with ${status}`, undefined, undefined, null, secrets);

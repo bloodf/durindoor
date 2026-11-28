@@ -17,7 +17,7 @@
   - `open-sse/services/providerParity/native-bedrock-discovery/index.js`: `93be4aac41c5c1be5355308ec9a1c364e4da5d73`.
   - `tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js`: `425f235c00da40f2fe60a2b828bd1d46ce5f4cf9`.
 - Source attribution retained: OmniRoute (MIT), Copyright (c) 2026 Cheaper Inference - Created by Diego Souza.
-- Provenance: private source commit from Anthropic; this candidate is a mechanical assembly of that patch, with no new implementation decisions.
+- Provenance: private source commit, recorded separately in private evidence and not restated here; this candidate is a mechanical assembly of that patch, with no new implementation decisions.
 - Source freeze remains `2026-11-27T23:49:25.752045Z`; no upstream fetch was performed.
 
 ## Producer evidence clarification

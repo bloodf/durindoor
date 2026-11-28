@@ -32,7 +32,7 @@ Commands ran in the candidate's own clean worktree with `env -i`, private `HOME`
 | Direct anti-slop (`node scripts/check-anti-slop.mjs`) | exit 0; 0 diagnostics across 3406 files |
 | `git diff --check` against prerequisite | pass |
 
-The native run evidence did not include verifiable runtime model-family provenance for the two source commits. Git author or committer identity was not used as a proxy, and no family-qualified authorship claim is made. Parent policy still requires the exact reduced gate on a clean main checkout and an independent outside-family review.
+The native run evidence did not include verifiable runtime model-family provenance for the two source commits. Git author or committer identity was not used as a proxy, and no family-qualified authorship claim is made. Parent policy still requires the exact reduced gate on a clean main checkout and an independent outside-family review. A reviewer's claim of a source-blob table error was checked against parent Git objects and is not confirmed: the entry at blob `cef5afbc` is already correct. The parent verification note is held privately, and the original private archive is unchanged.
 
 ## Evidence and scope
 

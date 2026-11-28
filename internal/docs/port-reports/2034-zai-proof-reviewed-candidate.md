@@ -14,7 +14,14 @@ reviewed source head; the source branch and its tree were left untouched.
 | Exact base / reviewed source head | `eb93adee35dea216d5c9bf6c3919985103115095` |
 | Declared original base | `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b` |
 | Merge base with declared original base | `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b` |
-| Cumulative binary diff SHA-256 (base..candidate) | `0af37e26e5ac1eae99f216009c4bd21bee794b9598aa0fa3bcded8997b056f9d` |
+| Full binary diff SHA-256, cumulative from declared original base (`dc624113..9493964`) | `2555993a20a75874c40b48ab98410dd3d97db4a3f135c52f3a11a6483d8e8000` |
+| Incremental correction diff SHA-256, from prior reviewed head (`eb93adee..9493964`) | `0af37e26e5ac1eae99f216009c4bd21bee794b9598aa0fa3bcded8997b056f9d` |
+
+The two hashes describe different bases and are not interchangeable. The first
+covers the whole range from the declared original base, including the seven
+existing commits. The second covers only the three correction commits above the
+exact reviewed source head. Both were recomputed from Git objects with
+`git diff --binary <base> <candidate>`; default and `--no-renames` forms agree.
 
 The seven existing candidate commits from `dc624113` through `eb93adee` remain
 in history unchanged: the exact prerequisite report and cookie-flow test
@@ -55,9 +62,9 @@ The rename preserves the suite contents exactly and gives it the requested
 candidate blob equals its source blob.
 
 No conflicts or missing prerequisites occurred. No product or test logic was
-authored during assembly. Parent native provenance attributes the product work
-to OpenAI and Anthropic; Git author/committer identity is not evidence of model
-family. This assembly makes no separate authorship or model-family claim.
+authored during assembly. Product provenance is recorded separately in private
+evidence and is not restated here; Git author/committer identity is not evidence
+of it. This assembly makes no separate authorship or model-family claim.
 
 ## Focused validation
 

@@ -1,3 +1,4 @@
+import { applyCodeBuddyHeaders, codeBuddyKey } from "./codebuddy-auth.js";
 import { DefaultExecutor } from "./default.js";
 import { normalizeCodeBuddyRequest, normalizeCodeBuddyResponse, sanitizeCodeBuddyMessages } from "./codebuddy-protocol.js";
 import { ROLE } from "../translator/schema/index.js";
@@ -12,12 +13,19 @@ export class CodeBuddyExecutor extends DefaultExecutor {
     super("codebuddy-cn");
   }
 
+  buildHeaders(credentials = {}, stream = true, requestContext = null, model = "", body = null, wireBody = body) {
+    const local = { ...credentials };
+    if (!local.accessToken) local.apiKey = codeBuddyKey(local);
+    const headers = super.buildHeaders(local, stream, requestContext, model, body, wireBody);
+    return applyCodeBuddyHeaders(headers, this.provider, credentials, requestContext, body);
+  }
+
   transformRequest(model, body, stream, credentials, requestContext = null) {
     // Tencent's content filter flags CLI agent system prompts ("You are Claude
     // Code, Anthropic's official CLI...") as prompt injection / sensitive content
     // and rejects the whole request. Replace only matching identity lines while
     // preserving client rules and the original string or typed-block shape.
-    const transformed = super.transformRequest(model, body, stream, credentials, requestContext);
+    const transformed = super.transformRequest(model, structuredClone(body), stream, credentials, requestContext);
     transformed.stream = true;
 
     if (Array.isArray(transformed.messages)) {

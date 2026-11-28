@@ -1,3 +1,4 @@
+import { probeCodeBuddyKey } from "open-sse/executors/codebuddy-auth.js";
 import { buildKiroIdentityHeaders } from "../../../../../../open-sse/shared/kiroHeaders.js";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
 import { probeAssemblyAiKey } from "open-sse/services/assemblyai.js";
@@ -711,6 +712,9 @@ function isGuardedProbeProxyRefusal(value) {
 const unverifiedTestResult = (error) => ({ valid: false, skipped: true, unverified: true, error });
 
 async function testApiKeyConnection(connection, effectiveProxy = null) {
+  if (["codebuddy-cn", "codebuddy-intl"].includes(connection.provider) && connection.accessToken) {
+    return testOAuthConnection(connection, effectiveProxy);
+  }
   if (connection.provider === "opencode-server") {
     const result = await fetchOpenCodeServerModels(connection);
     return { valid: !result.error, error: result.error ?? null };
@@ -1210,8 +1214,9 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
           );
           return { valid: res.ok, error: res.ok ? null : "Invalid Personal Access Token" };
         }
-      case "codebuddy-cn":{
-          // API key and auth_token connections both carry the bearer token in apiKey.
+      case "codebuddy-cn": {
+        if (connection.authType === "auth_token") {
+          // Staged auth_token connections carry the OAuth bearer token in apiKey.
           // Probe the billing endpoint — code:0 means valid, 401/403 means revoked/invalid.
           const billingUrl = PROVIDERS["codebuddy-cn"]?.usage?.url || "https://copilot.tencent.com/v2/billing/meter/get-user-resource";
           const res = await fetchWithConnectionProxy(billingUrl, {
@@ -1239,6 +1244,12 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
           }
           return { valid: true, error: null };
         }
+        return probeCodeBuddyKey(connection.provider, connection.apiKey,
+          (url, options) => fetchWithConnectionProxy(url, options, effectiveProxy));
+      }
+      case "codebuddy-intl":
+        return probeCodeBuddyKey(connection.provider, connection.apiKey,
+          (url, options) => fetchWithConnectionProxy(url, options, effectiveProxy));
       default:{
           const result = await probeRegistryProvider(
             connection.provider,

@@ -83,18 +83,23 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
     },
     claudeCacheTtl: chatSettings.claudeCacheTtl,
     ccFilterNaming: !!chatSettings.ccFilterNaming,
-    rtkEnabled: !!chatSettings.rtkEnabled,
-    headroomEnabled: !!chatSettings.headroomEnabled,
+    // Absent flags keep today's settings modules. A caller snapshot wins for all
+    // attempts of this request, including account retry. Levels and unrelated
+    // compression stay on chatSettings.
+    rtkEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.rtkEnabled === true : !!chatSettings.rtkEnabled,
+    headroomEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.headroomEnabled === true : !!chatSettings.headroomEnabled,
     headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
     headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
     headroomTimeoutMs: chatSettings.headroomTimeoutMs,
     pxpipeEnabled: !!chatSettings.pxpipeEnabled,
-    cavemanEnabled: !!chatSettings.cavemanEnabled,
+    cavemanEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.cavemanEnabled === true : !!chatSettings.cavemanEnabled,
     cavemanLevel: chatSettings.cavemanLevel || "full",
-    ponytailEnabled: !!chatSettings.ponytailEnabled,
+    ponytailEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.ponytailEnabled === true : !!chatSettings.ponytailEnabled,
     ponytailLevel: chatSettings.ponytailLevel || "full",
-    customPromptEnabled: !!chatSettings.customPromptEnabled,
-    customPrompt: chatSettings.customPrompt || "",
+    customPromptEnabled: ctx.trustedPrompt ? ctx.trustedPrompt.customPromptEnabled === true : !!chatSettings.customPromptEnabled,
+    customPrompt: ctx.trustedPrompt
+      ? (isString(ctx.trustedPrompt.customPrompt) ? ctx.trustedPrompt.customPrompt : "")
+      : (chatSettings.customPrompt || ""),
     comboPrompts: ctx.comboPrompts,
     pxpipeMinChars: chatSettings.pxpipeMinChars,
     pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,

@@ -36,7 +36,9 @@ export function createSingleModelContext({ body, modelStr, clientRawRequest, req
     comboVisited = new Set(),
     planRequest,
     reportComboPolicyRejections = false,
-    dispatchNestedCombo
+    dispatchNestedCombo,
+    tokenSaverFlags = null,
+    trustedPrompt = null,
   } = options;
   return {
     body,
@@ -59,6 +61,8 @@ export function createSingleModelContext({ body, modelStr, clientRawRequest, req
     planRequest,
     reportComboPolicyRejections,
     dispatchNestedCombo,
+    tokenSaverFlags,
+    trustedPrompt,
     // Filled in by the resolve-model and admission stages.
     modelInfo: null,
     provider: null,

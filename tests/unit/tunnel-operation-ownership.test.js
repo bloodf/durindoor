@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Operation contract: the current enable owns publication and the progress
 // flag. A later enable or disable retires older work, so a late relay
 // callback, strict probe, or finally block cannot publish enabled state or
-// clear a newer operation. Every process, relay, health, state, database,
+// clear a newer operation. The same token is handed to the physical start
+// so a disable during cloudflared ensure or an in-flight Tailscale command
+// cannot publish afterwards. Every process, relay, health, state, database,
 // and MITM interaction below is an inert fake installed before the managers load.
 
 function deferred() {
@@ -151,6 +153,36 @@ describe("tunnel operation ownership", () => {
       expect(workerFetch).toHaveBeenCalledOnce();
       expect(updateSettings).toHaveBeenCalledWith({ tunnelEnabled: true, tunnelUrl: DIRECT_URL });
       expect(getTunnelService().spawnInProgress).toBe(false);
+      // The third argument is the ownership guard. Two-argument mocks still run.
+      expect(spawnQuickTunnel.mock.calls[0]).toHaveLength(3);
+      expect(spawnQuickTunnel.mock.calls[0][2]()).toBe(true);
+    });
+
+    it("does not spawn or publish when disable wins during cloudflared ensure", async () => {
+      const effects = [];
+      const ensure = deferred();
+      spawnQuickTunnel.mockImplementation(async (_port, _onUrl, stillOwns) => {
+        await ensure.promise;
+        if (stillOwns && stillOwns() === false) {
+          effects.push("aborted");
+          throw new Error("tunnel cancelled");
+        }
+        effects.push("spawn");
+        return { tunnelUrl: DIRECT_URL };
+      });
+
+      const pending = enableTunnel();
+      await waitUntil("ensure", () => spawnQuickTunnel.mock.calls.length === 1);
+      expect(spawnQuickTunnel.mock.calls[0][2]()).toBe(true);
+      const disabling = disableTunnel();
+      ensure.resolve();
+
+      await disabling;
+      await expect(pending).rejects.toThrow(/tunnel cancelled/);
+      expect(effects).toEqual(["aborted"]);
+      expect(patches().filter((patch) => patch.tunnelEnabled === true)).toHaveLength(0);
+      assertDisabledWins("tunnelEnabled");
+      expect(getTunnelService().spawnInProgress).toBe(false);
     });
 
     it("keeps disable final when two enables overlap", async () => {
@@ -245,6 +277,35 @@ describe("tunnel operation ownership", () => {
       await expect(enableTailscale()).resolves.toMatchObject({ success: true, tunnelUrl: FUNNEL_URL });
 
       expect(updateSettings).toHaveBeenCalledWith({ tailscaleEnabled: true, tailscaleUrl: FUNNEL_URL });
+      expect(getTailscaleService().spawnInProgress).toBe(false);
+      // startFunnel stays a one-argument command. Ordering lives in the manager.
+      expect(startFunnel.mock.calls[0]).toHaveLength(1);
+    });
+
+    it("does not publish when disable wins during an in-flight funnel command", async () => {
+      const physical = [];
+      const command = deferred();
+      startFunnel.mockImplementation(() => {
+        physical.push("start-issued");
+        return command.promise.then((result) => {
+          physical.push("start-applied");
+          return result;
+        });
+      });
+      stopFunnel.mockImplementation(() => {
+        physical.push("stop");
+      });
+
+      const pending = enableTailscale();
+      await waitUntil("funnel command", () => physical.includes("start-issued"));
+      const disabling = disableTailscale();
+      command.resolve({ tunnelUrl: FUNNEL_URL });
+
+      await disabling;
+      await expect(pending).rejects.toThrow(/tailscale cancelled/);
+      expect(physical.indexOf("start-applied")).toBeLessThan(physical.lastIndexOf("stop"));
+      expect(patches().filter((patch) => patch.tailscaleEnabled === true)).toHaveLength(0);
+      assertDisabledWins("tailscaleEnabled");
       expect(getTailscaleService().spawnInProgress).toBe(false);
     });
 

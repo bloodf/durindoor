@@ -93,6 +93,8 @@ export function getModelTargetFormat(aliasOrId, modelId) {
   const models = PROVIDER_MODELS[aliasOrId];
   const configuredTargetFormat = models ? modelTargetFormat(findModel(models, modelId, aliasOrId)) : null;
   if (configuredTargetFormat) return configuredTargetFormat;
+  // Format recognition only: admission remains in isValidModel.
+  if (OPENCODE_GO_ALIASES.has(aliasOrId) && /^gemini-/i.test(parseSuffix(modelId, aliasOrId).cleanModel)) return "gemini";
   if (aliasOrId === "openai" && OPENAI_RESPONSES_FAMILY.test(parseSuffix(modelId, aliasOrId).cleanModel)) return "openai-responses";
   if (OPENCODE_GO_ALIASES.has(aliasOrId) && OPENCODE_GO_UNLISTED_RESPONSES_MODELS.has(parseSuffix(modelId, aliasOrId).cleanModel)) return "openai-responses";
   if (OPENAI_FORMAT_MINIMAX_PROVIDERS.has(aliasOrId) && MINIMAX_OPENAI_TOOL_MODELS.has(parseSuffix(modelId, aliasOrId).cleanModel)) return "openai";
@@ -105,6 +107,7 @@ export function getModelTargetFormat(aliasOrId, modelId) {
 // Declared upstream formats for a model. Null keeps providers with no per-model
 // endpoint restriction on their existing transport-selection path.
 export function getModelSupportedFormats(aliasOrId, modelId) {
+  if (OPENCODE_GO_ALIASES.has(aliasOrId) && /^gemini-/i.test(parseSuffix(modelId, aliasOrId).cleanModel)) return ["gemini"];
   // ParalonCloud's live GPU catalog is not in the seed. Chat and native
   // Responses both accept those ids; embeddings stay off the chat transports.
   if (aliasOrId === "paraloncloud" || aliasOrId === "paralon") {

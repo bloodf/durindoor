@@ -387,6 +387,11 @@ export function parseQuotaData(provider, data) {
             unlimited: quota.unlimited, unit: quota.unit, windowStart: quota.windowStart });
         }
         break;
+      case "cloudflare-ai":
+        for (const [name, quota] of Object.entries(data.quotas || {})) {
+          normalizedQuotas.push({ ...quota, name: quota.name || name });
+        }
+        break;
       default:
         // Generic fallback for unknown providers
         if (data.quotas) {

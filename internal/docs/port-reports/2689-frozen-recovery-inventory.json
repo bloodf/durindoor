@@ -621,7 +621,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "internal/docs/port-reports/2034-agy-signature-scope-21439-3366.md",
@@ -637,7 +652,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "internal/docs/port-reports/cpa-auth-lifecycle-dbe641f.md",
@@ -680,7 +710,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "internal/docs/port-reports/cpa-gemini-replay-retained-2034.md",
@@ -694,7 +739,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "internal/docs/port-reports/media-registration-clock-isolation.md",
@@ -1500,7 +1560,22 @@
         "state": "open",
         "draft": false
       },
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2722",
+        "claimHead": "886df9aa50e47cf64e4ef7d9eacb3f049ba39326",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "internal/docs/port-reports/provider-signin-claude-parity.md",
@@ -1985,7 +2060,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 8,
+        "frozenVsMainHunks": 8,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/executors/base.js",
@@ -2105,7 +2195,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 2,
+        "frozenVsMainHunks": 2,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/executors/windsurf.js",
@@ -2150,10 +2255,423 @@
         "dae91d14a9bb3b5f89b4e102f712650fb0cc6b42"
       ],
       "provenance": "unresolved; PR ownership is verified, but native launch/usedFamily and source-patch identity evidence for author family is not present in inspected private records.",
-      "disposition": "claimed",
-      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
+      "disposition": "slice-CHATCORE-COMPRESSION-ACCOUNTING",
+      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification. Partial claim coverage: the frozen blob differs from the #2727 head blob in 26 hunks; path ownership moves to slice-CHATCORE-COMPRESSION-ACCOUNTING, which opens only after #2727 lands.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "partialClaimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": false,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 26,
+        "frozenVsClaimHeadAddedLines": 81,
+        "frozenVsClaimHeadRemovedLines": 32,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 27,
+        "landedOnMain": false,
+        "claimKind": "partial-residual",
+        "residualSlice": "slice-CHATCORE-COMPRESSION-ACCOUNTING",
+        "residualOpensAfter": "#2727 lands on main with main blob proof for this path; no duplicate open owner",
+        "residualHunkCount": 26,
+        "residualHunks": [
+          {
+            "frozenLines": [
+              1,
+              1
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              36,
+              36
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+                "subject": "fix(minimax): prevent replay of uncertain accepted work",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              69,
+              69
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              83,
+              84
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 2,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              133,
+              134
+            ],
+            "removedFromClaimHead": 10,
+            "addedInFrozen": 2,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              397,
+              397
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "8a6ec64bd0752166ea7e6514898a762946b88ed0",
+                "subject": "fix(compression): preserve low-level RTK invocation compatibility",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              763,
+              776
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 14,
+            "originCommits": [
+              {
+                "commit": "8a6ec64bd0752166ea7e6514898a762946b88ed0",
+                "subject": "fix(compression): preserve low-level RTK invocation compatibility",
+                "reachableFromClaimHead": false
+              },
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              783,
+              786
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 4,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              799,
+              799
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              801,
+              801
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1030,
+              1030
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1091,
+              1091
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1144,
+              1148
+            ],
+            "removedFromClaimHead": 2,
+            "addedInFrozen": 5,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1153,
+              1157
+            ],
+            "removedFromClaimHead": 2,
+            "addedInFrozen": 5,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1164,
+              1164
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1169,
+              1169
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1176,
+              1176
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1180,
+              1180
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1181,
+              1181
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 0,
+            "originCommits": []
+          },
+          {
+            "frozenLines": [
+              1218,
+              1225
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 8,
+            "originCommits": [
+              {
+                "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+                "subject": "fix(compression): unify runtime config and guarded pipeline",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1470,
+              1470
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "317aab1bb556d39b1feb92911af6a74e595e5a9b",
+                "subject": "fix(minimax): veto operator retries of uncertain work and harden receipts",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1472,
+              1472
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "317aab1bb556d39b1feb92911af6a74e595e5a9b",
+                "subject": "fix(minimax): veto operator retries of uncertain work and harden receipts",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1612,
+              1630
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 19,
+            "originCommits": [
+              {
+                "commit": "317aab1bb556d39b1feb92911af6a74e595e5a9b",
+                "subject": "fix(minimax): veto operator retries of uncertain work and harden receipts",
+                "reachableFromClaimHead": false
+              },
+              {
+                "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+                "subject": "fix(minimax): prevent replay of uncertain accepted work",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1663,
+              1663
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+                "subject": "fix(minimax): prevent replay of uncertain accepted work",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1695,
+              1697
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 3,
+            "originCommits": [
+              {
+                "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+                "subject": "fix(minimax): prevent replay of uncertain accepted work",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              1716,
+              1719
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 4,
+            "originCommits": [
+              {
+                "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+                "subject": "fix(minimax): prevent replay of uncertain accepted work",
+                "reachableFromClaimHead": false
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "path": "open-sse/handlers/chatCore/antigravityGeminiNative.js",
@@ -2167,7 +2685,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/handlers/chatCore/compressionHook.js",
@@ -2195,7 +2728,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 8,
+        "frozenVsMainHunks": 8,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/handlers/chatCore/nonStreamingHandler.js",
@@ -2211,7 +2759,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 4,
+        "frozenVsMainHunks": 4,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/handlers/chatCore/sseToJsonHandler.js",
@@ -2224,10 +2787,59 @@
         "60e6b0743b1649f93873736939872a1bc0c8bfdf"
       ],
       "provenance": "unresolved; PR ownership is verified, but native launch/usedFamily and source-patch identity evidence for author family is not present in inspected private records.",
-      "disposition": "claimed",
-      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
+      "disposition": "slice-SSE-TO-JSON-CODEX-BILLING",
+      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification. Partial claim coverage: the frozen blob differs from the #2727 head blob in 2 hunks; path ownership moves to slice-SSE-TO-JSON-CODEX-BILLING, which opens only after #2727 lands.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "partialClaimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": false,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 2,
+        "frozenVsClaimHeadAddedLines": 20,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 4,
+        "frozenVsMainHunks": 6,
+        "landedOnMain": false,
+        "claimKind": "partial-residual",
+        "residualSlice": "slice-SSE-TO-JSON-CODEX-BILLING",
+        "residualOpensAfter": "#2727 lands on main with main blob proof for this path; no duplicate open owner",
+        "residualHunkCount": 2,
+        "residualHunks": [
+          {
+            "frozenLines": [
+              1,
+              1
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "287f64e2629b3edfb26ee83f476459ed5db40fc3",
+                "subject": "fix(codex): scope billing quota failures to credentials",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              521,
+              539
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 19,
+            "originCommits": [
+              {
+                "commit": "287f64e2629b3edfb26ee83f476459ed5db40fc3",
+                "subject": "fix(codex): scope billing quota failures to credentials",
+                "reachableFromClaimHead": false
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "path": "open-sse/handlers/embeddingProviders/index.js",
@@ -7080,10 +7692,207 @@
         "a269ea10663b51b0417a6430b74ac5da23056f6e"
       ],
       "provenance": "unresolved; PR ownership is verified, but native launch/usedFamily and source-patch identity evidence for author family is not present in inspected private records.",
-      "disposition": "claimed",
-      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
+      "disposition": "slice-AGY-SIGNATURE-STORE-RESIDUAL",
+      "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification. Partial claim coverage: the frozen blob differs from the #2727 head blob in 12 hunks; path ownership moves to slice-AGY-SIGNATURE-STORE-RESIDUAL, which opens only after #2727 lands.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "partialClaimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": false,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 12,
+        "frozenVsClaimHeadAddedLines": 18,
+        "frozenVsClaimHeadRemovedLines": 26,
+        "claimHeadVsMainHunks": 18,
+        "frozenVsMainHunks": 17,
+        "landedOnMain": false,
+        "claimKind": "partial-residual",
+        "residualSlice": "slice-AGY-SIGNATURE-STORE-RESIDUAL",
+        "residualOpensAfter": "#2727 lands on main with main blob proof for this path; no duplicate open owner",
+        "residualHunkCount": 12,
+        "residualHunks": [
+          {
+            "frozenLines": [
+              172,
+              173
+            ],
+            "removedFromClaimHead": 2,
+            "addedInFrozen": 2,
+            "originCommits": [
+              {
+                "commit": "9a8ebd9e6e3a735781e553fd3b7fcf7a1a3358ac",
+                "subject": "refactor(services): share catalog cache, signature store, media path (#2503)",
+                "reachableFromClaimHead": true
+              },
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              175,
+              175
+            ],
+            "removedFromClaimHead": 4,
+            "addedInFrozen": 0,
+            "originCommits": []
+          },
+          {
+            "frozenLines": [
+              177,
+              181
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 5,
+            "originCommits": [
+              {
+                "commit": "9a8ebd9e6e3a735781e553fd3b7fcf7a1a3358ac",
+                "subject": "refactor(services): share catalog cache, signature store, media path (#2503)",
+                "reachableFromClaimHead": true
+              },
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              182,
+              182
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 0,
+            "originCommits": []
+          },
+          {
+            "frozenLines": [
+              203,
+              203
+            ],
+            "removedFromClaimHead": 5,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              208,
+              211
+            ],
+            "removedFromClaimHead": 0,
+            "addedInFrozen": 4,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              217,
+              217
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              220,
+              220
+            ],
+            "removedFromClaimHead": 2,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              224,
+              224
+            ],
+            "removedFromClaimHead": 4,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              226,
+              226
+            ],
+            "removedFromClaimHead": 2,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              230,
+              230
+            ],
+            "removedFromClaimHead": 4,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+                "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+                "reachableFromClaimHead": false
+              }
+            ]
+          },
+          {
+            "frozenLines": [
+              442,
+              442
+            ],
+            "removedFromClaimHead": 1,
+            "addedInFrozen": 1,
+            "originCommits": [
+              {
+                "commit": "9a8ebd9e6e3a735781e553fd3b7fcf7a1a3358ac",
+                "subject": "refactor(services): share catalog cache, signature store, media path (#2503)",
+                "reachableFromClaimHead": true
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "path": "open-sse/services/tokenRefresh/providers.js",
@@ -7139,7 +7948,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/translator/formats/gemini.js",
@@ -7153,7 +7977,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 6,
+        "frozenVsMainHunks": 6,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/translator/request/openai-to-gemini.js",
@@ -7167,7 +8006,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 6,
+        "frozenVsMainHunks": 6,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/translator/response/gemini-to-claude.js",
@@ -7181,7 +8035,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 4,
+        "frozenVsMainHunks": 4,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/translator/response/gemini-to-openai.js",
@@ -7196,7 +8065,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 6,
+        "frozenVsMainHunks": 6,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/utils/antigravityGeminiNative.js",
@@ -7210,7 +8094,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 2,
+        "frozenVsMainHunks": 2,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "open-sse/utils/error.js",
@@ -7238,7 +8137,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 4,
+        "frozenVsMainHunks": 4,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js",
@@ -7433,7 +8347,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 19,
+        "frozenVsMainHunks": 19,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "src/app/api/v1beta/models/[...path]/route.js",
@@ -7447,7 +8376,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 3,
+        "frozenVsMainHunks": 3,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "src/instrumentation.node.js",
@@ -8372,7 +9316,22 @@
         "state": "open",
         "draft": false
       },
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2722",
+        "claimHead": "886df9aa50e47cf64e4ef7d9eacb3f049ba39326",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 14,
+        "frozenVsMainHunks": 14,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "src/lib/oauth/services/cursor.js",
@@ -8967,7 +9926,22 @@
         "state": "open",
         "draft": false
       },
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2722",
+        "claimHead": "886df9aa50e47cf64e4ef7d9eacb3f049ba39326",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/antigravity-signature-isolation-completion.test.js",
@@ -8983,7 +9957,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/antigravity-signature-scope-21439-3366.test.js",
@@ -8997,7 +9986,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/antigravity-thought-signature-family.test.js",
@@ -9011,7 +10015,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 3,
+        "frozenVsMainHunks": 3,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/api-providers-id-models.test.js",
@@ -9124,7 +10143,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/cpa-gemini-replay-retained.test.js",
@@ -9138,7 +10172,22 @@
       "disposition": "claimed",
       "evidence": "Exact frozen path is changed by open PR #2727 (base 886df9aa50e47cf64e4ef7d9eacb3f049ba39326, head 9bd0a92ac4221e439e9e84440db58e6c35e66198), open/ready signature child; ownership only, not merge/qualification.",
       "authorSet": "authorSet-unknown-2727",
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2727",
+        "claimHead": "9bd0a92ac4221e439e9e84440db58e6c35e66198",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/fireworks-image-source-contract.test.js",
@@ -10446,7 +11495,22 @@
         "state": "open",
         "draft": false
       },
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2722",
+        "claimHead": "886df9aa50e47cf64e4ef7d9eacb3f049ba39326",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 2,
+        "frozenVsMainHunks": 2,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/port9r-5889-minimax-header-timeout.test.js",
@@ -10543,7 +11607,22 @@
         "state": "open",
         "draft": false
       },
-      "authorFamilies": []
+      "authorFamilies": [],
+      "claimCoverage": {
+        "claimPR": "#2722",
+        "claimHead": "886df9aa50e47cf64e4ef7d9eacb3f049ba39326",
+        "frozenBlobEqualsClaimHeadBlob": true,
+        "claimHeadBlobPresent": true,
+        "claimHeadBlobEqualsMainBlob": false,
+        "frozenVsClaimHeadHunks": 0,
+        "frozenVsClaimHeadAddedLines": 0,
+        "frozenVsClaimHeadRemovedLines": 0,
+        "claimHeadVsMainHunks": 1,
+        "frozenVsMainHunks": 1,
+        "landedOnMain": false,
+        "claimKind": "blob-equal",
+        "note": "Frozen blob is byte-identical to the claim head blob for this path. Coverage is per-blob; the path is not landed on main."
+      }
     },
     {
       "path": "tests/unit/provider-signin-claude-parity.test.js",
@@ -11353,20 +12432,953 @@
     }
   ],
   "validation": {
-    "validatedAtUtc": "2026-11-28T04:30:05Z",
+    "revalidatedAtUtc": "2026-11-28T05:00:00Z",
     "diffRows": 779,
     "uniquePaths": 779,
     "pathSetSha256": "3a9c65f92b76f75968ee6bc0f610d2fe9b29a095ef43cd582ea79a379d278872",
     "statusAndPathSetMatchesGitDiff": true,
     "frozenAndMainBlobsRecheckedAgainstGitTrees": true,
+    "frozenBlobsOfClaimedRowsRecheckedThisRevision": true,
     "nonemptyDispositionAndEvidence": true,
-    "claimedRows": 5,
-    "sliceRows": 774,
-    "sliceGroupCount": 151,
+    "claimedByOpenPR": 31,
+    "claimedByOpenPRSplit": {
+      "#2722": 5,
+      "#2727": 26
+    },
+    "claimedBlobCompletePaths": 28,
+    "partialClaimResidualPaths": 3,
+    "nonClaimedPaths": 748,
+    "slicePathUnionCount": 751,
+    "claimedHeadingPathCount": 28,
+    "totalPathsCheck": 779,
+    "nonClaimedDispositionGroupCount": 135,
+    "sliceGroupCount": 138,
+    "rowsMarkedLanded": 0,
+    "rowsWithFrozenBlobEqualMainBlob": 0,
     "duplicateOpenCandidateOwnershipInThisInventory": false,
+    "claimHeadsAncestorOfFrozenTip": false,
+    "claimHeadsAncestorOfMain": false,
+    "sourceCommitObjectsVerified": true,
+    "sourceCommitsReachableFromClaimHeads": 0,
+    "correctedFromPriorValidation": "prior claimedRows=5 counted only #2722 rows that carry activePR; prior sliceRows=774 included 26 #2727 claimed rows. Corrected: 31 PR-claimed paths = 28 blob-complete + 3 partial residual.",
     "provenanceFamilyMapping": "unresolved; private native provenance reference only",
-    "planSliceUnionMatchesInventory": true,
-    "slicePathUnionCount": 774,
-    "sourceCommitObjectsVerified": true
-  }
+    "planSliceUnionMatchesInventory": null,
+    "residualSliceGroupCount": 3
+  },
+  "claimSourceCommitReachability": [
+    {
+      "commit": "0b9d7f49754553d19308fc4645c702a2882cd9a0",
+      "subject": "fix(auth): align Antigravity onboarding tier field",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2722"
+      ]
+    },
+    {
+      "commit": "22c352f6acdf2b21435a4eba8ebe76973d0b1ef6",
+      "subject": "fix(antigravity): preserve scoped Claude replay and reject legacy aliases",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "287f64e2629b3edfb26ee83f476459ed5db40fc3",
+      "subject": "fix(codex): scope billing quota failures to credentials",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "317aab1bb556d39b1feb92911af6a74e595e5a9b",
+      "subject": "fix(minimax): veto operator retries of uncertain work and harden receipts",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "3527c0e43c94574721bf27578541ff268cd597ca",
+      "subject": "feat(antigravity): default sign-in to pinned public desktop profile",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2722"
+      ]
+    },
+    {
+      "commit": "4b1737339975876d3b9c01cf5b41d13da14a4749",
+      "subject": "fix(gemini): group split function replies and emit Google RPC stream errors",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "59d3d2678e428e841c4207521270f7b6a286227b",
+      "subject": "fix(minimax): prevent replay of uncertain accepted work",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "5aae9773fbbd1405e3f2fb61dc0313493559b988",
+      "subject": "fix(antigravity): align CLI sign-in with CLIProxyAPI and add sign-in parity contract",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2722"
+      ]
+    },
+    {
+      "commit": "60e6b0743b1649f93873736939872a1bc0c8bfdf",
+      "subject": "fix(antigravity): preserve trailing backend stream errors without replay",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "69fdd78e537a0a666bc30ca2af98a7a4c58b1412",
+      "subject": "fix(gemini): retain earlier replay regression contracts",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "8a6ec64bd0752166ea7e6514898a762946b88ed0",
+      "subject": "fix(compression): preserve low-level RTK invocation compatibility",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "956eb188d826ce31db887a8470866a1e65b58df7",
+      "subject": "test(antigravity): name signature isolation suite for the completion gate",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "9df8363de9ff90d00029b1ce8a07744ec8535970",
+      "subject": "fix(compression): unify runtime config and guarded pipeline",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "a269ea10663b51b0417a6430b74ac5da23056f6e",
+      "subject": "port(omniroute): scope Antigravity nonstream thought signatures by account and model family",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "abd32b7d6df4321130532edb10256fd62a53f231",
+      "subject": "fix(antigravity): restore default OAuth profile contract and saved-row lifecycle coverage",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2722"
+      ]
+    },
+    {
+      "commit": "dae91d14a9bb3b5f89b4e102f712650fb0cc6b42",
+      "subject": "feat(firefly): register guarded consumer browser image and video provider",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "e67f61331e0bb8642529eed89c7c97c4abe1bb4e",
+      "subject": "fix(antigravity): keep cold signature writes through a locked adapter open",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    },
+    {
+      "commit": "fcebdf03a5d3dad47947f7770910c6261ae42a3a",
+      "subject": "fix(antigravity): bind thought signatures to their account and randomize generated tool IDs",
+      "inFrozenTip": true,
+      "inMain": false,
+      "reachableFrom2722Head": false,
+      "reachableFrom2727Head": false,
+      "claimedBy": [
+        "#2727"
+      ]
+    }
+  ],
+  "residualSlices": {
+    "slice-CHATCORE-COMPRESSION-ACCOUNTING": {
+      "paths": [
+        "open-sse/handlers/chatCore.js"
+      ],
+      "claimPR": "#2727",
+      "status": "not-ready",
+      "opensAfter": [
+        "#2727 landed",
+        "slice-COMPRESSION sources landed",
+        "slice-REGISTRATION-FINAL landed",
+        "slice-098 landed (minimaxOutcomeUnknown producer)",
+        "closure slices listed in closureChecks.CHATCORE landed"
+      ],
+      "hunkGroups": {
+        "A-compression-wiring": 19,
+        "B-minimax-unknown-cost-accounting": 7
+      },
+      "preserve": [
+        "#2727 signature hunks",
+        "later Zai proof normalization (9493964d local candidate, not in frozen tip)",
+        "no whole-file overwrite"
+      ],
+      "closureRef": "closureChecks.CHATCORE"
+    },
+    "slice-SSE-TO-JSON-CODEX-BILLING": {
+      "paths": [
+        "open-sse/handlers/chatCore/sseToJsonHandler.js"
+      ],
+      "claimPR": "#2727",
+      "status": "not-ready",
+      "opensAfter": [
+        "#2727 landed",
+        "slice-020 landed (codexQuotaWindow.js, error.js, codex executor)",
+        "closure slices listed in closureChecks.SSE landed"
+      ],
+      "hunkGroups": {
+        "C-codex-billing-terminal-guard-and-import": 2
+      },
+      "closureRef": "closureChecks.SSE"
+    },
+    "slice-AGY-SIGNATURE-STORE-RESIDUAL": {
+      "paths": [
+        "open-sse/services/thoughtSignatureStore.js"
+      ],
+      "claimPR": "#2727",
+      "status": "not-ready-unresolved",
+      "opensAfter": [
+        "#2727 landed",
+        "semantic decision recorded for hunk group S4 and for e67f61331e supersession"
+      ],
+      "hunkGroups": {
+        "S1-write-ordering-try-scope": 4,
+        "S2-signatureKv-persist-and-readPersisted": 6,
+        "S3-readRowOrNull-helper": 1,
+        "S4-pending-read-removal-getKeyedThoughtSignature": 1
+      },
+      "closureRef": "closureChecks.SIG"
+    }
+  },
+  "closureChecks": {
+    "COMPRESSION": {
+      "seedCount": 7,
+      "closureFileCount": 1267,
+      "inlineUnionMembersOutsideSeeds": 70,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "['UNRESOLVED:src/lib/oauth/services/services/minimax-code.js']",
+      "externalDependenciesByDisposition": {
+        "claimed": [
+          "open-sse/executors/antigravity.js",
+          "open-sse/executors/vertex.js",
+          "open-sse/handlers/chatCore.js",
+          "open-sse/handlers/chatCore/antigravityGeminiNative.js",
+          "open-sse/handlers/chatCore/emptyStreamGuard.js",
+          "open-sse/handlers/chatCore/nonStreamingHandler.js",
+          "open-sse/handlers/chatCore/sseToJsonHandler.js",
+          "open-sse/services/thoughtSignatureStore.js",
+          "open-sse/translator/concerns/geminiTrailingModelTurn.js",
+          "open-sse/translator/formats/gemini.js",
+          "open-sse/translator/request/openai-to-gemini.js",
+          "open-sse/translator/response/gemini-to-claude.js",
+          "open-sse/translator/response/gemini-to-openai.js",
+          "open-sse/utils/antigravityGeminiNative.js",
+          "open-sse/utils/stream.js"
+        ],
+        "slice-002": [
+          "open-sse/executors/trae.js"
+        ],
+        "slice-020": [
+          "open-sse/executors/codex.js",
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-030": [
+          "open-sse/executors/gitlab.js"
+        ],
+        "slice-036": [
+          "open-sse/executors/base.js"
+        ],
+        "slice-050": [
+          "open-sse/executors/ghe-copilot.js",
+          "open-sse/executors/github.js"
+        ],
+        "slice-051": [
+          "open-sse/services/combo.js"
+        ],
+        "slice-073": [
+          "src/lib/oauth/services/xai.js"
+        ],
+        "slice-089": [
+          "open-sse/executors/windsurf.js"
+        ],
+        "slice-095": [
+          "src/app/api/settings/route.js",
+          "src/lib/auth/settingsReauth.js",
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-098": [
+          "open-sse/executors/minimax-code.js"
+        ],
+        "slice-099": [
+          "open-sse/services/refreshSerializer.js",
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-105": [
+          "open-sse/executors/zed-hosted.js",
+          "open-sse/shared/zedHostedAuth.js",
+          "src/lib/oauth/zedHostedProvider.js"
+        ],
+        "slice-121": [
+          "src/shared/constants/providers.js",
+          "src/shared/utils/cookieImportContract.js"
+        ],
+        "slice-131": [
+          "open-sse/services/combo/affinity.js",
+          "open-sse/services/combo/planning.js",
+          "open-sse/services/combo/rotation.js",
+          "open-sse/services/combo/runtimeState.js",
+          "open-sse/services/combo/scoring.js"
+        ],
+        "slice-143": [
+          "open-sse/services/tokenRefresh/providers.js",
+          "src/lib/oauth/providers.js"
+        ],
+        "slice-ACCOUNT-FALLBACK": [
+          "open-sse/services/accountFallback.js",
+          "open-sse/services/anthropicAccountCredit.js"
+        ],
+        "slice-OAUTH-CLAUDE": [
+          "src/lib/oauth/providerParity/claude/exchange.js"
+        ],
+        "slice-OAUTH-CODEX": [
+          "src/lib/oauth/providerParity/codex/index.js"
+        ],
+        "slice-OAUTH-COPILOT": [
+          "src/lib/oauth/gheCopilotProvider.js",
+          "src/lib/oauth/providerParity/copilot/gheConnection.js",
+          "src/lib/oauth/providerParity/copilot/index.js"
+        ],
+        "slice-OAUTH-GEMINI_CLI": [
+          "src/lib/oauth/providerParity/gemini-cli/index.js"
+        ],
+        "slice-OAUTH-GITLAB": [
+          "src/lib/oauth/providerParity/gitlab/directAccess.js"
+        ],
+        "slice-OAUTH-KIRO": [
+          "src/lib/oauth/kiroExternalIdp.js"
+        ],
+        "slice-OAUTH-MINIMAX_CODE": [
+          "src/lib/oauth/services/minimax-code.js"
+        ],
+        "slice-OAUTH-QODER": [
+          "src/lib/oauth/services/qoder.js"
+        ],
+        "slice-OAUTH-XAI_GROK_CLI": [
+          "src/lib/oauth/providerParity/xai-grok-cli/oauthError.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "FAL_REALTIME": {
+      "seedCount": 7,
+      "closureFileCount": 12,
+      "inlineUnionMembersOutsideSeeds": 2,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {
+        "slice-FAL_REALTIME": [
+          "open-sse/services/providerParity/native-fal-realtime/realtimeSchema.json"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/fal-ai.js"
+        ]
+      }
+    },
+    "LMARENA_IMAGE": {
+      "seedCount": 5,
+      "closureFileCount": 1143,
+      "inlineUnionMembersOutsideSeeds": 63,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "['UNRESOLVED:src/lib/oauth/services/services/minimax-code.js']",
+      "externalDependenciesByDisposition": {
+        "claimed": [
+          "open-sse/executors/antigravity.js",
+          "open-sse/executors/vertex.js",
+          "open-sse/services/thoughtSignatureStore.js",
+          "open-sse/translator/concerns/geminiTrailingModelTurn.js",
+          "open-sse/translator/formats/gemini.js",
+          "open-sse/translator/request/openai-to-gemini.js",
+          "open-sse/translator/response/gemini-to-claude.js",
+          "open-sse/translator/response/gemini-to-openai.js"
+        ],
+        "slice-002": [
+          "open-sse/executors/trae.js"
+        ],
+        "slice-020": [
+          "open-sse/executors/codex.js",
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-022": [
+          "open-sse/handlers/imageProviders/index.js"
+        ],
+        "slice-030": [
+          "open-sse/executors/gitlab.js"
+        ],
+        "slice-036": [
+          "open-sse/executors/base.js"
+        ],
+        "slice-050": [
+          "open-sse/executors/ghe-copilot.js",
+          "open-sse/executors/github.js"
+        ],
+        "slice-051": [
+          "open-sse/services/combo.js"
+        ],
+        "slice-073": [
+          "src/lib/oauth/services/xai.js"
+        ],
+        "slice-089": [
+          "open-sse/executors/windsurf.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-098": [
+          "open-sse/executors/minimax-code.js"
+        ],
+        "slice-099": [
+          "open-sse/services/refreshSerializer.js",
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-105": [
+          "open-sse/executors/zed-hosted.js",
+          "open-sse/shared/zedHostedAuth.js",
+          "src/lib/oauth/zedHostedProvider.js"
+        ],
+        "slice-121": [
+          "src/shared/constants/providers.js",
+          "src/shared/utils/cookieImportContract.js"
+        ],
+        "slice-131": [
+          "open-sse/services/combo/affinity.js",
+          "open-sse/services/combo/planning.js",
+          "open-sse/services/combo/rotation.js",
+          "open-sse/services/combo/runtimeState.js",
+          "open-sse/services/combo/scoring.js"
+        ],
+        "slice-143": [
+          "open-sse/services/tokenRefresh/providers.js",
+          "src/lib/oauth/providers.js"
+        ],
+        "slice-ACCOUNT-FALLBACK": [
+          "open-sse/services/accountFallback.js",
+          "open-sse/services/anthropicAccountCredit.js"
+        ],
+        "slice-COMPRESSION": [
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-OAUTH-CLAUDE": [
+          "src/lib/oauth/providerParity/claude/exchange.js"
+        ],
+        "slice-OAUTH-CODEX": [
+          "src/lib/oauth/providerParity/codex/index.js"
+        ],
+        "slice-OAUTH-COPILOT": [
+          "src/lib/oauth/gheCopilotProvider.js",
+          "src/lib/oauth/providerParity/copilot/gheConnection.js",
+          "src/lib/oauth/providerParity/copilot/index.js"
+        ],
+        "slice-OAUTH-GEMINI_CLI": [
+          "src/lib/oauth/providerParity/gemini-cli/index.js"
+        ],
+        "slice-OAUTH-GITLAB": [
+          "src/lib/oauth/providerParity/gitlab/directAccess.js"
+        ],
+        "slice-OAUTH-KIRO": [
+          "src/lib/oauth/kiroExternalIdp.js"
+        ],
+        "slice-OAUTH-MINIMAX_CODE": [
+          "src/lib/oauth/services/minimax-code.js"
+        ],
+        "slice-OAUTH-QODER": [
+          "src/lib/oauth/services/qoder.js"
+        ],
+        "slice-OAUTH-XAI_GROK_CLI": [
+          "src/lib/oauth/providerParity/xai-grok-cli/oauthError.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "OAUTH-CURSOR": {
+      "seedCount": 4,
+      "closureFileCount": 652,
+      "inlineUnionMembersOutsideSeeds": 18,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {
+        "slice-020": [
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-099": [
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-COMPRESSION": [
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "CLI-OAUTH": {
+      "seedCount": 4,
+      "closureFileCount": 718,
+      "inlineUnionMembersOutsideSeeds": 32,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "['UNRESOLVED:src/lib/oauth/services/services/minimax-code.js']",
+      "externalDependenciesByDisposition": {
+        "slice-020": [
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-099": [
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-105": [
+          "open-sse/shared/zedHostedAuth.js",
+          "src/lib/oauth/zedHostedProvider.js"
+        ],
+        "slice-143": [
+          "src/app/api/oauth/[provider]/[action]/route.js",
+          "src/lib/oauth/providers.js"
+        ],
+        "slice-ACCOUNT-FALLBACK": [
+          "open-sse/services/accountFallback.js",
+          "open-sse/services/anthropicAccountCredit.js"
+        ],
+        "slice-COMPRESSION": [
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-OAUTH-CLAUDE": [
+          "src/lib/oauth/providerParity/claude/exchange.js"
+        ],
+        "slice-OAUTH-CODEX": [
+          "src/lib/oauth/providerParity/codex/index.js"
+        ],
+        "slice-OAUTH-COPILOT": [
+          "src/lib/oauth/gheCopilotProvider.js",
+          "src/lib/oauth/providerParity/copilot/gheConnection.js",
+          "src/lib/oauth/providerParity/copilot/index.js"
+        ],
+        "slice-OAUTH-GEMINI_CLI": [
+          "src/lib/oauth/providerParity/gemini-cli/index.js"
+        ],
+        "slice-OAUTH-MINIMAX_CODE": [
+          "src/lib/oauth/services/minimax-code.js"
+        ],
+        "slice-OAUTH-QODER": [
+          "src/lib/oauth/services/qoder.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "ACCOUNT-FALLBACK": {
+      "seedCount": 4,
+      "closureFileCount": 660,
+      "inlineUnionMembersOutsideSeeds": 20,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {
+        "slice-020": [
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-099": [
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-121": [
+          "src/shared/constants/providers.js",
+          "src/shared/utils/cookieImportContract.js"
+        ],
+        "slice-COMPRESSION": [
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "CHATCORE": {
+      "seedCount": 1,
+      "closureFileCount": 1244,
+      "inlineUnionMembersOutsideSeeds": 73,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "['UNRESOLVED:src/lib/oauth/services/services/minimax-code.js']",
+      "externalDependenciesByDisposition": {
+        "claimed": [
+          "open-sse/executors/antigravity.js",
+          "open-sse/executors/vertex.js",
+          "open-sse/handlers/chatCore/antigravityGeminiNative.js",
+          "open-sse/handlers/chatCore/emptyStreamGuard.js",
+          "open-sse/handlers/chatCore/nonStreamingHandler.js",
+          "open-sse/handlers/chatCore/sseToJsonHandler.js",
+          "open-sse/services/thoughtSignatureStore.js",
+          "open-sse/translator/concerns/geminiTrailingModelTurn.js",
+          "open-sse/translator/formats/gemini.js",
+          "open-sse/translator/request/openai-to-gemini.js",
+          "open-sse/translator/response/gemini-to-claude.js",
+          "open-sse/translator/response/gemini-to-openai.js",
+          "open-sse/utils/antigravityGeminiNative.js",
+          "open-sse/utils/stream.js"
+        ],
+        "slice-002": [
+          "open-sse/executors/trae.js"
+        ],
+        "slice-020": [
+          "open-sse/executors/codex.js",
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-030": [
+          "open-sse/executors/gitlab.js"
+        ],
+        "slice-036": [
+          "open-sse/executors/base.js"
+        ],
+        "slice-050": [
+          "open-sse/executors/ghe-copilot.js",
+          "open-sse/executors/github.js"
+        ],
+        "slice-051": [
+          "open-sse/services/combo.js"
+        ],
+        "slice-073": [
+          "src/lib/oauth/services/xai.js"
+        ],
+        "slice-089": [
+          "open-sse/executors/windsurf.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-098": [
+          "open-sse/executors/minimax-code.js"
+        ],
+        "slice-099": [
+          "open-sse/services/refreshSerializer.js",
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-105": [
+          "open-sse/executors/zed-hosted.js",
+          "open-sse/shared/zedHostedAuth.js",
+          "src/lib/oauth/zedHostedProvider.js"
+        ],
+        "slice-121": [
+          "src/shared/constants/providers.js",
+          "src/shared/utils/cookieImportContract.js"
+        ],
+        "slice-131": [
+          "open-sse/services/combo/affinity.js",
+          "open-sse/services/combo/planning.js",
+          "open-sse/services/combo/rotation.js",
+          "open-sse/services/combo/runtimeState.js",
+          "open-sse/services/combo/scoring.js"
+        ],
+        "slice-143": [
+          "open-sse/services/tokenRefresh/providers.js",
+          "src/lib/oauth/providers.js"
+        ],
+        "slice-ACCOUNT-FALLBACK": [
+          "open-sse/services/accountFallback.js",
+          "open-sse/services/anthropicAccountCredit.js"
+        ],
+        "slice-COMPRESSION": [
+          "open-sse/handlers/chatCore/compressionHook.js",
+          "open-sse/services/compression/engines/headroomAdapter.js",
+          "open-sse/services/compression/fidelityGate.js",
+          "open-sse/services/compression/stage.js",
+          "open-sse/services/compression/telemetry.js",
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-OAUTH-CLAUDE": [
+          "src/lib/oauth/providerParity/claude/exchange.js"
+        ],
+        "slice-OAUTH-CODEX": [
+          "src/lib/oauth/providerParity/codex/index.js"
+        ],
+        "slice-OAUTH-COPILOT": [
+          "src/lib/oauth/gheCopilotProvider.js",
+          "src/lib/oauth/providerParity/copilot/gheConnection.js",
+          "src/lib/oauth/providerParity/copilot/index.js"
+        ],
+        "slice-OAUTH-GEMINI_CLI": [
+          "src/lib/oauth/providerParity/gemini-cli/index.js"
+        ],
+        "slice-OAUTH-GITLAB": [
+          "src/lib/oauth/providerParity/gitlab/directAccess.js"
+        ],
+        "slice-OAUTH-KIRO": [
+          "src/lib/oauth/kiroExternalIdp.js"
+        ],
+        "slice-OAUTH-MINIMAX_CODE": [
+          "src/lib/oauth/services/minimax-code.js"
+        ],
+        "slice-OAUTH-QODER": [
+          "src/lib/oauth/services/qoder.js"
+        ],
+        "slice-OAUTH-XAI_GROK_CLI": [
+          "src/lib/oauth/providerParity/xai-grok-cli/oauthError.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "SSE": {
+      "seedCount": 1,
+      "closureFileCount": 761,
+      "inlineUnionMembersOutsideSeeds": 26,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {
+        "claimed": [
+          "open-sse/handlers/chatCore/antigravityGeminiNative.js",
+          "open-sse/services/thoughtSignatureStore.js",
+          "open-sse/translator/formats/gemini.js",
+          "open-sse/translator/request/openai-to-gemini.js",
+          "open-sse/translator/response/gemini-to-claude.js",
+          "open-sse/translator/response/gemini-to-openai.js",
+          "open-sse/utils/antigravityGeminiNative.js",
+          "open-sse/utils/stream.js"
+        ],
+        "slice-020": [
+          "open-sse/shared/codexQuotaWindow.js",
+          "open-sse/utils/error.js"
+        ],
+        "slice-095": [
+          "src/lib/db/repos/settingsRepo.js"
+        ],
+        "slice-099": [
+          "src/lib/db/repos/connectionsRepo.js"
+        ],
+        "slice-COMPRESSION": [
+          "src/shared/utils/compressionConfig.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "SIG": {
+      "seedCount": 1,
+      "closureFileCount": 125,
+      "inlineUnionMembersOutsideSeeds": 0,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {}
+    },
+    "COMPRESSION_SOURCE_ONLY": {
+      "seedCount": 6,
+      "closureFileCount": 538,
+      "inlineUnionMembersOutsideSeeds": 14,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {
+        "claimed": [
+          "open-sse/translator/formats/gemini.js"
+        ],
+        "slice-REGISTRATION-FINAL": [
+          "open-sse/providers/registry/codex.js",
+          "open-sse/providers/registry/deapi.js",
+          "open-sse/providers/registry/deepinfra.js",
+          "open-sse/providers/registry/fal-ai.js",
+          "open-sse/providers/registry/haiper.js",
+          "open-sse/providers/registry/index.js",
+          "open-sse/providers/registry/kie.js",
+          "open-sse/providers/registry/leonardo.js",
+          "open-sse/providers/registry/novita.js",
+          "open-sse/providers/registry/runwayml.js",
+          "open-sse/providers/registry/segmind.js",
+          "open-sse/providers/registry/veoaifree-web.js",
+          "open-sse/providers/registry/vertex.js"
+        ]
+      }
+    },
+    "REGISTRATION-FINAL": {
+      "seedCount": 13,
+      "closureFileCount": 445,
+      "inlineUnionMembersOutsideSeeds": 0,
+      "outside779FilesWhoseMainContentDiffersFromFrozen": 0,
+      "unresolvedResolverEntries": "[]",
+      "externalDependenciesByDisposition": {}
+    }
+  },
+  "closureCheckNotes": "Exact frozen static-import closure from 8f4fc37 for each slice's source and test seeds (relative and @/ imports, transitive). The one unresolved entry is a comment-only example (src/lib/oauth/services/minimax-code.js:5), not a runtime edge. outside779FilesWhoseMainContentDiffersFromFrozen compares each closure file's frozen content with main 1f86b38."
 }

@@ -31,3 +31,11 @@ Error: Cannot find module '/home/cortexos/.local/share/t3-cortexos/worktrees/dur
 ```
 
 The prescribed wrapper executes with a credential-stripped allowlist environment, private `/var/tmp/durindoor-evidence-*` HOME, DATA_DIR, TMPDIR, caches and pnpm store. No package manager ran, so no `--store-dir` installation was needed. `git diff --check` passed. Browser, e2e and full inventory checks remain owner-deferred. No live settings, service, production, GitHub, push, merge or frozen-head changes occurred. The separate visibility demo follow-up is untouched.
+
+## Gate correction
+
+The external gate reported 3 failing assertions in the component suite, with the provider-detail and settings-caller suites passing. The component test installed spies on a Zustand state object. A store update copies those action references to a new state object. Restoring spies on the old object does not restore the copied references in the current state, so later cases can inherit earlier spy calls. The fixture now captures the original store actions once and explicitly restores them before and after each case. No assertion was removed or relaxed in this correction.
+
+The earlier line-removal flags correspond to replacing direct settings HTTP calls with the store bridge, extending the fake settings server to return the saved settings, extending test cleanup, and separating the one visibility GET from the exact prior 15-request sequence. Existing model-save, foreign-default and literal connection PUT/strategy PATCH assertions remain present. The direct-settings census remains unchanged.
+
+After the fixture correction the exact required three-suite command above was attempted again and exited 1 with the same missing local Vitest module error before collection. Dependencies remain untouched. This correction still requires execution in the gate's prepared environment; no local passing-test claim is made.

@@ -12,6 +12,9 @@ import ModelVisibilityControls from "../../src/app/(dashboard)/dashboard/provide
 
 let host, root, records, defaults, failPatch, settingsFailure, nodes;
 let settingsRead, settingsPatch;
+// Zustand copies action references into each new state object. Restoring a spy
+// on an old object alone leaves that spy in the current state for the next test.
+const { fetchSettings, patchSettings } = useSettingsStore.getState();
 const ok = (body) => ({ ok: true, json: async () => body });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const render = async () => { await act(async () => { root.render(React.createElement(ModelVisibilityControls, { provider: "openai", models: [{ id: "gpt-a" }, { id: "vendor/gpt-b" }], customModels: [] })); await flush(); }); };
@@ -22,7 +25,7 @@ beforeEach(() => {
   records = { "vendor/gpt-b": { visibilityMode: "hidden" } }; defaults = []; failPatch = false;
   settingsFailure = null; nodes = [];
   useSettingsStore.getState().invalidate();
-  useSettingsStore.setState({ settings: null });
+  useSettingsStore.setState({ settings: null, fetchSettings, patchSettings });
   settingsRead = vi.spyOn(useSettingsStore.getState(), "fetchSettings");
   settingsPatch = vi.spyOn(useSettingsStore.getState(), "patchSettings");
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
@@ -40,7 +43,7 @@ beforeEach(() => {
   }));
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); useSettingsStore.setState({ fetchSettings, patchSettings }); vi.unstubAllGlobals(); });
 
 it("saves a scoped override and reloads without changing another model", async () => {
   await render();

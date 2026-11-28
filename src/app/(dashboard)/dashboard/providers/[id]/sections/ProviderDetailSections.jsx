@@ -85,7 +85,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
   const autoSyncPanel = !isCompatible ? (
     <ModelAutoSyncPanel
-      key={providerId}
+      key={`auto-sync:${providerId}`}
       providerId={providerId}
       hasConnection={connections.some((conn) => conn.isActive !== false)}
       onModelsChange={setSyncedModels}
@@ -1036,7 +1036,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
       {showVisibleModels && !isCompatible &&
       <VisibleModelsModal
-        key={providerStorageAlias}
+        key={`visible-models:${providerStorageAlias}`}
         isOpen
         onClose={() => setShowVisibleModels(false)}
         providerId={providerId}

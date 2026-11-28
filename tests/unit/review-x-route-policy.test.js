@@ -199,6 +199,15 @@ const PROVIDER_MODELS_MANAGEMENT_DELTA = [
   "/api/provider-model%73",
 ];
 
+// Restart intentionally inherits the existing start/stop segment-prefix policy.
+// Keep the frozen pre-table lists above unchanged so other drift still fails.
+const HEADROOM_RESTART_LOCAL_DELTA = [
+  "/api/headroom/restart",
+  "/api/headroom/restart/",
+  "/api/headroom/restart/child",
+  "/api/headroom/restart/%E0%A4%A",
+];
+
 describe("review x route policy table", () => {
   it("scans a real corpus", () => {
     expect(ROUTES.length).toBeGreaterThan(100);
@@ -207,7 +216,11 @@ describe("review x route policy table", () => {
 
   it.each(METHODS)("classifies every path as the old list logic did (method %j)", (method) => {
     expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method)))
-      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
+      .toEqual([...HEADROOM_RESTART_LOCAL_DELTA, ...PROVIDER_MODELS_MANAGEMENT_DELTA]);
+    for (const pathname of HEADROOM_RESTART_LOCAL_DELTA) {
+      expect(oldClassify(pathname, method)).toBe(pathname.endsWith("%E0%A4%A") ? "management" : "session");
+      expect(classifyRoute(pathname, method)).toBe("local-only");
+    }
     for (const pathname of PROVIDER_MODELS_MANAGEMENT_DELTA) {
       expect(oldClassify(pathname, method)).toBe("session");
       expect(classifyRoute(pathname, method)).toBe("management");
@@ -223,7 +236,12 @@ describe("review x route policy table", () => {
       expect(isInRouteClass(pathname, "management")).toBe(true);
       expect(__test__.isManagementApi(pathname)).toBe(true);
     }
-    expect(differences((p) => isInRouteClass(p, "local-only"), (p) => under(LOCAL_ONLY_PATHS, p))).toEqual([]);
+    expect(differences((p) => isInRouteClass(p, "local-only"), (p) => under(LOCAL_ONLY_PATHS, p)))
+      .toEqual(HEADROOM_RESTART_LOCAL_DELTA);
+    for (const pathname of HEADROOM_RESTART_LOCAL_DELTA) {
+      expect(under(LOCAL_ONLY_PATHS, pathname)).toBe(false);
+      expect(isInRouteClass(pathname, "local-only")).toBe(true);
+    }
     expect(differences(isPublicLlmApi, oldIsPublicLlm)).toEqual([]);
     expect(differences((p) => __test__.isManagementApi(p), oldIsManagement))
       .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);

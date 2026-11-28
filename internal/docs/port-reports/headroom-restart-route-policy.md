@@ -44,9 +44,34 @@ methods and login-disabled, login-enabled, unauthenticated, API-key, JWT, CLI,
 and Origin cases. No lifecycle handler, process operation, service, network,
 or port 11434 is invoked. The strict inventory test is unchanged.
 
-Remaining review: independent review of this narrow policy correction and its
-fixtures belongs to the parent. The frozen route-policy oracle in
-`review-x-route-policy.test.js` may need the parent to record this intentional
-restart delta; it was not changed or run in this bounded task. This evidence
-is not approval of all port 5423 changes or the project. No broad suite, build,
-browser, account, host-setting, push, PR, or merge operation was performed.
+## Gate follow-up
+
+The selected-tests gate rejected commit
+`5f2a61cb5e5550e6c61b7a45cd6367ab50542318` with exit 1 in the frozen
+route-policy oracle. A narrow reproduction used the same private environment
+and command above with only `unit/review-x-route-policy.test.js` selected.
+It exited 1 with 11 failed and eight passed assertions. The exact differences
+were restart, its trailing slash, its child, and its malformed-encoding child.
+Raw evidence is retained at `/var/tmp/headroom-oracle-before.log`.
+
+The follow-up records those four literal intentional differences in
+`review-x-route-policy.test.js`, matching the existing provider-models delta
+pattern. The frozen pre-table lists remain unchanged. Classification and
+local-only membership must match the exact delta; public, management, other
+classes, and traits retain their prior assertions. The malformed child was
+previously classified management by the fail-closed decoder and now matches
+the earlier local-only prefix, just like start/stop.
+
+Final focused command, from `tests/`, uses the same private environment:
+
+```sh
+timeout 295 node node_modules/vitest/vitest.mjs run unit/headroom-restart-route-policy.test.js unit/review-r-origin-helpers.test.js unit/review-x-route-policy.test.js --maxWorkers=2
+```
+
+Final focused result: exit 0, three files and all 38 tests passed. Raw evidence
+is retained at `/var/tmp/headroom-oracle-after.log`.
+
+Remaining review: independent review of this narrow correction and its exact
+oracle delta belongs to the parent. This evidence is not approval of all
+port 5423 changes or the project. No broad suite, build, browser, account,
+host-setting, push, PR, or merge operation was performed.

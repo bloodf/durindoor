@@ -27,6 +27,8 @@ const prefix = (...args) => entries("prefix", ...args);
 const oauthLeaf = (...args) => entries("oauthLeaf", ...args);
 
 export const ROUTE_POLICIES = Object.freeze([
+  ...exact("public", ["/api/auth/passkey/login/options", "/api/auth/passkey/login/verify"],
+    "passkey login", { methods: Object.freeze(["POST"]) }),
   // A management MCP endpoint with its own credential rules.
   ...prefix("mcp-control", ["/api/mcp/control"], "credential always required unless local and keyless"),
   ...prefix("pxpipe", ["/api/pxpipe"], "CLI token, session, or local login policy"),

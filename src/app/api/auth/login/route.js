@@ -1,3 +1,4 @@
+import { loginState } from "../passkey/service";
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/localDb";
 import bcrypt from "bcryptjs";
@@ -63,7 +64,7 @@ export async function POST(request) {
     // Default password is '123456' if not set
     const storedHash = settings.password;
 
-    if (!isPasswordLoginAllowed(settings)) {
+    if (!isPasswordLoginAllowed(settings) || !(await loginState(request, settings)).passwordLoginAllowed) {
       releaseReservation(ip);
       settled = true;
       return NextResponse.json({ error: "Password login is disabled. Use OIDC sign in." }, { status: 403 });

@@ -20,6 +20,17 @@ const svc = {
 // that has not returned yet.
 let operationGeneration = 0;
 let settingsWrite = Promise.resolve();
+// startFunnel applies an async --bg command, while stopFunnel's reset returns
+// immediately. One queue keeps a later reset behind that command. A reset whose
+// generation is no longer current is skipped, so stale cleanup cannot kill a
+// newer enable. The tailscale command helper itself is unchanged.
+let physicalMutation = Promise.resolve();
+
+function enqueuePhysical(action) {
+  const run = physicalMutation.then(() => action());
+  physicalMutation = run.then(() => {}, () => {});
+  return run;
+}
 
 export function getTailscaleService() { return svc; }
 export function isTailscaleReconnecting() { return svc.spawnInProgress; }
@@ -93,15 +104,26 @@ export async function enableTailscale(localPort = getAppPort()) {
     }
     throwIfCancelled(token);
 
-    stopFunnel();
     let result;
     try {
       console.log("[Tailscale] starting funnel");
-      result = await startFunnel(localPort);
+      // Reset and --bg stay in one turn of the queue so disable cannot reset
+      // between them and then lose to the command that follows.
+      result = await enqueuePhysical(async () => {
+        if (!operationOwns(token)) throw new Error("tailscale cancelled");
+        stopFunnel();
+        return await startFunnel(localPort);
+      });
     } catch (e) {
       console.error(`[Tailscale] funnel error: ${e.message}`);
       // A newer operation owns the funnel. Do not start login or tear it down.
       if (!operationOwns(token)) throw new Error("tailscale cancelled");
+      // The command may have applied before it rejected. Reset only while this
+      // operation still owns the funnel.
+      await enqueuePhysical(() => {
+        if (!operationOwns(token)) return;
+        stopFunnel();
+      });
       // Daemon not logged in / not ready → auto-trigger login flow so user stays in-app
       if (/NoState|unexpected state|not logged in|Logged ?out|NeedsLogin/i.test(e.message || "")) {
         console.log("[Tailscale] retry via startLogin");
@@ -126,7 +148,10 @@ export async function enableTailscale(localPort = getAppPort()) {
     throwIfCancelled(token);
     if (!loggedInNow || !runningNow) {
       console.error("[Tailscale] strict probe failed (device removed?)");
-      stopFunnel();
+      await enqueuePhysical(() => {
+        if (!operationOwns(token)) return;
+        stopFunnel();
+      });
       return { success: false, error: "Tailscale not connected. Device may have been removed. Please re-login." };
     }
 
@@ -163,10 +188,16 @@ export async function disableTailscale() {
   console.log("[Tailscale] disable");
   // Retire every in-flight enable so a late probe cannot republish enabled.
   const decision = retireCurrentOperation();
-  stopFunnel();
+  // Wait until any --bg command already in the queue has applied, then reset.
+  // Skip the reset when a newer enable now owns that generation.
+  const stopped = enqueuePhysical(() => {
+    if (decision !== operationGeneration) return;
+    stopFunnel();
+  });
   await commitDecision(decision, { tailscaleEnabled: false, tailscaleUrl: "" });
   // A newer enable that started during the settings write owns the progress flag.
   if (decision === operationGeneration) svc.spawnInProgress = false;
+  await stopped;
   return { success: true };
 }
 

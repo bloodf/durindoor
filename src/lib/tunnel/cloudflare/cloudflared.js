@@ -387,11 +387,19 @@ export async function spawnCloudflared(tunnelToken) {
 }
 
 /**
- * Spawn cloudflared quick tunnel (no account needed)
- * Returns the generated trycloudflare.com URL
+ * Spawn cloudflared quick tunnel (no account needed).
+ * Returns the generated trycloudflare.com URL.
+ *
+ * `stillOwns` is an optional synchronous guard from the tunnel manager.
+ * ensureCloudflared can resolve before any child exists, so a disable in
+ * that gap must abort here, before the config directory or process is
+ * created. Returning false cancels the start. Callers that pass only the
+ * port and URL callback are unchanged.
  */
-export async function spawnQuickTunnel(localPort, onUrlUpdate) {
+export async function spawnQuickTunnel(localPort, onUrlUpdate, stillOwns) {
   const binaryPath = await ensureCloudflared();
+  // Recheck only after the binary await. Filesystem and spawn effects follow.
+  if (isFunction(stillOwns) && stillOwns() === false) throw new Error("tunnel cancelled");
 
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "cloudflared-quick-"));
   const configPath = path.join(configDir, "config.yml");

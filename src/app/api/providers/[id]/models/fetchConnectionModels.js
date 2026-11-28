@@ -297,7 +297,11 @@ export async function fetchConnectionModels(connection, { requestUrl = null, sig
 
   // Config-driven custom resolver path (OAuth refresh, non-OpenAI shape, etc.)
   if (isFunction(config.customResolver)) {
-    const result = await config.customResolver(connection, proxyOptions, requestUrl);
+    // The caller's abort signal is forwarded so a resolver that talks to an
+    // upstream can stop when the request is cancelled. Resolvers that do not
+    // need it ignore the extra argument; the selected proxy options are
+    // unchanged.
+    const result = await config.customResolver(connection, proxyOptions, requestUrl, signal);
     if (result.error) return { error: result.error, status: result.status || 500 };
     const payload = { models: result.models || [], warning: result.warning };
     // Catalogs that can degrade (OrcaRouter) report where the list came from

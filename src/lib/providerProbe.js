@@ -24,6 +24,7 @@ import { isPromptQlSessionError, promptQlSessionRequest, readPromptQlCredentials
 import { CursorApiExecutor, isCursorApiKey } from "open-sse/executors/cursor-api.js";
 import { validateDevinDesktopSession } from "open-sse/executors/devin-desktop.js";
 import { validateFreebuffToken } from "open-sse/executors/freebuff.js";
+import { resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
 
 const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const temporaryFailure = (status = null) => ({ valid: false, unavailable: true, status, error: status === null ? "Provider unavailable - network request failed" : "Provider unavailable - try again later" });
@@ -344,6 +345,25 @@ export function buildRegistryProviderProbe(provider, apiKey, providerSpecificDat
         signal: AbortSignal.timeout(10000),
       },
       accepts: "chat-auth",
+    };
+  }
+
+  // Qwen Cloud (qwc) keys belong to one of two DashScope regions. The probe
+  // reads the region of the connection being validated and asks that region's
+  // own model-list endpoint, which is authenticated and not billable. The
+  // origin is fixed by the region (open-sse/config/qwenCloud.js), so the key
+  // cannot be sent to an arbitrary host. Inference is never used to verify a
+  // key, so this probe has no chat fallback.
+  //
+  // Ported from OmniRoute #21443, head 1ef0cc746eb9933c255d9efc53de4dfb124457a0
+  // (MIT): src/shared/constants/alibabaProviderRegions.ts (the regional
+  // /models URL) and src/app/api/providers/[id]/models/discovery/providerModelsConfig.ts
+  // (Bearer auth on the /compatible-mode/v1/models endpoint).
+  if (provider === "qwen-cloud") {
+    return {
+      url: resolveQwenCloudModelsUrl({ providerSpecificData }),
+      options: { headers, signal: AbortSignal.timeout(8000) },
+      accepts: "ok",
     };
   }
 

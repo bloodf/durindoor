@@ -105,6 +105,7 @@ export const ROUTE_POLICIES = Object.freeze([
     "/api/auth/reset-password",
     "/api/headroom/start",
     "/api/headroom/stop",
+    "/api/headroom/restart",
     "/api/headroom/proxy",
     "/api/headroom/extras",
   ], "spawns processes or reads host secrets"),

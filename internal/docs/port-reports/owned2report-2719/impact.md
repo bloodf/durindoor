@@ -28,13 +28,16 @@ No changed or removed package is omitted from that accounting.
 The one tracked non-test executable import of the added package is
 `open-sse/services/providerParity/native-bedrock-discovery/index.js:23`, a static
 ESM import of `BedrockClient`, `ListFoundationModelsCommand`, and
-`ListInferenceProfilesCommand`. That source's local imports are recorded in
-the JSON closure. `normalize.js` has no AWS SDK import. The only selected test
+`ListInferenceProfilesCommand`. That source's seven direct local imports are recorded in JSON as one-hop
+contextual dependency evidence. They are not additional changed-input anchors,
+and no dependency affecting their versions changed. `normalize.js` has no AWS SDK import. The only selected test
 with a package-name hit is
 `tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js:5`, which mocks
-the SDK package. Other package-name matches are dependency metadata and the
-three listed internal reports. No other tracked static/dynamic/require import
-match was found.
+the SDK package. The exact added package-name matches also include a non-import
+comment at `index.js:8`; other matches are dependency metadata and the three
+listed internal reports. The preexisting `@aws-sdk/client-bedrock-runtime` name
+is distinct and is not counted as coverage of the exact added package. No other
+tracked static/dynamic/require import match was found.
 
 Every non-manifest changed source file is an explicit gate anchor:
 
@@ -62,8 +65,9 @@ At the frozen head the required selectors are these four tracked test files:
 | **Total** | **100** |
 
 `tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js` is absent at this
-candidate. It exists only at #2725 head
-`1d128e86e052397affee4f75af269ee2d4cf28b9` and is excluded here.
+candidate. Its 23-case suite exists only at #2725 head
+`1d128e86e052397affee4f75af269ee2d4cf28b9` under that fix-prefixed path and is
+excluded here.
 
 ## Static runner inspection and limits
 
@@ -77,8 +81,7 @@ the gate owner verifies it. The review lane must inspect discovery before any
 suite execution, reject full-inventory/browser/e2e fanout, and re-ask if
 discovery still fans out without manifests.
 
-No install, Vitest discovery, suite, browser/e2e run, or runtime execution was
-performed for this report. Static inspection cannot establish computed dynamic
+The exact data-only `--discover` input is these six paths: `open-sse/services/providerParity/native-bedrock-discovery/index.js`, `open-sse/services/providerParity/native-bedrock-discovery/normalize.js`, `tests/unit/bedrock-sigv4-discovery-2034.test.js`, `tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js`, `tests/unit/bedrock-aws-credentials.test.js`, and `tests/unit/bedrock-credential-boundaries.test.js`. It excludes `package.json`, `pnpm-lock.yaml`, and unchanged local import helpers. The root gate owner must inspect discovery before execution. No install, Vitest discovery, suite, browser/e2e run, or runtime execution was performed for this report. Static inspection cannot establish computed dynamic
 loading or generated/bundled runtime behavior. This is impact evidence only; it
 does not claim gate PASS or READY. Root lint, typecheck, build (including CLI),
 docs/catalog/inventory checks, exact-head related tests, and commitlint remain

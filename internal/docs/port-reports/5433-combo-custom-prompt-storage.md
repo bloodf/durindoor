@@ -79,11 +79,13 @@ The earlier c155 and a525 lost-assertion failures are a separate exit 1 and rema
 
 ## Native checks on this head
 
-`sh scripts/checks.sh unit` with `ORQ_BASE_SHA=b52abf2bad787ee9f20afd49b7907021ef20679a` exited 1. Log: `/var/tmp/dd-orq.jGrV8d/checks-unit.log`. Scoped ESLint exited 0. `pnpm run lint:anti-slop` exited 0 with `anti-slop gate OK (0 diagnostics across 3514 files)`. The selected-test batch then failed. The new migration 39 advances `latestVersion()` and the applied list, while these existing tip pins still stop at 38:
+`sh scripts/checks.sh unit` with `ORQ_BASE_SHA=b52abf2bad787ee9f20afd49b7907021ef20679a` exited 1 on `38f207c3e8e483e9e59f03f7412aa351623d29cc`. Log: `/var/tmp/dd-orq.jGrV8d/checks-unit.log`. The gate retained the same exit at `/var/tmp/dd-orq.fWp5tg/tmp/orq-unit-output.log`. Scoped ESLint exited 0. `pnpm run lint:anti-slop` exited 0 with `anti-slop gate OK (0 diagnostics across 3514 files)`. Selected tests failed because migration 39 advances `latestVersion()` and the applied list, while tip pins still stopped at 38.
 
-- `tests/unit/1131-capture-storage.test.js` "registers capture migration 032 in SQLite and PostgreSQL", both the SQLite and PostgreSQL fixture describes, line 97: expected 39 to be 38.
-- `tests/unit/1131-migration-parity.test.js` "registers migration 031 in both engines", line 42: expected 39 to be 38.
-- `tests/unit/api-key-stable-usage-accounting.test.js` "backfills exact matches atomically and preserves all legacy fields", line 57: expected `{ applied: 9, from: 28, to: 38 }`, received `{ applied: 10, from: 28, to: 39 }`.
-- `tests/unit/db-migration-chain.test.js` "upgrades v27 with absent history, preserving durable totals before additive recovery", line 87, and "rolls back real 028 after its first repair write, then retries and reopens", line 132: the applied list includes 39 after 38.
+The tip pins now include 39. Pre-upgrade fixtures that stop at 28, and the combo prompt storage check that a legacy row is still version 38 before migration 39, stay as they were. `totalTokens: 38` in the chain fixture is unchanged. No historical migration, checker, or baseline was edited.
 
-Those four files are outside this unit's allowed paths, so this head does not edit them. No historical migration, checker, or baseline was changed. The combo prompt storage suite and `combo-management.test.js` were not the failing files.
+- `tests/unit/1131-capture-storage.test.js` expects `latestVersion()` and `pgLatestVersion()` to be 39.
+- `tests/unit/1131-migration-parity.test.js` expects `latestVersion()` to be 39.
+- `tests/unit/api-key-stable-usage-accounting.test.js` expects `{ applied: 10, from: 28, to: 39 }`.
+- `tests/unit/db-migration-chain.test.js` expects the v27 upgrade and the 028 retry/reopen lists to continue through 39.
+
+Those four files passed together: 42 tests, exit 0. Log: `/var/tmp/dd-orq.Hwkrrj/pins.log`.

@@ -6,6 +6,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { ModelSelectModal } from "@/shared/components";
+import ComboPromptFields, { customPromptSaveFields } from "@/shared/components/ComboPromptFields";
 import Button from "@/shared/ui/components/Button.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -146,6 +147,9 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const [weights, setWeights] = useState(() => Object.fromEntries((combo?.members || []).map((member) => [member.id, member.weight])));
   const [modelError, setModelError] = useState("");
   const [capabilities, setCapabilities] = useState(combo?.capabilities || {});
+  // Legacy API records omit the nullable prompt; normalize at the form boundary.
+  const storedCustomPrompt = combo?.customPrompt ?? null;
+  const [customPrompt, setCustomPrompt] = useState(storedCustomPrompt ?? "");
   const [showModelSelect, setShowModelSelect] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -260,17 +264,19 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     });
   };
   const handleSave = async () => {
-    if (!validateName(name)) return;
+    if (saving || !validateName(name)) return;
     const members = models.map((id) => ({ id, weight: Number(weights[id] ?? 1) }));
     if (invalidWeights) return;
     setSaveError("");
     setSaving(true);
     try {
       // Omit the default unless an existing disabled log must be re-enabled.
-      const data = { name: name.trim(), models, members, capabilities };
+      const data = { name: name.trim(), models, members, capabilities, ...customPromptSaveFields(customPrompt, storedCustomPrompt) };
       if (noLog || combo?.noLog === true) data.noLog = noLog;
       const result = await onSave(data);
       if (!result?.ok) setSaveError(result?.error || "Failed to save combo");
+    } catch {
+      setSaveError("Failed to save combo. Try again.");
     } finally {
       setSaving(false);
     }
@@ -320,6 +326,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
             error={nameError}
             hint="Only letters, numbers, -, _ and . allowed"
           />
+          <ComboPromptFields value={customPrompt} onChange={setCustomPrompt} disabled={saving} />
           <label className="flex items-center gap-2 text-sm text-dd-text">
             <input type="checkbox" checked={!noLog} onChange={(event) => setNoLog(!event.target.checked)} />
             Logging

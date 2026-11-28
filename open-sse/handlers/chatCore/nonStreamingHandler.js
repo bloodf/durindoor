@@ -598,7 +598,7 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
  * carries the internal `upstreamPartialOutput` no-replay flag (singleModel/postProcess.js
  * and the outer transient retry stop on it). Other providers keep their retry behavior.
  */
-const ACCEPTED_BODY_OUTCOME_UNKNOWN_PROVIDERS = new Set(["tencent-aistudio-web"]);
+const ACCEPTED_BODY_OUTCOME_UNKNOWN_PROVIDERS = new Set(["tencent-aistudio-web", "maxai"]);
 
 /**
  * Handle non-streaming response from provider.

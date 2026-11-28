@@ -27,6 +27,28 @@ const FORMAT_TO_NATIVE = {
   kiro: "kiro"
 };
 
+/**
+ * Thinking intent implied by a catalog-resolved `-<effort>` model ID (OmniRoute
+ * #21347 port, see resolveSyncedClaudeEffortVariant in src/sse/services/model.js).
+ * Unlike a `model(level)` suffix, which overrides the body, this is a default.
+ * Precedence, highest first:
+ * 1. provider thinking mode `none`/`off`: always drops the resolved effort.
+ *    `none` strips the body's thinking fields before this runs, so the body
+ *    alone cannot show that the provider disabled thinking; read the setting.
+ * 2. any explicit thinking/reasoning field in the request, or one injected by
+ *    a provider level setting: wins over the resolved effort.
+ * 3. the resolved effort.
+ * @param {object} body - request body after the provider thinking override
+ * @param {string|undefined} effort - resolved effort, if any
+ * @param {{ mode?: string } | null} [providerThinking] - provider thinking setting
+ * @returns {{ mode: "level", level: string } | null}
+ */
+export function catalogEffortIntent(body, effort, providerThinking = null) {
+  if (!isString(effort) || !effort) return null;
+  if (providerThinking?.mode === "none" || providerThinking?.mode === "off") return null;
+  return extractThinking(body) ? null : { mode: "level", level: effort };
+}
+
 // Extract unified thinking intent from a request body (post-translation, mixed shapes).
 // Returns { mode, budget?, level? } or null when no thinking intent present.
 export function extractThinking(body, model = null, provider = null, modelCapabilities = null) {
@@ -413,7 +435,7 @@ function hasReasoningTier(levels) {
 }
 
 /** True when a reasoning model's declared efforts cannot enable reasoning (`["none"]`, or `[]` after thinkingCanDisable). */
-function declaresNoReasoningTier(caps, provider = null, model = null) {
+export function declaresNoReasoningTier(caps, provider = null, model = null) {
   if (!caps?.reasoning) return false;
   const declared = getThinkingLevelsFromCapabilities(caps, provider, model);
   return Array.isArray(declared) && !hasReasoningTier(declared);
@@ -484,18 +506,15 @@ export function clampTierToSupported(level, supported, model = null) {
   if (supported.includes(level)) return level;
   const ranked = supported
     .map((tier) => ({ tier, rank: EFFORT_TIER_ORDER.indexOf(tier) }))
-    .filter((entry) => entry.rank >= 0)
+    .filter((entry) => entry.rank >= 0 && (level === "none" || entry.tier !== "none"))
     .sort((a, b) => a.rank - b.rank);
-  if (!ranked.length) return level;
-  const eligible = level === "none" ? ranked : ranked.filter((entry) => entry.tier !== "none");
-  if (!eligible.length) {
+  if (!ranked.length) {
     if (level !== "none" && !hasReasoningTier(supported)) throw unsupportedReasoningEffortError(level, supported, model);
     return level;
   }
-  const rank = EFFORT_TIER_ORDER.indexOf(level);
-  const requestedRank = rank < 0 ? EFFORT_TIER_ORDER.indexOf("high") : rank;
-  const nearest = eligible.find((entry) => entry.rank >= requestedRank);
-  return nearest ? nearest.tier : eligible[eligible.length - 1].tier;
+  const requestedRank = EFFORT_TIER_ORDER.indexOf(level);
+  const nearest = ranked.find((entry) => entry.rank >= requestedRank);
+  return nearest ? nearest.tier : ranked[ranked.length - 1].tier;
 }
 
 /**
@@ -523,8 +542,8 @@ export function normalizeToDeclaredTiers(cfg, supported) {
 // Preserve when listed in getThinkingLevels; else nearest high-end sibling.
 // Unknown/empty metadata keeps legacy safe max/ultra → xhigh clamp.
 // The unlisted OpenAI Responses fallback (levels unknown, no declared efforts)
-// forwards OpenAI wire efforts, including max, which every current GPT-5.6/GPT-6
-// row accepts. `ultra` is a gateway tier with no OpenAI wire value, so it folds to max.
+// forwards known OpenAI wire efforts, including max. `ultra` folds to max.
+// An unrecognized effort becomes `high` so an unverified tier is not sent.
 export function resolveOpenAiEffort(level, provider, model, caps = null) {
   if (!level) return level;
   // Adaptive intent must resolve to an OpenAI wire effort.
@@ -535,15 +554,24 @@ export function resolveOpenAiEffort(level, provider, model, caps = null) {
   }
   const allowed = caps ? getThinkingLevelsFromCapabilities(caps, provider, model) : getThinkingLevels(provider, model);
   if (Array.isArray(allowed)) {
-    // Explicit tiers override an unknown fallback; clamp by rank instead of
-    // falling through to a possible disable tier at the start of the list.
-    if (Array.isArray(caps?.thinkingEfforts)) {
-      return clampTierToSupported(level, allowed, model);
-    }
     if (allowed.includes(level)) return level;
     // Declared efforts that cannot enable reasoning: refuse instead of sending
     // "none" (silently disabling) or the undeclared tier.
     if (level !== "none" && !hasReasoningTier(allowed)) throw unsupportedReasoningEffortError(level, allowed, model);
+    // Declared tiers beat the unlisted fallback. A known effort, and an
+    // unrecognized one ranked as high, moves to the next higher non-none tier.
+    // When every declared tier is lower, the compatibility fallback applies:
+    // minimal/none → low, ultra → max, max/ultra → xhigh, high, then the first declared non-none tier.
+    if (level !== "none" && Array.isArray(caps?.thinkingEfforts)) {
+      const ranked = allowed
+        .filter((tier) => tier !== "none" && EFFORT_TIER_ORDER.includes(tier))
+        .sort((a, b) => EFFORT_TIER_ORDER.indexOf(a) - EFFORT_TIER_ORDER.indexOf(b));
+      if (!ranked.length) return EFFORT_TIER_ORDER.includes(level) ? level : "high";
+      const rank = EFFORT_TIER_ORDER.indexOf(level);
+      const requestedRank = rank < 0 ? EFFORT_TIER_ORDER.indexOf("high") : rank;
+      const nearest = ranked.find((tier) => EFFORT_TIER_ORDER.indexOf(tier) >= requestedRank);
+      if (nearest) return nearest;
+    }
     if (["minimal", "none"].includes(level) && allowed.includes("low")) return "low";
     if (level === "ultra" && allowed.includes("max")) return "max";
     if (["ultra", "max"].includes(level) && allowed.includes("xhigh")) return "xhigh";

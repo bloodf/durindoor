@@ -5,21 +5,21 @@ import { materializeSyncedModel } from "@/lib/modelAutoSync/catalog.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveOllamaLocalHost } from "open-sse/config/providers.js";
-import { discoverOllamaCatalog } from "open-sse/services/ollamaCatalog.js";
-import { resolveKiroModels } from "open-sse/services/kiroModels.js";
-import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
-import { resolveQoderModels } from "open-sse/services/qoderModels.js";
-import { resolveCursorModels } from "open-sse/services/cursorModels.js";
-import { resolveCopilotModels } from "open-sse/services/copilotModels.js";
-import { resolveClinepassModels } from "open-sse/services/clinepassModels.js";
-import { resolveClineModels } from "open-sse/services/clineModels.js";
-import { resolveOpenRouterModels } from "open-sse/services/openrouterCatalog.js";
+import { discoverOllamaCatalog } from "open-sse/services/catalogs/ollamaCatalog.js";
+import { resolveKiroModels } from "open-sse/services/catalogs/kiroModels.js";
+import { resolveCommandCodeModels } from "open-sse/services/catalogs/commandcodeModels.js";
+import { resolveQoderModels } from "open-sse/services/catalogs/qoderModels.js";
+import { resolveCursorModels } from "open-sse/services/catalogs/cursorModels.js";
+import { resolveCopilotModels } from "open-sse/services/catalogs/copilotModels.js";
+import { resolveClinepassModels } from "open-sse/services/catalogs/clinepassModels.js";
+import { resolveClineModels } from "open-sse/services/catalogs/clineModels.js";
+import { OPENROUTER_LOOKUP_BUDGET_MS, resolveOpenRouterModels } from "open-sse/services/catalogs/openrouterCatalog.js";
 import { normalizeVeniceModel, resolveLiveAnthropicModels, resolveLiveCloudflareModels, resolveLiveModelIds, resolveLiveOpenAIModels } from "open-sse/services/liveModelLimits.js";
 import { extractApiCapabilities, extractLiveModelLimits } from "open-sse/services/modelMetadata.js";
 import { getCodexModels } from "open-sse/services/usage/codex.js";
 import { guardedProbeFetch } from "open-sse/utils/outboundUrlGuard.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
-import { listHordeImageModelRows } from "open-sse/services/aihordeImageCatalog.js";
+import { listHordeImageModelRows } from "open-sse/services/catalogs/aihordeImageCatalog.js";
 import { isBoolean, isObject, isString } from "../utils/typeChecks.js";
 
 export function isRecord(value) {
@@ -348,11 +348,21 @@ export const LIVE_MODEL_RESOLVERS = {
     map((m) => ({ id: m.id, ...(isString(m.name) ? { name: m.name } : null) }));
     return models.length ? { models } : null;
   },
-  // Without an explicit selection, list OpenRouter's free models; with one,
-  // the whole public catalog only enriches the selected IDs' capabilities.
+  // Without an explicit selection, list OpenRouter's free models plus discovered
+  // System One decision models; with one, the whole public catalog enriches the
+  // selected IDs' capabilities and kinds.
   openrouter: async (conn) => {
+    // The caller's catalog deadline starts with this resolver, so the budget
+    // includes the proxy-config lookup below.
+    const deadlineAt = Date.now() + OPENROUTER_LOOKUP_BUDGET_MS;
     const enabled = isRecord(conn.providerSpecificData) ? conn.providerSpecificData.enabledModels : null;
-    const models = await resolveOpenRouterModels({ freeOnly: !(Array.isArray(enabled) && enabled.length > 0) });
+    const { proxyOptions } = await liveResolverOptions(conn);
+    const models = await resolveOpenRouterModels({
+      freeOnly: !(Array.isArray(enabled) && enabled.length > 0),
+      includeDecisions: true,
+      deadlineAt,
+      proxyOptions
+    });
     return models?.length ? { models } : null;
   },
   cline: async (conn) => {

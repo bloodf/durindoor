@@ -56,9 +56,13 @@ describe("unlisted OpenAI Responses family effort metadata (#2635)", () => {
     expect(effortFor("xhigh")).toBe("xhigh");
     expect(effortFor("ultra")).toBe("max");
     expect(effortFor("extreme")).toBe("high");
-    expect(effortFor("extreme", customCaps({ thinkingEfforts: [] }))).toBe("high");
     expect(effortFor("high", customCaps({ thinkingEfforts: ["default"] }))).toBe("high");
     expect(translate({ reasoning: { effort: "ultra" } }).reasoning?.effort).toBe("max");
+  });
+
+  it("rejects an explicit empty effort list instead of the unlisted fallback", () => {
+    expect(() => effortFor("extreme", customCaps({ thinkingEfforts: [] }))).toThrow(/cannot enable reasoning/);
+    expect(() => effortFor("high", customCaps({ thinkingEfforts: [] }))).toThrow(/cannot enable reasoning/);
   });
 
   it("omits reasoning for none when levels are unknown instead of sending an unverified none", () => {

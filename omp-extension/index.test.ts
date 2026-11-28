@@ -1,25 +1,45 @@
 import { describe, expect, it } from "bun:test";
+import type { ProviderConfig } from "@oh-my-pi/pi-coding-agent";
 import durindoorExtension, { mapDurinDoorModels } from "./index";
 
-type Handler = (...args: unknown[]) => unknown;
+type Handler = (event?: unknown, ctx?: unknown) => Promise<void> | void;
+type LogCall = [message: string, context?: Record<string, unknown>];
+
+/**
+ * Published catalog efforts are a const enum, so a string literal is not the
+ * enum type. Deep equality still compares the published string values.
+ */
+function expectEqual(actual: unknown, expected: unknown): void {
+  expect(actual).toEqual(expected);
+}
+
+function installFetch(impl: (input: string | URL | Request, init?: RequestInit) => Promise<Response>): void {
+  globalThis.fetch = Object.assign(impl, { preconnect: fetch.preconnect });
+}
 
 function fakePi() {
   const handlers = new Map<string, Handler>();
-  const commands = new Map<string, { handler: Handler }>();
-  const registrations: unknown[] = [];
-  const warnings: unknown[] = [];
-  const logs: unknown[] = [];
+  const commands = new Map<string, { description?: string; handler: Handler }>();
+  const registrations: [string, ProviderConfig][] = [];
+  const warnings: LogCall[] = [];
+  const logs: LogCall[] = [];
 
   return {
     pi: {
       logger: {
-        debug: (...args: unknown[]) => logs.push(args),
-        info: (...args: unknown[]) => logs.push(args),
-        warn: (...args: unknown[]) => warnings.push(args),
+        debug: (message: string, context?: Record<string, unknown>) => logs.push([message, context]),
+        info: (message: string, context?: Record<string, unknown>) => logs.push([message, context]),
+        warn: (message: string, context?: Record<string, unknown>) => warnings.push([message, context]),
       },
-      on: (event: string, handler: Handler) => handlers.set(event, handler),
-      registerCommand: (name: string, command: { handler: Handler }) => commands.set(name, command),
-      registerProvider: (...args: unknown[]) => registrations.push(args),
+      on: (event: "session_start", handler: Handler) => {
+        handlers.set(event, handler);
+      },
+      registerCommand: (name: string, command: { description?: string; handler: Handler }) => {
+        commands.set(name, command);
+      },
+      registerProvider: (name: string, config: ProviderConfig) => {
+        registrations.push([name, config]);
+      },
     },
     handlers,
     commands,
@@ -70,7 +90,7 @@ describe("DurinDoor model mapping", () => {
     ]);
 
     expect(skipped).toBe(1);
-    expect(models).toEqual([
+    expectEqual(models, [
       {
         id: "xai/grok-4.6",
         name: "xai/grok-4.6",
@@ -113,6 +133,7 @@ describe("DurinDoor model mapping", () => {
   });
 
   it("maps exact gateway model effort surfaces", () => {
+    const declaredEfforts = ["low", "high", "max"];
     const { models } = mapDurinDoorModels([
       {
         id: "kimi/kimi-k3",
@@ -120,6 +141,7 @@ describe("DurinDoor model mapping", () => {
           reasoning: true,
           thinkingFormat: "kimi",
           thinkingCanDisable: false,
+          thinkingEfforts: declaredEfforts,
           contextWindow: 262_144,
           maxOutput: 131_072,
         },
@@ -136,8 +158,8 @@ describe("DurinDoor model mapping", () => {
       },
     ]);
 
-    expect(models[0]?.thinking).toEqual({ mode: "effort", efforts: ["max"], requiresEffort: true });
-    expect(models[1]?.thinking).toEqual({
+    expectEqual(models[0]?.thinking, { mode: "effort", efforts: declaredEfforts, requiresEffort: true });
+    expectEqual(models[1]?.thinking, {
       mode: "effort",
       efforts: ["minimal", "low", "medium", "high", "xhigh", "max"],
       requiresEffort: false,
@@ -159,7 +181,7 @@ describe("DurinDoor model mapping", () => {
 describe("DurinDoor extension lifecycle", () => {
   it("registers lifecycle and refresh handlers without runtime work at module load", () => {
     const state = fakePi();
-    durindoorExtension(state.pi as never);
+    durindoorExtension(state.pi);
 
     expect(state.registrations).toHaveLength(0);
     expect(state.handlers.has("session_start")).toBe(true);
@@ -169,9 +191,9 @@ describe("DurinDoor extension lifecycle", () => {
   it("returns cleanly when the configured gateway is down", async () => {
     await withEnv({ DURINDOOR_BASE_URL: "http://127.0.0.1:1/v1", DURINDOOR_API_KEY: "test" }, async () => {
       const state = fakePi();
-      durindoorExtension(state.pi as never);
+      durindoorExtension(state.pi);
 
-      await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
+      await expect(state.handlers.get("session_start")?.({ type: "session_start" }, {})).resolves.toBeUndefined();
       expect(state.registrations).toHaveLength(0);
       expect(state.warnings).toHaveLength(1);
     });
@@ -180,15 +202,15 @@ describe("DurinDoor extension lifecycle", () => {
   it.each([
     ["non-200 response", new Response("unavailable", { status: 503 })],
     ["malformed JSON", new Response("{}", { status: 200, headers: { "content-type": "application/json" } })],
-  ])("returns cleanly for %s", async (_name, response) => {
+  ])("returns cleanly for %s", async (_name: string, response: Response) => {
     await withEnv({}, async () => {
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = async () => response;
+      installFetch(async () => response);
       try {
         const state = fakePi();
-        durindoorExtension(state.pi as never);
+        durindoorExtension(state.pi);
 
-        await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
+        await expect(state.handlers.get("session_start")?.({ type: "session_start" }, {})).resolves.toBeUndefined();
         expect(state.registrations).toHaveLength(0);
         expect(state.warnings).toHaveLength(1);
       } finally {
@@ -200,15 +222,17 @@ describe("DurinDoor extension lifecycle", () => {
   it("does not erase registered models when refresh has no usable entries", async () => {
     await withEnv({}, async () => {
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = async () =>
-        new Response('{"data":[{"id":"bad","capabilities":{"contextWindow":0,"maxOutput":1}}]}', {
-          headers: { "content-type": "application/json" },
-        });
+      installFetch(
+        async () =>
+          new Response('{"data":[{"id":"bad","capabilities":{"contextWindow":0,"maxOutput":1}}]}', {
+            headers: { "content-type": "application/json" },
+          }),
+      );
       try {
         const state = fakePi();
-        durindoorExtension(state.pi as never);
+        durindoorExtension(state.pi);
 
-        await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
+        await expect(state.handlers.get("session_start")?.({ type: "session_start" }, {})).resolves.toBeUndefined();
         expect(state.registrations).toHaveLength(0);
         expect(state.warnings).toHaveLength(1);
       } finally {
@@ -224,19 +248,19 @@ describe("DurinDoor extension lifecycle", () => {
         const originalFetch = globalThis.fetch;
         let requestUrl: string | URL | Request | undefined;
         let requestInit: RequestInit | undefined;
-        globalThis.fetch = async (url, init) => {
+        installFetch(async (url, init) => {
           requestUrl = url;
           requestInit = init;
           return new Response(
             '{"data":[{"id":"cx/gpt-5.6-sol","capabilities":{"reasoning":true,"thinkingFormat":"openai","thinkingCanDisable":true,"thinkingRange":null,"contextWindow":1050000,"maxOutput":128000}}]}',
             { headers: { "content-type": "application/json" } },
           );
-        };
+        });
         try {
           const state = fakePi();
-          durindoorExtension(state.pi as never);
+          durindoorExtension(state.pi);
 
-          await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
+          await expect(state.handlers.get("session_start")?.({ type: "session_start" }, {})).resolves.toBeUndefined();
           expect(requestUrl).toBe("http://gateway.test/v1/models");
           expect(requestInit?.headers).toEqual({ Authorization: "Bearer super-secret-never-log" });
           expect(state.registrations).toEqual([
@@ -272,22 +296,24 @@ describe("DurinDoor extension lifecycle", () => {
       const originalFetch = globalThis.fetch;
       let requestUrl: string | URL | Request | undefined;
       let requestInit: RequestInit | undefined;
-      globalThis.fetch = async (url, init) => {
+      installFetch(async (url, init) => {
         requestUrl = url;
         requestInit = init;
         return new Response(
           '{"data":[{"id":"xai/grok-3","capabilities":{"reasoning":false,"contextWindow":204800,"maxOutput":131072}}]}',
           { headers: { "content-type": "application/json" } },
         );
-      };
+      });
       try {
         const state = fakePi();
-        durindoorExtension(state.pi as never);
+        durindoorExtension(state.pi);
 
-        await expect(state.handlers.get("session_start")?.({}, {})).resolves.toBeUndefined();
-        expect(requestUrl).toBe("http://127.0.0.1:11434/v1/models");
+        await expect(state.handlers.get("session_start")?.({ type: "session_start" }, {})).resolves.toBeUndefined();
+        expect(requestUrl).toBe("http://127.0.0.1:20128/v1/models");
         expect(requestInit?.headers).toBeUndefined();
-        const provider = (state.registrations[0] as [string, Record<string, unknown>])[1];
+        const provider = state.registrations[0]?.[1];
+        expect(provider).toBeTruthy();
+        if (!provider) return;
         expect(provider.apiKey).toBe("N/A");
         expect(provider).not.toHaveProperty("authHeader");
         expect(state.logs[0]).toEqual(["DurinDoor API key configuration", { found: false }]);

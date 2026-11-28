@@ -256,13 +256,21 @@ const DEFAULT_SETTINGS = {
    * Disabled with no selections by default.
    */
   autoCheckin: { enabled: false, selections: [] },
+  /**
+   * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
+   * "off" | "on" | "only". Off by default -- no passkey sign-in code exists in
+   * this tree, so the declaration stays inert. Scoped: only the guarded
+   * passkey handler may write it; the generic settings API refuses the key
+   * before any write (see `scopedKeys`).
+   */
+  passkeyMode: "off",
 };
 
 
 const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "postgresUrl", "mfaEnabled", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
 const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin"];
+const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin", "passkeyMode"];
 
 const typeForDefault = (value) => {
   if (value === null) return "nullable";
@@ -322,6 +330,10 @@ const constraints = {
   dataRetentionDays: { minimum: 1, maximum: 3650, integer: true },
   globalConcurrentRequests: { minimum: 0, integer: true },
   quotaProseMaxCooldownMs: { minimum: 60000, maximum: 24 * 60 * 60 * 1000, integer: true },
+  // #1072: the passkey mode accepts exactly three values. Anything else -- a
+  // wrong type, an unknown mode, a padded or differently cased mode -- is
+  // invalid. Nothing is coerced into a mode.
+  passkeyMode: { enum: ["off", "on", "only"] },
 };
 const routeValidatedKeys = new Set([
   "enableSessionCapture", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains",
@@ -337,6 +349,24 @@ const routeValidatedKeys = new Set([
 for (const [key, constraint] of Object.entries(constraints)) {
   SETTINGS_SCHEMA[key] = Object.freeze({ ...SETTINGS_SCHEMA[key], ...constraint });
 }
+
+/**
+ * #1072: the passkey mode is an auth-critical declaration.
+ *
+ * The mode decides who may sign in, so its schema entry carries the
+ * auth-critical flag. The key is scoped as well, and that is what the generic
+ * settings API acts on: it refuses the key outright, before the auth-critical
+ * mass-assignment strip and before any write or password-epoch change. The
+ * strip therefore never sees the key, and the flag stays on the schema entry
+ * only -- it records the declaration for the guarded handler that will own the
+ * key (the passkey handler with its re-auth and credential checks), not a
+ * second write path.
+ *
+ * This statement runs after AUTH_CRITICAL_SETTING_KEYS is derived on purpose:
+ * the key is not a member of that list, and moving the statement above the
+ * derivation would silently add it.
+ */
+SETTINGS_SCHEMA.passkeyMode = Object.freeze({ ...SETTINGS_SCHEMA.passkeyMode, authCritical: true });
 
 export function validateSettingsPatch(patch) {
   const invalid = [];

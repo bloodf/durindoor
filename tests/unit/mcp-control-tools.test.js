@@ -591,6 +591,14 @@ describe("mcp-control tools", () => {
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 
+  // #1072: the passkey mode is scoped and auth-critical. This surface strips
+  // the scoped keys, so it must never write the mode.
+  it("update_settings strips the scoped passkey mode before writing", async () => {
+    await expect(callTool("update_settings", { settings: { passkeyMode: "on" } }))
+      .rejects.toThrow("No updatable settings provided");
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
   it("update_settings rejects a non-object payload", async () => {
     await expect(callTool("update_settings", { settings: ["requireApiKey"] }))
       .rejects.toThrow("Invalid settings: expected object");

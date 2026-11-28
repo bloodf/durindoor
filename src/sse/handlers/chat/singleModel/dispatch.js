@@ -19,6 +19,7 @@ import { providerRefreshContext } from "@/shared/utils/providerCredentialContext
 import { allocateProviderAttemptTimestamp } from "@/shared/services/providerRateLimitEvidence";
 import { createQuotaReservationLifecycle } from "@/shared/services/quotaSelection";
 import { isString } from "../../../../shared/utils/typeChecks.js";
+import { persistRenewedMaxaiSession } from "@/lib/providers/maxaiSessionCredential.js";
 import * as log from "../../../utils/logger.js";
 import { requestAborted } from "../shared.js";
 import { proceed, proxyOptionsFromCredentials, RETRY, terminal } from "./context.js";
@@ -143,6 +144,11 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
     // sending cookie so a concurrent re-import cannot receive a stale token.
     ...(attempt.activeConnection && attempt.activeConnection.authType !== "oauth" ? {
       onCredentialsRefreshed: async (next) => {
+        // MaxAI renews before its chat send (#2034); the write is a compare-and-swap against the
+        // row this attempt selected, and the executor sends only when it reports true.
+        if (provider === "maxai" && next?.maxaiSession) {
+          return persistRenewedMaxaiSession(attempt.activeConnection, next.maxaiSession.previous, next.maxaiSession.renewed);
+        }
         if (provider === "promptql" && cookieRefreshContext && next?.promptqlSession) {
           return updateProviderConnection(credentials.connectionId, {
             accessToken: next.accessToken,

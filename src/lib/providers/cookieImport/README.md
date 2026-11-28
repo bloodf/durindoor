@@ -57,8 +57,8 @@ through the normal connection path.
 | Claude Web | Extension and dashboard | `claude.ai` profile requires `sessionKey`; the optional `lastActiveOrg`, which the executor reads to pick the organization, is kept when present. |
 | Gemini Web | Extension and dashboard | `gemini.google.com` profile requires `__Secure-1PSID` and `__Secure-1PSIDTS`, which Google sets on the parent `.google.com` domain; the contract accepts a parent domain of the origin host. |
 | Doubao Web | Extension and dashboard | `www.dola.com` profile requires `sessionid` and `s_v_web_id`. A pasted header that carries `fp` instead of `s_v_web_id` still works through manual paste. |
-| Z.ai Web | Extension and dashboard | `chat.z.ai` profile requires the `token` cookie. |
-| MaxAI | Extension and dashboard | `www.maxai.co` profile requires `access_token`, `device_id` and `user_id` from the same browser session. |
+| Z.ai Web | Extension and dashboard | `chat.z.ai` profile names no cookie and the one localStorage item `token` (source token extraction config), stored in `providerSpecificData.token`. An update with a different token also nulls a stored CAPTCHA proof. |
+| MaxAI | Dashboard only (`extensionCapture: false`) | Legacy manual profile: `www.maxai.co` `access_token`, `device_id` and `user_id` from the same session. No source names these site cookies, so the extension does not capture them. The source session object is pasted in Add Connection instead. |
 | Arena | Extension and dashboard | `arena.ai` profile requires `arena-auth-prod-v1`; numbered `arena-auth-prod-v1.N` chunks must be contiguous. |
 | ChatPlayground | Extension and dashboard | `web.chatplayground.ai` profile requires `__client` and `__session`. |
 | DeepSeek Web | Manual token | The credential is the `userToken` from local storage, saved as an API-key credential; there is no cookie to capture. |

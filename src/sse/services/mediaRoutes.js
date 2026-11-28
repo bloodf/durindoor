@@ -56,14 +56,17 @@ async function scopedProviders(apiKeyId) {
 // A catalog can list a model of the kind for a provider the gateway cannot
 // dispatch (a live or custom row for a provider the registry does not
 // cover); those can only return 400, so they stay off the route.
-export async function listMediaRouteCandidates(kind, { apiKeyId = null } = {}) {
+// `pinnedConnectionId` (the request's x-connection-id) is passed through to
+// the availability check only; see keylessAvailability.js for the providers
+// whose saved, strictly routed accounts decide instead of the anonymous probe.
+export async function listMediaRouteCandidates(kind, { apiKeyId = null, pinnedConnectionId = null } = {}) {
   const allowed = await scopedProviders(apiKeyId);
   const list = (await buildModelsList([kind], getProviderValidationGuard(), { exposeComboOnly: false }))
     .filter((m) => m?.owned_by !== "combo" && isString(m?.id) && (!m.kind || m.kind === kind))
     .filter((m) => (!allowed || allowed.has(providerOfModelId(m.id)))
       && mediaTransportSupport(kind, providerOfModelId(m.id)) !== "unsupported");
   const providers = [...new Set(list.map((m) => providerOfModelId(m.id)))];
-  const working = new Map(await Promise.all(providers.map(async (p) => [p, await isKeylessProviderWorking(p, { apiKeyId })])));
+  const working = new Map(await Promise.all(providers.map(async (p) => [p, await isKeylessProviderWorking(p, { apiKeyId, ...(pinnedConnectionId ? { pinnedConnectionId } : null) })])));
   return list.filter((m) => working.get(providerOfModelId(m.id)));
 }
 
@@ -90,9 +93,10 @@ function noRouteResponse(kind, reason) {
  * @param {(providerId: string, model: string) => boolean} [options.supports] - endpoint-specific model filter
  * @param {string|null} [options.endpoint] - endpoint path; a model runs here only when the provider's transport can serve it
  * @param {string|null} [options.apiKeyId] - the caller's key, which decides the host a keyless provider is probed at
+ * @param {string|null} [options.pinnedConnectionId] - the request's x-connection-id, for account-bound availability
  */
-export async function describeMediaRoute(kind, { settings, supports = null, endpoint = null, apiKeyId = null } = {}) {
-  const all = await listMediaRouteCandidates(kind, { apiKeyId });
+export async function describeMediaRoute(kind, { settings, supports = null, endpoint = null, apiKeyId = null, pinnedConnectionId = null } = {}) {
+  const all = await listMediaRouteCandidates(kind, { apiKeyId, pinnedConnectionId });
   const candidates = endpoint
     ? all.filter((m) => mediaEndpointSupport(kind, endpoint, providerOfModelId(m.id), modelOf(m.id)).supported)
     : supports ? all.filter((m) => supports(providerOfModelId(m.id), modelOf(m.id))) : all;

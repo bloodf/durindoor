@@ -128,7 +128,11 @@ async function routeVideoGeneration(request, body, billingEpoch, { settings, api
   }
 
   if (wantsDefaultRoute(body.model)) {
-    const route = await resolveMediaRoute("video", { settings, supports: supportsVideoGeneration, apiKeyId: apiKeyAuth.apiKeyId });
+    // The pin also bounds which saved account can make the route available (#2034).
+    const route = await resolveMediaRoute("video", {
+      settings, supports: supportsVideoGeneration, apiKeyId: apiKeyAuth.apiKeyId,
+      pinnedConnectionId: request.headers.get("x-connection-id") || null,
+    });
     if (route.error) return route.error;
     return handleComboChat({
       apiKeyId: apiKeyAuth.apiKeyId,

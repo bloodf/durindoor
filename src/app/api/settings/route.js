@@ -198,7 +198,9 @@ export async function PATCH(request) {
 
     if (SCOPED_SETTING_KEYS.some((key) => Object.prototype.hasOwnProperty.call(body, key))) {
       return NextResponse.json({
-        error: "Auto-ping must be updated through the connection-scoped endpoint"
+        error: Object.prototype.hasOwnProperty.call(body, "autoCheckin")
+          ? "Check-in settings must be updated through the check-in endpoint"
+          : "Auto-ping must be updated through the connection-scoped endpoint"
       }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
     }
 

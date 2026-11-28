@@ -11,6 +11,7 @@ afterEach(async () => {
   release = undefined;
   delete process.env.OBSERVABILITY_ENABLED;
   delete globalThis[slot];
+  delete globalThis[Symbol.for("durindoor.shutdown")];
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.doUnmock("@/lib/db/driver.js");
@@ -49,17 +50,23 @@ async function setup() {
   });
   const response = await POST();
   expect(response.status).toBe(200);
-  scheduled();
-  return events;
+  const completion = scheduled();
+  await Promise.resolve();
+  await Promise.resolve();
+  return { events, completion };
 }
 
 describe("frozen #3179 shutdown ordering", () => {
-  it("reaches exit with a buffered request detail before its asynchronous write completes", async () => {
-    const events = await setup();
-    expect(events).toEqual(["mitm stopped", "exit:0", "adapter requested", "exit returned"]);
+  it("settles the identical buffered write before requested exit", async () => {
+    const { events, completion } = await setup();
+    expect(events).not.toContain("exit:0");
+    expect(events).toEqual(["mitm stopped", "adapter requested"]);
     release();
+    await completion;
+    expect(events).toEqual(["mitm stopped", "adapter requested", "write:pending", "exit:0", "exit returned"]);
     await repo.disposeRequestDetailsRepo();
-    expect(events).toEqual(["mitm stopped", "exit:0", "adapter requested", "exit returned", "write:pending"]);
+    expect(events).toEqual(["mitm stopped", "adapter requested", "write:pending", "exit:0", "exit returned"]);
+    expect(events.filter((event) => event === "write:pending")).toHaveLength(1);
   });
 
   it("blocks shutdown when MITM cleanup fails", async () => {

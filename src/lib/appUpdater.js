@@ -1,3 +1,4 @@
+import { shutdownProcess } from "./shutdown.js";
 import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
@@ -14,7 +15,7 @@ const { INTENTIONAL_HANDOFF_EXIT_CODE } = processExitCodes;
 // The CLI parent treats only this reserved code as an intentional worker
 // handoff. Ordinary code-0 exits remain restartable crash/recovery events.
 export function scheduleIntentionalHandoffExit(delayMs) {
-  setTimeout(() => process.exit(INTENTIONAL_HANDOFF_EXIT_CODE), delayMs);
+  setTimeout(() => shutdownProcess(INTENTIONAL_HANDOFF_EXIT_CODE), delayMs);
 }
 
 // Stop MITM through its authenticated manager path before killing app workers.

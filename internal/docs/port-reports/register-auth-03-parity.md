@@ -260,3 +260,48 @@ borrowed graphs repaired; no machine settings changed. Both staged and
 working-tree whitespace checks passed. Scoped gate checks and independent
 review remain outstanding. Account access is owner-waived, not tested live;
 no READY or live PASS claim is made.
+
+
+## Gate rejection repair: Cursor demo route coverage
+
+The subsequent gate-1 receipt for `c3a7f7362d346ef31b164c5bf259f1cccb5817a9`
+records 222 passing focused tests across seven files. Its first broader
+failure tail remains warning-only; its retry finally identifies
+`unit/website-demo-contract.test.js:58`: missing Cursor login start/poll
+mock routes. This is the demonstrated failure; the Node module-type warnings
+are not evidence for changing package module type. No earlier receipt is
+rewritten as passing and other unseen failures remain possible.
+
+Added the Cursor session-shaped start/poll/cancel adapters to the website's
+existing synthetic OAuth mock. Login stays on the demo origin, polling reuses
+the existing device-flow completion, repeated completion reuses the same
+connection, and cancel/expiry invalidate the session. Production provider
+routes, cookie behavior and authentication guards are unchanged. The website
+contract test keeps its original complete route-coverage assertion and adds
+session tests for two accounts, once-only completion, cancellation, expiry,
+unknown sessions and sanitized results; no unsupported-route exception was
+added. This small demo-handler repair addresses the concrete gate failure
+outside the original provider-file list rather than hiding the missing routes.
+
+The legacy Kimi refresh case now additionally asserts exact equality for the
+ENTIRE returned object, including the three original token fields and exact
+persisted device metadata. Its separate exact three-token equality, captured
+nonempty outbound device-id equality, configured-client assertions and empty
+mock-step assertion remain intact. The removed old zero-metadata expectation
+is a source-backed obsolete contract: refreshKimiToken deliberately persists
+the first derived device id before token rotation. Reinstating that expectation
+would reject the required identity persistence; this is not removal of a token
+or protocol assertion. The existing first-refresh/rotation proof is retained.
+
+Current-head validation attempts retained at
+`/var/tmp/auth-unit-evidence.tRjlDE9V` used umask 077, env -i, private run paths,
+295-second ceilings and two workers maximum. Qualified HEAD and working-tree
+NoTrack/Blackbox/controller blob assertions passed first. Eight explicit test
+files passed existence guards: NoTrack, legacy Kimi, the five auth suites,
+and the website demo contract. Vitest failed before collection because its
+module is absent. Direct root ESLint and both anti-slop commands also could
+not start because their dependencies are absent. Node syntax checking of the
+new demo handler passed. No installs, borrowed-graph mutations or broader
+local tests ran. Isolated gate focused/related validation and independent
+review remain required. Live account acceptance remains owner-waived, not
+live-tested.

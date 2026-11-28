@@ -264,6 +264,12 @@ describe("Kimi device sign-in and Anthropic compatibility", () => {
     const refreshed = await getExecutor("kimi-coding").refreshCredentials(
       { refreshToken: "legacy-fake-refresh" }, log, { disableEnvProxy: true },
     );
+    expect(refreshed).toEqual({
+      accessToken: "refreshed-access",
+      refreshToken: "legacy-fake-refresh",
+      expiresIn: 600,
+      providerSpecificData: { deviceId: refreshDeviceId },
+    });
     const { providerSpecificData, ...tokens } = refreshed;
     expect(tokens).toEqual({ accessToken: "refreshed-access", refreshToken: "legacy-fake-refresh", expiresIn: 600 });
     expect(providerSpecificData).toEqual({ deviceId: refreshDeviceId });

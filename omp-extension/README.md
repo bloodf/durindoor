@@ -64,7 +64,7 @@ The copied extension stays self-contained. Root devDependencies supply published
 
 Both pins are exact in the frozen `pnpm-lock.yaml`. TypeScript 6.0.3, command `node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json`, exits 0 with no diagnostics on that lock. Behavior checks: Vitest `unit/omp-extension-install.test.js` 5 passed; private `bun test --no-env-file` 11 pass / 0 fail.
 
-jsconfig migration: merge `1c7aa9419bc20c613b032b5819afdfb48d9aaa68` of `3649cf91f7bbe62336150bd45152dfebd0ef456b`.
+jsconfig migration: merge `1c7aa9419bc20c613b032b5819afdfb48d9aaa68` of `3649cf91f7bbe62336150bd45152dfebd0ef456b`. Type-setup commit: `75afb6e0d7103063d3b7e89868a3ef77622756ce`.
 
 ## Verify
 

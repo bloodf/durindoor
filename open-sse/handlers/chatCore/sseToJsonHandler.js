@@ -121,7 +121,11 @@ function aggregateParsedChunks(chunks, fallbackModel, {
   if (errorChunk) return {
     error: errorChunk.error,
     // A failed stream that already generated content must never be replayed.
-    upstreamPartialOutput: chunks.some((chunk) => chunk?.response?.candidates?.some((candidate) =>
+    upstreamPartialOutput: chunks.some((chunk) => chunk?.upstreamPartialOutput === true ||
+      chunk?.choices?.some((choice) => {
+        const delta = choice?.delta;
+        return Boolean(delta?.content || extractReasoningText(delta) || delta?.tool_calls?.length || delta?.audio);
+      }) || chunk?.response?.candidates?.some((candidate) =>
       candidate.content?.parts?.length > 0) || chunk?.candidates?.some((candidate) => candidate.content?.parts?.length > 0))
   };
   const terminal = createUpstreamTerminalTracker({
@@ -312,7 +316,8 @@ export function createSSEErrorResult(parsed, credentials = null, sourceFormat = 
     candidate : HTTP_STATUS.BAD_GATEWAY;
   const message = isString(parsed.error.message) && parsed.error.message.trim() ?
     parsed.error.message : "Upstream SSE stream failed";
-  return { ...createFormattedErrorResult(status, message, undefined, undefined, null, credentials, status, sourceFormat), quotaTerminalReason: "stream_error" };
+  return { ...createFormattedErrorResult(status, message, undefined, undefined, null, credentials, status, sourceFormat), quotaTerminalReason: "stream_error",
+    ...(parsed.upstreamPartialOutput === true ? { upstreamPartialOutput: true } : null) };
 }
 
 /**

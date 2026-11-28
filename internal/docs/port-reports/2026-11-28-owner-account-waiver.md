@@ -1,0 +1,31 @@
+# Owner account-access waiver — bounded sync acceptance, 2026-11-28
+
+## Authority and boundary
+
+Authority: Heitor, owner inbox at **2026-11-28 12:26 UTC**, preserved at the parent-worktree reference `.orq/inbox-read/2026-11-28T12:27:22.560Z.md` (as identified in the work order). The exact disposition is **DONE BY OWNER WAIVER** with this wording: **“not tested live; account access waived by Heitor on 2026-11-28.”** The referenced inbox file was not available in this worktree for independent reopening; this record transcribes the authority and exact wording supplied by the owner work order.
+
+The source boundary is the owner-recorded **2026-11-27 upstream freeze**. No post-freeze intake, source enumeration, account/API request, or fresh external verification is included. This matrix reuses only the already-recorded reports listed below. It is bounded to current sync-owned account-dependent subitems; it does not claim release readiness or global parity.
+
+“Done by waiver” applies only to the live-account acceptance action. It does not mean a test passed, a capability was verified, implementation completed, or an open issue closed. Preserve every negative result and open implementation/offline work.
+
+## Acceptance matrix
+
+| Source / subitem | Code status | Offline-test status | Live acceptance disposition | Last recorded negative evidence / exact references |
+| --- | --- | --- | --- | --- |
+| OmniRoute #21443 Qwen regional model discovery, local `qwen-cloud` port | Regional implementation exists, but the separate Token Plan discovery unit in the source report is not implemented locally; do not conflate `qwen-cloud` and `qwen-cloud-token-plan`. | Existing Qwen regional offline suites passed as recorded in `2034-qwen-cloud-region-discovery.md` (“2 files passed, 49 tests passed”); this does not cover a live account or close the Token Plan gap. | Account-access-only live check: **DONE BY OWNER WAIVER**. It was not tested live. | `2034-qwen-cloud-region-discovery.md`, “Pins and scope,” “Provider identities kept apart,” “The local gap this unit closes,” and “Verification limits”: no live provider call; the local port targets `qwen-cloud`, while Token Plan is separate. `omni-21443-qwen-discovery-scope.md` lines 38–72 and 99–110: local Token Plan config absent, no regional selection, no DashScope text filter; regional account compatibility unresolved. These implementation/filter/region items remain open. |
+| 9router #5731 compatible-node custom outbound headers | Generic compatible-node custom-header persistence, validation, and send support remain a verified gap; no implementation is claimed. | No test was run for the scope report; future offline tests are proposals only. | Any account-only live acceptance for this subitem: **DONE BY OWNER WAIVER**, not tested live. | `9router-5731-custom-headers-scope.md` lines 20–28 and “Classification”: generic CRUD/send gaps; lines 72–75: unresolved separately owned credential-placement and overlap items; “Verification limits”: “No test was run.” The waiver does not waive implementation, security boundaries, or offline coverage. |
+| 9router #3047 TokenRouter Management Key quota tracking | **Unimplemented**: no TokenRouter usage handler/adapter or quota support. The report explicitly says the product port is not assigned there. | No local #3047 implementation test exists in the report; proposed test names are not test results. | Account-access-only live validation: **DONE BY OWNER WAIVER**, not tested live. | `9router-3047-tokenrouter-management-key-nov27.md` lines 1–10, “Local evidence,” “Actual missing behavior,” and “Validation constraints”: no adapter, Management Key field, quota mapping, or test; no provider account/call used. Implementation and offline tests remain open. |
+| 9router #5560 Codex GPT-6.1 `[1m]` / 872,000 context capability | Excluded: no Codex `[1m]` registry row or extended-context capability is proposed because the evidence does not support advertising it. | The referenced upstream tests do not establish live service capability; no local capability test result is claimed here. | **Not an account-access-only acceptance item; no waiver applied.** Do not relabel unsupported metadata as verified capability. | `1072-codex-catalog-after-account-isolation.md` lines 38–61: upstream itself says no prompt above 500k was sent, the 872,000 claim is unverified, and the fork has no extended-context Codex concept. `1073-codex-hydrogen-cap-bounds.md` lines 9–12: distinguishes published client bounds from a verified service limit. The exclusion remains. |
+
+## Ownership and exclusions
+
+- This does not close, relabel, or transfer any #2034-owned issue or subitem. The source reports identify #2034 as provider sign-in/auth ownership; the Qwen report describes only a narrow temporary implementation transfer and retains shared activation/auth boundaries. Any separate #2034 account-access acceptance remains under that owner’s issue and waiver record; this document records no issue mutation.
+- Unsupported capability metadata stays unsupported. In particular #5560 remains excluded on evidence grounds; the owner waiver is not evidence for 1m Codex capability.
+- Azure #2744 UI work is not an account-access-only item. Azure implementation remains **REQUIRED after shared-file handoff**; the UI cannot be marked done by this waiver. No Azure UI acceptance or issue state is changed here.
+- Solely account-dependent local subitem ready for root closure: **unknown**. These reports establish that live checks were not performed, but do not supply an authoritative issue/subitem mapping proving that any particular local row has no remaining implementation or offline acceptance. No issue mutation is made in this unit.
+
+## Final verification condition
+
+After the remaining non-account work is complete, require the final non-account verification applicable to the candidate (offline tests, implementation review, docs and required repository gates). The waiver cannot satisfy or waive that verification. Keep real defects, unfinished or staged code, unmerged candidates, and offline checks open; do not claim release readiness from this record.
+
+This report is documentation only. Its only validation is the requested documentation integrity check; it records no product, test, config, tracker, service, or account changes.

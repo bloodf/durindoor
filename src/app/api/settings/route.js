@@ -183,8 +183,12 @@ export async function PATCH(request) {
     }
 
     if (SCOPED_SETTING_KEYS.some((key) => Object.prototype.hasOwnProperty.call(body, key))) {
+      // #2034: the check-in config is scoped to its own endpoint. The guard,
+      // status, and refusal behavior are unchanged; only the message differs.
       return NextResponse.json({
-        error: "Auto-ping must be updated through the connection-scoped endpoint"
+        error: Object.prototype.hasOwnProperty.call(body, "autoCheckin")
+          ? "Check-in settings must be updated through the check-in endpoint"
+          : "Auto-ping must be updated through the connection-scoped endpoint"
       }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
     }
 

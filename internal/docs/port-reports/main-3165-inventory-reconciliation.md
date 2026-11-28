@@ -1,3 +1,15 @@
+# Authorized late-read fixture correction
+
+The revised work order authorizes only the late-bulk-refresh fixture to model an already-in-flight read resolving after cancellation. This supersedes the outstanding fixture-blocker statements below; it does not reclassify earlier native timeouts as passes.
+
+On exact committed head `107abf2c3db0a4794be7560df9b636a999076530`, the complete `models-card-probe-context.test.js` file reproduced 9 passes and 1 failure. The old native ReadableStream fixture threw `TypeError: Invalid state: Controller is already closed` at line 77 before reaching its stale-result assertions. Log: `/var/tmp/dd-inventory-compose.asafkark/tmp/fixture-before-107abf.log`.
+
+Only that case now uses a controlled reader with a pending `read()` promise, a cancellation spy and lock release. It asserts exactly one read before refresh, exactly one cancellation on refresh, then resolves the original in-flight read with the same late failure payload. The existing no-error and no-persistence assertions are unchanged. The late payload is still delivered; no thrown error is caught or ignored to satisfy the test. All other cases, assertions and production code remain unchanged. The complete fixture then passed 10/10, exit 0. Log: `/var/tmp/dd-inventory-compose.asafkark/tmp/fixture-after.log`.
+
+The final integration refresh `107abf2c3d` passed canonical inventory `--check`, documentation integrity and five existing suites, 80/80 tests, on its exact committed head. Logs: `tmp/final-refresh-sync.log` and `tmp/final-refresh-evidence.log` under `/var/tmp/dd-inventory-compose.asafkark`. This correction changes only this report and `tests/unit/models-card-probe-context.test.js`. The inventory and production census are unchanged, so no additional inventory authoring occurred. Latest private integration remains `fd2234f3a4a7b8225d3f6f743c5b337cefea1526`; reviewed public remains `1a790a2b16380245b33774e6c019407c1e00e252`. Exact revised six-suite evidence will run after committing this correction.
+
+---
+
 # Final integration refresh
 
 After the committed five-suite evidence also passed 80/80 on `3b98c2767f1edceb2b49acee7f96cb26cdb9d722` with docs integrity exit 0, root integration advanced to `fd2234f3a4a7b8225d3f6f743c5b337cefea1526`. Its four-file delta is the independently qualified atomic passkey enrollment change `513f256b42bb56b43dc9b01c8c0d66cc1e898d3f`: one report, two backend source files and one test. There is no UI or Storybook census delta.

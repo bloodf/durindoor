@@ -64,8 +64,9 @@ A missing key, or a key with CR/LF, returns 401 without a request.
 - Refusals keep only the HTTP status and never quote Hyperbolic's body:
   - 400, 401, 403, 404 and 422 pass through.
   - 402 is quota exhausted on this connection only.
-  - 429 and 503 keep a bounded `Retry-After`.
-  - Any other 5xx is an uncertain job (`acceptedJob`, `submit-unknown`, unknown cost).
+  - 429 and 503 keep a bounded `Retry-After` (at most seven days; anything else is dropped).
+  - A 429 has no `acceptedJob`.
+  - Every 5xx, including 503, is an uncertain job (`acceptedJob`, `submit-unknown`, unknown cost). A 503 keeps its status; other 5xx become 502. See [2034-hyperbolic-tts-submit-503.md](2034-hyperbolic-tts-submit-503.md).
 - A provably unsent connect failure (`ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, connect timeout) has no `acceptedJob`. A failure after send, a timeout, a caller abort after send, or a redirect carries `acceptedJob` with `submit-unknown`.
 - A 2xx with an error envelope and no audio is a refusal without `acceptedJob`. A 2xx without usable audio (missing or non-base64 `audio`, non-mp3 bytes, HTML, raw audio instead of JSON, invalid JSON, oversized, stalled or aborted body) is a lost result with `acceptedJob` `accepted`.
 

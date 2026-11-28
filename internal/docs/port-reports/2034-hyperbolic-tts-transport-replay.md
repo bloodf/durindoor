@@ -31,7 +31,7 @@ On the fixed tree, the suite checks the following:
 
 - Uncertain failures (reset, closed socket, EPIPE, headers timeout, deadline, caller abort, broken 2xx body, 500) make one physical send. They return an unknown-cost `acceptedJob` with no success accounting.
 - A proven-unsent failure (proxy ECONNREFUSED, direct ENOTFOUND, or a signal already aborted) makes no further send and returns no `acceptedJob`.
-- A 503 is one send with no `acceptedJob`.
+- A 503 is one send. This change left it without `acceptedJob`; [2034-hyperbolic-tts-submit-503.md](2034-hyperbolic-tts-submit-503.md) supersedes that and marks it as uncertain accepted work.
 - Keys A and B each go out through their own proxy.
 - Normal success through the proxy and direct still works.
 - The injected-fetch contract is unchanged.

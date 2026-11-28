@@ -144,3 +144,75 @@ describe("parseNativeToolCallsFromText framing contract", () => {
     assert.deepEqual(parseNativeToolCallsFromText(42), []);
   });
 });
+
+describe("parseNativeToolCallsFromText markers inside arguments", () => {
+  // A framing marker inside an argument string is argument content, not a
+  // frame boundary. The JSON object is read in full before the next marker is
+  // interpreted, so the marker survives in the arguments.
+  it("keeps a marked tool call whose arguments hold a literal begin marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write {"content":"<|tool_call_begin|> documentation","path":"a.txt"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "write");
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), {
+      content: "<|tool_call_begin|> documentation",
+      path: "a.txt"
+    });
+  });
+
+  it("keeps a marked tool call whose arguments hold a literal end marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write {"content":"<|tool_call_end|> documentation","path":"a.txt"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].function.name, "write");
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), {
+      content: "<|tool_call_end|> documentation",
+      path: "a.txt"
+    });
+  });
+
+  it("keeps escaped quotes and nested objects around a literal marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write {"content":"say \\"hi\\" <|tool_call_begin|> now","meta":{"note":{"deep":"<|tool_call_end|>"}}}'
+    );
+    assert.equal(parsed.length, 1);
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), {
+      content: "say \"hi\" <|tool_call_begin|> now",
+      meta: { note: { deep: "<|tool_call_end|>" } }
+    });
+  });
+
+  it("keeps the adjacent marked calls when the first one holds a literal marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write {"content":"<|tool_call_begin|> documentation","path":"a.txt"}<|tool_call_end|>' +
+      '<|tool_call_begin|>read_file {"path":"b.txt"}<|tool_call_end|>'
+    );
+    assert.equal(parsed.length, 2);
+    assert.deepEqual(parsed.map((call) => call.function.name), ["write", "read"]);
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), {
+      content: "<|tool_call_begin|> documentation",
+      path: "a.txt"
+    });
+    assert.deepEqual(JSON.parse(parsed[1].function.arguments), { path: "b.txt" });
+  });
+
+  it("keeps a marked tool call that is not closed and holds a literal marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      '<|tool_call_begin|>write {"content":"<|tool_call_begin|> documentation","path":"a.txt"}'
+    );
+    assert.equal(parsed.length, 1);
+    assert.deepEqual(JSON.parse(parsed[0].function.arguments), {
+      content: "<|tool_call_begin|> documentation",
+      path: "a.txt"
+    });
+  });
+
+  it("does not promote unmarked prose that holds a literal marker", () => {
+    const parsed = parseNativeToolCallsFromText(
+      'The marker <|tool_call_begin|> is only mentioned in this sentence {"content":"<|tool_call_begin|> documentation"}'
+    );
+    assert.deepEqual(parsed, []);
+  });
+});

@@ -730,4 +730,18 @@ describe("Cursor legacy buffered chat service fallback", () => {
     expect(JSON.parse(payload.choices[0].message.tool_calls[0].function.arguments))
       .toEqual({ command: "ls /tmp" });
   });
+
+  it("keeps a native tool call whose arguments hold a literal frame marker", async () => {
+    const response = runLegacyBuffered(
+      '<|tool_call_begin|>write {"content":"<|tool_call_begin|> documentation","path":"a.txt"}<|tool_call_end|>'
+    );
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.choices[0].finish_reason).toBe("tool_calls");
+    expect(payload.choices[0].message.tool_calls).toHaveLength(1);
+    expect(payload.choices[0].message.tool_calls[0].function.name).toBe("write");
+    expect(JSON.parse(payload.choices[0].message.tool_calls[0].function.arguments))
+      .toEqual({ content: "<|tool_call_begin|> documentation", path: "a.txt" });
+  });
 });

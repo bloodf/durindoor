@@ -87,3 +87,5 @@ export function normalizeProviderModels(catalog, providerKeys) {
   }
   return { modelsDevId, providerName: optionalString(provider.name) ?? modelsDevId, models };
 }
+
+export { getCatalog, getProviderModels } from "./service.js";

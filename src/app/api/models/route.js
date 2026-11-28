@@ -19,7 +19,7 @@ export async function GET() {
       const providerId = resolveProviderId(alias);
       if (!staticByProvider.has(providerId)) staticByProvider.set(providerId, rows);
     }
-    const providerIds = new Set([...staticByProvider.keys(), ...Object.keys(snapshot.syncedCatalogs)]);
+    const providerIds = new Set([...staticByProvider.keys(), ...Object.keys(snapshot.syncedCatalogs), ...snapshot.customModels.map((row) => resolveProviderId(row.providerAlias))]);
     const models = [];
     for (const providerId of providerIds) {
       const provider = getProviderAlias(providerId);
@@ -29,7 +29,9 @@ export async function GET() {
       const synced = isModelAutoSyncEnabled(providerId, settings)
         ? effectiveSyncedModels(snapshot.syncedCatalogs[providerId], staticRows)
         : null;
-      const rows = synced || staticRows;
+      const selected = snapshot.customModels.filter((row) => resolveProviderId(row.providerAlias) === providerId);
+      const roster = synced || staticRows;
+      const rows = [...roster, ...selected.filter((row) => !roster.some((entry) => entry.id === row.id))];
       const blocked = disabled[provider] || disabled[providerId] || [];
       for (const row of rows) {
         if (blocked.includes(row.id)) continue;

@@ -1,0 +1,40 @@
+# Selected models.dev import and readback
+
+Backend work for frozen #4960, base `87a74e1bda3677193c6f71a7e2100c90311f0689`, head `868f9140d32d45bdb0f17ad462a0c2d93857aaa4`. Normalization/providerMap are the native `50572c31fc55a62e2afe1ed178df5ccfeda14d65` API. Decision 16 was read in full. Immutable raw routes were compared; no live catalog or provider prices were verified.
+
+## Client contract
+
+All handlers call canonical management authorization before work. The existing outer default session gate remains stricter for `/api/models-dev`: use a dashboard session, CLI token or the existing trusted local open-dashboard policy. Application API keys alone do not pass that outer gate. No auth policy file was changed. Mutations also require `canManageAccessConfig`. No startup fetch or account is required. Only the fixed public `https://models.dev/api.json` source is fetched. Server outbound proxy settings are selected per download, redirects are refused, a configured proxy fails closed, and responses are limited to 16 MiB with a five-second deadline. The bounded process cache lasts 24 hours. Failed forced refresh returns 502 and retains the previous snapshot; a stale list fallback reports `stale: true`. Shared metadata's capability-only cache cannot retain pricing, so this fetch uses the same bounded-response helper and capability normalization without replacing that cache.
+
+- `GET /api/models-dev` returns `{ fetchedAt, stale, providers: [{ id, name, modelCount }] }`.
+- `GET /api/models-dev?provider=<gateway id or alias>` returns `{ fetchedAt, stale, provider, modelsDevId, providerName, models }`. `models` is keyed by normalized ID, with `{ id, name, family, releaseDate, lastUpdated, caps, pricing }`. Missing pricing is null; zero is known zero. Prices are USD per million tokens. Existing compatible node IDs/prefixes resolve server-side to OpenAI or Anthropic metadata sources.
+- `POST /api/models-dev/refresh` accepts no body/query and returns `{ success: true, fetchedAt, providerCount }`. Failure is 502, never a false refresh success.
+- `POST /api/models-dev/import` accepts `{ provider, ids: ["selected-id"], targets?: ["pricing", "caps"] }`. Defaults import both targets. Selection is mandatory, limited to 500 IDs, and every ID/target/provider must validate before writes. Unknown keys, client URLs/proxy/source/credentials are rejected. Returns `{ success: true, provider, modelsDevId, fetchedAt, stale, caps?: { imported }, pricing?: { imported } }`. Counts identify selected records with available values, not changed fields.
+- `POST /api/models/custom/bulk` accepts `{ providerAlias, type?: "llm", ids: [...] }` and returns `{ success: true, added, skipped }`. This is the only new membership path. Existing rows are skipped. Supported types match the frozen bulk API. Invalid bodies return 400, oversized bodies 413, unauthorized calls 401, unmapped source providers 404.
+
+Import only enriches existing roster entries. The override repository stores imported capabilities under `modelsDev`, pricing remains in the existing pricing authority, and both writes share one synchronous adapter transaction. Reimport merges only selected supplied keys, preserves missing optional metadata, outer metadata and unrelated models. Manual custom capability keys win. Existing manual prices win; imported rates update on reimport only while untouched. Explicit pricing updates clear imported ownership for their fields. No schema, catalog admission rule or capabilities.js change was added. `/api/models` now includes explicitly selected custom rows; request metadata and shared public list readers apply imported caps without expanding membership.
+
+## Smallest UI integration
+
+The existing ModelsCard/batch UI writer should load the provider endpoint, keep a selected-ID set, show fetchedAt/stale and the synthetic catalog price units, then post those IDs to import for chosen targets. Adding models requires a separate explicit action posting the same IDs to custom/bulk before refreshing canonical model readers. Refresh posts an empty body. Show 400/401/404/413/502 errors and retain current UI state after failure. No UI, story or inventory file was edited. UI demonstration remains required; this is not whole-head #4960 completion.
+
+## Evidence
+
+First mandatory anti-slop run passed at the starting head, zero diagnostics across 3517 files. Private evidence directory is `/var/tmp/dd4960.mCwX9E`. Focused runtime evidence is recorded below after execution. Tests use literal synthetic prices and mocked HTTP, real private SQLite handlers/repositories, reopen and shared public readers. No live-price or financial claim is made.
+
+First focused command at head `b52abf2bad787ee9f20afd49b7907021ef20679a` exited 1, 6 passed and 2 failed. Evidence: `/var/tmp/dd4960.mCwX9E/tests.log` and `tests.exit`. Assertions: provider-node fixture violated required createdAt; `loadCustomCapabilities` returned undefined contextWindow instead of 64000. The fixture now supplies timestamps. The reader now includes imported metadata in its existing enrichment condition while retaining its custom/registry membership requirement. No baseline, suppression or selector changed.
+
+Additional provenance assertions exposed a fixture expectation error: `verified.log`/`verified.exit`, same starting SHA, command exited 1 with 10 passed/1 failed. The unknown synthetic model has no maxInput and no maxInput source entry; it does not carry a default provenance label. The assertion now explicitly requires both to remain undefined, while imported context and manual output retain their exact custom source labels. No production capability table, baseline or selector changed.
+
+## Current UI handoff locations
+
+In `src/app/(dashboard)/dashboard/providers/components/ModelsCard.js`, keep the existing `providerId`, `providerAlias`, `effectiveType`, `fetchData` and `customModelChanged` event. The smallest integration changes are:
+
+1. Add catalog rows, freshness/error state and a selected-ID set beside `customModels` state in `ModelsCard`. Load `/api/models-dev?provider=${encodeURIComponent(providerId)}` only when the metadata picker opens.
+2. Add an import handler next to `handleAddCustomModel` that posts `{ provider: providerId, ids: [...selectedIds], targets }` to `/api/models-dev/import`. Read the JSON error before updating UI state. On success reload canonical model metadata.
+3. Add an explicit selection handler there that posts `{ providerAlias, type: effectiveType, ids: [...selectedIds] }` to `/api/models/custom/bulk`. On success use the existing `await fetchData()` and `window.dispatchEvent(new CustomEvent("customModelChanged"))` refresh sequence. Metadata import never calls this handler implicitly.
+4. Add an empty-body refresh POST, then reload provider metadata. Reuse the active batch UI's selected IDs rather than introducing another selection authority. Keep the existing single-model add/delete and test controls.
+
+These are integration instructions for the active UI writer, not UI changes or UI acceptance evidence.
+
+Final focused evidence: `timeout 295 pnpm run lint:anti-slop` passed with zero diagnostics across 3517 files, followed by `cd tests && timeout 295 node node_modules/vitest/vitest.mjs run unit/models-dev-import-api-4960.test.js unit/models-dev-persistence-4960.test.js unit/models-dev-readback-4960.test.js --maxWorkers=2`, 3 files and 11 tests passed, exit 0. Raw logs and status: `/var/tmp/dd4960.mCwX9E/provenance-fixed.log` and `provenance-fixed.exit`. Commands used env -i and private HOME/DATA_DIR/TMPDIR/cache. Tests used real better-sqlite3 adapters and literal synthetic fixtures. Functional HTTP was mocked; immutable upstream raw files were fetched for comparison. The pnpm wrapper also performed dependency setup/package-registry checks on the initial run. Test dependencies reuse the existing parent installation through an ignored local symlink. `git diff --check` passed. The generated anti-slop bundle was restored to its tracked bytes. No full suite, build, browser, server, Docker, account, provider, host settings, production data, PR or push was used.

@@ -68,3 +68,23 @@ export async function deleteModelCapabilityOverride(provider, modelId, overrideK
     [provider, modelId, overrideKey]
   );
 }
+/** Imported metadata shares the override authority without becoming membership. */
+export async function getImportedModelMetadata() {
+  const db = await getAdapter();
+  const result = {};
+  for (const row of db.all("SELECT provider, modelId, overrideValue FROM modelCapabilityOverrides WHERE overrideKey = 'modelsDev'")) {
+    (result[row.provider] ||= {})[row.modelId] = JSON.parse(row.overrideValue);
+  }
+  return result;
+}
+
+export function writeImportedModelMetadata(db, provider, modelId, metadata) {
+  const row = db.get("SELECT overrideValue FROM modelCapabilityOverrides WHERE provider = ? AND modelId = ? AND overrideKey = 'modelsDev'", [provider, modelId]);
+  const previous = row ? JSON.parse(row.overrideValue) : {};
+  const present = Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== null));
+  const value = { ...previous, ...present, caps: { ...previous.caps, ...metadata.caps } };
+  db.run(`INSERT INTO modelCapabilityOverrides(provider, modelId, overrideKey, overrideValue, refreshedAt)
+    VALUES(?, ?, 'modelsDev', ?, datetime('now')) ON CONFLICT(provider, modelId, overrideKey)
+    DO UPDATE SET overrideValue = excluded.overrideValue, refreshedAt = excluded.refreshedAt`,
+  [provider, modelId, JSON.stringify(value)]);
+}

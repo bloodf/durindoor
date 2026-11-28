@@ -1525,6 +1525,9 @@ export async function handleComboChat({
   autoSwitch = true,
   // Chat-only: retry once, then fall through, on a 200 whose chat payload is
   // empty. Media routes turn it off; an empty transcript or fetch is a result.
+  // Contract (#2766): that single retry is classified with the first response.
+  // A tunneled HTTP 200 error is not success. A non-OK retry keeps its status,
+  // headers, retry-after, and request-scoped, terminal, and local flags.
   checkEmptyBody = true,
   // Only the chat handler opts in. TTS, image, search and fetch bodies are not
   // a user chat turn (a TTS `input` is the utterance), so they never go to Jev.
@@ -1727,7 +1730,7 @@ export async function handleComboChat({
     (attemptBody, model, attemptSignal) => handleSingleModel(attemptBody, model, attemptSignal, { reportComboPolicyRejections: true }) :
     handleSingleModel;
 
-  for (let i = 0; i < rotatedModels.length; i++) {
+  members: for (let i = 0; i < rotatedModels.length; i++) {
     if (signal?.aborted) return abortedResponse();
     const modelStr = rotatedModels[i];
     log.info("COMBO", `Trying model ${i + 1}/${rotatedModels.length}: ${modelStr}`);
@@ -1775,14 +1778,18 @@ export async function handleComboChat({
         }
       };
 
-      const result = await runAttempt();
+      let result = await runAttempt();
+      // One empty-body retry re-enters this classifier. Do not classify it apart
+      // from the first response (#2766).
+      let emptyBodyRetried = false;
+      classifyAttempt: for (;;) {
 
       // A timed-out attempt may return a 499 Response; treat it as a deadline miss
       // rather than a genuine failure and fall back to the next model.
       if (result?.status === 499 && attemptSignal?.aborted) {
         releaseFailedAffinity(modelStr, i);
         log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms, falling to next`);
-        continue;
+        continue members;
       }
       if (result.claudeRequestScoped === true) {
         releaseFailedAffinity(modelStr, i);
@@ -1809,7 +1816,7 @@ export async function handleComboChat({
           // A 200 has no error status of its own; 503 keeps status and message paired (decolua/9router#4823).
           recordFailure(HTTP_STATUS.SERVICE_UNAVAILABLE, upstreamError);
           log.warn("COMBO", `Model ${modelStr} returned 200 with an error, trying next`);
-          continue;
+          continue members;
         }
 
         // OmniRoute #21066: a 200 saying the model is gone is a failed member.
@@ -1823,7 +1830,7 @@ export async function handleComboChat({
         const jsonNotice = await detectUnavailableNotice(result);
         if (jsonNotice) {
           failOverNotice(jsonNotice);
-          continue;
+          continue members;
         }
 
         let successfulResult = result;
@@ -1833,12 +1840,12 @@ export async function handleComboChat({
           if (notice) {
             replayBody?.cancel("combo member reported itself unavailable").catch(() => {});
             failOverNotice(notice);
-            continue;
+            continue members;
           }
           if (billingNotice) {
             replayBody?.cancel("combo member answered with a billing notice").catch(() => {});
             failOverNotice(billingNotice, HTTP_STATUS.PAYMENT_REQUIRED, "a billing");
-            continue;
+            continue members;
           }
           if (!hasContent && result.claudeFast === true) {
             releaseFailedAffinity(modelStr, i);
@@ -1868,7 +1875,7 @@ export async function handleComboChat({
             releaseFailedAffinity(modelStr, i);
             recordFailure(HTTP_STATUS.SERVICE_UNAVAILABLE, "Provider returned an empty stream");
             log.warn("COMBO", `Model ${modelStr} returned an empty stream, trying next`);
-            continue;
+            continue members;
           }
           if (replayBody) {
             successfulResult = new Response(replayBody, {
@@ -1878,23 +1885,21 @@ export async function handleComboChat({
             });
           }
         } else if (checkEmptyBody && !body?.stream && await isBodyEmpty(result)) {
-          log.warn("COMBO", `Model ${modelStr} returned 200 but empty body, retrying once`);
-          // Reuse runAttempt so the retry keeps the buffered attemptBody,
-          // attemptSignal, and comboTimeoutMs deadline from the first attempt.
-          const retryResult = await runAttempt();
-          if (retryResult?.status === 499 && attemptSignal?.aborted) {
-            releaseFailedAffinity(modelStr, i);
-            log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms, falling to next`);
-            continue;
+          // The retry is classified from the top of this loop, so it cannot
+          // skip tunneled-error, fallback, or local-flag handling (#2766).
+          if (!emptyBodyRetried) {
+            emptyBodyRetried = true;
+            log.warn("COMBO", `Model ${modelStr} returned 200 but empty body, retrying once`);
+            // Reuse runAttempt so the retry keeps the buffered attemptBody,
+            // attemptSignal, and comboTimeoutMs deadline from the first attempt.
+            result = await runAttempt();
+            continue classifyAttempt;
           }
-          if (!retryResult.ok || await isBodyEmpty(retryResult)) {
-            if (comboStrategy === "smart-scoring") _updateScore(comboName, modelStr, false, HTTP_STATUS.BAD_GATEWAY);
-            releaseFailedAffinity(modelStr, i);
-            recordFailure(HTTP_STATUS.BAD_GATEWAY, "Provider returned empty content");
-            log.warn("COMBO", `Model ${modelStr} still empty after retry, falling to next`);
-            continue;
-          }
-          successfulResult = retryResult;
+          if (comboStrategy === "smart-scoring") _updateScore(comboName, modelStr, false, HTTP_STATUS.BAD_GATEWAY);
+          releaseFailedAffinity(modelStr, i);
+          recordFailure(HTTP_STATUS.BAD_GATEWAY, "Provider returned empty content");
+          log.warn("COMBO", `Model ${modelStr} still empty after retry, falling to next`);
+          continue members;
         }
 
         if (comboStrategy === "smart-scoring") _updateScore(comboName, modelStr, true, null);
@@ -1967,12 +1972,12 @@ export async function handleComboChat({
       if (result[LOCAL_REQUEST_ERROR]) {
         releaseFailedAffinity(modelStr, i);
         requestScopedResult ??= result;
-        continue;
+        continue members;
       }
       if (result[LOCAL_POLICY_REJECTION]) {
         localPolicyRejections++;
         releaseFailedAffinity(modelStr, i);
-        continue;
+        continue members;
       }
 
       // Check if should fallback to next model
@@ -1997,7 +2002,7 @@ export async function handleComboChat({
         requestScopedResult ??= result;
         recordFailure(result.status, errorText || String(result.status));
         log.warn("COMBO", `Model ${modelStr} rejected the request (${result.status}), trying next`, { status: result.status });
-        continue;
+        continue members;
       }
 
       if (!shouldFallback) {
@@ -2023,6 +2028,8 @@ export async function handleComboChat({
       releaseFailedAffinity(modelStr, i);
       recordFailure(result.status, errorText || String(result.status));
       log.warn("COMBO", `Model ${modelStr} failed, trying next`, { status: result.status });
+      continue members;
+      }
     } catch (error) {
       // The provider already completed billable work. A ledger failure must not
       // become another dispatch, a provider-health penalty, or a masked abort.

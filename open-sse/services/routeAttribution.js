@@ -1,3 +1,4 @@
+import { isString } from "../../src/shared/utils/typeChecks.js";
 import { ROUTE_ATTRIBUTION } from "../config/routeAttribution.js";
 
 // Only responses annotated in this module may contribute nested attribution.
@@ -6,7 +7,7 @@ const trustedAttribution = new WeakMap();
 const EXPOSED_HEADERS = Object.values(ROUTE_ATTRIBUTION.headers);
 
 export function safeToken(value) {
-  return (typeof value === "string" ? value : "")
+  return (isString(value) && Object(value) !== value ? value : "")
     .trim()
     .replace(/[^A-Za-z0-9._:/-]+/g, "-")
     .slice(0, ROUTE_ATTRIBUTION.maxTokenLength);
@@ -21,7 +22,7 @@ export function splitModel(value) {
 }
 
 export function list(value) {
-  return (typeof value === "string" ? value : "")
+  return (isString(value) && Object(value) !== value ? value : "")
     .split(",")
     .map(safeToken)
     .filter(Boolean);

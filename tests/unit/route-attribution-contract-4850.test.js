@@ -101,6 +101,9 @@ describe("frozen #4850 attribution foundation", () => {
   it("sanitizes control characters, bounds tokens and deduplicates at 32 attempts", () => {
     expect(safeToken("  p/model\r\nInjected: yes\u0000\u007f☃  ")).toBe("p/model-Injected:-yes-");
     expect(safeToken({ toString() { throw new Error("not a public name"); } })).toBe("");
+    expect(safeToken(new String("boxed-name"))).toBe("");
+    expect(safeToken({ [Symbol.toStringTag]: "String" })).toBe("");
+    expect(list({ [Symbol.toStringTag]: "String" })).toEqual([]);
     expect(safeToken("a".repeat(161))).toHaveLength(160);
     expect(splitModel("provider/path/model")).toEqual({ leaf: "provider/path/model", provider: "provider", model: "path/model" });
     expect(list(" model-a,model-b\nattack,, model-a ")).toEqual(["model-a", "model-b-attack", "model-a"]);

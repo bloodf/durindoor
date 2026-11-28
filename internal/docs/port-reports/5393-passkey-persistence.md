@@ -33,7 +33,7 @@ Not done in this unit:
 - Auth routes, the login limiter, password step-up, and MFA claim retention
 - `dashboardSession.js` does not load `getPasskeyById` or `passkeySessionAllows`. A later login check has to pass the token `iat` as `issuedAt`
 - Passkey UI (`PasskeysCard`, login page) stays behind #2705 and #2738
-- These existing tests still expect tip 39 and were not edited: `tests/unit/1131-migration-parity.test.js`, `tests/unit/1131-capture-storage.test.js`, `tests/unit/db-migration-chain.test.js`. `tests/unit/db-migrations-registry.test.js` compares the registered maximum, so it follows 40
+- Tip pins now expect 40: `tests/unit/1131-migration-parity.test.js`, `tests/unit/1131-capture-storage.test.js`, `tests/unit/db-migration-chain.test.js` (applied list includes 40), and `tests/unit/api-key-stable-usage-accounting.test.js` (`applied: 11`, `to: 40`). `tests/unit/db-migrations-registry.test.js` compares the registered maximum, so it follows 40
 - No browser WebAuthn ceremony, full suite, or live database
 
 ## Evidence

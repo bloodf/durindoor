@@ -1,3 +1,10 @@
+// Contract: a quota poll shares ONE absolute deadline across headers and body.
+// The Claude OAuth poll is the reference implementation (`fetchReadWithTimeout`
+// in open-sse/services/usage/shared.js): when the deadline fires, the request
+// is aborted, the body is released, and the cached quota survives the failed
+// refresh. The sibling quota handlers (ClinePass, Synthetic, OpenCode Go,
+// Google/Antigravity) use the same helper — their coverage lives in
+// unit/clinepass-usage.test.js (#2757).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: vi.fn() }));

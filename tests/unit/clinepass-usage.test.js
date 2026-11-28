@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: vi.fn(),
@@ -148,6 +148,70 @@ describe("getUsageForProvider(clinepass)", () => {
     expect(proxyAwareFetch).not.toHaveBeenCalled();
     expect(usage.message).toMatch(/access token or API key/i);
   });
+});
+
+// #2757 — quota request deadlines must cover the BODY read, not only the headers.
+//
+// Contract under test:
+//   - ClinePass answers 200 with prompt headers and then stalls its body. The
+//     usage call must still settle at the bounded deadline instead of hanging
+//     on `response.json()` forever.
+//   - The stalled request must be cancelled, not merely abandoned: the abort
+//     signal handed to the transport has to fire.
+//   - The deadline is unchanged by the fix (10s), and the success/error paths
+//     keep their existing messages and quota mapping.
+//
+// The transport is inert: no network, no live provider, no real timers.
+const CLINEPASS_DEADLINE_MS = 10_000;
+
+/** Headers arrive immediately; the body never finishes. */
+const stalledBody = () => new Response(new ReadableStream({ start() {} }), { status: 200 });
+
+/** No headers at all — the request settles only when the caller aborts it. */
+const hangUntilAborted = (_url, options) => new Promise((_resolve, reject) => {
+  options.signal?.addEventListener("abort", () => reject(new Error("This operation was aborted")), { once: true });
+});
+
+describe("getUsageForProvider(clinepass) request deadline", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    proxyAwareFetch.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("settles at the deadline when the body stalls after prompt headers", async () => {
+    proxyAwareFetch.mockResolvedValueOnce(stalledBody());
+
+    const pending = getUsageForProvider({
+      provider: "clinepass",
+      accessToken: "workos:stalled.token",
+    });
+    await vi.advanceTimersByTimeAsync(CLINEPASS_DEADLINE_MS);
+    const usage = await pending;
+
+    expect(usage.quotas).toBeUndefined();
+    expect(usage.message).toMatch(/request failed/i);
+    // The stalled request is cancelled, not left running.
+    expect(proxyAwareFetch.mock.calls[0][1].signal.aborted).toBe(true);
+  }, 2_000);
+
+  it("aborts a request that never answers with headers", async () => {
+    proxyAwareFetch.mockImplementationOnce(hangUntilAborted);
+
+    const pending = getUsageForProvider({
+      provider: "clinepass",
+      accessToken: "workos:hung.token",
+    });
+    await vi.advanceTimersByTimeAsync(CLINEPASS_DEADLINE_MS);
+    const usage = await pending;
+
+    expect(usage.quotas).toBeUndefined();
+    expect(usage.message).toMatch(/request failed/i);
+    expect(proxyAwareFetch.mock.calls[0][1].signal.aborted).toBe(true);
+  }, 2_000);
 });
 
 describe("parseQuotaData(clinepass)", () => {

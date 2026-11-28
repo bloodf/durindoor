@@ -60,6 +60,17 @@ export function normalizeCloudCodeProjectId(project) {
   return null;
 }
 
+/**
+ * Fetch response headers under a deadline.
+ *
+ * The deadline covers the HEADERS phase only: the timer is cleared as soon as
+ * the response arrives, so a body read performed afterwards is unbounded. A
+ * provider that answers with prompt headers and then stalls its body would
+ * leave the caller pending forever.
+ *
+ * Callers that read a body MUST use `fetchReadWithTimeout` (or
+ * `fetchTextWithTimeout`) so headers and body share one absolute deadline.
+ */
 export async function fetchWithTimeout(url, opts, ms = 10000, proxyOptions = null) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);
@@ -85,7 +96,14 @@ function waitWithAbort(promise, signal, onAbort) {
   });
 }
 
-/** Fetch headers, then run `read` on the response, under one absolute deadline. */
+/**
+ * Fetch headers, then run `read` on the response, under one absolute deadline.
+ *
+ * `read` runs for every status, so a caller that parses JSON only for some
+ * statuses has to gate the parse itself. When the deadline fires, the request
+ * is aborted and the response body is released, so a stalled body cannot pin
+ * the caller (or an in-flight registry entry) forever.
+ */
 export async function fetchReadWithTimeout(url, opts, read, ms = 10000, proxyOptions = null) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);

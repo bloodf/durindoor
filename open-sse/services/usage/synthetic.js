@@ -7,9 +7,18 @@
  */
 
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const QUOTAS_URL = U("synthetic").url || "https://api.synthetic.new/v2/quotas";
+
+/**
+ * Synthetic reports quotas only on a 2xx; the other statuses are answered from
+ * the status line alone, so those bodies are never parsed.
+ */
+function readQuotasBody(response) {
+  if (!response.ok) return null;
+  return response.json().catch(() => ({}));
+}
 
 /**
  * @param {string|null|undefined} apiKey
@@ -21,7 +30,9 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
   }
 
   try {
-    const response = await fetchWithTimeout(
+    // Headers and body share one deadline: a provider that answers with prompt
+    // headers and then stalls its body must not pin this usage call.
+    const { response, body: data } = await fetchReadWithTimeout(
       QUOTAS_URL,
       {
         method: "GET",
@@ -31,6 +42,7 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
           Accept: "application/json",
         },
       },
+      readQuotasBody,
       10000,
       proxyOptions,
     );
@@ -42,7 +54,6 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
       return { plan: "Synthetic", message: `Synthetic usage API error (${response.status})` };
     }
 
-    const data = await response.json().catch(() => ({}));
     // Search has its own hourly request bucket, independent of the plan.
     const search = data?.search?.hourly;
     const searchTotal = toFiniteNumber(search?.limit, 0);

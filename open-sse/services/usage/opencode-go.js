@@ -8,7 +8,7 @@
  * `opencode` remains separate.
  */
 
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 
 const USAGE = U("opencode-go");
@@ -73,14 +73,27 @@ export function classifyOpenCodeGoValidation(response, bodyText) {
   return { valid: false, error: "Provider unavailable - try again later" };
 }
 
+/**
+ * Go answers a spent plan with a 403 EntitlementError, so that status parses
+ * JSON as well; the other non-2xx statuses are read from the status line only.
+ */
+function readUsageBody(response) {
+  if (response.status === 403) return response.json().catch(() => null);
+  if (!response.ok) return null;
+  return response.json();
+}
+
 /** Fetch authenticated OpenCode Go quota windows. */
 export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
   if (!apiKey) return { message: "OpenCode Go API key not available." };
 
   try {
-    const response = await fetchWithTimeout(
+    // Headers and body share one deadline: a provider that answers with prompt
+    // headers and then stalls its body must not pin this usage call.
+    const { response, body } = await fetchReadWithTimeout(
       OPENCODE_GO_USAGE_URL,
       { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } },
+      readUsageBody,
       10000,
       proxyOptions
     );
@@ -90,7 +103,7 @@ export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
     // Upstream #3791: a 403 EntitlementError means the key is valid but has no
     // Go subscription — report it distinctly instead of as an auth failure.
     if (response.status === 403) {
-      const error = await response.json().catch(() => null);
+      const error = body;
       return {
         plan: "OpenCode Go",
         message: error?.error?.type === "EntitlementError" ?
@@ -100,7 +113,7 @@ export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
     }
     if (!response.ok) return { message: `OpenCode Go usage API error (${response.status}).` };
 
-    const parsed = parseOpenCodeGoUsage(await response.json());
+    const parsed = parseOpenCodeGoUsage(body);
     if (!parsed) return { plan: "OpenCode Go", message: "OpenCode Go reported no usage windows.", quotas: {} };
     return { plan: "OpenCode Go", ...parsed };
   } catch (error) {

@@ -12,7 +12,7 @@
 
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 import { buildClineHeaders } from "../../shared/clineAuth.js";
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const WINDOW_LABELS = {
   five_hour: "Session (5h)",
@@ -47,6 +47,15 @@ function buildAuthHeaders(accessToken, apiKey) {
 }
 
 /**
+ * ClinePass reports limits only on a 2xx; every other status is answered from
+ * the status line alone, so those bodies are never parsed.
+ */
+function readUsageBody(response) {
+  if (!response.ok) return null;
+  return response.json().catch(() => null);
+}
+
+/**
  * @param {string|null|undefined} accessToken
  * @param {string|null|undefined} apiKey
  * @param {object|null} proxyOptions
@@ -63,9 +72,12 @@ export async function getClinepassUsage(accessToken = null, apiKey = null, proxy
   }
 
   try {
-    const response = await fetchWithTimeout(
+    // Headers and body share one deadline: a provider that answers with prompt
+    // headers and then stalls its body must not pin this usage call.
+    const { response, body } = await fetchReadWithTimeout(
       usageUrl,
       { method: "GET", headers, redirect: "error" },
+      readUsageBody,
       10000,
       proxyOptions,
     );
@@ -84,7 +96,6 @@ export async function getClinepassUsage(accessToken = null, apiKey = null, proxy
       };
     }
 
-    const body = await response.json().catch(() => null);
     if (!body || !isObject(body)) {
       return { message: "ClinePass usage response was not JSON." };
     }

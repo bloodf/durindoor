@@ -4,6 +4,8 @@ Status: local source-preserving preparation only. This report does not claim REA
 
 ## Frozen scope and disposition
 
+Historical source-preparation report, retained on the native branch; it is not part of frozen #2733 (`375c54797482bb8a6544adb8b048f803b4787a48`). Its test and gate statements describe the recorded preparation snapshot, not execution performed for #2733.
+
 - Frozen source range: `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b` to `8f4fc37ee778aeb99f59e450de5ff932e95dae1b`.
 - Current main checked before preparation: `origin/main` at `1f86b3852f74cf07c8e04f8c925235d4e3d684b8`.
 - The recovery inventory and plan assign this slice as `slice-HUGGINGFACE_TTS` (seven paths). Each path is absent on current main; there is no inventory claim for these paths. The local staged-source branch `orq/tp47m5/native-huggingface-tts-a1` exists at source commit `8b687a04208c864b640e72fff002a6611d03e05a`; it is not a current-main claim and was not used as the candidate base.

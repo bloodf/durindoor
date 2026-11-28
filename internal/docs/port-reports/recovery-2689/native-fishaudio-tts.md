@@ -4,6 +4,8 @@
 
 ## Frozen source and current main
 
+Historical source-preparation report, retained on the native branch; it is not part of frozen #2733 (`375c54797482bb8a6544adb8b048f803b4787a48`). The old `62d08b` source-base conflict was resolved in the exact frozen `8f4fc37` test row: blob `d17fe63d8c99a79634b3d01078f80245f5b7774b` expects `acceptedJob` for billable unknown 503 work. This is immutable source evidence, not a claim that a test was executed here.
+
 - Frozen base: `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`.
 - Frozen head: `8f4fc37ee778aeb99f59e450de5ff932e95dae1b`.
 - Frozen base tree: `b72c25f3ab7cc7eba224e398fe039d8680061326`; frozen head tree: `f09e17b017ec0b43475e201f8f921341d0fa140d6`.

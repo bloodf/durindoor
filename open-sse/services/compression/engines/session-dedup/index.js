@@ -7,20 +7,21 @@
  * Algorithm (two-pass, suffix-block content-addressed):
  *   Pass 1 — scan all non-system messages. For each message, enumerate suffix
  *             line blocks (lines[start..end-of-message]) that meet minBlockChars
- *             and minBlockLines. Hash each block. Record the first TURN that
+ *             and minBlockLines. Hash each block. Record the first turn that
  *             owns each hash.
- *   Pass 2 — for each non-system message (turn index i), find blocks whose hash
- *             was first seen in a STRICTLY EARLIER TURN (turn index j < i).
+ *   Pass 2 — between text entries, find blocks whose hash was first seen in a
+ *             STRICTLY EARLIER turn (owner turn index j < this entry's turn).
  *             Replace the LONGEST such block's text with
  *             `[dedup:ref sha=<24hex>]`. First occurrence is always kept intact.
+ *             A single text entry keeps the existing within-message branch.
  *
- * Entry identity vs turn order: every text entry carries two separate identities.
- *   - `entryId` — collision-free identity used to look up the replacement of that
- *     exact entry (string content: `s:<turn>`; text part: `p:<turn>:<part>`).
- *     It never encodes the turn index, so a multipart part can never collide with
- *     a string message in the replacement map.
- *   - `turnIdx` — the original message index, used for every earlier-owner
- *     comparison. Turn order is the only ordering the algorithm consults.
+ * Entry identity vs turn order: every text entry carries two separate fields.
+ *   - `entryId` — collision-free replacement key (string content: `s:<turn>`;
+ *     text part: `p:<turn>:<part>`). The id contains the turn index, and a part
+ *     id also contains the part index, so keys do not collide. Those embedded
+ *     indices are not ordering values.
+ *   - `turnIdx` — the original message index. Strict earlier-turn applies
+ *     between entries by comparing `turnIdx`, not by reading the id.
  *
  * Greedy, longest-first replacement: sort duplicate blocks by length descending;
  * replace the longest block first so shorter overlapping candidates are skipped.
@@ -30,7 +31,8 @@
  *   - Never touch multipart content parts other than `type: "text"`.
  *   - Only dedup blocks ≥ minBlockChars (default 80 chars) AND ≥ MIN_BLOCK_LINES lines.
  *   - First occurrence is ALWAYS kept intact; only later identical occurrences are replaced.
- *   - Entries of the same turn never replace each other; dedup is cross-turn only.
+ *   - Between entries, a turn does not replace itself. The single-entry
+ *     within-message branch remains.
  */
 
 import crypto from "node:crypto";
@@ -126,8 +128,8 @@ function dedupeWithinMessage(text, minBlockChars) {
 
 /**
  * Collision-free identity of a text entry, used to look up its replacement.
- * String content and multipart text parts live in separate key spaces, so a
- * part can never collide with a string message.
+ * The id contains the turn index (`s:<turn>`, `p:<turn>:<part>`) so a part
+ * cannot collide with a string message. It is not an ordering value.
  */
 const stringEntryId = (turnIdx) => `s:${turnIdx}`;
 const partEntryId = (turnIdx, partIdx) => `p:${turnIdx}:${partIdx}`;
@@ -177,8 +179,9 @@ function dedupMessageTexts(entries, minBlockChars) {
 }
 
 /**
- * Text entries of one message. `entryId` identifies the entry in the replacement
- * map; `turnIdx` is the original message index used for earlier-owner checks.
+ * Text entries of one message. `entryId` is the replacement-map key. It contains
+ * the turn index but is not an ordering value. `turnIdx` is the original message
+ * index used when a later entry checks for a strictly earlier owner.
  */
 function collectTextEntries(msg, turnIdx) {
   if (msg.role === "system") return [];
@@ -204,7 +207,12 @@ function collectTextEntries(msg, turnIdx) {
 function processMessages(messages, minBlockChars) {
   const entries = [];
   for (let i = 0; i < messages.length; i++) {
-    entries.push(...collectTextEntries(messages[i], i));
+    const textEntries = collectTextEntries(messages[i], i);
+    // One push per entry. Spreading the part list is a positional argument
+    // list and throws RangeError before any dedup work.
+    for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
+      entries.push(textEntries[entryIndex]);
+    }
   }
 
   if (entries.length === 0) {

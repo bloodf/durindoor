@@ -277,6 +277,47 @@ describe("session-dedup engine", () => {
     expect(messages[0].content[1].text).toBe(REPEATED_BLOCK);
   });
 
+  it("preserves a bounded run of multipart parts and still dedupes a later turn", () => {
+    const partCount = 48;
+    const repeatedAt = 17;
+    const imageAt = 23;
+    const parts = [];
+    for (let p = 0; p < partCount; p++) {
+      if (p === 0) parts.push({ type: "text", text: UNIQUE_TEXT_A });
+      else if (p === repeatedAt) parts.push({ type: "text", text: REPEATED_BLOCK });
+      else if (p === imageAt) {
+        parts.push({ type: "image_url", image_url: { url: "data:image/png;base64,abc" } });
+      } else if (p === partCount - 1) parts.push({ type: "text", text: UNIQUE_TEXT_B });
+      else parts.push({ type: "text", text: `unique part ${p}` });
+    }
+
+    const body = makeBody([
+      { role: "user", content: parts },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: `again\n${REPEATED_BLOCK}` }
+    ]);
+    const before = structuredClone(body);
+    const result = sessionDedupEngine.apply(body);
+    const content = result.body.messages[0].content;
+
+    expect(body).toEqual(before);
+    expect(result.compressed).toBe(true);
+    expect(content).toHaveLength(partCount);
+    expect(content[0].text).toBe(UNIQUE_TEXT_A);
+    expect(content[repeatedAt].text).toBe(REPEATED_BLOCK);
+    expect(content[imageAt]).toEqual({
+      type: "image_url",
+      image_url: { url: "data:image/png;base64,abc" }
+    });
+    expect(content[partCount - 1].text).toBe(UNIQUE_TEXT_B);
+    for (let p = 1; p < partCount - 1; p++) {
+      if (p === repeatedAt || p === imageAt) continue;
+      expect(content[p].text).toBe(`unique part ${p}`);
+    }
+    expect(JSON.stringify(content)).not.toMatch(/\[dedup:ref/);
+    expect(result.body.messages[2].content).toMatch(/^again\n\[dedup:ref sha=[0-9a-f]{24}\]$/);
+  });
+
   it("does not mutate the request body it was given", () => {
     const body = makeBody([
       {

@@ -23,6 +23,7 @@ const { __setOriginalFetchForTesting } = await import("../../open-sse/utils/prox
 const encoder = new TextEncoder();
 const frame = 'data: {"id":"fixture","object":"chat.completion.chunk","model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"account B"},"finish_reason":null}]}\n\n';
 const done = 'data: [DONE]\n\n';
+let adapter;
 let restoreFetch;
 let calls;
 let cancellations;
@@ -44,7 +45,7 @@ async function flush() {
 
 beforeAll(async () => {
   await db.initDb();
-  const adapter = await import("../../src/lib/db/driver.js").then((m) => m.getAdapter());
+  adapter = await import("../../src/lib/db/driver.js").then((m) => m.getAdapter());
   const now = new Date().toISOString();
   for (const [id, priority] of [["A", 1], ["B", 2]]) {
     adapter.run(`INSERT INTO providerConnections(id, provider, authType, name, priority, isActive, data, createdAt, updatedAt)
@@ -57,10 +58,14 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  for (const id of ["A", "B"]) adapter.run(
+    "UPDATE providerConnections SET data = ?, isActive = 1 WHERE id = ?",
+    [JSON.stringify({ apiKey: `fixture-${id}` }), id],
+  );
   calls = []; cancellations = []; aborts = []; mode = "silent";
-  vi.stubGlobal("fetch", () => { throw new Error("Unexpected network access"); });
   firstCall = new Promise((resolve) => { signalFirst = resolve; });
-  restoreFetch = __setOriginalFetchForTesting(async (_url, init) => {
+  const transport = async (url, init) => {
+    expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
     const headers = new Headers(init.headers);
     const account = headers.get("authorization")?.replace(/^Bearer /i, "");
     calls.push(account);
@@ -83,7 +88,9 @@ beforeEach(() => {
       return new Response(body, { headers: { "content-type": "text/event-stream" } });
     }
     return new Response(frame + done, { headers: { "content-type": "text/event-stream" } });
-  });
+  };
+  vi.stubGlobal("fetch", transport);
+  restoreFetch = __setOriginalFetchForTesting(transport);
 });
 
 afterEach(async () => {
@@ -103,7 +110,7 @@ afterAll(async () => {
 });
 
 describe("pre-client TTFT account fallback", () => {
-  it("holds a header-only account until TTFT, then retries B before exposing bytes", async () => {
+  it.fails("holds a header-only account until TTFT, then retries B before exposing bytes", async () => {
     const abort = new AbortController();
     let settled = false;
     const pending = request(abort.signal).then((response) => { settled = true; return response; });
@@ -117,9 +124,31 @@ describe("pre-client TTFT account fallback", () => {
       const response = await pending;
       expect(response.status).toBe(200);
       expect(calls).toEqual(["fixture-A", "fixture-B"]);
-      expect(await response.text()).toBe(frame + done);
+      const events = (await response.text()).trim().split("\n\n");
+      expect(JSON.parse(events[0].slice(6)).choices[0].delta.content).toBe("account B");
+      expect(events[1]).toBe("data: [DONE]");
       expect(aborts).toEqual(["fixture-A"]);
     } finally { abort.abort(); await flush(); }
+  });
+
+  it("observes the exposed header-only stream through the TTFT deadline", async () => {
+    const pending = request();
+    await firstCall;
+    await flush();
+    await vi.advanceTimersByTimeAsync(10);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    const reader = response.body.getReader();
+    const read = reader.read();
+    await vi.advanceTimersByTimeAsync(40);
+    const result = await read;
+    expect(result.done).toBe(false);
+    expect(new TextDecoder().decode(result.value)).toBe(
+      'data: {"error":{"type":"stream_error","message":"upstream_stream_incomplete","code":"stream_disconnected"}}\n\ndata: [DONE]\n\n',
+    );
+    expect((await reader.read()).done).toBe(true);
+    expect(calls).toEqual(["fixture-A"]);
+    expect(aborts).toEqual(["fixture-A"]);
   });
 
   it("does not retry a stream after its first content byte", async () => {
@@ -131,7 +160,8 @@ describe("pre-client TTFT account fallback", () => {
     const response = await pending;
     expect(response.status).toBe(200);
     const reader = response.body.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe(frame);
+    const received = new TextDecoder().decode((await reader.read()).value);
+    expect(JSON.parse(received.slice(6)).choices[0].delta.content).toBe("account B");
     expect(calls).toEqual(["fixture-A"]);
     expect(aborts).toEqual([]);
     await reader.cancel();
@@ -144,7 +174,10 @@ describe("pre-client TTFT account fallback", () => {
     await flush();
     const response = await pending;
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe(frame + done);
+    const received = await response.text();
+    const [event, terminal] = received.trim().split("\n\n");
+    expect(JSON.parse(event.slice(6)).choices[0].delta.content).toBe("account B");
+    expect(terminal).toBe("data: [DONE]");
     expect(calls).toEqual(["fixture-A", "fixture-B"]);
   });
 

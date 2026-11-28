@@ -11,6 +11,20 @@ const REPEATED_BLOCK = `function expensiveCalc(x) {
   return b;
 }`;
 
+// Unique text that qualifies as a suffix block (≥80 chars, ≥3 lines) but appears
+// only once in the request, so it must never be replaced by a dedup marker.
+const UNIQUE_TEXT_A = [
+  "Alpha attachment note that appears exactly once in the whole request.",
+  "It spans more than one line so it can qualify as a suffix block.",
+  "The third line keeps this block above the minimum line count."
+].join("\n");
+
+const UNIQUE_TEXT_B = [
+  "Bravo attachment note that appears exactly once in the whole request.",
+  "It spans more than one line so it can qualify as a suffix block.",
+  "The third line keeps this block above the minimum line count."
+].join("\n");
+
 const makeBody = (messages) => ({ model: "gpt-4", messages });
 
 describe("session-dedup engine", () => {
@@ -133,5 +147,153 @@ describe("session-dedup engine", () => {
     expect(() => sessionDedupEngine.apply(body)).not.toThrow();
     const result = sessionDedupEngine.apply(body);
     expect(result.compressed).toBe(false);
+  });
+
+  // #2782: string messages and multipart text parts shared one key space, so a
+  // replacement written for one entry could be applied to a different entry.
+  it("keeps unique multipart text when a later string turn is deduplicated", () => {
+    const body = makeBody([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: UNIQUE_TEXT_A },
+          { type: "text", text: UNIQUE_TEXT_B }
+        ]
+      },
+      { role: "assistant", content: REPEATED_BLOCK },
+      { role: "user", content: `again\n${REPEATED_BLOCK}` }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(result.compressed).toBe(true);
+    expect(messages[0].content[0].text).toBe(UNIQUE_TEXT_A);
+    expect(messages[0].content[1].text).toBe(UNIQUE_TEXT_B);
+    expect(messages[0].content[0].text).not.toMatch(/\[dedup:ref/);
+    expect(messages[0].content[1].text).not.toMatch(/\[dedup:ref/);
+    expect(messages[1].content).toBe(REPEATED_BLOCK); // first owner stays intact
+    expect(messages[2].content).not.toContain(REPEATED_BLOCK);
+    expect(messages[2].content).toMatch(/\[dedup:ref sha=[0-9a-f]{24}\]/);
+  });
+
+  it("deduplicates a later string turn against an earlier multipart part", () => {
+    const body = makeBody([
+      { role: "user", content: "start" },
+      { role: "user", content: [{ type: "text", text: REPEATED_BLOCK }] },
+      { role: "assistant", content: `again\n${REPEATED_BLOCK}` }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(result.compressed).toBe(true);
+    expect(messages[1].content[0].text).toBe(REPEATED_BLOCK); // first owner stays intact
+    expect(messages[2].content).not.toContain(REPEATED_BLOCK);
+    expect(messages[2].content).toMatch(/^again\n\[dedup:ref sha=[0-9a-f]{24}\]$/);
+  });
+
+  it("deduplicates a later multipart part against an earlier string turn", () => {
+    const body = makeBody([
+      { role: "user", content: REPEATED_BLOCK },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: [{ type: "text", text: `again\n${REPEATED_BLOCK}` }] }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(result.compressed).toBe(true);
+    expect(messages[0].content).toBe(REPEATED_BLOCK); // first owner stays intact
+    expect(messages[2].content[0].text).not.toContain(REPEATED_BLOCK);
+    expect(messages[2].content[0].text).toMatch(/^again\n\[dedup:ref sha=[0-9a-f]{24}\]$/);
+  });
+
+  it("keeps every text part of a multipart turn and dedupes a later turn against it", () => {
+    const body = makeBody([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: UNIQUE_TEXT_A },
+          { type: "text", text: REPEATED_BLOCK },
+          { type: "text", text: UNIQUE_TEXT_B }
+        ]
+      },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: `again\n${REPEATED_BLOCK}` }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(messages[0].content[0].text).toBe(UNIQUE_TEXT_A);
+    expect(messages[0].content[1].text).toBe(REPEATED_BLOCK);
+    expect(messages[0].content[2].text).toBe(UNIQUE_TEXT_B);
+    expect(messages[2].content).not.toContain(REPEATED_BLOCK);
+    expect(messages[2].content).toMatch(/^again\n\[dedup:ref sha=[0-9a-f]{24}\]$/);
+  });
+
+  it("never replaces system content or non-text parts", () => {
+    const body = makeBody([
+      { role: "system", content: REPEATED_BLOCK },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: REPEATED_BLOCK },
+          { type: "image_url", image_url: { url: "data:image/png;base64,abc" } }
+        ]
+      },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: REPEATED_BLOCK }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(messages[0].content).toBe(REPEATED_BLOCK); // system is never a candidate
+    expect(messages[1].content[0].text).toBe(REPEATED_BLOCK); // first owner stays intact
+    expect(messages[1].content[1].type).toBe("image_url");
+    expect(messages[1].content[1].image_url).toEqual({ url: "data:image/png;base64,abc" });
+    expect(messages[3].content).not.toContain(REPEATED_BLOCK);
+    expect(messages[3].content).toMatch(/^\[dedup:ref sha=[0-9a-f]{24}\]$/);
+  });
+
+  it("does not deduplicate a block repeated inside a single turn", () => {
+    const body = makeBody([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: REPEATED_BLOCK },
+          { type: "text", text: REPEATED_BLOCK }
+        ]
+      },
+      { role: "assistant", content: "ok" }
+    ]);
+
+    const result = sessionDedupEngine.apply(body);
+    const messages = result.body.messages;
+
+    expect(messages[0].content[0].text).toBe(REPEATED_BLOCK);
+    expect(messages[0].content[1].text).toBe(REPEATED_BLOCK);
+  });
+
+  it("does not mutate the request body it was given", () => {
+    const body = makeBody([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: UNIQUE_TEXT_A },
+          { type: "text", text: UNIQUE_TEXT_B }
+        ]
+      },
+      { role: "assistant", content: REPEATED_BLOCK },
+      { role: "user", content: `again\n${REPEATED_BLOCK}` }
+    ]);
+    const before = structuredClone(body);
+
+    sessionDedupEngine.apply(body);
+
+    expect(body).toEqual(before);
+    expect(body.messages[0].content[1].text).toBe(UNIQUE_TEXT_B);
   });
 });

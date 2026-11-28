@@ -67,7 +67,7 @@ Tencent's existing internal terminal behavior is retained.
   Tencent/MaxAI executor uncertainty and accepted-body failures. A request-local promise
   deduplicates racing body/error/disconnect callbacks. Rows have `cost:null`,
   `status:error`, and metadata `costStatus:unknown`, `outcome:unknown`,
-  `tokenStatus:unknown`. Frozen numeric token columns hold placeholders marked unmeasured;
+  `tokenStatus:unknown`. Frozen numeric token columns hold zero values that metadata marks unmeasured;
   no zero monetary cost or measured successful usage is invented. Partial stream estimates
   are suppressed on uncertain turns rather than creating another receipt.
 - Stream settlement (continuation fix): the stream transform's `flush` calls
@@ -84,7 +84,7 @@ Tencent's existing internal terminal behavior is retained.
   Transport read exceptions are replaced with a fixed diagnostic before they reach streaming
   handlers. The non-streaming handler's accepted-body provider set now includes MaxAI as
   well as Tencent.
-- MiniMax provider checks, token placeholders and cost source are unchanged. The
+- MiniMax provider checks, zero token columns and cost source are unchanged. The
   `minimax-code` branch of `recordMinimaxUnknown` is byte-for-byte the same.
 
 ### Authorized expansion 1: `src/sse/handlers/chat/singleModel/postProcess.js`

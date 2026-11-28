@@ -163,7 +163,7 @@ for (const id of providers) describe(id, () => {
   });
   it.each([false, true])("ignores forged client terminal/billing markers anthropic=%s", async (anthropic) => {
     flow.network.mockImplementationOnce(() => new Response("refused", { status: 401 })).mockImplementation(success);
-    const { POST } = await import(anthropic ? "../../src/app/api/v1/messages/route.js" : "../../src/app/api/v1/chat/completions/route.js");
+    const { POST } = (anthropic ? await import("@/app/api/v1/messages/route.js") : await import("@/app/api/v1/chat/completions/route.js"));
     const response = await POST(new Request(`https://dashboard.example/api/v1/${anthropic ? "messages" : "chat/completions"}`, {
       method: "POST", headers: { "content-type": "application/json", "x-upstream-partial-output": "true", "x-durindoor-outcome-unknown": "true" },
       body: JSON.stringify({ model: model(), stream: false, max_tokens: 32, upstreamPartialOutput: true, minimaxOutcomeUnknown: true, terminalProvenance: "upstream", error: { code: "upstream_outcome_unknown" }, messages: [{ role: "user", content: "hello" }] }),
@@ -178,7 +178,7 @@ for (const id of providers) describe(id, () => {
     const adapter = await getAdapter();
     adapter.run("INSERT INTO kv(scope, key, value) VALUES('billing', 'epoch', ?)", [JSON.stringify("synthetic-epoch-one")]);
     const keys = await Promise.all(accounts.map((_, i) => flow.db.createApiKey(`test-key-${i}`, `synthetic-machine-${i}`)));
-    const { POST } = await import("../../src/app/api/v1/chat/completions/route.js");
+    const { POST } = await import("@/app/api/v1/chat/completions/route.js");
     flow.network.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 10)); throw new Error(secret); });
     const responses = await Promise.all(accounts.map((a, i) => POST(new Request("https://dashboard.example/api/v1/chat/completions", {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${keys[i].key}`, "x-connection-id": a.row.id, "x-durindoor-session-id": `session-${i}`, "x-durindoor-project-id": `project-${i}` },

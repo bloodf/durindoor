@@ -1,3 +1,5 @@
+import { QWEN_CLOUD_DEFAULT_REGION, QWEN_CLOUD_REGION_CHAT_URLS } from "../../config/qwenCloud.js";
+
 export default {
   id: "qwen-cloud",
   alias: "qwc",
@@ -14,9 +16,20 @@ export default {
   },
   category: "apikey",
   authType: "apikey",
+  // A Qwen Cloud key belongs to one of two DashScope regions. The region
+  // selects the origin that receives the key, for inference, validation and
+  // model discovery alike. The roots are fixed in open-sse/config/qwenCloud.js
+  // (ported from OmniRoute #21443); a region is a label, never a URL.
+  regions: [
+    { id: "global-sg", label: "Global (Singapore)" },
+    { id: "china-beijing", label: "China (Beijing)" },
+  ],
+  defaultRegion: QWEN_CLOUD_DEFAULT_REGION,
   transport: {
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
     validateUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models",
+    regions: { ...QWEN_CLOUD_REGION_CHAT_URLS },
+    defaultRegion: QWEN_CLOUD_DEFAULT_REGION,
     format: "openai",
   },
   models: [

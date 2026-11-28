@@ -13,6 +13,7 @@ import { getSettings } from "@/lib/db/repos/settingsRepo";
 import { PROVIDERS } from "open-sse/config/providers.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
 import { isLegacyOllamaEmbeddingModel } from "open-sse/services/ollamaCatalog.js";
+import { resolveOpenRouterDecisionModels } from "open-sse/services/openrouterCatalog.js";
 import { resolveLiveOpenAIModels } from "open-sse/services/liveModelLimits.js";
 import { aggregateComboCapabilities, capabilitiesFromServiceKind, enforceCursorCapabilities, getCapabilitiesForModel, overlayComboCapabilities, resolveModelLimits } from "open-sse/providers/capabilities.js";
 import { isPaidModel } from "open-sse/providers/pricing.js";
@@ -802,6 +803,13 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
                   const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND ||
                     m.quotaFamily === "review" && listed.has(m.upstreamModelId));
                   rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
+                } else if (providerId === "openrouter") {
+                  // The free catalog decides which chat models exist. The static
+                  // snapshot stays the fallback when that lookup fails. Embeddings,
+                  // speech, image, rerank, and System One rows are not in the feed.
+                  const listed = liveModels.map((m) => m.id);
+                  const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND);
+                  rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
                 } else if (unionRegistryLiveModels || LIVE_MODEL_UNION_PROVIDERS.has(providerId)) {
                   rawModelIds = Array.from(new Set([...rawModelIds, ...liveModels.map((m) => m.id)]));
                 } else if (!enrichExistingOnly) {
@@ -844,6 +852,32 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
             }
           } catch (err) {
             console.log(`Live model classification failed for ${providerId}: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        } else if (providerId === "openrouter" && syncedModels && kindFilter.includes("systemone")) {
+          // Synced OpenRouter models come from the default listing, which hides
+          // System One decision models: keep merging the decisions catalog so
+          // /v1/models/systemone still lists them alongside synced models.
+          try {
+            const psd = isRecord(conn.providerSpecificData) ? conn.providerSpecificData : {};
+            const proxyOptions = await resolveConnectionProxyConfig(psd);
+            const decisionModels = await withCatalogDeadline(
+              ["openrouter-decisions", ...catalogIdentity],
+              () => resolveOpenRouterDecisionModels({ proxyOptions })
+            );
+            for (const m of decisionModels ?? []) {
+              if (!isRecord(m) || !isString(m.id)) continue;
+              if (hasExplicitEnabledModels && !enabledModels.includes(m.id)) continue;
+              if (!rawModelIds.includes(m.id)) rawModelIds.push(m.id);
+              syncedModelIds.add(m.id);
+              if (!liveModelById.has(m.id)) liveModelById.set(m.id, m);
+              liveModelIds.add(m.id);
+              liveModelKindById.set(m.id, "systemone");
+              if (!liveCapabilitiesById.has(m.id) && isRecord(m.capabilities)) {
+                liveCapabilitiesById.set(m.id, m.capabilities);
+              }
+            }
+          } catch {
+            // Decisions discovery is optional; synced catalog remains authoritative.
           }
         }
         // Native media catalog rows join the chat discovery. An id the chat

@@ -10,7 +10,7 @@ describe("GLM always-on reasoning on the Anthropic wire", () => {
   it.each([
     [{ reasoning_effort: "high" }, "high"],
     [{ thinking: { type: "enabled" } }, "high"],
-    [{ reasoning_effort: "none" }, "high"],
+    [{ reasoning_effort: "none" }, "low"],
   ])("omits the redundant thinking block for intent %j", (seed, effort) => {
     for (const model of ["glm-5.3", "glm-5.3-flash"]) {
       const body = structuredClone(seed);

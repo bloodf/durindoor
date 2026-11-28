@@ -7,18 +7,13 @@
 // models on the Claude wire, where a thinking block without budget_tokens is
 // rejected.
 //
-// The fork's preservation decision (decision38-frozen-identity, #2034) keeps
-// the marker omission and its three local consequences, and explicitly does
-// NOT adopt the upstream fixture's other expectations: the fixture alone
-// authorizes no `none → low` remap, no Flash effort omission and no global
-// budget-map rewrite. Local `thinking.js` keeps 8192 as the medium budget and
-// `thinkingUnified.js` keeps mapping native Z.ai scalar effort to high/max.
-//
-// One residual vendor fact stays UNRESOLVED and is recorded as such below:
-// the upstream fixture asserts that the exact GLM-5.3-Flash entry advertises
-// no effort control. No pinned local contract establishes that, and this file
-// claims no vendor confirmation either way. The absence is stated precisely
-// instead of being papered over.
+// Decision38's later source-owner primary qualification supersedes the old
+// none→high and absent-enum characterization. Coding Plan GLM-5.3/Flash maps
+// none/minimal/low→low, medium/high→high, xhigh/max→max. The Chat Completion
+// enum is low/high/max; Anthropic field acceptance remains unresolved.
+// Source: https://docs.z.ai/guides/capabilities/thinking.md
+// SHA256 a012b9845687fd3e72944b60cf2390149df588997db87a0e2cfc80ff1c6171a9.
+// Explicit budgets and the global budget map remain independent contracts.
 //
 // Every assertion below reads shipped behavior through the real translator and
 // the real capability table.
@@ -127,9 +122,8 @@ describe("#2034 frozen #4774 — always-on Flash none/effort adaptation", () => 
 
     applyThinking("claude", "glm-5.3-flash", body, "glm");
 
-    // The local always-on clamp: the effort is kept, not lowered to "low" and
-    // not omitted from the wire.
-    expect(body.reasoning_effort).toBe("high");
+    // The documented Coding Plan floor retains scalar effort on the wire.
+    expect(body.reasoning_effort).toBe("low");
     expect(body.reasoning).toEqual({ effort: "minimal" });
     expect(body.thinking).toBeUndefined();
     expect(body.enable_thinking).toBeUndefined();
@@ -140,7 +134,7 @@ describe("#2034 frozen #4774 — always-on Flash none/effort adaptation", () => 
 
     expect(out.thinking).toBeUndefined();
     expect(out.enable_thinking).toBeUndefined();
-    expect(out.reasoning_effort).toBe("high");
+    expect(out.reasoning_effort).toBe("low");
   });
 
   it("keeps the Flash effort on the native Z.ai transport", () => {
@@ -153,7 +147,7 @@ describe("#2034 frozen #4774 — always-on Flash none/effort adaptation", () => 
     expect(body.reasoning_effort).toBe("high");
   });
 
-  it("records the residual vendor effort enum as unresolved, with its precise absence", () => {
+  it("declares the primary Chat Completion effort enum", () => {
     const caps = getCapabilitiesForModel("glm", "glm-5.3-flash");
 
     // Established locally: the model always reasons and uses the Z.ai wire.
@@ -162,11 +156,8 @@ describe("#2034 frozen #4774 — always-on Flash none/effort adaptation", () => 
     expect(caps.contextWindow).toBe(1000000);
     expect(caps.maxOutput).toBe(131072);
 
-    // The precise absence: the local table neither declares an exhaustive
-    // effort set for this entry nor marks the set as unknown. Non-disableability
-    // is the only vendor fact the local contract establishes, so no effort
-    // enum — including "no effort control at all" — is claimed here.
-    expect(caps.thinkingEfforts).toBeNull();
+    // Chat Completion enum, source-owner qualification; no endpoint parity claim.
+    expect(caps.thinkingEfforts).toEqual(["low", "high", "max"]);
     expect(caps.thinkingLevelsUnknown).toBeUndefined();
   });
 });
@@ -215,7 +206,7 @@ describe("#2034 frozen #4774 — the three immutable controls still hold", () =>
 
         expect(body.thinking).toBeUndefined();
         expect(body.enable_thinking).toBeUndefined();
-        expect(body.reasoning_effort).toBe("high");
+        expect(body.reasoning_effort).toBe(seed.reasoning_effort === "none" ? "low" : "high");
       }
     }
   });

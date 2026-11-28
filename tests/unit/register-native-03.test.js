@@ -512,7 +512,31 @@ describe("veo ai free sessions on the public video route", () => {
   const SESSION_A = `${WP}=session-a`;
   const SESSION_B = `${WP}=session-b`;
   const session = (id, cookie) => ({ id, connectionId: id, provider: "veoaifree-web", apiKey: cookie, authType: "apikey", isActive: true, providerSpecificData: {} });
-  const run = (extra = {}, headers = {}, signal) => videos(request({ model: "veoaifree-web/veo", prompt: "rain", ...extra }, { headers, signal }));
+  let routeRequests;
+  beforeEach(() => {
+    routeRequests = [];
+    // Only these Veo fixtures use the existing four-argument quota wrapper mock.
+    m.credentials = vi.fn(async () => ({}));
+  });
+  const run = (extra = {}, headers = {}, signal) => {
+    const req = request({ model: "veoaifree-web/veo", prompt: "rain", ...extra }, { headers, signal });
+    routeRequests.push(req);
+    return videos(req);
+  };
+  afterEach(() => {
+    expect(m.credentials).toHaveBeenCalledTimes(routeRequests.length);
+    for (const [index, req] of routeRequests.entries()) {
+      const pinned = req.headers.get("x-connection-id");
+      expect(m.credentials.mock.calls[index]).toEqual([
+        "veoaifree-web", null, "veo", {
+          apiKeyId: "caller-id", noAuthPath: true, signal: req.signal,
+          ...(pinned ? { preferredConnectionId: pinned, strictConnectionId: pinned } : {}),
+        },
+      ]);
+      expect(m.credentials.mock.calls[index][3].signal).toBe(req.signal);
+    }
+    expect(m.noAuth).not.toHaveBeenCalled();
+  });
   const succeed = (nonce = "abcdef") => steps.push(
     () => text(`window.veo = {"nonce":"${nonce}"}`, { "set-cookie": "site=fresh; Secure" }),
     () => text("scene-1"),
@@ -525,8 +549,8 @@ describe("veo ai free sessions on the public video route", () => {
     const response = await run();
     expect(response.status).toBe(200);
     expect((await response.json()).data[0]).toMatchObject({ url: ARTIFACT });
-    expect(m.noAuth).toHaveBeenCalledWith("veoaifree-web", "veo", { apiKeyId: "caller-id" });
-    expect(m.credentials).not.toHaveBeenCalled();
+    expect(m.credentials).toHaveBeenCalledWith("veoaifree-web", null, "veo", { apiKeyId: "caller-id", noAuthPath: true, signal: routeRequests[0].signal });
+    expect(m.noAuth).not.toHaveBeenCalled();
     expect(calls.map((call) => call.url)).toEqual([VEO, AJAX, AJAX]);
     expect(cookieOf(calls[0])).toBeNull();
     expect(cookieOf(calls[1])).toBe("site=fresh");
@@ -536,9 +560,9 @@ describe("veo ai free sessions on the public video route", () => {
   });
 
   it("sends the selected saved session on its own AJAX calls only, and the alias reaches the same adapter", async () => {
-    m.noAuth = vi.fn(async () => session("veo-a", SESSION_A));
+    m.credentials = vi.fn(async () => session("veo-a", SESSION_A));
     succeed();
-    const response = await videos(request({ model: "veo-free/veo", prompt: "rain" }));
+    const response = await run({ model: "veo-free/veo" });
     expect(response.status).toBe(200);
     expect(cookieOf(calls[0])).toBeNull();
     expect(cookieOf(calls[1])).toBe(`${SESSION_A}; site=fresh`);
@@ -549,14 +573,14 @@ describe("veo ai free sessions on the public video route", () => {
   });
 
   it("pins a session through x-connection-id and keeps two sessions isolated", async () => {
-    m.noAuth = vi.fn(async (_provider, _model, options) => session(options.strictConnectionId, options.strictConnectionId === "veo-b" ? SESSION_B : SESSION_A));
+    m.credentials = vi.fn(async (_provider, _excluded, _model, options) => session(options.strictConnectionId, options.strictConnectionId === "veo-b" ? SESSION_B : SESSION_A));
     succeed("aaaaaa");
     expect((await run({}, { "x-connection-id": "veo-b" })).status).toBe(200);
     succeed("bbbbbb");
     expect((await run({}, { "x-connection-id": "veo-a" })).status).toBe(200);
-    expect(m.noAuth.mock.calls.map(([, , options]) => options)).toEqual([
-      { apiKeyId: "caller-id", preferredConnectionId: "veo-b", strictConnectionId: "veo-b" },
-      { apiKeyId: "caller-id", preferredConnectionId: "veo-a", strictConnectionId: "veo-a" },
+    expect(m.credentials.mock.calls.map(([, , , options]) => options)).toEqual([
+      { apiKeyId: "caller-id", preferredConnectionId: "veo-b", strictConnectionId: "veo-b", noAuthPath: true, signal: routeRequests[0].signal },
+      { apiKeyId: "caller-id", preferredConnectionId: "veo-a", strictConnectionId: "veo-a", noAuthPath: true, signal: routeRequests[1].signal },
     ]);
     const ajax = calls.filter((call) => call.url === AJAX).map(cookieOf);
     expect(ajax.slice(0, 2).every((cookie) => cookie.startsWith(SESSION_B) && !cookie.includes("session-a"))).toBe(true);
@@ -565,7 +589,7 @@ describe("veo ai free sessions on the public video route", () => {
   });
 
   it("answers no credentials when a pinned session is unavailable, never anonymous", async () => {
-    m.noAuth = vi.fn(async () => null);
+    m.credentials = vi.fn(async () => null);
     const response = await run({}, { "x-connection-id": "veo-missing" });
     expect(response.status).toBe(400);
     expect(calls).toEqual([]);
@@ -580,20 +604,20 @@ describe("veo ai free sessions on the public video route", () => {
   });
 
   it("refuses a malformed saved session before any network call", async () => {
-    m.noAuth = vi.fn(async () => session("veo-bad", "[not json"));
+    m.credentials = vi.fn(async () => session("veo-bad", "[not json"));
     const response = await run();
     expect(response.status).toBe(400);
     expect(calls).toEqual([]);
   });
 
   it("never replays an uncertain submit, keeps the session's account and records it once", async () => {
-    m.noAuth = vi.fn(async () => session("veo-a", SESSION_A));
+    m.credentials = vi.fn(async () => session("veo-a", SESSION_A));
     steps.push(() => text('{"nonce":"abcdef"}'), () => new Response("busy", { status: 500 }));
     const response = await run();
     expect(response.status).toBe(502);
     expect(response.headers.get("x-durindoor-accepted-job")).toBe("1");
     expect(calls).toHaveLength(2);
-    expect(m.noAuth).toHaveBeenCalledTimes(1);
+    expect(m.credentials).toHaveBeenCalledTimes(1);
     expect(usage()).toHaveLength(1);
     expect(usage()[0]).toMatchObject({ costSource: "accepted-job", connectionId: "veo-a" });
     expect(await response.text()).not.toContain("session-a");

@@ -8,7 +8,7 @@ import { assertVideoBillingEpoch } from "@/lib/db/repos/reportQueriesRepo.js";
 import { retractAcceptedUsage } from "@/lib/db/repos/usageRepo.js";
 import { nativeUsageFromValue } from "../services/nativeUsage.js";
 import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from "../utils/requestCorrelation.js";
-import { getNoAuthProviderCredentials, getProviderCredentials, getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
+import { getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
 import { getProviderConnectionById, getApiKeyProviderConnectionIds } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
@@ -75,11 +75,17 @@ const OPTIONAL_SESSION_VIDEO_PROVIDERS = new Set(["veoaifree-web"]);
 
 // `excluded` holds the rows this request already tried. Only an unpinned
 // request reselects; the selector applies the same key scope and proxy rules.
+// Both the first pick and every reselection go through the live quota
+// preflight, so a saved row freshly reported exhausted is never dispatched.
+// The anonymous no-row sentinel passes through the wrapper untouched and is
+// normalized to {}; a bound row that is unavailable stays unavailable.
 async function optionalSessionCredentials(request, modelInfo, apiKeyId, excluded = null) {
   const pinned = request.headers.get("x-connection-id") || null;
-  const options = { apiKeyId, ...(pinned ? { preferredConnectionId: pinned, strictConnectionId: pinned } : null) };
-  if (!excluded?.size) return getNoAuthProviderCredentials(modelInfo.provider, modelInfo.model, options);
-  const credentials = await getProviderCredentials(modelInfo.provider, excluded, modelInfo.model, { ...options, noAuthPath: true });
+  const options = {
+    apiKeyId, noAuthPath: true, signal: request.signal,
+    ...(pinned ? { preferredConnectionId: pinned, strictConnectionId: pinned } : null),
+  };
+  const credentials = await getProviderCredentialsWithQuotaPreflight(modelInfo.provider, excluded?.size ? excluded : null, modelInfo.model, options);
   return credentials?.connectionId === "noauth" ? {} : credentials;
 }
 
@@ -164,7 +170,15 @@ async function handleSingleModelVideo(body, modelStr, request, apiKey, apiKeyId,
   // The last proven pre-submit failure, answered when no other row remains.
   let lastPreSubmit = null;
   for (;;) {
-    const credentials = await optionalSessionCredentials(request, modelInfo, apiKeyId, tried);
+    let credentials;
+    try {
+      credentials = await optionalSessionCredentials(request, modelInfo, apiKeyId, tried);
+    } catch (error) {
+      // The caller left during selection or its quota preflight: nothing was
+      // dispatched, so no row is tried, cooled or charged.
+      if (error?.name === "AbortError") return errorResponse(499, "Request aborted");
+      throw error;
+    }
     if (lastPreSubmit && (!credentials?.connectionId || tried.has(credentials.connectionId))) return lastPreSubmit;
     const attempt = await dispatchSingleModelVideo(body, modelInfo, credentials, request, apiKey, apiKeyId, billingEpoch, comboName);
     if (!attempt.nextAccount) return attempt.response;

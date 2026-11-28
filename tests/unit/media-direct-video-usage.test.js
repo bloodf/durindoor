@@ -88,7 +88,8 @@ describe("direct video usage through real core and event validation", () => {
       endpoint: "/v1/video/generations", modality: "video", tokens: {}, nativeUnits: {},
       cost: null, costStatus: "unknown", costSource: "unavailable", status: "ok", strict: true,
     });
-    expect(mocks.credentials).toHaveBeenCalledWith("veoaifree-web", null, "veo", { apiKeyId: "caller-id" });
+    expect(mocks.credentials).toHaveBeenCalledWith("veoaifree-web", null, "veo", { apiKeyId: "caller-id", noAuthPath: true, signal: req.signal });
+    expect(mocks.credentials.mock.calls[0][3].signal).toBe(req.signal);
     expect(mocks.jobs).not.toHaveBeenCalled();
   });
 

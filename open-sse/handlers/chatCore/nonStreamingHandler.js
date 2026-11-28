@@ -23,6 +23,7 @@ import { decloakToolNames } from "../../utils/claudeCloaking.js";
 import { restoreClaudeToolNames, restoreGeminiToolNames, restoreOpenAIToolNames } from "../../translator/concerns/toolCall.js";
 import { openAIResponsesBodyToClaude, openAIResponsesBodyToGemini, openAIResponsesBodyToOpenAI } from "../../translator/response/openai-responses-nonstream.js";
 import { projectCompletionToClientFormat } from "../../translator/response/completionProjector.js";
+import { applyKiroClaudeSafetyStop } from "../../translator/response/kiro-to-claude.js";
 import { createResponsesToolNameResolver } from "../../translator/response/openai-responses.js";
 import { translateResponse, initState } from "../../translator/index.js";
 import { isSafetyStopPayload } from "../../utils/safetyStopFrame.js";
@@ -816,6 +817,8 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
       );
       if (claudeCompat) translatedResponse = stripClaudeThinking(translatedResponse);
     }
+    // Kiro safety stops keep the same Claude terminal as the streamed route (#2034).
+    if (targetFormat === FORMATS.KIRO && sourceFormat === FORMATS.CLAUDE) applyKiroClaudeSafetyStop(translatedResponse, responseBody);
     let usage = extractUsageFromResponse(responseBody);
     // Reported usage always wins and is always persisted, but only once the
     // empty-content and fake-success checks below have decided the outcome: a

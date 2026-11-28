@@ -26856,6 +26856,26 @@
       ]
     },
     {
+      "id": "src/app/(dashboard)/dashboard/providers/[id]/ModelVisibilityControls.jsx#ModelVisibilityControls",
+      "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/ModelVisibilityControls.jsx",
+      "symbol": "ModelVisibilityControls",
+      "sourceSha256": "31339090f710b1c212e6293cee6f1aabfb833a633461296032761086e37764db",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/providers/[id]/NativeProviderReadiness.jsx#NativeProviderReadiness",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/NativeProviderReadiness.jsx",
       "symbol": "NativeProviderReadiness",
@@ -29174,7 +29194,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx#ProviderDetailSections",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx",
       "symbol": "ProviderDetailSections",
-      "sourceSha256": "620e0cc0121460b5037a249028ec8217366ccf31760c905086b1469494881bdf",
+      "sourceSha256": "5591c3592ccd916d98113d789f2cdfa28b926d36c850600f933052b239867f5e",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -29194,7 +29214,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx#autoSyncPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx",
       "symbol": "autoSyncPanel",
-      "sourceSha256": "620e0cc0121460b5037a249028ec8217366ccf31760c905086b1469494881bdf",
+      "sourceSha256": "5591c3592ccd916d98113d789f2cdfa28b926d36c850600f933052b239867f5e",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -31747,7 +31767,7 @@
           ],
           "sourceHashes": {
             "src/app/(dashboard)/dashboard/token-saver/page.js": "de3f6b92b76309633197a84e290a6f00028b896596d26e6bbe56cdfd698f7765",
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/components/TokenSaverOverview.js": "3510e843c6cdc7d6406ee4aab923bc96917ca625237da8f506dddc9f1417016b",
             "src/app/(dashboard)/dashboard/pxpipe/PxpipeClient.js": "7ca063113ad8f74684ac4ca08f718151690ca4d50802f923f68f17ba5f948b1d",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e",
@@ -35788,7 +35808,7 @@
       "id": "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx#TokenSaverClient",
       "sourcePath": "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx",
       "symbol": "TokenSaverClient",
-      "sourceSha256": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+      "sourceSha256": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -35811,7 +35831,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -35835,7 +35855,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -35861,7 +35881,7 @@
           ],
           "sourceHashes": {
             "src/app/(dashboard)/dashboard/token-saver/page.js": "de3f6b92b76309633197a84e290a6f00028b896596d26e6bbe56cdfd698f7765",
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/components/TokenSaverOverview.js": "3510e843c6cdc7d6406ee4aab923bc96917ca625237da8f506dddc9f1417016b",
             "src/app/(dashboard)/dashboard/pxpipe/PxpipeClient.js": "7ca063113ad8f74684ac4ca08f718151690ca4d50802f923f68f17ba5f948b1d",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e",
@@ -36123,7 +36143,7 @@
       "id": "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx#settingFeedback",
       "sourcePath": "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx",
       "symbol": "settingFeedback",
-      "sourceSha256": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+      "sourceSha256": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -36147,7 +36167,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -36160,7 +36180,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -36173,7 +36193,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -36186,7 +36206,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -36199,7 +36219,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -36641,7 +36661,7 @@
           ],
           "sourceHashes": {
             "src/app/(dashboard)/dashboard/token-saver/page.js": "de3f6b92b76309633197a84e290a6f00028b896596d26e6bbe56cdfd698f7765",
-            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "b7ff2cfe3ae7c6502a74137cf2e51bd34b7a91fe0e581864282fb32b08d8d0b4",
+            "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx": "714fff3f2124ac351570032c125d4851ddd8eae0fdb0caf635fb1f023d84fa9b",
             "src/app/(dashboard)/dashboard/token-saver/components/TokenSaverOverview.js": "3510e843c6cdc7d6406ee4aab923bc96917ca625237da8f506dddc9f1417016b",
             "src/app/(dashboard)/dashboard/pxpipe/PxpipeClient.js": "7ca063113ad8f74684ac4ca08f718151690ca4d50802f923f68f17ba5f948b1d",
             "src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.stories.jsx": "015ee458adce4519d8dbc9857176cd4931b58f22b323542c52855fdd13714e2e",
@@ -63169,12 +63189,12 @@
       "id": "src/shared/ui/components/SegmentedControl.jsx#SegmentedControl",
       "sourcePath": "src/shared/ui/components/SegmentedControl.jsx",
       "symbol": "SegmentedControl",
-      "sourceSha256": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+      "sourceSha256": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-choice-segmentedcontrol--default",
         "durin-ds-choice-segmentedcontrol--with-icons",
@@ -63182,13 +63202,7 @@
         "durin-ds-choice-segmentedcontrol--disabled-control",
         "durin-ds-choice-segmentedcontrol--disabled-option"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-choice-segmentedcontrol--default",
-        "durin-ds-choice-segmentedcontrol--with-icons",
-        "durin-ds-choice-segmentedcontrol--small",
-        "durin-ds-choice-segmentedcontrol--disabled-control",
-        "durin-ds-choice-segmentedcontrol--disabled-option"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-choice-segmentedcontrol--default",
@@ -63198,7 +63212,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export default directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -63213,7 +63227,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export with icons directly renders visible canvas text 'List', 'Grid', 'Board'.",
@@ -63227,7 +63241,7 @@
             "size"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export small directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -63241,7 +63255,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled control directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -63255,7 +63269,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled option directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -63263,16 +63277,108 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-choice-segmentedcontrol--default",
+            "durin-ds-choice-segmentedcontrol--with-icons",
+            "durin-ds-choice-segmentedcontrol--small",
+            "durin-ds-choice-segmentedcontrol--disabled-control",
+            "durin-ds-choice-segmentedcontrol--disabled-option"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-choice-segmentedcontrol--default",
+              "storyId": "durin-ds-choice-segmentedcontrol--default",
+              "runtimeArtifactId": "durin-ds-choice-segmentedcontrol--default",
+              "axes": [
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+                "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
+              },
+              "proposedSourceEvidence": "SegmentedControl.stories.jsx export default directly renders visible canvas text 'All', 'Active', 'Archived'.",
+              "expectedVisibleText": "All"
+            },
+            {
+              "id": "durin-ds-choice-segmentedcontrol--with-icons",
+              "storyId": "durin-ds-choice-segmentedcontrol--with-icons",
+              "runtimeArtifactId": "durin-ds-choice-segmentedcontrol--with-icons",
+              "axes": [
+                "icon",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+                "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
+              },
+              "proposedSourceEvidence": "SegmentedControl.stories.jsx export with icons directly renders visible canvas text 'List', 'Grid', 'Board'.",
+              "expectedVisibleText": "List"
+            },
+            {
+              "id": "durin-ds-choice-segmentedcontrol--small",
+              "storyId": "durin-ds-choice-segmentedcontrol--small",
+              "runtimeArtifactId": "durin-ds-choice-segmentedcontrol--small",
+              "axes": [
+                "size"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+                "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
+              },
+              "proposedSourceEvidence": "SegmentedControl.stories.jsx export small directly renders visible canvas text 'All', 'Active', 'Archived'.",
+              "expectedVisibleText": "All"
+            },
+            {
+              "id": "durin-ds-choice-segmentedcontrol--disabled-control",
+              "storyId": "durin-ds-choice-segmentedcontrol--disabled-control",
+              "runtimeArtifactId": "durin-ds-choice-segmentedcontrol--disabled-control",
+              "axes": [
+                "disabled"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+                "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
+              },
+              "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled control directly renders visible canvas text 'All', 'Active', 'Archived'.",
+              "expectedVisibleText": "All"
+            },
+            {
+              "id": "durin-ds-choice-segmentedcontrol--disabled-option",
+              "storyId": "durin-ds-choice-segmentedcontrol--disabled-option",
+              "runtimeArtifactId": "durin-ds-choice-segmentedcontrol--disabled-option",
+              "axes": [
+                "disabled"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/SegmentedControl.jsx": "81ce92c4d51d4bd4d6e0b81f2704e2365f72142a28f31936c9903e6bdfcb457d",
+                "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
+              },
+              "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled option directly renders visible canvas text 'All', 'Active', 'Archived'.",
+              "expectedVisibleText": "All"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/Select.jsx#Select",
@@ -104753,9 +104859,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "753d2cd214edadfe320d018c645d2147ba0a800d0693ffb3c8ac5c70c41869f2",
-    "sourceCensusSha256": "5236d9a3e449f5fb965897a37bb37bd35ba0442bc957e1295fc2192f8140ad5b",
-    "pendingRows": 452,
-    "retainedApprovedRows": 197,
+    "sourceCensusSha256": "642aba43b19c7e3e126d65a82f36d2caa9ba6c88d2cfa248149a7522b564d19f",
+    "pendingRows": 454,
+    "retainedApprovedRows": 196,
     "pendingReferences": 1498,
     "runtimeStatus": "pending"
   }

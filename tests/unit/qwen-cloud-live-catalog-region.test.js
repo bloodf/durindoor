@@ -83,12 +83,13 @@ it.each([
   mocks.getProviderConnections.mockResolvedValue([connection("qwen-cloud", {
     apiKey: `key-${region}`, providerSpecificData: { region, proxyUrl: "http://selected-proxy" },
   })]);
-  network.mockResolvedValue(response({ data: [{ id: "qwen-vl-max", name: "Vision chat", context_length: 12345 }, { id: "uncertain-audio" }, { id: "text-embedding-v4" }] }));
+  network.mockResolvedValue(response({ data: [{ id: "qwen-vl-max", name: "Vision chat", context_length: 12345, max_output_tokens: 100, capabilities: { maxOutput: 321 } }, { id: "uncertain-audio" }, { id: "text-embedding-v4" }] }));
   const result = await GET(new Request("http://localhost/v1/models"));
   const body = await result.json();
   expect(result.status).toBe(200);
   expect(body.data.map((m) => m.id)).toContain("qwc/qwen-vl-max");
   expect(body.data.find((m) => m.id === "qwc/qwen-vl-max").capabilities.contextWindow).toBe(12345);
+  expect(body.data.find((m) => m.id === "qwc/qwen-vl-max").capabilities.maxOutput).toBe(321);
   expect(body.data.map((m) => m.id)).toContain("qwc/uncertain-audio");
   expect(body.data.map((m) => m.id)).not.toContain("qwc/text-embedding-v4");
   expect(network).toHaveBeenCalledWith(`https://${host}/compatible-mode/v1/models`, expect.objectContaining({

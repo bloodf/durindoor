@@ -235,9 +235,11 @@ export const LIVE_MODEL_RESOLVERS = {
       }, proxyOptions);
       if (!response.ok || response.redirected) return null;
       const data = await readQwenCloudModelCatalog(response, signal);
-      return { models: filterDashscopeChatModels(parseOpenAIStyleModels(data)).map((row) => ({
-        ...row, capabilities: { ...extractApiCapabilities(row), ...extractLiveModelLimits(row), ...(isRecord(row.capabilities) ? row.capabilities : {}) },
-      })) };
+      return { models: filterDashscopeChatModels(parseOpenAIStyleModels(data)).map((row) => {
+        const capabilities = { ...extractApiCapabilities(row), ...extractLiveModelLimits(row) };
+        if (isRecord(row.capabilities)) Object.assign(capabilities, row.capabilities);
+        return { ...row, capabilities };
+      }) };
     } catch {
       return null;
     }

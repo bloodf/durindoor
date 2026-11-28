@@ -20,4 +20,6 @@ timeout --kill-after=5 295 python3 /home/cortexos/Developer/github.com/bloodf/du
 
 ## Bounded continuation
 
+The continuation gate found a conditional empty-object spread in Qwen capability enrichment. Capability fields now merge through an explicit assignment, retaining provider-reported fields after derived metadata. The real gateway regression also checks a provider-reported output-token limit. No lint rule, baseline or unrelated provider behavior changed.
+
 Recovered only the five Qwen-owned paths from source commit `6ec093095686738e0ffac1a7976283ede20cf4bc`, which is the parent of preserved candidate `134504d41006519b4a18f0ffd6044a5c66def997`, onto integration base `e5a800b9e7381836e69179df53c335fbaa95edbf`. The preserved candidate's later demo changes belong to the demo dependency and were not recovered here. The integration base already includes that dependency. The prior gate rejected outside-path demo changes and timed out in broader checks; its focused evidence pass does not establish PR readiness. The protected provider-readiness and provider-live-discovery tests remain unchanged. No sibling-key, demo, auth or shared deadline-helper edits are included. Fresh scoped evidence is reported against the resulting commit in the continuation handoff.

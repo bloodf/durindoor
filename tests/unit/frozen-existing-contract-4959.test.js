@@ -12,6 +12,9 @@ vi.mock("@/lib/localDb", () => ({
 vi.mock("@/lib/enabledModelsDb", () => ({ getEnabledModels: vi.fn(async () => ({})) }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: mocks.getDisabledModels }));
 vi.mock("@/lib/db/repos/settingsRepo", () => ({ getSettings: mocks.getSettings }));
+vi.mock("@/lib/db/helpers/kvStore.js", () => ({
+  makeKv: () => ({ getAll: async () => ({}) }),
+}));
 vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: mocks.resolveConnectionProxyConfig }));
 vi.mock("@/sse/services/tokenRefresh", () => ({ updateProviderCredentials: vi.fn() }));
 vi.mock("open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: mocks.proxyAwareFetch }));

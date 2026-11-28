@@ -1,7 +1,7 @@
 /** ChatGPT Web SSE content reader. Yields text deltas plus the image signal the executor needs. */
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 import { readChatGptSseEvents } from "./conversation.js";
-import { extractImagePointers, imagePointerEntry } from "./image-pointers.js";
+import { extractMessageImagePointers, imagePointerEntry } from "./image-pointers.js";
 
 
 // ─── Content extraction ─────────────────────────────────────────────────────
@@ -87,8 +87,13 @@ async function* extractContent(eventStream, signal) {
     // image..." card) confirm the async image_gen flow. We don't surface the
     // tool message itself as text — it's just a placeholder — but we mark
     // imageGenAsync so the executor knows to poll for the final image.
-    if (m.metadata && isString(m.metadata.image_gen_task_id)) {
+    if (["assistant", "tool"].includes(m.author?.role) && m.metadata && isString(m.metadata.image_gen_task_id)) {
       imageGenAsync = true;
+    }
+
+    for (const ptr of ["finished_successfully", "in_progress", ""].includes(m.status ?? "") ? extractMessageImagePointers(m) : []) {
+      const existing = imagePointers.get(ptr);
+      imagePointers.set(ptr, existing?.messageId ? existing : imagePointerEntry(ptr, m.id));
     }
 
     if (m.author?.role !== "assistant") continue;
@@ -114,24 +119,6 @@ async function* extractContent(eventStream, signal) {
 
     const parts = m.content?.parts ?? [];
     if (parts.length === 0) continue;
-
-    // Image asset pointers: only collect once the message is finalized
-    // (status === "finished_successfully"). The same pointer may also appear
-    // on echoed prior turns at the head of the stream; that's fine — the Set
-    // dedupes, and the resolver in the executor produces the same URL either
-    // way. We could restrict to isLive-only to avoid resolving echoes, but
-    // that makes single-event instant responses (no in_progress phase) lose
-    // their image. Letting echoes through is harmless for correctness; the
-    // executor resolves each unique pointer at most once.
-    if (status === "finished_successfully" || status === "" || isLive) {
-      for (const ptr of extractImagePointers(parts)) {
-        const existing = imagePointers.get(ptr);
-        imagePointers.set(
-          ptr,
-          existing?.messageId ? existing : imagePointerEntry(ptr, id)
-        );
-      }
-    }
 
     const cumulative = parts.map((p) => (isString(p) ? p : "")).join("");
     if (cumulative.length > currentParts.length) {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PropTypes from "prop-types";
+import AzureDeploymentPoolFields, { azureDeploymentDraft, azureDeploymentPayload, validAzureDeployment } from "@/shared/components/AzureDeploymentPoolFields";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -40,12 +41,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
     timeoutMs: ""
   });
   const [peakHourProtection, setPeakHourProtection] = useState(EMPTY_PEAK_HOUR_PROTECTION);
-  const [azureData, setAzureData] = useState({
-    azureEndpoint: "",
-    apiVersion: "2024-10-01-preview",
-    deployment: "",
-    organization: ""
-  });
+  const [azureData, setAzureData] = useState(azureDeploymentDraft());
   const [cloudflareData, setCloudflareData] = useState({ accountId: "" });
   const [googlePseData, setGooglePseData] = useState({ cx: "" });
   const [codexFingerprintMode, setCodexFingerprintMode] = useState("session");
@@ -81,14 +77,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       setAiCreditLimit(connection.providerSpecificData?.aiCreditLimit?.toString() ?? "");
       setPeakHourProtection(clonePeakHourProtectionForEdit(connection.providerSpecificData?.peakHourProtection));
       // Load Azure-specific data if present
-      if (connection.provider === "azure" && connection.providerSpecificData) {
-        setAzureData({
-          azureEndpoint: connection.providerSpecificData.azureEndpoint || "",
-          apiVersion: connection.providerSpecificData.apiVersion || "2024-10-01-preview",
-          deployment: connection.providerSpecificData.deployment || "",
-          organization: connection.providerSpecificData.organization || ""
-        });
-      }
+      if (connection.provider === "azure") setAzureData(azureDeploymentDraft(connection.providerSpecificData));
       // Always reset when switching connections so a legacy row with missing
       // metadata cannot inherit another tenant's account ID from component state.
       setCloudflareData({
@@ -183,10 +172,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
     if (isOpenCodeServer) return { ...generic, baseUrl: formData.baseUrl.trim() };
     if (isAzure) {
       return {
-        azureEndpoint: azureData.azureEndpoint,
-        apiVersion: azureData.apiVersion,
-        deployment: azureData.deployment,
-        organization: azureData.organization,
+        ...connection.providerSpecificData,
+        ...azureDeploymentPayload(azureData),
         ...generic
       };
     }
@@ -237,7 +224,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   };
 
   const handleValidate = async () => {
-    if (!connection?.provider || !formData.apiKey || missingOpenCodeUrl) return;
+    if (!connection?.provider || !formData.apiKey || missingOpenCodeUrl || isAzure && !validAzureDeployment(azureData)) return;
     if (!hasRequiredGooglePseCx) return;
     if (requiresAccountId && !cloudflareData.accountId.trim()) return;
     setValidating(true);
@@ -265,7 +252,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   };
 
   const handleSubmit = async () => {
-    if (missingOpenCodeUrl) return;
+    if (missingOpenCodeUrl || isAzure && !validAzureDeployment(azureData)) return;
     if (saving || !connection || invalidCreditLimit) return;
     if (!hasRequiredGooglePseCx) return;
     if (requiresAccountId && !cloudflareData.accountId.trim()) return;
@@ -344,7 +331,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   if (!connection) return null;
 
   return (
-    <Modal surfaceClassName={v5 ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" : ""} open={isOpen} title="Edit Connection" subtitle="Update connection settings and validate new credentials before saving." onClose={onClose} pending={saving} size="md" footer={<><Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={handleSubmit} loading={saving} disabled={missingOpenCodeUrl || invalidCreditLimit || !hasRequiredGooglePseCx || requiresAccountId && !cloudflareData.accountId.trim()}>Save</Button></>}>
+    <Modal surfaceClassName={v5 ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" : ""} open={isOpen} title="Edit Connection" subtitle="Update connection settings and validate new credentials before saving." onClose={onClose} pending={saving} size="md" footer={<><Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={handleSubmit} loading={saving} disabled={isAzure && !validAzureDeployment(azureData) || missingOpenCodeUrl || invalidCreditLimit || !hasRequiredGooglePseCx || requiresAccountId && !cloudflareData.accountId.trim()}>Save</Button></>}>
       <div className="flex flex-col gap-5">
         {saveError ? <p role="alert" className="text-sm text-dd-danger">{saveError}</p> : null}
         <Input label="Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder={isOAuth ? "Account name" : "Production Key"} />
@@ -364,7 +351,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           {validationResult ? <Badge tone={validationResult === "success" ? "success" : validationResult === "skipped" || validationResult === "unavailable" ? "neutral" : "danger"}>{validationResult === "success" ? "Valid" : validationResult === "skipped" ? "Skipped" : validationResult === "unavailable" ? "Unavailable" : "Invalid"}</Badge> : null}
         </> : null}
         {isGooglePse ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">Google Programmable Search</h3><Input label="Search Engine ID (cx)" value={googlePseData.cx} onChange={(e) => setGooglePseData({ cx: e.target.value })} placeholder="012345678901234567890:abcdefg" hint="Required for Google Programmable Search requests." /></section> : null}
-        {isAzure ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">Azure OpenAI Configuration</h3><div className="flex flex-col gap-3"><Input label="Azure Endpoint" value={azureData.azureEndpoint} onChange={(e) => setAzureData({ ...azureData, azureEndpoint: e.target.value })} placeholder="https://your-resource.openai.azure.com" hint="Your Azure OpenAI resource endpoint URL" /><Input label="Deployment Name" value={azureData.deployment} onChange={(e) => setAzureData({ ...azureData, deployment: e.target.value })} placeholder="gpt-4" hint="Deployment name in Azure resource" /><Input label="API Version" value={azureData.apiVersion} onChange={(e) => setAzureData({ ...azureData, apiVersion: e.target.value })} placeholder="2024-10-01-preview" hint="Azure OpenAI API version to use" /><Input label="Organization" value={azureData.organization} onChange={(e) => setAzureData({ ...azureData, organization: e.target.value })} placeholder="Organization ID" hint="Required for billing" /></div></section> : null}
+        {isAzure ? <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} /> : null}
         {isCodexOAuth ? <Field label="OAuth fingerprint mode">{v5 ? <V5NativeSelect aria-label="OAuth fingerprint mode" value={codexFingerprintMode} onChange={(event) => setCodexFingerprintMode(event.target.value)}><option value="off">Off — preserve client identity</option><option value="device">Device — stable installation</option><option value="session">Session — stable account session (recommended)</option><option value="full">Full — stable account thread</option></V5NativeSelect> : <Select value={codexFingerprintMode} onChange={setCodexFingerprintMode} options={[{ value: "off", label: "Off — preserve client identity" }, { value: "device", label: "Device — stable installation" }, { value: "session", label: "Session — stable account session (recommended)" }, { value: "full", label: "Full — stable account thread" }]} aria-label="OAuth fingerprint mode" />}</Field> : null}
         {providerRegions ? <Field label="Region">{v5 ? <V5NativeSelect aria-label="Region" value={region} onChange={(event) => setRegion(event.target.value)}>{providerRegions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</V5NativeSelect> : <Select value={region} onChange={setRegion} options={providerRegions.map((r) => ({ value: r.id, label: r.label }))} aria-label="Region" />}</Field> : null}
         {usesAwsCredentialForm ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">AWS Credentials</h3><div className="flex flex-col gap-3"><Input label="AWS Profile (SSO)" value={awsData.profile} onChange={(e) => editAwsData({ profile: e.target.value })} placeholder="my-sso-profile" hint={formData.apiKey && awsData.profile.trim() ? "Saving with a new API key clears this profile." : "Takes precedence over any key. Clear it to use static keys or a Bedrock API key."} /><Input label="Access Key ID (static AWS keys only)" value={awsData.accessKeyId} onChange={(e) => editAwsData({ accessKeyId: e.target.value })} placeholder="AKIA..." hint="Put the secret access key in the API Key field. Clear this to use a Bedrock API key." /><Input label="Session Token (temporary ASIA... keys only)" type="password" autoComplete="off" value={awsData.sessionToken} onChange={(e) => editAwsData({ sessionToken: e.target.value })} placeholder="Enter new session token" hint="Leave blank to keep the current token. Changing the access key id replaces it." /></div></section> : null}

@@ -235,6 +235,10 @@ Search body: `query` (required), plus `model` or `provider`. Fetch body: `url` (
 
 Search `searchConfig` providers in the registry today: `serper`, `youcom`, `searxng`, `linkup`, `exa`, `perplexity`, `glm`, `brave-search`, `searchapi`, `google-pse`, `tavily`, `ollama`, `keenable`. Fetch `fetchConfig` providers: `exa`, `tinyfish`, `jina-reader`, `tavily`, `firecrawl`, `firecrawl_custom`, `ollama`, `keenable`. Combos work on both routes when every member is that kind.
 
+For self-hosted SearXNG, the deployment's `SEARXNG_URL` can name a private endpoint, including the default `http://localhost:8888/search`. Keyless registry search follows at most five redirects. Redirects on the configured origin retain deployment trust; every other origin must pass public-address checks, including DNS resolution. Changing the scheme or port changes the origin. A public hop cannot redirect onward to a private target outside the configured origin.
+
+Saved connection `baseUrl` overrides and request `provider_options.baseUrl` overrides must pass public-address checks even for SearXNG. The saved connection endpoint takes precedence over a request override. Stored search credentials remain bound to authorized destinations, and provider no-redirect policies still apply.
+
 ### Exa and Tavily options
 
 `time_range` (`day`, `week`, `month`, `year`) becomes Exa's `startPublishedDate` and Tavily's `start_date`. Provider fields go under `provider_options.exa` or `provider_options.tavily`. Fields outside these lists are dropped.

@@ -1,6 +1,6 @@
 # November 28: 9router search #5912 scope reconciliation
 
-Status: residual gap; no product port performed. One assigned exact object reviewed: zero newly ported, zero fully already present, zero wholly not applicable, one residual. The configured-private-endpoint behavior is already present on main; redirect behavior is not equivalent. This report makes no global parity claim.
+Status: the narrow keyless redirect residual now has a local implementation candidate for [#2740](https://github.com/bloodf/durindoor/issues/2740), with failing-before/passing-after proof below. Serialized exact-head gates, independent review and merge remain with the coordinator. The original scope inspection follows as historical evidence; its original residual disposition is superseded only for this candidate's keyless redirect behavior. This report makes no global parity claim.
 
 ## Exact evidence and authority
 
@@ -56,3 +56,33 @@ Historical evidence only: [the #3793 disposition](open-prs-nov25-12-port-1.md) r
 No product tests, installs, full suite, browser, provider calls or services were run in this documentation-only reconciliation. The requested docs check runs with `timeout 295 node scripts/check-docs.mjs`, a credential-free environment allowlist and private per-run HOME, DATA_DIR, TMPDIR and caches. Its result is recorded below. Only this report is committed; no tracker comment, product change or merge is authorized by it.
 
 Validation result: `timeout 295 node scripts/check-docs.mjs` exited 0 with `Documentation integrity checks passed.` The private run directories were removed afterward. `git diff --check` passed; the inspection head and origin/main pins remained unchanged.
+
+## Issue #2740 implementation candidate
+
+Implementation base: `4a3f36a2be99098893f71072309f3dea358600f4`. Re-read issue #2740 and the complete four-file source diff. The read-only upstream API recheck still identifies head `3e094d7e9ff37f3da94786bda981d8018def64b0`, base `5ae63d22847e07042e235b40e1d926b65e509013`.
+
+Exact-source disposition:
+
+- `open-sse/handlers/search/index.js`: adapt the remaining keyless redirect behavior locally. Registry requests use the existing bounded manual loop. For keyless requests, only the initial configured origin retains deployment trust; each foreign hop invokes the unchanged `assertPublicUrlResolved`, even a later hop on a previously checked foreign origin. Initial private endpoints and same-origin redirects remain allowed. Scheme and port are part of the origin. Credential-bearing behavior retains its existing destination binding.
+- `src/shared/utils/ssrfGuard.js`: do not port upstream's generic `trustedOrigins` exemption. The shared guard, destination resolver and proxy helpers remain unchanged.
+- `tests/unit/search-local-endpoint.test.js`: local equivalent in `tests/unit/search-keyless-redirect-2740.test.js` and the existing override coverage. The new suite uses the real handler, real guard and real proxy helper with synthetic fetch/DNS fixtures, without servers or live requests.
+- `tests/unit/ssrf-guard-hardening.test.js`: no source port, since its three additions test the generic exemption deliberately excluded here. The existing 15-test local suite still passes unchanged.
+
+The issue explicitly authorizes replacing the old keyless-auto-redirect expectation in `search-redirect-credential-policy.test.js` with a manual-redirect expectation. Every unrelated assertion in that suite is unchanged. No tests are disabled or weakened. Product edits are confined to the dispatcher. Public behavior is documented in the existing canonical `docs/reference/api.mdx` web search section; no outside-path product change was needed.
+
+Pre-change proof: restore only the dispatcher from the implementation base and run the complete new suite with `node node_modules/vitest/vitest.mjs run unit/search-keyless-redirect-2740.test.js --maxWorkers=2` from `tests/`. Exit 1: 18 failed, four passed, none skipped. The direct automatic-redirect regression expected `result.success` to be `false`, received `true`. The fetch fixture models native automatic following from `http://localhost:8888` to `http://127.0.0.1:22/`. The post-change test retains literal expectations for refusal, status 502, `searxng error: Blocked URL: internal host`, the exact initial URL and one dispatch. A preliminary run also exposed an incorrect new fixture URL expectation, corrected to include the builder's existing `categories=general` parameter before this final pre-change proof.
+
+Post-change scoped commands, all from `tests/`:
+
+```sh
+node node_modules/vitest/vitest.mjs run unit/search-keyless-redirect-2740.test.js unit/search-redirect-credential-policy.test.js unit/search-credential-destination-1073.test.js unit/search-base-url-ssrf.test.js unit/oauth-search-proxy-routing.test.js --maxWorkers=2
+node node_modules/vitest/vitest.mjs run unit/ssrf-guard-hardening.test.js unit/oauth-proxy-fetch-strict.test.js --maxWorkers=2
+```
+
+Both exit 0: 55 tests in five files, then 22 tests in two files. No skipped tests in either complete post-change collection. The new 22 cases cover private initial and same-origin success; cross-origin internal hostnames, metadata, private IPv4 and IPv6 refusal; mixed DNS answers; repeated DNS validation; public-to-private chains; scheme/port changes; five-hop success and sixth-redirect refusal; caller/stored overrides; provider no-redirect policy; abort signal reuse and timeout; relay routing; strict proxy routing and quota redirect refusal. Existing credential and proxy assertions pass unchanged apart from the authorized keyless policy delta.
+
+Each command runs under `timeout 295` with an environment allowlist containing only PATH, locale, CI and private HOME, DATA_DIR, TMPDIR, XDG_CACHE_HOME, npm_config_cache and PNPM_HOME directories. No credentials or ambient proxy variables are inherited. Private directories are removed after each command. Existing root/test dependencies were accessed through temporary worktree-local symlinks; no install or shared dependency repair occurred. Final pre/post runs additionally use a temporary config importing the real `tests/vitest.config.js` and overriding only Vite/Vitest cache directories into the private run directory, passed with `--config <private-config>`. Preliminary runs set private cache environment variables without this explicit config override. The final combined seven-file run passes all 77 tests without skips. Raw logs and the runner are under `/tmp/search-2740-evidence/` outside Git; final pre/post logs are `before-private-cache.log` and `after-private-cache.log`. CodeGraph query exited 1 because this worktree has no index; bounded source reads supplied the fallback without starting services.
+
+Additional scoped checks from the repository root: `node scripts/check-docs.mjs` and `node node_modules/eslint/bin/eslint.js open-sse/handlers/search/index.js tests/unit/search-keyless-redirect-2740.test.js tests/unit/search-redirect-credential-policy.test.js` both exit 0 under the same isolated runner. `git diff --check` passes. The root dependency set has no commitlint executable; range/title commitlint remains with the coordinator's gate, with no installation attempted.
+
+Residual limits: this adopts the existing guard's DNS checks, including its resolution-failure behavior; it does not add connection-time DNS pinning or change proxy-side DNS resolution. Deployment configuration remains trusted on its origin, and credential-bearing registry policy is intentionally preserved. No live-network exploit is claimed. Focused tests are not merge readiness; no full suite, service, production action, push, PR or merge is part of this worker's task.

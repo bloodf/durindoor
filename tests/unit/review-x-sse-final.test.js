@@ -200,7 +200,6 @@ const ALLOWED = {
   "translator/request/openai-to-cursor.js": "not SSE: matches data: URIs",
   "utils/antigravityGeminiNative.js": "converts one provider's buffered wire text",
   "handlers/chatCore/proxyTimelineFrame.js": "diagnostic timeline view of already forwarded bytes",
-  "handlers/chatCore/streamingHandler.js": "bounded scan of executor-authored Kiro outcome markers; forwards upstream bytes unchanged",
   "handlers/ttsProviders/minimax.js": "provider-private audio stream parser",
   "handlers/ttsProviders/openrouter.js": "provider-private audio stream parser",
   "services/antigravityHealth.js": "passive health probe over the upstream bytes",

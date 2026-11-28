@@ -2,6 +2,7 @@ import { FORMATS } from "../../translator/formats.js";
 import { isDeepSeekFamilyModel } from "../../utils/dsmlToolCalls.js";
 import { needsTranslation } from "../../translator/index.js";
 import { createSSETransformStreamWithLogger, createPassthroughStreamWithLogger } from "../../utils/stream.js";
+import { createSseFrameReader } from "../../utils/sseFrames.js";
 import { pipeWithDisconnect } from "../../utils/streamHandler.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, SSE_KEEPALIVE_MS, STREAM_STALL_TIMEOUT_MS } from "../../config/runtimeConfig.js";
@@ -73,38 +74,63 @@ function warnMeasuredLowToolOutput({ provider, model, usage, tools }) {
 // frame after emitted output or positive metering (#2034). Upstream and client text
 // cannot produce that key, so only these providers' frames are trusted for it.
 const EXECUTOR_OUTCOME_FRAME_PROVIDERS = new Set(["kiro"]);
-const OUTCOME_FRAME_MARKER = "\"upstreamPartialOutput\":true";
-const OUTCOME_FRAME_MAX_LINE = 64 * 1024;
+
+// Strict top-level boolean on the executor's error frame. Nested text, the string
+// "true", and false are not observed work. Malformed JSON is ignored.
+function rememberTrustedOutcome(frame, evidence) {
+  if (!frame.hasData || evidence.partialOutput) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(frame.data);
+  } catch {
+    return;
+  }
+  if (isRecord(parsed) && parsed.upstreamPartialOutput === true && isRecord(parsed.error)) {
+    evidence.partialOutput = true;
+  }
+}
 
 /**
  * Pass provider bytes through unchanged while recording a trusted work marker on
- * `evidence`. The account loop reads it after the early-EOF peek, which consumes
- * the client-side frames where translation may already have dropped the key.
+ * `evidence`. Frames are read with the shared SSE reader before format translation.
+ * The account loop reads the holder after the early-EOF peek, which consumes the
+ * client-side frames where translation may already have dropped the key.
+ * An over-cap frame is not a marker; that bound is the reader's, and the original
+ * chunk is still forwarded. Body and cancel errors are not caught here.
  */
-function tapExecutorOutcomeFrames(body, evidence) {
+export function tapExecutorOutcomeFrames(body, evidence) {
   const decoder = new TextDecoder();
-  let pending = "";
-  const scan = (line) => {
-    if (evidence.partialOutput || !line.startsWith("data:") || !line.includes(OUTCOME_FRAME_MARKER)) return;
+  const frames = createSseFrameReader();
+  const accept = (batch) => {
+    for (const frame of batch) {
+      rememberTrustedOutcome(frame, evidence);
+      if (evidence.partialOutput) return;
+    }
+  };
+  const inspect = (text) => {
+    if (evidence.partialOutput) return;
     try {
-      const parsed = JSON.parse(line.slice(5).trim());
-      if (parsed?.upstreamPartialOutput === true && isRecord(parsed.error)) evidence.partialOutput = true;
-    } catch {}
+      accept(frames.push(text));
+    } catch (error) {
+      if (error?.code !== "invalid_sse_payload") throw error;
+    }
   };
   return body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
-      if (!evidence.partialOutput) {
-        const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
-        pending = lines.pop();
-        // Marker frames are small executor JSON; an oversized partial line is content.
-        if (pending.length > OUTCOME_FRAME_MAX_LINE) pending = "";
-        lines.forEach((line) => scan(line.trimEnd()));
-      }
+      // The marker has to be known before this chunk reaches translation.
+      if (!evidence.partialOutput) inspect(decoder.decode(chunk, { stream: true }));
       controller.enqueue(chunk);
     },
     flush() {
-      scan((pending + decoder.decode()).trimEnd());
-    }
+      if (evidence.partialOutput) return;
+      inspect(decoder.decode());
+      if (evidence.partialOutput) return;
+      try {
+        accept(frames.flush());
+      } catch (error) {
+        if (error?.code !== "invalid_sse_payload") throw error;
+      }
+    },
   }));
 }
 

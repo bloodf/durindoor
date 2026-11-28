@@ -318,7 +318,7 @@ describe("NoTrack imported accounts through public routes", () => {
     ["transport reset", () => { throw new TypeError("synthetic connection reset after dispatch"); }, "Notrack connection failed"],
   ];
   it.each(unusable.flatMap(([label, make, message]) => formats.map(([anthropic, stream]) => [label, anthropic, stream, make, message])))("answers %s once with a fixed error and no fallback anthropic=%s stream=%s", async (_label, anthropic, stream, make, message) => {
-    const { a, da } = await ordered();
+    const { da } = await ordered();
     flow.network.mockImplementation(make);
     const response = await dispatch({ anthropic, stream });
     const text = await response.text();
@@ -329,12 +329,8 @@ describe("NoTrack imported accounts through public routes", () => {
     expect(body.choices).toBeUndefined(); expect(body.content).toBeUndefined(); expect(body.usage).toBeUndefined();
     for (const marker of ["[DONE]", '"finish_reason":"stop"', "message_stop", "end_turn", "synthetic quota refusal", "synthetic failure"]) expect(text).not.toContain(marker);
     expect(flow.network).toHaveBeenCalledTimes(1); snapshot(values, da);
-    const receipts = flow.usage.mock.calls.map(([row]) => row);
-    expect(receipts).toEqual([expect.objectContaining({
-      provider: "notrack-web", connectionId: a.id, cost: null, costStatus: "unknown", status: "error",
-      meta: expect.objectContaining({ outcome: "unknown", tokenStatus: "unknown" }),
-    })]);
-    noSecrets(text + JSON.stringify(receipts));
+    expect(flow.usage).not.toHaveBeenCalled();
+    noSecrets(text);
   });
   it.each([403, 429])("falls back only after an explicit %s refusal", async (status) => {
     const { da, dbDispatcher } = await ordered();

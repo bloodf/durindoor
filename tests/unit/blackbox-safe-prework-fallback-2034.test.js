@@ -235,7 +235,7 @@ describe("blackbox-web safe session prework fallback (#2034)", () => {
   });
 
   it.each(chatFailures)("keeps B's chat %s terminal after A's setup failed", async (label, answer) => {
-    const { a, b, da, db, headers } = await accounts();
+    const { da, db, headers } = await accounts();
     let sessions = 0;
     flow.network.mockImplementation((url) => {
       if (String(url).endsWith("/api/auth/session")) {
@@ -255,12 +255,7 @@ describe("blackbox-web safe session prework fallback (#2034)", () => {
     expect(text).not.toContain(PARTIAL);
     expect(text).not.toContain("synthetic provider detail");
     expect(text).not.toContain("cause:");
-    const unknown = rows().filter((row) => row?.costStatus === "unknown");
-    expect(unknown).toEqual([expect.objectContaining({
-      connectionId: b.id, cost: null, costStatus: "unknown", status: "error",
-      meta: expect.objectContaining({ outcome: "unknown", tokenStatus: "unknown" }),
-    })]);
-    expect(rows().filter((row) => row?.connectionId === a.id || row?.status !== "error")).toEqual([]);
+    expect(rows().filter((row) => row?.status !== "error" || row?.costStatus === "unknown")).toEqual([]);
   });
 
   it("ignores client metadata on a healthy turn", async () => {

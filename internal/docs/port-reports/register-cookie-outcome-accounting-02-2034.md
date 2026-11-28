@@ -1,7 +1,8 @@
 # Selected cookie providers: one unknown-cost receipt (#2034)
 
-Status: local accounting is in place for the nine selected providers. The own suite and the
-protected producer suites below pass on this working tree. A receipt is a possible-billing
+Status: local accounting is in place for the nine selected providers. The own suite
+passes. Two protected checks were left unchanged and fail where they still forbid
+that receipt; the counts are in Validation. A receipt is a possible-billing
 marker for transport the tests mock. It is not a measured charge, and it is not evidence
 that a live vendor accepted the turn.
 
@@ -80,20 +81,20 @@ unmarked and the hook writes zero unknown receipts. The own suite locks that in.
   signal is rethrown. Repro: abort inside `POST /messages`. One message POST, zero
   unknown rows.
 
-## Protected assertions that changed
+## Protected assertions left as written
 
-`tests/unit/cookie-flow-notrack-web-2034.test.js` "answers %s once" expected
-`saveRequestUsage` never to be called. On the final hook that case writes exactly one
-`notrack-web-unknown-outcome` row on the account that sent. The assertion now requires
-that one error/unknown row, still one POST, the fixed public error, and no cookie
-material in the receipt. The 401/429 fallback, proven-unsent, and no-replay cases are
-unchanged. 71/71 pass.
+`tests/unit/cookie-flow-notrack-web-2034.test.js` is not part of this diff. Its
+"answers %s once" case still expects `saveRequestUsage` never to be called. The hook
+writes one `notrack-web-unknown-outcome` row for that billable send, so those cases
+fail at the original `not.toHaveBeenCalled()` check. One physical POST, the fixed
+public error, and the 401/429 fallback stay as the file already asserts them.
 
-`tests/unit/blackbox-safe-prework-fallback-2034.test.js` "keeps B's chat %s terminal
-after A's setup failed" expected no unknown row. A's session probe still writes
-nothing. B's chat failure now requires exactly one unknown error row on B and no row
-on A. Session-probe, pin, key-scope, abort-during-probe, and redaction checks are
-unchanged. 24/24 pass.
+`tests/unit/blackbox-safe-prework-fallback-2034.test.js` keeps its original post-chat
+line: no usage row whose status is not `error` or whose `costStatus` is `unknown`.
+A's session probe still writes nothing, and that part passes. B's chat failure writes
+one unknown error row, so the five "keeps B's chat %s terminal" cases fail on that
+unchanged line. Pin, key scope, abort-during-probe, and the other zero-receipt
+checks stay in the file and pass.
 
 `tests/unit/blackbox-prework-fallback-redaction-2034.test.js` is untouched. It failed
 while the receipt still carried the raw API key in the `saveRequestUsage` argument.
@@ -133,8 +134,8 @@ rewrite was restored and is not part of the diff.
 | `cookie-flow-blackbox-web-2034.test.js` | 69 passed |
 | `cookie-flow-yuanbao-web-2034.test.js` | 81 passed |
 | `cookie-flow-tinycms-web-2034.test.js` | 85 passed |
-| `cookie-flow-notrack-web-2034.test.js` | 71 passed |
-| `blackbox-safe-prework-fallback-2034.test.js` | 24 passed |
+| `cookie-flow-notrack-web-2034.test.js` | 24 failed, 47 passed (file unchanged; unknown receipt vs `not.toHaveBeenCalled()`) |
+| `blackbox-safe-prework-fallback-2034.test.js` | 5 failed, 19 passed (file unchanged; post-chat unknown row vs the original empty filter) |
 | `blackbox-prework-fallback-redaction-2034.test.js` | 8 passed |
 | `cookie-flow-notion-web-2034.test.js` | 34 passed |
 | `cookie-flow-poe-web-2034.test.js` | 101 passed |
@@ -152,8 +153,10 @@ rewrite was restored and is not part of the diff.
 | `provider-signin-minimax-code-parity.test.js` | 40 passed |
 
 `node scripts/build-anti-slop-plugin.mjs && node scripts/check-anti-slop.mjs`: exit 0,
-0 diagnostics across 3757 files. `eslint` on `open-sse/handlers/chatCore.js` and the
-three touched test files: exit 0. `git diff --check` on those files: exit 0.
+0 diagnostics across 3757 files. `eslint` on `open-sse/handlers/chatCore.js` and
+`tests/unit/register-cookie-outcome-accounting-02-2034.test.js`: exit 0.
+`git diff --check` on the owned files: exit 0. The NoTrack and Blackbox safe
+files match the parent and were not edited.
 
 No full inventory, `test:ci`, local-ci, build, browser, e2e, or Docker run. No push,
 merge, or live acceptance.
@@ -166,3 +169,8 @@ merge, or live acceptance.
   cited above, so they have no unknown receipt until those units set
   `claudeRequestScoped`.
 - The Tencent/MaxAI stream settlement microtask is unchanged.
+- Two protected checks still reject the receipt and were not edited.
+  `cookie-flow-notrack-web-2034.test.js` forbids any `saveRequestUsage` call on an
+  unusable dispatch body. `blackbox-safe-prework-fallback-2034.test.js` forbids an
+  unknown-cost row after B's chat fails. The hook still writes that one row. The
+  own suite is where that row is proved.

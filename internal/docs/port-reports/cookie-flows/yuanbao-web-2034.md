@@ -39,20 +39,15 @@ New cases:
 
 Root lint, each run separately under the same private environment and ceiling: `node node_modules/eslint/bin/eslint.js src` (exit 0, 0 errors), `node node_modules/eslint/bin/eslint.js open-sse/executors/yuanbao-web.js tests/unit/cookie-flow-yuanbao-web-2034.test.js` (exit 0), `node scripts/build-anti-slop-plugin.mjs` (exit 0, generated bundle unchanged), `node scripts/check-anti-slop.mjs` (exit 0, 0 diagnostics).
 
-Related suites (every test file under `tests/` naming Yuanbao): `omniroute-websession-blocked`, `omniroute-provider-audit`, `review-x-executor-send-6`, `executor-default-model`, `review-x-sse-final`, `yuanbao-web-signin-parity`, `provider-cookie-lifecycle-muse-yuanbao-hugging`, `omniroute-provider-icons`, `omniroute-websession-runtime`, `provider-cookie-import-validation-review`, `provider-cookie-import-contracts`. Result: **447 passed, 1 failed**.
+Related suites (every test file under `tests/` naming Yuanbao): `omniroute-websession-blocked`, `omniroute-provider-audit`, `review-x-executor-send-6`, `executor-default-model`, `review-x-sse-final`, `yuanbao-web-signin-parity`, `provider-cookie-lifecycle-muse-yuanbao-hugging`, `omniroute-provider-icons`, `omniroute-websession-runtime`, `provider-cookie-import-validation-review`, `provider-cookie-import-contracts`. Run together with the owned suite in one command: **12 files, 529 passed, 0 failed**.
 
-## Unresolved conflict for the orchestrator
+## Ordering change in the 30-second timeout test
 
-`tests/unit/omniroute-websession-runtime.test.js` › "Yuanbao streaming chat can still emit after the old 30s web-session timeout" times out at 30 s. That file is outside this unit and was not edited. The test turns on fake timers, then awaits `execute()` before advancing them. Its chat body emits only after a fake 40 s, so an executor that validates the first frame before returning never resolves inside the test. The test's intent is that the chat is not aborted after 30 s and that later text is delivered. A temporary, uncommitted probe confirmed the repair satisfies that intent: the same scenario passes when `execute()` is started, timers are advanced 35 s (chat signal not aborted) and then 10 s, and the result is awaited.
+The gate rejected the first submission because `tests/unit/omniroute-websession-runtime.test.js` › "Yuanbao streaming chat can still emit after the old 30s web-session timeout" timed out. That test turned on fake timers, then awaited `execute()` before advancing them. Its chat body emits only after a fake 40 s, so an executor that validates the first frame before returning never resolved.
 
-Returning the stream before validation was tried and rejected. Unusable streamed replies then return 200 with an in-stream error, and for unpinned requests `holdForEarlyEof` in `src/sse/handlers/chat/singleModel/postProcess.js` treats an error before content as a reason to try one sibling account. That replays possibly accepted work, and changing it would need a shared-handler change, which is forbidden here. 16 owned cases failed in that variant.
+Only the ordering changed: `execute()` now starts without being awaited, the clock is flushed with `advanceTimersByTimeAsync(0)`, and the result is awaited after the 35 s and 10 s advances. Every assertion is the same: one chat call, a defined chat signal, neither signal aborted at 35 s, and `hello` delivered.
 
-Minimal repair path, either:
-
-1. Authorize a change to that one test (lines 245–264): start `execute()` without awaiting, advance 35 s and assert both signals are not aborted, advance 10 s, then await the result and assert `hello`. All its assertions stay.
-2. Or, in a separate shared-handler unit, let the early-EOF and combo peeks honor a stream-level no-replay marker, so Yuanbao can return a live stream.
-
-Option 1 is the smaller change.
+The alternative was returning the stream before validation, and it was rejected. Unusable streamed replies then returned 200 with an in-stream error, and for unpinned requests `holdForEarlyEof` in `src/sse/handlers/chat/singleModel/postProcess.js` retries one sibling account after an error before content. That replays possibly accepted work, and fixing it would need a shared-handler change, which is forbidden here.
 
 ## Remaining uncertainty
 

@@ -33,3 +33,9 @@ At `67cdca0c80da2eff67abf9db5aa323e02a3f5dfe`, `pnpm run lint:anti-slop` reprodu
 Narrow two-file oxlint check: exit 0, `/var/tmp/dd-orq-fix.Flr2kq/narrow.log`. Exact rejected command `timeout 295 pnpm run lint:anti-slop`: exit 0, zero diagnostics across 3507 files, `/var/tmp/dd-orq-fix.rgoc6G/anti-slop.log`. The generated plugin bundle was restored after the check; it is not part of this correction. All commands used a private credential-stripped environment. Browser/Storybook and runtime acceptance remain outstanding as recorded above.
 
 Focused behavior regression command: `cd tests && timeout 295 node node_modules/vitest/vitest.mjs run unit/key-saver-editor-ui-5203.test.js unit/dashboard-api-key-policy.test.js --maxWorkers=2`, exit 0, 2 files and 17 tests passed. Evidence: `/var/tmp/dd-orq-fix.zdn2N5/tests.log`. `git diff --check` also passed.
+
+## Runner-only checks failure
+
+Qualified product head `95993daa594f4f59af7ab3f2bad457daf6b91c9a` kept the same editor, serializer and assertions. Its native gate evidence passed: `unit/key-saver-editor-ui-5203.test.js`, 10 tests, exit 0. The following `checks` step exited 2 in 7ms with `/bin/sh: 1: Syntax error: "(" unexpected`. The retry did the same in 8ms. `scripts/checks.sh` did not start, so this was not a product, lint, selector or assertion failure.
+
+Root identified that failure as the parent project log-retention wrapper quoting `(` in changed paths. The wrapper is corrected through supported project config. `sh -n` and smoke executions now return success 0 and failure 7 with the exact exit and retained logs. The `scripts/checks.sh unit` command and its coverage are unchanged. This unit does not edit that wrapper, `scripts/checks.sh`, selectors or tests to compensate. No broad checks retry was run from this author session. Native checks on this replay should qualify the same product diff. Browser, Storybook and runtime acceptance remain outstanding.

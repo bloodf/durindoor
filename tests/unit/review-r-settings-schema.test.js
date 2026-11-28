@@ -31,9 +31,13 @@ describe("settings schema regression (#2306)", () => {
       "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess",
       "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl",
       "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages",
-      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode",
+      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled",
+      "passkeyMode",
     ].sort());
-    expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["claudeAutoPing", "codexAutoPing", "passkeyMode"].sort());
+    expect([...SCOPED_SETTING_KEYS].sort()).toEqual([
+      "claudeAutoPing", "codexAutoPing",
+      "autoCheckin", "passkeyMode",
+    ].sort());
     expect([...REDACT_ON_GET_SETTING_KEYS].sort()).toEqual([
       "password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl",
       "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting",
@@ -48,6 +52,16 @@ describe("settings schema regression (#2306)", () => {
     expect(DEFAULT_SETTINGS_SCHEMA.comboStrategies).toEqual({});
     expect(SETTINGS_SCHEMA.mfaSecret.secret).toBe(true);
     expect(SETTINGS_SCHEMA.mfaSecret.redactOnGet).toBe(true);
+  });
+
+  it("validates the scoped check-in configuration before persistence", () => {
+    expect(DEFAULT_SETTINGS_SCHEMA.autoCheckin).toEqual({ enabled: false, selections: [] });
+    expect(validateSettingsPatch({ autoCheckin: { enabled: false, selections: [] } })).toEqual([]);
+    for (const autoCheckin of [null, true, {}, { enabled: true, selections: [] }, {
+      enabled: true, selections: [{ provider: "unknown", accountId: "account" }],
+    }]) {
+      expect(validateSettingsPatch({ autoCheckin })).toEqual(["autoCheckin"]);
+    }
   });
 
   it("returns 400 with offending keys before persistence", async () => {

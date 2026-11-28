@@ -1,5 +1,7 @@
 import { isBoolean, isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
 
+import { validateCheckinConfig } from "@/lib/providerCheckin/config.js";
+
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
 
@@ -248,6 +250,8 @@ const DEFAULT_SETTINGS = {
   postgresUser: "",
   postgresSslmode: "prefer",
   postgresAuthSource: "settings", // or "env"
+  /** Opt-in check-in configuration, validated before any persistence. */
+  autoCheckin: { enabled: false, selections: [] },
   /**
    * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
    * "off" | "on" | "only". Off by default -- no passkey sign-in code exists in
@@ -263,7 +267,7 @@ const secretKeys = ["password", "passwordSessionEpoch", "mitmSudoEncrypted", "po
 // Derive passkey authority metadata and exported inventory from the same source.
 const authCriticalKeys = ["comboPrompts", "exposeComboOnly", "requireLogin", "requireApiKey", "authMode", "ssoType", "oidcIssuerUrl", "oidcClientId", "oidcClientSecret", "oidcScopes", "oidcLoginLabel", "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess", "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl", "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages", "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode"];
 const redactKeys = ["password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl", "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting"];
-const scopedKeys = ["claudeAutoPing", "codexAutoPing", "passkeyMode"];
+const scopedKeys = ["claudeAutoPing", "codexAutoPing", "autoCheckin", "passkeyMode"];
 
 const typeForDefault = (value) => {
   if (value === null) return "nullable";
@@ -348,6 +352,10 @@ export function validateSettingsPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const rule = SETTINGS_SCHEMA[key];
     if (!rule) { invalid.push(key); continue; }
+    if (key === "autoCheckin") {
+      if (!validateCheckinConfig(value)) invalid.push(key);
+      continue;
+    }
     if (key === "combosOnlyProviders" && (!Array.isArray(value) || value.some((entry) => !isString(entry)))) { invalid.push(key); continue; }
     if (routeValidatedKeys.has(key)) continue;
     if (value === null) {

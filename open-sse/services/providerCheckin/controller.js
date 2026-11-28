@@ -84,15 +84,15 @@ export function createCheckinController({ getAccounts, reserve, mark, now = Date
   return {
     run, stop,
     status: () => ({ enabled: config.enabled, running: busy, scheduled: timer !== undefined }),
-    configure(settings = {}) {
+    configure(checkinConfig = {}) {
       stop();
-      if (settings.enabled !== true || !Array.isArray(settings.selections) || !settings.selections.length || settings.selections.length > 100) return;
-      const selections = settings.selections.filter(s => supportedProviders.includes(s?.provider) && isString(s.accountId) && s.accountId.length > 0 && s.accountId.length <= 256);
+      if (checkinConfig.enabled !== true || !Array.isArray(checkinConfig.selections) || !checkinConfig.selections.length || checkinConfig.selections.length > 100) return;
+      const selections = checkinConfig.selections.filter(s => supportedProviders.includes(s?.provider) && isString(s.accountId) && s.accountId.length > 0 && s.accountId.length <= 256);
       if (!selections.length) return;
       if (selections.some(s => s.provider === "minimax")) {
-        try { if (!settings.timezoneId) return; new Intl.DateTimeFormat("en", { timeZone: settings.timezoneId }).format(); } catch { return; }
+        try { if (!checkinConfig.timezoneId) return; new Intl.DateTimeFormat("en", { timeZone: checkinConfig.timezoneId }).format(); } catch { return; }
       }
-      config = { enabled: true, selections: selections.map(s => ({ provider: s.provider, accountId: s.accountId })), timezoneId: settings.timezoneId };
+      config = { enabled: true, selections: selections.map(s => ({ provider: s.provider, accountId: s.accountId })), timezoneId: checkinConfig.timezoneId };
       arm(generation);
     },
   };

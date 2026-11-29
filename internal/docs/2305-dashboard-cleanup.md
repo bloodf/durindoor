@@ -82,3 +82,23 @@ pending review. The old rows are in `historicalInventoryRows`. No approved row
 changed status. The source hashes were refreshed with
 `scripts/sync-storybook-inventory.mjs`. No story file changed, and the index from
 `storybook index` matched the recorded `builtIndexSha256`.
+
+### Badge renderer consolidation
+
+The production Badge adapter and UI Badge now use one markup renderer. Their
+variant/tone APIs, medium spacing, dot and large icon presentation remain distinct.
+Exact static markup tests cover both APIs. The broader primitive migration is
+still incomplete; `2305-primitive-importers.tsv` is a source import inventory,
+including shared modules and V5 consumers, not proof that the historical 19
+production importers have all migrated. Browser acceptance remains pending.
+
+The import census records one row per imported/re-exported binding, with its
+local name, primitive and resolved module. Relative shared imports are included;
+`LegacyBadge as default` remains identified as `LegacyBadge`. Stories are excluded.
+This binding census is not the historical 19-importer acceptance inventory.
+
+Badge story ownership follows the UI Badge implementation and the production
+adapter's existing stories. `LegacyBadge` and `BadgeMarkup` are implementation
+candidates of that shared renderer, not new independently approved surfaces.
+Their canonical inventory disposition remains pending serialized review; prior
+approval history must be retained. No scanner or generated inventory is changed.

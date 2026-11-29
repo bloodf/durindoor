@@ -517,11 +517,11 @@ describe("RTK filters", () => {
     expect(out.length).toBeLessThan(input.length);
   });
 
-  it("dedupLog collapses consecutive duplicates", () => {
+  it("dedupLog counts adjacent runs of at least three", () => {
     const input = Array(20).fill("repeated log line A").join("\n") + "\nunique\n" + Array(10).fill("another dup").join("\n");
     const out = dedupLog(input);
     expect(out).toContain("repeated log line A");
-    expect(out).toContain("duplicate lines");
+    expect(out).toBe("repeated log line A\n[x20]\nunique\nanother dup\n[x10]");
     expect(out.length).toBeLessThan(input.length);
   });
 });
@@ -590,7 +590,7 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("1.2K");
     expect(out).toContain("5.5K");
     expect(out).not.toContain("drwx");
-    expect(out).toContain("Summary: 2 files, 1 dirs");
+    expect(out).toBe("src/\nCargo.toml  1.2K\nREADME.md  5.5K");
   });
 
   it("ls: filters noise dirs", () => {
@@ -616,12 +616,12 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("main.rs");
   });
 
-  it("smartTruncate: keeps head+tail, drops middle", () => {
+  it("smartTruncate: keeps a soft head and counts omitted ordinary lines", () => {
     const input = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
     const out = smartTruncate(input);
     expect(out).toContain("line 0");
-    expect(out).toContain("line 399");
-    expect(out).toContain("lines truncated");
+    expect(out).not.toContain("line 399");
+    expect(out).toBe(Array.from({ length: 150 }, (_, i) => `line ${i}`).join("\n") + "\n[250 more lines]");
     expect(out.length).toBeLessThan(input.length);
   });
 

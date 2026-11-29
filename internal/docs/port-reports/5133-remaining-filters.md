@@ -71,3 +71,28 @@ Initial required six-file command exited 1: 4 failed, 166 passed across six file
 Pre-correction targeted verification exited 0: `timeout 295 node node_modules/vitest/vitest.mjs run unit/rtk-remaining-filters-5133.test.js unit/rtk-dedup-log-cap.test.js --maxWorkers=2`, from `tests/`, passed two files and 38 tests (`new-and-cap.log`). Scoped ESLint for the eight changed RTK JavaScript files and the new fixture file exited 0 (`lint.log`). Final six-file and docs results are recorded after verification below. No full suite, build, browser, provider/service calls, production data access or independent review/gate is claimed. Failure baseline is unchanged. Request bypass/error/fail-open protections, scalar fields, ANSI preservation and Cursor placement remain covered by the new and credited tests.
 
 Residual source behavior: numbered detection still gates on split lines within the existing 1KB sample, exactly as the frozen hunk does. Normal long numbered rows can exhaust that sample before 250 rows, selecting generic dedup instead. Changing sampling is outside the explicitly bounded threshold-only edit. Generic dedup precedes smart truncation; long generic text with five sample lines keeps that precedence. These are explicit limits, not full parity claims. Structural maxLines=1 follows the frozen loop: a non-important first line yields only the count; an important first line may yield a line plus trailer. The per-file minimum overrides tiny global budgets to preserve every file.
+
+## Final scoped verification
+
+Behavior and new literal coverage are committed as `f65baf69ce4`. The separate expectation correction changes only the three cases listed above plus this evidence record. The final source/test tree passed the required command from `tests/`, exit 0 (`evidence-final.log`):
+
+```sh
+timeout 295 node node_modules/vitest/vitest.mjs run unit/rtk-remaining-filters-5133.test.js unit/rtk-log-status-5133.test.js unit/rtk-git-diff-5133.test.js unit/rtk.test.js unit/rtk-cursor-pretranslate.test.js unit/rtk-test-runners-5133.test.js --maxWorkers=2
+```
+
+```text
+ Test Files  6 passed (6)
+      Tests  170 passed (170)
+   Start at  20:20:05
+   Duration  9.36s
+```
+
+This includes 35 remaining-filter cases, 21 log/status cases, 30 git-diff cases, 72 core RTK cases, one Cursor placement case and 11 runner cases. The additional targeted cap run passed 38 tests, including all three unchanged cap regressions. The expected fail-open fixture warning and mocked Cursor settings warning did not fail assertions.
+
+Final scoped lint exited 0 with no output (`lint-final.log`), run from the root in the same private environment:
+
+```sh
+timeout 295 node node_modules/eslint/bin/eslint.js open-sse/rtk/autodetect.js open-sse/rtk/constants.js open-sse/rtk/filters/dedupLog.js open-sse/rtk/filters/ls.js open-sse/rtk/filters/tree.js open-sse/rtk/filters/readNumbered.js open-sse/rtk/filters/smartTruncate.js open-sse/rtk/filters/headTail.js tests/unit/rtk-remaining-filters-5133.test.js tests/unit/rtk.test.js --max-warnings=0
+```
+
+`timeout 295 node scripts/check-docs.mjs` exited 0 (`docs-final.log`), printing `Documentation integrity checks passed.` `git diff --check` passed. No other tracked paths changed. These are author-scoped results; independent review and the orchestrator's integration gate remain outstanding. The bounded port is complete with the explicit normalization, sampling, ANSI/runner and per-file-budget divergences documented above.

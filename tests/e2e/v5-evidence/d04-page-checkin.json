@@ -1,0 +1,9 @@
+{
+  "route": "/dashboard/checkin",
+  "stories": [
+    "production-pages-checkin--loading",
+    "production-pages-checkin--populated",
+    "production-pages-checkin--empty",
+    "production-pages-checkin--load-error"
+  ]
+}

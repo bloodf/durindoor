@@ -6,6 +6,7 @@ import Button from "../../src/shared/components/Button.js";
 import Input from "../../src/shared/components/Input.js";
 import Select from "../../src/shared/components/Select.js";
 import Toggle from "../../src/shared/components/Toggle.js";
+import UiToggle from "../../src/shared/ui/components/Toggle.jsx";
 import SegmentedControl from "../../src/shared/components/SegmentedControl.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -141,5 +142,33 @@ describe("Durin DS production — shared-actions lane", () => {
     await fireKey(group, "ArrowRight");
     expect(onChange).toHaveBeenCalledWith("1m");
     await dispose(root, container);
+  });
+});
+
+
+describe.each([["legacy", Toggle], ["shared/ui", UiToggle]])("%s switch associations", (_, Component) => {
+  it("retains explicit IDs, labels and caller descriptions", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+      await act(async () => root.render(e(Component, {
+        id: "switch-setting", label: "Setting", description: "Help",
+        "aria-describedby": "external-help", checked: true,
+      })));
+      const button = container.querySelector("button");
+      expect(button.id).toBe("switch-setting");
+      expect(button.getAttribute("aria-describedby")).toBe("switch-setting-description external-help");
+      expect(container.querySelector("label").htmlFor).toBe("switch-setting");
+      expect(container.querySelector("p").id).toBe("switch-setting-description");
+      await act(async () => root.render(e(Component, {
+        id: "switch-setting", description: "Help",
+        "aria-describedby": "switch-setting-description",
+      })));
+      expect(button.getAttribute("aria-describedby")).toBe("switch-setting-description");
+      await act(async () => root.render(e(Component, { id: "switch-setting" })));
+      expect(container.querySelector("button").hasAttribute("aria-describedby")).toBe(false);
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 });

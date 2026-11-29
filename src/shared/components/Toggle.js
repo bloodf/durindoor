@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import useSwitchDescription from "@/shared/ui/components/useSwitchDescription";
 import { cn } from "@/shared/utils/cn";
 
 /**
@@ -43,12 +43,9 @@ export default function Toggle({
   ariaLabel,
   ...rest
 }) {
-  const autoId = useId();
-  const switchId = rest.id ?? autoId;
-  const descriptionId = description ? `${switchId}-description` : undefined;
-  const callerDescribedBy = rest["aria-describedby"];
-  const mergedDescribedBy =
-    [...new Set([descriptionId, callerDescribedBy].filter(Boolean))].join(" ") || undefined;
+  const { switchId, descriptionId, mergedDescribedBy } = useSwitchDescription(
+    rest.id, description, rest["aria-describedby"]
+  );
   const hasText = Boolean(label || description);
 
   const trackClassName = cn(

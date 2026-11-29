@@ -27,7 +27,11 @@ describe("combo credit fallback", () => {
       comboName: "credit-fallback", comboStrategy: "fallback",
     });
 
-    expect(response).toBe(shouldContinue ? success : failure);
+    const selected = shouldContinue ? success : failure;
+    expect(response.status).toBe(selected.status);
+    expect(response.statusText).toBe(selected.statusText);
+    expect(response.body).toBe(selected.body);
+    expect(response.headers.get("x-9router-combo")).toBe("true");
     // DurinDoor's handleComboChat passes (body, model, signal); signal is null
     // when no per-member timeout AbortSignal is installed for the attempt.
     expect(handleSingleModel.mock.calls).toEqual(

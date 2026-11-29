@@ -7,6 +7,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
+import PasskeysCard from "./PasskeysCard.jsx";
 import MfaCard from "./MfaCard.jsx";
 import OidcLoginCard from "./OidcLoginCard.jsx";
 import { statusClass } from "./profileHelpers.js";
@@ -87,6 +88,8 @@ export default function SecuritySettingsSection({ activeTab, settings, setSettin
         mfaBackupCodesRemaining={settings.mfaBackupCodesRemaining || 0}
         onChanged={(patch) => setSettings((current) => ({ ...current, ...patch }))}
       />
+
+      <PasskeysCard mfaEnabled={settings.mfaEnabled === true} />
 
       <OidcLoginCard settings={settings} setSettings={setSettings} loading={loading} confirmPassword={confirmPassword} authAvailability={authAvailability} />
       </section>

@@ -21,6 +21,7 @@ import { guardedProbeFetch } from "open-sse/utils/outboundUrlGuard.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { listHordeImageModelRows } from "open-sse/services/catalogs/aihordeImageCatalog.js";
 import { isBoolean, isObject, isString } from "../utils/typeChecks.js";
+import { resolveQwenCloudModelsUrl, readQwenCloudModelCatalog, filterDashscopeChatModels } from "open-sse/config/qwenCloud.js";
 
 export function isRecord(value) {
   return value !== null && isObject(value) && !Array.isArray(value);
@@ -219,6 +220,30 @@ export async function resolveCompatibleCatalog(conn, guard) {
 }
 
 export const LIVE_MODEL_RESOLVERS = {
+  // OmniRoute #21443, 1ef0cc746eb9933c255d9efc53de4dfb124457a0:
+  // only the selected API-key account's fixed regional origin receives its key.
+  "qwen-cloud": async (conn, _guard, context = {}) => {
+    if (!conn.apiKey) return null;
+    const deadline = AbortSignal.timeout(8000);
+    const signal = context.signal ? AbortSignal.any([context.signal, deadline]) : deadline;
+    try {
+      const { proxyOptions } = await liveResolverOptions(conn);
+      if (signal.aborted) return null;
+      const response = await proxyAwareFetch(resolveQwenCloudModelsUrl(conn), {
+        method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${conn.apiKey}` },
+        redirect: "manual", cache: "no-store", signal,
+      }, proxyOptions);
+      if (!response.ok || response.redirected) return null;
+      const data = await readQwenCloudModelCatalog(response, signal);
+      return { models: filterDashscopeChatModels(parseOpenAIStyleModels(data)).map((row) => {
+        const capabilities = { ...extractApiCapabilities(row), ...extractLiveModelLimits(row) };
+        if (isRecord(row.capabilities)) Object.assign(capabilities, row.capabilities);
+        return { ...row, capabilities };
+      }) };
+    } catch {
+      return null;
+    }
+  },
   compatible: resolveCompatibleCatalog,
   chutes: async (conn, guard) => resolveLiveOpenAIModels(conn, {
     ...(await liveResolverOptions(conn)), guard, endpoint: "https://llm.chutes.ai/v1/models"

@@ -455,7 +455,7 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
      */
     if (provider === "kimi") result = normalizeDeferredTools(result);
     result = prepareClaudeRequest(result, provider, apiKey, connectionId, credentials?.rawHeaders, clientSessionId, customMaxOutput, clientLastRole,
-      sourceFormat === FORMATS.OPENAI_RESPONSES && !PROVIDERS[provider]?.quirks?.dropClaudeCacheControl && provider !== "ollama" && provider !== "ollama-local");
+      sourceFormat === FORMATS.OPENAI_RESPONSES && !PROVIDERS[provider]?.quirks?.dropClaudeCacheControl && provider !== "ollama" && provider !== "ollama-local", { messageCacheTtl: translationContext?.claudeCacheTtl });
     /**
      * Forced tool choice is rejected by every thinking model, so this must run
      * on the TRANSLATED path too — not just native Claude passthrough. An

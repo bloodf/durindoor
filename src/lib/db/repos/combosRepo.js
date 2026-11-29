@@ -157,6 +157,11 @@ function writePrunedSteps(db, comboId, steps) {
   );
 }
 
+/** Nullable relational prompt. Omitted updates preserve; explicit invalid values clear. */
+export function normalizeComboCustomPrompt(value) {
+  return isString(value) ? value.trim() || null : null;
+}
+
 function rowToCombo(row) {
   if (!row) return null;
   const models = parseJson(row.models, []);
@@ -164,6 +169,7 @@ function rowToCombo(row) {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    customPrompt: normalizeComboCustomPrompt(row.customPrompt),
     models,
     members: normalizeComboMembers(models, parseJson(row.members, null)),
     invariant: row.invariant ? parseJson(row.invariant, null) : null,
@@ -220,6 +226,7 @@ export async function createCombo(data) {
     id: uuidv4(),
     name: data.name,
     kind: data.kind || null,
+    customPrompt: normalizeComboCustomPrompt(data.customPrompt),
     models: data.models || [],
     members: normalizeComboMembers(data.models || [], data.members),
     invariant,
@@ -236,8 +243,8 @@ export async function createCombo(data) {
     lockComboGraph(db);
     validateComboCycles(db, combo);
     db.run(
-      `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [combo.id, combo.name, combo.kind, stringifyJson(combo.models), stringifyJson(combo.members), invariant ? stringifyJson(invariant) : null, combo.capabilities ? stringifyJson(combo.capabilities) : null, stringifyJson(combo.allowedConnectionIds), combo.createdAt, combo.updatedAt]
+      `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [combo.id, combo.name, combo.kind, stringifyJson(combo.models), stringifyJson(combo.members), invariant ? stringifyJson(invariant) : null, combo.capabilities ? stringifyJson(combo.capabilities) : null, stringifyJson(combo.allowedConnectionIds), combo.customPrompt, combo.createdAt, combo.updatedAt]
     );
     writeNoLog(db, combo.id, combo.noLog);
   });
@@ -263,6 +270,7 @@ export async function updateCombo(id, data) {
     Array.isArray(data.models) ?
     mergeMembersOnModelsPatch(merged.models, priorMembers) :
     priorMembers;
+    merged.customPrompt = Object.hasOwn(data, "customPrompt") ? normalizeComboCustomPrompt(data.customPrompt) : normalizeComboCustomPrompt(row.customPrompt);
     merged.members = normalizeComboMembers(merged.models, merged.members);
     // Re-derive the invariant from the merged combo (a caller may set or
     // replace it) and validate the merged targets before persisting.
@@ -272,8 +280,8 @@ export async function updateCombo(id, data) {
     validateComboInvariant({ ...merged, ...(invariant || {}) });
     validateComboCycles(db, merged);
     db.run(
-      `UPDATE combos SET name = ?, kind = ?, models = ?, members = ?, invariant = ?, capabilities = ?, allowedConnectionIds = ?, updatedAt = ? WHERE id = ?`,
-      [merged.name, merged.kind, stringifyJson(merged.models || []), stringifyJson(merged.members), invariant ? stringifyJson(invariant) : null, merged.capabilities ? stringifyJson(merged.capabilities) : null, stringifyJson(merged.allowedConnectionIds), merged.updatedAt, id]
+      `UPDATE combos SET name = ?, kind = ?, models = ?, members = ?, invariant = ?, capabilities = ?, allowedConnectionIds = ?, customPrompt = ?, updatedAt = ? WHERE id = ?`,
+      [merged.name, merged.kind, stringifyJson(merged.models || []), stringifyJson(merged.members), invariant ? stringifyJson(invariant) : null, merged.capabilities ? stringifyJson(merged.capabilities) : null, stringifyJson(merged.allowedConnectionIds), merged.customPrompt, merged.updatedAt, id]
     );
     if (row.name !== merged.name) renameComboGrants(db, row.name, merged.name);
     writeNoLog(db, id, merged.noLog);

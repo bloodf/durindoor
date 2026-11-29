@@ -1,3 +1,6 @@
+import { getImportedModelMetadata } from "@/lib/db/repos/modelCapabilityOverridesRepo.js";
+import { createModelVisibilityLookup, getRequestVisibilitySnapshot } from "./hiddenModelLookup.js";
+import { filterCombosOnlyCandidates } from "open-sse/services/autoCombo/combosOnlyFilter.js";
 import { stripRecognizedContextSuffix } from "open-sse/services/contextSuffix.js";
 import { capabilitiesFromServiceKind, enforceCursorCapabilities, getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { extractApiCapabilities } from "open-sse/services/modelMetadata.js";
@@ -78,6 +81,7 @@ export async function loadModelMetadataSnapshot(provider = null) {
     customModels: Array.isArray(customModels) ? customModels : [],
     syncedCatalogs: provider ? { [providerId]: catalogs } : catalogs || {},
     sharedMetadata,
+    importedMetadata: await readOptionalMetadata(() => getImportedModelMetadata(), {}),
   };
 }
 
@@ -103,8 +107,11 @@ export function materializeRequestModel(provider, model, requestPrefix = null, s
     ...(kindCaps ? { ...kindCaps, maxInput: undefined, defaultOutput: undefined,
       ...extractApiCapabilities(model.discoveredCapabilities || model.capabilities) } : null),
   };
+  const imported = kind === "llm" ? snapshot.importedMetadata?.[provider]?.[model.id]?.caps : null;
+  if (imported) Object.assign(caps, imported);
   const custom = resolveCustomCapabilities(provider, model.id, requestPrefix, snapshot.customModels, caps, kind);
-  if (!custom) Object.defineProperty(caps, "customKeys", { value: new Set(), enumerable: false });
+  if (imported && custom) for (const key of Object.keys(imported)) custom.customKeys.add(key);
+  if (!custom) Object.defineProperty(caps, "customKeys", { value: new Set(Object.keys(imported || {})), enumerable: false });
   return { ...enriched, kind, capabilities: enforceCursorCapabilities(provider, custom || caps) };
 }
 
@@ -138,7 +145,8 @@ export async function loadCustomCapabilities(provider, model, requestPrefix) {
   );
   const shared = snapshot.sharedMetadata?.providers?.[providerId];
   const hasShared = shared?.[modelId] || shared?.[registryModel?.id];
-  if (synced || hasShared && (registryModel || custom)) {
+  const hasImported = snapshot.importedMetadata?.[providerId]?.[modelId];
+  if (synced || (hasShared || hasImported) && (registryModel || custom)) {
     const inherited = materializeRequestModel(providerId, synced || { id: modelId, kind: "llm" }, requestPrefix, snapshot).capabilities;
     const keys = custom?.customKeys || new Set();
     const operator = Object.fromEntries([...keys].map((key) => [key, custom[key]]));
@@ -564,7 +572,7 @@ export async function filterDisabledComboModels(models, providerModel = null) {
   return enabled.length === models.length ? models : enabled;
 }
 
-export async function getComboModels(modelStr, hidePaidModels = false, exposureSettings = null) {
+export async function getComboModels(modelStr, hidePaidModels = false, exposureSettings = null, visibilitySnapshot = null) {
   if (isAutoComboId(modelStr)) {
     const family = familyOfAutoId(modelStr);
     const catalog = await getAutoComboCatalog();
@@ -574,10 +582,12 @@ export async function getComboModels(modelStr, hidePaidModels = false, exposureS
     // allow/deny list into the auto/* candidate pool — the same trap #6495
     // fixed once for hidePaidModels (a denied model stayed reachable through
     // an auto combo even after being hidden from GET /v1/models).
-    return filterExposedModels(
+    const exposed = filterExposedModels(
       filterPaidModels(await filterDisabledComboModels(resolveAutoCombo(family, catalog)), hidePaidModels === true),
       exposureSettings
     );
+    const snapshot = await (visibilitySnapshot || getRequestVisibilitySnapshot(null, exposureSettings));
+    return filterCombosOnlyCandidates(exposed, createModelVisibilityLookup(snapshot), getModelInfo);
   }
   // Resolve a combo by its stored name only. A request containing a slash is
   // a real provider/model call — slash-basename lookup previously shadowed

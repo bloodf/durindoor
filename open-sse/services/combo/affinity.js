@@ -13,6 +13,7 @@
  */
 
 import { getComboRuntimeState } from "./runtimeState.js";
+import { explicitConversationSeed, resolveCommittedMember, successAffinityStorageKey } from "./sessionAffinity.js";
 
 export const CONVERSATION_AFFINITY_TTL_MS = 60 * 60 * 1000;
 export const MAX_CONVERSATION_AFFINITY_ENTRIES = 1000;
@@ -101,6 +102,37 @@ export function resetConversationAffinity(comboName) {
   }
 }
 
+/** Prefer a proved successful member only within the already eligible plan.
+ * The classified retry loop calls commitSuccessfulComboMember only on final success.
+ * Sticky-limit-one and weighted round-robin retain their per-request rotation.
+ */
+export function preferCommittedMember(models, { strategy, stickyLimit, weighted, comboName, conversationCacheKey, apiKeyId }) {
+  if (!conversationCacheKey || !models.length ||
+      (strategy !== "fallback" && strategy !== "round-robin") ||
+      (strategy === "round-robin" && (weighted || stickyLimit <= 1))) return models;
+  const key = successAffinityStorageKey(comboName || "__default__", conversationCacheKey, apiKeyId);
+  const resolved = resolveCommittedMember(models, comboConversationAffinity.get(key), Date.now(), CONVERSATION_AFFINITY_TTL_MS);
+  if (!resolved) return models;
+  if (resolved.drop) {
+    deleteConversationAffinity(key);
+    return models;
+  }
+  setConversationAffinity(key, {
+    index: resolved.index, model: resolved.model, committed: true,
+    lastUsed: Date.now(), scope: apiKeyId
+  });
+  return [...models.slice(resolved.index), ...models.slice(0, resolved.index)];
+}
+
+export function commitSuccessfulComboMember({ body, models, model, strategy, stickyLimit, weighted, comboName, conversationCacheKey, apiKeyId }) {
+  if (!explicitConversationSeed(body) || !conversationCacheKey || (strategy !== "fallback" && strategy !== "round-robin") ||
+      (strategy === "round-robin" && (weighted || stickyLimit <= 1))) return;
+  const index = models.indexOf(model);
+  if (index < 0) return;
+  const key = successAffinityStorageKey(comboName || "__default__", conversationCacheKey, apiKeyId);
+  setConversationAffinity(key, { index, model, committed: true, lastUsed: Date.now(), scope: apiKeyId });
+}
+
 /**
  * Build the per-request release hook for #6733. A pin is released only when the
  * pinned first member (attempt 0) fails and the stored index still points at the
@@ -110,13 +142,18 @@ export function createAffinityRelease({ strategy, stickyLimit, comboName, conver
   const key = strategy === "round-robin" && stickyLimit > 1 && conversationCacheKey ?
     affinityKeyFor(comboName || "__default__", conversationCacheKey, apiKeyId) :
     null;
+  const committedKey = (strategy === "fallback" || strategy === "round-robin") && conversationCacheKey ?
+    successAffinityStorageKey(comboName || "__default__", conversationCacheKey, apiKeyId) : null;
   let released = false;
   return (failedModelStr, attemptIndex) => {
-    if (released || !key) return;
-    if (attemptIndex !== 0) return;
-    const pinned = comboConversationAffinity.get(key);
+    if (released || (!key && !committedKey) || attemptIndex !== 0) return;
+    const pinned = key && comboConversationAffinity.get(key);
     if (pinned && activeModels[pinned.index % activeModels.length] === failedModelStr) {
       deleteConversationAffinity(key);
+    }
+    // Release only this failed member's success pin. A concurrent re-pin survives.
+    if (committedKey && comboConversationAffinity.get(committedKey)?.model === failedModelStr) {
+      deleteConversationAffinity(committedKey);
     }
     released = true;
   };

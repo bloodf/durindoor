@@ -1,0 +1,4407 @@
+{
+  "schema": "durindoor-upstream-open-prs/v1",
+  "repository": "cheaper-inference/OmniRoute",
+  "captured_at": "2026-11-27T23:49:55Z",
+  "default_branch": "release/v3.8.55",
+  "default_head": "3e23a8afe026a4980926c2fcab5b1fcfabb995c4",
+  "page_count": 7,
+  "per_page": 100,
+  "open_prs": [
+    {
+      "number": 12816,
+      "title": "feat(cli): add Oh My Pi (omp) CLI integration — setup-omp, run omp, configure omp",
+      "head": "ff325268b4ccc122739e3ef175c9f4f3edc93a47",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2294",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 13076,
+      "title": "feat(nix): add lockfile-based package",
+      "head": "97210f0001cd5eaeb9e5cc1e8169aa128d90b572",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2293",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 14196,
+      "title": "feat(contrib): implement OmniRoute Tray for Linux (KDE Plasmoid & Qt Tray)",
+      "head": "dc0c4b850d33cd9763201a2d2baf48cd34c129d3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2292",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 14308,
+      "title": "feat(providers): add Ashna, Atria, GapGPT and Hooshyar API-key providers (incl. Iran regional coverage)",
+      "head": "831b95f28efc1be584a18d473ee03d0ea2471d20",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2291",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 14860,
+      "title": "feat(dashboard): team reports for agent sessions by member and project",
+      "head": "c5478999b94a1f6af2ea3cdf2b9b060f0b49fcf7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2290",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 14863,
+      "title": "feat(dashboard): API key details view and self-service quota settings",
+      "head": "009cc84a60dec564b1ee84cefebfad43464744ee",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2289",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 15153,
+      "title": "feat(auth): add native Google and GitHub OAuth login for Dashboard",
+      "head": "f1694f9b4141b088f052b5816d22cae8d29e3645",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2288",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 15410,
+      "title": "feat(providers): add Ollama System One handler and decision-model discovery",
+      "head": "8f1bf2325cc49c36e5089696de68fd9c56f2fa12",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2287",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 15554,
+      "title": "feat(providers): add Gondola as an OpenAI-compatible provider",
+      "head": "f533309de865a671fe750c555e1fe9e9d9ff0d96",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2286",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 15907,
+      "title": "feat(dashboard): add model intelligence comparison panel",
+      "head": "1cb525f426037d143c11eb7be308ecfa42c64912",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2285",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 15983,
+      "title": "feat(mcp): add opt-in native sidecar with legacy compatibility",
+      "head": "e1aec62c1dcd8a61524c1021f8dd18794fe700e8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2284",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 16114,
+      "title": "feat(providers): add Atlas Cloud as an OpenAI-compatible gateway",
+      "head": "abceb1c3f6813b046e4ff3225b573683fd9fe6a7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2283",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 17055,
+      "title": "feat(sse): keep one model per conversation in task-aware routing",
+      "head": "daa239452dddf01242c98b9f9e8773ae14fb0f37",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2282",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 17403,
+      "title": "feat(search): add DeepSeek standalone Search and Fetch APIs",
+      "head": "aa02e3006f71221d9de0409c89457ef97d36bc20",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2281",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 17964,
+      "title": "fix(chatgpt-web): isolate native runtime discovery and support bounded client tools",
+      "head": "9181f51c9cb126581e597a1ea3855c2050a957dd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2280",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18054,
+      "title": "fix(auth): persist dashboard session revocation across refresh and concurrent logout",
+      "head": "a7279cfd3741d428db914570bcf0780d343ff154",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2279",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18122,
+      "title": "feat(providers): show Muse Code session and weekly usage",
+      "head": "a37c952d6bc8430b684a3293a3bec73a9699eafc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2278",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18142,
+      "title": "fix(translator): keep malformed tool-call arguments off provider health",
+      "head": "a62a6abf6c29aea7e3c1b2f4a3f95947a1791d11",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2277",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18313,
+      "title": "feat(sse): emulate tool calling for the Cloudflare Playground provider",
+      "head": "02472bb355bb92df4d74b1d2bbec513896757cb9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2276",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18325,
+      "title": "feat(providers): add native Google Flow Web provider (Veo video/image generation, quotas, web-session)",
+      "head": "c58554da587c97c2a995a2da26eeb381f63628b8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2275",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18345,
+      "title": "fix(ci): recover main quality gates and deterministic validation",
+      "head": "1a8092aeb2ac481a03d79d66ae145e658d8b1d4f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2274",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18365,
+      "title": "feat(providers): add EVREN (SSYZ) OpenAI-compatible LLM provider",
+      "head": "137056ba8fc56ee6a7b7f579beefc34bec7169f0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2273",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18383,
+      "title": "fix(docs): preconfigure Fumadocs MDX watcher ignore",
+      "head": "88dc5708534a35a8fb277305082eb6e0979f3c18",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2272",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18395,
+      "title": "feat(providers): add connection model_map and notes with dual model usage tracking",
+      "head": "7a6357915bdc72e6121ac3b5cdf5abe47c0407a6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2271",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18397,
+      "title": "feat(opencode-plugin): headers option for header-based auth proxies (CF Access)",
+      "head": "a88348060dc102ccebe2f3777e34099b2b08aa2b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2270",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18399,
+      "title": "feat(routing): add offline TypeSafe shadow recommendations",
+      "head": "a2206355a5da2f13f260c9adf2b3daf5b76395bd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2269",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18408,
+      "title": "feat(providers): add cheapaimodel as an OpenAI-compatible gateway",
+      "head": "5b94470ade0aaec8394756a64d266505f8645e36",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2268",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18463,
+      "title": "feat(providers): add Obscurify.ai as an OpenAI-compatible API-key provider",
+      "head": "48df79b1eea0efb95d83dacee4b64124cb6db776",
+      "disposition_ref": "omni-18463-obscurify-scope.md:18",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18537,
+      "title": "feat(providers): add LLMTR OpenAI-compatible gateway",
+      "head": "e1b183e9caf3f9d381f0ff75ba2101fae0fa753d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 18547,
+      "title": "test: register Perplexity tests before await",
+      "head": "aee0a22e9240c53825d231faf61126c139d5aa1f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2265",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18551,
+      "title": "feat(api-manager): manage per-key token quotas from the dashboard",
+      "head": "be28b2f4df97483112595236e4cdc4d24f9cded1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2264",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18562,
+      "title": "fix(sse): frame late Chat Completions errors",
+      "head": "3459a98049c722789b764f51862964b73b4c6bc3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2263",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18575,
+      "title": "fix(translator): forward-port malformed tool argument classification",
+      "head": "56b53709d86f9c7db277dce2068f3f15cbdb02a7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2262",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18576,
+      "title": "fix(ci): reconcile release type contracts and generated skills",
+      "head": "852023b50396df81561cd7db16c075aebff19cea",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2261",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18587,
+      "title": "feat(oauth): add Devin Auth email+password sign-in for devin-desktop",
+      "head": "ce43a725ca9e43375f7bd44dcd5fa9568cf58e9c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2260",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18591,
+      "title": "feat(dashboard): add the Grok Bot console",
+      "head": "094706aafa8b288feed997b1c59b81198617ce12",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 18631,
+      "title": "feat(dashboard): opt-in quota window and expiring reset credit alerts",
+      "head": "b4c81c43ab34e725d9473882f72c0195a57f858b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2258",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18641,
+      "title": "fix(api): resolve OpenCode Go pricing attribution",
+      "head": "3cd98e667ae99e4ef8e9084adf318605284ff27f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2257",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18668,
+      "title": "fix(resilience): unroll retry recursion, guard stack limits and apply…",
+      "head": "ee2ee2bffd1766b82b76db28663b5237dc186017",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2256",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18673,
+      "title": "feat(adapta): expose all permitted text models from Adapta catalog",
+      "head": "521202400f67bf704d59d94ebe45548a29cc2eb5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2255",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18677,
+      "title": "fix(api): price image edits and charge them to API-key budgets; price nested image model ids",
+      "head": "97a3dda84747f8039df0f63896c96780d978ebde",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2254",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 18737,
+      "title": "feat(oauth): add native Qoder device flow sign-in",
+      "head": "68cf0df31246015e2b33caa70a72cc1808f471e8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2253",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18779,
+      "title": "feat(ui): add Codex collection views and account action menus",
+      "head": "2db2aacc6d6f094159b6d195bc522d819e562012",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2252",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18786,
+      "title": "feat(audio): add Azure Speech text-to-speech provider",
+      "head": "267b99c512dbac09b2fe8876c9a9ec9b7913ab9f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2251",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18820,
+      "title": "feat(providers): add InfCode OAuth provider",
+      "head": "b1700ebf8d5baa0f3711b47eea5dfaeb65dd2cae",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2250",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 18877,
+      "title": "feat(providers): add fal.ai OpenRouter router as a first-class provider",
+      "head": "a84c6b43236f48a637d01cc15b5d2bfeecf0c7f2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2249",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19132,
+      "title": "feat(antigravity): opt-in bounded per-account/model health quarantine",
+      "head": "7cdd57fa2f9282513561abce462a12dab6781950",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2248",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19149,
+      "title": "feat(dashboard): allow multiple quota provider filters",
+      "head": "ce0f2e3b64d51c480eccfd4c21b4ebeeaa0c2a0b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2247",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19167,
+      "title": "feat(images): expose opt-in Codex quota snapshots from successful images",
+      "head": "5a3523ee5d9dc3a3fe610ed93b4c5ccb048bbca0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2246",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19238,
+      "title": "feat(providers): add Pareto Inference",
+      "head": "85c512b3004e861e449b1662fcb3e39d912dbb33",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2245",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19256,
+      "title": "feat(providers): add JembatanAI OpenAI-compatible gateway",
+      "head": "6fabea8b1734010ca51aad456689310b7afbaefa",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2244",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19258,
+      "title": "fix(routing): account for preferred timeout fallback in telemetry",
+      "head": "6d612421003c25ff3483c581b068c2eca572aa16",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2243",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19261,
+      "title": "feat(providers): add JZS Token OpenAI-compatible gateway",
+      "head": "5f1dd348f829e190489f7e8bb947109f378187e6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2242",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19287,
+      "title": "feat(sse): route xAI video input to the edits and extensions endpoints",
+      "head": "00d427686677666195e5bec829e49da4fafdd17d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2241",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19305,
+      "title": "feat(dashboard): show actual OpenAI costs without double counting",
+      "head": "1f33f0e10883549e4374ac38d47e87c94936bc5c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2240",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19306,
+      "title": "feat(dashboard): display request payload size in request logger details",
+      "head": "4afb0ca62e19eb94155c5b9c2b78bf4b91ae1dee",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2239",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19307,
+      "title": "fix(zcode): restore official Start and Individual subscription accounts",
+      "head": "9f16a9731de925d2f6561d354f56d54f91be48d5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2238",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19477,
+      "title": "feat(catalog): advertise per-model reasoning metadata in the codex-registry shape",
+      "head": "0e2bae2518a9eb74e34bd5739d98e166d52bce68",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2237",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19549,
+      "title": "fix(settings): keep the model catalog cache when learned rate limits persist",
+      "head": "5636cf37c12660a14f85f5d733f0a8bc89ab25af",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2236",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19584,
+      "title": "fix(usage): request Cortecs reranking costs directly in USD",
+      "head": "54783a014a8e113b04497d6aa5519426e6279472",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2235",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19596,
+      "title": "q",
+      "head": "39c2fc7c1d7cbbd607376f91332dfc1afd935b9b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2234",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19602,
+      "title": "fix(antigravity): update CLI fallback version to 1.5.3",
+      "head": "156bff4649ef4bb812813b7661d83b586ae1db05",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2233",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19621,
+      "title": "fix(providers): support Google Antigravity age-verification challenges and target unlock button",
+      "head": "5f16d358dea7d57067d5be717fa5ca4312ae776b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2232",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19626,
+      "title": "fix(kiro): one Kiro IDE identity for every Kiro request; keep the version gate recoverable",
+      "head": "b010ff8099dc7e111c6b54f963a62a02aea4a332",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2231",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19627,
+      "title": "fix(sse): translator fixes: NVIDIA reasoning alias, OpenCode Go deepseek response_format, unique tool output_index",
+      "head": "477a26e3c99205f5e5dc434af21c06a50d750b6b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2230",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19629,
+      "title": "fix(sse): service fixes: unmatched 4xx cooldown, Copilot version cache, provider profile memo, video response cap",
+      "head": "c6f15df50025cc3d2eff84d3ff93cc7d00995c67",
+      "disposition_ref": "omni-19629-copilot-cooldown-scope.md:10",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19632,
+      "title": "fix: resilience env override warning, admission rejection key usage, hot-reload debounce, self-hosted backoff cap",
+      "head": "8d12181b119c911e8eaeab54c268cb157df83314",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2228",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19639,
+      "title": "fix(providers): probe the saved base URL when validating Google PSE",
+      "head": "91d93fdc03245bad80c5a3ecb06a5c804bda0dc8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2227",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19664,
+      "title": "fix(dashboard): use fresh quota observations and mark reset-window fill unknown",
+      "head": "f565ca9425f27b99e55c82a2aa3b6718fe5a718d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2226",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19666,
+      "title": "fix(kiro): use the IDE fingerprint so the client-version gate passes",
+      "head": "8d19909af0dc529f2e7411d74bc6ef8ff18c569e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2225",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19677,
+      "title": "feat(routing): separate fresh-session admission from sticky reuse capacity",
+      "head": "a64fcc7e3d41614263c6bfad831a5d3004ea48bc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2224",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19679,
+      "title": "test(ci): stabilize inherited scanner and auth fixtures",
+      "head": "7ffaf20b4522f56c8113b7a8e48414af3150c780",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19682,
+      "title": "feat(search): add DeepSeek web search and fetch",
+      "head": "650d22b2a6d7d25ec9943e8bcc0289413de253a8",
+      "disposition_ref": "omni-19682-search-provider-scope.md:11",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19687,
+      "title": "fix: open-sse services: 6 fixes",
+      "head": "d446d9b74346cb2176233174096d44b29857c7fe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2221",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19688,
+      "title": "fix: open-sse services: 6 fixes",
+      "head": "dfb67dbb4c7926ae4a3bda2c9b15b4737382ed66",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19689,
+      "title": "fix: database: 5 fixes",
+      "head": "a6a72995faadeb9dfa01c1204cfc36fd3e4b09ab",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2219",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19691,
+      "title": "fix(usage): separate provider-window API value from key budget accounting",
+      "head": "f406aa023444dd77ea7f6c99073f9c4ec9b42368",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2218",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19703,
+      "title": "fix: stream utils: 5 fixes",
+      "head": "1e856af63b5ab36ae1016778d073c6b6e10e334b",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19713,
+      "title": "fix: stream utils: 5 fixes",
+      "head": "a53da31f949a63cf18fb18e7f1719150fd84efbf",
+      "disposition_ref": "1072-1073-nov27-post-2686-provider-refresh.md:53",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19714,
+      "title": "fix: API routes: 5 fixes",
+      "head": "80aa5a664a584358862831d19d402792f04a658b",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19718,
+      "title": "fix: usage and call logs: 4 fixes",
+      "head": "a10c3375a7e4bb75dd794b436b67eaf623c676c2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2214",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19720,
+      "title": "fix: usage and call logs: 4 fixes",
+      "head": "9844337c9ca67d12924e7bbc510be76370bc2a54",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2213",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19721,
+      "title": "fix: request auth and routing: 4 fixes",
+      "head": "5ba20dd3d0e85ebad0fcd3ee8c9a7b269b5b6847",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19723,
+      "title": "fix: executors: 5 fixes",
+      "head": "df8c91dd298e0b51661ca629be718311b9c1f488",
+      "disposition_ref": "omni-19723-retry-abort-scope.md:10",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19725,
+      "title": "fix: plugins: 2 fixes",
+      "head": "e083db50c3fd880b5c6a37c44babd7156d8ff44e",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19729,
+      "title": "fix: src/lib modules: 4 fixes",
+      "head": "c6af992ef32814497305dc57535647bc0e00e4db",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2209",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19742,
+      "title": "feat(antigravity): operator override for advertised client version",
+      "head": "6cadabf01fd7830c0a1e3f9ae9fd8f9a62e4bb23",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2208",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19751,
+      "title": "fix(audio): route the Hugging Face TTS catalog models to a provider that serves them",
+      "head": "51f967c18733ccead18a08fc1efe6e6dba17daa4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2207",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19752,
+      "title": "fix(combo): preserve quota-weighted circuit-open exclusions",
+      "head": "64aaa952d15948f1389bcacede9a93a866f0cd72",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2206",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19753,
+      "title": "feat(usage): split the analytics cost into billed and estimated parts",
+      "head": "107ab0f38356acf966744096684ebd7c429318e7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2205",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19756,
+      "title": "fix(quota): hold a per-key rpm slot from admission until the call ends",
+      "head": "17ff78e641ca1eb61f6526fce17a93c4dc2ebafa",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 19758,
+      "title": "fix(call-logs): verify the artifact checksum when a call-log detail is read",
+      "head": "e8f40f4a3cb08ea19a4ef593f3f7a75ddf946ffa",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2203",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19762,
+      "title": "feat(executors): add per-connection opt-out for the json_schema fallback",
+      "head": "0d9219e62f55e5f69e7709a53664bd780c4ec49b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2202",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19764,
+      "title": "fix: CLI, scripts and config: 5 fixes",
+      "head": "9ecd013d3498696722d1b080f0bb0bfaaac632ce",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2201",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19770,
+      "title": "feat(providers): add Infomaniak AI Tools",
+      "head": "56f0aca0089187ea4a34b06941ba98a89019a726",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2200",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19772,
+      "title": "fix(api): declare the filtered body's content-length on provider models (#17196)",
+      "head": "b0d6b2127f761d617f3f6517d8d38b15742ee820",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2199",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19800,
+      "title": "feat(provider): add LunaRoute API key support",
+      "head": "ab57cc955c63def6d6a16d5973571ac3752c32ac",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2198",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19810,
+      "title": "deps: bump electron from 45.2.2 to 45.4.1 in /electron",
+      "head": "f594fc7c031a493b8ed55ba60118ad678dc09427",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2196",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19813,
+      "title": "deps: bump mongoose from 9.7.4 to 9.12.1",
+      "head": "bbc1c5b5aab12fb9c7687505ed544d789e521d53",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2195",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19826,
+      "title": "fix(authz): match IPv6 in the IP allow/deny list",
+      "head": "3cec02d3e6f038e28cc294d3613bdd2235de3ffa",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2194",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19830,
+      "title": "fix(settings): keep a __proto__ row as an own settings key",
+      "head": "f1838b947e75b2892ead11f582f54daed8a5ea03",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2193",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19837,
+      "title": "feat(providers): accept Nous Portal live free models in free-only import (#19562)",
+      "head": "c650d93d73b0b7723d52153b78ffdc16876ae8b9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2192",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19847,
+      "title": "Update image source in README.md",
+      "head": "8f5d830e1bc7339ca6ad956a9e6d3c7b58cfbb65",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2191",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19862,
+      "title": "fix(thinking): AUTO budget mode keeps explicit opt-outs; reasoning_effort none -> thinking disabled on Claude",
+      "head": "38cbf64e1ba5be909162f770c5f78159ef7f5b14",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2190",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19870,
+      "title": "Create SKILLS _-",
+      "head": "e5403b7945a2f7670f4da6bd2a327740023737f5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2189",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19874,
+      "title": "fix(responses): prune expired pending continuations before reporting count",
+      "head": "61ed3381edffc7dec5fd1328ec866733984214c1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2188",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 19877,
+      "title": "fix(antigravity): back off a failed client-version lookup instead of retrying per request",
+      "head": "46614c11b2a9dbc81f38e3fff614ed87d88a1e16",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2187",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19878,
+      "title": "fix(providers): add Gemini 4 Carbon discovery filter, tiers and plan-aware routing",
+      "head": "6b2ffa5aca0712472db662c044b25b6d1c929abe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2186",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19879,
+      "title": "feat(sse): escalate hard agent prompts to a stronger model in task-aware routing",
+      "head": "8fe5ffa0b2b412521a0b33d82f295fa0ad3b4ca2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2185",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19880,
+      "title": "feat(dashboard): add a Task-Aware Routing card to the Global Routing settings",
+      "head": "63a41f1cea006c604462ca54af6be2ab0665fbfc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2184",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19883,
+      "title": "perf(memory): bound lockout cache + lazy-load MCP tool module chains",
+      "head": "f8c777392c5a344b2677aebe4fa809be125cde4a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2183",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19893,
+      "title": "feat(routing): native dependency-free Laya opt-in router",
+      "head": "ae193457fb805f14f98c0f778bb30d488ad41f73",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2182",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19940,
+      "title": "fix(gemini): retain stable Flash free-tier models in free-only imports",
+      "head": "e846876ccb575d4e11f0af8fab8aaa1c5b98f009",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2181",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19947,
+      "title": "feat(dashboard): unify provider model cards to clean card design",
+      "head": "694d3ea1b19b485fef02dc2a10efb9297b620351",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2180",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19961,
+      "title": "fix(ui-kit): bare Checkbox gets a label wrapper so custom layouts stay clickable",
+      "head": "6472e89f720a778aa1ada1fa819b2d0b1925c74a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2179",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19963,
+      "title": "fix(api): distinguish provider access refusal from invalid key in key validation",
+      "head": "9fde1a33b125443df74017485844f71ae0307884",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2178",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19964,
+      "title": "feat(providers): query Muse Code console quota windows",
+      "head": "31399cee037cd30563898d23df6ab011b01b667f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2177",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 19972,
+      "title": "fix(sse): scope a bare Cursor empty turn to the model, not the provider breaker",
+      "head": "45a251c0560d2c0be2424781f1c6da34159c3d74",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2176",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19980,
+      "title": "fix(sse): fail over on Claude 'out of extra usage' 400 instead of treating it as request-scoped",
+      "head": "c6627af7e3af8a35b6066b7577fa48ed5a279abf",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2175",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 19981,
+      "title": "fix(cli): write OpenCode reasoning variants and expose supported_reasoning_levels in /v1/models",
+      "head": "b56e04dddfcf066a80d1c477f2a3d484f66eceee",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2174",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20001,
+      "title": "fix(sse): inline remote image URLs for Antigravity instead of sending image/* fileData",
+      "head": "b3ecd5ce9ccc1ffc53b97fc7f5314a1ceb381094",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2173",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20002,
+      "title": "fix(ci): enforce complete merge admission and skill contracts",
+      "head": "e4b444b43c670c6d44ea2b2b66ca28f85f190420",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2172",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20003,
+      "title": "fix(ci): enforce complete merge admission and skill contracts",
+      "head": "a44b53569d35f407e70b7294ba8849c7cd2f11df",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2171",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20019,
+      "title": "fix(cli): let setup-opencode's requested router override a stale omniroute provider baseURL",
+      "head": "c72d3395a936e33efa0b7d86d4f3f3ca48d2bd6d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2170",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20059,
+      "title": "fix(providers): admit plain tool history across the Muse account pool",
+      "head": "785d9d8a47f5cb8139b979c1faad0f5e06bd18b9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2169",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20060,
+      "title": "fix(providers): align free payload readers on paid veto",
+      "head": "c0b963e5445cd09f47937fb94b9c7008c2d648d4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2168",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20062,
+      "title": "fix(security): reject non-token upstream header names on write and read",
+      "head": "9d17eedd7980e7441f4c15af88d8ecfc9fdaeb9b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2167",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20063,
+      "title": "fix(sse): escalate thinking-signature recovery on foreign-signed tool cycles",
+      "head": "6f15d43f25a282a0b805f65d2b0ebd582a3de35c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2166",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20064,
+      "title": "fix(memory): keep tool_use and tool_result adjacent in cache-safe injection",
+      "head": "83289b164a3a859ec991db8f9cef6f701e8ad1eb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2165",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20065,
+      "title": "fix(dashboard): flag built-in models missing from an authoritative live catalog",
+      "head": "bd44bf4c121fe9f6533d518bcbc7dcddd3564423",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2164",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20069,
+      "title": "fix(dashboard): roll compact counts over to the next unit at the rounding edge",
+      "head": "83d4a979c25927ba77c1951f057ba43297a76859",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2163",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20072,
+      "title": "fix(oauth): clear cooldown together with its evidence on re-auth (#20067)",
+      "head": "d60f07884480afdfde7a9fff0c288735eeff0673",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2162",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20074,
+      "title": "fix(combo): wait for account capacity in flat routing",
+      "head": "05a2198b9e56fb4ec6ddcbd27dfd08c06cf15273",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2161",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20076,
+      "title": "feat(combos): enhance dynamic account visibility and step editing in combo builder",
+      "head": "90d322991b8eb12c6d1b6d2124ce39d844fd5348",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2160",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20079,
+      "title": "feat(gemini): native Gemini Decision 1 endpoint with account fallback",
+      "head": "0af385833e5cfbcd8555d41b0132164d60492aa1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2159",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20080,
+      "title": "test(dashboard): preserve explicit false vision capability on import",
+      "head": "faa3d9ea9acb94e8774ecb13110063e40d70e25b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2158",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20082,
+      "title": "fix(arena): fall back to HF /rows when /filter is rate-limited",
+      "head": "4a3087d4d91b99a9605e5d47d773e07a7fabf7db",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2157",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20085,
+      "title": "fix(routing): surface Nadir's 402/401 reason, back off 5 min on account errors, disclose keyed-decision fee",
+      "head": "a87f9e9f82042ebe7afcfb335f0cc688518dd627",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2156",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20087,
+      "title": "fix(discovery): keep declared Mistral endpoints and drop retired model cards",
+      "head": "008fcd41eb0350bc70398eaa4ec4be163ce8ead5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2155",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20090,
+      "title": "fix(providers): consolidate Kimi API identity",
+      "head": "669bddd039c1fde1b7f9d8c78aeec26d9e07becd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2154",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20093,
+      "title": "fix(sse): move an Antigravity 503 to another account instead of waiting on the same one",
+      "head": "1c922b444a67e34af7c501e49d767cbe3e084edf",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2153",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20099,
+      "title": "feat(combos): opt-in routing and combo controls (7 features)",
+      "head": "db19626188ee6c45efa926c95e9d5b600d2fde28",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20100,
+      "title": "feat(accounts): opt-in account selection, quota and rate-limit controls (8 features)",
+      "head": "aa949da2c54a2cc3f68e300c5336688be82e1819",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20103,
+      "title": "feat(providers): Bedrock IAM keys, Vertex embeddings, ElevenLabs Scribe and more (8 features)",
+      "head": "3a17f7e908308a217887a7617c2c793b95ea83c0",
+      "disposition_ref": "omni-20103-vertex-embeddings-scope.md:15",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20104,
+      "title": "feat(routing): opt-in request shaping for Claude, Gemini and streaming (8 features)",
+      "head": "16e63910363224b814c7c8119f278ea901afd049",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20105,
+      "title": "feat(cli-tools): safer Codex catalog and config writes, backup and restore (8 features)",
+      "head": "fde90157f4a4b9ab5e22285a8f943d2247a6034d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20107,
+      "title": "feat(observability): export breaker, provider stats, budget time zone (6 features)",
+      "head": "a9a5ca6ca4a4cd8f56c31d7929210ae3945b980c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2147",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20109,
+      "title": "perf(release): stop expanding files[] negations per file",
+      "head": "80d9a32e13aa52aea52bb0c04af612213a6f9647",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2146",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20110,
+      "title": "perf(release): validate the packed tarball instead of a second pack walk",
+      "head": "6072201983cef57903d3c39d381f88aaf05c2ae7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2145",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20112,
+      "title": "fix(sse): normalize Mistral chat schema fields and retry 422 field rejections",
+      "head": "195a2046dda217a2bdc91bfe23074dbf7f82c5b6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2144",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20123,
+      "title": "feat(family-alias-v2): exact-family aliases with an ask gate",
+      "head": "da9dc4675397eb627ad6903d0939d9d8de284a4d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2143",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20129,
+      "title": "fix: keep a long Claude session from stopping mid-turn",
+      "head": "3f03f54f222fa1597c67ca47a33f5b4843a299d7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2142",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20143,
+      "title": "Update GitHub repository link in QUICK-START.md",
+      "head": "ff8c584e1c53ce408a20a6f070112513f1d304f8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2141",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20145,
+      "title": "fix(resilience): keep an upstream Retry-After hint to the millisecond",
+      "head": "6d6aa982c24bdd857391736bef9057f8c0dc83f4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2140",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20146,
+      "title": "fix(resilience): ignore nonpositive numeric Retry-After values",
+      "head": "558919c3acb2017ab7e11a3ef0823e1cbe98bfb2",
+      "disposition_ref": "omni-20146-retry-after-scope.md:11",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20147,
+      "title": "chore(deps): bump trunk-io/analytics-uploader from 2.1.6 to 2.1.7",
+      "head": "d94136697d99bbccb57650995cab1506de9ef3d2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2138",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20149,
+      "title": "fix(sse): preserve delayed tool names in stream summaries",
+      "head": "617724e055433aa5d05200d32ab4a03ef392ab54",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2137",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20150,
+      "title": "fix(sse): preserve Dots numeric values and tool-local schemas",
+      "head": "d87f268985efc21d970233d67d3e0a4d30846211",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2136",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20151,
+      "title": "fix(antigravity): report the live CLI version and survive an unreachable release feed",
+      "head": "fb546be1b9aed298088183bb5f290e42858caab5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2135",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20159,
+      "title": "fix(sse): pin new sessions to the account the strategy picks",
+      "head": "f0c3c7efda0c5c45357fe71afd9f9c56bd74bc54",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2134",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20164,
+      "title": "feat(sse): TokenHarbor quotas on the Provider Limits page",
+      "head": "de46a1da40dc3dd0030c0ae82d43e74310b2710b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2133",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20165,
+      "title": "fix(backend): download the aarch64 CLIProxyAPI asset on ARM64 hosts",
+      "head": "946d066de6310067d8d4d0024754b46cc4c07bed",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2132",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20168,
+      "title": "fix(usage): price per-key USD limit windows per request, not on summed tokens",
+      "head": "4f0af1345e7c3c308dd00bbdd70dcc552e96e6db",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2131",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20171,
+      "title": "fix(cursor): preserve model speed and reasoning options",
+      "head": "52557cff5451e62f307a9fb957856d8248b36748",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2130",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20172,
+      "title": "fix(sse): preserve completed function_call status in Responses passthrough backfill (#20066)",
+      "head": "a1c15fa288858415cb22bfacce52fdabddef1908",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2129",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20175,
+      "title": "fix(sse): skip local context-window hard reject for unsourced 128k fallback (#19882)",
+      "head": "c000c9f8cf65f859455f0e95b50d22b55cd805e4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2128",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20185,
+      "title": "fix(sse): honor xhigh direct response-start budget",
+      "head": "2648e39604e72a44435dd07a28efbf42bbdd193a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2127",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20186,
+      "title": "feat(plugins): add family alias ask gate",
+      "head": "adb82ae9e28480b74b91cf22937476421c9c8cc4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2126",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20189,
+      "title": "fix(sse): normalize required counters in final Responses usage",
+      "head": "e1e6905b854e6afb07e4d802b5e91d6a28abb911",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2125",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20190,
+      "title": "fix(sse): token clamp by model, cache write snapshot, pending-row release and 4 more",
+      "head": "66d565d223efd6a278a5e8eddd6940f92fc0577a",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20193,
+      "title": "fix(dashboard): refresh provider quota countdown on click",
+      "head": "4be002a5987fb45760dec5de1c1e090bc75a4976",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2123",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20196,
+      "title": "fix(sse): key-health attribution, start-timeout clamp, request keys and 4 more",
+      "head": "9ae2d486ddd80a6dad8a1e8a249ccc9a40c7c9f5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2122",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20203,
+      "title": "fix(responses): 6 Chat to Responses stream fixes and early-keepalive backpressure",
+      "head": "0bf41edaaa8633e333e40e89f615c0cc405c83f3",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20205,
+      "title": "fix(gemini): schema keywords, tuple types, dropped request fields and 3 more",
+      "head": "9bd71009484bd31fe7ecf92cb75d6c05c111ad10",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2120",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20209,
+      "title": "feat(model-scoring): add OpenRouter API, working taskFit, add auto/agentic combo",
+      "head": "27dcf6219201d668541bed97a836263a9da4bff4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2119",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20210,
+      "title": "fix(cursor): preserve standard speed for Grok 4.7 effort aliases",
+      "head": "b3fc2ce4b32fd0450b6a2b502a90785d7588ffd4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2118",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20222,
+      "title": "fix(translator): Claude to OpenAI streams, Responses field mapping and CLOVA errors",
+      "head": "6477f77e18da42f576039ca7ead7ce756705fff6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2117",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20227,
+      "title": "fix(cache): tenant key and no-store, batched cache telemetry, NDJSON admission and 3 more",
+      "head": "dc4d5acebf6ae3ae432821700f73f6a5cd706c57",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20228,
+      "title": "fix(providers): MITM stream response, session id billing line, readiness degraded checks and 2 more",
+      "head": "9407da3779c5c360f55278621e229a5cb5515b97",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20230,
+      "title": "fix(codex): drop reasoning ciphertext when a request rotates to another account",
+      "head": "d9f27e52dfe8c767941e7ffa56d2f6d104040d93",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2114",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20232,
+      "title": "fix(usage): bill the served model, no TTFT for non-streaming, Responses EOF and 6 more",
+      "head": "a106c8a3e54a6be2eada368ede562bf758b91237",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2113",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20233,
+      "title": "fix(sse): no unrequested usage chunk, refused reply not a success, Retry-After dates and 4 more",
+      "head": "51a63520fce4b5e3b0fc6669233a4f38969a69f9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2112",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20235,
+      "title": "feat(guardrails): opt-in response sanitizer, exact-value denylist, classifier and 1 more",
+      "head": "b21ce7faf65e20b2ba685708ce76ff4d7e09cb10",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20236,
+      "title": "feat(observability): opt-in Prometheus metrics, empty-200 failover, batched usage and 3 more",
+      "head": "f5dcdfe98c70c099fdba33d9fbdae1ae9e074da6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2110",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20237,
+      "title": "feat(chat): opt-in request guards (forced tool, duplicate model, tool-call observe, zstd, 2 more)",
+      "head": "5ac378656a96eb78571e9f18a5680b235800b764",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20239,
+      "title": "fix(claude): key the OAuth identity cache by connection, not access token",
+      "head": "7b633a62f79f823f86330c1ae6c50c0276e3bc9f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2108",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20266,
+      "title": "fix(sse): rotate Codex ChatGPT-account unsupported models instead of stopping",
+      "head": "81553ef33984dca4d10c0492cae3d8fdfde26e4a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2107",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20280,
+      "title": "fix(streaming): recognize CRLF frames during stream recovery",
+      "head": "4214dfc16cbdec56a531cd813ab33c0e7e899fb9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2106",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20287,
+      "title": "fix(resilience): default CREDENTIAL_GATE_AUTH_DIAGNOSES_ONLY to true (#20256)",
+      "head": "8179d4b7403729b83618a1684b7fbf78902b3579",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2105",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20296,
+      "title": "feat(auth): accept OIDC access tokens for inference API",
+      "head": "f5515666c4f8cf9c545a96881c3b95ba8ee4e643",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2104",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20298,
+      "title": "fix(plugin): label custom-adapter models from the provider node name",
+      "head": "83dcb446aab4700089b1e2a86353f07d26beb5e1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2103",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20305,
+      "title": "fix(routing): preserve Claude session affinity during auto-combo selection",
+      "head": "a8a0cdf6792895aa6a0ee593406f38991cac6ce1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2102",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20306,
+      "title": "fix(routing): discover current Antigravity IDE releases",
+      "head": "961b0b28bd20075b8ac5e3367db2f175b023ace6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2101",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20307,
+      "title": "fix(routing): refresh expired OpenAI client version caches",
+      "head": "cbf209db66db8e868cff76cdc3fcb602d80640b0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2100",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20308,
+      "title": "fix(routing): retain discovered Claude versions across refresh failures",
+      "head": "e630afe31810c119c5b3faab0725316f5b2e34ae",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2099",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20309,
+      "title": "feat(dashboard): hide Antigravity quota groups per account",
+      "head": "96bd90e6f6cf95a53ad7fd20ec02959fcaa23597",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2098",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20315,
+      "title": "feat(antigravity): opt-in agy ACP transport with prompt cloaking",
+      "head": "4cb1b748ef3ccb345aba12ac8a0dc44e7de7f6ad",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2097",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20325,
+      "title": "feat(sse): add an opt-in tui transport for the agy CLI",
+      "head": "feb6b6b4646574e4cf6101ad9df88351a136cdc7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2096",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20326,
+      "title": "Update modelDeprecation.ts",
+      "head": "9ccfc8e83ed231ffd1b6bfa3ebe98d54e0e1d4c8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2095",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20327,
+      "title": "feat(dashboard): per-connection transport selector for codex and qoder",
+      "head": "d10e0eef5386e97eeb47c7e831710059cfbf400f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2094",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20328,
+      "title": "feat(oauth): keep when a Claude login ends (refresh_token_expires_in)",
+      "head": "711fadde23d00e9a81302f7518dc4495a1f76beb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2093",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20329,
+      "title": "fix(docs): resolve README mirror images and links from docs/i18n/<locale>/",
+      "head": "1be009a284340b5b6708cb2bdb6cdb6194795618",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2092",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20330,
+      "title": "feat(api): add no-log toggles at global, connection, and per-model levels",
+      "head": "e6b799a3783963a15a8b89e183aea7be85319b57",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2091",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20333,
+      "title": "test(context): tear down the #18582 test through createTempDataDir",
+      "head": "463b36f1afc6593d1a1bb0b6132011c4e0ec5225",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20335,
+      "title": "fix(tools): let operators extend the Claude custom-tool-type reject list",
+      "head": "6728995f8efd730fa9f89efa6292b88372085bc0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2089",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20336,
+      "title": "fix(combo): finish the decision trace when the combo throws",
+      "head": "8d7d7d8e39099d714d7ee21355ecb03b0eac97b7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2088",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20337,
+      "title": "fix(executors): report the body that was sent last after a recovery retry",
+      "head": "5ca467104f73316c56588be687b689e1d7f9776e",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20342,
+      "title": "feat(antigravity): opt-in reasoning_effort tier selection",
+      "head": "4580fae6966f26a069ff1eaf9f29b413acd4740b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2086",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20343,
+      "title": "fix(sse): lock only the model on Cloudflare Workers AI paid-plan 403 (5035)",
+      "head": "bbf27eea5c2957319eb67e598b98b0b45da4a525",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2085",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20345,
+      "title": "fix(sse): forward anthropic-ratelimit-* on non-streaming /v1/messages under the per-key policy",
+      "head": "bede9e1dd556754eda1f6f1e3a030c6d84794285",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2084",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20349,
+      "title": "feat(rate-limit): opt-in Groq token-window tracking via x-ratelimit headers",
+      "head": "64157cb7c61449d7484f74cd7f52f841858625d1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2083",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20352,
+      "title": "feat(auth): opt-in shorter dashboard session lifetime via DASHBOARD_SESSION_MAX_AGE_HOURS",
+      "head": "c250f8e35a149259875b40622c6f5f2ddd6e3739",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2082",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20353,
+      "title": "feat(usage): opt-in resumable repricing job for never-priced cost-ledger rows",
+      "head": "193444ba2fe1f8fc5533cab9e6f2b184d5e4d87a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2081",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20362,
+      "title": "fix(codex): sync models for imported Codex accounts",
+      "head": "b6d999fb9665206ac64d4a7290ae750cf3aa9177",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2080",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20365,
+      "title": "feat(plugin-v2): publish computed capability fields in the stable catalog",
+      "head": "44d320a69f579fe82da8ddd66bc0edc753f50a26",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2079",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20366,
+      "title": "feat(plugin): hide routing entries when routers is false",
+      "head": "60ab951517cdd1375c5d4d68310d68f9e5a9d621",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2078",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20367,
+      "title": "chore(plugin): align SDK with host and verify compatibility across versions",
+      "head": "e868e3dbc621ad3cf33240ef9cdd6a8b5226155d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2077",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20368,
+      "title": "feat(grok): bulk import Grok CLI accounts",
+      "head": "d6cf6205430093129f96f6e9784321ba9070575c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2076",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20371,
+      "title": "chore(ci): update trunk-io/analytics-uploader to v2.1.8",
+      "head": "d081cc0d954365c903f366eab14dccd8ba8dc1bb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2075",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20374,
+      "title": "feat(combo): opt-in provider index for the model-lockout scan",
+      "head": "58084a98bd43aeb4341e09f957bc635351242b90",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2074",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20375,
+      "title": "fix(providers): rebuild chatplayground for the unified web chat API",
+      "head": "7b78d1c5db38f2572ce25dda1a9bfae850a7c028",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2073",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20378,
+      "title": "feat(quota): opt-in release of a stale exhausted quota sample with no reset",
+      "head": "5260e5fdfcef03378b3823e4d7341d0a92170c18",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2072",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20379,
+      "title": "feat(claude): opt-in per-session caps for the signed-thinking replay store",
+      "head": "830ac2ed61fe3707f080e490824f48ff9a8bfc52",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2071",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20381,
+      "title": "feat(observability): opt-in repeated-400 advisory scan",
+      "head": "8ed08429a4534ccdcbcd3f74601547639e194edf",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2070",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20385,
+      "title": "deps: bump electron from 45.2.2 to 45.4.1 in /electron",
+      "head": "752a229a9e30e2d2d536a1c813b878574b8c4f49",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2069",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20388,
+      "title": "fix(command-code): route /messages-only Claude models to /messages",
+      "head": "614e0bf15e99df4f728de073cf4a5214ff43d186",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2068",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20390,
+      "title": "Add video link and thumbnail to README",
+      "head": "02d359879b076fa5bdfc743e107692045b4c5997",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2067",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20391,
+      "title": "Release v3.8.55",
+      "head": "3e23a8afe026a4980926c2fcab5b1fcfabb995c4",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20396,
+      "title": "fix(streaming): preserve the end of replies with usage metadata",
+      "head": "26b800fa301c6ee560fd9790e8502a42b58263fb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2065",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20402,
+      "title": "fix(embeddings): preserve nvidia/ namespace on uncurated model IDs (#20387)",
+      "head": "684c2513f178e760dc319ba7067bba1bd1dce9d8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2064",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20403,
+      "title": "feat(quota): read the SenseNova Token Plan balance through a refreshed console session",
+      "head": "cb67bb6521980b8a2c1d5a28fa2bbd0e5667fca0",
+      "disposition_ref": "omni-20403-sensenova-quota-scope.md:10",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20407,
+      "title": "fix(oauth): recheck stale Codex quota before terminal rejection",
+      "head": "046ef3c12b55dd170e7ab2db9663eb36de75a841",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2062",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20409,
+      "title": "fix(combo): record per-target decisions in the round-robin leg",
+      "head": "8afc0c464bfab93c2f9876cbbe5fde9c116ae5a1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2061",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20410,
+      "title": "fix(db): index agentic_conversations by (fingerprint_hash, last_seen_at) so conversation tracking stops stalling the event loop",
+      "head": "fee3b416c11c2c6cfa60645718cb451321491a3a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2060",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20412,
+      "title": "fix(sse): stop stored specificity from outranking specific wildcard aliases",
+      "head": "05219b989ccb1059626ff40e2fc236cf0a05dc68",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2059",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20413,
+      "title": "fix(taskfitness): match wildcard boosts at model id segment boundaries",
+      "head": "fc6b57df9c9cf0f342d6621b1876e1d9c995e5b1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2058",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20414,
+      "title": "fix(sse): do not enforce placeholder context limit for uncataloged passthrough models",
+      "head": "11ed8faf6bf02fe379734f42012478c47c89156f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2057",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20416,
+      "title": "fix(sse): stop retrying non-transient thrown errors",
+      "head": "8f22eab18b25ac9e68c9810c987b2140e6720d86",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2056",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20417,
+      "title": "fix(sse): scope cached reasoning to the provider and model that stored it",
+      "head": "deea9206ac2b4bf7f9fdcdb851e361a0b7b54c39",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2055",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20419,
+      "title": "fix(sse): detect finish_reason across all streamed choices",
+      "head": "7cbb6c0c8bd57b60d68c02719c485726552dc46a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2054",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20420,
+      "title": "fix(dashboard): show proxy log attempt rank and outcome",
+      "head": "f0b836910ca8d47bb8389e7b14aec099626ec56b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2053",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20425,
+      "title": "feat(cli): free encrypted remote config sync via GitHub or rclone",
+      "head": "7ed02ef28ce0f08b2efca2cf8115ff28a3f14c32",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2052",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20428,
+      "title": "fix(providers): refresh Claude Code cold-start compatibility pin",
+      "head": "0c4bd89ea17b2bbc8aa01d91bbdb2c1a45bb8cc1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2051",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20430,
+      "title": "fix(sse): stop re-serializing the request body for every streamed event",
+      "head": "b685758ad70970a539536bf31549fc10802483a3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2050",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20431,
+      "title": "fix(context): count every Responses input item at the final token gate",
+      "head": "cda04d03c80e2f774a26e41f59e72ff10ce63593",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2049",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20432,
+      "title": "fix(combo): cap an explicit combo context_length at the executing model's window",
+      "head": "1b6ae0fe50ee41f1d7a8885625f1f18b9667e87e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2048",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20433,
+      "title": "fix(sse): protect the provider-cached message prefix from prompt compression",
+      "head": "8f3ae79a12af7dcb9cde74a5fc8b6b5385aab33a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2047",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20444,
+      "title": "feat(providers): integrate native Rosebud asset generation",
+      "head": "40dce8fced97ce68c49dbb8894b7e63e5be8676c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2046",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20446,
+      "title": "docs(cli): document OMNIROUTE_ALLOW_INSECURE_REMOTE for fcc-claude",
+      "head": "db4a0f44bab804b58968113e16a4a7e0ebf22b8e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2045",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20456,
+      "title": "fix(codex): bump default client version to 0.169.1",
+      "head": "9616a5a7efa03bf19182d87b44b479ae1d004ac8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2044",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20457,
+      "title": "fix(resilience): cap relative-prose quota resets with a dedicated ceiling",
+      "head": "ed73d7d3d509c30fd6e8f406a9f3d14b3bf431da",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2043",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20459,
+      "title": "refactor(sse): unify Antigravity project persistence into one module",
+      "head": "3f078b7f3a1a7a68c217a38b2d33d8de10b7417e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2042",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20460,
+      "title": "test(combo): guard auto pool expansion on native Responses requests",
+      "head": "d26ac0955a2da993a09ce7341ece0e26d65258e5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2041",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20461,
+      "title": "fix(sse): stop an empty grok 402 from parking the whole connection",
+      "head": "d67892c0c274a8254d97c019a3758bc6dfd0632c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2040",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20462,
+      "title": "fix(routing): use one error verdict across preview and failover",
+      "head": "e9ea0e2130cb4cfa88b26b7cf802cb2757d153fe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2039",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20466,
+      "title": "fix(usage): estimate request-body tokens once per body, not on every SSE chunk",
+      "head": "513389429ea22a9f583fe3496a5c89b83c775093",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2038",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20469,
+      "title": "fix(sse): keep agy's quota status through the tui transport",
+      "head": "6394d40a9fe623a0637073f1d068f0687293fee3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2037",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20470,
+      "title": "fix(perf): bound SSE buffering and Codex image fan-out",
+      "head": "871c306195ef4db9a9ea393d0b40e906f399e51e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2036",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20472,
+      "title": "perf(batch): reject oversized batch files before parsing",
+      "head": "5e682c65cdf991b61eda37935fda90ce9bc0b20b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2035",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20479,
+      "title": "fix(cache): sync semanticCacheEnabled across settings stores (#20399)",
+      "head": "2fb4e2a0a37cdbaf6c6ea35cfc90fa25e4cd8dd9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2034",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20482,
+      "title": "fix(executors): keep the connect-time guard working on Bun (#20442)",
+      "head": "095a37cfb9c16598ccfa265821c93abfb3a15f5e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2033",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20484,
+      "title": "fix(build): verify standalone workers on direct builds",
+      "head": "cc25c43cc6d8444ab2ca4d9b77f0ad2de404bd50",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2032",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20485,
+      "title": "fix(api): clear inherited typecheck debt and repair request contracts",
+      "head": "8e31ba7481163e76ab2c222153d75937f30ea7f3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2031",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20491,
+      "title": "fix(responses): normalize usage counters in buffered SSE replay completions",
+      "head": "90613d4ad4a00cab73fea84546198bd605ae6639",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2030",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20496,
+      "title": "chore(dashboard): sync the vendored CI UI Kit to 0.46.0",
+      "head": "d0192816422737b9df5c5cf1c944b9ab0497a6dc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2029",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20499,
+      "title": "test(cli-runtime): fix Windows-only failures in the 8036 and 7753 fixtures",
+      "head": "b6e2985c7d60595119626111fa6544df58476b5b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2028",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20508,
+      "title": "fix(sse): give metadata its own redaction window instead of the answer's",
+      "head": "b6a97903583e2ea03849bb1d21bc4508299bcc25",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2027",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20513,
+      "title": "feat(providers): support MiniMax H3 image generation",
+      "head": "6f070f27166a1a1dcb3f088b4f6c0d07eaf9ee0d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2026",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20515,
+      "title": "fix(ci): restore deterministic quality evidence on v3.8.55",
+      "head": "d8760c8772250c42e237bc000c8c1d4d818d6aee",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2025",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20517,
+      "title": "fix(sse): size last-resort compaction to the live input cap",
+      "head": "f7b75420ae511db1d30521d95e432a7b919186c0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2024",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20519,
+      "title": "feat(dashboard): optional auto-compact window in Claude onboarding snippet",
+      "head": "33d00d50066d6340db3442e82ec8689ae380e662",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20521,
+      "title": "fix(openapi): make the tier checker method-aware and align the loopback annotations",
+      "head": "71777b67a7459b2e408f021c21a182ba9d7b8d62",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2022",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20523,
+      "title": "fix(api): expose configured provider node name in /api/pricing/models (#20518)",
+      "head": "179d71cba611a7e33f2ed83334045414470dcf07",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2021",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20524,
+      "title": "feat(quota): generic quota window auto-ping targets",
+      "head": "a62b80d7a5bfc5a06e0646fa1500c204c5a784c5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2020",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20525,
+      "title": "fix(codex): guard OAuth account identity during refresh and quota fetch",
+      "head": "8d31012faf4d54f5713a0a6f20136c2d28263eb1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2019",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20527,
+      "title": "feat(sse): opt-in newest-generation ranking for built-in auto routes",
+      "head": "851d8e53e5e87b608bf33454d759237d083ca06d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2018",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20530,
+      "title": "fix(combo): fail over masked 200 billing notices in SSE delta content",
+      "head": "d038a640e12137cb2ad942f8812449028dbacae7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2017",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20537,
+      "title": "fix(sse): keep the requested provider id first for OAuth alias pools",
+      "head": "20bc820dee7a2f581a860df7454468fb479f02f9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2016",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20542,
+      "title": "test(settings): check flag catalog parity without fixed totals",
+      "head": "e11b4d3add5a2ffd987e12ca18070d12f4407fd3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2015",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20549,
+      "title": "fix(analytics): show exact partial Input Tokens when cache reads are unknown",
+      "head": "b74736f5a50349d63881f89156d8735f7121fca6",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20559,
+      "title": "fix(sse): keep system image parts when folding roles into the user turn",
+      "head": "ef5679a2fa2a2d7ca030bb1a353b77474e4aaf02",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2013",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20562,
+      "title": "fix(mcp): keep caller identity for cookie-only and x-goog-api-key MCP HTTP calls",
+      "head": "e87d3cceb57f23d5756cc1bf5240902c6671ce23",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2012",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20563,
+      "title": "feat(plugin): publish one provider per upstream canonical when opted in",
+      "head": "b57b90ba89d7a90d3e2edfd64ff47a34c5f5501f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2011",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20569,
+      "title": "test(ui): stabilize Cursor quota countdown fixture",
+      "head": "0dcb2a5dd207130ade66a1f913882380a6a7efec",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2010",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20596,
+      "title": "feat(home): usage summary and provider quota on the Home page, with visibility switches",
+      "head": "7c45cbe29e9473b9056a1342aecaaf14012ac70d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2008",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20597,
+      "title": "fix(embeddings): default input_type for NVIDIA NIM asymmetric embedders",
+      "head": "32ad09010c61a3d8a1f64801724a6b19f5641852",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2007",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20607,
+      "title": "Fix/memory key injection orphan",
+      "head": "c521fc6689e0a59400a9dbb481a336566f2b436d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2006",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20613,
+      "title": "feat(usage): allow configuring provider limits sync concurrency via env",
+      "head": "b483f7ac311c82f5edbaeb4c872a5bf980217030",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2005",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20614,
+      "title": "ci(quality): fail closed when PR verification detectors are uninvoked",
+      "head": "107f9c59ad2b37fb4bedc87ddecedd1e814f2426",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2004",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20618,
+      "title": "feat(api): support native OpenAI Platform decisions",
+      "head": "d7886cbd6913f6a6145d9c147ef2d50e43f175e0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2003",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20619,
+      "title": "feat(api): support native Gemini Developer API decisions",
+      "head": "a8267308d35c8cb664bb942f33140a2e84ed4462",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2002",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20629,
+      "title": "fix(ci): diff the OpenCode plugins against the commit npm last published",
+      "head": "52f3d43f0bba8e092029e934beb27fd1e113396f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:2001",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20635,
+      "title": "test(quality): scope gate exemptions to the verified PR base",
+      "head": "2d2a1ba1ca147b094a88bccc9a5555f21046e70b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1999",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20640,
+      "title": "fix(sse): defer Claude usage accounting until message delta",
+      "head": "6f0bc662df5aa831dce0ab4e5370a0e133139a7a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1998",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20648,
+      "title": "fix(api): use the native Gemini Decisions endpoint for model tests",
+      "head": "19d1f43b6913542ca56e2982a9c35a4f4dc835a5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1997",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20651,
+      "title": "fix(codex): keep a translated system prompt in input so GPT-6.2 can cache it",
+      "head": "ac34411b99853e1cd57e677d94bc5a3daab0d21c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1996",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20653,
+      "title": "fix(dashboard): list decision endpoints and count matching catalog models",
+      "head": "795ce6fe7278b29b5c437565af7e6c7b81a4a20e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1995",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20654,
+      "title": "feat(dashboard): hide fixed reasoning variants on the OpenAI Codex provider",
+      "head": "a0b905566929217e2f59431fb7134c7350fc9f63",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1994",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20655,
+      "title": "fix(freebuff): implement client attestation, catalog handles, usage tracking, and session-preserving fallback",
+      "head": "b10f81d87e6361dbc3ef39dc4c8a6746382a1b20",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1993",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20666,
+      "title": "fix(providers): register Gemini 4 Neon tiers, pricing, alias and output cap",
+      "head": "f74841a5f7624c56458e98592c5599f088ade9cb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1992",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20668,
+      "title": "feat(providers): add opt-in Responses format for Kimi Code connections",
+      "head": "8daf1438ed059362add6566b8dadcdb65b8d34c9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1991",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20673,
+      "title": "feat(providers): opt-in Claude refusal explanation as assistant text",
+      "head": "f066bb7f63aa8f158bfb79e5e597472e40569159",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20675,
+      "title": "feat(compression): opt-in Gemini tool-output projection for compression",
+      "head": "92062de138edf23eb1c7d75eca129cf002b1cb32",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1989",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20678,
+      "title": "fix(scripts): resolve symlinks in entry-point guards so checkers actually run",
+      "head": "eb72d355e0f9c185691c6c38b4d548fbc13c025a",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20680,
+      "title": "feat(search): add fallback-only TinyFish search provider",
+      "head": "bb36d0df1d210123b678e306ca6bebcc6a3dad15",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20682,
+      "title": "feat(audio): add keyless ollama-local speech (Phonon) provider",
+      "head": "03ca02484a4466669fa3a6b26afa3da7169ae048",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1986",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20683,
+      "title": "fix(resilience): scope model_not_found lockouts to the missing model on codex (#20622)",
+      "head": "b28ceec5e36b81ab5effb83b02f6118c080ceca3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1985",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20684,
+      "title": "feat(images): record Codex image tool usage in the call log only",
+      "head": "f49eb7ee33055c3952a47790ad9b40e0a2c3fea0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1984",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20685,
+      "title": "fix(conversations): read turn display content from top-level requestBody (#20623)",
+      "head": "cbdc8f8755c5fee6a4bfa1a26b20cf54d3d15a0d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1983",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20687,
+      "title": "feat(providers): opt-in \"Thinking capable\" flag for custom models",
+      "head": "d4eed52fcc1bb2736227f0fe19a8f3b533b84b1c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1982",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20688,
+      "title": "fix(sse): drop a forced tool_choice for DeepSeek V4 when thinking is on (#20639)",
+      "head": "df71f2cc050ef9f58696b37af33ddbeab04b1fbf",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1981",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20691,
+      "title": "feat(providers): opt-in allowOverwrite:false refusal and one-transaction connection renumber",
+      "head": "b0a29c63c76f864f0407fb96268fe62e4cbec52e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1980",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20692,
+      "title": "fix(db): keep Claude device identity and operator settings across OAuth re-login (#20620)",
+      "head": "f33e43c9df7fd04b7ea34956e7f5a72cd356c626",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1979",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20693,
+      "title": "feat(providers): catalog refresh for Xiaomi MiMo V2.6, GLM, OpenCode Go, SenseNova, Codex, GPT Image and Nous",
+      "head": "de8279d500e4894c7341cc428354542236765198",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1978",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20694,
+      "title": "test(quality): prove runtime exemptions and flag due reviews",
+      "head": "81be81bdf833c7a15dc08d863af2955ebd8c6a15",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1977",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20696,
+      "title": "fix(api): forward quality and background on image edits",
+      "head": "5b85daabcb0297ca834becb6ca31126164f29c43",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1976",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20698,
+      "title": "fix(ci): isolate PR metadata revalidation from active head runs",
+      "head": "c8c8c72c8b84d0b9823d7caaec0e759312cc8b03",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1975",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20700,
+      "title": "feat(providers): MegaBrain image and video generation",
+      "head": "7314f099c9a5a19e16aae6298405bdd0c332f5f5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1974",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20701,
+      "title": "feat(providers): add gemini-app native provider with usage quota",
+      "head": "2756bce17233ea4cf5c9793e08e74e5dc33b445e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1973",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20709,
+      "title": "fix(codex): let edu_plus accounts serve Sol and Astra",
+      "head": "d2395323284efa5e2a354016b9840f3016926d99",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1972",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20711,
+      "title": "feat(routing): prompt-level combo tags — \"[audit] …\" selects a combo, sticky per thread, explicit model wins (#20706)",
+      "head": "5aca64dde9cbc96f06c3573a4f11ab9de11dc155",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1971",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20721,
+      "title": "fix(quota): stop Codex preflight from blocking requests on routine quota refreshes",
+      "head": "eeecc3a77cab4f17429cf54931032b762c656925",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1968",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20734,
+      "title": "fix(executors): set the developer role on ChatGPT additional_tools items",
+      "head": "ca2efb2ab84aec24afb1c28331e64840fd16541c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1966",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20738,
+      "title": "fix(providers): model-scope 410 on opencode-go and promote glm-5.3 probe model (#20686)",
+      "head": "b695053050ca512c499a78639b3e9a977aad5d9c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1964",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20739,
+      "title": "fix(gemini-web): honour the account's proxy on the browser egress path",
+      "head": "ce225f129566090341905e67b365e3d098406f77",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1963",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20751,
+      "title": "fix(dashboard): make provider model checkbox clickable",
+      "head": "49a0e406b29cd4401c537e0f9dbca0dd9039f8ce",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1961",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20754,
+      "title": "fix(i18n): translate hardcoded non-English dashboard strings",
+      "head": "109441be4aaba7d9a2c09759cc28c8b128537350",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1960",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20755,
+      "title": "fix: send [] when Excluded Models is cleared on edit (#20745)",
+      "head": "855c6f726f0fe38e9169f947908258213deda21a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1959",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20756,
+      "title": "fix(api): translate Portuguese and German service errors to English",
+      "head": "2b4ebb6f883fd17a8cf512859b58285f43ba1da6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1958",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20757,
+      "title": "fix: start the live-zone TTL when the entry is stored (#20621)",
+      "head": "42a37772850e9a05ba84c5735969b4cd5509ef64",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1957",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20758,
+      "title": "docs(src): translate non-English source comments to English",
+      "head": "1d127d7010c8565825f96410ea216858924065be",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1956",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20762,
+      "title": "fix(video): forward start-frame image to KIE image-to-video models",
+      "head": "fb3683b66d4c1b0a461463bbc29390c82d6785f2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1955",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20766,
+      "title": "fix(providers): admit compatible-node free rows with the import predicate so free-only nodes keep their models",
+      "head": "f428f5a2c1ac6a6045557c16dcec34bfbc72673c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1954",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20768,
+      "title": "docs(tooling): translate non-English gate messages and test titles",
+      "head": "cfdc76ea60f86408d5ef1242f476dea7426a6fe3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1953",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20774,
+      "title": "fix(sse): honor persisted account cooldown before retrying",
+      "head": "3867cd3fa6be986558086f1ceeab6be420b4fe23",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1952",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20779,
+      "title": "fix(settings): show and edit Codex wakeup accounts",
+      "head": "4166428b57248419450ab53c22eb9cf6d8233fb8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1951",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20780,
+      "title": "feat(settings): add Claude quota wakeups",
+      "head": "b90de70a02b36cf8e3bb555a81c7b8ceeca908d9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1950",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20782,
+      "title": "fix(sse): unlink the temporary identity page dump after diagnostics",
+      "head": "011131039a52b46ce7854f84cecf17d2375c1486",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1949",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20783,
+      "title": "fix(sse): evict an expired entry before the oldest when the refusal store is full",
+      "head": "8e72ee1d58bcdff473581f0d0e31ab17c722a368",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1948",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20784,
+      "title": "fix(i18n): reject unknown options and untranslated translation output",
+      "head": "29f347a1779f9d8e996d5059201483b3b1602c2c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1947",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20790,
+      "title": "fix(translator): emit a re-sent Gemini call once for Claude clients",
+      "head": "3eec55cbeaeb9f5b3a60cfd6f3500ba4223d0733",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1945",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20791,
+      "title": "fix(usage): preserve non-streaming Claude token evidence",
+      "head": "0599db03128824d5da509dfab104af65a7819d22",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1944",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20796,
+      "title": "feat(gemini-web): bridge authenticated SOCKS5 proxies through a loopback listener",
+      "head": "6236a42a58ea86847e4152ee6e18fc81bee5b72e",
+      "disposition_ref": "omni-20796-proxy-overlap-scope.md:10",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20797,
+      "title": "test(zai-web): shut the pool down so the headed-launch probe exits",
+      "head": "04a395c7ce4571435b00b867f17350fef9a7c882",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1941",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20798,
+      "title": "fix(proxy): reject oversized SOCKS5 credentials before dialing",
+      "head": "76c446addbee290564b3a7624b0c5f0786a8d402",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1940",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20800,
+      "title": "fix(resilience): keep absolute pressure fuse critical across samples",
+      "head": "f4d6dfb965427f4c4c48526d755c26f9cf3e4a85",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1939",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20801,
+      "title": "fix(dashboard): explain Antigravity IDE model availability",
+      "head": "73f4c5d37586f0d272b07ff3859233cf3d922b61",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1938",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20804,
+      "title": "chore(deps): bump actions/checkout from 5.1.0 to 7.0.1",
+      "head": "044a2b6f3b163c39889b587fa4abcd183b4f866e",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20806,
+      "title": "chore(deps): bump actions/setup-node from 7.0.0 to 7.1.0",
+      "head": "810b4739fd473dccb57ea07647701daa3dfac6c7",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20807,
+      "title": "chore(deps): bump trunk-io/analytics-uploader from 2.1.6 to 2.1.8",
+      "head": "1707bb23839ecaf83956e12b098191d9642b5bea",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1935",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20809,
+      "title": "fix(oauth): persist refresh results that settle after the rotation-lane timeout",
+      "head": "7fce343631823cc5c2c927321da2fb7369469fc2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1934",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20811,
+      "title": "fix(providers): route openai/gpt-6.2-sol tools + reasoning through Responses",
+      "head": "b75d4addba88c89496a3a36cde31b14894d41fab",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1933",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20813,
+      "title": "feat(grok-cli): align grok-cli wire identity with Grok CLI 1.0.89 captures",
+      "head": "5abfb402f84c3dd87ac966bb6af169c0f59c338c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1932",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20828,
+      "title": "fix(build): keep the image optimizer from creating a disk cache in the install tree",
+      "head": "67118606669c50c52ae696f66b956710f3c98764",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1931",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20830,
+      "title": "fix(combo): release a fallback context pin once its prompt cache has expired",
+      "head": "e7a18946b83f2985126908899431fd1f3a1d0369",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1930",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20838,
+      "title": "fix(kiro): exclude discarded Claude thinking from context estimates",
+      "head": "8430a03eed01781155bdb40ee82b9aaf6079c085",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1929",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20840,
+      "title": "fix(sse): accept browser-sized response headers in the shared dispatcher",
+      "head": "985941327ebbd65c99d21213961be338e2c3c9b4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1928",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20841,
+      "title": "feat(gemini-web): upload image, video and file attachments",
+      "head": "da2b29173092e2f2fbb55cb6330d229004351bea",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1927",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20842,
+      "title": "feat(gemini-web): select Hydrogen and 3.1 Pro from the model menu",
+      "head": "d48b95c5d30953ea435849051421d46e58a98c5c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1926",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20844,
+      "title": "fix(ci): defer broad TIA selections to full unit coverage",
+      "head": "6480147c4d80c799c3ec093523d734b670baec7c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1925",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20847,
+      "title": "feat(settings): configure Antigravity credits from the dashboard",
+      "head": "e261433df94de5a2c54a56ef35685b3d0cd79b3c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1923",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20851,
+      "title": "feat(providers): add AIGROW OpenAI-compatible gateway",
+      "head": "5bca06208e5227a5bdc6e14dba1e83532716b46c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1921",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20854,
+      "title": "fix(responses): hoist instructions into input as developer message for OpenAI cache (#20846)",
+      "head": "b1d420786ff911853834c77378a4e862611805db",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1920",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20857,
+      "title": "fix(providers): classify gemini-4-neon/hydrogen in Gemini quota family (#20832)",
+      "head": "67cf7d5aca9cff1371308a0cc1fb5752ba877f5b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1919",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20858,
+      "title": "fix(ci): match Vitest workers to runner capacity",
+      "head": "e7b84a72aa96a2330c00df2cc13160841df88c03",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1918",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20862,
+      "title": "docs(i18n): refresh Plugin Marketplace and Environment Reference mirrors",
+      "head": "9a7ac24f645400a999247d365a33bb48210d4699",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1916",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20863,
+      "title": "docs(skills): align merge templates with omni-queue",
+      "head": "6fe7c2f382160411745a62f00ba506d2d9514d8a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1915",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20868,
+      "title": "docs(i18n): refresh drifted mirrors (scheduled)",
+      "head": "7200f07e7f283c40cdc68a0b098338048df4c782",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20874,
+      "title": "fix(settings): mark environment-only feature flags and render them read-only",
+      "head": "309e99181d33b18b8556d49f314105a30c0c369e",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 20875,
+      "title": "fix(providers): catalog, price and route GPT-6.2 Sol and GPT-6.2 Astra",
+      "head": "3ee236b381f0cb75234d19541673c6f6d4150a36",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1911",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20876,
+      "title": "fix(db): make SQLite cleanup non-blocking and offload vacuum snapshot to worker",
+      "head": "5e29561d06842c424d6e01e9bb216e3a59b69624",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1910",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20877,
+      "title": "fix(resilience): add turn guard TTL eviction and per-proxy dispatcher eviction",
+      "head": "9bf39f0b68a2d4ab5ac51a447cdb70ceef5c2204",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1909",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20879,
+      "title": "fix(sse): preserve Cursor HTTPS proxy TLS on Node 26",
+      "head": "4d65437b1d98169dae5a5a843ee9e8ff928c13ce",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1908",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20880,
+      "title": "fix(sse): keep HTTPS IP proxies compatible with Node 26",
+      "head": "f269b4cf6c70270cee35e2e5137373e944b980df",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1907",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20885,
+      "title": "fix(ci): fetch pinned oasdiff from its canonical repository",
+      "head": "618f51d4857128b01e6d61bf0d5e4c1e482f5ca2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1903",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20888,
+      "title": "fix(resilience): release the account semaphore gate when quota recovers",
+      "head": "9d482edb3419b00d94a395af8ff3ef0797ef20cb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1902",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20889,
+      "title": "fix(compression): keep the prompt-cache prefix byte-stable under rolling breakpoints",
+      "head": "04f6511d44fd80a18cc4dc5dbacae06e8387d4e6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1901",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20942,
+      "title": "test(ci): make catalog timeout replacement deterministic",
+      "head": "d308853dd281883029f65969491206e06e67b3c9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1900",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20944,
+      "title": "refactor(db): move interception rules, param filters and MITM aliases behind repositories",
+      "head": "8e827c85d8f500a8e98ff81be237ce5b35d7e3ae",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1898",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20945,
+      "title": "refactor(db): move quota group, model-cap and schedule definitions behind repositories",
+      "head": "7eeb0056f0eb249cc76ebf85d49af2b655cee48b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1897",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20946,
+      "title": "refactor(db): move model overrides and candidate exclusions behind repositories",
+      "head": "3b620ea74f8dc309051a5ee4704f9abf58998212",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1896",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 20950,
+      "title": "perf(sse): resolve quota-share connection caps in one lookup wave",
+      "head": "b329ae84f2a9a35f37af904247929a9dbb2ae735",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1895",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20952,
+      "title": "docs(i18n): translate the CLI P2C latency weight",
+      "head": "2273b2ad73bb1b5ccf0ea7ff3a861a14d6f4d2a6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1894",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20953,
+      "title": "chore(docs): refresh the published migration count",
+      "head": "9ba9ce9e48fd182fa937e0c3736877fabfd18a90",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1893",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20955,
+      "title": "fix(ci): decouple SonarQube from the admission verdict",
+      "head": "f24d5fe8ecb04a7230b9c8a3133e2d0ac8d53045",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1891",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20959,
+      "title": "fix(providers): treat compound Codex workspace plans as paid for Sol/Astra",
+      "head": "c359374c7194f58a3be39c9969b6575117456858",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1890",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20960,
+      "title": "fix(providers): resolve per-model provider.api and inference/go base for opencode-go (#20881)",
+      "head": "0aeef265f28fb897353b8863bda880bfab43efa2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1889",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20962,
+      "title": "fix(resilience): keep the upstream Retry-After hint to the millisecond on main",
+      "head": "fae94b9d38083e9dc2298f20c0f48e70039920ae",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1888",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20966,
+      "title": "Refactor Neon persistence and enhance SQLite durability features",
+      "head": "2c569e51d885838e8e04517dd9aadb9ee2abc2bb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1886",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20977,
+      "title": "fix(catalog): apply the model exposure list to Codex native and OpenRouter live rows",
+      "head": "609061cc213bf3b6dfdcfd86647f30b062862750",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1885",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20979,
+      "title": "fix(translator): end mixed Gemini tool-result turns on a functionResponse",
+      "head": "24a90470469bf0744c20aa0cda8c8a9211c0f950",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1884",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20981,
+      "title": "chore(docs): refresh derived numbers on release/v3.8.55",
+      "head": "993aaf134cea5ec0a53516bbab6a01cf18857416",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1883",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20983,
+      "title": "fix(compression): offload adaptive Ultra stages without cloning callbacks",
+      "head": "78677967b3afbc73a222ed85466450a98ed33ce4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1882",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20984,
+      "title": "feat(compression): expose an automatic Ultra threshold preset",
+      "head": "3bbaa375db1c1483589fdd86570f35f63ebc213c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1881",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20985,
+      "title": "fix(auth): let a key-group allow on a provider node's public prefix admit its node-id resolution",
+      "head": "df083086f71e10333d192308f8f59223d2d72686",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1880",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20989,
+      "title": "feat(api): add a per-combo Logging toggle to the payload opt-out chain",
+      "head": "8a837568204ac78fb9cabcad906579d66097ddae",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1879",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20990,
+      "title": "fix(api): allow POST /api/keys/groups through http-method-guard (#20971)",
+      "head": "6c645d439e942fe5f26cc934bd4f5c6c6880ee51",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1878",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20992,
+      "title": "feat(sse): opt-in identity sanitizer for system prompts and tool descriptions",
+      "head": "74a08d48bd27396b44ab301e367d9f927efcc637",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1877",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20993,
+      "title": "chatcore/credential-health: write real request outcomes back to the connection",
+      "head": "83bb57a002436aa1d56cccf8a968f6150fad4950",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1876",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 20994,
+      "title": "feat(providers): add WaveSpeedAI image and video generation provider",
+      "head": "ba7567932cd053f157fc4cfa6eb11098f0801729",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1875",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20995,
+      "title": "fix(cost): Fix github copilot cost sync and fix 1 model name in github copilot",
+      "head": "9342ac3832bb8048a1ce26129f2ef481ddb86ce2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1874",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20996,
+      "title": "refactor(db): move Radar local model state behind a repository",
+      "head": "bf3ec2617847ec2489fbb6b6fec97af78911676a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1873",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 20997,
+      "title": "refactor(db): move feature flags and PII settings behind repositories",
+      "head": "6582b782cff20de4369ca1cbe074787d469a238e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1872",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21003,
+      "title": "refactor(db): move compression policies behind repositories",
+      "head": "64c581d60f6798a30a5d27956c2efc5b08b0774d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1871",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21004,
+      "title": "feat(mcp): add vision, image and video media tools",
+      "head": "7e95c72bf2fea5e73c9adc03d485a7652298c0a5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1870",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21005,
+      "title": "chore(deps): upgrade Next.js 16.4.2 to 16.4.6 for security advisory",
+      "head": "872762dfa3139977f2881fe6c4966926002c93cf",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1869",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21006,
+      "title": "refactor(db): move model aliases, discovery results and service models behind repositories",
+      "head": "e9e3e0d2712133efc9d93c1bd856e19f0bb17add",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1868",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21018,
+      "title": "refactor(db): move synced available model storage behind a repository",
+      "head": "214f2d7ef98784255e0f1121a693619b39ab12e9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1867",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21019,
+      "title": "refactor(db): move discovery state and CC discovery-alias overrides behind repositories (#17952 R07 slice 2)",
+      "head": "3f978b58c5a28a8eb5616dec0142563521918ef4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1866",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21022,
+      "title": "refactor(db): move agent bridge and inspector host state behind repositories",
+      "head": "58663eae01cba9eab287fcd1f80ae34bd7fee1bd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1865",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21023,
+      "title": "refactor(db): move webhooks and log-export destinations behind repositories",
+      "head": "cf8c2b0917d0f530728d34a09dacbe622513445a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1864",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21024,
+      "title": "refactor(db): move provider nodes and provider plans behind repositories",
+      "head": "4dbb1ca3dc36717df2ebb8ac11f4cbfbf22f1f8c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1863",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21025,
+      "title": "refactor(db): extract repositories for free proxies, 1proxy and subscription pool appends",
+      "head": "c72226f92809be542c51474cc2ba8f09b56b77f2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1862",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21026,
+      "title": "fix(catalog): drop retired Groq and Cloudflare Workers AI models",
+      "head": "294d3f3b3fd1b5289d37cb9a23d316db9d7a59d3",
+      "disposition_ref": "omni-21026-retired-catalog-scope.md:12",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21027,
+      "title": "fix(combo): skip zero-headroom targets and demote reasoning-only turns",
+      "head": "880295fc32c641a74e79eca5a9f8e1a16538d6d9",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1860",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21029,
+      "title": "fix(sse): request streaming usage on xAI chat-completions instead of estimating",
+      "head": "e9e1a0d21e81ec0ca0a169990c53170ac6f2c6dc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1859",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21030,
+      "title": "fix(ui): stop Dark Reader from blanking the dashboard",
+      "head": "15a029c7b912a62f2b282b84f9e7a0f2ae895ea3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1858",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21031,
+      "title": "fix(images): support built-in openai provider on /v1/images/edits",
+      "head": "062d03fc05cb2def6034e3af27f74a946eba52e4",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21034,
+      "title": "fix(deploy): harden Kubernetes and Helm defaults — REQUIRE_API_KEY, NetworkPolicy, and readOnlyRootFilesystem (#21008, #21014)",
+      "head": "9a3b68dded0ebeeafbec1647ece3500307fe9896",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1856",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21035,
+      "title": "fix(agent-skills,k8s): redirect apply-mode output to writable DATA_DIR via env (#21014)",
+      "head": "d6aa40b0602101fe905cce7ef1b15a08b4dc65d7",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1855",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21037,
+      "title": "fix(security,config): warn on DB REQUIRE_API_KEY override and remove literal .env.example secrets (#21014)",
+      "head": "50080e49cbe11ff1ba38b8c924660919b576f781",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1853",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21038,
+      "title": "feat(guardrails): add opt-in Russian PII patterns with checksum and context validators",
+      "head": "a7dcec949ead7affccd54ddd97f966d31cf1d63c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1852",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21039,
+      "title": "feat(combo): add opt-in circuit breaker tracking for stream readiness timeouts",
+      "head": "f453755293825abff557ebe48859627bd6cd031e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1851",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21040,
+      "title": "fix(ci): pin deploy-vps npm install to expected package.json version (#21014)",
+      "head": "1e01bc6027bb832d70f891f91f6f66e09d9967af",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1850",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21042,
+      "title": "fix(vertex): strip trailing model turns before Vertex AI dispatch",
+      "head": "88c8e20822768246948915e0a72d2b765469adbd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1849",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21043,
+      "title": "refactor(cloud-agent): move Cloud Agent credentials behind a repository (#17952 R08-5)",
+      "head": "391a839122bf27139ea450d8df0ba19283bf7167",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1848",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21044,
+      "title": "refactor(db): move CLI access tokens behind a repository",
+      "head": "864ded0945d2453d25ad98573c42b50f488772da",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1847",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21045,
+      "title": "refactor(db): move CLI tool state, conductor cursor and local corpus root behind repositories",
+      "head": "457f8a77470d25422e14495b45eeaaf9b9282cea",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1846",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21046,
+      "title": "refactor(db): move startup secrets behind a repository",
+      "head": "2a634ee030c785c34b08bb972cbf8a6cef1c37e8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1845",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21047,
+      "title": "refactor(db): move version manager and embedded service state behind a repository",
+      "head": "229438498220888d7cc2b57d0471dc854cf12b2d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1844",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21048,
+      "title": "refactor(db): import parseStoredPayload from its leaf module in core",
+      "head": "84ba23acd727c11038e066f650297cd568e916c4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1843",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21050,
+      "title": "feat(contrib): add muse-bridge for Muse web accounts",
+      "head": "6105894cfcf0de791d096bdcee4ba661ca28afc8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1842",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21051,
+      "title": "fix(resilience): return a request-larger-than-limit 413 at once",
+      "head": "403ebe87d6d467af45035246fdbbca92941e4e09",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1841",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21052,
+      "title": "fix(tts): route MiniMax China speech through its regional endpoint",
+      "head": "e73454a5966a5bfedf6335b85c7766dd00456306",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1840",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21055,
+      "title": "fix(dashboard): clear the payload copy timer on main",
+      "head": "f0ae592bae55115895e282da85696ef2fe2be3ee",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1839",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21057,
+      "title": "fix(sse): preserve cacheable prefixes during context compaction",
+      "head": "6e8b6863daa5db7aaf5d1fc60d97e007ccde85a8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1838",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21058,
+      "title": "fix(ci): validate translated content before opening mirror PRs",
+      "head": "cab4f4f905642bfe395fcb6648910c1fb22a54d4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1837",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21059,
+      "title": "fix(ci): verify OpenAPI path parameters on main",
+      "head": "5e2343c5599ddf327356bcfd0d2dd2550fe2a553",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1836",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21061,
+      "title": "fix(ci): decouple SonarQube from release admission",
+      "head": "4e227675e4c3d0eb6303b8bb60cb0c2f8279a0eb",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1835",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21063,
+      "title": "feat(api): opt-in lean catalog setting for /v1/models",
+      "head": "23c8d6691f126968af8cd443a236e9286d12c5a2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1834",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21064,
+      "title": "feat(api): opt-in provider label in /v1/models model names",
+      "head": "64af3ff5dc56ac0b2e55b2833358533c17c59f8f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1833",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21066,
+      "title": "fix(combo): failover on HTTP 200 model deprecation and filter synced models",
+      "head": "8f599effad972f24e202817ac8c1647bb4f7ecfe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1832",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21068,
+      "title": "feat(providers): add CrowLLM OpenAI-compatible gateway",
+      "head": "2acc39071a613122b6a5aec36ff954c88915b615",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1831",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21070,
+      "title": "deps: bump electron from 45.2.2 to 45.4.1 in /electron",
+      "head": "186fe3bbc5fa189d9eb925898c44ca4ccae40c49",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1830",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21072,
+      "title": "deps: bump the development group across 1 directory with 18 updates",
+      "head": "af228546c691ae2f502257f743b857b0e8621ae2",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21078,
+      "title": "fix(images): normalize the OpenAI JPG output alias",
+      "head": "c9a059c48ef39a629b512603d05e4942545c3190",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1828",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21085,
+      "title": "feat(dashboard): show API key bans and reason categories on Home",
+      "head": "fc26cd335cc16feea812236cfefe820489a6e27a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1827",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21086,
+      "title": "fix(dashboard): keep named combos when saving an API key with All combos on",
+      "head": "4ce86d9ceb60122c47010006617a3cccd0033385",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1826",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21087,
+      "title": "fix(api): keep slow non-streaming responses alive behind proxies",
+      "head": "7ca15c7c7e4f3c4b1f802b31aefa81cf60fca661",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1825",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21089,
+      "title": "fix(sse): let non-streamed combo targets finish once they start answering",
+      "head": "2e3d5ac3ad13b512041924edb4a4b91911ed2510",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1824",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21106,
+      "title": "fix(usage): preserve reported OpenAI Chat stream totals",
+      "head": "08d4e391b6216599ccf77fd950077373aaa48c1c",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21110,
+      "title": "fix(usage): preserve nested cache-write counts across streaming translators",
+      "head": "e3e884b47de9fffcbf5eaa586609fa8aa66e6d45",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1822",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21112,
+      "title": "fix(compression): start packaged Turbopack workers from disk",
+      "head": "84a2f3462399f313f6cb472d7aaa49296085a6af",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1821",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21113,
+      "title": "fix(usage): retain Gemini cache reads in partial stream usage",
+      "head": "d011d9ec2a8082db3966f82a3102188d11a84f6a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1820",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21114,
+      "title": "fix(usage): keep reported DeepSeek cache-hit counts",
+      "head": "553f07e9db648350c8952aba26cc096744cbe314",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1819",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21119,
+      "title": "fix(gemini-web): read the answer from the DOM, select Gemini 4 modes from the model menu (#21116)",
+      "head": "8424190287eb959e24630134f5af7e7b228624fd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1818",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21120,
+      "title": "fix(claude-web): post conversations to the chat organization, add Claude Haiku 5.5",
+      "head": "46f7a719990e0a1c920c4596b58fcf07af25af82",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1817",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21121,
+      "title": "fix(models): let registry additions reach providers without discovery config",
+      "head": "285b6c845acb238064c2c6b12a89bff5250c6293",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1816",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21122,
+      "title": "feat(providers): add opt-in text-only Kiro CLI over ACP",
+      "head": "81402046cbd2051570487e177581d6898fa0fbef",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1815",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21131,
+      "title": "feat(webhooks): connection.auth_failed names the account that failed auth",
+      "head": "aad491dac34c419594352182aa9f7a0fedd24c8a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1814",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21134,
+      "title": "fix(logging): attribute failed empty-content retries to the fallback",
+      "head": "4b7bd1081c57d0ffe4979e24002a6e71278fc22d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1813",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21135,
+      "title": "feat(usage): add opt-in reasoning effort collection for call logs",
+      "head": "f8ddb68b33380f756337387362e2070002cf21b1",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21136,
+      "title": "fix(sse): omit buyer cost from native Claude stream usage",
+      "head": "5912079be1588192360405f762fdd06462aa0e43",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1811",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21138,
+      "title": "fix(antigravity): let operators pin Argon eligibility per account",
+      "head": "47755e06d07a7e1fd5791b33e30c447ce59cd086",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1810",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21140,
+      "title": "fix(sse): cancel abandoned recovery streams",
+      "head": "8ab6430a9be966264fb34a4ad7379e182134b099",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1809",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21141,
+      "title": "fix(compression): preserve tool results in compression profiles",
+      "head": "3fad895199dafc83a06f1cbed9df81bd754b2156",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1808",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21143,
+      "title": "refactor(db): move quota counters behind repositories",
+      "head": "72dd32d35e959ae3653a1f0b18a8bac62b3039ec",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1807",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21144,
+      "title": "fix(antigravity): stop excluding every Gemini 4 model on accounts without Argon",
+      "head": "0f44c53541db54be798cf3e813394a9477ddd03f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1806",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21154,
+      "title": "fix(cli): load CLI plugins and resolve npm wrapper on Windows (#21056)",
+      "head": "74b1eb172736d462467cf3d0140ae50404a213f6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1805",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21155,
+      "title": "fix(backend): break circular dependency deadlock on Qdrant enable switch (#21115)",
+      "head": "e30315f392ee022ead0988760e1a94558bb77001",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1804",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21156,
+      "title": "fix(compression): allow whitespace-normalized code blocks in exact presence validator",
+      "head": "c0537bfc742d7851b1a84c4357154ac4e3c8a383",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1803",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21159,
+      "title": "db: release an exclusive SQLite lock by closing the holder",
+      "head": "7da95ce3e0463ba58389135c2b4d5bd6ed52edb2",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21164,
+      "title": "feat(providers): Vercel AI Gateway speech (TTS)",
+      "head": "33a23e7efa3d1b329049f70539e995585498391f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1800",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21166,
+      "title": "fix(call-logs): release orphan scan directory handles",
+      "head": "8ebae5e265c06a66e3ace8c1ebd433a2b1d555ec",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1799",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21167,
+      "title": "fix(cache): make semantic embedding dimension settable and effective",
+      "head": "75fa7a6c12dff4570bc95ec209b0323945788b04",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1798",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21179,
+      "title": "fix(api): import the authenticated Singapore Token Plan catalog",
+      "head": "93722af80244e27dd32a383d4852139c50076e81",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1797",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21189,
+      "title": "feat(providers): add TeamoRouter",
+      "head": "96500f2ffb2b4823a9ff974617adf448bdef0886",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1796",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21190,
+      "title": "fix(authz): keep spawn-capable routes loopback-only and require auth in open mode (#21017)",
+      "head": "cd67384a3caae6d1813391223b4bd53668ed7e1b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1795",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21191,
+      "title": "fix(sse): keep outcome lines and per-file elision in RTK filter stages",
+      "head": "6183deb8897a04d75967552c9b676b2bf0f03a97",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1794",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21197,
+      "title": "fix(compression): apply the lossy-request policy to named and routing combos",
+      "head": "45390e2c049918ff740805c5acce29e3f19be389",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1793",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21200,
+      "title": "fix(usage): name custom provider nodes on the quota page",
+      "head": "ae29d0fe86eefdf87a20ccfb1b41e6699fc4a37d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1792",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21201,
+      "title": "chore(ci): add an hourly signed radar feed monitor",
+      "head": "2b1a862100e2a2dca21f09850bad8e50f9d446b3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1791",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21206,
+      "title": "fix(sse): strip Gemini placeholder args from buffered SSE tool calls",
+      "head": "979e6fab756f37fed1a507babecd25e9258ca0c0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1790",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21207,
+      "title": "fix(resilience): release the combo quality peek after lifecycle progress",
+      "head": "033eaa7fc0aa244c5344ed084bce279b20901b78",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1789",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21209,
+      "title": "fix(dashboard): localize free-tier card copy and show loading and error states",
+      "head": "602be73392439f9eca0978965c3d344d6c706493",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1788",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21213,
+      "title": "feat(quality): monthly accuracy scoreboard for the free-tier catalog",
+      "head": "2a38da823b3c5ed8d50743ae6ff4663e2e2ad29d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1786",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21215,
+      "title": "docs(radar): add a form to send promotion leads and the offers club policy",
+      "head": "935fcbbc06b5424d6d91904535b67d5870b04ac6",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21216,
+      "title": "fix(resilience): give cached-quota-exhausted combos one bounded attempt",
+      "head": "f4ea855fb46fba5947102da68cb132d8755d2cc4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1784",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21217,
+      "title": "fix(api): hide alias catalog ids whose target left the live synced catalog",
+      "head": "3ee0890e08018e6903d38e39bb0731200de87a1f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1783",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21221,
+      "title": "fix(providers): enable live model discovery for zai",
+      "head": "f00bade4a32f94f36dab93f317d7463a4cf04e30",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1782",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21224,
+      "title": "fix(resilience): make 410 model-gone treatment provider-agnostic (#21202)",
+      "head": "1b8a0ac5b1ca5ce179b823d0c148e561722409f5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1781",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21226,
+      "title": "fix(codex): park a connection whose refresh token was revoked instead of re-picking it",
+      "head": "baf9d3a67091559ec2a596fbb2abeace0e59aa5f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1780",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21231,
+      "title": "fix(chatgpt-web-codex): detect Playwright Chromium, accept rotated session",
+      "head": "7b37af76fe1f30f099632be6d17298e91146f635",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1778",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21234,
+      "title": "fix(streaming): preserve terminal reasoning summaries",
+      "head": "c7d5d8f726146d8ac13d7d49cf84aeaa8fc178d3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1777",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21236,
+      "title": "fix(chatgpt-web-codex): let the dashboard test message run",
+      "head": "b9cb1e38aba89d6ddfa113557115b9f7e45a61fc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1776",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21241,
+      "title": "fix(chatgpt-web-codex): keep turn identity across the conversation remount",
+      "head": "32edc3446a6b924d1d2646aea571f12af7976cf1",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1774",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21244,
+      "title": "fix(sse,usage): salvage #20233 and #20232 (bill the served model, no TTFT for non-streaming, Responses stream edges)",
+      "head": "0d37440e86be92ef3ab73e6b48e9bf3e04b264e0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1773",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21246,
+      "title": "fix(translator): end mixed Gemini tool-result turns on a functionResponse",
+      "head": "2b20b3a8dc0b17753439d7934c98cace11ed3a8b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1772",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21262,
+      "title": "fix(providers): route Cheaper Inference Claude models to native /v1/messages so prompt caching works (KEA-9430)",
+      "head": "bacea4356e06f06e95f6263c79b30ba5ae63ddd0",
+      "disposition_ref": "omni-21262-cheaper-claude-scope.md:9",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21263,
+      "title": "fix(cli): preserve Codex picker and environment settings",
+      "head": "cd242af5227bccc5611eb911a37a40d6857f5b5e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1770",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21264,
+      "title": "docs(readme): dark-theme polish to match the site's use of the kit palette",
+      "head": "51558aa1c1be4df6267874b91703051e320134e2",
+      "disposition_ref": "1072-1073-nov27-post-2686-provider-refresh.md:50",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21265,
+      "title": "feat(cli): manage local resources across coding clients",
+      "head": "5bf5b154fde5a57868a4d1e690b4a2dde26af323",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1768",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21266,
+      "title": "fix: translate PT/DE text in run-next.mjs and chatgpt-web-codex-mcp.mjs to English",
+      "head": "ebda03320ae9511803e2bd752b02bd2425a171db",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1767",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21267,
+      "title": "fix(agentbridge): route Codex Responses and support explicit ports",
+      "head": "55c7fc289f1aa598efb57030d3e8cac7e385ef67",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1766",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21271,
+      "title": "fix(providers): recognize Krea K3 Edit and Nano Banana 2.1 for OpenRouter image edits",
+      "head": "20bad1ea0bcaa5eec773e8bd373807bafd51958f",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1765",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21274,
+      "title": "fix(resilience): pass on an admission wakeup the woken waiter did not take",
+      "head": "e590f886c22800b365264fbb7e4cb8116de176a8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1763",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21275,
+      "title": "fix(resilience): keep the client abort reaching an admitted request after GC",
+      "head": "fde099fd05d9055b5d380a18a492894fbf8df591",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1762",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21278,
+      "title": "fix(sse): count in-flight streams for backpressure cap and apply TTL in getActiveSessionCount",
+      "head": "3db65ae5e4c740cf254381c5bb59b2c9e39705f2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1761",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21279,
+      "title": "fix(sse): route the OpenAI GPT-6 and GPT-5.6+ families to Responses before the catalog lists them",
+      "head": "888e2e1e547ed9f45edd61780dc6fa5f6e533659",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1760",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21288,
+      "title": "feat(devin): add current SWE-2.x family to curated catalog",
+      "head": "15c2403d2bdbc4c63e73841c85783f5a4d5e6214",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1759",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21292,
+      "title": "fix(providers): stop probing and warming up with retired Claude 3.5 models",
+      "head": "3262a2790f8889672a3549b376ad612168565869",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1758",
+      "disposition_state": "recorded-terminal"
+    },
+    {
+      "number": 21294,
+      "title": "chore(deps): drop the unused fetch-socks and node-loader packages",
+      "head": "83b6f59b876a348685915521cb3eca5a5b5c2f41",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1757",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21298,
+      "title": "fix(i18n): apply the locale glossary to Google translations",
+      "head": "052867f47b013fb300dc5e38910fd011828ee691",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21299,
+      "title": "ci: let the derived-refresh autoland accept digits-only README changes and move protected files to their own robot PR",
+      "head": "f488c4b0e05851bae78a5c3928a8f58bd6904c7c",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21300,
+      "title": "chore(release): credit each member of a merge train landed by omni-queue",
+      "head": "13df89f5ebc4775f559a3226c2f6f5c86ba49d7a",
+      "disposition_ref": "1072-1073-nov27-post-2686-provider-refresh.md:49",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21302,
+      "title": "fix(api): list OpenRouter decisions models in the decision catalog",
+      "head": "6e4202849f5f9d01c61611f3c29f40ac7f7bbb44",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1752",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21303,
+      "title": "feat(resilience): skip models a connection confirmed it does not serve (opt-in)",
+      "head": "6facf2ae7aa1a9e929c545da7ae8449cec075949",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21304,
+      "title": "fix(db): preserve existing SQLite file mode and fsync parent dir after rename (#21277)",
+      "head": "87c235753a8250154d055c765807ce058857dddd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1750",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21317,
+      "title": "fix(sse): scope prompt cache affinity to authenticated sessions",
+      "head": "04ed7c844f311019264f850b131d8ccdae1bba36",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1749",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21319,
+      "title": "feat(dashboard): expose independent MCP and CCR key grants",
+      "head": "668d9690bc488807eafa813e5366af07af674acd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1748",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21321,
+      "title": "fix(sse): refresh derived Gemini streaming token totals",
+      "head": "b612d690463c888b35606f0bee6cc82583ea5f99",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1747",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21323,
+      "title": "fix(sse): preserve supported Anthropic API system turn order",
+      "head": "e3e57987099cd02840dcb6020f840f595522466c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1746",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21326,
+      "title": "feat(cli): add private opt-in cache diagnostics",
+      "head": "2ea18524732c33ab26267862b77897071a7b675b",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21327,
+      "title": "fix(images): keep dedicated Codex call history metadata-only",
+      "head": "428ebc68f199b300f2d0a89c8d10c3a804793778",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1744",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21329,
+      "title": "fix(usage): align Claude cache-read counter selection",
+      "head": "7f30a283d35410c7b32dccad138f185f949107e7",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21335,
+      "title": "fix(usage): preserve Responses stream receipt totals",
+      "head": "8497ef65d6fa0c388c597bfdac11be6c7f2cab1d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21336,
+      "title": "fix(usage): treat native Claude start output as provisional",
+      "head": "1fe315b5ed7befb8ec835b8a283098526cba48ce",
+      "disposition_ref": "review-claude-output-placeholder.md:5",
+      "disposition_state": "pending-or-candidate"
+    },
+    {
+      "number": 21338,
+      "title": "feat(api): route liquid/<model> decisions to Liquid AI's native System One API",
+      "head": "9bcaa77898e644255949ce94123a6899fc0e2dd0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1737",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21340,
+      "title": "fix(stream): retain translated EOF text in call logs",
+      "head": "3657435f258849389f9e4796241e50297b2d7ee4",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21343,
+      "title": "fix(providers): move Liquid AI to api.liquid.ai/openai/v1",
+      "head": "fd6446baa7c438933aca6cd4a18ccbbb6ad32cbe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1734",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21344,
+      "title": "feat(radar): export gates, quota units, the row-sum ladder and retired rows from the highest release only",
+      "head": "87babb3823c6671f1b7bd2a9561fb47d2ecd6a4d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1733",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21349,
+      "title": "fix(sse): return 404 model_not_found for unknown models on inference routes (KEA-9627)",
+      "head": "b3ea831f1b9a2ddb5fc809f026d79cc49a932b02",
+      "disposition_ref": "review4-unknown-model-policy.md:5",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21350,
+      "title": "fix(auth): refuse the default management password off-host by its stored hash",
+      "head": "985aee07b937c191bdda5038ce87234b378b2ff8",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1728",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21355,
+      "title": "fix(sse): keep length and content_filter finish reasons on truncated tool calls (KEA-9626)",
+      "head": "9716e927cf95b966072ce70dd448150e1bf304b5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1724",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21356,
+      "title": "fix(authz): check the browser origin on anonymous management mutations",
+      "head": "7930460c68a4c24bda7df9c76408d613cc22103d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1723",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21362,
+      "title": "docs(contributing): add a 10-minute free plan fix guide and issue form",
+      "head": "be647b61576e3b3d7758f184684ce4af44b25d48",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1720",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21364,
+      "title": "feat(providers): add TrustedRouter API-key provider",
+      "head": "91b54071eeec9c5c6d306c90c7738a2999f6b11d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1718",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21365,
+      "title": "fix(auto-combo): skip unavailable credentialed Devin CLI",
+      "head": "93615542628872496157d185686d19d3da884b5a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1717",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21366,
+      "title": "deps: bump chainguard/wolfi-base from `7974283` to `43f53fe`",
+      "head": "7563b6fcd3f0a1697b335e8b551a2c7b714270a5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1716",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21367,
+      "title": "deps: bump tsup from 8.5.1 to 9.0.0 in /@omniroute/opencode-plugin",
+      "head": "333672c088e361c41421e9d047784b975d7f90e6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1715",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21368,
+      "title": "deps: bump @types/node from 22.19.19 to 26.6.6 in /@omniroute/opencode-plugin",
+      "head": "584070771641b033a77b6fff743cf8243a9a097c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1714",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21369,
+      "title": "chore(deps): bump trunk-io/analytics-uploader from 2.1.6 to 3.0.0",
+      "head": "62ed2e7456dfb2c6f246347c06a445b4b0c5bd02",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1713",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21370,
+      "title": "deps: bump tsup from 8.5.1 to 9.0.0 in /@omniroute/opencode-plugin-v2",
+      "head": "35ff56ab9bb94e849ca47a352b4fd0c0ae4fe8e3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1712",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21371,
+      "title": "deps: bump typescript from 5.9.3 to 7.0.2 in /@omniroute/opencode-provider",
+      "head": "588a53ca527db3bb3f4acef80365d030efee17cc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1711",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21372,
+      "title": "deps: bump @opencode-ai/plugin from 1.15.7 to 1.19.6 in /@omniroute/opencode-plugin",
+      "head": "8f895bc757df8d944e48f094062474f50d7d0bdd",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1710",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21373,
+      "title": "deps: bump typescript from 5.9.3 to 7.0.2 in /@omniroute/opencode-plugin-v2",
+      "head": "3063554450d12d99a50dfb4f56c5e90d68ca9e68",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1709",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21374,
+      "title": "deps: bump tsx from 4.22.3 to 4.23.15 in /@omniroute/opencode-provider",
+      "head": "0c9773a4a408b3891526ca9ea93f7ab187456792",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1708",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21375,
+      "title": "deps: bump tsx from 4.22.3 to 4.23.15 in /@omniroute/opencode-plugin",
+      "head": "aa4042dab4c6fc33451a6b0e9cc389871dd4a9c5",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1707",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21376,
+      "title": "deps: bump tsup from 8.5.1 to 9.0.0 in /@omniroute/opencode-provider",
+      "head": "043fd946c80671bbed3bf1dce46fd4e5399a7cfc",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1706",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21377,
+      "title": "deps: bump typescript from 5.9.3 to 7.0.2 in /@omniroute/opencode-plugin",
+      "head": "07497481897e03b61c9b13bc731c8474d7c0bb26",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1705",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21378,
+      "title": "deps: bump @types/node from 22.19.19 to 26.6.6 in /@omniroute/opencode-provider",
+      "head": "5b41f95f6df3175342d2b265677e5c018c66bc31",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1704",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21379,
+      "title": "deps: bump @opencode/plugin from 2.1.4 to 2.3.2 in /@omniroute/opencode-plugin-v2",
+      "head": "bb92bbbe094fd5f0253fb692e09f4e12dbc0aab0",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1703",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21380,
+      "title": "deps: bump @types/node from 22.20.5 to 26.6.6 in /@omniroute/opencode-plugin-v2",
+      "head": "e50277f103377b5f9344bf1bbaaaacadf38a7fd4",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1702",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21382,
+      "title": "feat(api): let a required-key context run natively and authorize before streaming (KEA-9523)",
+      "head": "60dc587439769fea6bf81671c1fe7e31675e7b2f",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21383,
+      "title": "fix(usage): attribute every authenticated inference to its API key (KEA-9523)",
+      "head": "8781bf3fe20197daca9d5627a4d51a2555e9a048",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1699",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21385,
+      "title": "feat(api): add system-owned API keys that never leave the server (KEA-9523)",
+      "head": "f68d7ea6664876212da879a37afdfe96cad82e20",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1697",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21386,
+      "title": "feat(dashboard): add severity and expiry to public announcements (opt-in)",
+      "head": "2aadcdd1076f2debf9dfe200de31e16a06feb48b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1696",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21387,
+      "title": "feat(electron): try the next free embedded server port when 20128 is taken (opt-in)",
+      "head": "9051f2d3cda750adec40bfe0d44dc4a5ead8ad3c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1695",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21388,
+      "title": "feat(sse): hold back reasoning-only combo streams before committing a target (opt-in)",
+      "head": "81e8b23b4c94a805ccc6cb707e9d77ef1b55baea",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1694",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21389,
+      "title": "feat(plugins): verify signed marketplace packages before install (opt-in)",
+      "head": "eec6967beacbaf9b5d6bb540d2306673a3b73b7c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1693",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21390,
+      "title": "feat(sse): bounded continuation after a genuine length finish (opt-in)",
+      "head": "ca3be78da68cc03cf05c2ac48ec54217471f0284",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1692",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21391,
+      "title": "feat(cli): roll back a failed managed update, from the CLI and the dashboard (opt-in)",
+      "head": "ff5dd9fe87efbbb8e0000829b18913693a9b5af3",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1691",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21392,
+      "title": "feat(sse): structural RTK rendering for git diff tool output (opt-in)",
+      "head": "e7dcf4927da4fcbff234cd5444bc4425a76447a2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1690",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21393,
+      "title": "feat(systemone): add Alibaba DashScope decisions backend",
+      "head": "e14ae16c6407776636eb18f9e01ca74c94119ac2",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1689",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21398,
+      "title": "fix(models): accept provider-qualified ids in the model-test free gate",
+      "head": "e4664a28abc6cb9cac679810343c1c0fa755ffaa",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1688",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21399,
+      "title": "fix(guardrails): preserve native images on auto/vision follow-ups",
+      "head": "795a8170410a170ad383e3044dd093fe76a9958c",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1687",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21403,
+      "title": "fix(ci): require synced llm.txt mirrors in the PR that changes the root llm.txt",
+      "head": "0a40f8b0ac47f520258568debbc6311f689797d9",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21404,
+      "title": "test(qoder): wait for call-log saves before removing the PAT image test data dir",
+      "head": "36bfceeb584aeeaf23ea18da837af3921f259192",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1685",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21405,
+      "title": "fix(dashboard): hide unmaskable short emails in combo account labels",
+      "head": "865cf4ca70f620d6ad6671ad0f0ab84c26246d43",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1684",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21406,
+      "title": "fix(oauth): retain Claude Fable weekly quota from response headers",
+      "head": "6dae88bfe2b38403a86454c704f2adcedc5cb4f3",
+      "disposition_ref": "1072-1073-post-2690-dispositions.md:55",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21407,
+      "title": "feat(api): add source, row-sum and routability fields to the free-tier summary",
+      "head": "b6f97fd56b263beaf1dc4d342c9f8c950075d471",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21408,
+      "title": "fix(sse): preserve scoped search failover and Responses citations",
+      "head": "fb5a98cca7eb12dc1b0cba391c7e61c454a31d0a",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1681",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21410,
+      "title": "fix(auth): resolve compatible provider-node prefix in published model lookup (#21402)",
+      "head": "23d7dcaa8cdda30984587af095aa650105990bfe",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1680",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21411,
+      "title": "chore(docker): use the shared short description on the legacy Docker Hub repo",
+      "head": "743467c585fb162ce2a8a23e60e1a10fd7da120b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1679",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21412,
+      "title": "fix(sse): add sourced recurring free quotas for seven existing providers",
+      "head": "9daf20a5923c5bf5fb9da73d140a6e0c9eda5736",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21413,
+      "title": "fix(docs): refresh relative .md links on existing wiki pages",
+      "head": "fdd07904a08f7a630782ad8384bfa9998b8daefc",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21414,
+      "title": "chore(ci): delay Dependabot action and image updates by seven days",
+      "head": "ace12b24b8d9408fbac96248340b79cc228dd1b6",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1676",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21415,
+      "title": "feat(cli): warn when deploy k8s disables the API key with an Ingress enabled",
+      "head": "3cbf4062dee9869b7b23d72ba6cc7cbae0545e0e",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1675",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21417,
+      "title": "fix(translator): deliver Codex agent messages as user turns",
+      "head": "6e31eb343273b8a2913424089d0c1469c42d937e",
+      "disposition_ref": "1072-1073-nov27-post-2686-provider-refresh.md:67",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21418,
+      "title": "fix(docker): keep the env template and sync script out of standalone builds",
+      "head": "0a417e4f79cb19e120d03cfbfdec7c82828ecc7b",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1672",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21419,
+      "title": "feat(docker): add an opt-in hardened (DHI) runtime variant for proxy-only deployments",
+      "head": "d88ffc8436534d2d825e4686a76f0db07034f098",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1671",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21420,
+      "title": "fix(sse): resolve the Codex wreq-js loader from the standalone entrypoint (#19285)",
+      "head": "088e24181c2179d94e0e1f8eaf583680a31a3d5d",
+      "disposition_ref": "2026-11-27-full-parity-refresh.md:1670",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21422,
+      "title": "feat(antigravity): add unsuffixed models for Claude Code effort",
+      "head": "8ba38a1623f8b535b202dd8d62670ad357e3c6a4",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21425,
+      "title": "fix(catalog): keep LLM7's last published quota in the retired ledger",
+      "head": "dddd4064620e452c1bcee4dc681fcf37a4cebd5a",
+      "disposition_ref": "1072-1073-post-2690-dispositions.md:38",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21426,
+      "title": "fix(sse): add the remaining sourced recurring quotas for existing providers",
+      "head": "32103d5764e2aff746c02fb8a2caeb7fad3a88f1",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21427,
+      "title": "fix(sse): propagate client abort to token refresh retries and quota-share pre-hook",
+      "head": "ac29c6493b2f2cb8c01f4a0d5cb8c27aee371aa6",
+      "disposition_ref": "1073-omni-21427-abort-refresh-waits.md:7",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21431,
+      "title": "fix(middleware): load persisted pre-request hooks at startup and registry init",
+      "head": "a86ed0200c736bc546f310ac703929806528f8ce",
+      "disposition_ref": "1072-1073-nov27-provider-delta-21435-scope.md:135",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21432,
+      "title": "fix(sse): drop signup credits the providers no longer publish",
+      "head": "6ba631ff316b0c20e90cf2dcdf02cccf8eb3f07d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21433,
+      "title": "feat: three-state model visibility (visible / combos_only / hidden)",
+      "head": "51315bea24c743dea91f604a5b74828ddedbcea1",
+      "disposition_ref": "parity-visibility-catalog-api.md:5",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21435,
+      "title": "fix(sse): align existing providers with their current free quotas and model lists",
+      "head": "db8f4045e4b4ac1712e53fbf131fcd2d441bf6b5",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21436,
+      "title": "fix(api): keep the system API key secret out of downloadable backups (KEA-9523)",
+      "head": "6a154fec4aa9e1e20aab544ba62573b366fbfe57",
+      "disposition_ref": "1072-1073-post-2690-dispositions.md:27",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21437,
+      "title": "fix(api): record webhook create, update and delete in the audit log (KEA-9786)",
+      "head": "20e39cdafd15f58e2186208fb9b2cf01189219a1",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21438,
+      "title": "fix(combo): keep Auto score order among fitting targets when an undersized target is in the pool",
+      "head": "54eec70567e2b3f077a2035c27b462c49705cc19",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21439,
+      "title": "fix(antigravity): persist non-streaming thoughtSignature and fix gemini-4 tool-call translation",
+      "head": "35e01594ad13a7ffc0cd44d6598f6d862dfcff9f",
+      "disposition_ref": "1072-1073-nov27-omni-21439-antigravity-signature-scope.md:14",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21440,
+      "title": "fix(resilience): pause connections on Anthropic 400 usage-limit/credit and free-quota 403 responses",
+      "head": "115338ff9f3f6ddd547fa0948b6d1a114114f0ef",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21441,
+      "title": "feat(providers): add TTOken API-key provider",
+      "head": "7ec5270551bdda0c0a692c7aea9b9ee0fd0ccc77",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21442,
+      "title": "fix(dashboard): validate the API key name as you type and block Create while it is invalid (KEA-9789)",
+      "head": "85a3c13a22e4e8742d8ad6b7df823878c3d8ae52",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21443,
+      "title": "fix(providers): discover qwen-cloud-token-plan models from authenticated regional /models endpoint",
+      "head": "1ef0cc746eb9933c255d9efc53de4dfb124457a0",
+      "disposition_ref": "omni-21443-qwen-discovery-scope.md:11",
+      "disposition_state": "recorded-other"
+    },
+    {
+      "number": 21444,
+      "title": "fix(translator): parse base64 data URLs without full-payload regex and log truncated RangeError stack",
+      "head": "9cecd968d313011424d764c9c9af7867ef3b8fc8",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21445,
+      "title": "perf(modelsdev): diff-based pricing/capability saves instead of full replace (模型元数据同步改为差量写入)",
+      "head": "152f8c21dda3c0c41b5b2301df6938ed9fd7aec2",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21446,
+      "title": "deps: bump the production group across 1 directory with 57 updates",
+      "head": "0091f2c037d99e103e73c4fa90ab28d62c443938",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21447,
+      "title": "feat(qoder): register HungerG model",
+      "head": "79576214f9822723eea44e3e4840794e531ad656",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21448,
+      "title": "test(deps): cover with-env on Windows and record why keytar stays",
+      "head": "b027f2a7bc4e87a0bfc054f39e0db7a877c0fd81",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21449,
+      "title": "refactor(db): move the plugin registry behind repositories",
+      "head": "3e0f71f87ca24fbb5fcada5f6891481019ce71d6",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21450,
+      "title": "fix(dashboard): create the Add webhook draft disabled and delete it on every close path (KEA-9785)",
+      "head": "f3669456751c93b693414dcaa1f6a23a634c35af",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21451,
+      "title": "fix(ci): pin garak, schemathesis, cyclonedx and the Bun CI install",
+      "head": "5df9d5de819e7f3c3c220e6d30cdbc19c0ac405d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21452,
+      "title": "fix(quality): block high-severity npm advisories in the dependency audit gate",
+      "head": "ac6958d593ed28c42da442ae50a5c1fb6ae83ebc",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21453,
+      "title": "chore(quality): add an install-scripts gate over every npm lockfile",
+      "head": "d00166ecf8a37b584660b1fe24d6745d58e73da7",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21454,
+      "title": "feat(sse): align antigravity CLI envelope and header fidelity with agy 1.5.18",
+      "head": "9ed6d7fe858b539cd6a7d16e6503019258c3db60",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21455,
+      "title": "refactor(db): move eval suites, cases and run history behind repositories (#17952 R24)",
+      "head": "c427e07e35b568a68d8cd5390242e6a8a32b0c2d",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21456,
+      "title": "docs(ops): keep the omni-queue hotfix lane for one urgent fix, not merge trains",
+      "head": "834a2a001ed83b81da8b856bc0f337eb62c25593",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21457,
+      "title": "refactor(db): move job registry storage behind a repository",
+      "head": "f61aadee69d3d77804dd167db8fe5a224bc596da",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21458,
+      "title": "fix(sse): enforce strict per-request budgets for auto/chaos panels (KEA-9622)",
+      "head": "feebc634ab1bdf523641bce7ff6c5ae722057c45",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21459,
+      "title": "fix(dashboard): drop repeated page titles and the duplicated translator submit label",
+      "head": "ac5ec1f88287e0e518a7afc15e3bbc6ccf191299",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21460,
+      "title": "fix(security): scope the staged secret scan so existing fixtures do not block commits",
+      "head": "9a48b7abe4a6f149b9693b49cd28f22585cdfd6b",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21461,
+      "title": "refactor(db): move exclusive connection leases behind a repository",
+      "head": "9dad408c12504be3fdeaf8c835699d6889e855d1",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21462,
+      "title": "docs(readme): add the daily star ranking badges and top-five card",
+      "head": "1d1c0c97d7422691f37dda390c815f0068a28fa6",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21463,
+      "title": "chore(news): activate the free Radar announcement",
+      "head": "019c04e2c213b45cc5397dcc22b66d9cb587ca5c",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21464,
+      "title": "refactor(db): move uploaded file storage behind a repository",
+      "head": "f30daaff8fe4823c1e2ba279685c0dac5ed0d18b",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21465,
+      "title": "fix(catalog): count each row at the largest quota it ever listed in the row-sum",
+      "head": "8fa98472f050880f7df05208d0646d5e15072141",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21466,
+      "title": "refactor(db): move the reasoning replay cache behind a cache store",
+      "head": "2e0988708ae56f179d50a6dc44e937723e5a0747",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21467,
+      "title": "feat(sse): align antigravity catalog, output caps, and discovery with agy 1.5.18",
+      "head": "880b1ad054895e39fe3cda83e196bc9fa0e050c1",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21468,
+      "title": "refactor(db): move badge, invite and community server persistence behind repositories",
+      "head": "b359df9e7e928203ac66cb529dc4e96f39c0e672",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21469,
+      "title": "refactor(db): move LiteLLM synced pricing storage behind a repository",
+      "head": "81d0040c958613dc992e01c58c23d4c68e3654c3",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21470,
+      "title": "refactor(db): move usage_history statistics reads behind a repository",
+      "head": "c46ac35365fe4e59606c50a6792dd2dfd0c2c3a4",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21471,
+      "title": "refactor(db): move audit-log storage behind a repository",
+      "head": "eb2a5570ba21b8a8d80ce0391e9d6d05dcd1543c",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21473,
+      "title": "fix(dashboard): validate the BigQuery log-export destination before creating it and list every error (KEA-9787)",
+      "head": "c7c774828a84375649ededd54a551d8e63dc4682",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    },
+    {
+      "number": 21474,
+      "title": "fix(translator): record the user's source format for sent translations and show 0 ms latency in the Monitor (KEA-9788)",
+      "head": "0ab25f4edc351559daef6dff1d0408fc0f347d25",
+      "disposition_ref": "pending:no-exact-head-record",
+      "disposition_state": "pending"
+    }
+  ]
+}

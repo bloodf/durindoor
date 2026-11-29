@@ -12,6 +12,8 @@ import { resetComboRotation, resetComboScoring } from "open-sse/services/combo.j
 import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { normalizeComboModelId } from "./modelIds.js";
 
+import { normalizeComboCustomPrompt } from "../db/repos/combosRepo.js";
+
 import { isBoolean } from "@/shared/utils/typeChecks.js";
 
 const MAX_ALLOWLIST_IDS = 500;
@@ -106,15 +108,20 @@ export async function createComboManaged(body) {
     const targets = normalizeTargets(models || [], members);
     await assertNameAvailable(name);
 
-    return await createCombo({
+    const data = {
       name,
       models: targets.models,
       members: targets.members,
       kind: kind || null,
       capabilities: normalizedCapabilities,
       allowedConnectionIds,
-      noLog
-    });
+    };
+    // Missing create fields stay absent. The repository stores null prompts and false noLog.
+    if (Object.hasOwn(body ?? {}, "noLog")) data.noLog = noLog;
+    if (Object.hasOwn(body ?? {}, "customPrompt")) {
+      data.customPrompt = normalizeComboCustomPrompt(body.customPrompt);
+    }
+    return await createCombo(data);
   } catch (error) {
     const mapped = asManagementError(error);
     if (mapped) throw mapped;

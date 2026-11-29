@@ -1,6 +1,7 @@
 import { isBoolean, isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
 import { validateCheckinConfig } from "@/lib/providerCheckin/config.js";
 
+
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
 

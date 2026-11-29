@@ -24,7 +24,7 @@ export const JWT_SECRET_FILE_BASENAME = "jwt-secret";
 export const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 
 /**
- * Short-lived cookie/token issued between "password accepted" and "MFA
+ * Short-lived cookie/token issued between "first factor accepted" and "MFA
  * satisfied" (decolua/9router#4144). Its `scope` claim keeps it from ever
  * being read back as a real session, even if it were replayed under the
  * `auth_token` cookie name.
@@ -255,20 +255,7 @@ export async function createDashboardAuthToken(claims = {}) {
 }
 
 export async function verifyDashboardAuthToken(token) {
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, getSecretBytes());
-    // An MFA-pending token proves only the first factor. Treating it as a
-    // session would make the second factor bypassable by replaying the
-    // intermediate cookie, so it is rejected everywhere a session is expected.
-    if (payload.scope === MFA_PENDING_SCOPE) return false;
-    const settings = await getSettings();
-    if (settings.mfaEnabled === true && settings.mfaSecret &&
-        !payload.mfa && !(payload.oidc === true && payload.mfa === "oidc")) return false;
-    return payload.passwordSessionEpoch === settings.passwordSessionEpoch;
-  } catch {
-    return false;
-  }
+  return !!(await getDashboardAuthSession(token));
 }
 
 export async function getDashboardAuthSession(token) {
@@ -277,6 +264,10 @@ export async function getDashboardAuthSession(token) {
     const { payload } = await jwtVerify(token, getSecretBytes());
     if (payload.scope === MFA_PENDING_SCOPE) return null;
     const settings = await getSettings();
+    if (payload.passkey === true && !(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({
+      passkeyId: payload.passkeyId, sessionEpoch: payload.passwordSessionEpoch,
+      issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
+    })).allowed) return null;
     if (settings.mfaEnabled === true && settings.mfaSecret &&
         !payload.mfa && !(payload.oidc === true && payload.mfa === "oidc")) return null;
     return payload.passwordSessionEpoch === settings.passwordSessionEpoch ? payload : null;
@@ -286,7 +277,7 @@ export async function getDashboardAuthSession(token) {
 }
 
 /**
- * Issue the intermediate token for a login that passed the password check but
+ * Issue the intermediate token for a login that passed its first-factor check but
  * still owes a TOTP/backup code. Deliberately carries no `authenticated`
  * session semantics -- its `scope` alone gates it out of every session check.
  */
@@ -304,6 +295,16 @@ export async function getMfaPendingSession(token) {
   try {
     const { payload } = await jwtVerify(token, getSecretBytes());
     if (payload.scope !== MFA_PENDING_SCOPE) return null;
+    if (payload.passkey === true) {
+      const settings = await getSettings();
+      if (payload.passwordSessionEpoch !== (settings.passwordSessionEpoch ?? "initial")) return null;
+      if (!(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({ passkeyId: payload.passkeyId,
+        sessionEpoch: payload.passwordSessionEpoch,
+        issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
+      })).allowed) return null;
+      // The MFA route retains only verified identity claims and revalidates
+      // this token after consuming the second factor, before issuing a session.
+    }
     return payload;
   } catch {
     return null;

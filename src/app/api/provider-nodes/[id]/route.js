@@ -3,6 +3,7 @@ import { canManageAccessConfig } from "@/dashboardGuard";
 import { deleteProviderNodeWithConnections, getCustomModels, getProviderConnections, getProviderNodeById, getProviderNodes, updateProviderConnection, updateProviderNode } from "@/lib/localDb";
 import REGISTRY from "open-sse/providers/registry/index.js";
 import { PROVIDER_NODE_INVALID, validateProviderNode } from "@/lib/providerNodes/validateNode";
+import { toMaskedNode } from "open-sse/utils/customHeaders.js";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
@@ -19,7 +20,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "Provider node not found" }, { status: 404 });
     }
 
-    const checked = validateProviderNode(body, { type: node.type, strict: true });
+    const checked = validateProviderNode(body, { type: node.type, strict: true, deferHeaderResolution: true });
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: checked.status });
     const { name: nodeName, prefix: nodePrefix, apiType, baseUrl: sanitizedBaseUrl, iconUrl } = checked.value;
 
@@ -39,6 +40,7 @@ export async function PUT(request, { params }) {
     }
 
     const updates = {
+      ...(checked.value.customHeaders !== undefined ? { customHeaders: checked.value.customHeaders } : null),
       name: nodeName,
       prefix: nodePrefix,
       baseUrl: sanitizedBaseUrl,
@@ -64,7 +66,7 @@ export async function PUT(request, { params }) {
     })
     ));
 
-    return NextResponse.json({ node: updated });
+    return NextResponse.json({ node: toMaskedNode(updated) });
   } catch (error) {
     if (error?.code === PROVIDER_NODE_INVALID) return NextResponse.json({ error: error.message }, { status: error.status });
     console.log("Error updating provider node:", error);

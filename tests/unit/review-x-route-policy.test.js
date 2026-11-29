@@ -191,6 +191,32 @@ function differences(actual, expected, paths = CORPUS) {
   return paths.filter((p) => actual(p) !== expected(p));
 }
 
+// Literal intentional changes from the frozen pre-table policy, in corpus order.
+const PROVIDER_MODELS_MANAGEMENT_DELTA = [
+  "/api/provider-models",
+  "/api/provider%2Dmodels",
+  "/api%2Fprovider-models",
+  "/api/provider-model%73",
+];
+
+// Restart intentionally inherits the existing start/stop segment-prefix policy.
+// Keep the frozen pre-table lists above unchanged so other drift still fails.
+const HEADROOM_RESTART_LOCAL_DELTA = [
+  "/api/headroom/restart",
+  "/api/headroom/restart/",
+  "/api/headroom/restart/child",
+  "/api/headroom/restart/%E0%A4%A",
+];
+
+// Passkey login is public for POST only. Enrollment and credential routes stay
+// on the session gate. Keep the frozen pre-table lists unchanged.
+const PASSKEY_LOGIN_POST_DELTA = [
+  "/api/auth/passkey/login/options",
+  "/api/auth/passkey/login/verify",
+];
+const passkeyLoginPostDelta = (method) =>
+  String(method || "GET").toUpperCase() === "POST" ? PASSKEY_LOGIN_POST_DELTA : [];
+
 describe("review x route policy table", () => {
   it("scans a real corpus", () => {
     expect(ROUTES.length).toBeGreaterThan(100);
@@ -198,15 +224,53 @@ describe("review x route policy table", () => {
   });
 
   it.each(METHODS)("classifies every path as the old list logic did (method %j)", (method) => {
-    expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method))).toEqual([]);
-    expect(differences((p) => isInRouteClass(p, "public", method), (p) => oldIsPublicApi(p, method))).toEqual([]);
+    expect(differences((p) => classifyRoute(p, method), (p) => oldClassify(p, method)))
+      .toEqual([...passkeyLoginPostDelta(method), ...HEADROOM_RESTART_LOCAL_DELTA, ...PROVIDER_MODELS_MANAGEMENT_DELTA]);
+    for (const pathname of HEADROOM_RESTART_LOCAL_DELTA) {
+      expect(oldClassify(pathname, method)).toBe(pathname.endsWith("%E0%A4%A") ? "management" : "session");
+      expect(classifyRoute(pathname, method)).toBe("local-only");
+    }
+    for (const pathname of PROVIDER_MODELS_MANAGEMENT_DELTA) {
+      expect(oldClassify(pathname, method)).toBe("session");
+      expect(classifyRoute(pathname, method)).toBe("management");
+    }
+    for (const pathname of PASSKEY_LOGIN_POST_DELTA) {
+      const post = String(method || "GET").toUpperCase() === "POST";
+      expect(oldClassify(pathname, method)).toBe("session");
+      expect(classifyRoute(pathname, method)).toBe(post ? "public" : "session");
+      expect(oldIsPublicApi(pathname, method)).toBe(false);
+      expect(isInRouteClass(pathname, "public", method)).toBe(post);
+    }
+    for (const pathname of [
+      "/api/auth/passkey/register/options",
+      "/api/auth/passkey/register/verify",
+      "/api/auth/passkey/credentials",
+      "/api/auth/passkey/credentials/id1",
+    ]) {
+      expect(classifyRoute(pathname, method)).not.toBe("public");
+      expect(isInRouteClass(pathname, "public", method)).toBe(false);
+    }
+    expect(differences((p) => isInRouteClass(p, "public", method), (p) => oldIsPublicApi(p, method)))
+      .toEqual(passkeyLoginPostDelta(method));
   });
 
   it("keeps overlapping gate membership independent of first-match order", () => {
-    expect(differences((p) => isInRouteClass(p, "management"), oldIsManagement)).toEqual([]);
-    expect(differences((p) => isInRouteClass(p, "local-only"), (p) => under(LOCAL_ONLY_PATHS, p))).toEqual([]);
+    expect(differences((p) => isInRouteClass(p, "management"), oldIsManagement))
+      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
+    for (const pathname of PROVIDER_MODELS_MANAGEMENT_DELTA) {
+      expect(oldIsManagement(pathname)).toBe(false);
+      expect(isInRouteClass(pathname, "management")).toBe(true);
+      expect(__test__.isManagementApi(pathname)).toBe(true);
+    }
+    expect(differences((p) => isInRouteClass(p, "local-only"), (p) => under(LOCAL_ONLY_PATHS, p)))
+      .toEqual(HEADROOM_RESTART_LOCAL_DELTA);
+    for (const pathname of HEADROOM_RESTART_LOCAL_DELTA) {
+      expect(under(LOCAL_ONLY_PATHS, pathname)).toBe(false);
+      expect(isInRouteClass(pathname, "local-only")).toBe(true);
+    }
     expect(differences(isPublicLlmApi, oldIsPublicLlm)).toEqual([]);
-    expect(differences((p) => __test__.isManagementApi(p), oldIsManagement)).toEqual([]);
+    expect(differences((p) => __test__.isManagementApi(p), oldIsManagement))
+      .toEqual(PROVIDER_MODELS_MANAGEMENT_DELTA);
     const path = "/api/oauth/cursor/auto-import";
     expect(classifyRoute(path)).toBe("always-protected");
     expect(isInRouteClass(path, "local-only")).toBe(true);

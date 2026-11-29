@@ -30,6 +30,7 @@ function parseApiKeyPolicy(raw) {
   if (isString(raw) && raw.length) {
     // Preserve malformed storage as an invalid value. Returning null here
     // would downgrade a corrupt restrictive policy into unrestricted access.
+    // tokenSaver is nested in this JSON (`policy.tokenSaver`), not a column.
     try {return JSON.parse(raw);} catch {return raw;}
   }
   return null;

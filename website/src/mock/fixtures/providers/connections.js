@@ -62,6 +62,8 @@ const DETAILS = {
 
 // Media / web providers so the media-provider pages have configured accounts.
 const EXTRA_CONNECTIONS = [
+  { id: "demo-checkin-qoder", provider: "qoder", authType: "oauth", name: "Demo check-in account", priority: 1, isActive: true, testStatus: "active" },
+  { id: "demo-checkin-qoder-disabled", provider: "qoder", authType: "oauth", name: "Demo check-in backup", priority: 2, isActive: false, testStatus: "inactive" },
   { id: "conn-openai-platform", provider: "openai", authType: "apikey", name: "Erebor platform", email: null, priority: 1, isActive: true, testStatus: "active" },
   { id: "conn-elevenlabs", provider: "elevenlabs", authType: "apikey", name: "Narration voices", email: null, priority: 1, isActive: true, testStatus: "active" },
   { id: "conn-tavily", provider: "tavily", authType: "apikey", name: "Tavily research", email: null, priority: 1, isActive: true, testStatus: "active" },

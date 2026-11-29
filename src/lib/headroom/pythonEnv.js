@@ -454,6 +454,17 @@ export function ensureManagedVenv() {
   return { python, binDir: path.dirname(python), created: true };
 }
 
+function sameExecutable(left, right) {
+  const real = (value) => {
+    try {
+      return fs.realpathSync(value);
+    } catch {
+      return path.resolve(value);
+    }
+  };
+  return real(left) === real(right);
+}
+
 function readShebangInterpreter(scriptPath) {
   let fd;
   try {
@@ -484,7 +495,8 @@ function readShebangInterpreter(scriptPath) {
  *
  * Failure modes: never throws; returns null when no such external install
  * exists, including when the only `headroom` on PATH is the managed venv's
- * own binary.
+ * own binary. Symlinks compare by real path, so a link to that binary is
+ * still the managed install.
  *
  * @returns {{path: string, interpreter: string|null, hasPip: boolean, userScoped: boolean} | null}
  */
@@ -499,7 +511,9 @@ export function describeExternalInstall() {
   }
 
   const managed = managedVenvBinary("headroom");
-  if (managed && path.resolve(resolvedPath) === path.resolve(managed)) return null;
+  // Compare real paths. A venv console script is often a symlink, and
+  // `path.resolve` would treat that link as a second install (9router#5423).
+  if (managed && sameExecutable(resolvedPath, managed)) return null;
 
   const interpreter = readShebangInterpreter(resolvedPath);
   const binDir = path.dirname(resolvedPath);

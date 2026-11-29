@@ -17,8 +17,9 @@ import { isUnavailableNotice } from "../utils/unavailableNotice.js";
 import { resolveProviderId } from "../../src/shared/constants/providers.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./combo/contextRequirements.js";
-import { createAffinityRelease } from "./combo/affinity.js";
-import { normalizeStickyLimit, recordRoundRobinServed } from "./combo/rotation.js";
+import { createAffinityRelease, preferCommittedMember, commitSuccessfulComboMember } from "./combo/affinity.js";
+import { explicitConversationSeed } from "./combo/sessionAffinity.js";
+import { normalizeStickyLimit, recordRoundRobinServed, hasWeightedRotation } from "./combo/rotation.js";
 import { updateComboModelScore } from "./combo/scoring.js";
 import { planComboModels } from "./combo/planning.js";
 import { resolveReasoningBufferedMaxTokens } from "./reasoningTokenBuffer.js";
@@ -964,22 +965,8 @@ function hashConversationSeed(seed, maxChars) {
 export function getConversationCacheKey(body) {
   if (!body || !isObject(body)) return null;
 
-  const explicitCandidates = [
-  body.conversation_id,
-  body.conversationId,
-  body.thread_id,
-  body.threadId,
-  body.session_id,
-  body.sessionId,
-  body.metadata?.conversation_id,
-  body.metadata?.conversationId,
-  body.metadata?.thread_id,
-  body.metadata?.threadId,
-  body.metadata?.session_id,
-  body.metadata?.sessionId];
-
-  const explicit = explicitCandidates.find((v) => v != null && String(v).trim());
-  if (explicit != null) return hashConversationSeed(`explicit:${String(explicit).trim()}`);
+  const explicitSeed = explicitConversationSeed(body);
+  if (explicitSeed) return hashConversationSeed(explicitSeed);
 
   const systemRoles = new Set(["system", "developer"]);
   const userRoles = new Set(["user"]);
@@ -1242,6 +1229,9 @@ export async function handleComboChat({
   autoSwitch = true,
   // Chat-only: retry once, then fall through, on a 200 whose chat payload is
   // empty. Media routes turn it off; an empty transcript or fetch is a result.
+  // Contract (#2766): that single retry is classified with the first response.
+  // A tunneled HTTP 200 error is not success. A non-OK retry keeps its status,
+  // headers, retry-after, and request-scoped, terminal, and local flags.
   checkEmptyBody = true,
   // Only the chat handler opts in. TTS, image, search and fetch bodies are not
   // a user chat turn (a TTS `input` is the utterance), so they never go to Jev.
@@ -1273,7 +1263,11 @@ export async function handleComboChat({
   if (plan instanceof Promise) plan = await plan;
   if (!plan.ok) return plan.response;
   const { activeModels, conversationCacheKey, toolOutputMedia } = plan;
-  const rotatedModels = plan.models;
+  const successAffinity = {
+    strategy: comboStrategy, stickyLimit: normalizeStickyLimit(comboStickyLimit),
+    weighted: hasWeightedRotation(comboName), comboName, conversationCacheKey, apiKeyId
+  };
+  const rotatedModels = preferCommittedMember(plan.models, successAffinity);
 
   let lastError = null;
   let earliestRetryAfter = null;
@@ -1309,7 +1303,7 @@ export async function handleComboChat({
     (attemptBody, model, attemptSignal) => handleSingleModel(attemptBody, model, attemptSignal, { reportComboPolicyRejections: true }) :
     handleSingleModel;
 
-  for (let i = 0; i < rotatedModels.length; i++) {
+  members: for (let i = 0; i < rotatedModels.length; i++) {
     if (signal?.aborted) return abortedResponse();
     const modelStr = rotatedModels[i];
     log.info("COMBO", `Trying model ${i + 1}/${rotatedModels.length}: ${modelStr}`);
@@ -1363,7 +1357,11 @@ export async function handleComboChat({
         }
       };
 
-      const result = await runAttempt();
+      let result = await runAttempt();
+      // One empty-body retry re-enters this classifier. Do not classify it apart
+      // from the first response (#2766).
+      let emptyBodyRetried = false;
+      classifyAttempt: for (;;) {
 
       if (result.upstreamPartialOutput === true) {
         releaseFailedAffinity(modelStr, i);
@@ -1375,7 +1373,7 @@ export async function handleComboChat({
       if (result?.status === 499 && attemptSignal?.aborted) {
         releaseFailedAffinity(modelStr, i);
         log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms, falling to next`);
-        continue;
+        continue members;
       }
       if (result.claudeRequestScoped === true) {
         releaseFailedAffinity(modelStr, i);
@@ -1402,7 +1400,7 @@ export async function handleComboChat({
           // A 200 has no error status of its own; 503 keeps status and message paired (decolua/9router#4823).
           recordFailure(HTTP_STATUS.SERVICE_UNAVAILABLE, upstreamError);
           log.warn("COMBO", `Model ${modelStr} returned 200 with an error, trying next`);
-          continue;
+          continue members;
         }
 
         // OmniRoute #21066: a 200 saying the model is gone is a failed member.
@@ -1416,7 +1414,7 @@ export async function handleComboChat({
         const jsonNotice = await detectUnavailableNotice(result);
         if (jsonNotice) {
           failOverNotice(jsonNotice);
-          continue;
+          continue members;
         }
 
         let successfulResult = result;
@@ -1426,12 +1424,12 @@ export async function handleComboChat({
           if (notice) {
             replayBody?.cancel("combo member reported itself unavailable").catch(() => {});
             failOverNotice(notice);
-            continue;
+            continue members;
           }
           if (billingNotice) {
             replayBody?.cancel("combo member answered with a billing notice").catch(() => {});
             failOverNotice(billingNotice, HTTP_STATUS.PAYMENT_REQUIRED, "a billing");
-            continue;
+            continue members;
           }
           if (!hasContent && result.claudeFast === true) {
             releaseFailedAffinity(modelStr, i);
@@ -1461,7 +1459,7 @@ export async function handleComboChat({
             releaseFailedAffinity(modelStr, i);
             recordFailure(HTTP_STATUS.SERVICE_UNAVAILABLE, "Provider returned an empty stream");
             log.warn("COMBO", `Model ${modelStr} returned an empty stream, trying next`);
-            continue;
+            continue members;
           }
           if (replayBody) {
             successfulResult = new Response(replayBody, {
@@ -1471,28 +1469,30 @@ export async function handleComboChat({
             });
           }
         } else if (checkEmptyBody && !body?.stream && await isBodyEmpty(result)) {
-          log.warn("COMBO", `Model ${modelStr} returned 200 but empty body, retrying once`);
-          // Reuse runAttempt so the retry keeps the buffered attemptBody,
-          // attemptSignal, and comboTimeoutMs deadline from the first attempt.
-          const retryResult = await runAttempt();
-          if (retryResult?.status === 499 && attemptSignal?.aborted) {
-            releaseFailedAffinity(modelStr, i);
-            log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms, falling to next`);
-            continue;
+          // The retry is classified from the top of this loop, so it cannot
+          // skip tunneled-error, fallback, or local-flag handling (#2766).
+          if (!emptyBodyRetried) {
+            emptyBodyRetried = true;
+            log.warn("COMBO", `Model ${modelStr} returned 200 but empty body, retrying once`);
+            // Reuse runAttempt so the retry keeps the buffered attemptBody,
+            // attemptSignal, and comboTimeoutMs deadline from the first attempt.
+            result = await runAttempt();
+            continue classifyAttempt;
           }
-          if (!retryResult.ok || await isBodyEmpty(retryResult)) {
-            if (comboStrategy === "smart-scoring") updateComboModelScore(comboName, modelStr, false, HTTP_STATUS.BAD_GATEWAY);
-            releaseFailedAffinity(modelStr, i);
-            recordFailure(HTTP_STATUS.BAD_GATEWAY, "Provider returned empty content");
-            log.warn("COMBO", `Model ${modelStr} still empty after retry, falling to next`);
-            continue;
-          }
-          successfulResult = retryResult;
+          if (comboStrategy === "smart-scoring") updateComboModelScore(comboName, modelStr, false, HTTP_STATUS.BAD_GATEWAY);
+          releaseFailedAffinity(modelStr, i);
+          recordFailure(HTTP_STATUS.BAD_GATEWAY, "Provider returned empty content");
+          log.warn("COMBO", `Model ${modelStr} still empty after retry, falling to next`);
+          continue members;
         }
 
         if (comboStrategy === "smart-scoring") updateComboModelScore(comboName, modelStr, true, null);
         if (comboStrategy === "round-robin") {
           recordRoundRobinServed({ models: activeModels, rotatedModels, comboName, stickyLimit: comboStickyLimit, servedModel: modelStr });
+        }
+        if (!signal?.aborted && !attemptSignal?.aborted &&
+            !result[Symbol.for("durindoor.localSchemaError")]) {
+          commitSuccessfulComboMember({ ...successAffinity, body, models: activeModels, model: modelStr });
         }
         log.info("COMBO", `Model ${modelStr} succeeded · ATTEMPT ${i + 1}/${rotatedModels.length}`);
         return jevClassify ? withRouteResponseHeaders(successfulResult, { combo: comboName, attempts: i + 1 }) : successfulResult;
@@ -1557,12 +1557,12 @@ export async function handleComboChat({
       if (result[LOCAL_REQUEST_ERROR]) {
         releaseFailedAffinity(modelStr, i);
         requestScopedResult ??= result;
-        continue;
+        continue members;
       }
       if (result[LOCAL_POLICY_REJECTION]) {
         localPolicyRejections++;
         releaseFailedAffinity(modelStr, i);
-        continue;
+        continue members;
       }
 
       // Check if should fallback to next model
@@ -1587,7 +1587,7 @@ export async function handleComboChat({
         requestScopedResult ??= result;
         recordFailure(result.status, errorText || String(result.status));
         log.warn("COMBO", `Model ${modelStr} rejected the request (${result.status}), trying next`, { status: result.status });
-        continue;
+        continue members;
       }
 
       if (!shouldFallback) {
@@ -1613,6 +1613,8 @@ export async function handleComboChat({
       releaseFailedAffinity(modelStr, i);
       recordFailure(result.status, errorText || String(result.status));
       log.warn("COMBO", `Model ${modelStr} failed, trying next`, { status: result.status });
+      continue members;
+      }
     } catch (error) {
       // The provider already completed billable work. A ledger failure must not
       // become another dispatch, a provider-health penalty, or a masked abort.
@@ -1732,6 +1734,18 @@ function extractPanelText(json) {
 /**
  * Append a synthesized user turn to whichever message array the request format uses.
  * Preserves the original conversation + system prompt so the judge has full context.
+ *
+ * Shape contract (#2763): the turn must land in the shape the request is actually
+ * in, because each format's translator rebuilds its own turn list from that shape.
+ * Chat bodies carry `messages`, Responses bodies carry `input` (an item array or a
+ * plain string), Gemini bodies carry `contents`. A Responses body whose `input` is
+ * a plain string is the one shape with no array to append to: adding a Chat
+ * `messages` array beside it would be silently discarded, because the
+ * Responses→Chat translation rebuilds `messages` from `input` and would leave the
+ * judge with the original prompt only — no panel answers, no judge directive. So a
+ * string `input` becomes an item array that keeps the original prompt and adds the
+ * judge turn after it. `instructions` stays untouched and still reaches the judge
+ * as the system turn.
  */
 function appendUserTurn(body, text) {
   const next = { ...body };
@@ -1739,6 +1753,11 @@ function appendUserTurn(body, text) {
     next.messages = [...body.messages, { role: "user", content: text }];
   } else if (Array.isArray(body.input)) {
     next.input = [...body.input, { role: "user", content: text }];
+  } else if (isString(body.input)) {
+    next.input = [
+      { role: "user", content: body.input },
+      { role: "user", content: text },
+    ];
   } else if (Array.isArray(body.contents)) {
     next.contents = [...body.contents, { role: "user", parts: [{ text }] }];
   } else {

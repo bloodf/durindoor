@@ -16,6 +16,7 @@ export const NAV_GROUPS = [
       { label: "Usage", icon: "monitoring", href: "/dashboard/usage" },
       { label: "Timeline", icon: "timeline", href: "/dashboard/timeline" },
       { label: "Quota Tracker", icon: "data_usage", href: "/dashboard/quota" },
+      { label: "Check-in", icon: "checklist", href: "/dashboard/checkin" },
       { label: "Health", icon: "monitor_heart", href: "/dashboard/health" },
       { label: "Console Log", icon: "terminal", href: "/dashboard/console-log" },
     ],

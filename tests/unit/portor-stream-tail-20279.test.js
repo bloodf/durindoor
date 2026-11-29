@@ -24,7 +24,9 @@ it("accounts for an unterminated translated receipt", async () => {
   expect(complete.mock.calls[0][1]).toMatchObject({ input_tokens: 12, output_tokens: 4 });
 });
 it("keeps valid zero and numeric-string cache evidence", () => {
-  expect(extractUsage({ usage: { prompt_tokens: 10, prompt_tokens_details: { cached_tokens: -1 }, prompt_cache_hit_tokens: "0" } }).cached_tokens).toBe(0);
+  // Issue 2704 contract: Chat read aliases accept numbers only; strings fall through.
+  expect(extractUsage({ usage: { prompt_tokens: 10, prompt_tokens_details: { cached_tokens: -1 }, prompt_cache_hit_tokens: "0" } }).cached_tokens).toBeUndefined();
+  expect(extractUsage({ usage: { prompt_tokens: 10, prompt_tokens_details: { cached_tokens: -1 }, prompt_cache_hit_tokens: 0 } }).cached_tokens).toBe(0);
   expect(extractUsage({ usageMetadata: { promptTokenCount: 10, cached_content_token_count: "3" } }).cached_tokens).toBe(3);
 });
 

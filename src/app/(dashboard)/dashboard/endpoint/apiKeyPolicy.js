@@ -1,6 +1,8 @@
 import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
+import { normalizeTokenSaver } from "../../../../lib/tokenSaver/keyPolicy.js";
+
 export function emptyApiKeyPolicyDraft() {
-  return { accessMode: "all", allowedModels: [], maxTokens: "", maxCostUsd: "" };
+  return { accessMode: "all", allowedModels: [], maxTokens: "", maxCostUsd: "", tokenSaver: null, tokenSaverTouched: false };
 }
 
 export function isEditableApiKeyPolicy(policy) {
@@ -18,12 +20,17 @@ export function isEditableApiKeyPolicy(policy) {
     const value = Number(policy.maxCostUsd);
     if (!Number.isFinite(value) || value < 0) return false;
   }
+  if (Object.hasOwn(policy, "tokenSaver") && policy.tokenSaver != null) {
+    try { normalizeTokenSaver(policy.tokenSaver); } catch { return false; }
+  }
   return true;
 }
 
 export function apiKeyPolicyToDraft(policy) {
   const allowedModels = Array.isArray(policy?.allowedModels) ? [...policy.allowedModels] : [];
   return {
+    tokenSaver: policy?.tokenSaver == null ? null : { ...policy.tokenSaver },
+    tokenSaverTouched: false,
     accessMode: allowedModels.length > 0 ? "selected" : "all",
     allowedModels,
     maxTokens: policy?.maxTokens == null ? "" : String(policy.maxTokens),
@@ -44,7 +51,10 @@ export function apiKeyPolicyDraftToPayload(draft) {
   if (maxCostUsd != null && (!Number.isFinite(maxCostUsd) || maxCostUsd < 0)) {
     throw new Error("Lifetime cost limit must be a non-negative number");
   }
-  return { allowedModels, maxTokens, maxCostUsd };
+  // Only the saver control marks this field touched. Other edits must omit it.
+  const payload = { allowedModels, maxTokens, maxCostUsd };
+  if (draft.tokenSaverTouched) payload.tokenSaver = normalizeTokenSaver(draft.tokenSaver);
+  return payload;
 }
 
 /** Omit untouched edit policy; dirty edits are sent as field patches. */

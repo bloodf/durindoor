@@ -111,8 +111,10 @@ describe("trusted (registry) destination", () => {
     }
   });
 
-  it("keeps the keyless trusted path on the platform's own redirect handling", async () => {
-    const fetchSpy = vi.fn(async () => jsonResponse({ results: [] }));
+  it("uses manual redirect validation for the keyless trusted path (#2740)", async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(redirectResponse("/next"))
+      .mockResolvedValueOnce(jsonResponse({ results: [] }));
     vi.stubGlobal("fetch", fetchSpy);
 
     const result = await handleSearchCore({
@@ -123,10 +125,15 @@ describe("trusted (registry) destination", () => {
     });
 
     expect(result.success, result.error).toBe(true);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    // No credential travels, so the trusted path is not switched to the
-    // hop-by-hop dispatcher.
-    expect(fetchSpy.mock.calls[0][1]?.redirect).not.toBe("manual");
+    expect(result.response.status).toBe(200);
+    expect(result.data.results).toEqual([]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://searxng.example.com/search?q=durindoor&format=json&categories=general",
+      "https://searxng.example.com/next"
+    ]);
+    // #2740 intentionally replaces auto-following with validated manual hops.
+    expect(fetchSpy.mock.calls.map(([, init]) => init.redirect)).toEqual(["manual", "manual"]);
   });
 
   it("keeps the provider's no-redirect policy on the trusted path", async () => {

@@ -54,6 +54,33 @@ the same `DATA_DIR` as the server. It does not start the gateway, run updates, o
 contact model providers. Remote profiles and credential provisioning remain
 outside this command's scope. Launcher flags such as `--host` are not accepted.
 
+### Foreground supervision
+
+Use `durindoor --foreground --host 127.0.0.1` for an attached launcher with
+worker stdout/stderr inherited and stdin ignored. It skips browser, menu and tray
+initialization, rejects `--tray`, and never automatically restarts a serving
+worker. The worker has a separate POSIX process group or Windows detached console
+group; keep the launcher running so it can perform authenticated manager cleanup.
+Existing interactive, tray and `--headless` restart behavior is unchanged.
+
+SIGINT, SIGTERM or SIGHUP requests manager cleanup before stopping the verified
+owned worker. A clean intentional shutdown exits 0. Unexpected worker exit or
+signal, spawn failure, rejected ownership handoff, and recovery-required shutdown
+report status 1. If cleanup or identity verification fails, the launcher remains
+alive with status 1 pending, retains the worker and ownership records, and accepts
+another signal to retry. Supervisors must allow cleanup time rather than forcibly
+killing the process tree.
+
+If the worker already died while ownership remains, the launcher reports and
+starts at most one identity-verified cleanup-only recovery worker. That worker
+admits only health and authenticated manager cleanup requests; inference and
+upgrades are rejected. It is never a replacement serving worker. Failed recovery
+retains state for operator recovery rather than claiming successful cleanup.
+SIGKILL, terminal destruction that kills the entire process tree, container
+destruction and supervisor-wide process-tree termination cannot be made safe by
+this mode. Ordinary interactive/tray mode remains available by omitting
+`--foreground`.
+
 ### Provider sign-in in the terminal
 
 The Providers menu supports browser authorization for Claude Code, Codex,

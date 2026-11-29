@@ -5,10 +5,12 @@ import REGISTRY from "open-sse/providers/registry/index.js";
 import { deleteProviderConnectionsByProviderInTx } from "./connectionsRepo.js";
 import { isString } from "../../../shared/utils/typeChecks.js";
 import { assertValidProviderNode } from "../../providerNodes/validateNode.js";
+import { encryptNodeHeaderValues, decryptNodeHeaderValues } from "../helpers/providerNodeHeaderSecrets.js";
 
 function rowToNode(row) {
   if (!row) return null;
   const extra = parseJson(row.data, {});
+  if (Object.hasOwn(extra, "customHeaders")) extra.customHeaders = decryptNodeHeaderValues(extra.customHeaders, row.id);
   return {
     ...extra,
     id: row.id,
@@ -21,6 +23,7 @@ function rowToNode(row) {
 
 function nodeToRow(n) {
   const { id, type, name, createdAt, updatedAt, ...rest } = n;
+  if (Object.hasOwn(rest, "customHeaders")) rest.customHeaders = encryptNodeHeaderValues(rest.customHeaders, id);
   return {
     id,
     type: type ?? null,
@@ -57,28 +60,32 @@ export async function getProviderNodeById(id) {
 }
 
 export async function createProviderNode(data) {
-  const checked = assertValidProviderNode(data, { type: data.type });
+  const id = data.id || uuidv4();
+  const checked = assertValidProviderNode({ ...data, id }, { type: data.type });
   const db = await getAdapter();
   const now = new Date().toISOString();
   const node = {
-    id: data.id || uuidv4(),
+    id,
     type: data.type,
     name: checked.name ?? data.name,
     prefix: checked.prefix ?? data.prefix,
     apiType: checked.apiType ?? data.apiType,
     baseUrl: checked.baseUrl ?? data.baseUrl,
     ...(checked.iconUrl ? { iconUrl: checked.iconUrl } : null),
+    ...(checked.customHeaders !== undefined ? { customHeaders: checked.customHeaders } : null),
     createdAt: now,
     updatedAt: now
   };
   // Insert-only: a caller-chosen ID must never overwrite an existing node (#4710).
-  const row = nodeToRow(node);
-  const result = db.run(
-    `INSERT INTO providerNodes(id, type, name, data, createdAt, updatedAt)
+  const result = db.transaction(() => {
+    const row = nodeToRow(node);
+    return db.run(
+      `INSERT INTO providerNodes(id, type, name, data, createdAt, updatedAt)
      VALUES(?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO NOTHING`,
-    [row.id, row.type, row.name, row.data, row.createdAt, row.updatedAt]
-  );
+      [row.id, row.type, row.name, row.data, row.createdAt, row.updatedAt]
+    );
+  });
   if ((result?.changes ?? 0) === 0) {
     const error = new Error(`Provider node ID "${node.id}" already exists`);
     error.code = "PROVIDER_NODE_ID_CONFLICT";
@@ -110,11 +117,12 @@ export async function updateProviderNode(id, data) {
     const row = db.get(`SELECT * FROM providerNodes WHERE id = ?`, [id]);
     if (!row) return;
     const current = rowToNode(row);
-    data = { ...data, ...assertValidProviderNode(data, { type: current.type }) };
+    data = { ...data, ...assertValidProviderNode({ ...data, id: current.id }, { type: current.type, storedCustomHeaders: current.customHeaders }) };
+    if (data.customHeaders === undefined) delete data.customHeaders;
     if (data.prefix !== undefined && data.prefix !== current.prefix && ownsPrefix(db, current, current.prefix)) {
       rewriteOwnedAliases(db, current.prefix, id);
     }
-    const merged = { ...current, ...data, updatedAt: new Date().toISOString() };
+    const merged = { ...current, ...data, id: current.id, type: current.type, updatedAt: new Date().toISOString() };
     upsert(db, merged);
     result = merged;
   });

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import Modal from "@/shared/ui/components/Modal.jsx";
+import ComboPromptFields, { customPromptSaveFields } from "./ComboPromptFields";
 import Input from "@/shared/ui/components/Input.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -91,8 +92,12 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const [name, setName] = useState(initialName);
   const [models, setModels] = useState(combo?.models || []);
   const [capabilities, setCapabilities] = useState(combo?.capabilities || {});
+  // Legacy API records omit the nullable prompt; normalize at the form boundary.
+  const storedCustomPrompt = combo?.customPrompt ?? null;
+  const [customPrompt, setCustomPrompt] = useState(storedCustomPrompt ?? "");
   const [showModelSelect, setShowModelSelect] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [nameError, setNameError] = useState("");
   const [modelAliases, setModelAliases] = useState({});
   const [staleModels, setStaleModels] = useState([]);
@@ -106,6 +111,8 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     setName(nextName);
     setModels(combo?.models || []);
     setCapabilities(combo?.capabilities || {});
+    setCustomPrompt(storedCustomPrompt ?? "");
+    setSaveError("");
     setNameError("");
     setStaleModels([]);
     setPrunedSteps(combo?.prunedSteps || []);
@@ -117,7 +124,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
       }).catch(() => {});
     }
     readModelAliases({ skipErrorBody: true }).then(setModelAliases).catch(() => {});
-  }, [isOpen, combo, forcePrefix]);
+  }, [isOpen, combo, forcePrefix, storedCustomPrompt]);
 
   const validateName = (value) => {
     if (!value.trim()) { setNameError("Name is required"); return false; }
@@ -171,10 +178,17 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     setRestoring(false);
   };
   const handleSave = async () => {
-    if (!validateName(name)) return;
+    if (saving || !validateName(name)) return;
+    setSaveError("");
     setSaving(true);
-    await onSave({ name: forcePrefix + name.trim(), models, capabilities });
-    setSaving(false);
+    try {
+      const result = await onSave({ name: forcePrefix + name.trim(), models, capabilities, ...customPromptSaveFields(customPrompt, storedCustomPrompt) });
+      if (result?.ok === false) setSaveError(result.error || "Failed to save combo. Try again.");
+    } catch {
+      setSaveError("Failed to save combo. Try again.");
+    } finally {
+      setSaving(false);
+    }
   };
   const isEdit = !!combo;
 
@@ -197,6 +211,9 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
               <p className="text-xs text-dd-subtle">Auto-prefixed with “{forcePrefix}”. Only letters, numbers, -, _ and . allowed.</p>
             </div>
           ) : <Input label="Combo name" value={name} onChange={handleNameChange} placeholder="my-combo" error={nameError} hint="Only letters, numbers, -, _ and . allowed." />}
+
+          {saveError ? <p role="alert" className="text-xs text-dd-danger">{saveError}</p> : null}
+          <ComboPromptFields value={customPrompt} onChange={setCustomPrompt} disabled={saving} />
 
           <section aria-labelledby="combo-models-heading" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3"><h3 id="combo-models-heading" className="text-sm font-semibold text-dd-text">Models</h3><span className="text-xs text-dd-muted dd-tnum">{models.length} selected</span></div>

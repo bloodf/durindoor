@@ -11,6 +11,8 @@ import GateScene from "@/shared/ui/v5/login/GateScene.jsx";
 import { startDurinDoorBackdrop } from "@/shared/ui/login/durinDoorBackdrop.js";
 
 export function LoginView({
+  passkeyAvailable,
+  handlePasskeyLogin,
   authMode,
   oidcConfigured,
   oidcLoginLabel,
@@ -128,6 +130,8 @@ export function LoginView({
             </div>
           ) : (
             <div className="flex flex-col gap-4">
+              {passkeyAvailable ? <Button type="button" variant="primary" loading={loading} disabled={retryAfter > 0} onClick={handlePasskeyLogin}>{retryAfter > 0 ? `Wait ${retryAfter}s` : "Sign in with a passkey"}</Button> : null}
+              {passkeyAvailable && error ? <p role="alert" className="text-xs text-dd-danger">{error}</p> : null}
               {oidcAvailable ? <Button type="button" variant="primary" className="w-full" onClick={handleOidcLogin}>{oidcLoginLabel}</Button> : null}
               {oidcAvailable && passwordAvailable ? <div className="h-px w-full bg-dd-border-subtle" role="separator" /> : null}
               {passwordAvailable ? (

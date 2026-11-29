@@ -5,8 +5,9 @@ import registerUsage from "./usage.js";
 import registerConfig from "./config.js";
 import registerTools from "./tools.js";
 import registerPlayground from "./playground.js";
+import registerCheckin from "./checkin.js";
 
-const DOMAINS = [registerCore, registerProviders, registerUsage, registerConfig, registerTools, registerPlayground];
+const DOMAINS = [registerCore, registerProviders, registerUsage, registerConfig, registerTools, registerPlayground, registerCheckin];
 
 export function registerAll(router, context) {
   DOMAINS.forEach((register) => register(router, context));

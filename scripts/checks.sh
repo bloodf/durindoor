@@ -30,19 +30,23 @@ elif [ "${ORQ_CHANGED_FILES+x}" != x ]; then
 else
   : > "$work/deleted"
 fi
-node scripts/checks-select.mjs "$work/files" "$work/deleted" > "$work/selection" || exit 1
-for kind in eslint tests related; do
-  node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); process.stdout.write(data[process.argv[2]].join("\n"));' "$work/selection" "$kind" > "$work/$kind" || exit 1
-done
+# Select lint inputs first so lint failures stop before related-test discovery.
+node -e 'const fs=require("fs"); const files=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/); for (const f of new Set(files)) if (/^src\/.*\.(?:js|jsx|mjs)$/.test(f) && fs.existsSync(f)) console.log(f);' "$work/files" > "$work/eslint" || exit 1
 set --
 while IFS= read -r file || [ -n "$file" ]; do [ -z "$file" ] || set -- "$@" "$file"; done < "$work/eslint"
-if node -e 'const fs=require("fs"); process.exit(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).fullLint ? 0 : 1)' "$work/selection"; then
+if [ -s "$work/deleted" ] && node -e 'const fs=require("fs"); process.exit(fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/).some(Boolean) ? 0 : 1)' "$work/deleted"; then
   run pnpm run lint
 elif [ "$#" -gt 0 ]; then run pnpm exec eslint "$@"; fi
+[ "$failed" -eq 0 ] || exit "$failed"
 # Oxlint checks repository source, excluding tests and vendored/generated files.
 if node -e 'const fs=require("fs"); const files=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/); process.exit(files.some(f => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(f) && !/^(tests|tools\/oxlint\/anti-slop|node_modules|website\/node_modules)\//.test(f) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f)) ? 0 : 1)' "$work/files"; then
   run pnpm run lint:anti-slop
 fi
+[ "$failed" -eq 0 ] || exit "$failed"
+node scripts/checks-select.mjs "$work/files" "$work/deleted" > "$work/selection" || exit 1
+for kind in tests related; do
+  node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); process.stdout.write(data[process.argv[2]].join("\n"));' "$work/selection" "$kind" > "$work/$kind" || exit 1
+done
 # Combine explicit tests and static import matches, then run every batch.
 (cat "$work/tests"; printf "\n"; cat "$work/related"; printf "\n") | awk 'NF && !seen[$0]++' > "$work/all-tests"
 set --

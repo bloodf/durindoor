@@ -13,6 +13,7 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { isApiKeyExpiryValidationError } from "@/shared/utils/apiKeyExpiry";
 import { toApiKeyManagementView } from "@/shared/utils/apiKeyManagement";
 import { isApiKeyPolicyInputError, resolveApiKeyPolicyInput } from "@/shared/utils/apiKeyPolicyManagement";
+import { applyTokenSaverApiAlias, tokenSaverFromRecord } from "@/lib/tokenSaver/keyPolicy.js";
 import { isBoolean, isObject, isString } from "../../../shared/utils/typeChecks.js";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,7 @@ export async function GET() {
       groups,
       keys: keys.map((key, index) => ({
         ...toApiKeyManagementView(key),
+        tokenSaver: tokenSaverFromRecord(key),
         providerConnectionIds: scopes[index],
         groupIds: groupIdsByKey[key.id] || [],
         usage: totalsById.get(key.id) || { totalTokens: 0, totalCost: 0, totalRequests: 0, updatedAt: null }
@@ -94,7 +96,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "isActive must be a boolean" }, { status: 400 });
     }
     const machineId = await getConsistentMachineId();
-    const policyInput = await resolveApiKeyPolicyInput(body, { create: true });
+    const policyInput = applyTokenSaverApiAlias(body, await resolveApiKeyPolicyInput(body, { create: true }));
     let providerConnectionIds;
     if ("providerConnectionIds" in body) {
       const availableIds = (await getProviderConnections()).map((connection) => connection.id);
@@ -125,6 +127,7 @@ export async function POST(request) {
       allowedCombos: apiKey.allowedCombos,
       dailyLimitTokens: apiKey.dailyLimitTokens,
       policy: apiKey.policy,
+      tokenSaver: tokenSaverFromRecord(apiKey),
       isAdmin: apiKey.isAdmin === true,
       providerConnectionIds: providerConnectionIds || [],
       usage: { totalTokens: 0, totalCost: 0, totalRequests: 0, updatedAt: null },

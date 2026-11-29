@@ -396,3 +396,15 @@ export function getProviderValidationGuard() {
 // Requests containing these texts will bypass provider
 export const SKIP_PATTERNS = [
 "Please write a 5-10 word title for the following conversation:"];
+
+// Claude conversation cache TTL. Head anchors remain 1h.
+export const CLAUDE_CACHE_TTL = Object.freeze({ SHORT: "5m", LONG: "1h" });
+export function parseClaudeCacheTtl(raw) {
+  return String(raw ?? "").trim().toLowerCase() === CLAUDE_CACHE_TTL.LONG
+    ? CLAUDE_CACHE_TTL.LONG : CLAUDE_CACHE_TTL.SHORT;
+}
+export const DEFAULT_CLAUDE_CACHE_TTL = parseClaudeCacheTtl(process.env.CLAUDE_CACHE_TTL);
+// Only absence inherits the environment; an explicit unsupported setting selects 5m.
+export function resolveClaudeCacheTtl(setting) {
+  return setting === undefined ? DEFAULT_CLAUDE_CACHE_TTL : parseClaudeCacheTtl(setting);
+}

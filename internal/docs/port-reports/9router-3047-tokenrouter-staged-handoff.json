@@ -13,6 +13,7 @@
   "activationPrerequisites": [
     "Auth owner enables TokenRouter credential create and update using encrypted top-level storage.",
     "Auth owner adds an authenticated read-only management-key probe and activates registry usage flags.",
+    "Wire the usage handler and adapt quota presentation for unlimited keys, expiry and currency; verify staging guards and full CI.",
     "Coordinate usage-handler wiring and quota presentation for unlimited keys, expiry and currency; pass the owner-required gate and independent review before activation."
   ],
   "limitations": [

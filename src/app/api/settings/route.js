@@ -351,8 +351,9 @@ export async function PATCH(request) {
     delete body.pxpipeAutoInstall;
 
     // OmniRoute #11481 (port(omniroute)): operator glob allow/deny list for
-    // /v1/models exposure. Same validation shape as pxpipeAllowedModels above.
-    for (const key of ["modelVisibilityAllowlist", "modelVisibilityDenylist"]) {
+    // /v1/models exposure, plus #21433 provider visibility defaults.
+    // Same validation shape as pxpipeAllowedModels above.
+    for (const key of ["modelVisibilityAllowlist", "modelVisibilityDenylist", "combosOnlyProviders"]) {
       if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
       const raw = body[key];
       if (!Array.isArray(raw) || raw.some((m) => !isString(m))) {

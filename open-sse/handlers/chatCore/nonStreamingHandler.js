@@ -1,4 +1,7 @@
+import { RESPONSES_ITEM } from "../../translator/schema/blocks.js";
+import { recordModelSpeed, SPEED_MODE } from "../../services/modelSpeed.js";
 import { invalidClassifierVerdict } from "./classifierVerdict.js";
+import { selectCacheReadTokens } from "../../translator/concerns/usage.js";
 import { encodeClaudeThinking } from "../../translator/concerns/claudeThinkingEnvelope.js";
 import { antigravityGeminiResponse } from "./antigravityGeminiNative.js";
 import { responsesSearchToClaudeMessage } from "../../translator/response/responses-to-claude.js";
@@ -204,12 +207,7 @@ function shouldEnableClaudeCompat(mode, sourceFormat, body) {
 function normalizeClaudeCacheUsage(claudeMsg, originalBody) {
   if (!claudeMsg || claudeMsg.type !== "message") return claudeMsg;
   const usage = originalBody?.usage;
-  const cached = [
-    usage?.prompt_tokens_details?.cached_tokens,
-    usage?.cached_tokens,
-    usage?.input_tokens_details?.cached_tokens,
-    usage?.cache_read_input_tokens
-  ].find((value) => Number.isFinite(value) && value >= 0);
+  const cached = selectCacheReadTokens(usage);
   claudeMsg.usage = claudeMsg.usage || {};
   // An explicit reported zero is kept; an omitted counter is not invented.
   if (cached !== undefined) {
@@ -972,13 +970,32 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
       console.error("[RequestDetail] Failed to save:", err.message);
     });
 
+    const observeJsonSpeed = () => {
+      // Provider stream overrides cannot select a client speed bucket. Synthetic
+      // client SSE has no measured output window and supplies no sample.
+      try {
+        const refused = responseBody?.choices?.some((choice) => choice?.message?.refusal) ||
+          responseBody?.output?.some((item) => item?.content?.some((part) => part?.type === RESPONSES_ITEM.REFUSAL));
+        const finished = responseBody?.status === "completed" ||
+          [CLAUDE_STOP.END_TURN, CLAUDE_STOP.STOP_SEQUENCE, CLAUDE_STOP.TOOL_USE].includes(responseBody?.stop_reason) ||
+          (responseBody?.choices?.length > 0 && responseBody.choices.every((choice) =>
+            [OPENAI_FINISH.STOP, OPENAI_FINISH.TOOL_CALLS].includes(choice?.finish_reason))) ||
+          (responseBody?.candidates?.length > 0 && responseBody.candidates.every((candidate) => candidate?.finishReason === GEMINI_FINISH.STOP));
+        if (streamToClient === false && finished && !refused && usageReported && !usage?.estimated && !signal?.aborted &&
+            !isNativeClaudeRefusal && !isSafetyStop && !isTokenLimited && (hasUsefulContent(translatedResponse) || hasUsefulContent(responseBody))) {
+          recordModelSpeed(provider, model, SPEED_MODE.JSON, usage?.completion_tokens ?? usage?.output_tokens, { total: Date.now() - requestStartTime });
+        }
+      } catch {}
+    };
     const nativeGemini = clientRawRequest?.geminiNativeResponse === true && ["antigravity", "agy"].includes(provider) && responseFormat === FORMATS.ANTIGRAVITY;
     if (nativeGemini) {
       const nativeResponse = antigravityGeminiResponse(responseBody, toolNameMap, true);
       await markSuccess();
-      return { success: true, response: new Response(streamToClient ? formatSSE(nativeResponse, FORMATS.GEMINI) : JSON.stringify(nativeResponse), {
+      const result = { success: true, response: new Response(streamToClient ? formatSSE(nativeResponse, FORMATS.GEMINI) : JSON.stringify(nativeResponse), {
         headers: { "Content-Type": streamToClient ? "text/event-stream" : "application/json", "Access-Control-Allow-Origin": "*", "x-durindoor-internal-gemini-native": "1", ...resolvedModelHeaders(provider, model) }
       }) };
+      observeJsonSpeed();
+      return result;
     }
 
     // Client requested streaming but the provider only returned a non-stream JSON
@@ -1031,16 +1048,11 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
     }
 
     await markSuccess();
-    return {
-      success: true,
-      response: new Response(JSON.stringify(translatedResponse), {
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-          ...resolvedModelHeaders(provider, model)
-        }
-      })
-    };
+    const response = new Response(JSON.stringify(translatedResponse), {
+      headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) }
+    });
+    observeJsonSpeed();
+    return { success: true, response };
   } finally {
     trackDone();
   }

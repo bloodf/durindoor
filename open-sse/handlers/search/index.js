@@ -20,13 +20,13 @@ import { resolveCredentialProxyOptions } from "../../services/oauthCredentialMan
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 import { isString } from "../../../src/shared/utils/typeChecks.js";
-import { fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved, fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
 import { mediaAccounting } from "../mediaAccounting.js";
 
 const GLOBAL_TIMEOUT_MS = 15000;
 const NON_RETRIABLE = new Set([400, 401, 403, 404]);
 
-// Redirect hops a credential-bearing request may follow on the trusted
+// Redirect hops a request may follow on the trusted
 // (registry) path. Same bound the public path uses through `fetchPublic`.
 const MAX_SEARCH_REDIRECT_HOPS = 5;
 
@@ -79,9 +79,9 @@ function successResult(data, accounting) {
  * The trusted path deliberately skips the public-only egress guard — an
  * administrator may point a provider at an internal service (a SearXNG
  * container) — so the hops are followed here instead of by the platform fetch.
- * Only a request that carries the stored credential needs that handling: it is
- * the only case where a hop can move the credential somewhere else. A request
- * without a credential keeps the platform's own redirect behavior.
+ * Keyless requests retain deployment trust only on the initial origin. Every
+ * other origin must pass the existing public-address guard, including DNS.
+ * Credential-bearing requests retain their separate destination binding.
  *
  * Every hop is dispatched through `dispatch`, which applies the credential
  * binding before the hop leaves the gateway.
@@ -95,7 +95,7 @@ function successResult(data, accounting) {
  * @returns {Promise<Response>}
  */
 async function dispatchTrustedSearchRequest({ url, init, dispatch, credentialBearing, preventRedirects }) {
-  if (!credentialBearing) return dispatch(url, init);
+  const configuredOrigin = new URL(url).origin;
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
     const res = await dispatch(currentUrl, { ...init, redirect: "manual" });
@@ -105,7 +105,11 @@ async function dispatchTrustedSearchRequest({ url, init, dispatch, credentialBea
     // following it, exactly as the trusted path always did.
     if (preventRedirects) return res;
     if (hop >= MAX_SEARCH_REDIRECT_HOPS) throw new Error("Blocked URL: too many redirects");
-    currentUrl = new URL(location, currentUrl).toString();
+    const nextUrl = new URL(location, currentUrl).toString();
+    if (!credentialBearing && new URL(nextUrl).origin !== configuredOrigin) {
+      await assertPublicUrlResolved(nextUrl);
+    }
+    currentUrl = nextUrl;
   }
 }
 
@@ -177,8 +181,8 @@ async function tryDedicatedProvider({
     // DurinDoor: route every request through the connection's proxy
     // (proxyAwareFetch). Client-overridden endpoints additionally go through
     // fetchPublic, which re-validates every redirect hop target (DNS + literal
-    // SSRF checks); admin-configured endpoints are trusted (#3793) and keep
-    // plain proxy routing.
+    // SSRF checks). Registry keyless endpoints retain deployment trust only
+    // within their configured origin (#2740). All paths keep proxy routing.
     const proxied = (hopUrl, hopInit) => {
       const options = { ...hopInit };
       if (providerConfig.preventRedirects) options.redirect = "manual";
@@ -207,9 +211,6 @@ async function tryDedicatedProvider({
       url,
       init: requestInit,
       dispatch,
-      // Only a request that actually carries the stored credential needs the
-      // hop-by-hop handling; a keyless request keeps the platform's own
-      // redirect behavior on the trusted path.
       credentialBearing: requestCarriesSearchCredential(url, init.headers, params.token),
       preventRedirects: providerConfig.preventRedirects
     });

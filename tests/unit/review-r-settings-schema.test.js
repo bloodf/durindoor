@@ -50,6 +50,16 @@ describe("settings schema regression (#2306)", () => {
     expect(SETTINGS_SCHEMA.mfaSecret.redactOnGet).toBe(true);
   });
 
+  it("validates the scoped check-in configuration before persistence", () => {
+    expect(DEFAULT_SETTINGS_SCHEMA.autoCheckin).toEqual({ enabled: false, selections: [] });
+    expect(validateSettingsPatch({ autoCheckin: { enabled: false, selections: [] } })).toEqual([]);
+    for (const autoCheckin of [null, true, {}, { enabled: true, selections: [] }, {
+      enabled: true, selections: [{ provider: "unknown", accountId: "account" }],
+    }]) {
+      expect(validateSettingsPatch({ autoCheckin })).toEqual(["autoCheckin"]);
+    }
+  });
+
   it("returns 400 with offending keys before persistence", async () => {
     const response = await PATCH(new Request("http://localhost/api/settings", {
       method: "PATCH", headers: { "content-type": "application/json" },

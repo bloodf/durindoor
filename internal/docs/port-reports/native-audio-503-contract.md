@@ -39,7 +39,7 @@ HuggingFace, Inference Providers router (`router.huggingface.co/hf-inference/mod
   - a caller abort while a 503 body stalls, and a stalled 503 body bounded by the deadline;
   - neighbouring statuses (429 and 500/502/504), which keep their classification;
   - two accounts: each 503 is sent once, with only its own key, and attributed to its own connection.
-  
+
   Every case checks that the body text and keys are redacted. With the HuggingFace runtime change reverted, exactly the 11 HuggingFace 503 cases fail.
 
 Evidence: `cd tests && node node_modules/vitest/vitest.mjs run unit/native-audio-503-contract.test.js unit/native-huggingface-tts.test.js unit/native-google-music.test.js --maxWorkers=2`. No live provider, account, or paid call was made.

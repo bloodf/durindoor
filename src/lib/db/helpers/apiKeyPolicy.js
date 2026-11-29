@@ -4,8 +4,10 @@
  * Policy data is security-sensitive: malformed limits must never become NaN
  * comparisons or string allowlists that silently fail open. Unknown fields are
  * preserved for forward compatibility, while the currently enforced fields
- * are normalized to a single well-defined shape.
+ * are normalized to a single well-defined shape. `tokenSaver` is stored only
+ * as a nested object on this policy, never as its own column.
  */
+import { normalizeTokenSaver } from "../../tokenSaver/keyPolicy.js";
 import { isBoolean, isObject, isString } from "../../../shared/utils/typeChecks.js";
 export function normalizeApiKeyPolicy(value) {
   if (value == null) return null;
@@ -55,6 +57,15 @@ export function normalizeApiKeyPolicy(value) {
       throw new TypeError(`API-key policy ${field} must be a non-negative ${integer ? "integer" : "number"}`);
     }
     normalized[field] = number;
+  }
+
+  // Checked after the existing fields so a bad limit still reports that
+  // field. Null drops the nested object. A bad nested value throws, so a
+  // corrupt saver cannot become an inherited null.
+  if (Object.hasOwn(value, "tokenSaver")) {
+    const tokenSaver = normalizeTokenSaver(value.tokenSaver);
+    if (tokenSaver == null) delete normalized.tokenSaver;
+    else normalized.tokenSaver = tokenSaver;
   }
 
   return normalized;

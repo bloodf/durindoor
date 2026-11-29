@@ -142,7 +142,7 @@ describe("staged definition", () => {
 
   it("is data only and is not imported by production code", () => {
     expect(fs.existsSync(path.join(root, "open-sse/providers/staging/nous.js"))).toBe(false);
-    expect(fs.readdirSync(path.join(root, "open-sse/providers/staging"))).toEqual(["nous.json"]);
+    expect(fs.readdirSync(path.join(root, "open-sse/providers/staging"))).toEqual(["gapgpt.json", "nous.json"]);
   });
 });
 

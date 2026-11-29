@@ -7,6 +7,7 @@ import { normalizeNvidiaToolCallIds } from "../translator/concerns/toolCall.js";
 import { BaseExecutor, normalizeAnthropicHeaders } from "./base.js";
 import { wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode.js";
 import { PROVIDERS, PROVIDER_OAUTH, resolveHerokuBaseUrl } from "../config/providers.js";
+import { resolveQwenCloudChatUrl } from "../config/qwenCloud.js";
 import { PROVIDER_DEFAULTS } from "../providers/schema.js";
 import { resolveProviderAlias } from "../services/model.js";
 import { ANTHROPIC_API_VERSION, FORWARDABLE_CLIENT_BETAS, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta, mergeForwardableClientBetas, buildClaudeOAuthAnthropicBeta, withoutClaudeCodeIdentityBetas } from "../providers/shared.js";
@@ -765,6 +766,13 @@ export class DefaultExecutor extends BaseExecutor {
     }
     if (this.provider === "heroku") {
       return `${resolveHerokuBaseUrl(credentials)}/chat/completions`;
+    }
+    // A Qwen Cloud (qwc) key belongs to one of two DashScope regions. The
+    // connection's selected region selects the origin, so inference reaches the
+    // same host as validation and discovery. The origin is fixed by the region
+    // (open-sse/config/qwenCloud.js); no stored value can point it elsewhere.
+    if (this.provider === "qwen-cloud") {
+      return resolveQwenCloudChatUrl(credentials);
     }
     if (this.provider?.startsWith?.("openai-compatible-")) {
       const baseUrl = credentials?.providerSpecificData?.baseUrl || OPENAI_COMPAT_BASE;

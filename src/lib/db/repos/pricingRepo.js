@@ -164,11 +164,14 @@ export async function updatePricing(pricingData) {
     for (const [provider, models] of Object.entries(pricingData)) {
       const row = db.get(`SELECT value FROM kv WHERE scope = 'pricing' AND key = ?`, [provider]);
       const current = row ? (parseJson(row.value, {}) || {}) : {};
-      const merged = Object.fromEntries(
-        Object.entries(current).map(([model, pricing]) => [model, editableRates(pricing)])
-      );
+      const merged = { ...current };
       for (const [model, pricing] of Object.entries(models)) {
-        merged[model] = editableRates(pricing);
+        const next = { ...current[model], ...editableRates(pricing) };
+        if (next.modelsDev) {
+          next.modelsDev = { ...next.modelsDev };
+          for (const key of Object.keys(editableRates(pricing))) delete next.modelsDev[key];
+        }
+        merged[model] = next;
       }
       db.run(
         `INSERT INTO kv(scope, key, value) VALUES('pricing', ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
@@ -209,3 +212,27 @@ export async function resetAllPricing() {
   invalidate();
   return {};
 }
+
+/** Called inside the importer transaction. Preserve manual rates and outer metadata. */
+export function writeImportedPricing(db, provider, models) {
+  const row = db.get("SELECT value FROM kv WHERE scope = 'pricing' AND key = ?", [provider]);
+  const current = row ? parseJson(row.value, {}) : {};
+  for (const model of models) {
+    if (!model.pricing) continue;
+    const previous = current[model.id] || {};
+    const next = { ...previous };
+    const imported = {};
+    for (const [key, value] of Object.entries(model.pricing)) {
+      if (!Object.hasOwn(previous, key) || previous[key] === previous.modelsDev?.[key]) {
+        next[key] = value;
+        imported[key] = value;
+      }
+    }
+    next.modelsDev = { ...previous.modelsDev, ...imported };
+    current[model.id] = next;
+  }
+  db.run(`INSERT INTO kv(scope, key, value) VALUES('pricing', ?, ?)
+    ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`, [provider, stringifyJson(current)]);
+}
+
+export function invalidatePricingCache() { invalidate(); }

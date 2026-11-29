@@ -13,7 +13,7 @@ Exact upstream commits and diffs analyzed from read-only GitHub snapshots:
      - `open-sse/translator/formats/claude.js`: updates `markLastCacheableBlock`, `markFinalToolResults`, `anchorClaudeCache`, and `prepareClaudeRequest` to accept `messageCacheTtl`.
      - `open-sse/translator/index.js` & `open-sse/handlers/chatCore.js`: threads `claudeCacheTtl` option from `handleChatCore` into request preparation and translation.
      - `src/sse/handlers/chat.js`: extracts `claudeCacheTtl` from settings/env to pass to `handleChatCore`.
-     - `src/lib/db/repos/settingsRepo.js` & `src/app/(dashboard)/dashboard/endpoint/endpointConstants.js` & `src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.js` (locally `.jsx`): adds UI and settings persistence.
+     - `src/lib/db/repos/settingsRepo.js` & <a href="../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js">`src/app/(dashboard)/dashboard/endpoint/endpointConstants.js`</a> & <a href="../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx">`src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx`</a>: adds UI and settings persistence.
      - `.env.example` & `README.md`: documents `CLAUDE_CACHE_TTL`.
 
 2. **9router [#5906](https://github.com/decolua/9router/pull/5906)** (`409f7623346382a3d544d0f32bf559d409e7a3fe`): `feat(metrics): per-key spend-limit usage gauge and refusal counter`
@@ -184,8 +184,8 @@ Active local PRs and review-lane reservations checked to prevent duplicate work:
   - [open-sse/handlers/chatCore.js](../../../open-sse/handlers/chatCore.js)
   - [src/sse/handlers/chat.js](../../../src/sse/handlers/chat.js)
   - [src/lib/db/repos/settingsRepo.js](../../../src/lib/db/repos/settingsRepo.js)
-  - <a href="../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js">src/app/(dashboard)/dashboard/endpoint/endpointConstants.js</a>
-  - <a href="../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx">src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx</a>
+  - <a href="../../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js"><code>src/app/(dashboard)/dashboard/endpoint/endpointConstants.js</code></a> (`src/app/(dashboard)/dashboard/endpoint/endpointConstants.js`)
+  - <a href="../../../src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx"><code>src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx</code></a> (`src/app/(dashboard)/dashboard/token-saver/TokenSaverClient.jsx`)
   - [../../../.env.example](../../../.env.example)
 - **Acceptance Tests**:
   - `tests/unit/claude-cache-ttl.test.js`:

@@ -8,7 +8,7 @@ import { isValidClaudeSignature } from "../../utils/claudeSignature.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { isClaudeModel } from "../../providers/models/helpers.js";
 import { getCapabilitiesForModel, isLegacyHaikuModel } from "../../providers/capabilities.js";
-import { DEFAULT_MAX_TOKENS } from "../../config/runtimeConfig.js";
+import { resolveClaudeCacheTtl, DEFAULT_MAX_TOKENS } from "../../config/runtimeConfig.js";
 import { isObject, isRecord, isString, runtimeTypeName } from "../../../src/shared/utils/typeChecks.js";
 import { applyAssistantPrefillPolicy } from "../concerns/assistantPrefillPolicy.js";
 import { flattenRootCombinators, toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
@@ -131,6 +131,21 @@ function clientMessageCacheControl(messages) {
   messages.flatMap((msg) => [msg?.content].flat()).findLast((block) => block?.cache_control) :
   null;
   return tail?.cache_control.ttl === "1h" ? CACHE_CONTROL_1H : CACHE_CONTROL_5M;
+}
+
+// Keep explicit client 1h markers when the operator selects the default 5m.
+function conversationCacheControl(messages, ttl) {
+  return resolveClaudeCacheTtl(ttl) === "1h" ? CACHE_CONTROL_1H : clientMessageCacheControl(messages);
+}
+
+function raiseConversationCacheTtl(body, ttl) {
+  if (resolveClaudeCacheTtl(ttl) !== "1h") return;
+  for (const message of body.messages ?? []) {
+    if (!Array.isArray(message?.content)) continue;
+    for (const block of message.content) {
+      if (block?.cache_control) block.cache_control = { ...CACHE_CONTROL_1H };
+    }
+  }
 }
 
 // Put a breakpoint (5m unless the client asked for 1h) on the last cache-eligible block of a message.
@@ -332,10 +347,10 @@ function enforceCacheTtlOrder(body) {
   }
 }
 // Re-anchor cache breakpoints on a Claude passthrough body after transformations.
-export function anchorClaudeCache(body, provider = null) {
+export function anchorClaudeCache(body, provider = null, { messageCacheTtl } = {}) {
   if (!body || !isObject(body)) return body;
   if (normalizesToolResultCacheMarkers(provider)) hoistToolResultCacheMarkers(body);
-  const messageCacheControl = clientMessageCacheControl(body.messages);
+  const messageCacheControl = conversationCacheControl(body.messages, messageCacheTtl);
   if (Array.isArray(body.messages)) {
     for (const msg of body.messages) {
       delete msg.cache_control;
@@ -376,6 +391,7 @@ export function anchorClaudeCache(body, provider = null) {
   // when the request already fills Anthropic's four-breakpoint budget.
   if (countCacheControlBlocks(body) >= 4) {
     capCacheControlBlocks(body);
+    raiseConversationCacheTtl(body, messageCacheTtl);
     enforceCacheTtlOrder(body);
     return body;
   }
@@ -1005,7 +1021,7 @@ export function ensureTrailingUserTurn(messages, originalLastRole) {
 // - Add thinking block for Anthropic endpoint (provider === "claude")
 // - Fix tool_use/tool_result ordering
 // - Apply cloaking (billing header + fake user ID) for OAuth tokens
-export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, customMaxOutput = null, clientLastRole = null, preserveResponseCache = false) {
+export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null, customMaxOutput = null, clientLastRole = null, preserveResponseCache = false, { messageCacheTtl } = {}) {
   // Anthropic API keys reject the subscription-only Claude Code identity.
   // Remove only leading identity blocks or lines, preserving user instructions.
   if (provider === "anthropic" && body.system) {
@@ -1052,7 +1068,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
     if (normalizesToolResultCacheMarkers(provider)) hoistToolResultCacheMarkers(body);
     // Preserved client markers keep their own order, so a 1h breakpoint is not
     // added behind them: Anthropic rejects 1h after 5m.
-    const messageCacheControl = preserveResponseCache ? CACHE_CONTROL_5M : clientMessageCacheControl(body.messages);
+    const messageCacheControl = preserveResponseCache && resolveClaudeCacheTtl(messageCacheTtl) !== "1h" ? CACHE_CONTROL_5M : conversationCacheControl(body.messages, messageCacheTtl);
     const len = body.messages.length;
     const originalLastRole = clientRole;
     let filtered = [];
@@ -1235,5 +1251,9 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   }
 
   if (preserveResponseCache) capCacheControlBlocks(body);
+  if (allowCacheControl) {
+    raiseConversationCacheTtl(body, messageCacheTtl);
+    enforceCacheTtlOrder(body);
+  }
   return body;
 }

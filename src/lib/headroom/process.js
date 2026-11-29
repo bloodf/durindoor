@@ -27,21 +27,57 @@ const INSTALL_KILL_GRACE_MS = 5000;
 let installInFlight = null;
 /** In-process ChildProcess for the managed proxy — preferred over a bare PID for stop. */
 let managedChild = null;
+/** Port recorded for `managedChild`. Null means a legacy handle with no port. */
+let managedPort = null;
 
 function ensureDir() {
   if (!fs.existsSync(HEADROOM_DIR)) fs.mkdirSync(HEADROOM_DIR, { recursive: true });
 }
 
-function readPid() {
+function readPidRecord() {
   try {
-    if (fs.existsSync(PID_FILE)) return parseInt(fs.readFileSync(PID_FILE, "utf8"), 10);
+    if (!fs.existsSync(PID_FILE)) return null;
+    const text = fs.readFileSync(PID_FILE, "utf8").trim();
+    if (!text) return null;
+    const [pidLine, portLine] = text.split(/\r?\n/);
+    const pid = parseInt(pidLine, 10);
+    const port = portLine == null ? null : parseInt(portLine, 10);
+    return {
+      pid: Number.isInteger(pid) && pid > 0 ? pid : null,
+      port: Number.isInteger(port) && port > 0 && port < 65536 ? port : null,
+    };
   } catch {/* ignore */}
   return null;
 }
 
-function writePid(pid) {
+function readPid() {
+  return readPidRecord()?.pid ?? null;
+}
+
+function writePid(pid, port = managedPort) {
   ensureDir();
-  fs.writeFileSync(PID_FILE, String(pid));
+  const body = port == null ? String(pid) : `${pid}\n${port}\n`;
+  fs.writeFileSync(PID_FILE, body);
+}
+
+function releaseManagedChild(child) {
+  if (managedChild !== child) return;
+  managedChild = null;
+  managedPort = null;
+}
+
+/** Explicit port filter. `null` means any owned port. `undefined` means invalid. */
+function normalizeRequestedPort(port) {
+  if (port == null) return null;
+  const value = Number(port);
+  if (!Number.isInteger(value) || value <= 0 || value >= 65536) return undefined;
+  return value;
+}
+
+function portMatches(recorded, requested) {
+  if (requested == null) return true;
+  if (recorded == null) return true;
+  return recorded === requested;
 }
 
 // Never delete a PID file rewritten by a newer managed-proxy start.
@@ -96,12 +132,36 @@ export function isPidAlive(pid) {
   try {process.kill(pid, 0);return true;} catch {return false;}
 }
 
-export function getManagedPid() {
+/**
+ * PID of the Headroom child DurinDoor spawned.
+ *
+ * A requested port returns that PID only when the recorded port matches, or
+ * when a legacy PID file recorded no port. It never searches the host for an
+ * unrelated listener. An invalid port returns null.
+ *
+ * Failure modes: never throws. Returns null when DurinDoor does not own a
+ * live process for the request.
+ *
+ * @param {number} [port] Caller-requested port. Omit to accept any owned port.
+ * @returns {number | null}
+ */
+export function getManagedPid(port) {
+  const requested = normalizeRequestedPort(port);
+  if (requested === undefined) return null;
+  // A live handle is the owner. Do not let a port-less PID file claim a
+  // different port while that child is still running.
   if (managedChild && isNumber(managedChild.pid) && isPidAlive(managedChild.pid)) {
-    return managedChild.pid;
+    return portMatches(managedPort, requested) ? managedChild.pid : null;
   }
-  const pid = readPid();
-  return pid && isPidAlive(pid) ? pid : null;
+  const record = readPidRecord();
+  if (record?.pid && isPidAlive(record.pid) && portMatches(record.port, requested)) return record.pid;
+  return null;
+}
+
+function ownedPortFor(pid) {
+  if (managedChild && managedChild.pid === pid) return managedPort;
+  const record = readPidRecord();
+  return record?.pid === pid ? record.port : null;
 }
 
 /**
@@ -110,9 +170,12 @@ export function getManagedPid() {
  *
  * With `url`, a healthy proxy that DurinDoor does not manage is reused and stays
  * under its owner's control, whether it answers before the launch or wins a
- * startup race against our child (9router#5850).
+ * startup race against our child (9router#5850). A live child recorded on a
+ * different port is a mismatch: this does not signal it, and it does not adopt
+ * whoever is listening on the requested port (9router#5423).
  *
  * @param {{url?: string, port?: number, kompress?: boolean}} [options] Proxy launch options.
+ * @throws {SetupError} NOT_INSTALLED | EARLY_EXIT | PORT_MISMATCH
  */
 export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = false } = {}) {
   const external = { running: true, external: true, alreadyRunning: true };
@@ -132,7 +195,17 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
   }
 
   const existing = getManagedPid();
-  if (existing) return { pid: existing, alreadyRunning: true, source };
+  const existingForPort = getManagedPid(safePort);
+  if (existing && !existingForPort) {
+    const recorded = ownedPortFor(existing);
+    throw new SetupError(createDiagnostic({
+      code: "PORT_MISMATCH",
+      summary: "Headroom is already running on a different port",
+      detail: `DurinDoor owns Headroom pid ${existing} on port ${recorded ?? "unrecorded"}, not requested port ${safePort}.`,
+      fixes: [{ label: "Restart Headroom so the managed child uses the requested port" }],
+    }));
+  }
+  if (existingForPort) return { pid: existingForPort, alreadyRunning: true, source };
 
   ensureDir();
   // spawn stdio requires fd numbers, not WriteStream objects.
@@ -161,7 +234,8 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
   }
 
   managedChild = child;
-  writePid(child.pid);
+  managedPort = safePort;
+  writePid(child.pid, safePort);
 
   // Wait until the process either stays alive briefly (success) or exits fast (failure).
   const startup = new Promise((resolve, reject) => {
@@ -186,11 +260,11 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
       logTail: redactSensitive(getHeadroomLogTail(40))
     }));
     const onExit = (code) => {
-      if (managedChild === child) managedChild = null;
+      releaseManagedChild(child);
       if (finish(reject, startupFailure(`The proxy process exited with code ${code}.`))) clearPid(child.pid);
     };
     const onError = (error) => {
-      if (managedChild === child) managedChild = null;
+      releaseManagedChild(child);
       const err = new Error(error?.message || "Failed to spawn headroom proxy");
       err.code = error?.code || "SPAWN_FAILED";
       if (finish(reject, err)) clearPid(child.pid);
@@ -202,6 +276,7 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
         return;
       }
       if (finish(reject, startupFailure(`The proxy process ${child.pid} was no longer running after ${STARTUP_TIMEOUT_MS}ms.`))) {
+        releaseManagedChild(child);
         clearPid(child.pid);
       }
     }, STARTUP_TIMEOUT_MS);
@@ -223,7 +298,7 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
 
   const spawnedPid = child.pid;
   child.once("exit", () => {
-    if (managedChild === child) managedChild = null;
+    releaseManagedChild(child);
     try { if (!isPidAlive(spawnedPid)) clearPid(spawnedPid); } catch {/* ignore late cleanup */}
   });
 
@@ -232,7 +307,32 @@ export async function startHeadroomProxy({ url, port = DEFAULT_PORT, kompress = 
   return { pid: child.pid, alreadyRunning: false, source };
 }
 
-export async function stopHeadroomProxy() {
+/**
+ * Stop the Headroom child DurinDoor spawned.
+ *
+ * With `port`, only the child recorded for that port is signaled. A child on
+ * another port, a legacy mismatch, or a listener DurinDoor did not spawn is
+ * left alone. Omitting `port` keeps the previous stop-any-owned-child behavior.
+ *
+ * Failure modes: `STOP_FAILED` when the owned child is still alive after
+ * TERM and KILL. A refused port returns `{ stopped: false }` and does not throw.
+ *
+ * @param {{port?: number}} [options]
+ * @returns {Promise<{stopped: boolean, pid?: number, reason?: string}>}
+ * @throws {Error & {code: "STOP_FAILED"}}
+ */
+export async function stopHeadroomProxy({ port } = {}) {
+  if (port != null) {
+    const requested = normalizeRequestedPort(port);
+    if (requested == null) return { stopped: false, reason: "invalid_port" };
+    const ownedHere = getManagedPid(requested);
+    if (!ownedHere) {
+      const owned = getManagedPid();
+      if (owned) return { stopped: false, reason: "port_mismatch", pid: owned };
+      return { stopped: false, reason: "not_running" };
+    }
+  }
+
   // Prefer the in-process ChildProcess we spawned. If a PID file names a
   // different pid (stale handle from a prior start/test), drop the handle and
   // fall through to the file-based path.
@@ -245,6 +345,7 @@ export async function stopHeadroomProxy() {
     const child = managedChild;
     const pid = child.pid;
     managedChild = null;
+    managedPort = null;
     const stopped = await awaitChildDeath(child);
     if (!stopped) {
       const err = new Error(`Failed to stop headroom proxy (pid ${pid} still alive) — see proxy.log`);
@@ -268,6 +369,36 @@ export async function stopHeadroomProxy() {
   }
   clearPid(pid);
   return { stopped: true, pid };
+}
+
+/**
+ * Stop the managed child, then start it on the caller-requested port.
+ *
+ * A healthy listener DurinDoor does not own is not restarted. An owned child
+ * on another port is stopped only after that refusal check, so a foreign
+ * listener on the target port cannot replace it.
+ *
+ * Failure modes: propagates `stopHeadroomProxy` and `startHeadroomProxy`
+ * failures. `FOREIGN_LISTENER` means nothing was signaled.
+ *
+ * @param {{url?: string, port?: number, kompress?: boolean}} [options]
+ * @returns {Promise<object>}
+ * @throws {SetupError | Error}
+ */
+export async function restartHeadroomProxy({ url, port = DEFAULT_PORT, kompress = false } = {}) {
+  const safePort = Number(port) > 0 && Number(port) < 65536 ? Number(port) : DEFAULT_PORT;
+  if (!getManagedPid(safePort) && url && await probeProxyRunning(url)) {
+    throw new SetupError(createDiagnostic({
+      code: "FOREIGN_LISTENER",
+      summary: "Refusing to restart a Headroom listener DurinDoor does not own",
+      detail: `A proxy answered on requested port ${safePort}, and no managed child is recorded for that port.`,
+      fixes: [{ label: "Stop that proxy from the process that started it" }],
+    }));
+  }
+  if (getManagedPid()) {
+    await stopHeadroomProxy();
+  }
+  return startHeadroomProxy({ url, port: safePort, kompress });
 }
 
 export function getHeadroomLogTail(maxLines = 200) {
@@ -445,6 +576,7 @@ export { quoteShellArg } from "@/shared/utils/setupDiagnostics.js";
 export const __test__ = {
   getManagedChild: () => managedChild,
   setManagedChild: (child) => { managedChild = child; },
+  resetOwnership: () => { managedChild = null; managedPort = null; },
 };
 
 function createInstallError({ python, requested, manualCommand, reason, rawLog }) {

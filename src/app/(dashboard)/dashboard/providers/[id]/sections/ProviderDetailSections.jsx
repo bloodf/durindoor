@@ -19,6 +19,7 @@ import { translate } from "@/i18n/runtime";
 import NativeProviderReadiness from "../NativeProviderReadiness.jsx";
 
 import VisibleModelsModal from "../VisibleModelsModal";
+import ModelVisibilityControls from "../ModelVisibilityControls.jsx";
 import ModelAutoSyncPanel from "../ModelAutoSyncPanel";
 import SyncProviderModelsModal from "../SyncProviderModelsModal.jsx";
 
@@ -772,6 +773,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
           </div>
         }
         <p className="mb-3 text-xs text-dd-muted">Models are catalog or configuration entries; they do not verify authentication or inference. Manual inference results apply only to this session.</p>
+        <ModelVisibilityControls key={providerStorageAlias} provider={providerStorageAlias} models={models} customModels={customModels} />
         {renderModelsSection()}
       </Card>
 

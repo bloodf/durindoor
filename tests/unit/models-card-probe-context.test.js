@@ -69,12 +69,20 @@ it("ignores late bulk events after an account refresh", async () => {
   await render();
   const row = [...host.querySelectorAll("code")].find((n) => n.textContent === "alias/a").closest("div.group");
   await act(async () => row.querySelector('input[type="checkbox"]').click());
-  let stream;
+  let resolveRead;
+  // An already-started transport read may settle after cancellation retires it.
+  const reader = {
+    read: vi.fn(() => new Promise((resolve) => { resolveRead = resolve; })),
+    cancel: vi.fn(async () => {}),
+    releaseLock: vi.fn(),
+  };
   const original = fetch;
-  vi.stubGlobal("fetch", vi.fn((url, options) => url === "/api/models/test/batch" ? Promise.resolve({ ok: true, body: new ReadableStream({ start(c) { stream = c; } }) }) : original(url, options)));
+  vi.stubGlobal("fetch", vi.fn((url, options) => url === "/api/models/test/batch" ? Promise.resolve({ ok: true, body: { getReader: () => reader } }) : original(url, options)));
   await act(async () => [...host.querySelectorAll("button")].find((n) => n.textContent.includes("Test Selected")).click());
+  expect(reader.read).toHaveBeenCalledTimes(1);
   connection = "c2"; await click("Remove custom model b");
-  await act(async () => { stream.enqueue(new TextEncoder().encode('data: {"model":"alias/a","error":"late bulk failure"}\n\n')); stream.close(); });
+  expect(reader.cancel).toHaveBeenCalledTimes(1);
+  await act(async () => { resolveRead({ done: false, value: new TextEncoder().encode('data: {"model":"alias/a","error":"late bulk failure"}\n\n') }); });
   expect(error()).toBe("");
   expect(persistModelTestResults.mock.calls.every(([results]) => Object.keys(results).length === 0)).toBe(true);
 });

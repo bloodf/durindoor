@@ -116,6 +116,24 @@ describe("thinking suffix at the chatCore provider boundary", () => {
     }));
   });
 
+  it.each([true, false])("passes conversation TTL to the actual Claude executor, passthrough=%s", async (passthrough) => {
+    mocks.detectClientTool.mockReturnValue(passthrough ? "claude" : null);
+    mocks.isNativePassthrough.mockReturnValue(passthrough);
+    await handleChatCore({
+      body: { model: "claude-sonnet-4-5", stream: true, max_tokens: 1024,
+        messages: [{ role: "user", content: "Hello" }, { role: "assistant", content: "Hi" }, { role: "user", content: "Continue" }] },
+      modelInfo: { provider: "claude", model: "claude-sonnet-4-5" },
+      credentials: { apiKey: "test-key", providerSpecificData: {} },
+      claudeCacheTtl: "1h",
+      connectionId: "ttl-boundary",
+      clientRawRequest: { endpoint: passthrough ? "/v1/messages" : "/v1/chat/completions", headers: {}, body: {} },
+      log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    expect(mocks.execute).toHaveBeenCalledOnce();
+    const sent = mocks.execute.mock.calls[0][0].body;
+    expect(sent.messages[1].content.at(-1).cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
   it("clears pending state when an aborted request is waiting for a concurrency slot", async () => {
     await acquireSlot("kiro", 1);
     const controller = new AbortController();

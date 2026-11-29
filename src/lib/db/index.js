@@ -33,11 +33,13 @@ import {
   scrubSettingsSecretsForExport } from
 "./helpers/providerSpecificDataSecrets.js";
 import { validateComboInvariant } from "@/lib/combos/invariants.js";
-import { normalizeComboMembers } from "./repos/combosRepo.js";
+import { normalizeComboMembers, normalizeComboCustomPrompt } from "./repos/combosRepo.js";
 import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { validateGroupName, validateGroupDescription } from "./repos/connectionGroupsRepo.js";
 import { backfillUsageEventReceiptsSync, getBillingEpochSync } from "./repos/usageRepo.js";
 import { dropAntigravityRowsForMissingConnections, noteImportedAntigravityToken } from "../antigravity/leaseSql.js";
+import { assertValidProviderNode, normalizeNodeBaseUrl } from "../providerNodes/validateNode.js";
+import { encryptNodeHeaderValues, decryptNodeHeaderValues, scrubNodeHeaderValues } from "./helpers/providerNodeHeaderSecrets.js";
 
 const ANTIGRAVITY_IMPORT_FORBIDDEN_KEYS = Object.freeze([
   "antigravityRecoveryCredentials",
@@ -331,6 +333,15 @@ export {
   QuotaReservationError, QuotaCapacityUnavailableError } from
 "./repos/quotaReservationsRepo.js";
 
+// WebAuthn credentials. Portable export/import does not read or write them.
+// getPasskeyById is the server record used by a later session check.
+// getPasskeys is the seven-field public shape from toPublicPasskey.
+export {
+  getPasskeys, getPasskeyById, countPasskeys, countRemotePasskeys,
+  createPasskey, commitVerifiedPasskeyCounter, renamePasskey, deletePasskey,
+  passkeySessionAllows } from
+"./repos/passkeysRepo.js";
+
 // Combos
 export {
   getCombos, getComboById, getComboByName, getComboForModel,
@@ -444,7 +455,12 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
         }
         return conn;
       }),
-      providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })),
+      providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => {
+        const node = { ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt };
+        if (!includeSecrets) return scrubNodeHeaderValues(node);
+        if (Object.hasOwn(node, "customHeaders")) node.customHeaders = decryptNodeHeaderValues(node.customHeaders, r.id);
+        return node;
+      }),
       proxyPools: db.all(`SELECT * FROM proxyPools`).map((r) => {
         const pool = decryptProxyPoolSecrets({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt }, r.id);
         return includeSecrets ? pool : scrubProxyPoolForExport(pool);
@@ -545,7 +561,7 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
       usageEventReceiptsVersion: db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'receiptsVersion'")?.value === "1" ? 1 : null,
       billingCutoverVersion: db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'cutoverVersion'")?.value === "1" ? 1 : null,
       quota: readQuotaPortableStateSync(db, { now: quotaNow }),
-      combos: db.all(`SELECT * FROM combos`).map((r) => ({ noLog: !!db.get(`SELECT value FROM kv WHERE scope = ? AND key = ? AND value = ?`, ["comboNoLog", r.id, "true"]), id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), members: parseJson(r.members, null), invariant: r.invariant ? parseJson(r.invariant, null) : null, capabilities: r.capabilities ? parseJson(r.capabilities, null) : null, allowedConnectionIds: parseJson(r.allowedConnectionIds, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
+      combos: db.all(`SELECT * FROM combos`).map((r) => ({ noLog: !!db.get(`SELECT value FROM kv WHERE scope = ? AND key = ? AND value = ?`, ["comboNoLog", r.id, "true"]), id: r.id, name: r.name, kind: r.kind, customPrompt: normalizeComboCustomPrompt(r.customPrompt), models: parseJson(r.models, []), members: parseJson(r.members, null), invariant: r.invariant ? parseJson(r.invariant, null) : null, capabilities: r.capabilities ? parseJson(r.capabilities, null) : null, allowedConnectionIds: parseJson(r.allowedConnectionIds, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
       connectionGroups: db.all(`SELECT * FROM connectionGroups`).map((r) => ({ id: r.id, name: r.name, description: r.description, createdAt: r.createdAt, updatedAt: r.updatedAt })),
       connectionGroupMembers: db.all(`SELECT * FROM connectionGroupMembers`).map((r) => ({ groupId: r.groupId, connectionId: r.connectionId, createdAt: r.createdAt })),
       modelAliases: {},
@@ -566,6 +582,7 @@ export async function exportDb({ now = Date.now(), includeSecrets = false } = {}
       for (const key of SCRUBBED_SETTING_SECRET_KEYS) delete out.settings[key];
     }
 
+    // passkeys and passkeySessionRevocations are omitted on purpose.
     return out;
   });
 }
@@ -575,6 +592,15 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     throw new Error("Invalid database payload");
   }
   rejectAntigravityRotationPayload(payload);
+  // payload.passkeys and payload.passkeySessionRevocations are ignored.
+  // Import does not delete the live credential or revocation rows.
+  const incomingNodes = payload.providerNodes ?? [];
+  if (!Array.isArray(incomingNodes)) throw new Error("providerNodes must be an array");
+  assertUniqueNonEmpty(incomingNodes, "id", "Provider node", { revealDuplicate: false });
+  // No masks or encrypted envelopes are portable input. The existing node
+  // validator checks complete identities, URLs and lists before mutation.
+  const nodeWrites = incomingNodes.map((node) => ({ ...node,
+    ...assertValidProviderNode(node, { type: node.type, strict: true, requireIdentity: true }) }));
   // Validate before opening the transaction or deleting any existing rows.
   // This makes duplicate keys, dangling totals, and malformed policies a hard
   // import error instead of silently collapsing or weakening enforcement.
@@ -616,7 +642,7 @@ export async function importDb(payload, { now = Date.now() } = {}) {
       throw new Error("Combo import row is invalid");
     }
     if (Object.hasOwn(combo, "noLog") && !isBoolean(combo.noLog)) throw new Error("Combo noLog must be a boolean");
-    return { ...combo, members: normalizeComboMembers(combo.models, combo.members) };
+    return { ...combo, customPrompt: normalizeComboCustomPrompt(combo.customPrompt), members: normalizeComboMembers(combo.models, combo.members) };
   });
   const db = await getAdapter();
   // sql.js has process-local transactions, not a shared writer fence. Ordinary
@@ -638,6 +664,24 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     // Acquire SQLite's writer lock and recheck inside the destructive
     // transaction so another process cannot reserve between guard and wipe.
     assertNoActiveQuotaReservationsSync(db, { now: quotaNow });
+    // Snapshot and resolve omissions only after acquiring the existing writer
+    // fence. Never carry a secret across a type/origin or node-ID boundary.
+    const priorNodes = new Map(db.all(`SELECT * FROM providerNodes`).map((row) => [row.id, { ...parseJson(row.data, {}), id: row.id, type: row.type }]));
+    const persistedNodes = nodeWrites.map((node) => {
+      const next = { ...node };
+      const prior = priorNodes.get(node.id);
+      if (next.customHeaders !== undefined) {
+        next.customHeaders = encryptNodeHeaderValues(next.customHeaders, next.id);
+      } else if (prior && Object.hasOwn(prior, "customHeaders")) {
+        const origin = (n) => new URL(normalizeNodeBaseUrl(n.type, n.baseUrl)).origin;
+        if (prior.type !== next.type || origin(prior) !== origin(next)) throw new Error("Explicit custom headers or clear required for changed node identity");
+        // Authenticate even preserved ciphertext; corruption must not become
+        // a successful restore or an empty configured list.
+        decryptNodeHeaderValues(prior.customHeaders, prior.id);
+        next.customHeaders = prior.customHeaders;
+      }
+      return next;
+    });
     // Keep live MFA/password material across restore (issue #2297). Read before
     // the settings wipe so a backup cannot disable MFA or swap the password.
     const priorSettingsRow = db.get(`SELECT data FROM settings WHERE id = 1`);
@@ -742,7 +786,7 @@ export async function importDb(payload, { now = Date.now() } = {}) {
       noteImportedAntigravityToken(db, { connectionId: id, provider, refreshToken: importedRefresh });
     }
     dropAntigravityRowsForMissingConnections(db);
-    for (const n of payload.providerNodes || []) {
+    for (const n of persistedNodes) {
       const { id, type, name, createdAt, updatedAt, ...rest } = n;
       db.run(
         `INSERT OR REPLACE INTO providerNodes(id, type, name, data, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?)`,
@@ -823,8 +867,8 @@ export async function importDb(payload, { now = Date.now() } = {}) {
     for (const c of comboWrites) {
       if (c.noLog === true) db.run(`INSERT INTO kv(scope, key, value) VALUES(?, ?, ?)`, ["comboNoLog", c.id, "true"]);
       db.run(
-        `INSERT OR REPLACE INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [c.id, c.name, c.kind || null, stringifyJson(c.models), c.members == null ? null : stringifyJson(c.members), c.invariant == null ? null : stringifyJson(c.invariant), c.capabilities == null ? null : stringifyJson(c.capabilities), stringifyJson(c.allowedConnectionIds || []), c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()]
+        `INSERT OR REPLACE INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [c.id, c.name, c.kind || null, stringifyJson(c.models), c.members == null ? null : stringifyJson(c.members), c.invariant == null ? null : stringifyJson(c.invariant), c.capabilities == null ? null : stringifyJson(c.capabilities), stringifyJson(c.allowedConnectionIds || []), c.customPrompt, c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()]
       );
     }
     for (const inst of mcpInstances) {
@@ -1025,7 +1069,7 @@ export async function getSelectiveTransferCatalog() {
 
 const TRANSFER_COMBO_NAME_REGEX = /^[a-zA-Z0-9_.-]+$/;
 const TRANSFER_COMBO_FIELDS = new Set([
-  "id", "name", "kind", "models", "members", "invariant", "capabilities", "allowedConnectionIds", "noLog", "createdAt", "updatedAt"
+  "id", "name", "kind", "models", "members", "invariant", "capabilities", "allowedConnectionIds", "customPrompt", "noLog", "createdAt", "updatedAt"
 ]);
 
 function transferCombo(row) {
@@ -1033,6 +1077,7 @@ function transferCombo(row) {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    customPrompt: normalizeComboCustomPrompt(row.customPrompt),
     models: parseJson(row.models, []),
     members: parseJson(row.members, null),
     invariant: parseJson(row.invariant, null),
@@ -1178,6 +1223,7 @@ export async function importSelectiveDb(bundle, selection) {
     normalizedCapabilities.capabilities :
     parseJson(existingRow?.capabilities, null);
     return {
+      customPrompt: normalizeComboCustomPrompt(combo.customPrompt),
       id, name, kind: combo.kind || null, models: stringifyJson(models), members: stringifyJson(members),
       invariant: combo.invariant ? stringifyJson(combo.invariant) : null,
       capabilities: capabilities === null ? null : stringifyJson(capabilities),
@@ -1201,9 +1247,9 @@ export async function importSelectiveDb(bundle, selection) {
     }
     for (const w of comboWrites) {
       db.run(
-        `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, models=excluded.models, members=excluded.members, invariant=excluded.invariant, capabilities=excluded.capabilities, allowedConnectionIds=excluded.allowedConnectionIds, updatedAt=excluded.updatedAt`,
-        [w.id, w.name, w.kind, w.models, w.members, w.invariant, w.capabilities, w.allowedConnectionIds, w.createdAt, w.updatedAt]
+        `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, models=excluded.models, members=excluded.members, invariant=excluded.invariant, capabilities=excluded.capabilities, allowedConnectionIds=excluded.allowedConnectionIds, customPrompt=excluded.customPrompt, updatedAt=excluded.updatedAt`,
+        [w.id, w.name, w.kind, w.models, w.members, w.invariant, w.capabilities, w.allowedConnectionIds, w.customPrompt, w.createdAt, w.updatedAt]
       );
       db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, ["comboNoLog", w.id]);
       if (w.noLog) db.run(`INSERT INTO kv(scope, key, value) VALUES(?, ?, ?)`, ["comboNoLog", w.id, "true"]);

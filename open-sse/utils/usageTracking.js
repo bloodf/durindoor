@@ -4,6 +4,7 @@
 
 import { GEMINI_INTERACTIONS_ID } from "../providers/registry/gemini-interactions.js";
 import { FORMATS } from "../translator/formats.js";
+import { selectCacheReadTokens } from "../translator/concerns/usage.js";
 import { getPricingForModel, calculateCostFromTokens } from "../providers/pricing.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
@@ -12,6 +13,18 @@ const DEBUG_USAGE = process.env.LOG_USAGE_VERBOSE === "1";
 // USD receipts are JSON numbers. Missing/malformed values may use estimated
 // pricing later, but must never be coerced into authoritative zero-dollar usage.
 const isUsdReceipt = (value) => isNumber(value) && Number.isFinite(value) && value >= 0;
+
+// Preserve nullish alias fallback and canonical numeric-string compatibility.
+// A supplied invalid canonical creation count is zero, so it cannot subtract
+// from accounting or promote a lower-priority alias into an authoritative count.
+const canonicalCacheCreation = (value) => {
+  if (value == null) return value;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
+};
+
+// Legacy write aliases are inclusive subsets and must be nonnegative integer counts.
+const cacheWriteAlias = (value) => Number.isInteger(value) && value >= 0 ? value : undefined;
 
 // ANSI color codes
 export const COLORS = {
@@ -191,20 +204,23 @@ export function normalizeUsage(usage) {
   assignNumber("prompt_tokens", usage?.prompt_tokens);
   assignNumber("completion_tokens", usage?.completion_tokens);
   assignNumber("total_tokens", usage?.total_tokens);
-  assignNumber("cache_read_input_tokens", usage?.cache_read_input_tokens);
+  if (usage.cache_read_input_tokens !== undefined) {
+    normalized.cache_read_input_tokens = selectCacheReadTokens(usage) ?? 0;
+  }
   const details = usage.prompt_tokens_details ?? usage.input_tokens_details;
-  // #5904's top-level alias is an inclusive subset, with typed nonnegative counters.
+  // #5904's top-level alias is an inclusive subset; accept only nonnegative integer counts.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
-    details?.cache_creation_tokens ?? details?.cache_write_tokens;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? cacheWriteAlias(usage.cache_write_tokens) ?? creationAlias ??
+    details?.cache_creation_tokens ?? cacheWriteAlias(details?.cache_write_tokens);
   assignNumber("cache_creation_input_tokens", cacheWrite);
   assignNumber("cache_creation_1h_input_tokens", oneHourCacheWrite(usage));
   // Alias reports are inclusive subsets, like OpenAI token details.
   if (usage.cache_creation_input_tokens == null && cacheWrite != null) {
     normalized.prompt_tokens_details = { ...details, cache_creation_tokens: cacheWrite };
   }
-  assignNumber("cached_tokens", usage?.cached_tokens);
+  const selectedRead = selectCacheReadTokens(usage);
+  if (selectedRead !== undefined) normalized.cached_tokens = selectedRead;
   assignNumber("reasoning_tokens", usage?.reasoning_tokens);
   for (const field of ["cost_usd", "cost_in_usd", "cost_in_usd_ticks"]) {
     if (isUsdReceipt(usage[field])) normalized[field] = usage[field];
@@ -277,7 +293,7 @@ function markReasoningAdditive(usage) {
  * Canonicalize usage into ONE storage/cost convention so token counts and cost
  * are consistent across providers:
  *   prompt_tokens               = total input INCLUDING cache read + cache creation
- *   cached_tokens               = cache-read portion (subset of prompt_tokens)
+ *   cached_tokens               = selected measured cache read, even above prompt_tokens
  *   cache_creation_input_tokens = cache-write portion (subset of prompt_tokens)
  *   completion_tokens, reasoning_tokens, total_tokens
  *
@@ -306,9 +322,9 @@ export function canonicalizeUsage(usage) {
   const completion = foldReasoning ? reasoning : reportedCompletion;
   // Resolve creation aliases before applying the provider accounting convention.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
-  const cacheWrite = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
-    inputDetails?.cache_creation_tokens ?? inputDetails?.cache_write_tokens;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+  const cacheWrite = canonicalCacheCreation(usage.cache_creation_input_tokens) ?? cacheWriteAlias(usage.cache_write_tokens) ?? creationAlias ??
+    inputDetails?.cache_creation_tokens ?? cacheWriteAlias(inputDetails?.cache_write_tokens);
   // Null creation is absent, matching cacheWrite's nullish alias precedence.
   const hasExclusiveCache = usage.cache_read_input_tokens !== undefined || (
   usage.cache_creation_input_tokens != null &&
@@ -317,16 +333,16 @@ export function canonicalizeUsage(usage) {
   // Exclusive flat counters override stale nested inclusive details. Resolve only
   // top-level creation aliases here; nested fallback belongs to inclusive usage.
   // Match translator aliasCount: cache_write_tokens must be a nonnegative integer.
-  const writeAlias = Number.isInteger(usage.cache_write_tokens) && usage.cache_write_tokens >= 0 ? usage.cache_write_tokens : undefined;
+  const writeAlias = cacheWriteAlias(usage.cache_write_tokens);
   const cacheCreation = hasExclusiveCache ?
-  num(usage.cache_creation_input_tokens ?? writeAlias ?? creationAlias) :
+  num(canonicalCacheCreation(usage.cache_creation_input_tokens) ?? writeAlias ?? creationAlias) :
   num(cacheWrite);
 
   let prompt = num(usage.prompt_tokens ?? usage.input_tokens);
   let cached;
 
   if (hasExclusiveCache) {
-    cached = num(usage.cache_read_input_tokens);
+    cached = selectCacheReadTokens(usage) ?? 0;
     // Claude-to-OpenAI translation can preserve cache fields while already
     // folding them into prompt_tokens. Prefer Claude's exclusive input_tokens
     // base when present so repeated normalization does not count cache twice.
@@ -334,7 +350,7 @@ export function canonicalizeUsage(usage) {
     prompt = basePrompt + cached + cacheCreation;
   } else {
     // OpenAI/Gemini/Responses path: cache fields are subsets of inclusive input.
-    cached = num(usage.cached_tokens ?? inputDetails?.cached_tokens);
+    cached = selectCacheReadTokens(usage) ?? 0;
   }
 
   const componentTotal = prompt + completion;
@@ -544,7 +560,7 @@ export function extractUsage(chunk) {
   if (responsesUsage && isObject(responsesUsage)) {
     const usage = responsesUsage;
     const inputDetails = usage.input_tokens_details;
-    const cachedTokens = usage.cached_tokens ?? inputDetails?.cached_tokens;
+    const cachedTokens = selectCacheReadTokens(usage);
     return normalizeUsage({
       prompt_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0,
       completion_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0,
@@ -578,9 +594,7 @@ export function extractUsage(chunk) {
       completion_tokens: foldReasoning ? reasoningTokens :
         hasPromptTokens ? chunk.usage.completion_tokens || 0 : chunk.usage.completion_tokens,
       total_tokens: chunk.usage.total_tokens,
-      cached_tokens: [chunk.usage.prompt_tokens_details?.cached_tokens, chunk.usage.input_tokens_details?.cached_tokens,
-        chunk.usage.cache_read_input_tokens, chunk.usage.prompt_cache_hit_tokens, chunk.usage.cached_tokens]
-        .find((value) => value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0),
+      cached_tokens: selectCacheReadTokens(chunk.usage),
       reasoning_tokens: chunk.usage.completion_tokens_details?.reasoning_tokens,
       // OpenRouter reports cost as a bare USD number on usage; same unit as cost_usd.
       cost_usd: isUsdReceipt(chunk.usage.cost) ? chunk.usage.cost : chunk.usage.cost_usd,
@@ -615,8 +629,10 @@ export function extractUsage(chunk) {
       prompt_tokens: usageMeta.promptTokenCount || 0,
       completion_tokens: usageMeta.candidatesTokenCount || 0,
       total_tokens: usageMeta.totalTokenCount,
+      // Gemini accepts numeric strings; coerce here because normalizeUsage's
+      // shared Chat read selector accepts numbers only.
       cached_tokens: [usageMeta.cachedContentTokenCount, usageMeta.cached_content_token_count]
-        .find((value) => value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0),
+        .filter((value) => value != null && value !== "").map(Number).find((value) => Number.isFinite(value) && value >= 0),
       reasoning_tokens: usageMeta.thoughtsTokenCount
     }));
   }

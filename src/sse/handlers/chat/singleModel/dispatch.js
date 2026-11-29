@@ -83,19 +83,23 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
       attempt.latestAttemptStartedAt = allocateProviderAttemptTimestamp();
       return attempt.latestAttemptStartedAt;
     },
+    claudeCacheTtl: chatSettings.claudeCacheTtl,
     ccFilterNaming: !!chatSettings.ccFilterNaming,
-    rtkEnabled: !!compression.rtkEnabled,
-    headroomEnabled: !!compression.headroomEnabled,
+    // Keep the trusted per-request snapshot across retries.
+    rtkEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.rtkEnabled === true : !!compression.rtkEnabled,
+    headroomEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.headroomEnabled === true : !!compression.headroomEnabled,
     headroomUrl: compression.headroomUrl,
     headroomCompressUserMessages: !!compression.headroomCompressUserMessages,
     headroomTimeoutMs: compression.headroomTimeoutMs,
     pxpipeEnabled: !!compression.pxpipeEnabled,
-    cavemanEnabled: !!compression.cavemanEnabled,
+    cavemanEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.cavemanEnabled === true : !!compression.cavemanEnabled,
     cavemanLevel: compression.cavemanLevel,
-    ponytailEnabled: !!chatSettings.ponytailEnabled,
+    ponytailEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.ponytailEnabled === true : !!chatSettings.ponytailEnabled,
     ponytailLevel: chatSettings.ponytailLevel || "full",
-    customPromptEnabled: !!chatSettings.customPromptEnabled,
-    customPrompt: chatSettings.customPrompt || "",
+    customPromptEnabled: ctx.trustedPrompt ? ctx.trustedPrompt.customPromptEnabled === true : !!chatSettings.customPromptEnabled,
+    customPrompt: ctx.trustedPrompt
+      ? (isString(ctx.trustedPrompt.customPrompt) ? ctx.trustedPrompt.customPrompt : "")
+      : (chatSettings.customPrompt || ""),
     comboPrompts: ctx.comboPrompts,
     pxpipeMinChars: compression.pxpipeMinChars,
     pxpipeTimeoutMs: compression.pxpipeTimeoutMs,

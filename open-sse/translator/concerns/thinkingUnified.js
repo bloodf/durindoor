@@ -542,19 +542,36 @@ export function normalizeToDeclaredTiers(cfg, supported) {
 // Preserve when listed in getThinkingLevels; else nearest high-end sibling.
 // Unknown/empty metadata keeps legacy safe max/ultra → xhigh clamp.
 // The unlisted OpenAI Responses fallback (levels unknown, no declared efforts)
-// forwards OpenAI wire efforts, including max, which every current GPT-5.6/GPT-6
-// row accepts. `ultra` is a gateway tier with no OpenAI wire value, so it folds to max.
+// forwards known OpenAI wire efforts, including max. `ultra` folds to max.
+// An unrecognized effort becomes `high` so an unverified tier is not sent.
 export function resolveOpenAiEffort(level, provider, model, caps = null) {
   if (!level) return level;
   // Adaptive intent must resolve to an OpenAI wire effort.
   if (level === "auto") level = "high";
-  if (hasUnknownThinkingLevels(caps)) return level === "ultra" ? "max" : level;
+  if (hasUnknownThinkingLevels(caps)) {
+    if (level === "ultra") return "max";
+    return EFFORT_TIER_ORDER.includes(level) ? level : "high";
+  }
   const allowed = caps ? getThinkingLevelsFromCapabilities(caps, provider, model) : getThinkingLevels(provider, model);
   if (Array.isArray(allowed)) {
     if (allowed.includes(level)) return level;
     // Declared efforts that cannot enable reasoning: refuse instead of sending
     // "none" (silently disabling) or the undeclared tier.
     if (level !== "none" && !hasReasoningTier(allowed)) throw unsupportedReasoningEffortError(level, allowed, model);
+    // Declared tiers beat the unlisted fallback. A known effort, and an
+    // unrecognized one ranked as high, moves to the next higher non-none tier.
+    // When every declared tier is lower, the compatibility fallback applies:
+    // minimal/none → low, ultra → max, max/ultra → xhigh, high, then the first declared non-none tier.
+    if (level !== "none" && Array.isArray(caps?.thinkingEfforts)) {
+      const ranked = allowed
+        .filter((tier) => tier !== "none" && EFFORT_TIER_ORDER.includes(tier))
+        .sort((a, b) => EFFORT_TIER_ORDER.indexOf(a) - EFFORT_TIER_ORDER.indexOf(b));
+      if (!ranked.length) return EFFORT_TIER_ORDER.includes(level) ? level : "high";
+      const rank = EFFORT_TIER_ORDER.indexOf(level);
+      const requestedRank = rank < 0 ? EFFORT_TIER_ORDER.indexOf("high") : rank;
+      const nearest = ranked.find((tier) => EFFORT_TIER_ORDER.indexOf(tier) >= requestedRank);
+      if (nearest) return nearest;
+    }
     if (["minimal", "none"].includes(level) && allowed.includes("low")) return "low";
     if (level === "ultra" && allowed.includes("max")) return "max";
     if (["ultra", "max"].includes(level) && allowed.includes("xhigh")) return "xhigh";

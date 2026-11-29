@@ -6,11 +6,13 @@ No per-path disposition is asserted without that membership evidence.
 
 ## Sources inspected
 
-- Live issue #2305 body and comments, retrieved 2026-11-29 with
+- Author-retrieved issue #2305 body and comments, retrieved 2026-11-29 with
   `gh issue view 2305 --repo bloodf/durindoor --json body,comments`.
   Item 1 names legacy Button/Card/Modal/Input/Badge/Drawer/Pagination and reports
   41 legacy importers, 156 DS importers, and V5 Forms/DataTable as a third set.
-  The body does not enumerate 19 paths. No comment matched `19` or `517`.
+  The author reported that the body does not enumerate 19 paths and no comment
+  matched `19` or `517`. No immutable issue-response copy accompanies this
+  packet; these observations are not independently verified here.
 - Current `internal/docs/2305-dashboard-cleanup.md`, especially item 1.
   It records adapter/primitive status, not an exact historical importer list.
 - That checklist at `b0e9f04fc` and before `6473bbca7` and `b38357c49`.
@@ -18,7 +20,11 @@ No per-path disposition is asserted without that membership evidence.
   Matches inside commit `a4ce362ba19` are commit text, not importer counts.
 - `git log --all -S '19' -- internal/docs/2305-dashboard-cleanup.md` and
   `git log --all -- internal/docs/2305-primitive-importers.tsv` identified the
-  relevant checklist/census revisions without changing either artifact.
+  relevant checklist/census revisions without changing either artifact. Review
+  in a separate clone encountered missing object `50f2a571` during `--all`
+  traversal, so these searches do not establish exhaustive history coverage.
+- Renderer-branch census revisions below are not ancestors of the pinned base;
+  the TSV is absent from that base tree.
 - Census at `6473bbca7`: 456 rows, 204 unique paths; schema
   `path, primitives, module` (tab-separated).
 - Census at `b38357c49`: 517 rows, 216 unique paths; schema adds import kind,
@@ -28,7 +34,8 @@ No per-path disposition is asserted without that membership evidence.
 Counts above were calculated directly from each Git-stored TSV with Python's
 CSV reader. Neither historical census contains an explicit original19 label.
 A row or path subset chosen merely because its count equals 19 would not prove
-membership or completion.
+membership or completion. The renderer-branch checklist also explicitly says
+the binding census is not the historical 19-importer acceptance inventory.
 
 ## Current authority and limits
 

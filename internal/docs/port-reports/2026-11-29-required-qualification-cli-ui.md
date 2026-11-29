@@ -58,11 +58,11 @@ receipt comes from [frozen-auth-policy-dispositions-35.md](frozen-auth-policy-di
 
 | PR | Prior disposition | Current disposition | Whole-head parity |
 | --- | --- | --- | --- |
-| #5420 | REQUIRED qualification, foreground absent | **ported** (bounded subset, landed) | false |
+| #5420 | REQUIRED qualification, foreground absent | **implementation present** (bounded subset; no landed pull request) | false |
 | #5264 | REQUIRED qualification, fixed 72000 ms credited | **REQUIRED / unresolved** | false |
-| #5148 | REQUIRED qualification, override and clear uncompared | **ported** (bounded subset, landed) | false |
+| #5148 | REQUIRED qualification, override and clear uncompared | **implementation present** (bounded subset) | false |
 | #5381 | REQUIRED qualification, lifecycle present, impersonation excluded | **REQUIRED / unresolved** (narrower) | false |
-| #5298 | REQUIRED qualification, bridge decision missing | **ported** (bounded, explicitly incomplete) | false |
+| #5298 | REQUIRED qualification, bridge decision missing | **implementation present** (bounded, explicitly incomplete) | false |
 | #4988 | preservation exclusion | **not applicable** (established reason) | false |
 | #5010 | not applicable, later REQUIRED qualification | **REQUIRED / unresolved** | false |
 | #5335 | REQUIRED qualification, QuotaTable differs | **REQUIRED / unresolved** | false |
@@ -115,8 +115,8 @@ head.
   reject, the single recovery worker, the startup and event timeouts and the preload gate.
 - Port report: [5420-foreground-supervision.md](5420-foreground-supervision.md).
 
-**Scoped slice against whole-head parity.** The behaviour contract is ported; the pinned head is
-not reproduced byte for byte.
+**Scoped slice against whole-head parity.** The behaviour contract is present in this tree as a
+bounded subset; the pinned head is not reproduced byte for byte.
 
 - Upstream spawns the foreground worker with `detached: false`; the local port uses
   `detached: true` (`cli/cli.js:552`) and compensates with positive-PID ownership verification
@@ -131,10 +131,11 @@ not reproduced byte for byte.
 - The upstream foreground path has no MITM ownership recovery; the local fork adds it, which is
   required by this fork's redirect-ownership model.
 
-**Disposition: ported (bounded subset), landed in the integration branch.** No GitHub PR was
+**Disposition: implementation present (bounded subset).** No GitHub PR was
 created for this port: `gh pr list --repo bloodf/durindoor --state all --search 5420` returns an
-empty list. The landed commits are `1a1d5d0a8cb` and `fd13677fef5`, both ancestors of the current
-tip. The residual named in the frozen blockers report is closed for this head.
+empty list. The integration commits are `1a1d5d0a8cb` and `fd13677fef5`, both ancestors of the current
+tip. The residual named in the frozen blockers report is closed for this head. This is not a
+landed pull request and not whole-head parity.
 
 **Smallest remaining verifiable unit and owner.** None for the named contract. The exit-code
 mapping for an unintentional close and the `detached` choice are recorded deviations, not open
@@ -207,7 +208,7 @@ daemon; the codex-profiles route persists the override per profile; the dashboar
 credited the existing catalog writer and recorded "explicit context override and clear behavior
 uncompared" as the residual. That residual is now closed by landed code and literal fixtures.
 
-**Current evidence, landed in the tree.**
+**Current evidence, implementation present in the tree.**
 
 - `src/lib/cliTools/codexContext.js:4-15` parses the window and rejects anything that is not an
   integer from 1 to 100000000; `src/lib/cliTools/codexContext.js:18-27` applies it to a freshly
@@ -230,7 +231,7 @@ uncompared" as the residual. That residual is now closed by landed code and lite
   current tip.
 
 **Scoped slice against whole-head parity.** The override, clear and persistence contract is
-ported and covered. Whole-head parity is false and stays false:
+present in this tree and covered. Whole-head parity is false and stays false:
 
 - The frozen head restarts the Codex daemon through `restartCodexDaemon`. No daemon restart was
   ported: no `app-server daemon` call exists anywhere in `src/`, `cli/` or `open-sse/`, and the
@@ -242,8 +243,9 @@ ported and covered. Whole-head parity is false and stays false:
   bundled row as the template. The local port uses `codex debug models --bundled` and separates
   the Codex template from the non-Codex template.
 
-**Disposition: ported (bounded subset), landed in the integration branch.** The E13 residual
-(explicit override, clear behaviour, profile persistence) is closed.
+**Disposition: implementation present (bounded subset).** The E13 residual
+(explicit override, clear behaviour, profile persistence) is closed. This is not whole-head
+parity.
 
 **Smallest remaining verifiable unit and owner.** No open unit for the credited contract. The
 daemon restart is a separate product decision, not a qualification gap: if it is wanted, it needs
@@ -277,7 +279,7 @@ tree and recorded the TLS lifecycle as an actual gap, because that tree's client
 pooled. That contradicted packet finding is superseded by the landed work below; the packet's
 own citation of the pooled transport no longer describes this tree.
 
-**Current evidence, landed.**
+**Current evidence, implementation present.**
 
 - Fresh TLS lifetime: `open-sse/services/opencodeTlsClient.js:41` defaults `FRESH_TLS` on with
   `OPENCODE_TLS_FRESH` as the only opt-out, and `open-sse/services/opencodeTlsClient.js:193`
@@ -302,8 +304,8 @@ own citation of the pooled transport no longer describes this tree.
   `:452`, `:544`, `:602`, `:654` and `:689`.
 - Dependency pin: `package.json:93` pins `wreq-js` at `3.2.0`, matching the frozen head's pin.
 
-**Scoped slice against whole-head parity.** The lifecycle and session-key contract is landed and
-covered. The following remain open:
+**Scoped slice against whole-head parity.** The lifecycle and session-key contract is present in
+this tree and covered. The following remain open:
 
 - `directFetchProxy` is not present. `open-sse/utils/proxyFetch.js:1051-1057` keeps "proxies and
   relays still take priority" and calls the executor transport only when no proxy is selected, so
@@ -357,7 +359,7 @@ unresolved and stated, for its own tree, that the fork had no
 `open-sse/services/opencodeServiceBridge.js`. That statement is true of the packet tree
 `56297172…` and no longer true of this tree.
 
-**Current evidence, landed after both reports.**
+**Current evidence, implementation present after both reports.**
 
 - Commit `84a1a33193f` on 2026-11-28 18:09 added `open-sse/services/opencodeServiceBridge.js`
   (826 lines locally, against 2529 upstream), the fixture
@@ -377,17 +379,18 @@ unresolved and stated, for its own tree, that the fork had no
 - `open-sse/executors/opencode.js` is unchanged by the port; the executor wiring is an explicit
   handoff, not a claim.
 
-**Scoped slice against whole-head parity.** The bounded contract is ported and covered. Whole-head
-parity is false and large: the frozen head is 12 paths and 3043 insertions, the port is one
-826-line module and one fixture. The port report names four handoffs that are not done: the
-enforced isolation runtime, the executor wiring, the dashboard toggle and any live protocol. The
+**Scoped slice against whole-head parity.** The bounded contract is present in this tree and
+covered. Whole-head parity is false and large: the frozen head is 12 paths and 3043 insertions,
+the local slice is one 826-line module and one fixture. The port report names four handoffs that
+are not done: the enforced isolation runtime, the executor wiring, the dashboard toggle and any
+live protocol. The
 auth-scope exclusion still holds in substance: hosted HTTP stays the default and the module
 forbids an auth model credential session.
 
-**Disposition: ported as a bounded, explicitly incomplete unit, with the auth-scope exclusion
-preserved.** The frozen row's "native client-MCP bridge decision missing" is now a decided,
-default-off contract rather than a missing decision. The host-execution surface remains
-unauthorized.
+**Disposition: implementation present as a bounded, explicitly incomplete unit, with the
+auth-scope exclusion preserved.** The frozen row's "native client-MCP bridge decision missing"
+is now a decided, default-off contract rather than a missing decision. The host-execution
+surface remains unauthorized. This is not whole-head parity.
 
 **Smallest remaining verifiable unit and owner.** Three separate handoffs, none of them
 startable as implementation here. The enforced isolation runtime needs its own authority contract

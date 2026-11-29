@@ -103,9 +103,13 @@ afterwards; the product tree was never modified.
 - Upstream differences stay visible. The local scanner fails closed when
   `realpath` cannot resolve a path, where upstream falls back to resolved
   paths; the local Windows branch requires a path boundary (`appDir\`), where
-  upstream matches a normalized command-line substring. A Windows command line
-  exactly equal to the app directory is therefore not owned. The suite pins
-  that as observed behavior rather than as a claim about upstream.
+  upstream matches a normalized command-line substring. Source inspection of
+  `ownsNextServer` in `cli/src/lib/processScan.js` shows that a Windows command
+  line exactly equal to `appDir` does not contain the `appDir\` boundary, so
+  the `includes` check would return false. No test asserts that equality case.
+  The suite does assert the same-prefix sibling and parent refusals. This
+  equality note is source inspection only. It is not observed test behavior
+  and it is not a claim about upstream.
 - #2777's awaited cleanup and failure veto, #2778's ownership, PID, ancestor
   and reread safeguards, and #2781's package-local imports are preserved: the
   updater still imports `../../cli/src/lib/processScan.js`, the veto still

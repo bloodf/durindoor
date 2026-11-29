@@ -10,3 +10,13 @@ it("preserves production badge dot, large icon and attributes", () => {
 it("preserves UI badge tone and medium spacing", () => {
  expect(renderToStaticMarkup(React.createElement(UiBadge, { tone: "danger" }, "Error"))).toBe('<span class="inline-flex items-center rounded-full font-medium whitespace-nowrap bg-dd-danger/10 text-dd-danger gap-1 px-2 py-0.5 text-xs">Error</span>');
 });
+it("retains each API's falsy icon contract", () => {
+ const render = (Component, icon) => renderToStaticMarkup(React.createElement(Component, { icon }, "Label"));
+ expect(render(Badge, 0)).toContain('>0Label</span>');
+ expect(render(UiBadge, 0)).toContain('>Label</span>');
+ expect(render(UiBadge, 0)).not.toContain('>0Label');
+ for (const Component of [Badge, UiBadge]) {
+  expect(render(Component, "")).toContain('>Label</span>');
+  expect(render(Component, "")).not.toContain('material-symbols');
+ }
+});

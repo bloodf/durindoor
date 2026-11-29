@@ -156,10 +156,19 @@ function responseBoundaryHolds(suffix, keywordLength) {
   return !suffix.slice(keywordLength).includes(">");
 }
 
+// The response keywords are matched case-insensitively, but only the keyword
+// itself and the one boundary character behind it decide the match, so the
+// comparison inspects that bounded prefix and nothing more. Lowercasing the
+// whole remaining suffix made every literal "<" in the answer re-case the rest
+// of it, so a text with N of them lowercased O(N^2) characters while the
+// answers stayed the same. Bounding the prefix keeps them identical: the
+// longest keyword plus its boundary is the only span any of the four checks
+// below can read.
 function isUnfinishedResponse(suffix) {
-  const lower = suffix.toLowerCase();
   const open = "<response";
   const close = "</response";
+  const scanLength = Math.max(open.length, close.length) + 1;
+  const lower = suffix.slice(0, scanLength).toLowerCase();
   if (open.startsWith(lower) || close.startsWith(lower)) return true;
   if (lower.startsWith(open) && responseBoundaryHolds(suffix, open.length)) return true;
   if (lower.startsWith(close) && responseBoundaryHolds(suffix, close.length)) return true;

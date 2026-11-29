@@ -57380,12 +57380,12 @@
       "id": "src/shared/components/Toggle.js#Toggle",
       "sourcePath": "src/shared/components/Toggle.js",
       "symbol": "Toggle",
-      "sourceSha256": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+      "sourceSha256": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: Toggle maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-actions-toggle--states",
         "production-shared-actions-toggle--connection-row-active-switch",
@@ -57393,13 +57393,7 @@
         "production-shared-actions-toggle--working-state",
         "production-shared-actions-toggle--rtl-knob"
       ],
-      "approvedScenarioIds": [
-        "production-shared-actions-toggle--states",
-        "production-shared-actions-toggle--connection-row-active-switch",
-        "production-shared-actions-toggle--timeline-live-toggle",
-        "production-shared-actions-toggle--working-state",
-        "production-shared-actions-toggle--rtl-knob"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-actions-toggle--states",
@@ -57412,7 +57406,7 @@
             "sizes"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "States renders labeled and aria-labeled switches in checked, unchecked, disabled, sm, md, and lg states. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57429,7 +57423,7 @@
             "icon-only active switch"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "ConnectionRowActiveSwitch renders checked small switch with ariaLabel Disable connection. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57446,7 +57440,7 @@
             "icon-only live switch"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "TimelineLiveToggle renders checked switch named Live timeline updates. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57463,7 +57457,7 @@
             "controlled transition"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "WorkingState clicks Live timeline updates and asserts component-owned output Live updates on.",
@@ -57477,7 +57471,7 @@
             "RTL geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "RtlKnob renders checked icon-only switch with RTL direction; knob itself is aria-hidden geometry. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57488,37 +57482,139 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: Toggle maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Current source/CSF audit: Toggle maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-actions-toggle--states",
+            "production-shared-actions-toggle--connection-row-active-switch",
+            "production-shared-actions-toggle--timeline-live-toggle",
+            "production-shared-actions-toggle--working-state",
+            "production-shared-actions-toggle--rtl-knob"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-actions-toggle--states",
+              "storyId": "production-shared-actions-toggle--states",
+              "runtimeArtifactId": "production-shared-actions-toggle--states",
+              "axes": [
+                "checked",
+                "unchecked",
+                "disabled",
+                "sizes"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "States renders labeled and aria-labeled switches in checked, unchecked, disabled, sm, md, and lg states. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "Enable request logging"
+              }
+            },
+            {
+              "id": "production-shared-actions-toggle--connection-row-active-switch",
+              "storyId": "production-shared-actions-toggle--connection-row-active-switch",
+              "runtimeArtifactId": "production-shared-actions-toggle--connection-row-active-switch",
+              "axes": [
+                "icon-only active switch"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "ConnectionRowActiveSwitch renders checked small switch with ariaLabel Disable connection. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "Disable connection"
+              }
+            },
+            {
+              "id": "production-shared-actions-toggle--timeline-live-toggle",
+              "storyId": "production-shared-actions-toggle--timeline-live-toggle",
+              "runtimeArtifactId": "production-shared-actions-toggle--timeline-live-toggle",
+              "axes": [
+                "icon-only live switch"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "TimelineLiveToggle renders checked switch named Live timeline updates. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "Live timeline updates"
+              }
+            },
+            {
+              "id": "production-shared-actions-toggle--working-state",
+              "storyId": "production-shared-actions-toggle--working-state",
+              "runtimeArtifactId": "production-shared-actions-toggle--working-state",
+              "axes": [
+                "controlled transition"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "WorkingState clicks Live timeline updates and asserts component-owned output Live updates on.",
+              "expectedVisibleText": "Live updates on"
+            },
+            {
+              "id": "production-shared-actions-toggle--rtl-knob",
+              "storyId": "production-shared-actions-toggle--rtl-knob",
+              "runtimeArtifactId": "production-shared-actions-toggle--rtl-knob",
+              "axes": [
+                "RTL geometry"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "RtlKnob renders checked icon-only switch with RTL direction; knob itself is aria-hidden geometry. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "RTL checked toggle"
+              }
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: Toggle maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/components/Toggle.js#switchButton",
       "sourcePath": "src/shared/components/Toggle.js",
       "symbol": "switchButton",
-      "sourceSha256": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+      "sourceSha256": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: switchButton maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-actions-toggle--states",
         "production-shared-actions-toggle--working-state",
         "production-shared-actions-toggle--rtl-knob"
       ],
-      "approvedScenarioIds": [
-        "production-shared-actions-toggle--states",
-        "production-shared-actions-toggle--working-state",
-        "production-shared-actions-toggle--rtl-knob"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-actions-toggle--states",
@@ -57528,7 +57624,7 @@
             "switch control geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "Toggle's switchButton is rendered for every state; labeled variant wires Enable request logging to button. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57545,7 +57641,7 @@
             "click"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "WorkingState clicks switchButton by accessible label and changes checked state. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57562,7 +57658,7 @@
             "RTL geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "RtlKnob's only component output is switchButton, named RTL checked toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57573,16 +57669,86 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: switchButton maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Current source/CSF audit: switchButton maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-actions-toggle--states",
+            "production-shared-actions-toggle--working-state",
+            "production-shared-actions-toggle--rtl-knob"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-actions-toggle--states",
+              "storyId": "production-shared-actions-toggle--states",
+              "runtimeArtifactId": "production-shared-actions-toggle--states",
+              "axes": [
+                "switch control geometry"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "Toggle's switchButton is rendered for every state; labeled variant wires Enable request logging to button. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "Enable request logging"
+              }
+            },
+            {
+              "id": "production-shared-actions-toggle--working-state",
+              "storyId": "production-shared-actions-toggle--working-state",
+              "runtimeArtifactId": "production-shared-actions-toggle--working-state",
+              "axes": [
+                "click"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "WorkingState clicks switchButton by accessible label and changes checked state. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "Live timeline updates"
+              }
+            },
+            {
+              "id": "production-shared-actions-toggle--rtl-knob",
+              "storyId": "production-shared-actions-toggle--rtl-knob",
+              "runtimeArtifactId": "production-shared-actions-toggle--rtl-knob",
+              "axes": [
+                "RTL geometry"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Toggle.js": "004a3af78c06d9c35f79ad6bc64458f3180f8350b606254a5a19ba3101d80b9d",
+                "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
+              },
+              "proposedSourceEvidence": "RtlKnob's only component output is switchButton, named RTL checked toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "switch",
+                "name": "RTL checked toggle"
+              }
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: switchButton maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/components/TokenSaverPolicyFields.js#TokenSaverPolicyFields",
@@ -64960,12 +65126,12 @@
       "id": "src/shared/ui/components/Toggle.jsx#Toggle",
       "sourcePath": "src/shared/ui/components/Toggle.jsx",
       "symbol": "Toggle",
-      "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+      "sourceSha256": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-choice-toggle--default",
         "durin-ds-choice-toggle--off",
@@ -64974,14 +65140,7 @@
         "durin-ds-choice-toggle--disabled",
         "durin-ds-choice-toggle--settings-card"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-choice-toggle--default",
-        "durin-ds-choice-toggle--off",
-        "durin-ds-choice-toggle--on",
-        "durin-ds-choice-toggle--sizes",
-        "durin-ds-choice-toggle--disabled",
-        "durin-ds-choice-toggle--settings-card"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-choice-toggle--default",
@@ -64994,7 +65153,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Default resolves to durin-ds-choice-toggle--default; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -65008,7 +65167,7 @@
             "checked"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Off resolves to durin-ds-choice-toggle--off; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -65023,7 +65182,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export On resolves to durin-ds-choice-toggle--on; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -65040,7 +65199,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Sizes resolves to durin-ds-choice-toggle--sizes; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -65059,7 +65218,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Disabled resolves to durin-ds-choice-toggle--disabled; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -65077,7 +65236,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export SettingsCard resolves to durin-ds-choice-toggle--settings-card; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -65085,14 +65244,9 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "boundedSourceReview": {
         "id": "src/shared/ui/components/Toggle.jsx#Toggle",
         "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
@@ -65154,24 +65308,149 @@
         "missingBranches": []
       },
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-choice-toggle--default",
+            "durin-ds-choice-toggle--off",
+            "durin-ds-choice-toggle--on",
+            "durin-ds-choice-toggle--sizes",
+            "durin-ds-choice-toggle--disabled",
+            "durin-ds-choice-toggle--settings-card"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-choice-toggle--default",
+              "storyId": "durin-ds-choice-toggle--default",
+              "runtimeArtifactId": "durin-ds-choice-toggle--default",
+              "axes": [
+                "checked",
+                "label",
+                "description",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Default resolves to durin-ds-choice-toggle--default; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
+              "expectedVisibleText": "Proxy tokens as they arrive instead of buffering."
+            },
+            {
+              "id": "durin-ds-choice-toggle--off",
+              "storyId": "durin-ds-choice-toggle--off",
+              "runtimeArtifactId": "durin-ds-choice-toggle--off",
+              "axes": [
+                "checked"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Off resolves to durin-ds-choice-toggle--off; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedVisibleText": null
+            },
+            {
+              "id": "durin-ds-choice-toggle--on",
+              "storyId": "durin-ds-choice-toggle--on",
+              "runtimeArtifactId": "durin-ds-choice-toggle--on",
+              "axes": [
+                "selected",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export On resolves to durin-ds-choice-toggle--on; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedVisibleText": null
+            },
+            {
+              "id": "durin-ds-choice-toggle--sizes",
+              "storyId": "durin-ds-choice-toggle--sizes",
+              "runtimeArtifactId": "durin-ds-choice-toggle--sizes",
+              "axes": [
+                "sizes",
+                "checked",
+                "label",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Sizes resolves to durin-ds-choice-toggle--sizes; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
+              "expectedVisibleText": "Small (sm) — 30×17px track"
+            },
+            {
+              "id": "durin-ds-choice-toggle--disabled",
+              "storyId": "durin-ds-choice-toggle--disabled",
+              "runtimeArtifactId": "durin-ds-choice-toggle--disabled",
+              "axes": [
+                "disabled",
+                "checked",
+                "unchecked",
+                "label",
+                "description",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Disabled resolves to durin-ds-choice-toggle--disabled; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
+              "expectedVisibleText": "Unavailable on the current plan."
+            },
+            {
+              "id": "durin-ds-choice-toggle--settings-card",
+              "storyId": "durin-ds-choice-toggle--settings-card",
+              "runtimeArtifactId": "durin-ds-choice-toggle--settings-card",
+              "axes": [
+                "settings-composition",
+                "checked",
+                "unchecked",
+                "disabled",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export SettingsCard resolves to durin-ds-choice-toggle--settings-card; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
+              "expectedVisibleText": "Debug logging"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/Toggle.jsx#switchButton",
       "sourcePath": "src/shared/ui/components/Toggle.jsx",
       "symbol": "switchButton",
-      "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+      "sourceSha256": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-choice-toggle--default"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-choice-toggle--default"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-choice-toggle--default",
@@ -65183,7 +65462,7 @@
             "labeled-parent"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
@@ -65191,14 +65470,9 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "boundedSourceReview": {
         "id": "src/shared/ui/components/Toggle.jsx#switchButton",
         "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
@@ -65231,7 +65505,45 @@
         ]
       },
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-choice-toggle--default"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-choice-toggle--default",
+              "storyId": "durin-ds-choice-toggle--default",
+              "runtimeArtifactId": "durin-ds-choice-toggle--default",
+              "axes": [
+                "text",
+                "controls",
+                "labeled-parent"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Toggle.jsx": "813c1cfbcf6d9451df5114aa22e736d64419410a0f83a243cad53795bcd3a6e6",
+                "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
+              },
+              "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
+              "expectedVisibleText": "Stream responses"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/Tooltip.jsx#Tooltip",
@@ -106445,9 +106757,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "a177fce1795eb504627bc1564944fcc6c8152d661a989cad8cb75db9fc9af34d",
-    "sourceCensusSha256": "bec3187c767c5ea2191724e49d89085be10a4d9e83958efd1a899d949b2ca91f",
-    "pendingRows": 480,
-    "retainedApprovedRows": 191,
+    "sourceCensusSha256": "0d7b9a04c92e538ace774ec49335504bf3183ed1008986fc390f7ce6b1af8f67",
+    "pendingRows": 484,
+    "retainedApprovedRows": 187,
     "pendingReferences": 1508,
     "runtimeStatus": "pending"
   }

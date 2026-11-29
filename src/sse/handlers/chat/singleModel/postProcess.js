@@ -1,3 +1,4 @@
+import { preserveRouteResponse } from "open-sse/services/combo.js";
 import { codexBillingQuotaCode } from "open-sse/shared/codexQuotaWindow.js";
 import { markAccountUnavailable } from "../../../services/auth.js";
 import { withRouteResponseHeaders } from "open-sse/utils/routeResponseHeaders.js";
@@ -87,7 +88,7 @@ export async function holdForEarlyEof(response, peekMs = STREAM_EARLY_EOF_PEEK_M
   });
   const failed = (peek.outcome === "empty" || peek.outcome === "error") &&
   !isRequestScopedStreamError(peek.streamError);
-  return { response: replay, failed };
+  return { response: preserveRouteResponse(response, replay), failed };
 }
 
 async function handleSuccess(ctx, state, attempt, result) {
@@ -95,13 +96,13 @@ async function handleSuccess(ctx, state, attempt, result) {
   const { credentials } = attempt;
   const headerOptions = { provider, model, attempts: Math.max(1, state.accountAttempts) };
   if (result.claudeFast) {
-    const response = withRouteResponseHeaders(result.response, headerOptions);
+    const response = preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions));
     response.claudeFast = true;
     return terminal(response);
   }
-  if (state.earlyEofOriginal || preferredConnectionId) return terminal(withRouteResponseHeaders(result.response, headerOptions));
+  if (state.earlyEofOriginal || preferredConnectionId) return terminal(preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions)));
   const held = await holdForEarlyEof(result.response);
-  if (!held.failed || requestAborted(request, requestSignal)) return terminal(withRouteResponseHeaders(held.response, { provider, model, attempts: Math.max(1, state.accountAttempts) }));
+  if (!held.failed || requestAborted(request, requestSignal)) return terminal(preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, { provider, model, attempts: Math.max(1, state.accountAttempts) })));
   // chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
   // accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
   // from a trusted executor failure frame while the peek reads it, so check after the
@@ -113,7 +114,7 @@ async function handleSuccess(ctx, state, attempt, result) {
     // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
     // account replays it, and the flag stops the outer transient and combo retries.
     // A genuine success above keeps its ordinary unflagged response.
-    const response = withRouteResponseHeaders(held.response, headerOptions);
+    const response = preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, headerOptions));
     response.upstreamPartialOutput = true;
     return terminal(response);
   }
@@ -131,11 +132,11 @@ function attachUpstreamRequestId(state, result) {
   if (!upstreamRequestId) return;
   const responseHeaders = new Headers(result.response.headers);
   responseHeaders.set("x-upstream-request-id", upstreamRequestId);
-  result.response = new Response(result.response.body, {
+  result.response = preserveRouteResponse(result.response, new Response(result.response.body, {
     status: result.response.status,
     statusText: result.response.statusText,
     headers: responseHeaders,
-  });
+  }));
   if (state.antigravityTimeoutResponse) result.response.skipAntigravityTimeoutReplay = true;
 }
 

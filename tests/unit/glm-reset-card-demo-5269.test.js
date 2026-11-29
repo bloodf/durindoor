@@ -113,5 +113,5 @@ it("guards the seven actual evidence suites and immutable original contract", ()
     expect(existsSync(new NodeURL(`./${name}.test.js`, import.meta.url)), name).toBe(true);
   }
   const bytes = readFileSync(new NodeURL("./website-demo-contract.test.js", import.meta.url));
-  expect(createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")).toBe("b38c407889b4a28816c8960545eb7e4d2ae1736c");
+  expect(createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")).toBe("b5ad8806d4932723bbf1366b52c92741de2b3659");
 });

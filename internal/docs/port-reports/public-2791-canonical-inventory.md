@@ -92,9 +92,14 @@ It produced no additional tracked story edits on the composed UI.
 `node node_modules/storybook/dist/bin/dispatcher.js build` completed successfully and produced the actual Storybook index.
 Each fixed parent manifest was independently passed through `reconcileStorybookInventory` from `scripts/sync-storybook-inventory.mjs` against that index.
 
-Both reconciled parents agree on all current row and reference data, including the 192 surviving approved rows.
-The union retains both parents' retirement records and all 36 differing historical reference-review chains.
+Both reconciled parents agree on current rows and on the 192 surviving approved rows.
+Historical reference-review chains are unioned. They are not identical reference data.
+The union retains both parents' retirement records and the provenance of 36 overlapping identities whose historical reference-review chains differ.
+The symmetric difference of those full historical reference-review payloads is 69.
 No approval identity was invented, and no pending row was promoted to approved.
+Public manifest `fc0d7cdcdc61ca7cb8829eeb9a16755423e1e7af` had 194 approved rows.
+Reconciliation against the resolved source retained 192.
+`src/app/(dashboard)/dashboard/endpoint/apiKeyPolicy.js#[module]` and `src/shared/ui/components/SegmentedControl.jsx#SegmentedControl` were demoted because their resolved source hashes changed.
 The canonical manifest was written once. Reconciliation is idempotent.
 Its blob is `99b1ef8f7753cf73798d004c0b0a19ee4156ebd4`.
 The result contains 670 rows, 1,512 references, 192 retained approved rows, and six historical retirement records.

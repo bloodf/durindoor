@@ -44,7 +44,7 @@ export function LegacyBadge({
   const resolvedVariant = LEGACY_VARIANT_CLASSES[variant] ? variant : "default";
   const resolvedSize = LEGACY_SIZE_CLASSES[size] ? size : "md";
 
-  return <BadgeMarkup className={cn("inline-flex items-center rounded-full font-medium whitespace-nowrap", LEGACY_VARIANT_CLASSES[resolvedVariant], LEGACY_SIZE_CLASSES[resolvedSize], className)} icon={icon} iconClass={cn("material-symbols-outlined leading-none", LEGACY_ICON_CLASSES[resolvedSize])} dotClass={dot ? cn("size-1.5 shrink-0 rounded-full", LEGACY_DOT_CLASSES[resolvedVariant]) : undefined} {...{ children, props }} />;
+  return <BadgeMarkup className={cn("inline-flex items-center rounded-full font-medium whitespace-nowrap", LEGACY_VARIANT_CLASSES[resolvedVariant], LEGACY_SIZE_CLASSES[resolvedSize], className)} icon={icon} legacy iconClass={cn("material-symbols-outlined leading-none", LEGACY_ICON_CLASSES[resolvedSize])} dotClass={dot ? cn("size-1.5 shrink-0 rounded-full", LEGACY_DOT_CLASSES[resolvedVariant]) : undefined} {...{ children, props }} />;
 }
 
 /**
@@ -91,11 +91,11 @@ export function Badge({ tone = "neutral", size = "md", icon, className = "", chi
   return <BadgeMarkup className={["inline-flex items-center rounded-full font-medium whitespace-nowrap", TONE_CLASSES[tone] || TONE_CLASSES.neutral, SIZE_CLASSES[size] || SIZE_CLASSES.md, className].filter(Boolean).join(" ")} icon={icon} iconClass={`material-symbols-outlined leading-none ${ICON_CLASSES[size] || ICON_CLASSES.md}`} {...{ children, props }} />;
 }
 
-function BadgeMarkup({ className, icon, iconClass, dotClass, children, props }) {
+function BadgeMarkup({ className, icon, iconClass, dotClass, children, props, legacy }) {
   return (
     <span className={className} {...props}>
       {dotClass && <span aria-hidden="true" className={dotClass} />}
-      {icon ? <span aria-hidden="true" className={iconClass}>{icon}</span> : null}
+      {legacy ? icon && <span aria-hidden="true" className={iconClass}>{icon}</span> : icon ? <span aria-hidden="true" className={iconClass}>{icon}</span> : null}
       {children}
     </span>
   );

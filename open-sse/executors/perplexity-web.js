@@ -114,6 +114,87 @@ function cleanResponse(text, strip = true) {
   return t;
 }
 
+// Streaming keeps the raw answer and the emitted cleaned text apart. The
+// client receives only the new suffix of the stable cleaned text. A trailing
+// unfinished citation or tag is held so a delimiter split across chunks is
+// not sent and then deleted. The hold is that suffix, not the rest of the
+// answer: completed text is not buffered until EOF and is not repeated.
+// cleanResponse is unchanged. Citations stay protected inside fenced, inline,
+// and <tool> regions. Grok, XML, and response cleanup stay global. Session
+// storage still cleans the raw answer once, under the same credential scope.
+function indexInCodeSpan(text, index) {
+  CODE_SPAN_RE.lastIndex = 0;
+  for (const match of text.matchAll(CODE_SPAN_RE)) {
+    const start = match.index;
+    if (index >= start && index < start + match[0].length) {
+      CODE_SPAN_RE.lastIndex = 0;
+      return true;
+    }
+  }
+  CODE_SPAN_RE.lastIndex = 0;
+  return false;
+}
+
+function isUnfinishedXml(suffix) {
+  const target = "<?xml";
+  if (suffix.length < target.length) return target.startsWith(suffix);
+  if (!suffix.startsWith(target)) return false;
+  const body = suffix.slice(target.length);
+  if (body.includes(">")) return false;
+  const question = body.indexOf("?");
+  return question === -1 || question === body.length - 1;
+}
+
+function responseBoundaryHolds(suffix, keywordLength) {
+  if (suffix.length === keywordLength) return true;
+  const boundary = suffix[keywordLength];
+  const word = (boundary >= "0" && boundary <= "9") ||
+    (boundary >= "A" && boundary <= "Z") ||
+    (boundary >= "a" && boundary <= "z") ||
+    boundary === "_";
+  if (word) return false;
+  return !suffix.slice(keywordLength).includes(">");
+}
+
+function isUnfinishedResponse(suffix) {
+  const lower = suffix.toLowerCase();
+  const open = "<response";
+  const close = "</response";
+  if (open.startsWith(lower) || close.startsWith(lower)) return true;
+  if (lower.startsWith(open) && responseBoundaryHolds(suffix, open.length)) return true;
+  if (lower.startsWith(close) && responseBoundaryHolds(suffix, close.length)) return true;
+  return false;
+}
+
+function isUnfinishedGrok(suffix) {
+  const head = "<grok:";
+  if (suffix.length < head.length) return head.startsWith(suffix);
+  return suffix.startsWith(head);
+}
+
+function unfinishedCleanHoldLength(cleaned) {
+  let holdStart = cleaned.length;
+  const citation = /\[\d*$/.exec(cleaned);
+  if (citation && !indexInCodeSpan(cleaned, citation.index)) holdStart = citation.index;
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] !== "<") continue;
+    const suffix = cleaned.slice(i);
+    const unfinished = isUnfinishedXml(suffix) || isUnfinishedResponse(suffix) || isUnfinishedGrok(suffix);
+    if (!unfinished) continue;
+    if (i < holdStart) holdStart = i;
+    break;
+  }
+  return cleaned.length - holdStart;
+}
+
+function nextCleanedDelta(raw, emitted, flush) {
+  const cleaned = cleanResponse(raw, false);
+  const hold = flush ? 0 : unfinishedCleanHoldLength(cleaned);
+  const stable = cleaned.slice(0, cleaned.length - hold);
+  if (!stable.startsWith(emitted)) return { delta: "", emitted };
+  return { delta: stable.slice(emitted.length), emitted: stable };
+}
+
 async function cancelAndReleaseReader(reader) {
   let timer = null;
   try {
@@ -477,6 +558,7 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
         })));
 
         let fullAnswer = "";
+        let emittedCleaned = "";
         let respBackendUuid = null;
 
         for await (const chunk of extractContent(eventStream, signal)) {
@@ -495,11 +577,24 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
             })));
             continue;
           }
-          if (chunk.done) {fullAnswer = chunk.answer || fullAnswer;break;}
+          if (chunk.done) {
+            fullAnswer = chunk.answer || fullAnswer;
+            const flushed = nextCleanedDelta(fullAnswer, emittedCleaned, true);
+            emittedCleaned = flushed.emitted;
+            if (flushed.delta) {
+              controller.enqueue(encoder.encode(sseChunk({
+                id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
+                choices: [{ index: 0, delta: { content: flushed.delta }, finish_reason: null, logprobs: null }]
+              })));
+            }
+            break;
+          }
           let dt = chunk.delta || "";
           if (dt) {
-            const previousAnswer = fullAnswer;
-            dt = cleanResponse(previousAnswer + dt, false).slice(previousAnswer.length);
+            const raw = isString(chunk.answer) ? chunk.answer : fullAnswer + dt;
+            const step = nextCleanedDelta(raw, emittedCleaned, false);
+            emittedCleaned = step.emitted;
+            dt = step.delta;
             if (dt) {
               controller.enqueue(encoder.encode(sseChunk({
                 id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,

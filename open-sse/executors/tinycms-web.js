@@ -49,13 +49,24 @@ function proxyKey(proxyOptions) {
   try { return JSON.stringify(proxyOptions ?? null); } catch { return "default"; }
 }
 
+/**
+ * The public IP that feeds the challenge signature. It is a setup probe: the
+ * transport sends it without the quota-bearing marker. It is cached per route
+ * (the proxy options) for the IP TTL. A probe that stalls, fails or returns
+ * no address falls back to the cached address or to the loopback default; the
+ * caller signal still cancels the probe.
+ */
 async function getPublicIp(fetcher, proxyOptions, signal) {
   const key = proxyKey(proxyOptions);
   const cached = ipCache.get(key);
   if (cached && Date.now() - cached.at < IP_TTL_MS) return cached.ip;
   try {
+    // The probe owns a local 5s deadline. The shared transport deadline is 60s,
+    // and a stalled IP lookup must not hold the whole request for a minute
+    // before the fallback runs. The caller's signal still cancels the probe.
+    const timeout = AbortSignal.timeout(5000);
     // No credential travels to the IP service, so its redirects stay allowed.
-    const res = await fetcher(IP_URL, { redirect: "follow", signal });
+    const res = await fetcher(IP_URL, { redirect: "follow", signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     const ip = (await res.json())?.ip;
     if (isString(ip) && ip) { ipCache.set(key, { ip, at: Date.now() }); return ip; }
   } catch { /* the IP only feeds the signature; fall back like the upstream client */ }

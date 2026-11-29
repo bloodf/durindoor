@@ -3,6 +3,8 @@ import { FREE_MODEL_BUDGETS } from "../../open-sse/config/freeModelCatalog.data.
 import { RETIRED_FREE_ROWS } from "../../open-sse/config/freeModelCatalog.retired.data.js";
 import { isFreeModel, providerHasFreeModels } from "../../open-sse/config/freeModelCatalog.js";
 import deepinfra from "../../open-sse/providers/registry/deepinfra.js";
+import { DEEPINFRA_VIDEO_MODELS } from "../../open-sse/services/providerParity/native-deepinfra-video/config.js";
+import { embeddingModels, rerankModels } from "../../open-sse/services/providerParity/native-deepinfra-embedding-rerank/config.js";
 
 // OmniRoute #21432, implementation a521b745ebc1af667285ae66dbb96bc2729d3287.
 describe("DeepInfra historical free offer", () => {
@@ -23,7 +25,14 @@ describe("DeepInfra historical free offer", () => {
       expect(row).toMatchObject({ monthlyTokens: 0, creditTokens: 0, freeType: "discontinued", poolKey: "deepinfra", tos: "caution" });
     }
     expect(RETIRED_FREE_ROWS.filter((row) => row.provider === "deepinfra")).toEqual([]);
-    expect(deepinfra).toMatchObject({ id: "deepinfra", models: [], passthroughModels: true, modelsFetcher: { url: "https://api.deepinfra.com/v1/openai/models", type: "openai" } });
+    expect(deepinfra).toMatchObject({ id: "deepinfra", passthroughModels: true, modelsFetcher: { url: "https://api.deepinfra.com/v1/openai/models", type: "openai" } });
+    // Chat stays dynamic. Only the three qualified native catalogs are static.
+    expect(deepinfra.models.filter(({ kind }) => !["video", "embedding", "rerank"].includes(kind))).toEqual([]);
+    expect(deepinfra.models).toEqual([
+      ...DEEPINFRA_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })),
+      ...embeddingModels.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
+      ...rerankModels.map(({ id, name }) => ({ id, name, kind: "rerank" })),
+    ]);
   });
 
   it("excludes discontinued offers while honoring other free and paid evidence", () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import NativeButton from "./ButtonRenderer.jsx";
+
 /**
  * The UI Button changes classes and icon DOM, and its V5 branch infers icons;
  * it cannot preserve this legacy surface with its current props.
@@ -104,13 +106,9 @@ export default function Button({
     .join(" ");
 
   return (
-    <button
-      {...rest}
-      type={type}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      className={classes}
-    >
+    <NativeButton rest={rest} type={type} disabled={disabled || loading}
+      loading={loading} className={classes}>
+
       {loading ? (
         <ButtonIcon name="progress_activity" spin size={size} />
       ) : icon ? (
@@ -118,6 +116,6 @@ export default function Button({
       ) : null}
       {children}
       {iconRight && !loading ? <ButtonIcon name={iconRight} size={size} /> : null}
-    </button>
+    </NativeButton>
   );
 }

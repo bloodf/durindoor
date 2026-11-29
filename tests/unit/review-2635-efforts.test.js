@@ -35,6 +35,16 @@ describe("unlisted OpenAI Responses family effort metadata (#2635)", () => {
     expect(effortFor("minimal", caps)).toBe("low");
   });
 
+  it("clamps declared tiers by rank without accidentally disabling reasoning", () => {
+    const low = customCaps({ thinkingEfforts: ["none", "low"] });
+    expect(effortFor("high", low)).toBe("low");
+    expect(effortFor("max", low)).toBe("low");
+    expect(effortFor("extreme", low)).toBe("low");
+    expect(effortFor("extreme", customCaps({ thinkingEfforts: ["none", "low", "high"] }))).toBe("high");
+    const high = customCaps({ thinkingEfforts: ["medium", "xhigh"] });
+    expect(effortFor("high", high)).toBe("xhigh");
+  });
+
   it("honors declared efforts from synced metadata without operator keys", () => {
     const caps = { ...getCapabilitiesForModel("openai", MODEL), thinkingEfforts: ["medium", "xhigh"] };
     expect(effortFor("max", caps)).toBe("xhigh");
@@ -45,7 +55,14 @@ describe("unlisted OpenAI Responses family effort metadata (#2635)", () => {
     expect(effortFor("max")).toBe("max");
     expect(effortFor("xhigh")).toBe("xhigh");
     expect(effortFor("ultra")).toBe("max");
+    expect(effortFor("extreme")).toBe("high");
+    expect(effortFor("high", customCaps({ thinkingEfforts: ["default"] }))).toBe("high");
     expect(translate({ reasoning: { effort: "ultra" } }).reasoning?.effort).toBe("max");
+  });
+
+  it("rejects an explicit empty effort list instead of the unlisted fallback", () => {
+    expect(() => effortFor("extreme", customCaps({ thinkingEfforts: [] }))).toThrow(/cannot enable reasoning/);
+    expect(() => effortFor("high", customCaps({ thinkingEfforts: [] }))).toThrow(/cannot enable reasoning/);
   });
 
   it("omits reasoning for none when levels are unknown instead of sending an unverified none", () => {

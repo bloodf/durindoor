@@ -120,7 +120,7 @@ export async function killGroup(pid, { kill = process.kill, members = processGro
 // Reserve cleanup time inside the command ceiling. Close alone is not proof
 // that workers exited; cleanup failures must reach the caller and fail the gate.
 export function runSupervised(command, args, { cwd, env = process.env, timeoutMs = COMMAND_TIMEOUT_MS,
-  operations = {} } = {}) {
+  operations = {}, label = "command", reportFile } = {}) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const deadline = startedAt + timeoutMs;
@@ -132,23 +132,48 @@ export function runSupervised(command, args, { cwd, env = process.env, timeoutMs
       resolve({ code: null, signal: null, timedOut: false, error, startedAt, durationMs: 0 });
       return;
     }
+    let phase = "running";
+    let exitCode = null;
+    let exitSignal = null;
+    const snapshot = () => {
+      let completedSuites = null;
+      let lastCompletedTest = null;
+      // Read only bounded report metadata, never test output or environment values.
+      try {
+        if (reportFile && fs.statSync(reportFile).size <= 16 * 1024 * 1024) {
+          const report = readFreshReport(reportFile, startedAt);
+          const completed = (report.testResults || []).filter(row => ["passed", "failed"].includes(row.status));
+          completedSuites = completed.length;
+          const name = completed.at(-1)?.name;
+          if (name) lastCompletedTest = path.basename(name).slice(0, 160);
+        }
+      } catch {}
+      return { label, phase, elapsedMs: Date.now() - startedAt, exitCode, exitSignal,
+        stdio: "inherited", outputBackpressure: "not observable with inherited descriptors",
+        completedSuites, lastCompletedTest };
+    };
+    let timeoutDiagnostic = null;
     let timedOut = false;
     let finishing = false;
     const finish = async (result) => {
       if (finishing) return;
       finishing = true;
       clearTimeout(timer);
+      phase = "cleanup";
       try {
         if (child.pid) await killGroup(child.pid, { ...operations, deadline: Math.min(deadline, Date.now() + grace) });
       } catch (error) {
         result.error = result.error ? new AggregateError([result.error, error], "command and cleanup failed") : error;
       }
-      resolve({ timedOut, startedAt, durationMs: Date.now() - startedAt, ...result });
+      resolve({ timedOut, timeoutDiagnostic, startedAt, durationMs: Date.now() - startedAt, ...result });
     };
     const timer = setTimeout(() => {
       timedOut = true;
+      timeoutDiagnostic = snapshot();
+      console.error(`test:ci timeout diagnostic ${JSON.stringify(timeoutDiagnostic)}`);
       void finish({ code: null, signal: null });
     }, Math.max(0, timeoutMs - grace));
+    child.on("exit", (code, signal) => { exitCode = code; exitSignal = signal; phase = "exited-awaiting-close"; });
     child.on("error", (error) => { void finish({ code: null, signal: null, error }); });
     child.on("close", (code, signal) => { void finish({ code, signal }); });
   });
@@ -193,7 +218,7 @@ export async function runCi({ env = process.env } = {}) {
     const file = batchReportPath(i);
     fs.rmSync(file, { force: true });
     console.log(`test:ci: batch ${i + 1}/${batches.length} start (${batches[i].length} files)`);
-    const result = await runSupervised(process.execPath, fullBatchArgs(testsDir, batches[i], file), { cwd: testsDir, env });
+    const result = await runSupervised(process.execPath, fullBatchArgs(testsDir, batches[i], file), { cwd: testsDir, env, label: `batch ${i + 1}/${batches.length}`, reportFile: file });
     assertCompleted(`Vitest batch ${i + 1}`, result);
     const report = readFreshReport(file, result.startedAt);
     validateVitestExecution(report, result.code ?? 1, result.signal);

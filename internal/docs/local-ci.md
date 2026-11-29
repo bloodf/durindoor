@@ -265,3 +265,9 @@ The #2684 classification above depends on `/proc/<pid>/environ`, `status` uids
 and clock-tick start times, none of which stock macOS exposes, so it does not
 carry over. Until a validated native process-identity source exists, macOS
 cleanup stays fail-closed. Run the browser checkpoint on Linux.
+
+### Batch timeout diagnostics
+
+Before timeout cleanup, the runner emits one bounded JSON diagnostic with batch label, elapsed milliseconds, lifecycle phase and observed exit code/signal. `running` means no exit event was observed; `exited-awaiting-close` indicates shutdown or inherited descriptor delay. Completed suite count and the last completed suite basename are included when a fresh, bounded JSON report exists. Missing report metadata does not prove tests are still executing.
+
+Output uses inherited descriptors: the runner has no forwarding queue. External output backpressure remains unobservable and cannot be distinguished from slow execution from this diagnostic alone. A completed report while the process remains running suggests shutdown delay; confirm with a targeted reproduction before changing behavior. Cleanup remains inside the 300000 ms ceiling.

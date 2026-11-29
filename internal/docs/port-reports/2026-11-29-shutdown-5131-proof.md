@@ -20,15 +20,29 @@ The local scanner rereads each candidate's command and checks that the live comm
 
 ## Independent gate and historical attempt
 
-The parent checkout's retained `.orq/units/qualify-frozen-shutdown-5131/gate-1.json` records **PASS** at `11576fbe047e40b33f019a757b3eeea0ecb14f28`: setup, evidence and checks each exited 0. The independent evidence reports three files and **33 tests passed** for:
+The parent checkout's retained `.orq/units/qualify-frozen-shutdown-5131/gate-1.json` records **PASS** at `11576fbe047e40b33f019a757b3eeea0ecb14f28`: setup, evidence and checks each exited 0. The independent evidence reports three files and **33 tests passed**.
+
+The successful gate command is the `qualify-frozen-shutdown-5131` evidence command in the parent plan. It creates a private environment, changes to `tests`, and runs `unit/...` selectors. It is not a repository-root invocation:
+
+```sh
+dd_proof_root=$(mktemp -d /var/tmp/dd-proof.XXXXXX) || exit 1; mkdir -p "$dd_proof_root/home" "$dd_proof_root/data" "$dd_proof_root/tmp" "$dd_proof_root/cache"; cd tests || exit 1; exec env -i PATH="$PATH" LANG=C.UTF-8 LC_ALL=C.UTF-8 CI=1 TZ=UTC HOME="$dd_proof_root/home" DATA_DIR="$dd_proof_root/data" TMPDIR="$dd_proof_root/tmp" XDG_CACHE_HOME="$dd_proof_root/cache" timeout 295 node node_modules/vitest/vitest.mjs run unit/process-scan.test.js unit/review-cli-process-fixes.test.js unit/cli-launcher-process.test.js --maxWorkers=2
+```
+
+After that private-environment setup and `cd tests`, the runner-only snippet is:
+
+```sh
+timeout 295 node node_modules/vitest/vitest.mjs run unit/process-scan.test.js unit/review-cli-process-fixes.test.js unit/cli-launcher-process.test.js --maxWorkers=2
+```
+
+That snippet is only the runner. It is not the gate command. This is a scoped mocked-fixture gate, not a live cross-platform or updater end-to-end proof. It was not rerun for this report.
+
+The earlier author attempt remains historical evidence, and it is a different invocation. From the unprovisioned author worktree root it ran:
 
 ```sh
 timeout 295 node node_modules/vitest/vitest.mjs run tests/unit/process-scan.test.js tests/unit/review-cli-process-fixes.test.js tests/unit/cli-launcher-process.test.js --maxWorkers=2
 ```
 
-This is a scoped mocked-fixture gate, not a live cross-platform or updater end-to-end proof. It was not rerun for this report.
-
-The earlier author attempt remains historical evidence: the same three-file command exited 1 before collection with `MODULE_NOT_FOUND` for the root Vitest executable in the unprovisioned author worktree. No tests passed in that attempt. It does not supersede the later independent pass.
+That root invocation exited 1 before collection with `MODULE_NOT_FOUND` for the worktree-root Vitest executable. No tests passed. It does not supersede the later independent pass.
 
 ## Residuals and preserved constraints
 

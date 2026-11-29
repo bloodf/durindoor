@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
 import type { ProviderConfig } from "@oh-my-pi/pi-coding-agent";
 import durindoorExtension, { mapDurinDoorModels } from "./index";

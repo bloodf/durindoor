@@ -62827,12 +62827,12 @@
       "id": "src/shared/ui/components/Modal.jsx#Modal",
       "sourcePath": "src/shared/ui/components/Modal.jsx",
       "symbol": "Modal",
-      "sourceSha256": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+      "sourceSha256": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-overlays-modal--keyboard",
         "durin-ds-overlays-modal--nested",
@@ -62842,15 +62842,7 @@
         "durin-ds-overlays-modal--mobile",
         "durin-ds-overlays-modal--narrow-overflow"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-overlays-modal--keyboard",
-        "durin-ds-overlays-modal--nested",
-        "durin-ds-overlays-modal--busy",
-        "durin-ds-overlays-modal--cancel",
-        "durin-ds-overlays-modal--long-content",
-        "durin-ds-overlays-modal--mobile",
-        "durin-ds-overlays-modal--narrow-overflow"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-overlays-modal--keyboard",
@@ -62862,7 +62854,7 @@
             "keyboard"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx Keyboard play closes dialog and restores visible trigger `Open Keyboard modal`.",
@@ -62879,7 +62871,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Nested resolves to durin-ds-overlays-modal--nested; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -62896,7 +62888,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Busy resolves to durin-ds-overlays-modal--busy; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -62913,7 +62905,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Cancel resolves to durin-ds-overlays-modal--cancel; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -62928,7 +62920,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx LongContent play opens dialog and asserts final chronicle entry visible.",
@@ -62945,7 +62937,7 @@
             "mobile"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx Mobile play opens dialog and asserts responsive copy visible.",
@@ -62961,7 +62953,7 @@
             "narrow"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export NarrowOverflow resolves to durin-ds-overlays-modal--narrow-overflow; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -62969,16 +62961,154 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-overlays-modal--keyboard",
+            "durin-ds-overlays-modal--nested",
+            "durin-ds-overlays-modal--busy",
+            "durin-ds-overlays-modal--cancel",
+            "durin-ds-overlays-modal--long-content",
+            "durin-ds-overlays-modal--mobile",
+            "durin-ds-overlays-modal--narrow-overflow"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-overlays-modal--keyboard",
+              "storyId": "durin-ds-overlays-modal--keyboard",
+              "runtimeArtifactId": "durin-ds-overlays-modal--keyboard",
+              "axes": [
+                "text",
+                "controls",
+                "keyboard"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "Modal.stories.jsx Keyboard play closes dialog and restores visible trigger `Open Keyboard modal`.",
+              "expectedVisibleText": "Open Keyboard modal"
+            },
+            {
+              "id": "durin-ds-overlays-modal--nested",
+              "storyId": "durin-ds-overlays-modal--nested",
+              "runtimeArtifactId": "durin-ds-overlays-modal--nested",
+              "axes": [
+                "expanded",
+                "nested",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Nested resolves to durin-ds-overlays-modal--nested; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
+              "expectedVisibleText": "Parent dialog"
+            },
+            {
+              "id": "durin-ds-overlays-modal--busy",
+              "storyId": "durin-ds-overlays-modal--busy",
+              "runtimeArtifactId": "durin-ds-overlays-modal--busy",
+              "axes": [
+                "expanded",
+                "disabled",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Busy resolves to durin-ds-overlays-modal--busy; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
+              "expectedVisibleText": "Saving changes"
+            },
+            {
+              "id": "durin-ds-overlays-modal--cancel",
+              "storyId": "durin-ds-overlays-modal--cancel",
+              "runtimeArtifactId": "durin-ds-overlays-modal--cancel",
+              "axes": [
+                "expanded",
+                "dismissible",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Cancel resolves to durin-ds-overlays-modal--cancel; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
+              "expectedVisibleText": "Cancel edit"
+            },
+            {
+              "id": "durin-ds-overlays-modal--long-content",
+              "storyId": "durin-ds-overlays-modal--long-content",
+              "runtimeArtifactId": "durin-ds-overlays-modal--long-content",
+              "axes": [
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "Modal.stories.jsx LongContent play opens dialog and asserts final chronicle entry visible.",
+              "expectedVisibleText": "Chronicle entry 18: scrollable content keeps header and footer visible."
+            },
+            {
+              "id": "durin-ds-overlays-modal--mobile",
+              "storyId": "durin-ds-overlays-modal--mobile",
+              "runtimeArtifactId": "durin-ds-overlays-modal--mobile",
+              "axes": [
+                "text",
+                "controls",
+                "size",
+                "mobile"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "Modal.stories.jsx Mobile play opens dialog and asserts responsive copy visible.",
+              "expectedVisibleText": "Responsive modal leaves viewport padding on narrow screens."
+            },
+            {
+              "id": "durin-ds-overlays-modal--narrow-overflow",
+              "storyId": "durin-ds-overlays-modal--narrow-overflow",
+              "runtimeArtifactId": "durin-ds-overlays-modal--narrow-overflow",
+              "axes": [
+                "text",
+                "controls",
+                "narrow"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Modal.jsx": "06ef45aa5608aaba8d54716d146b87d2db811c9fa7ceaf94a5d74525bf32befa",
+                "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export NarrowOverflow resolves to durin-ds-overlays-modal--narrow-overflow; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
+              "expectedVisibleText": "Review an unusually detailed configuration before continuing"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/PageHeader.jsx#PageHeader",
@@ -106314,10 +106444,10 @@
   ],
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
-    "builtIndexSha256": "0257950122f915bb14a7435518ce1a67cf190d2d00840c26e58427c15551ebc7",
-    "sourceCensusSha256": "ee76342839ef087bb4ed9152547f44fd9beaf6e7423bcde41868dcfb7e33a696",
-    "pendingRows": 479,
-    "retainedApprovedRows": 192,
+    "builtIndexSha256": "a177fce1795eb504627bc1564944fcc6c8152d661a989cad8cb75db9fc9af34d",
+    "sourceCensusSha256": "bec3187c767c5ea2191724e49d89085be10a4d9e83958efd1a899d949b2ca91f",
+    "pendingRows": 480,
+    "retainedApprovedRows": 191,
     "pendingReferences": 1508,
     "runtimeStatus": "pending"
   }

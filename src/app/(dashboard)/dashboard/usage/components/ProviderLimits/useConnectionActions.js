@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { isBrowser } from "../../../../../../shared/utils/typeChecks.js";
 import { getQuotaCache, QUOTA_CACHE_KEY, reconcileConnectionsPage } from "./utils";
 
@@ -18,7 +18,12 @@ export function useConnectionActions({
   const [togglingId, setTogglingId] = useState(null);
   const [resettingLimitId, setResettingLimitId] = useState(null);
   const [refreshingTokenId, setRefreshingTokenId] = useState(null);
-  const [resetCreditsState, setResetCreditsState] = useState(null);
+  const [resetCreditsState, setResetCreditsStateInternal] = useState(null);
+  const modalGeneration = useRef(0);
+  const setResetCreditsState = useCallback((next) => {
+    modalGeneration.current += 1;
+    setResetCreditsStateInternal(next);
+  }, []);
 
   const handleResetLimit = useCallback(
     async (connectionId, provider, grantId) => {
@@ -54,6 +59,7 @@ export function useConnectionActions({
 
   const handleViewCodexResetCredits = useCallback(async (connection) => {
     setResetCreditsState({ connection, loading: true, error: null, data: null });
+    const generation = modalGeneration.current;
     try {
       const response = await fetch(`/api/usage/${connection.id}/codex-reset-credits`, { cache: "no-store" });
       const result = await response.json().catch(() => ({}));
@@ -66,16 +72,26 @@ export function useConnectionActions({
         const bTime = b.expiresAt ? new Date(b.expiresAt).getTime() : Number.POSITIVE_INFINITY;
         return aTime - bTime;
       });
+      if (generation !== modalGeneration.current) return;
       setResetCreditsState({ connection, loading: false, error: null, data: { kind: "codex", ...result, credits } });
     } catch (error) {
+      if (generation !== modalGeneration.current) return;
       setResetCreditsState({ connection, loading: false, error: error.message || "Failed to load Codex reset credits", data: null });
     }
-  }, []);
+  }, [setResetCreditsState]);
+
+  const handleViewGlmResetCards = useCallback((connection) => {
+    setResetCreditsState({ connection, data: { kind: "glm" } });
+  }, [setResetCreditsState]);
+  const handleGlmResetRefresh = useCallback(async (connection) => {
+    await fetchQuota(connection.id, "glm", { force: true });
+    setLastUpdated(new Date());
+  }, [fetchQuota, setLastUpdated]);
 
   // Claude grants arrive already parsed with the usage poll; no extra fetch needed.
   const handleViewClaudeResets = useCallback((connection, resetCredits) => {
     setResetCreditsState({ connection, loading: false, error: null, data: { kind: "claude", ...resetCredits } });
-  }, []);
+  }, [setResetCreditsState]);
 
   const handleDeleteConnection = useCallback(
     async (id) => {
@@ -191,6 +207,8 @@ export function useConnectionActions({
     handleResetLimit,
     handleViewCodexResetCredits,
     handleViewClaudeResets,
+    handleViewGlmResetCards,
+    handleGlmResetRefresh,
     handleDeleteConnection,
     handleToggleConnectionActive,
     handleRefreshToken,

@@ -4,7 +4,7 @@ import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookie
 import { isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
 import { tlsFetchChatGpt, proxyAgentForWebSocket, CHATGPT_BASE, browserHeaders, oaiHeaders } from "./session.js";
 import { delayWithAbort, fetchConversationDetail } from "./conversation.js";
-import { isImagePointer, extractImagePointers, imagePointerEntry } from "./image-pointers.js";
+import { isImagePointer, extractMessageImagePointers, imagePointerEntry } from "./image-pointers.js";
 
 
 /**
@@ -211,10 +211,10 @@ async function waitForImageViaWebSocket(wssUrl, conversationId, timeoutMs, ctx) 
           const m = data?.message;
           // The async image_gen result arrives as a TOOL-role message
           // ({"author":{"role":"tool","name":"t2uay3k.sj1i4kz"}}), so we
-          // accept tool messages here too — extractImagePointers does the
+          // accept tool messages here too — extractMessageImagePointers does the
           // actual content_type filtering.
           if (Array.isArray(m?.content?.parts)) {
-            for (const ptr of extractImagePointers(m.content?.parts ?? [])) {
+            for (const ptr of extractMessageImagePointers(m)) {
               const existing = found.get(ptr);
               found.set(
                 ptr,
@@ -222,7 +222,7 @@ async function waitForImageViaWebSocket(wssUrl, conversationId, timeoutMs, ctx) 
               );
             }
           }
-          if (m?.metadata && isObject(m.metadata)) {
+          if (["assistant", "tool"].includes(m?.author?.role) && m?.metadata && isObject(m.metadata)) {
             const md = m.metadata;
             const ptr = md.asset_pointer ?? md.image_asset_pointer;
             if (isImagePointer(ptr)) {
@@ -309,6 +309,11 @@ async function pollForAsyncImage(conversationId, ctx, opts = {}) {
   const pollDeadline = Math.max(deadline, Date.now() + 60_000);
   while (Date.now() < pollDeadline && !ctx.signal?.aborted) {
     const { detail } = await fetchConversationDetail(conversationId, ctx);
+    // #5324 also returns attachment-only conversation documents. These fields
+    // are inspected only during an already-confirmed async image wait.
+    const attachments = Array.isArray(detail?.attachments) ? detail.attachments : [];
+    const direct = [...new Set(attachments.map(a => a?.download_url).filter(v => isString(v) && /^https?:\/\//.test(v)))];
+    if (direct.length) return direct.map(pointer => ({ pointer }));
     const mapping = detail?.mapping;
     if (mapping) {
       // Prefer the newest message carrying image pointers, so a reused
@@ -318,7 +323,7 @@ async function pollForAsyncImage(conversationId, ctx, opts = {}) {
         const message = node?.message;
         const parts = message?.content?.parts;
         if (!Array.isArray(parts)) continue;
-        const pointers = extractImagePointers(parts).map((pointer) => ({
+        const pointers = extractMessageImagePointers(message).map((pointer) => ({
           pointer,
           messageId: message?.id,
         }));

@@ -1,0 +1,422 @@
+{
+  "report": "internal/docs/port-reports/2026-11-28-frozen-auth-packet-a.md",
+  "packet": "frozen-auth-packet-20261128",
+  "packetPath": ".orq/orders/frozen-auth-packet-20261128/packet.json",
+  "generatedOn": "2026-11-28",
+  "scope": "assigned residual heads only; read-only packet; source-only",
+  "localMainReference": "4697907ce0b7563b720f70c60b11deecb3e4fd19",
+  "localMainReferenceNote": "origin/main in this repository",
+  "launchHead": "562971726cc962f118f86d1e6fb535c4546db0bd",
+  "launchHeadBranch": "orq/tp47m5/qualify-frozen-auth-packet-a-2034-a1",
+  "wholeHeadParityClaim": false,
+  "executionStatus": "not-run",
+  "executionNote": "source-only packet: no dependency install, no test execution; every cited fixture was inspected in the current tree and explicitly not rerun",
+  "liveChecks": "account-only live checks waived by Heitor on 2026-11-28; the waiver does not waive code, offline proof, or a whole frozen head",
+  "upstreamIntake": "none; no network fetch, no new upstream scan, no changing PR ref; each head read only from its cached immutable base...head compare diff",
+  "sha256Verification": "all six cached diffs re-hashed and matched the recorded SHA256 and byte count",
+  "priorArtifactsNote": "supplied assessments are leads only; the 9router-freeze-pr-dispositions-* files they cite are absent from this tree",
+  "crossLaneClaimsConsultedNotCredited": [
+    {
+      "lane": "register-auth-03",
+      "subject": "Cursor / GrokCLI",
+      "state": "active, code outside this tree (branch orq/tp47m5/register-auth-03-a1 at a93e46b2135)",
+      "credited": false
+    },
+    {
+      "lane": "register-auth-06",
+      "subject": "CodeBuddy / Nous",
+      "state": "pending; internal/docs/port-reports/9router-3363-nous.md:5 records 'staged and not registered'",
+      "credited": false
+    },
+    {
+      "lane": "root unassigned code",
+      "subject": "CodeBuddy ck_5342/HOME5217, GLM 5269, OpenCodeGo 4991, Cloudflare 4957",
+      "state": "not examined",
+      "credited": false
+    }
+  ],
+  "heads": [
+    {
+      "repository": "decolua/9router",
+      "pr": 5381,
+      "base": "1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d",
+      "head": "ae46e3c2712bdf52efeef7cadc53fe388c487dd9",
+      "diffSHA256": "e0cc8ee2c6addb47fb6f35ca9501da4979ad0467bb8828767ce920f79093edaa",
+      "diffBytes": 27236,
+      "changedFiles": 8,
+      "functionalHunks": [
+        "open-sse/services/opencodeTlsClient.js: fresh impersonated session per request by default, close on stream complete/cancel, Connection: close, OPENCODE_TLS_FRESH=0 pooled mode, per-proxy session cache",
+        "open-sse/executors/opencode.js: 40-hex stable project id, per-request x-opencode-request, X-Session-Id header, explicit client session seeds",
+        "open-sse/utils/sessionManager.js: exclude x-client-request-id for the opencode scope",
+        "open-sse/executors/base.js: directFetchProxy flag and response body cancel on retry",
+        "open-sse/utils/proxyFetch.js: directFetch handles proxy egress when directFetchProxy is set",
+        "open-sse/services/lazyRuntime.js: pinned lazy runtime dependency versions"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/services/opencodeTlsClient.js:40",
+          "why": "one process-wide transport promise; the client is pooled, not per-request"
+        },
+        {
+          "path": "open-sse/services/opencodeTlsClient.js:92",
+          "why": "transportPromise ??= loadTransport() reuses that single transport for every request"
+        },
+        {
+          "path": "open-sse/utils/sessionManager.js:165",
+          "why": "x-client-request-id is skipped only for scope === 'kiro', so an opencode-scoped request id is still eligible as the client session id"
+        },
+        {
+          "path": "open-sse/executors/opencode.js:390",
+          "why": "x-opencode-project is the literal 'global'; no 40-hex workspace identity"
+        },
+        {
+          "path": "open-sse/executors/opencode.js:63",
+          "why": "User-Agent is the released v2 CLI form"
+        }
+      ],
+      "fixtureCase": {
+        "path": "tests/unit/opencode-tls-client.test.js:61",
+        "assertion": "expect(createTransport).toHaveBeenCalledOnce() pins pooled reuse, the opposite of upstream's new per-request default",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "actual_gap",
+      "creditedSubset": [
+        "TLS impersonation transport with the upstream cipher list at open-sse/services/opencodeTlsClient.js:13-31",
+        "per-proxy transport pool at open-sse/services/opencodeTlsClient.js:105-125",
+        "the four session headers at open-sse/executors/opencode.js:385-390"
+      ],
+      "remainingGap": [
+        "no per-request session, no close on stream complete/cancel, no Connection: close and no OPENCODE_TLS_FRESH gate locally, so 429 state chaining across a pooled session is not addressed",
+        "opencode scope still consumes x-client-request-id as a session seed, and there is no explicit prompt_cache_key / session_id / conversation_id client-session override"
+      ],
+      "activeClaim": "packet evidence target states 'TLS lifecycle credited'",
+      "activeClaimOutcome": "contradicted by inspection for this tree; the local client is pooled",
+      "excludedFacet": "impersonation / wire-parity User-Agent parity is out of this packet's scope; no parity claim is made",
+      "smallestNextEvidence": "offline unit file asserting two sequential requests create two transports and each closes on stream completion and on consumer cancel, plus an env-gated pooled case, plus a sessionManager case asserting an opencode-scoped x-client-request-id is not adopted"
+    },
+    {
+      "repository": "decolua/9router",
+      "pr": 5336,
+      "base": "1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d",
+      "head": "8fb491fd3bfa022af6c419f394697028977f5087",
+      "diffSHA256": "49c4c141dc6bd4fb43e806ec42477655eca589599fa9c50275f2dde70a0bc518",
+      "diffBytes": 37988,
+      "changedFiles": 14,
+      "functionalHunks": [
+        "src/sse/services/auth.js: API_KEY_REAUTH_MARKERS / OAUTH_REAUTH_MARKERS and isPermanentAuthFailure (oauth 401, api_key only on invalid-key markers), quarantine with testStatus reauth_required",
+        "src/lib/db/repos/connectionsRepo.js: legacy-name identity match, Claude account id agreement, re-enable a quarantined row on fresh credentials",
+        "src/app/(dashboard)/dashboard/providers/[id]/ConnectionRow.js + page.js: Reconnect action, dim only the identity block, Re-auth required label, access_token rows",
+        "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js: Re-auth required link",
+        "src/app/api/providers/[id]/route.js: accept authType api_key for apiKey updates",
+        "src/lib/oauth/providers/claude.js: map account uuid, organization uuid and account email",
+        "src/shared/utils/connectionStatus.js: reauth_required renders as the error variant"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "src/sse/services/auth/accountErrors.js:271-278",
+          "why": "Codex permanent-OAuth quarantine pins testStatus reauth_required and isActive false"
+        },
+        {
+          "path": "src/sse/services/auth/accountErrors.js:302-316",
+          "why": "durable-credential quarantine is provider-scoped"
+        },
+        {
+          "path": "src/lib/db/repos/connectionsRepo.js:118",
+          "why": "isDurableReauthPinned keeps the durable state across request success"
+        },
+        {
+          "path": "src/lib/db/repos/connectionsRepo.js:1001-1010",
+          "why": "request success must not clear a pinned reauth_required state"
+        },
+        {
+          "path": "open-sse/services/accountFallback.js:619-621",
+          "why": "isDurableCredentialProvider is true only for orcarouter, so the generic 401 quarantine has no local counterpart"
+        },
+        {
+          "path": "open-sse/services/accountFallback.js:627",
+          "why": "invalid-key versus model-permission discrimination regex"
+        },
+        {
+          "path": "src/app/(dashboard)/dashboard/providers/[id]/ConnectionRow.js:153",
+          "why": "the Reconnect action is gated on OAuth rows only, not access_token or hand-disabled OAuth rows"
+        },
+        {
+          "path": "src/app/(dashboard)/dashboard/providers/[id]/ConnectionRow.js:174",
+          "why": "opacity-60 is still applied to the whole row, so the repair button is dimmed"
+        },
+        {
+          "path": "src/shared/utils/connectionStatus.js:2",
+          "why": "isActive === false returns the neutral variant before any reauth_required check"
+        },
+        {
+          "path": "src/lib/oauth/providers.js:646-652",
+          "why": "Claude identity is stored as claudeAccountUuid / claudeOrgUuid under different key names than upstream"
+        }
+      ],
+      "fixtureCase": {
+        "path": "tests/unit/provider-signin-claude-parity.test.js:49",
+        "assertion": "expects providerSpecificData { claudeAccountUuid, claudeOrgUuid } and the mapped email for the Claude OAuth sign-in",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "actual_gap",
+      "creditedSubset": [
+        "durable reauth_required state exists and is cleared only by a successful credential replacement (src/lib/oauth/flowCompletion.js:95-113)",
+        "invalid-key versus permission discrimination exists as a regex at open-sse/services/accountFallback.js:627",
+        "Claude OAuth identity mapping exists under equivalent but differently named keys"
+      ],
+      "remainingGap": [
+        "quarantine is provider-scoped, so a generic apikey row answering 'Incorrect API key provided' and a Claude OAuth row answering 401 both keep the ordinary cooldown path instead of reauth_required",
+        "the repair path does not re-enable the row: src/lib/oauth/flowCompletion.js:67 adds isActive only for durable-credential providers and src/lib/db/repos/connectionsRepo.js:61-77 clears reauth state fields without setting isActive, so a successfully reconnected OAuth row stays isActive false",
+        "a quarantined row renders as the neutral disabled badge and offers no Reconnect for access_token rows"
+      ],
+      "activeClaim": "packet evidence target states 'Durable reauth exists' (supported) and 'invalid-key versus permission and repair paths uncompared' (now compared, both differ)",
+      "activeClaimOutcome": "durable reauth supported; the two uncompared facets are now disproved as equivalent",
+      "smallestNextEvidence": "offline connectionsRepo fixture asserting a reauth_required OAuth row re-authenticated with fresh tokens returns isActive true and testStatus active, plus a markAccountUnavailable fixture asserting an apikey row answering 'Incorrect API key provided' is quarantined while a 'Permission denied' row is not"
+    },
+    {
+      "repository": "decolua/9router",
+      "pr": 5324,
+      "base": "1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d",
+      "head": "318edf79ada0bc4b687a17a7b049a746980aca2d",
+      "diffSHA256": "907e526e4000a0d7334de7957bc0aa36578d8f98fc7f153ef71cbb705f70b85a",
+      "diffBytes": 21869,
+      "changedFiles": 3,
+      "functionalHunks": [
+        "open-sse/executors/chatgpt-web/imageGen.js: reject file_upload placeholders, add file-<16+> raw-text ids, send credentials and bearer token on the binary fetch",
+        "open-sse/executors/chatgpt-web/imageGenHttp.js: collect download_url from the conversation document, resolve it before file ids, authenticate the binary fetch by origin",
+        "tests/unit/chatgpt-web-image-gen.test.js: two new cases"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/executors/chatgpt-web/image-pointers.js:7",
+          "why": "UPLOAD_PLACEHOLDER_POINTER_RE rejects the file_upload placeholder"
+        },
+        {
+          "path": "open-sse/executors/chatgpt-web/image-pointers.js:11",
+          "why": "isImagePointer applies that filter to every asset pointer"
+        },
+        {
+          "path": "open-sse/executors/chatgpt-web/image-download.js:199-208",
+          "why": "a pointer resolves only through /backend-api/files/{id}/download and then /backend-api/conversation/{cid}/attachment/{fid}/download; no direct download_url from the conversation document is consumed"
+        },
+        {
+          "path": "open-sse/executors/chatgpt-web/image-download.js:140-159",
+          "why": "the binary fetch carries the bearer token and session cookie for chatgpt.com hosts"
+        }
+      ],
+      "fixtureCase": {
+        "path": "tests/unit/port-5324-chatgpt-upload-placeholder.test.js:21-38",
+        "assertion": "it.each over 'file-service://file_upload', 'sediment://file_upload_1', 'file_upload' asserts the wait keeps running and resolves to only the real pointer",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "actual_gap",
+      "creditedSubset": [
+        "the placeholder filter is implemented and pinned by an exact local fixture",
+        "the authenticated binary download is implemented with bearer token and session cookie"
+      ],
+      "remainingGap": [
+        "the upstream raw-text id forms have no local counterpart; no raw SSE scan for file-<16+> or file_00000000<hex24> exists under open-sse/executors/chatgpt-web/",
+        "a conversation document whose only image evidence is a download_url in attachments yields no image locally"
+      ],
+      "activeClaim": "packet evidence target states 'Placeholder filter credited' (supported) and 'raw-text and download_url forms uncompared' (now compared, both absent locally)",
+      "activeClaimOutcome": "placeholder filter credited; the two uncompared forms are absent, not merely uncompared",
+      "smallestNextEvidence": "offline fixture feeding a conversation document whose attachments[0].download_url points at a stubbed binary host and asserting an image is returned with no /backend-api/files/{id}/download call"
+    },
+    {
+      "repository": "decolua/9router",
+      "pr": 5298,
+      "base": "1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d",
+      "head": "7db4acfebf6723e0c8debceac39c7bb29792e6fc",
+      "diffSHA256": "0b89a92fd3785bd319ea258f5218bb1f7698f46a7a75606cc8fa7625c44e0e3e",
+      "diffBytes": 128327,
+      "changedFiles": 12,
+      "functionalHunks": [
+        "open-sse/services/opencodeServiceBridge.js: new 2529-line bridge that spawns the OpenCode CLI as a local daemon and relays over a WebSocket JSON-RPC client-mcp channel, with session recycling and rate-limit interception",
+        "open-sse/executors/opencode.js: dual-mode routing between the local daemon and the direct HTTP wire",
+        "src/shared/components/NoAuthProxyCard.js: 'Use Local Service Daemon' toggle for opencode",
+        "src/sse/services/auth.js: carry useServiceDaemon into the no-auth credential",
+        "7 new test files"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "open-sse/services/opencodeServiceBridge.js",
+          "why": "absent in qualified main 4697907ce0b7563b720f70c60b11deecb3e4fd19 and in launch HEAD 562971726cc962f118f86d1e6fb535c4546db0bd"
+        },
+        {
+          "path": "open-sse/executors/opencode.js:267",
+          "why": "execute prepares credentials and goes straight to the HTTP wire; there is no daemon branch"
+        },
+        {
+          "path": "src/shared/components/NoAuthProxyCard.js",
+          "why": "no 'Use Local Service Daemon' toggle; no match for useServiceDaemon in src/, open-sse/ or tests/"
+        },
+        {
+          "path": "internal/docs/port-reports/1072-composite-open-residuals.md:112-127",
+          "why": "prior artifact dispositions this head as not applicable on the host-execution authority boundary"
+        }
+      ],
+      "fixtureCase": {
+        "path": null,
+        "assertion": "none; no local fixture exercises a daemon lifecycle, client-mcp relay, PATH detection, session recycling or rate-limit interception",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "unresolved",
+      "creditedSubset": [],
+      "remainingGap": [
+        "the entire bridge is absent: no daemon lifecycle, no client-mcp relay, no PATH detection, no session recycling and no rate-limit interception"
+      ],
+      "activeClaim": "packet evidence target states 'Native client-MCP bridge decision missing; no service change authorized'",
+      "activeClaimOutcome": "unresolved by instruction: this packet makes no product decision and proposes no service, MCP or daemon change",
+      "smallestNextEvidence": "an explicit written product decision on the authority boundary plus a containment contract and threat model for the spawned process, and only then an offline fixture stubbing the daemon socket and asserting the routing branch and tool-namespace sanitisation"
+    },
+    {
+      "repository": "decolua/9router",
+      "pr": 5238,
+      "base": "f39d8f07481ae8518e93175f0ecaaafa61573c6c",
+      "head": "ff16d46345caa9bc28c3238a9a3b30007187bc9b",
+      "diffSHA256": "758547aeb9c149850507687033ebd4cb2818a10f2e0d4c33644120e9d91b70dc",
+      "diffBytes": 26689,
+      "changedFiles": 2,
+      "functionalHunks": [
+        "src/app/api/oauth/cursor/auto-import/route.js: macOS-only 25-row fuzzy LIKE lookup, bounded SQLITE_* error code, unified not-found message, Linux candidate paths and a which-cursor install probe, Windows manual-paste retention, finally-close of the database handle",
+        "tests/unit/oauth-cursor-auto-import.test.js: rewritten with exact-key and fuzzy mocks"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "src/lib/oauth/services/cursorLocalStore.js:34",
+          "why": "FUZZY_ROW_LIMIT = 25, the same bound as upstream"
+        },
+        {
+          "path": "src/lib/oauth/services/cursorLocalStore.js:107-115",
+          "why": "the fuzzy pass runs key LIKE ? AND key LIKE ? ORDER BY key LIMIT 25 and then applies a field-name regex"
+        },
+        {
+          "path": "src/lib/oauth/services/cursorLocalStore.js:31-33",
+          "why": "field-name patterns anchor the accepted key to a suffix, so a refreshToken row is not taken as the access token"
+        },
+        {
+          "path": "src/lib/oauth/services/cursorLocalStore.js:133-144",
+          "why": "readCursorLocalAuthSync closes the handle in finally and returns null on a failed open, which makes the route's diagnostic branch unreachable"
+        },
+        {
+          "path": "src/app/api/oauth/cursor/auto-import/route.js:38-40",
+          "why": "the sqlite3 CLI path is bounded with a 10s timeout"
+        },
+        {
+          "path": "src/app/api/oauth/cursor/auto-import/route.js:183-187",
+          "why": "only a bounded SQLITE_* code is reported"
+        },
+        {
+          "path": "src/app/api/oauth/cursor/auto-import/route.js:105-110",
+          "why": "the platform gate answers 400 Unsupported platform"
+        },
+        {
+          "path": "src/app/api/oauth/cursor/auto-import/route.js:114-126",
+          "why": "the Linux branch uses one hardcoded path and never lists the alternatives"
+        },
+        {
+          "path": "src/app/api/oauth/cursor/auto-import/route.js:150-154",
+          "why": "the Windows branch returns neither windowsManual nor dbPath"
+        }
+      ],
+      "fixtureCase": {
+        "path": "tests/unit/port-5238-cursor-import-fuzzy-keys.test.js:24-34",
+        "assertion": "'still finds renamed token, machine id and email keys behind many unrelated rows' with 40 noise rows; the companion case at :14-22 asserts a cursorAuth/refreshToken row is not imported as the access token",
+        "rerun": false
+      },
+      "secondaryFixtureCase": {
+        "path": "tests/unit/port-5238-cursor-import-open-error.test.js:23-32",
+        "assertion": "the reported error is exactly 'could not open it (SQLITE_CORRUPT)' / '(SQLITE_BUSY)' / 'could not open it', never the raw driver text",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "actual_gap",
+      "creditedSubset": [
+        "the bounded sqlite3 CLI fallback",
+        "the 25-row bounded native fuzzy lookup, matching upstream's bound",
+        "the finally-close of the database handle",
+        "the platform gate and the bounded SQLite error code"
+      ],
+      "remainingGap": [
+        "the bounded diagnostic is unreachable in production because readCursorLocalAuthSync flattens an open failure to null; the local fixture reaches the branch only through a mock that diverges from the real module",
+        "the Linux flow lists neither candidate path and never probes whether Cursor is installed",
+        "the Windows manual-paste flow (windowsManual, dbPath) is not retained",
+        "the local fuzzy pass is stricter than upstream's (runs on every platform, rejects a refreshToken row that upstream's '%token%' matcher would import); the stricter local behaviour is preserved as-is"
+      ],
+      "activeClaim": "packet evidence target states 'Bounded sqlite3 CLI present' (supported) and '25-row native fuzzy lookup uncompared' (now compared and present with the same bound)",
+      "activeClaimOutcome": "both named facets supported; three further head facets differ from upstream",
+      "smallestNextEvidence": "a route-level offline fixture where the SQLite driver fails on open and the response carries the SQLITE_* code (requires the open failure to surface out of readCursorLocalAuthSync), plus a Linux case asserting both candidate paths are reported"
+    },
+    {
+      "repository": "decolua/9router",
+      "pr": 5148,
+      "base": "f39d8f07481ae8518e93175f0ecaaafa61573c6c",
+      "head": "8e14a51c3c5063aae6dc412ee6eb19261e208e6a",
+      "diffSHA256": "801669af7d6269f091276e6026e29c46905273d08c297065b1ca69234260ffe8",
+      "diffBytes": 19722,
+      "changedFiles": 4,
+      "functionalHunks": [
+        "src/lib/codexCatalog.js: new module with resolveContextWindow, syncCodexCatalog and restartCodexDaemon",
+        "src/app/api/cli-tools/codex-profiles/route.js: per-profile contextWindow with a 1..100000000 integer bound, catalog sync and config pointer update",
+        "src/app/api/cli-tools/codex-settings/route.js: write model_context_window, delete model_max_output_tokens, publish model_catalog_json, restart the daemon, and clear both on DELETE",
+        "src/app/(dashboard)/dashboard/cli-tools/components/CodexToolCard.js: ContextWindowSelect presets and per-profile context override"
+      ],
+      "localSourceWitness": [
+        {
+          "path": "src/lib/cliTools/codexModelCatalog.js:155-167",
+          "why": "the equivalent catalog writer reads the bundled catalog through a bounded command"
+        },
+        {
+          "path": "src/lib/cliTools/codexModelCatalog.js:130-131",
+          "why": "the writer sets context_window and max_context_window from the catalog model, not from an explicit user override"
+        },
+        {
+          "path": "src/app/api/cli-tools/codex-settings/route.js:24",
+          "why": "the local catalog file is durindoor-models.json, not upstream's 9router-models.json"
+        },
+        {
+          "path": "src/app/api/cli-tools/codex-settings/route.js:93-137",
+          "why": "writeModelCatalog publishes the catalog and tolerates a failed publish"
+        },
+        {
+          "path": "src/app/api/cli-tools/codex-settings/route.js:271-292",
+          "why": "model_catalog_json is pointed at the published catalog"
+        },
+        {
+          "path": "src/app/api/cli-tools/codex-settings/route.js:445-447",
+          "why": "the clear path removes model_catalog_json when it matches the local catalog path"
+        },
+        {
+          "path": "src/lib/codexCatalog.js",
+          "why": "absent in both target trees"
+        },
+        {
+          "path": "src/app/api/cli-tools/codex-profiles/route.js",
+          "why": "absent in both target trees"
+        }
+      ],
+      "fixtureCase": {
+        "path": "tests/unit/port-omni-20105-codex-settings-writes.test.js:55-95",
+        "assertion": "the old catalog is kept when the new one cannot be published, an unchanged catalog is not rewritten, earlier files are restored when the auth write fails, and files it created are removed when a later write fails",
+        "rerun": false
+      },
+      "execution": "not-run",
+      "status": "actual_gap",
+      "creditedSubset": [
+        "a Codex catalog writer exists and is pinned by an exact local fixture for the write contract",
+        "the catalog pointer is written and cleared on reset"
+      ],
+      "remainingGap": [
+        "the explicit context override is absent: no model_context_window key is written to config.toml, there is no codex-profiles route carrying contextWindow, no ContextWindowSelect and no per-profile context override",
+        "upstream's model_max_output_tokens deletion and Codex daemon restart after a catalog change have no local counterpart"
+      ],
+      "activeClaim": "packet evidence target states 'Catalog writer exists' (supported under different file and catalog names) and 'explicit context override and clear behavior uncompared' (now compared: the override is absent; the clear path covers model_catalog_json only)",
+      "activeClaimOutcome": "catalog writer credited; explicit context override absent; clear behavior partially present",
+      "smallestNextEvidence": "an offline fixture against src/app/api/cli-tools/codex-settings/route.js asserting that a submitted contextWindow is written as model_context_window into config.toml and that a reset removes it"
+    }
+  ]
+}

@@ -52,11 +52,10 @@ const PRESENT_ALIASES = {
   "gemini-3.1-pro-high": "gemini-pro-agent",
 };
 
-// Existing local defaults that differ from OmniRoute. Preserved deliberately;
-// changing a bare-id default tier is a behavior change outside this unit.
+// Bare defaults retained here for comparison, including the decision34 Argon alignment.
 const PRESERVED_DIFFERENT_DEFAULTS = {
   "gemini-3.8-flash": { local: "gemini-3.8-flash-medium", omniroute: "gemini-3.8-flash-high" },
-  "gemini-4-argon": { local: "gemini-4-argon-high", omniroute: "gemini-4-argon-medium" },
+  "gemini-4-argon": { local: "gemini-4-argon-medium", omniroute: "gemini-4-argon-medium" },
   "gemini-4-carbon": { local: "gemini-4-carbon-high", omniroute: "gemini-4-carbon-medium" },
 };
 

@@ -13,7 +13,7 @@ import { isRecord, isString } from "@/shared/utils/typeChecks.js";
  * The list is spelled out here on purpose. Importing the adapter module would
  * pull a network-bearing transport into the settings schema, which must stay
  * free of provider transports.
- * `tests/unit/provider-checkin-config-4937.test.js` proves this list equals
+ * `tests/unit/checkin-settings-schema-2034.test.js` proves this list equals
  * the adapter-derived set.
  */
 export const CHECKIN_ACCOUNT_PROVIDERS = Object.freeze([

@@ -80,3 +80,19 @@ SIGKILL, terminal destruction that kills the entire process tree, container
 destruction and supervisor-wide process-tree termination cannot be made safe by
 this mode. Ordinary interactive/tray mode remains available by omitting
 `--foreground`.
+
+### Provider sign-in in the terminal
+
+The Providers menu supports browser authorization for Claude Code, Codex,
+Gemini CLI, Antigravity and iFlow, and device authorization for GitHub Copilot,
+Qwen Code and Kiro. For browser authorization, paste the complete callback URL,
+including its `code` and `state`. Claude also accepts the `code#state` shown by
+its authorization page. A missing or mismatched state is rejected; start a new
+sign-in instead of reusing an old callback. Raw access tokens are not accepted
+in this wizard.
+
+The CLI retains the server-issued sign-in flow ID through completion. Device
+sign-in follows the provider's polling interval, slows down when requested,
+and stops when the server session expires. Press Esc or Ctrl+C while waiting
+to cancel. If sign-in expires, is declined, or has already been used, restart
+it from Add New Connection. Keep the CLI and server up to date together.

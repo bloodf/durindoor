@@ -53,11 +53,13 @@ const BATCH = [
   { id: "doubao-web", issue: 1176, alias: "doubao-web", executor: DoubaoWebExecutor, name: "Doubao Web", model: "Dola Speed", models: 2,
     origin: "https://www.dola.com", cookieNames: ["sessionid", "s_v_web_id"], cookiePrefixes: [] },
   { id: "zai-web", issue: 1251, alias: "zai-web", uiAlias: "zw", executor: ZaiWebExecutor, name: "Z.ai Web", model: "GLM-5.3-Flash", models: 3,
-    origin: "https://chat.z.ai", cookieNames: ["token"], cookiePrefixes: [] },
+    // #2034: the source session location is the Local Storage `token` item, not a cookie.
+    origin: "https://chat.z.ai", cookieNames: [], cookiePrefixes: [], localStorageKeys: ["token"] },
   { id: "chatgpt-web-codex", issue: 1162, alias: "cgpt-codex", executor: ChatGptWebCodexExecutor, name: "ChatGPT Web Codex", model: "Extra High", models: 7,
     origin: "https://chatgpt.com", cookieNames: [session], cookiePrefixes: [`${session}.`] },
 ];
-const COOKIE_BATCH = BATCH.filter((entry) => entry.origin);
+const COOKIE_BATCH = BATCH.filter((entry) => entry.origin && entry.cookieNames.length);
+const LOCAL_STORAGE_BATCH = BATCH.filter((entry) => entry.origin && entry.localStorageKeys);
 
 describe("production registry contains each registered provider", () => {
   it.each(BATCH)("$id is one registry entry with its executor, catalog and unique priority", (entry) => {
@@ -123,6 +125,21 @@ describe("extension profile and dashboard import recognise the cookies", () => {
     expect(buildImportedCookieHeader(contract, cookies.slice(1)).ok).toBe(false);
     expect(buildImportedCookieHeader(contract, [...cookies, noise]).ok).toBe(false);
     expect(buildImportedCookieHeader(contract, [{ ...cookies[0], domain: "other.example" }, ...cookies.slice(1)]).ok).toBe(false);
+  });
+
+  it.each(LOCAL_STORAGE_BATCH)("$id is a cookie provider whose extension table and import contract name only its localStorage item", (entry) => {
+    expect(WEB_COOKIE_PROVIDERS[entry.id]).toMatchObject({ authType: "cookie", apiKeyOptionalWith: entry.localStorageKeys[0] });
+    const contract = getCookieImportContract(entry.id);
+    expect(contract).toMatchObject({ origin: entry.origin, extensionCapture: true, authType: "cookie" });
+    expect([...contract.cookieNames]).toEqual([]);
+    expect([...contract.localStorageKeys]).toEqual(entry.localStorageKeys);
+    expect(EXTENSION_PROVIDERS[entry.id]).toMatchObject({ origin: entry.origin, cookieNames: [], cookiePrefixes: [], localStorageKeys: entry.localStorageKeys });
+    expect(describeCookieImportContract(contract)).toEqual({ origin: entry.origin, cookieNames: [], cookiePrefixes: [], localStorageKeys: entry.localStorageKeys });
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../extensions/provider-cookie-capture/manifest.json"), "utf8"));
+    expect(manifest.optional_host_permissions).toContain(`${entry.origin}/*`);
+    const cookies = entry.localStorageKeys.map((name) => ({ name, value: "synthetic", secure: true, domain: new URL(entry.origin).hostname }));
+    expect(buildImportedCookieHeader(contract, cookies).ok).toBe(false);
+    expect(buildImportCandidates({ kind: "curl", parsed: { origin: entry.origin, url: `${entry.origin}/request`, cookies } }, contract).ok).toBe(false);
   });
 
   it("DeepSeek Web takes its local-storage userToken as an API-key credential: no cookie import, but a local-storage capture and import", () => {

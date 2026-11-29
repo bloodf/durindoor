@@ -83,6 +83,25 @@ describe("successful combo member affinity", () => {
     expect(second.output).toBe(`out:${B}`);
   });
 
+  it("commits the served member after its real empty-body retry succeeds", async () => {
+    const comboName = "success-after-empty-retry";
+    let callsToB = 0;
+    const first = await chat({
+      comboName,
+      serve: (model) => {
+        if (model === A) return fail(429, "rate limit");
+        if (model === B && callsToB++ === 0) return Response.json({ choices: [] });
+        return ok(model);
+      }
+    });
+    const second = await chat({ comboName, serve: (model) => ok(model) });
+
+    expect(first.attempts).toEqual([A, B, B]);
+    expect(first.output).toBe(`out:${B}`);
+    expect(second.attempts).toEqual([B]);
+    expect(second.output).toBe(`out:${B}`);
+  });
+
   it("does not pin a repeated prompt or url that has no conversation id", async () => {
     const undeclared = [
       { comboName: "success-undeclared-prompt", body: { messages: [{ role: "user", content: "hi" }] } },

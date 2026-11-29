@@ -1,5 +1,4 @@
-import { changeMode, http as passkeyHttp } from "../auth/passkey/service";
-import { passkeyErrorResponse } from "@/lib/auth/passkeyResponses";
+import { mirrorCompressionPatch } from "@/shared/utils/compressionConfig.js";
 import { NextResponse } from "next/server";
 import { FREE_NO_AUTH_PROVIDER_IDS } from "@/shared/constants/freeNoAuthProviders";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -104,7 +103,7 @@ function sanitizeSettingsForResponse(settings, { privileged }) {
 async function requireSettingsReauth(request, body, { currentPassword, mfaCode }) {
   // Only these keys can need a password; the stored row decides which changed.
   const current = await getSettings();
-  const keys = reauthRequiredKeys(body, current);
+  const keys = reauthRequiredKeys(mirrorCompressionPatch(current, body), current);
   if (!keys.length || await hasValidCliToken(request)) return null;
   if (!current.password) {
     // Not REAUTH_REQUIRED: there is no password the dashboard could prompt for.
@@ -179,24 +178,13 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
     }
 
-    if (Object.hasOwn(body, "passkeyMode")) {
-      // Reject mixed scoped updates before any reauthentication or epoch write.
-      // changeMode rejects all other keys, preserving generic PATCH boundaries.
-      try {
-        const result = await changeMode(request, body);
-        if (result instanceof Response) return result;
-        const { safeSettings } = sanitizeSettingsForResponse(result.settings, { privileged: true });
-        return NextResponse.json(safeSettings, { headers: SETTINGS_RESPONSE_HEADERS });
-      } catch (error) {
-        return passkeyHttp(passkeyErrorResponse(error, "Failed to change passkey mode"));
-      }
-    }
-
     if (Object.hasOwn(body, "quotaProviderOrder")) {
       return NextResponse.json({ error: "Provider order must be updated through its dedicated endpoint" }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
     }
 
     if (SCOPED_SETTING_KEYS.some((key) => Object.prototype.hasOwnProperty.call(body, key))) {
+      // #2034: the check-in config is scoped to its own endpoint. The guard,
+      // status, and refusal behavior are unchanged; only the message differs.
       return NextResponse.json({
         error: Object.prototype.hasOwnProperty.call(body, "autoCheckin")
           ? "Check-in settings must be updated through the check-in endpoint"
@@ -212,6 +200,10 @@ export async function PATCH(request) {
     stripSettingKeys(body, SECRET_SETTING_KEYS);
     const mayModifySecurityCritical = await canModifySecurityCriticalSettings(request);
     if (!mayModifySecurityCritical) {
+      // A nested alias cannot restore a security-critical flat switch after stripping.
+      if (isBoolean(body.compressionEngines?.headroom?.enabled)) {
+        return NextResponse.json({ error: "Headroom settings require operator authorization" }, { status: 403, headers: SETTINGS_RESPONSE_HEADERS });
+      }
       stripSettingKeys(body, AUTH_CRITICAL_SETTING_KEYS);
     }
 

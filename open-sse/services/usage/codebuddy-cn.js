@@ -1,3 +1,4 @@
+import { probeCodeBuddyKey } from "../../executors/codebuddy-auth.js";
 /**
  * CodeBuddy CN usage handler
  *
@@ -61,6 +62,12 @@ async function fetchBilling(url, options, proxyOptions) {
 }
 
 export async function getCodeBuddyCnUsage(accessToken, apiKey, providerSpecificData, proxyOptions = null) {
+  if (!accessToken && apiKey) {
+    const result = await probeCodeBuddyKey(PROVIDER_ID, apiKey,
+      (url, options) => proxyAwareFetch(url, options, proxyOptions));
+    if (!result.valid) return { message: result.error };
+    return { plan: "API Key", quotas: {}, message: "WorkBuddy API key active. Credit balance is not reported via API key." };
+  }
   const token = accessToken || apiKey;
   if (!token) {
     return { message: "CodeBuddy CN credential not available." };

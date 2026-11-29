@@ -1,6 +1,6 @@
 # OmniRoute #21346 request ID deduplication review
 
-Review date: 2026-11-27  
+Review date: 2026-11-27
 Verdict: **intentional/inapplicable (existing disposition retained)**
 
 ## Upstream candidate

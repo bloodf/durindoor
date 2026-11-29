@@ -1,3 +1,6 @@
+import { refreshGoogleToken as refreshGeminiGoogleToken } from "open-sse/services/tokenRefresh/providers.js";
+import { GEMINI_CONFIG } from "@/lib/oauth/constants/oauth.js";
+import { refreshGeminiDiscoveryToken } from "@/lib/oauth/providerParity/gemini-cli/index.js";
 import { FILTERS } from "../../suggested-models/filters.js";
 import { parseTrustedRouterModels } from "open-sse/providers/trustedrouterCatalog.js";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
@@ -17,7 +20,8 @@ import { resolveKiroModels } from "open-sse/services/catalogs/kiroModels.js";
 import { resolveCopilotModels } from "open-sse/services/catalogs/copilotModels.js";
 import { buildCopilotEndpointContract, readCopilotEndpointContract } from "open-sse/services/copilotEndpointContract.js";
 import { updateProviderConnection } from "@/lib/localDb";
-import { resolveGheCopilotApiBase } from "open-sse/config/gheCopilot.js";
+import { gheRequestContext, gheBoundFetch } from "@/lib/oauth/providerParity/copilot/gheConnection.js";
+import { gheSelectedProxy, withSessionExpiry } from "open-sse/executors/gheBindingInput.js";
 import { GITHUB_COPILOT } from "open-sse/config/appConstants.js";
 import { resolveKimchiModels } from "open-sse/services/catalogs/kimchiModels.js";
 import { resolveQoderModels } from "open-sse/services/catalogs/qoderModels.js";
@@ -734,13 +738,17 @@ export const PROVIDER_MODELS_CONFIG = {
   // Enterprise discovery must use the connection's scoped token and tenant host.
   "ghe-copilot": {
     customResolver: async (connection, proxyOptions = null) => {
-      const data = connection.providerSpecificData || {};
-      const base = resolveGheCopilotApiBase(data);
-      if (!base || !data.copilotToken) return { error: "Enterprise Copilot token or host missing; reconnect or refresh the connection", status: 401 };
-      const response = await proxyAwareFetch(`${base}/models`, {
+      let context;
+      try {
+        const sending = withSessionExpiry(connection);
+        context = gheRequestContext(sending, gheSelectedProxy(sending, proxyOptions));
+      } catch {
+        return { error: "Enterprise Copilot reauthentication needed", status: 401 };
+      }
+      const response = await gheBoundFetch(context.binding, `${context.base}/models`, {
         method: "GET",
         headers: {
-          Authorization: `Bearer ${data.copilotToken}`,
+          Authorization: `Bearer ${context.token}`,
           "Copilot-Integration-Id": "vscode-chat",
           "editor-version": `vscode/${GITHUB_COPILOT.VSCODE_VERSION}`,
           "editor-plugin-version": `copilot-chat/${GITHUB_COPILOT.COPILOT_CHAT_VERSION}`,
@@ -748,7 +756,7 @@ export const PROVIDER_MODELS_CONFIG = {
           "x-github-api-version": GITHUB_COPILOT.API_VERSION
         },
         cache: "no-store"
-      }, proxyOptions);
+      });
       if (!response.ok) return { error: `Enterprise Copilot models request failed: ${response.status}`, status: response.status };
       const rows = parseOpenAIStyleModels(await response.json());
       const models = rows.map((row) => withCopilotEndpointContract(row));
@@ -998,12 +1006,7 @@ export const PROVIDER_MODELS_CONFIG = {
   "qoder-cn": buildQoderModelsResolver("qoder-cn"),
   "gemini-cli": {
     customResolver: buildOAuthResolver({
-      refreshFn: (conn, proxyOptions) => refreshGoogleToken(
-        conn.refreshToken,
-        process.env.GEMINI_CLIENT_ID,
-        process.env.GEMINI_CLIENT_SECRET,
-        proxyOptions
-      ),
+      refreshFn: (conn, proxyOptions) => refreshGeminiDiscoveryToken(refreshGeminiGoogleToken, GEMINI_CONFIG, conn, proxyOptions),
       fetchFn: (token, conn, proxyOptions) => {
         const projectId = conn.projectId || conn.providerSpecificData?.projectId;
         const body = projectId ? { project: projectId } : {};

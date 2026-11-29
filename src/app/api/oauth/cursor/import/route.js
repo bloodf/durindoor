@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import { CursorService } from "@/lib/oauth/services/cursor";
 import { findAndReadCursorLocalAuth } from "@/lib/oauth/services/cursorLocalStore.js";
-import { createProviderConnection } from "@/lib/localDb";
+import {
+  CURSOR_IMPORT_REFRESH_FIELD,
+  cursorImportConnectionValues,
+  findCursorAccountConnection,
+  normalizeCursorImportRefreshToken } from
+"@/lib/oauth/providerParity/cursor/index.js";
+import { createProviderConnection, getProviderConnections, updateProviderConnection } from "@/lib/localDb";
+import { isString } from "../../../../../shared/utils/typeChecks.js";
+
+const CURSOR_REFRESH_SIGNOUT_NOTICE = "Attaching a refresh token lets DurinDoor renew this session. Renewal may sign the source Cursor IDE out.";
 
 /**
  * POST /api/oauth/cursor/import
@@ -12,10 +21,10 @@ import { createProviderConnection } from "@/lib/localDb";
  * - machineId: string - Machine ID from storage.serviceMachineId
  * - cachedEmail: string - Optional email from cursorAuth/cachedEmail
  */
-import { isString } from "../../../../../shared/utils/typeChecks.js";
 export async function POST(request) {
   try {
-    const { accessToken, machineId, cachedEmail: bodyCachedEmail } = await request.json();
+    const body = await request.json();
+    const { accessToken, machineId, cachedEmail: bodyCachedEmail } = body;
 
     if (!accessToken || !isString(accessToken)) {
       return NextResponse.json(
@@ -54,24 +63,33 @@ export async function POST(request) {
       cachedEmail
     });
 
-    // Save to database
-    const connection = await createProviderConnection({
-      provider: "cursor",
-      authType: "oauth",
-      accessToken: tokenData.accessToken,
-      refreshToken: null, // Cursor doesn't have public refresh endpoint
-      expiresAt: new Date(Date.now() + tokenData.expiresIn * 1000).toISOString(),
-      email: identity.email,
-      name: identity.name,
-      providerSpecificData: {
-        machineId: tokenData.machineId,
-        authMethod: "imported",
-        provider: "Imported",
-        userId: identity.userId,
-        ...(identity.email ? { cachedEmail: identity.email } : null)
-      },
-      testStatus: "active"
+    const refresh = normalizeCursorImportRefreshToken(body.refreshToken);
+    const values = cursorImportConnectionValues({
+      tokenData,
+      identity,
+      refreshToken: refresh,
+      now: Date.now()
     });
+    // Access-token-only import creates a new row and does not replace an IDE session.
+    // An explicit refresh token may update the matching Cursor account.
+    let connection = null;
+    if (refresh && values.providerSpecificData.accountId) {
+      const existing = findCursorAccountConnection(
+        await getProviderConnections({ provider: "cursor" }),
+        values.providerSpecificData.accountId
+      );
+      if (existing) {
+        values.providerSpecificData = { ...existing.providerSpecificData, ...values.providerSpecificData };
+        connection = await updateProviderConnection(existing.id, values, { replacesCredential: true });
+      }
+    }
+    if (!connection) {
+      connection = await createProviderConnection({
+        provider: "cursor",
+        authType: "oauth",
+        ...values
+      });
+    }
 
     return NextResponse.json({
       success: true,
@@ -111,7 +129,8 @@ export async function GET() {
       label: "Machine ID",
       description: "From storage.serviceMachineId in state.vscdb",
       type: "text"
-    }]
-
+    },
+    CURSOR_IMPORT_REFRESH_FIELD],
+    notice: CURSOR_REFRESH_SIGNOUT_NOTICE
   });
 }

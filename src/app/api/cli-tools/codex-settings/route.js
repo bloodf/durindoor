@@ -13,6 +13,7 @@ import { isObject, isRecord } from "../../../../shared/utils/typeChecks.js";
 import { assertWriterOwnsTarget, readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import { createFileTransaction } from "@/lib/cliTools/fileTransaction";
 import { buildCodexModelCatalog, loadBundledCodexCatalog } from "@/lib/cliTools/codexModelCatalog";
+import { parseContextWindow, applyCatalogContext } from "@/lib/cliTools/codexContext";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
 
 const execAsync = promisify(exec);
@@ -90,7 +91,7 @@ const deleteNestedSection = (obj, dottedKey) => {
 // Write the DurinDoor model catalog so Codex's /model picker lists routable
 // (prefixed) ids instead of bare bundled slugs. Fail-open: returns a warning
 // instead of throwing so Apply still succeeds without the catalog.
-const writeModelCatalog = async (selectedModels, files) => {
+const writeModelCatalog = async (selectedModels, files, contextWindow) => {
   let bundled;
   try {
     bundled = await loadBundledCodexCatalog();
@@ -118,7 +119,7 @@ const writeModelCatalog = async (selectedModels, files) => {
     return { warning: "No DurinDoor models available; /model picker was not updated" };
   }
 
-  const catalog = buildCodexModelCatalog(bundled, models);
+  const catalog = applyCatalogContext(buildCodexModelCatalog(bundled, models), selectedModels[0], contextWindow);
   const count = catalog.models.filter((m) => m.visibility === "list").length;
   if (count === 0) {
     return { warning: "Codex bundled catalog has no usable template; /model picker was not updated" };
@@ -209,7 +210,11 @@ export async function GET() {
 export async function POST(request) {
   const files = createFileTransaction();
   try {
-    const { baseUrl, apiKey, model, subagentModel } = await request.json();
+    const { baseUrl, apiKey, model, subagentModel, contextWindow } = await request.json();
+    let context;
+    try { context = parseContextWindow(contextWindow); } catch (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
 
     if (!baseUrl || !apiKey || !model) {
       return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
@@ -235,6 +240,10 @@ export async function POST(request) {
     ]);
     const parsed = migrateCodexFeatureFlags(existingConfig ?? {});
     const authData = existingAuth ?? {};
+    if (context === null) delete parsed.model_context_window;
+    else if (context !== undefined) parsed.model_context_window = context;
+    // Codex now derives output limits; never remove limits in unrelated tables.
+    delete parsed.model_max_output_tokens;
 
     const effectiveSubagentModel = subagentModel || model;
 
@@ -268,7 +277,7 @@ export async function POST(request) {
     );
 
     // Point Codex at the DurinDoor catalog; leave any previous value alone on failure
-    const catalog = await writeModelCatalog([model, subagentModel], files);
+    const catalog = await writeModelCatalog([model, subagentModel], files, parsed.model_context_window);
     const writtenCatalogPath = catalog.catalogPath ?? existingBackup?.written?.model_catalog_json;
 
     const written = {
@@ -371,6 +380,7 @@ export async function DELETE() {
     }
 
     const parsed = migrateCodexFeatureFlags(existingConfig);
+    if (parsed.model_provider === "9router") delete parsed.model_context_window;
 
     // Remove 9router provider section and clean up empty [model_providers]
     deleteNestedSection(parsed, "model_providers.9router");

@@ -224,6 +224,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [integration-cdfb0c5-follow-up.md](./integration-cdfb0c5-follow-up.md)
 - [documentation-plan.md](./documentation-plan.md)
 - [local-ci.md](./local-ci.md)
+- [Reduced gate runner](./reduced-gate.md) (operator note; neither final acceptance nor runtime approval)
 - [local-development.mdx](./local-development.mdx)
 - [macOS browser-shard cleanup investigation](./macos-browser-shard-cleanup.md) (unapproved design)
 - [minimax-code-2034.md](./minimax-code-2034.md)

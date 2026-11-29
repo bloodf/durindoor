@@ -5,7 +5,9 @@ export const TOOL_OUTPUT_MAX_DEPTH = 8;         // bound native tool-output trav
 export const JSON_GUARD_MAX_LENGTH = 64 * 1024; // bound Gemini tool-output JSON parsing
 export const DETECT_WINDOW = 1024;             // autodetect peeks first N chars
 export const GIT_DIFF_HUNK_MAX_LINES = 100;    // per-hunk line cap
-export const GIT_DIFF_CONTEXT_KEEP = 3;        // context lines around changes
+export const GIT_DIFF_MAX_LINES = 500;         // whole-diff line budget
+export const GIT_DIFF_CONTEXT_KEEP = 3;        // last leading context lines per hunk
+export const GIT_DIFF_CONTEXT_BUDGET_DIVISOR = 10; // diff-wide leading-context budget divisor
 export const GIT_LOG_MAX_LINES = 200;          // gitLog line cap
 export const DEDUP_LINE_MAX = 2000;            // dedupLog truncation cap
 

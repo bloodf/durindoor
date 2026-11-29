@@ -163,20 +163,20 @@ describe("gitLog filter", () => {
     expect(out.length).toBeLessThanOrEqual(input.length);
   });
 
-  it("keeps commit header + subject in default git log, drops body detail", () => {
+  it("keeps commit header, subject and short body in default git log", () => {
     const input = makeGitLogDefault();
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5");
     expect(out).toContain("Add auth middleware");
-    expect(out).not.toContain("More body detail should be dropped.");
+    expect(out).toContain("More body detail should be dropped.");
   });
 
-  it("keeps decorated commit headers and still drops body detail", () => {
+  it("keeps decorated commit headers and short body", () => {
     const input = makeGitLogDecorated();
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)");
     expect(out).toContain("Add auth middleware");
-    expect(out).not.toContain("Body detail should be dropped.");
+    expect(out).toContain("Body detail should be dropped.");
   });
 
   it("handles git log --parents commit headers", () => {
@@ -195,7 +195,9 @@ describe("gitLog filter", () => {
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 def5678abc1234def5678abc1234def5678a");
     expect(out).toContain("Merge branch");
-    expect(out).not.toContain("Body detail should be dropped.");
+    expect(out).not.toContain("Padding body detail should be dropped.");
+    expect(out).toContain("[+1 lines omitted]");
+    expect(out).toContain("Body detail should be dropped.");
   });
 
   it("preserves git log --pretty=fuller metadata", () => {
@@ -303,7 +305,7 @@ describe("gitLog filter", () => {
     expect(out).not.toBe(input);
     expect(out).toContain("src/main.js | 3 ++-");
     expect(out).toContain("1 file changed, 2 insertions(+), 1 deletion(-)");
-    expect(out).not.toContain("verbose body line omitted by RTK");
+    expect(out).toContain("verbose body line omitted by RTK");
   });
 
   it("keeps git log --numstat file-level rows", () => {
@@ -362,7 +364,7 @@ describe("gitLog filter", () => {
     expect(out).not.toContain("diff --git a/src/main.js b/src/main.js");
   });
 
-  it("truncates beyond maxLines and reports skipped count", () => {
+  it("truncates beyond maxCommits and reports skipped count", () => {
     // Generate 50 commit lines but cap at 20
     const lines = [];
     for (let i = 0; i < 50; i++) {
@@ -372,7 +374,7 @@ describe("gitLog filter", () => {
     const out = gitLog(input, 20);
     const outLines = out.split("\n").filter(l => l.length > 0);
     expect(outLines.length).toBeLessThanOrEqual(21); // 20 commits + optional skipped note
-    expect(out).toContain("more lines");
+    expect(out).toContain("... (30 more commits)");
   });
 
   it("preserves input when compressed output inflates", () => {
@@ -410,11 +412,14 @@ describe("RTK filters", () => {
     expect(out.length).toBeLessThan(input.length);
   });
 
-  it("gitStatus groups by kind and produces compact output (Rust format)", () => {
+  it("gitStatus preserves plain sections and removes Git hints", () => {
     const input = makeGitStatus();
     const out = gitStatus(input);
-    expect(out).toContain("* main");
-    expect(out).toMatch(/~ Modified: \d+ files/);
+    expect(out).toContain("On branch main");
+    expect(out).toContain("Changes not staged for commit:");
+    expect(out).toContain("\tmodified:   src/a.js");
+    expect(out).toContain("\tnotes.txt");
+    expect(out).not.toContain('(use "git add');
     expect(out).toContain("src/a.js");
     expect(out.length).toBeLessThan(input.length);
   });

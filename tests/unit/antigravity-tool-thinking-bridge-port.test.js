@@ -29,7 +29,7 @@ describe("Antigravity tool and thinking bridge updates", () => {
     expect(getDispatchUpstreamModelId("ag", "gemini-4-argon", { thinking: { budget_tokens: 0 } })).toBe("gemini-4-argon-low");
     expect(getDispatchUpstreamModelId("ag", "gemini-4-argon", { reasoning_effort: "auto" })).toBe("gemini-4-argon-high");
     expect(getDispatchUpstreamModelId("ag", "gemini-4-argon", { reasoning_effort: "none" })).toBe("gemini-4-argon-low");
-    expect(getModelUpstreamId("ag", "gemini-4-argon")).toBe("gemini-4-argon-high");
+    expect(getModelUpstreamId("ag", "gemini-4-argon")).toBe("gemini-4-argon-medium");
   });
 
   it("uses a thought signature matching the Antigravity model family", () => {

@@ -51,14 +51,14 @@ through the normal connection path.
 | --- | --- | --- |
 | ChatGPT Web | Extension and dashboard | Existing `chatgpt.com` profile. NextAuth session cookie or contiguous numbered chunks. |
 | Perplexity Web | Extension and dashboard | Existing `www.perplexity.ai` profile. NextAuth session cookie or contiguous numbered chunks. Current `__Secure-pplx.session.<UUID>` and `pplx.session-id` cookies can be pasted as a Cookie header. |
-| Grok Web | Extension and dashboard | Existing `grok.com` profile requires `sso`. |
+| Grok Web | Extension and dashboard | `grok.com` profile requires `sso`; the optional `sso-rw` is kept when present (OmniRoute `b15b2ee6` names the credential `sso + sso-rw`). Cloudflare cookies are refused. |
 | Muse Spark Web | Extension and dashboard, guarded runtime | Existing `www.meta.ai` profile requires `ecto_1_sess`. Import leaves guard-only dispatch in place. |
 | ChatGPT Web Codex | Extension and dashboard | Same `chatgpt.com` profile as ChatGPT Web: NextAuth session cookie or contiguous numbered chunks. |
-| Claude Web | Extension and dashboard | `claude.ai` profile requires `sessionKey`. |
+| Claude Web | Extension and dashboard | `claude.ai` profile requires `sessionKey`; the optional `lastActiveOrg`, which the executor reads to pick the organization, is kept when present. |
 | Gemini Web | Extension and dashboard | `gemini.google.com` profile requires `__Secure-1PSID` and `__Secure-1PSIDTS`, which Google sets on the parent `.google.com` domain; the contract accepts a parent domain of the origin host. |
 | Doubao Web | Extension and dashboard | `www.dola.com` profile requires `sessionid` and `s_v_web_id`. A pasted header that carries `fp` instead of `s_v_web_id` still works through manual paste. |
-| Z.ai Web | Extension and dashboard | `chat.z.ai` profile requires the `token` cookie. |
-| MaxAI | Extension and dashboard | `www.maxai.co` profile requires `access_token`, `device_id` and `user_id` from the same browser session. |
+| Z.ai Web | Extension and dashboard | `chat.z.ai` profile names no cookie and the one localStorage item `token` (source token extraction config), stored in `providerSpecificData.token`. An update with a different token also nulls a stored CAPTCHA proof. |
+| MaxAI | Dashboard only (`extensionCapture: false`) | Legacy manual profile: `www.maxai.co` `access_token`, `device_id` and `user_id` from the same session. No source names these site cookies, so the extension does not capture them. The source session object is pasted in Add Connection instead. |
 | Arena | Extension and dashboard | `arena.ai` profile requires `arena-auth-prod-v1`; numbered `arena-auth-prod-v1.N` chunks must be contiguous. |
 | ChatPlayground | Extension and dashboard | `web.chatplayground.ai` profile requires `__client` and `__session`. |
 | DeepSeek Web | Manual token | The credential is the `userToken` from local storage, saved as an API-key credential; there is no cookie to capture. |
@@ -110,7 +110,8 @@ The stored key is listed in the connections API's sensitive provider-specific fi
 1. **Pair.** The operator, in the dashboard, calls `POST /api/providers/cookie-import/pairing` with either
    `{ "provider", "action": "create", "name" }` or `{ "provider", "action": "update", "connectionId" }`, plus an optional `"accountEmail"` for a profile that takes one.
    The action is explicit; the other action's fields are rejected. An update target must exist, belong to the provider and be a cookie connection. The response carries the secret once, plus the contract the extension should collect:
-   `{ pairing: { token, expiresAt, ttlSeconds, header, provider, action, name | connectionId, importUrl, contract: { origin, cookieNames, cookiePrefixes, optionalCookies?, localStorageKeys?, extensionCapture? } } }`.
+   `{ pairing: { token, expiresAt, ttlSeconds, header, provider, action, name | connectionId, importUrl, contract: { origin, cookieNames, cookiePrefixes, hashedCookiePrefixes?, optionalCookies?, localStorageKeys?, extensionCapture? } } }`.
+   `hashedCookiePrefixes` names a required cookie family whose name is the prefix plus a 32-character lowercase md5 hex digest (WordPress `wordpress_logged_in_<COOKIEHASH>`). Exactly one member must be present; the grammar is fixed in `src/shared/utils/cookieImportContract.js`, and a profile or pairing can never supply a pattern.
 2. **Import.** The extension reads the approved cookies for the provider origin and calls `POST /api/providers/cookie-import` with header `x-durindoor-pairing-token: <token>` and
    `{ "provider", "origin", "cookies": [{ "name", "value", "domain"?, "secure"?, "expirationDate"? }], "localStorage"?: { "<key>": "<value>" }, "connectionId"? , "name"? }`. `cookies` is omitted for a localStorage-only profile.
    `connectionId` is required and must match for an update pairing, and must be absent for a create pairing. `name` may be repeated for a create pairing and must then match. `accountEmail` is never accepted here.
@@ -132,14 +133,14 @@ The store is per process (a `globalThis` map, like web-login sessions). A deploy
 
 - **Transport:** HTTPS, or plain HTTP to `localhost`, `127.0.0.1` or `[::1]` for local development. The scheme is the transport's, unless the `Host` is the operator-configured `BASE_URL` / `NEXT_PUBLIC_BASE_URL` (a TLS terminator). Forwarded headers are not trusted.
 - **Origin:** `origin` must equal the contract origin byte for byte. `http://`, a trailing slash, a port, a suffix or a sibling host are rejected.
-- **Cookies:** names must be approved (above); chunked cookies must be contiguous from `.0`; the required cookies must be present (the same `hasRequiredCookies` rule the dashboard capture applies); a provider's `optionalCookies` (NoTrack Web `nt_session`) are approved names that are kept when sent and never required; no duplicates; at most 16 cookies and 8192 characters per value; values must be printable ASCII without `;` or edge whitespace; `domain`, when sent, must be the provider host or a parent of it (never a bare public suffix); `secure: false` and past `expirationDate` (seconds, as browsers report it) are rejected. Cookies outside the allowlist, such as `cf_clearance`, are rejected rather than dropped.
+- **Cookies:** names must be approved (above); chunked cookies must be contiguous from `.0`; the required cookies must be present (the same `hasRequiredCookies` rule the dashboard capture applies); a provider's `optionalCookies` (NoTrack Web `nt_session`, Grok Web `sso-rw`, Claude Web `lastActiveOrg`) are approved names that are kept when sent and never required; no duplicates; at most 16 cookies and 8192 characters per value; values must be printable ASCII without `;` or edge whitespace; `domain`, when sent, must be the provider host or a parent of it (never a bare public suffix); `secure: false` and past `expirationDate` (seconds, as browsers report it) are rejected. Cookies outside the allowlist, such as `cf_clearance`, are rejected rather than dropped.
 - **Header composition:** `composeCookieHeader` from web-login builds the stored value, required cookies first, chunks in index order.
 - **Size:** the import body is at most 32 KiB and the pairing body 4 KiB, enforced on the declared length and again while streaming. Content type must be `application/json`.
 - Validation is structural. No request is made to the provider.
 
 ## Persistence
 
-Create goes through `createProvider`, which encrypts the cookie at rest. An import targeting a same-name cookie connection for the same provider causes a `409`, checked atomically with insertion; names may be reused across providers or credential types. Manual cookie creation retains its existing duplicate-name behavior. Update calls `updateProviderConnection` with `provider` pinned, so the repository refuses the write inside its transaction if the row's provider changed, and sets `testStatus: "active"`, which is the repository's marker for an explicit credential replacement and clears a pending reauthentication state. All other connection fields are kept.
+Create goes through `createProvider`, which encrypts the cookie at rest. An import targeting a same-name cookie connection for the same provider causes a `409`, checked atomically with insertion; names may be reused across providers or credential types. Manual cookie creation retains its existing duplicate-name behavior. Update calls `updateProviderConnection` with `provider` pinned, so the repository refuses the write inside its transaction if the row's provider changed, and sets `testStatus: "active"`, which is the repository's marker for an explicit credential replacement and clears a pending reauthentication state. All other connection fields are kept, with one exception: when a ChatGPT Web or ChatGPT Web Codex import replaces the cookie of a connection that holds a saved `providerSpecificData.storageState`, that state is set to `null` (`src/lib/providers/browserStateInvalidation.js`), because the browser transport would otherwise keep the old session. That write applies only while the row still holds the cookie read before it; otherwise the import answers `409`.
 
 ## Secret handling
 

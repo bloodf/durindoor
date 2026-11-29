@@ -284,7 +284,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
               })
             });
             const data = await res.json();
-            isValid = !!data.valid;
+            isValid = !!data.valid && !data.skipped;
             skipped = data.skipped === true;
             setValidationResult(providerValidationOutcome(data));
           } catch {
@@ -348,7 +348,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         />}
         {!isOAuth && !isDevinAgentic ? <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end"><div className="min-w-0 flex-1"><Input label={isOpenCodeServer ? "HTTP Basic credential (username:password)" : "API Key"} type="password" value={formData.apiKey} onChange={(e) => { setFormData({ ...formData, apiKey: e.target.value }); setValidationResult(null); }} placeholder="Enter new API key" hint="Leave blank to keep current API key." /></div><Button variant="secondary" icon="fact_check" onClick={handleValidate} loading={validating} disabled={missingOpenCodeUrl || !formData.apiKey || !hasRequiredGooglePseCx || requiresAccountId && !cloudflareData.accountId.trim() || saving}>Check</Button></div>
-          {validationResult ? <Badge tone={validationResult === "success" ? "success" : validationResult === "skipped" || validationResult === "unavailable" ? "neutral" : "danger"}>{validationResult === "success" ? "Valid" : validationResult === "skipped" ? "Skipped" : validationResult === "unavailable" ? "Unavailable" : "Invalid"}</Badge> : null}
+          {validationResult ? <Badge tone={validationResult === "success" ? "success" : validationResult === "skipped" || validationResult === "unavailable" ? "neutral" : "danger"}>{validationResult === "success" ? "Valid" : validationResult === "skipped" ? "Skipped — unverified" : validationResult === "unavailable" ? "Unavailable" : "Invalid"}</Badge> : null}
+          {validationResult === "skipped" ? <p role="status" className="text-xs text-dd-muted">You can save this credential without verification.</p> : null}
         </> : null}
         {isGooglePse ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">Google Programmable Search</h3><Input label="Search Engine ID (cx)" value={googlePseData.cx} onChange={(e) => setGooglePseData({ cx: e.target.value })} placeholder="012345678901234567890:abcdefg" hint="Required for Google Programmable Search requests." /></section> : null}
         {isAzure ? <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} /> : null}

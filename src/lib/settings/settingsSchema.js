@@ -1,6 +1,6 @@
 import { isBoolean, isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
-
 import { validateCheckinConfig } from "@/lib/providerCheckin/config.js";
+
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -250,7 +250,12 @@ const DEFAULT_SETTINGS = {
   postgresUser: "",
   postgresSslmode: "prefer",
   postgresAuthSource: "settings", // or "env"
-  /** Opt-in check-in configuration, validated before any persistence. */
+  /**
+   * Dedicated provider check-in opt-in (#2034). Only the check-in endpoint may
+   * write it; the generic settings API rejects the key (see `scopedKeys`).
+   * Shape: { enabled, selections: [{ provider, accountId }], timezoneId? }.
+   * Disabled with no selections by default.
+   */
   autoCheckin: { enabled: false, selections: [] },
   /**
    * Passkey (WebAuthn) dashboard sign-in mode (#1072, upstream #5393):
@@ -352,6 +357,9 @@ export function validateSettingsPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const rule = SETTINGS_SCHEMA[key];
     if (!rule) { invalid.push(key); continue; }
+    // #2034: the dedicated check-in config has exactly one strict validator,
+    // shared with the check-in endpoint. A malformed or unknown-shaped value
+    // is invalid here too; the generic API refuses the key outright.
     if (key === "autoCheckin") {
       if (!validateCheckinConfig(value)) invalid.push(key);
       continue;

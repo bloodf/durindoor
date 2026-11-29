@@ -49,7 +49,12 @@ it("keeps saved proxy settings when a Copilot token rotates", async () => {
     providerSpecificData: { proxyPoolId: "pool", copilotToken: "copilot-new", copilotTokenExpiresAt: 2_000_000_000 },
   }, { returnCommitResult: true, shouldCommitConnection: expect.any(Function) });
   const guard = mocks.update.mock.calls[0][2].shouldCommitConnection;
-  expect(guard({ accessToken: "github-token", providerSpecificData: {} })).toBe(true);
+  expect(guard({ ...credentials, providerSpecificData: { proxyPoolId: "pool" } })).toBe(true);
+  expect(guard({ ...credentials, accessToken: "reconnected", providerSpecificData: { proxyPoolId: "new-pool" } })).toBe(false);
+  expect(guard(null)).toBe(false);
   expect(guard({ accessToken: "github-token", providerSpecificData: { copilotToken: "newer-token" } })).toBe(false);
+  // #2708 accepted an empty providerSpecificData row. The auth snapshot also
+  // requires the saved proxy pool, so that row no longer commits.
+  expect(guard({ accessToken: "github-token", providerSpecificData: {} })).toBe(false);
   expect(refreshed.providerSpecificData.connectionProxyUrl).toBe("http://runtime");
 });

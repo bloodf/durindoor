@@ -170,6 +170,9 @@ export async function runMinimaxVideoTask({
       body: JSON.stringify(request),
       redirect: "manual",
       proxyOptions,
+      // Read by the patched global fetch (proxyAwareFetch): a submit lost after a
+      // proxy send is never resent directly. Plain fetch ignores it.
+      noTransportReplay: true,
     }, { signal, timeoutMs: Math.min(submitTimeoutMs, remaining()) });
   } catch (error) {
     const unsent = provenUnsent(error);

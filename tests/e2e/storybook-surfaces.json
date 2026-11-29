@@ -3864,10 +3864,30 @@
       ]
     },
     {
+      "id": "src/app/(dashboard)/dashboard/cli-tools/components/CodexProfileControls.js#CodexProfileControls",
+      "sourcePath": "src/app/(dashboard)/dashboard/cli-tools/components/CodexProfileControls.js",
+      "symbol": "CodexProfileControls",
+      "sourceSha256": "f624ddc8ac9ab666600d8559e4dcf0d3a7ccc2f06e7e776f729d4b9d22cb4ba8",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/cli-tools/components/CodexToolCard.js#CodexToolCard",
       "sourcePath": "src/app/(dashboard)/dashboard/cli-tools/components/CodexToolCard.js",
       "symbol": "CodexToolCard",
-      "sourceSha256": "30e04b6246f42fb82e13f4be247830baea0bd8c77cd70b125c770bade73b4703",
+      "sourceSha256": "831b8b1e5971fcef78c18332d6575a3a04d798f9827dc2e83fe594ad562ee9ca",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -3887,7 +3907,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/cli-tools/components/CodexToolCard.js": "30e04b6246f42fb82e13f4be247830baea0bd8c77cd70b125c770bade73b4703",
+            "src/app/(dashboard)/dashboard/cli-tools/components/CodexToolCard.js": "831b8b1e5971fcef78c18332d6575a3a04d798f9827dc2e83fe594ad562ee9ca",
             "src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx": "2643729172eabf3c3a804df0c3119feda4a693d8e2677e61f23b82e660deb212",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -3943,6 +3963,26 @@
           "sourceReviewStatus": "approved-source-contract-runtime-pending"
         }
       ]
+    },
+    {
+      "id": "src/app/(dashboard)/dashboard/cli-tools/components/ContextWindowSelect.js#ContextWindowSelect",
+      "sourcePath": "src/app/(dashboard)/dashboard/cli-tools/components/ContextWindowSelect.js",
+      "symbol": "ContextWindowSelect",
+      "sourceSha256": "c5c00be4caa6909b75bcaa54e20e47190eba5fff1b26e6390adf9dcc5be761b5",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/app/(dashboard)/dashboard/cli-tools/components/CopilotToolCard.js#CopilotToolCard",
@@ -23959,7 +23999,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js#AddApiKeyModal",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js",
       "symbol": "AddApiKeyModal",
-      "sourceSha256": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+      "sourceSha256": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -23983,7 +24023,7 @@
             "api-key"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24006,7 +24046,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24028,7 +24068,7 @@
             "bulk add success"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24050,7 +24090,7 @@
             "retained-final-error"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24446,7 +24486,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js#ChatgptWebCookieSteps",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js",
       "symbol": "ChatgptWebCookieSteps",
-      "sourceSha256": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+      "sourceSha256": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -24467,7 +24507,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "c07f6810cf6e09047d6c473cc4435e7b45503304203fd75b995a34d5a232ce7f",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "04d939aa83d9bce896c9a9165347c23da972b429aae1701809aa6adf5a677e8e",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -25976,7 +26016,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js#CookieImportModal",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js",
       "symbol": "CookieImportModal",
-      "sourceSha256": "366e119c682793e413bffdb875375dbeb4e59f19913159cba8221c1c1774b0f4",
+      "sourceSha256": "7e1bbc0d2017121f93782ad53bdb4cbb3336f4613de18a8fffea46eb86ba0f2f",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -25998,8 +26038,8 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "366e119c682793e413bffdb875375dbeb4e59f19913159cba8221c1c1774b0f4",
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "88c8f2397a47d8ae3f66091f1d6e1906f8a142df7ca24a47d8ad7b497e1498ec"
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "7e1bbc0d2017121f93782ad53bdb4cbb3336f4613de18a8fffea46eb86ba0f2f",
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "1035516921fb82aedb88fbc1a6eb69d80a55ee5df0594e72a2fd27f2dfdc6945"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
         },
@@ -26011,8 +26051,8 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "366e119c682793e413bffdb875375dbeb4e59f19913159cba8221c1c1774b0f4",
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "88c8f2397a47d8ae3f66091f1d6e1906f8a142df7ca24a47d8ad7b497e1498ec"
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "7e1bbc0d2017121f93782ad53bdb4cbb3336f4613de18a8fffea46eb86ba0f2f",
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "1035516921fb82aedb88fbc1a6eb69d80a55ee5df0594e72a2fd27f2dfdc6945"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
         },
@@ -26024,8 +26064,8 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "366e119c682793e413bffdb875375dbeb4e59f19913159cba8221c1c1774b0f4",
-            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "88c8f2397a47d8ae3f66091f1d6e1906f8a142df7ca24a47d8ad7b497e1498ec"
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.js": "7e1bbc0d2017121f93782ad53bdb4cbb3336f4613de18a8fffea46eb86ba0f2f",
+            "src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx": "1035516921fb82aedb88fbc1a6eb69d80a55ee5df0594e72a2fd27f2dfdc6945"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
         }
@@ -29382,7 +29422,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx#ProviderDetailSections",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx",
       "symbol": "ProviderDetailSections",
-      "sourceSha256": "4d30396a047ea221b04dc47bdb2b454c79b23a437a3028528f12bd3ebee87a2a",
+      "sourceSha256": "4224356a6cde2c91507c7e014a0daf329deb25b8aa77fb3e5e92df678eea7605",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -29402,7 +29442,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx#autoSyncPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx",
       "symbol": "autoSyncPanel",
-      "sourceSha256": "4d30396a047ea221b04dc47bdb2b454c79b23a437a3028528f12bd3ebee87a2a",
+      "sourceSha256": "4224356a6cde2c91507c7e014a0daf329deb25b8aa77fb3e5e92df678eea7605",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -29823,7 +29863,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js#AddApiKeyModal",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js",
       "symbol": "AddApiKeyModal",
-      "sourceSha256": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+      "sourceSha256": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -29842,7 +29882,7 @@
             "connection=connected"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
             "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.stories.jsx": "5ab61e23f3ca565f6271be6b459bb8f9ac4cc4450b3575e7709edaa6017b3d41"
           },
           "proposedSourceEvidence": "Connected mounts live ConnectionsCard with Production connection; no play yet opens private AddApiKeyModal.",
@@ -29899,7 +29939,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js#ConnectionRow",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js",
       "symbol": "ConnectionRow",
-      "sourceSha256": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+      "sourceSha256": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -29919,7 +29959,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
             "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.stories.jsx": "5ab61e23f3ca565f6271be6b459bb8f9ac4cc4450b3575e7709edaa6017b3d41"
           },
           "proposedSourceEvidence": "Parent fixture must render its supplied connection row.",
@@ -29980,7 +30020,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js#ConnectionsCard",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js",
       "symbol": "ConnectionsCard",
-      "sourceSha256": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+      "sourceSha256": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -30000,7 +30040,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
             "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.stories.jsx": "5ab61e23f3ca565f6271be6b459bb8f9ac4cc4450b3575e7709edaa6017b3d41"
           },
           "proposedSourceEvidence": "Direct source binding.",
@@ -30061,7 +30101,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js#CooldownTimer",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js",
       "symbol": "CooldownTimer",
-      "sourceSha256": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+      "sourceSha256": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -30081,7 +30121,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "464ba3be93f9037d926862b1d7716b0e397fe2f4b309c42ce15de2632321b392",
+            "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js": "ea2bd2fc5fcca335fa24c976cda7cc73751e43714bc096ba1c5e5d38920ada78",
             "src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.stories.jsx": "5ab61e23f3ca565f6271be6b459bb8f9ac4cc4450b3575e7709edaa6017b3d41"
           },
           "proposedSourceEvidence": "Dedicated parent cooldown fixture.",
@@ -39159,10 +39199,30 @@
       "historicalSourceApprovals": []
     },
     {
+      "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js#GlmResetCardsModal",
+      "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js",
+      "symbol": "GlmResetCardsModal",
+      "sourceSha256": "0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderGroupCard.js#ProviderGroupCard",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderGroupCard.js",
       "symbol": "ProviderGroupCard",
-      "sourceSha256": "4168011a7641c28cc205537fa5da40fe9e3e3e4a2300aa39db6ba67fb71f7b52",
+      "sourceSha256": "98a998ae9c68d939db2b060c7012f3a23a76b606b2226737920cb186a28d2f3b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -39182,7 +39242,7 @@
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderGroupCard.js#renderAccountSection",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderGroupCard.js",
       "symbol": "renderAccountSection",
-      "sourceSha256": "4168011a7641c28cc205537fa5da40fe9e3e3e4a2300aa39db6ba67fb71f7b52",
+      "sourceSha256": "98a998ae9c68d939db2b060c7012f3a23a76b606b2226737920cb186a28d2f3b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -40099,7 +40159,7 @@
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js#ResetCreditsModal",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js",
       "symbol": "ResetCreditsModal",
-      "sourceSha256": "552bb913d9d80146efc5160d63555e2ef8395c25b56abef8154a90d4ca0cdeb7",
+      "sourceSha256": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -40119,7 +40179,7 @@
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js#ProviderLimits",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js",
       "symbol": "ProviderLimits",
-      "sourceSha256": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+      "sourceSha256": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -40150,7 +40210,7 @@
           ],
           "proposedSourceEvidence": "GroupedAccounts renders ProviderLimits with two Codex connections and activates the real merged-account switch. Static binding approved by UiStandardsReview; runtime proof pending.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           }
         },
@@ -40163,7 +40223,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "proposedSourceEvidence": "ProviderLimits.stories.jsx Default",
@@ -40182,7 +40242,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "proposedSourceEvidence": "ProviderLimits.stories.jsx Loading",
@@ -40200,7 +40260,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "proposedSourceEvidence": "ProviderLimits.stories.jsx Error",
@@ -40224,7 +40284,7 @@
           ],
           "proposedSourceEvidence": "Play opens reset dialog.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           }
         },
@@ -40239,7 +40299,7 @@
           ],
           "proposedSourceEvidence": "Play filters groups.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           }
         },
@@ -40254,7 +40314,7 @@
           ],
           "proposedSourceEvidence": "Credit fixture.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           }
         },
@@ -40269,7 +40329,7 @@
           ],
           "proposedSourceEvidence": "Play opens delete confirmation.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           }
         },
@@ -40283,7 +40343,7 @@
           ],
           "proposedSourceEvidence": "ClaudeModelWeeklyNotReported play proves two actual weekly fable (7d) rows and their not-reported state.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "expectedVisibleText": "weekly fable (7d)"
@@ -40481,7 +40541,7 @@
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js#QuotaThresholds",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js",
       "symbol": "QuotaThresholds",
-      "sourceSha256": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+      "sourceSha256": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
       "proposedClassification": "nonvisual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -40501,7 +40561,7 @@
       "id": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js#renderAccountSection",
       "sourcePath": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js",
       "symbol": "renderAccountSection",
-      "sourceSha256": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+      "sourceSha256": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
       "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -40524,7 +40584,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "proposedSourceEvidence": "Default loads concrete codex and kiro accounts; the unmerged group branch calls renderAccountSection for each connection. Static source binding approved by UiStandardsReview; runtime proof pending."
@@ -40539,7 +40599,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "72d2b7d670faa8f370981a065802552519345e7002c3d85c08a85780ffe74378",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/index.js": "785340c1a0ae46af05d5d8008af1be0280f4d6173845f0a21c8c760e869f2f89",
             "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667"
           },
           "proposedSourceEvidence": "Private account section rendered by GroupedAccounts",
@@ -49164,7 +49224,7 @@
       "id": "src/shared/components/CursorAuthModal.js#CursorAuthModal",
       "sourcePath": "src/shared/components/CursorAuthModal.js",
       "symbol": "CursorAuthModal",
-      "sourceSha256": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+      "sourceSha256": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -49189,7 +49249,7 @@
             "success"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "Found-token fixture completes auto detection; CursorAuthModal final branch renders success Notice and enabled Import Token.",
@@ -49204,7 +49264,7 @@
             "loading"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "Pending auto-import leaves CursorAuthModal in its autoDetecting LoadingState.",
@@ -49219,7 +49279,7 @@
             "windows-manual"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "windowsManual fixture selects manual-warning branch, rendering retry control and warning Notice.",
@@ -49234,7 +49294,7 @@
             "validation"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "Story stays in windows-manual branch after filling both credentials; final enabled Import Token control is owned by CursorAuthModal. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -49253,7 +49313,7 @@
             "error"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "POST import returns Cursor token rejected; final CursorAuthModal error alert renders that server message.",
@@ -49269,7 +49329,7 @@
             "busy-control"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "Pending actual import request keeps the production Import Token control busy; absence of distinct body text is not a coverage waiver. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -49417,7 +49477,7 @@
       "id": "src/shared/components/CursorAuthModal.js#LoadingState",
       "sourcePath": "src/shared/components/CursorAuthModal.js",
       "symbol": "LoadingState",
-      "sourceSha256": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+      "sourceSha256": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -49437,7 +49497,7 @@
             "auto-detect"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "CursorAuthModal renders LoadingState only while autoDetecting; pending fixture preserves its status region.",
@@ -49492,7 +49552,7 @@
       "id": "src/shared/components/CursorAuthModal.js#Notice",
       "sourcePath": "src/shared/components/CursorAuthModal.js",
       "symbol": "Notice",
-      "sourceSha256": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+      "sourceSha256": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -49513,7 +49573,7 @@
             "success"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "Found-token auto detection renders CursorAuthModal Notice with success message.",
@@ -49528,7 +49588,7 @@
             "warning"
           ],
           "sourceHashes": {
-            "src/shared/components/CursorAuthModal.js": "084dcb1824320ce2c832b6b2875057481e1270bbf141cdfa7f325c1909ef9b7e",
+            "src/shared/components/CursorAuthModal.js": "c90a59ca46cfaa8316a3d7ee66c76450ea19f044ab479744ec607aecf1078974",
             "src/shared/components/CursorAuthModal.stories.jsx": "df4d64d86eff7f0d0bfd9c41f95c3b3e8371927e0ae5d10bae7ea189d2758795"
           },
           "proposedSourceEvidence": "windowsManual response renders CursorAuthModal warning Notice.",
@@ -49765,7 +49825,7 @@
       "id": "src/shared/components/EditConnectionModal.js#EditConnectionModal",
       "sourcePath": "src/shared/components/EditConnectionModal.js",
       "symbol": "EditConnectionModal",
-      "sourceSha256": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+      "sourceSha256": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -49795,7 +49855,7 @@
             "validation"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "ApiKeyOpenAI opens the actual API-key form and invokes Check; no OAuth-email expectation.",
@@ -49809,7 +49869,7 @@
             "oauth-account"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "OAuthAccount shows its configured generic account identity and no API-key input.",
@@ -49823,7 +49883,7 @@
             "azure-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "AzurePanel displays its actual provider-specific configuration.",
@@ -49837,7 +49897,7 @@
             "search-engine-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "GooglePsePanel displays its own configuration and edits the engine ID.",
@@ -49851,7 +49911,7 @@
             "fingerprint-control"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "CodexFingerprintPanel opens and closes the actual OAuth fingerprint selector.",
@@ -49865,7 +49925,7 @@
             "cloudflare-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "CloudflareAccountIdPanel renders its own provider panel.",
@@ -49879,7 +49939,7 @@
             "snowflake-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "SnowflakeAccountIdPanel renders its own provider panel.",
@@ -49894,7 +49954,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "OpenAIResponsesStore toggles the actual store switch and leaves it checked.",
@@ -49909,7 +49969,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "RegionPickerXiaomi renders the actual Region combobox, not account email.",
@@ -49923,7 +49983,7 @@
             "test-error"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "TestFailureBadge invokes a failed production connection test and shows the Failed outcome.",
@@ -49938,7 +49998,7 @@
             "absence"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "3a4a9aa4f15e4431cfd4d9c7f86e75d1233191a6bc1fae61e115152fd0c68c60",
+            "src/shared/components/EditConnectionModal.js": "7ffa01a3d6ae31b2d58fd842375d28caee68f6854f7dd67fb9f6a2ba71dd14be",
             "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
           },
           "proposedSourceEvidence": "Closed sets isOpen=false and play asserts no Edit Connection dialog.",
@@ -50305,9 +50365,9 @@
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db",
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/utils/oauthFlowLifecycle.js": "b112598afe1f8794ae9b0df2033fe4480d4356a28877e253304c4d3651cd9c59",
-            "src/app/api/oauth/[provider]/[action]/route.js": "6b1eeeb9aeaf36a571cf70eca53e27af60626639633c13c668f856ac8ae60bcf"
+            "src/app/api/oauth/[provider]/[action]/route.js": "c6866663f318cc862d74677b7279beb340a77b637d7aaca3ea18f65c00da47fd"
           },
           "expectedVisibleText": "Enter an https URL, for example https://ghe.company.com",
           "id": "production-shared-auth-ghecopilotauthmodal--invalid-origin",
@@ -50329,9 +50389,9 @@
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db",
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/utils/oauthFlowLifecycle.js": "b112598afe1f8794ae9b0df2033fe4480d4356a28877e253304c4d3651cd9c59",
-            "src/app/api/oauth/[provider]/[action]/route.js": "6b1eeeb9aeaf36a571cf70eca53e27af60626639633c13c668f856ac8ae60bcf"
+            "src/app/api/oauth/[provider]/[action]/route.js": "c6866663f318cc862d74677b7279beb340a77b637d7aaca3ea18f65c00da47fd"
           },
           "expectedVisibleText": "GHE-1234",
           "id": "production-shared-auth-ghecopilotauthmodal--device-code-handoff",
@@ -54290,7 +54350,7 @@
       "id": "src/shared/components/OAuthModal.js#OAuthModal",
       "sourcePath": "src/shared/components/OAuthModal.js",
       "symbol": "OAuthModal",
-      "sourceSha256": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+      "sourceSha256": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -54315,7 +54375,7 @@
             "loading"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "proxyPoolsReady=false renders OAuthModal routing-options loading notice.",
@@ -54331,7 +54391,7 @@
             "success"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "Manual callback exchange succeeds; final OAuthModal success branch renders confirmation.",
@@ -54347,7 +54407,7 @@
             "fingerprint"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "Codex fixture with active pool renders routing selector and fingerprint selector. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -54364,7 +54424,7 @@
             "device-code"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "GitHub device-code fixture renders user code and device URL controls.",
@@ -54379,7 +54439,7 @@
             "manual-code"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "xAI authorize fixture leaves OAuthModal waiting branch with provider-specific status.",
@@ -54394,7 +54454,7 @@
             "error"
           ],
           "sourceHashes": {
-            "src/shared/components/OAuthModal.js": "875a6ea2c8d28749e3723d3fe817046a37f7a088d6c024447294cd1657829afc",
+            "src/shared/components/OAuthModal.js": "1b5f35f79af83547f1d473c4020aeef800e92fb7848a2bd4157b4c5b9cdb6392",
             "src/shared/components/OAuthModal.stories.jsx": "228744b42976aaebde7a3c7d7f6400d2ba88eb357dcadf7a9954a3570e078d81"
           },
           "proposedSourceEvidence": "Authorize 503 puts OAuthModal in error result branch.",
@@ -81034,27 +81094,67 @@
     {
       "storyId": "v5-review-pages-providers-cookieimportmodal--open",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
-      "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+      "sourceSha256": "31976bd1b1f6c621de95286987214b321388e6f2d0b8cfa369eb4fc2e3a89e98",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-cookieimportmodal--open",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
+        "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
     },
     {
       "storyId": "v5-review-pages-providers-cookieimportmodal--invalid-input",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
-      "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+      "sourceSha256": "31976bd1b1f6c621de95286987214b321388e6f2d0b8cfa369eb4fc2e3a89e98",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-cookieimportmodal--invalid-input",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
+        "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
     },
     {
       "storyId": "v5-review-pages-providers-cookieimportmodal--pending",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
-      "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+      "sourceSha256": "31976bd1b1f6c621de95286987214b321388e6f2d0b8cfa369eb4fc2e3a89e98",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-cookieimportmodal--pending",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
+        "sourceSha256": "e0125eef43725c09ceaab9718a33dcbb80fb8512e62abd4a85882407322d0225",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "v5-review-pages-providers-cookieimportmodal--veo-existing-session",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-cookieimportmodal.stories.jsx",
+      "sourceSha256": "31976bd1b1f6c621de95286987214b321388e6f2d0b8cfa369eb4fc2e3a89e98",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -92554,6 +92654,16 @@
       "reviewEvidence": null
     },
     {
+      "storyId": "production-providers-cookieimportmodal--veo-existing-session",
+      "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/CookieImportModal.stories.jsx",
+      "sourceSha256": "1035516921fb82aedb88fbc1a6eb69d80a55ee5df0594e72a2fd27f2dfdc6945",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
       "storyId": "production-providers-editcompatiblenodemodal--open",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/EditCompatibleNodeModal.stories.jsx",
       "sourceSha256": "eb0b74b2d7fd9c4c60f3f5e0325975ff3f64fb28fe3016976d6798449aab7211",
@@ -92680,7 +92790,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--z-code-provider",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -92736,7 +92856,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--claude-web-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -92796,7 +92926,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--gemini-web-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -92856,7 +92996,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--deepseek-web-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -92916,7 +93066,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--doubao-web-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -92976,7 +93136,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--zai-web-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -93036,7 +93206,17 @@
                 "reviewedBy": null,
                 "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
                 "runtimeStatus": "pending",
-                "reviewEvidence": null
+                "reviewEvidence": null,
+                "historicalReferenceReview": {
+                  "storyId": "production-providers-providerdetailpage--chatgpt-web-codex-connection",
+                  "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                  "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                  "reviewStatus": "pending",
+                  "reviewedBy": null,
+                  "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                  "runtimeStatus": "pending",
+                  "reviewEvidence": null
+                }
               }
             }
           }
@@ -93087,7 +93267,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--helyxai-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93137,7 +93327,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--tabitoken-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93187,7 +93387,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--twinmind-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93237,7 +93447,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--hyperagent-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93287,7 +93507,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--maxai-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93337,7 +93567,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--lmarena-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93387,7 +93627,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--chatplayground-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93437,7 +93687,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--cloudflare-playground-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93487,7 +93747,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--poe-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93537,7 +93807,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--g-4-f-gemini-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93587,7 +93867,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--g-4-f-nvidia-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93637,7 +93927,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--g-4-f-ollama-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93687,7 +93987,17 @@
               "reviewedBy": null,
               "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
               "runtimeStatus": "pending",
-              "reviewEvidence": null
+              "reviewEvidence": null,
+              "historicalReferenceReview": {
+                "storyId": "production-providers-providerdetailpage--g-4-f-pollinations-connection",
+                "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+                "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+                "reviewStatus": "pending",
+                "reviewedBy": null,
+                "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+                "runtimeStatus": "pending",
+                "reviewEvidence": null
+              }
             }
           }
         }
@@ -93719,7 +94029,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--promptql-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93749,7 +94069,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--notion-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93779,7 +94109,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--notrack-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93809,7 +94149,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--tencent-aistudio-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93839,7 +94189,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--tinycms-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93869,7 +94229,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--blackbox-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93899,7 +94269,17 @@
           "reviewedBy": null,
           "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
           "runtimeStatus": "pending",
-          "reviewEvidence": null
+          "reviewEvidence": null,
+          "historicalReferenceReview": {
+            "storyId": "production-providers-providerdetailpage--conol-web-connection",
+            "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+            "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+            "reviewStatus": "pending",
+            "reviewedBy": null,
+            "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+            "runtimeStatus": "pending",
+            "reviewEvidence": null
+          }
         }
       }
     },
@@ -93920,7 +94300,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--cursor-api-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -93940,7 +94330,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--devin-desktop-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -93960,7 +94360,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--workbuddy-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -93980,7 +94390,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--minimax-code-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -94000,7 +94420,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--zed-hosted-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -94020,7 +94450,17 @@
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-providerdetailpage--freebuff-connection",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/page.stories.jsx",
+          "sourceSha256": "96dc932b85a7f87cfd316c1cf1131838f3de9b09749554dc401c611f0ada3c38",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
@@ -105658,11 +106098,11 @@
   ],
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
-    "builtIndexSha256": "753d2cd214edadfe320d018c645d2147ba0a800d0693ffb3c8ac5c70c41869f2",
-    "sourceCensusSha256": "2bbbc797f534bdb834636ecf66ad24026ebe14ac3725d433c3af1773ba0d66d8",
-    "pendingRows": 475,
+    "builtIndexSha256": "a12264775c779094a373f1cd99343e9601d338f52a437e9d11a97a1e2025afed",
+    "sourceCensusSha256": "1b871c8fbf8fb15219f5e5bd59e3b26e28ef63eaa70f4203fda3a046639d2f47",
+    "pendingRows": 478,
     "retainedApprovedRows": 192,
-    "pendingReferences": 1498,
+    "pendingReferences": 1500,
     "runtimeStatus": "pending"
   }
 }

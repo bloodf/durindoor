@@ -1369,12 +1369,14 @@ export const REVIEW_SURFACES = [
     "states": [
       "Open",
       "InvalidInput",
-      "Pending"
+      "Pending",
+      "VeoExistingSession"
     ],
     "storyIds": [
       "v5-review-pages-providers-cookieimportmodal--open",
       "v5-review-pages-providers-cookieimportmodal--invalid-input",
-      "v5-review-pages-providers-cookieimportmodal--pending"
+      "v5-review-pages-providers-cookieimportmodal--pending",
+      "v5-review-pages-providers-cookieimportmodal--veo-existing-session"
     ],
     "pathname": "/dashboard/providers/openai",
     "routePattern": "/dashboard/providers/[^/]+",

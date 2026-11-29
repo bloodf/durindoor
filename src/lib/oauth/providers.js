@@ -8,10 +8,24 @@ import "../../../open-sse/utils/proxyFetch.js";
 import { GROK_CLI_PAGER_USER_AGENT, GROK_CLI_VERSION } from "../../../open-sse/config/grokCli.js";
 import crypto from "crypto";
 import { buildKimiDeviceHeaders } from "../../../open-sse/config/appConstants.js";
+import { buildKimiDeviceIdentityHeaders, normalizeKimiDeviceId } from "./providerParity/kimi/index.js";
+import {
+  buildGrokBrowserAuthUrl,
+  discoverXaiWebEndpoints,
+  exchangeGrokBrowserCode,
+  exchangeXaiWebCode } from
+"./providerParity/xai-grok-cli/index.js";
+import { oauthFailureMessage } from "./providerParity/xai-grok-cli/oauthError.js";
 import { antigravityAgeRestrictionError, antigravityOnboardOperationError, extractAntigravityOnboardTier, extractAntigravityProject } from "../../../open-sse/services/antigravityProvisioning.js";
 import { readBoundedResponseText } from "../../../open-sse/utils/error.js";
 
+import { buildKiroRegistration } from "./providerParity/kiro/index.js";
+import { createQwenProviderHandlers } from "./providerParity/qwen/index.js";
+import { decodeCopilotPollResponse } from "./providerParity/copilot/index.js";
 import { generatePKCE, generateState } from "./utils/pkce.js";
+import { parseClaudeAuthorizationCode, claudeExchangeFailure } from "./providerParity/claude/exchange.js";
+import { withCodexAuthorizeDelta, codexDevicePollError, exchangeCodexCode } from "./providerParity/codex/index.js";
+import { exchangeGeminiCode } from "./providerParity/gemini-cli/index.js";
 import {
   CLAUDE_CONFIG,
   CODEX_CONFIG,
@@ -43,7 +57,6 @@ import {
 "./constants/oauth.js";
 import { XAI_CONFIG, XAI_PKCE_VERIFIER_BYTES } from "./constants/xai.js";
 import {
-  validateXaiOAuthEndpoint,
   decodeXaiIdTokenEmail,
   extractEmailFromAccessToken,
   extractCodexAccountInfo,
@@ -70,28 +83,8 @@ import { minimaxCodeOAuthProvider } from "./services/minimax-code.js";
 
 export { extractCodexAccountInfo, fetchKiroProfileArn, fetchClaudeProfile, claudeProfileFields };
 
-// Inlined from services/xai.js to keep web route bundle free of `open` (CLI-only) package
-let cachedXaiDiscovery = null;
-
-async function discoverXaiEndpoints(proxyOptions = null) {
-  if (cachedXaiDiscovery) return cachedXaiDiscovery;
-  try {
-    const res = await fetch(XAI_CONFIG.discoveryUrl, {
-      headers: { Accept: "application/json" },
-      proxyOptions
-    });
-    if (res.ok) {
-      const data = await res.json();
-      cachedXaiDiscovery = {
-        authorizeUrl: validateXaiOAuthEndpoint(data.authorization_endpoint, "authorization_endpoint"),
-        tokenUrl: validateXaiOAuthEndpoint(data.token_endpoint, "token_endpoint")
-      };
-      return cachedXaiDiscovery;
-    }
-  } catch {/* fall through to static fallback */}
-  cachedXaiDiscovery = { authorizeUrl: XAI_CONFIG.authorizeUrl, tokenUrl: XAI_CONFIG.tokenUrl };
-  return cachedXaiDiscovery;
-}
+// Web xAI discovery lives in the staged helper. It does not import the CLI
+// `open` package, and a failed discovery is not cached for the process lifetime.
 
 /**
  * Build a Qoder device-code provider handler set for a region. `config` is
@@ -284,6 +277,84 @@ async function readAntigravityOAuthJson(response, signal) {
   return data;
 }
 
+// iFlow OAuth answers are small JSON documents. Bound them like the Antigravity
+// OAuth reads so a stalled or oversized upstream can neither hold the sign-in
+// open nor flood it with unbounded response bytes.
+const IFLOW_OAUTH_MAX_BODY_BYTES = 1024 * 1024;
+const IFLOW_OAUTH_READ_TIMEOUT_MS = 30_000;
+const IFLOW_OAUTH_REQUEST_TIMEOUT_MS = 45_000;
+
+/**
+ * Bound one iFlow OAuth request.
+ *
+ * The caller signal cancels the sign-in flow; the local timeout keeps a stalled
+ * upstream from holding it open forever. The local timeout is longer than the
+ * body read timeout so a stalled read reports the read timeout, not the
+ * request one. `dispose()` always releases the timer and the abort listener.
+ */
+function iflowOAuthRequestSignal(signal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("iFlow OAuth request timed out", "TimeoutError"));
+  }, IFLOW_OAUTH_REQUEST_TIMEOUT_MS);
+  if (isFunction(timer?.unref)) timer.unref();
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal) {
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    // The local deadline aborted the request; the caller did not cancel it.
+    timedOut: () => controller.signal.aborted && controller.signal.reason?.name === "TimeoutError",
+    dispose() {
+      clearTimeout(timer);
+      signal?.removeEventListener?.("abort", onAbort);
+    }
+  };
+}
+
+/**
+ * Read one successful iFlow OAuth body under a hard size and time bound.
+ *
+ * The body is JSON only, so parser text and upstream payload text never reach
+ * the caller: a malformed, oversized or stalled response reports a fixed
+ * message instead. An oversized body is disposed by the bounded reader before
+ * this returns.
+ */
+async function readIFlowOAuthJson(response, request, callerSignal, stage) {
+  let text = "";
+  try {
+    text = await readBoundedResponseText(response, {
+      signal: request.signal,
+      maxBytes: IFLOW_OAUTH_MAX_BODY_BYTES,
+      timeoutMs: IFLOW_OAUTH_READ_TIMEOUT_MS,
+      throwOnTimeout: true
+    });
+  } catch (error) {
+    if (callerSignal?.aborted) throw new OAuthCancelledError();
+    if (request.timedOut() || error?.name === "TimeoutError") {
+      throw new Error(`iFlow ${stage} response timed out`);
+    }
+    throw new Error(`iFlow ${stage} response could not be read`);
+  }
+  // An empty body and a body above the byte limit both land here. The bounded
+  // reader already disposed the oversized stream.
+  if (!text) {
+    throw new Error(`iFlow ${stage} response was empty or exceeded the size limit`);
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid JSON in iFlow ${stage} response`);
+  }
+  if (!isObject(data) || Array.isArray(data)) {
+    throw new Error(`Invalid iFlow ${stage} response`);
+  }
+  return data;
+}
+
 /** Stop locally when the Antigravity client override is blank or incomplete. */
 function assertAntigravityClientConfigured(config) {
   if (config?.oauthConfigError || !isString(config?.clientId) || !config.clientId) {
@@ -382,15 +453,28 @@ async function antigravityResolveAccount(tokens, proxyOptions, signal) {
   return { userInfo: userInfoOut, projectId };
 }
 
+function kimiCodingIdentityHeaders(deviceId) {
+  return buildKimiDeviceIdentityHeaders({
+    platform: "DurinDoor",
+    version: buildKimiDeviceHeaders(deviceId)["X-Msh-Version"],
+    deviceId
+  });
+}
+
 function kimiDeviceProvider(config, fallbackVerificationUrl) {
   return {
     config,
     flowType: "device_code",
-    requestDeviceCode: async (config, _codeChallenge, _options, proxyOptions) => {
-      const deviceId = crypto.randomUUID();
+    requestDeviceCode: async (config, _codeChallenge, options, proxyOptions) => {
+      let deviceId = crypto.randomUUID();
+      if (isString(options?.deviceId) && options.deviceId.trim()) {
+        const imported = normalizeKimiDeviceId(options.deviceId);
+        if (!imported) throw new Error("Invalid Kimi device id");
+        deviceId = imported;
+      }
       const response = await fetch(config.deviceCodeUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...buildKimiDeviceHeaders(deviceId) },
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...kimiCodingIdentityHeaders(deviceId) },
         body: new URLSearchParams({ client_id: config.clientId }),
         redirect: "error",
         proxyOptions
@@ -422,7 +506,7 @@ function kimiDeviceProvider(config, fallbackVerificationUrl) {
     pollToken: async (config, deviceCode, _codeVerifier, extraData, proxyOptions) => {
       const headers = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
       const deviceId = extraData?._deviceId;
-      if (deviceId) Object.assign(headers, buildKimiDeviceHeaders(deviceId));
+      if (deviceId) Object.assign(headers, kimiCodingIdentityHeaders(deviceId));
       const response = await fetch(config.tokenUrl, {
         method: "POST",
         headers,
@@ -516,14 +600,14 @@ const PROVIDERS = {
       return `${config.authorizeUrl}?${params.toString()}`;
     },
     exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
-      // Parse code - may contain state after #
-      let authCode = code;
-      let codeState = "";
-      if (authCode.includes("#")) {
-        const parts = authCode.split("#");
-        authCode = parts[0];
-        codeState = parts[1] || "";
+      let parsed;
+      try {
+        parsed = parseClaudeAuthorizationCode(code, state);
+      } catch (error) {
+        error.code = "OAUTH_VALIDATION_FAILED";
+        throw error;
       }
+      const { code: authCode, state: codeState } = parsed;
 
       const response = await fetch(config.tokenUrl, {
         method: "POST",
@@ -533,7 +617,7 @@ const PROVIDERS = {
         },
         body: JSON.stringify({
           code: authCode,
-          state: codeState || state,
+          state: codeState,
           grant_type: "authorization_code",
           client_id: config.clientId,
           redirect_uri: redirectUri,
@@ -542,10 +626,7 @@ const PROVIDERS = {
         proxyOptions
       });
 
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Token exchange failed: ${error}`);
-      }
+      if (!response.ok) throw claudeExchangeFailure();
 
       return await response.json();
     },
@@ -603,44 +684,9 @@ const PROVIDERS = {
       const queryString = Object.entries(params).
       map(([key, value]) => `${key}=${encodeURIComponent(value)}`).
       join("&");
-      return `${config.authorizeUrl}?${queryString}`;
+      return withCodexAuthorizeDelta(`${config.authorizeUrl}?${queryString}`);
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
-      const buildRequest = (nextProxyOptions) => ({
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json",
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          client_id: config.clientId,
-          code: code,
-          redirect_uri: redirectUri,
-          code_verifier: codeVerifier
-        }).toString(),
-        proxyOptions: nextProxyOptions
-      });
-
-      let response = await fetch(config.tokenUrl, buildRequest(proxyOptions));
-      if (!response.ok) {
-        const error = await response.text();
-        if (
-        isCloudflareHtmlBadRequest(response.status, error) &&
-        proxyOptions?.disableEnvProxy !== true &&
-        proxyOptions?.strictProxy !== true)
-        {
-          response = await fetch(config.tokenUrl, buildRequest({ disableEnvProxy: true }));
-          if (response.ok) return await response.json();
-          const directError = await response.text();
-          throw new Error(`Token exchange failed: ${directError}`);
-        }
-        throw new Error(`Token exchange failed: ${error}`);
-      }
-
-      return await response.json();
-    },
+    exchangeToken: exchangeCodexCode,
     mapTokens: (tokens) => {
       const info = extractCodexAccountInfo(tokens.id_token);
       const mapped = {
@@ -751,8 +797,7 @@ const PROVIDERS = {
           return {
             ok: false,
             data: {
-              error: data.error || "device_token_failed",
-              error_description: data.error_description || text || response.statusText
+              ...codexDevicePollError(response.status)
             }
           };
         }
@@ -802,8 +847,7 @@ const PROVIDERS = {
           return {
             ok: false,
             data: {
-              error: tokens.error || "code_exchange_failed",
-              error_description: tokens.error_description || tokenText || tokenResponse.statusText
+              ...codexDevicePollError(tokenResponse.status)
             }
           };
         }
@@ -819,7 +863,7 @@ const PROVIDERS = {
     callbackPath: XAI_CONFIG.callbackPath,
     pkceVerifierBytes: XAI_PKCE_VERIFIER_BYTES,
     prepareConfig: async (config, meta, proxyOptions) => {
-      const endpoints = await discoverXaiEndpoints(proxyOptions);
+      const endpoints = await discoverXaiWebEndpoints(proxyOptions);
       return {
         ...config,
         authorizeUrl: endpoints.authorizeUrl,
@@ -846,28 +890,8 @@ const PROVIDERS = {
       join("&");
       return `${config.authorizeUrl}?${qs}`;
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          client_id: config.clientId,
-          code,
-          redirect_uri: redirectUri,
-          code_verifier: codeVerifier
-        }),
-        proxyOptions
-      });
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`xAI token exchange failed: ${error}`);
-      }
-      return await response.json();
-    },
+    exchangeToken: (config, code, redirectUri, codeVerifier, _state, _meta, proxyOptions) =>
+      exchangeXaiWebCode(config, code, redirectUri, codeVerifier, proxyOptions),
     mapTokens: (tokens) => {
       const mapped = {
         accessToken: tokens.access_token,
@@ -887,6 +911,12 @@ const PROVIDERS = {
   "grok-cli": {
     config: GROK_CLI_CONFIG,
     flowType: "device_code",
+    // Browser PKCE is opt-in via meta.signInMode. Device code stays the default.
+    // buildAuthUrl stays unset. generateAuthData fills the authorize URL first,
+    // because GROK_CLI_CONFIG only carries device and token endpoints.
+    supportsBrowserPkce: true,
+    exchangeToken: (config, code, redirectUri, codeVerifier, _state, _meta, proxyOptions) =>
+      exchangeGrokBrowserCode(config, code, redirectUri, codeVerifier, proxyOptions),
     // Grok CLI / Grok Build — device code flow to auth.x.ai, inference on cli-chat-proxy.grok.com
     requestDeviceCode: async (config, codeChallenge, options, proxyOptions) => {
       const body = new URLSearchParams({
@@ -908,8 +938,7 @@ const PROVIDERS = {
       });
 
       if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Grok CLI device code request failed: ${error}`);
+        throw new Error(await oauthFailureMessage("Grok CLI device code request failed", response));
       }
 
       const data = await response.json();
@@ -958,8 +987,10 @@ const PROVIDERS = {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
-        data = { error: "invalid_response", error_description: text };
+        data = { error: "invalid_response" };
       }
+      if (!isObject(data) || Array.isArray(data)) data = { error: "invalid_response" };
+      if (Object.hasOwn(data, "error_description")) delete data.error_description;
 
       // Device flow: 400 + authorization_pending / slow_down is expected while the user authorizes.
       const pending = data?.error === "authorization_pending" || data?.error === "slow_down";
@@ -1032,30 +1063,7 @@ const PROVIDERS = {
       });
       return `${config.authorizeUrl}?${params.toString()}`;
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          client_id: config.clientId,
-          client_secret: config.clientSecret,
-          code: code,
-          redirect_uri: redirectUri
-        }),
-        proxyOptions
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Token exchange failed: ${error}`);
-      }
-
-      return await response.json();
-    },
+    exchangeToken: exchangeGeminiCode,
     postExchange: async (tokens, proxyOptions) => {
       // Fetch user info
       const userInfoRes = await fetch(`${GEMINI_CONFIG.userInfoUrl}?alt=json`, {
@@ -1210,72 +1218,98 @@ const PROVIDERS = {
       });
       return `${config.authorizeUrl}?${params.toString()}`;
     },
-    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions) => {
+    exchangeToken: async (config, code, redirectUri, codeVerifier, state, meta, proxyOptions, signal) => {
+      throwIfOAuthCancelled(signal);
       // Create Basic Auth header
       const basicAuth = Buffer.from(
         `${config.clientId}:${config.clientSecret}`
       ).toString("base64");
 
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json",
-          Authorization: `Basic ${basicAuth}`
-        },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          code: code,
-          redirect_uri: redirectUri,
-          client_id: config.clientId,
-          client_secret: config.clientSecret
-        }),
-        proxyOptions
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Token exchange failed: ${error}`);
-      }
-
-      return await response.json();
-    },
-    postExchange: async (tokens, proxyOptions) => {
-      // Fetch user info (MUST succeed to get API key)
-      const userInfoRes = await fetch(
-        `${IFLOW_CONFIG.userInfoUrl}?accessToken=${encodeURIComponent(tokens.access_token)}`,
-        {
+      const request = iflowOAuthRequestSignal(signal);
+      try {
+        const response = await fetch(config.tokenUrl, {
+          method: "POST",
           headers: {
-            Accept: "application/json"
+            "Content-Type": "application/x-www-form-urlencoded",
+            Accept: "application/json",
+            Authorization: `Basic ${basicAuth}`
           },
-          proxyOptions
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code: code,
+            redirect_uri: redirectUri,
+            client_id: config.clientId,
+            client_secret: config.clientSecret
+          }),
+          proxyOptions,
+          signal: request.signal
+        });
+
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new Error("iFlow token exchange failed");
         }
-      );
 
-      if (!userInfoRes.ok) {
-        const errorText = await userInfoRes.text();
-        throw new Error(`Failed to fetch user info: ${errorText}`);
+        return await readIFlowOAuthJson(response, request, signal, "token exchange");
+      } catch (error) {
+        // A cancelled flow rejects with a transport error; report the
+        // cancellation instead of a provider failure.
+        if (signal?.aborted) throw new OAuthCancelledError();
+        if (request.timedOut()) throw new Error("iFlow token exchange timed out");
+        throw error;
+      } finally {
+        request.dispose();
       }
+    },
+    postExchange: async (tokens, proxyOptions, _extraData, signal) => {
+      throwIfOAuthCancelled(signal);
+      const request = iflowOAuthRequestSignal(signal);
+      try {
+        // Fetch user info (MUST succeed to get API key)
+        const userInfoRes = await fetch(
+          `${IFLOW_CONFIG.userInfoUrl}?accessToken=${encodeURIComponent(tokens.access_token)}`,
+          {
+            headers: {
+              Accept: "application/json"
+            },
+            proxyOptions,
+            signal: request.signal
+          }
+        );
 
-      const result = await userInfoRes.json();
-      if (!result.success) {
-        throw new Error(`User info request failed: ${result.message || 'Unknown error'}`);
+        if (!userInfoRes.ok) {
+          await userInfoRes.body?.cancel();
+          throw new Error("iFlow user info request failed");
+        }
+
+        const result = await readIFlowOAuthJson(userInfoRes, request, signal, "user info");
+        if (!result.success) {
+          throw new Error("iFlow user info request failed");
+        }
+
+        const userInfo = result.data || {};
+
+        // Validate API key (critical for iFlow)
+        if (!userInfo.apiKey || userInfo.apiKey.trim() === "") {
+          throw new Error("Empty API key returned from iFlow");
+        }
+
+        // Validate email/phone
+        const email = userInfo.email?.trim() || userInfo.phone?.trim();
+        if (!email) {
+          throw new Error("Missing account email/phone in user info");
+        }
+
+        return { userInfo };
+      } catch (error) {
+        // A cancelled flow rejects with a transport error; report the
+        // cancellation instead of a provider failure.
+        if (signal?.aborted) throw new OAuthCancelledError();
+        if (request.timedOut()) throw new Error("iFlow user info request timed out");
+        throw error;
+      } finally {
+        request.dispose();
       }
-
-      const userInfo = result.data || {};
-
-      // Validate API key (critical for iFlow)
-      if (!userInfo.apiKey || userInfo.apiKey.trim() === "") {
-        throw new Error("Empty API key returned from iFlow");
-      }
-
-      // Validate email/phone
-      const email = userInfo.email?.trim() || userInfo.phone?.trim();
-      if (!email) {
-        throw new Error("Missing account email/phone in user info");
-      }
-
-      return { userInfo };
     },
     mapTokens: (tokens, extra) => ({
       accessToken: tokens.access_token,
@@ -1290,60 +1324,7 @@ const PROVIDERS = {
   qoder: createQoderProviderHandlers(QODER_CONFIG),
   "qoder-cn": createQoderProviderHandlers(QODER_CN_CONFIG),
 
-  qwen: {
-    config: QWEN_CONFIG,
-    flowType: "device_code",
-    requestDeviceCode: async (config, codeChallenge, options = {}, proxyOptions) => {
-      const response = await fetch(config.deviceCodeUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        body: new URLSearchParams({
-          client_id: config.clientId,
-          scope: config.scope,
-          code_challenge: codeChallenge,
-          code_challenge_method: config.codeChallengeMethod
-        }),
-        proxyOptions
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(`Device code request failed: ${error}`);
-      }
-
-      return await response.json();
-    },
-    pollToken: async (config, deviceCode, codeVerifier, extraData, proxyOptions) => {
-      const response = await fetch(config.tokenUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-          client_id: config.clientId,
-          device_code: deviceCode,
-          code_verifier: codeVerifier
-        }),
-        proxyOptions
-      });
-
-      return {
-        ok: response.ok,
-        data: await response.json()
-      };
-    },
-    mapTokens: (tokens) => ({
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token,
-      expiresIn: tokens.expires_in,
-      providerSpecificData: { resourceUrl: tokens.resource_url }
-    })
-  },
+  qwen: createQwenProviderHandlers(QWEN_CONFIG),
 
   github: {
     config: GITHUB_CONFIG,
@@ -1384,19 +1365,9 @@ const PROVIDERS = {
         proxyOptions
       });
 
-      // Read once so a non-JSON response can still be returned as an error.
-      // Adapted from OmniRoute src/lib/oauth/providers/github.ts.
-      const text = await response.text();
-      let data;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = { error: "invalid_response", error_description: text };
-      }
-
       return {
         ok: response.ok,
-        data: data
+        data: decodeCopilotPollResponse(await response.text())
       };
     },
     postExchange: async (tokens, proxyOptions) => {
@@ -1457,15 +1428,7 @@ const PROVIDERS = {
       const authMethod = options.authMethod === "idc" ? "idc" : "builder-id";
       const registerClientUrl = `https://oidc.${region}.amazonaws.com/client/register`;
       const deviceAuthUrl = `https://oidc.${region}.amazonaws.com/device_authorization`;
-      const registration = {
-        clientName: config.clientName,
-        clientType: config.clientType,
-        scopes: config.scopes,
-        grantTypes: config.grantTypes
-      };
-      // OmniRoute src/lib/oauth/providers/kiro.ts: enterprise start URLs
-      // must not be bound to the fixed Builder ID issuer.
-      if (authMethod !== "idc") registration.issuerUrl = config.issuerUrl;
+      const registration = buildKiroRegistration(config, authMethod);
 
       const registerRes = await fetch(registerClientUrl, {
         method: "POST",
@@ -2196,10 +2159,6 @@ const PROVIDERS = {
 // Center device flow); only the stored provider id differs.
 PROVIDERS["amazon-q"] = PROVIDERS.kiro;
 
-function isCloudflareHtmlBadRequest(status, body) {
-  return status === 400 && /<html/i.test(body || "") && /cloudflare/i.test(body || "");
-}
-
 /**
  * Get provider handler
  */
@@ -2237,16 +2196,31 @@ export async function generateAuthData(providerName, redirectUri, meta, proxyOpt
   // Desktop) declares supportsBrowserPkce; every other import provider
   // (devin-cli) has no authorize URL and keeps the import-token path.
   const usesPkce = provider.flowType === "authorization_code_pkce" || provider.supportsBrowserPkce === true;
+  // Grok CLI stays a device provider. Browser PKCE runs only when the caller
+  // selects that mode, so a device-code start still has no authorize URL.
+  const browserOnDeviceProvider = provider.flowType === "device_code" &&
+    provider.supportsBrowserPkce === true &&
+    meta?.signInMode === "browser";
   let authUrl;
-  if (provider.flowType === "device_code") {
-    // Device code flow doesn't have auth URL upfront
+  if (provider.flowType === "device_code" && !browserOnDeviceProvider) {
     authUrl = null;
-  } else if (usesPkce) {
+  } else if (usesPkce || browserOnDeviceProvider) {
     // The Devin CLI client only accepts its fixed loopback callback.
     if (provider.supportsBrowserPkce && provider.fixedPort && provider.callbackHost) {
       effectiveRedirectUri = `http://${provider.callbackHost}:${provider.fixedPort}${provider.callbackPath || "/callback"}`;
     }
-    authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, codeChallenge, meta || {});
+    if (providerName === "grok-cli") {
+      const endpoints = await discoverXaiWebEndpoints(proxyOptions);
+      const authorizeUrl = isString(endpoints?.authorizeUrl) ? endpoints.authorizeUrl : XAI_CONFIG.authorizeUrl;
+      authUrl = buildGrokBrowserAuthUrl(
+        { ...config, authorizeUrl },
+        effectiveRedirectUri,
+        state,
+        codeChallenge
+      );
+    } else {
+      authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, codeChallenge, meta || {});
+    }
   } else {
     authUrl = provider.buildAuthUrl(config, effectiveRedirectUri, state, undefined, meta || {});
   }
@@ -2289,7 +2263,9 @@ export async function exchangeTokens(providerName, code, redirectUri, codeVerifi
   provider.config;
 
   const exchangeArgs = [config, code, redirectUri, codeVerifier, state, meta || {}, proxyOptions];
-  const tokens = providerName === "antigravity" ?
+  // These providers honour the caller's cancellation signal; every other
+  // provider keeps its existing callback shape and never sees the argument.
+  const tokens = ["antigravity", "codex", "gemini-cli", "iflow"].includes(providerName) ?
     await provider.exchangeToken(...exchangeArgs, signal) :
     await provider.exchangeToken(...exchangeArgs);
 

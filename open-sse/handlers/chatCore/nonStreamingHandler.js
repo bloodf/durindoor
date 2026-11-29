@@ -26,6 +26,7 @@ import { decloakToolNames } from "../../utils/claudeCloaking.js";
 import { restoreClaudeToolNames, restoreGeminiToolNames, restoreOpenAIToolNames } from "../../translator/concerns/toolCall.js";
 import { openAIResponsesBodyToClaude, openAIResponsesBodyToGemini, openAIResponsesBodyToOpenAI } from "../../translator/response/openai-responses-nonstream.js";
 import { projectCompletionToClientFormat } from "../../translator/response/completionProjector.js";
+import { applyKiroClaudeSafetyStop } from "../../translator/response/kiro-to-claude.js";
 import { createResponsesToolNameResolver } from "../../translator/response/openai-responses.js";
 import { translateResponse, initState } from "../../translator/index.js";
 import { isSafetyStopPayload } from "../../utils/safetyStopFrame.js";
@@ -37,6 +38,8 @@ import { normalizeOpenAIFinish } from "../../translator/concerns/finishReason.js
 import { toOpenAIUsage, toRequiredResponsesUsage } from "../../translator/concerns/usage.js";
 import { toOpenAIFinish } from "../../translator/concerns/finishReason.js";
 import { encodeToolCallIdWithSignature } from "../../translator/concerns/signatureTransport.js";
+import { storeAccountThoughtSignature } from "../../services/thoughtSignatureStore.js";
+import { generatedGeminiToolCallId } from "../../translator/response/gemini-to-openai.js";
 import { createGeminiPlaceholderStripper } from "../../translator/concerns/geminiPlaceholderArgs.js";
 import { hasResponsesContentItem, isResponsesReceipt } from "../../utils/responsesContent.js";
 import { classifyMaskedGatewayError, hasTokenLimitCompletion, isCoherentNonStreamingResponse } from "../../utils/streamTerminal.js";
@@ -446,6 +449,7 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
 
     if (content?.parts) {
       let pendingThoughtSignature = null;
+      const persistSignatures = targetFormat === FORMATS.ANTIGRAVITY;
       for (const part of content.parts) {
         if (part.thought === true && part.text) reasoningContent += part.text;else
         if (part.text !== undefined) textContent += part.text;
@@ -459,7 +463,12 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
           // so the next-turn request translator can replay it.
           const partSignature = pendingThoughtSignature;
           pendingThoughtSignature = null;
-          const rawId = part.functionCall.id || `call_${part.functionCall.name}_${Date.now()}_${toolCalls.length}`;
+          const rawId = part.functionCall.id || generatedGeminiToolCallId(`call_${part.functionCall.name}`, toolCalls.length);
+          // OmniRoute PR 21439: streaming persists signatures, the nonstream body did
+          // not. Write only for the selected account and the upstream model family.
+          if (persistSignatures && partSignature && isString(part.functionCall.name) && part.functionCall.name) {
+            storeAccountThoughtSignature(rawId, partSignature, options.connectionId, options.effectiveModel || options.model);
+          }
           toolCalls.push({
             id: encodeToolCallIdWithSignature(rawId, partSignature),
             type: "function",
@@ -583,12 +592,28 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
 }
 
 /**
+ * Providers whose 2xx answer means the vendor accepted billable work. A body that then
+ * times out, breaks or cannot be parsed leaves the outcome unknown, so the error result
+ * carries the internal `upstreamPartialOutput` no-replay flag (singleModel/postProcess.js
+ * and the outer transient retry stop on it). Other providers keep their retry behavior.
+ */
+const ACCEPTED_BODY_OUTCOME_UNKNOWN_PROVIDERS = new Set(["tencent-aistudio-web", "maxai"]);
+
+/**
  * Handle non-streaming response from provider.
  * Preserve the admission billing epoch, including null, through delayed completion.
  */
 export async function handleNonStreamingResponse({ providerResponse, provider, model, sourceFormat, targetFormat, body, stream, streamToClient, translatedBody, finalBody, requestStartTime, connectionId, comboId = null, comboName = null, comboNoLog = false, apiKey, apiKeyId = null, billingEpoch, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, claudeCloaked = false, customToolNames, trackDone, appendLog, pxpipe, reqTag, log, usageEventId, claudeClassifierCompat, signal = null, terminalProvenance = null, responseBodyTimeoutMs = RESPONSE_BODY_TIMEOUT_MS, credentials = null }) {
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
+  /** Error result for an accepted 2xx whose body is unusable. */
+  const acceptedBodyError = (result) => {
+    if (ACCEPTED_BODY_OUTCOME_UNKNOWN_PROVIDERS.has(provider)) {
+      result.upstreamPartialOutput = true;
+      result.response.upstreamPartialOutput = true;
+    }
+    return result;
+  };
   try {
     const markSuccess = async () => {
       if (!onRequestSuccess || !["upstream", "validated"].includes(terminalProvenance)) return;
@@ -611,15 +636,15 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
         return { ...createErrorResult(499, "Request aborted"), quotaTerminalReason: "abort" };
       }
       if (error instanceof BodyReadTimeoutError) {
-        return {
+        return acceptedBodyError({
           ...createErrorResult(HTTP_STATUS.GATEWAY_TIMEOUT, "Provider response body timed out"),
           quotaTerminalReason: "timeout"
-        };
+        });
       }
-      return {
+      return acceptedBodyError({
         ...createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Failed to read provider response"),
         quotaTerminalReason: "stream_error"
-      };
+      });
     }
 
     if (contentType.includes("text/event-stream")) {
@@ -638,7 +663,7 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
       const jsonDocument = parsed ? null : parseJsonDocumentBehindEventStream(sseText, targetFormat);
       if (!parsed && !jsonDocument) {
         appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
-        return createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request");
+        return acceptedBodyError(createErrorResult(HTTP_STATUS.BAD_GATEWAY, "Invalid SSE response for non-streaming request"));
       }
       let errorPayload = parsed || jsonDocument.body;
       if ((provider === "antigravity" || provider === "agy") && isJsonRecord(errorPayload?.error)) {
@@ -690,14 +715,14 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
               `FAILED ${HTTP_STATUS.BAD_GATEWAY}`
           });
           console.error(`[ChatCore] Failed to parse JSON from ${provider}: ${err?.name || "Error"}`);
-          return createErrorResult(HTTP_STATUS.BAD_GATEWAY, htmlErrorPage ?
+          return acceptedBodyError(createErrorResult(HTTP_STATUS.BAD_GATEWAY, htmlErrorPage ?
             HTML_PROVIDER_ERROR_MESSAGE :
-            `Invalid JSON response from ${provider}`);
+            `Invalid JSON response from ${provider}`));
         }
       }
       if (!isJsonRecord(responseBody)) {
         appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
-        return createErrorResult(HTTP_STATUS.BAD_GATEWAY, `Invalid JSON response from ${provider}`);
+        return acceptedBodyError(createErrorResult(HTTP_STATUS.BAD_GATEWAY, `Invalid JSON response from ${provider}`));
       }
       // Inspect only the error envelope, never echoed request content.
       if (responseBody.error) {
@@ -776,7 +801,7 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
       responseBody,
       responseFormat,
       sourceFormat,
-      { claudeCompat, model, effectiveModel: (finalBody || translatedBody)?.model, provider, customToolNames, toolNameMap, requestBody: body, providerBody: finalBody || translatedBody }
+      { claudeCompat, model, effectiveModel: (finalBody || translatedBody)?.model, provider, connectionId, customToolNames, toolNameMap, requestBody: body, providerBody: finalBody || translatedBody }
     );
 
     /**
@@ -790,6 +815,8 @@ export async function handleNonStreamingResponse({ providerResponse, provider, m
       );
       if (claudeCompat) translatedResponse = stripClaudeThinking(translatedResponse);
     }
+    // Kiro safety stops keep the same Claude terminal as the streamed route (#2034).
+    if (targetFormat === FORMATS.KIRO && sourceFormat === FORMATS.CLAUDE) applyKiroClaudeSafetyStop(translatedResponse, responseBody);
     let usage = extractUsageFromResponse(responseBody);
     // Reported usage always wins and is always persisted, but only once the
     // empty-content and fake-success checks below have decided the outcome: a

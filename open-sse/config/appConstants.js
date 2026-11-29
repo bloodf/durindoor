@@ -12,7 +12,7 @@ export const NOUS_ATTRIBUTION = {
 };
 
 // === Gemini CLI === derive từ registry gemini-cli.transport
-import { isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isString, isUndefined } from "../../src/shared/utils/typeChecks.js";
 export const GEMINI_CLI_VERSION = PROVIDERS["gemini-cli"]?.cliVersion;
 export const GEMINI_CLI_API_CLIENT = PROVIDERS["gemini-cli"]?.apiClient;
 
@@ -250,12 +250,24 @@ export const OAUTH_ENDPOINTS = {
   github: { token: PROVIDER_OAUTH["github"]?.tokenUrl, auth: PROVIDER_OAUTH["github"]?.authorizeUrl, deviceCode: PROVIDER_OAUTH["github"]?.deviceCodeUrl }
 };
 
-// Generate Kimi OAuth custom headers
-export function buildKimiHeaders(deviceId) {
+// Printable header text. Optional facts stay strings so this shared module
+// does not import the Node-only Kimi identity helper.
+function kimiHeaderText(value, fallback = "unknown") {
+  if (!isString(value)) return fallback;
+  return value.replace(/[^\x20-\x7e]/g, "").trim() || fallback;
+}
+
+// Generate Kimi OAuth custom headers.
+// `facts` may supply deviceName and osVersion. The legacy 9router identity
+// stays the API-key fallback; Coding device requests use buildKimiDeviceHeaders
+// or the server identity helper.
+export function buildKimiHeaders(deviceId, facts = {}) {
   return {
     "X-Msh-Platform": "9router",
     "X-Msh-Version": "2.1.2",
+    "X-Msh-Device-Name": kimiHeaderText(facts.deviceName),
     "X-Msh-Device-Model": !isUndefined(globalThis.process) ? `${process.platform} ${process.arch}` : "unknown",
+    "X-Msh-Os-Version": kimiHeaderText(facts.osVersion),
     "X-Msh-Device-Id": deviceId || `kimi-${Date.now()}`
   };
 }
@@ -267,11 +279,13 @@ export function getKimiOAuthClientId(provider) {
   return PROVIDERS[provider].clientId;
 }
 
-export function buildKimiDeviceHeaders(deviceId) {
+export function buildKimiDeviceHeaders(deviceId, facts = {}) {
   return {
     "X-Msh-Platform": "DurinDoor",
     "X-Msh-Version": pkg.version,
+    "X-Msh-Device-Name": kimiHeaderText(facts.deviceName),
     "X-Msh-Device-Model": `${platform()} ${arch()}`,
+    "X-Msh-Os-Version": kimiHeaderText(facts.osVersion),
     "X-Msh-Device-Id": deviceId
   };
 }

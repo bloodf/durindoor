@@ -1,4 +1,4 @@
-import { useId } from "react";
+import useSwitchDescription from "./useSwitchDescription";
 
 /**
  * Durin DS — Toggle (switch).
@@ -38,12 +38,9 @@ export default function Toggle({
   id,
   ...rest
 }) {
-  const autoId = useId();
-  const switchId = id ?? autoId;
-  const descriptionId = description ? `${switchId}-description` : undefined;
-  const callerDescribedBy = rest["aria-describedby"];
-  const mergedDescribedBy =
-    [...new Set([descriptionId, callerDescribedBy].filter(Boolean))].join(" ") || undefined;
+  const { switchId, descriptionId, mergedDescribedBy } = useSwitchDescription(
+    id, description, rest["aria-describedby"]
+  );
   const hasText = Boolean(label || description);
 
   const trackClassName = [

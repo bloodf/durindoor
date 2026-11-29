@@ -3,9 +3,8 @@
 // Copyright and license: ./deepseek-web/LICENSE.omniroute.
 import { solveChallenge, POW_TARGET } from "./deepseek-web/pow.js";
 import { readBounded, envelopeStatus } from "./deepseek-web/protocol.js";
-import { BaseExecutor } from "./base.js";
-import { createExecutorSender, cancelDiscardedResponse } from "./sendRequest.js";
-import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
+import { WebSessionExecutor } from "./webSessionBase.js";
+import { cancelDiscardedResponse } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { PROVIDERS } from "../config/providers.js";
 import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
@@ -184,18 +183,23 @@ export function deepSeekWebProofOfWorkEnabled() {
  * Every completion requires a bounded source proof on the selected account/route.
  * Native FINISHED or a valid legacy finish/DONE is required before publishing success;
  * uncertain billable outcomes are terminal and cannot be replayed across accounts.
+ * Shared session transport owns quota transfer; caller cancellation remains 499,
+ * while the proof/completion deadline remains 504. Bounded protocol readers stay local.
  * Verification is mocked/offline only; it does not establish live provider parity.
  */
-export class DeepSeekWebExecutor extends BaseExecutor {
+export class DeepSeekWebExecutor extends WebSessionExecutor {
   constructor() { super("deepseek-web", PROVIDERS["deepseek-web"]); }
 
   shouldRefreshAfterAuthFailure() { return false; }
 
   async execute(input) {
-    const { model, body, stream, credentials, proxyOptions = null } = input;
     const deadline = AbortSignal.timeout(60_000);
     const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
-    const sender = createExecutorSender(this, { ...input, signal });
+    return super.execute({ ...input, signal, callerSignal: input.signal, sessionDeadline: deadline });
+  }
+
+  async runSession(input, transport) {
+    const { model, body, stream, credentials, signal } = input;
     const token = userToken(credentials);
     if (!token) return { response: json({ error: { message: "DeepSeek Web requires a web userToken from local storage", type: "authentication_error", code: "HTTP_401" } }, 401), url: `${BASE}/v0/chat/completion`, headers: {}, transformedBody: body };
     const prompt = promptFrom(body?.messages);
@@ -203,18 +207,17 @@ export class DeepSeekWebExecutor extends BaseExecutor {
     const common = { ...HEADERS, Authorization: `Bearer ${token}` };
     const sessionRejected = (url, headers) => ({ response: json({ error: { message: "DeepSeek web session was rejected", type: "authentication_error", code: "HTTP_401" } }, 401), url, headers, transformedBody: body });
     // The user and session requests are setup; only the completion is quota-bearing.
-    // This executor sends through the patched global fetch, which routes `proxyOptions`.
-    const send = (url, init) => sender.sendRequest(url, init, proxyOptions, { quotaBearing: false, globalFetch: true });
-    const post = (url, payload, headers) => sender.sendRequest(url, { method: "POST", headers, noTransportReplay: true, body: JSON.stringify(payload), redirect: "manual", signal }, proxyOptions, { globalFetch: true });
+    // Shared transport retains the selected proxy, proof deadline and no-replay guard.
+    const send = (url, init) => transport.send(url, init, { globalFetch: true });
+    const post = (url, payload, headers) => transport.sendBillable(url, { method: "POST", headers, noTransportReplay: true, body: JSON.stringify(payload), redirect: "manual", signal }, { globalFetch: true });
     let completion;
     let outcomeUnknown = false;
     // Every result after the completion send carries its quota ticket.
     const carry = (result) => {
-      transferProviderAttemptDispatch(completion, result.response);
       // Existing request-scoped terminal contract is honored by chatCore and
       // account fallback for both client dialects. Never replay uncertain work.
       if (outcomeUnknown && !result.response.ok) result.response.upstreamPartialOutput = true;
-      return { ...result, claudeRequestScoped: outcomeUnknown && !result.response.ok, attemptStartedAt: sender.attemptStartedAt };
+      return { ...result, claudeRequestScoped: outcomeUnknown && !result.response.ok };
     };
     try {
       const current = await send(`${BASE}/v0/users/current`, { headers: common, redirect: "manual", signal });
@@ -292,7 +295,7 @@ export class DeepSeekWebExecutor extends BaseExecutor {
       return carry({ response: new Response(sse, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } }), url: `${BASE}/v0/chat/completion`, headers: authHeaders, transformedBody: payload });
     } catch (error) {
       if (isQuotaDispatchUnavailable(error)) throw error;
-      const status = input.signal?.aborted ? 499 : deadline.aborted ? 504 : [401, 429].includes(error?.status) ? error.status : 502;
+      const status = input.callerSignal?.aborted ? 499 : input.sessionDeadline.aborted ? 504 : [401, 429].includes(error?.status) ? error.status : 502;
       return carry({ response: json({ error: { message: status === 401 ? "DeepSeek web session expired or is unauthorized" : status === 429 ? "DeepSeek web quota or rate limit reached" : status === 499 ? "DeepSeek Web request aborted" : status === 504 ? "DeepSeek Web request deadline exceeded" : "DeepSeek Web request failed", type: "upstream_error", code: `HTTP_${status}` } }, status), url: `${BASE}/v0/chat/completion`, headers: common, transformedBody: body });
     }
   }

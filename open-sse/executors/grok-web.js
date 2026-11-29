@@ -1,10 +1,9 @@
-import { BaseExecutor } from "./base.js";
+import { WebSessionExecutor } from "./webSessionBase.js";
 import { ACCEPT_ENCODING } from "../utils/zstdCompat.js";
 import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
-import { createExecutorSender, requestAbortError } from "./sendRequest.js";
-import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
+import { requestAbortError } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { isString } from "../../src/shared/utils/typeChecks.js";
 import { stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
@@ -297,15 +296,14 @@ async function buildNonStreamingResponse(eventStream, model, cid, created, isThi
   }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-export class GrokWebExecutor extends BaseExecutor {
+export class GrokWebExecutor extends WebSessionExecutor {
   constructor() {
-    super("grok-web", PROVIDERS["grok-web"]);
+    super("grok-web", PROVIDERS["grok-web"], { observePatchedFetch: false });
   }
 
-  async execute(input) {
-    const { model, body, stream, credentials, signal, log, proxyOptions = null } = input;
-    if (signal?.aborted) throw requestAbortError(signal.reason);
-    const sender = createExecutorSender(this, input, { observePatchedFetch: false });
+  /** Shared transport owns cancellation and quota transfer; Grok retains its NDJSON protocol. */
+  async runSession(input, transport) {
+    const { model, body, stream, credentials, signal, log } = input;
     const messages = body?.messages;
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       const errResp = new Response(JSON.stringify({
@@ -385,14 +383,21 @@ export class GrokWebExecutor extends BaseExecutor {
 
     let response;
     const result = (reply) => {
-      transferProviderAttemptDispatch(response, reply);
-      return { response: reply, url: GROK_CHAT_API(), headers, transformedBody: grokPayload, attemptStartedAt: sender.attemptStartedAt };
+      return { response: reply, url: GROK_CHAT_API(), headers, transformedBody: grokPayload };
     };
     try {
-      response = await sender.sendRequest(GROK_CHAT_API(), {
+      response = await transport.sendBillable(GROK_CHAT_API(), {
         method: "POST", headers, body: JSON.stringify(grokPayload), signal
-      }, proxyOptions);
+      });
     } catch (err) {
+      // Two different failures, kept apart on purpose. A quota refusal is a
+      // local capacity failure, not provider evidence: it rethrows unchanged so
+      // the quota layer can answer 503. A caller abort rethrows as
+      // requestAbortError(signal.reason), which normalizes any caller reason
+      // (AbortSignal.timeout() supplies a TimeoutError) to an AbortError. The
+      // gateway classifies the thrown error by name: an AbortError takes the
+      // client-abort branch (499), while a raw TimeoutError does not and is
+      // answered as a transport failure instead.
       if (isQuotaDispatchUnavailable(err)) throw err;
       if (signal?.aborted) throw requestAbortError(signal.reason);
       log?.error?.("GROK-WEB", `Fetch failed: ${err.message || String(err)}`);

@@ -1,14 +1,17 @@
 // JS-native git-log filter, rules aligned with upstream filter_log_output
 // (rtk/src/cmds/git/git_cmd.rs): per-commit header/meta/subject, up to
 // GIT_LOG_BODY_LINES body lines, trailers dropped, omitted lines counted, and a
-// hard cap of GIT_LOG_MAX_COMMITS commits.
-import { GIT_LOG_MAX_COMMITS, GIT_LOG_BODY_LINES } from "../constants.js";
+// hard cap of GIT_LOG_MAX_COMMITS commits. Output also stops at
+// GIT_LOG_MAX_LINES so stat rows cannot grow with the input. File rows share
+// status's small cap; the first three body lines stay.
+import { GIT_LOG_MAX_COMMITS, GIT_LOG_MAX_LINES, GIT_LOG_BODY_LINES, STATUS_MAX_FILES } from "../constants.js";
 
 const RE_COMMIT_HEADER = /^commit [0-9a-f]{7,40}(?:\s+[0-9a-f]{7,40})*(?:\s+\(.+\))?$/i;
 const RE_COMMIT_HEADER_GRAPH = /^[*|/\\ ]+commit [0-9a-f]{7,40}(?:\s+[0-9a-f]{7,40})*(?:\s+\(.+\))?$/i;
 const RE_TRAILER = /^(Signed-off-by|Co-authored-by):/i;
 const RE_MERGE_LINE = /^Merge: /;
 const RE_GRAPH_ONLY = /^[*|/\\ ]+$/;
+const SUBJECT_PREFIX = "  Subject: ";
 
 // The optional second argument counts commits, including oneline entries.
 export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
@@ -16,8 +19,10 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
 
   const input = String(text);
   const out = [];
+  const subjectAt = new Set();
   let commits = 0;
   let dropped = 0;
+  let looseOmitted = 0;
 
   // Pending commit block
   let inCommit = false;
@@ -27,6 +32,7 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
   const body = [];
   let bodyOmitted = 0;
   const stats = [];
+  let rowOmitted = 0;
   let diffOmitted = false;
 
   const reset = () => {
@@ -37,32 +43,41 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
     body.length = 0;
     bodyOmitted = 0;
     stats.length = 0;
+    rowOmitted = 0;
     diffOmitted = false;
+  };
+
+  const pushRow = (row) => {
+    if (stats.length < STATUS_MAX_FILES) stats.push(row);
+    else rowOmitted += 1;
   };
 
   const flush = () => {
     if (!inCommit) return;
-    if (commits < maxCommits) {
-      out.push(header);
-      out.push(...meta);
-      if (subject) out.push(`  Subject: ${subject}`);
-      for (const b of body) out.push(`  ${b}`);
-      if (bodyOmitted > 0) out.push(`  [+${bodyOmitted} lines omitted]`);
-      for (const s of stats) out.push(`  ${s}`);
-      if (diffOmitted) out.push("  ... diff body omitted");
-      commits += 1;
-    } else {
+    const lines = [header, ...meta];
+    if (subject) lines.push(`${SUBJECT_PREFIX}${subject}`);
+    for (const b of body) lines.push(`  ${b}`);
+    if (bodyOmitted > 0) lines.push(`  [+${bodyOmitted} lines omitted]`);
+    for (const s of stats) lines.push(`  ${s}`);
+    if (rowOmitted > 0) lines.push(`  [+${rowOmitted} rows omitted]`);
+    if (diffOmitted) lines.push("  ... diff body omitted");
+
+    if (commits >= maxCommits || out.length + lines.length > GIT_LOG_MAX_LINES) {
       dropped += 1;
+    } else {
+      const subjectIndex = subject ? lines.indexOf(`${SUBJECT_PREFIX}${subject}`) : -1;
+      if (subjectIndex !== -1) subjectAt.add(out.length + subjectIndex);
+      out.push(...lines);
+      commits += 1;
     }
     reset();
   };
 
   const pushCommitLine = (line) => {
-    if (commits < maxCommits) {
+    if (commits >= maxCommits || out.length >= GIT_LOG_MAX_LINES) dropped += 1;
+    else {
       out.push(line);
       commits += 1;
-    } else {
-      dropped += 1;
     }
   };
 
@@ -82,9 +97,10 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
     if (inCommit) {
       // Once a patch starts, its payload is represented by one marker.
       if (diffOmitted) continue;
-      // Author / Date (and other header meta) — keep as-is
+      // Author / Date (and other header meta) — keep as-is, bounded like file rows.
       if (/^[*|/\\ ]*(Author|AuthorDate|Commit|CommitDate|Date):/i.test(trimmed)) {
-        meta.push(trimmed);
+        if (meta.length < STATUS_MAX_FILES) meta.push(trimmed);
+        else rowOmitted += 1;
         continue;
       }
       if (trimmed === "") continue;
@@ -102,7 +118,7 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
       // stat summary: "N file(s) changed, N insertions(+), N deletions(-)"
       if (/^\d+ file\w* changed/.test(graphStripped) || isStatFileLine(graphStripped) ||
           isNameOnlyPath(graphStripped) || isNameStatusLine(graphStripped)) {
-        stats.push(graphStripped);
+        pushRow(graphStripped);
         continue;
       }
 
@@ -123,7 +139,7 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
       if (/^[*|/\\ ]*    \S/.test(line)) {
         if (body.length < GIT_LOG_BODY_LINES) body.push(graphStripped);
         else bodyOmitted += 1;
-      } else stats.push(trimmed);
+      } else pushRow(trimmed);
       continue;
     }
 
@@ -146,14 +162,24 @@ export function gitLog(text, maxCommits = GIT_LOG_MAX_COMMITS) {
     if (RE_GRAPH_ONLY.test(trimmed) && /[*|/\\]/.test(trimmed)) continue;
 
     // Unknown text retains its original whitespace.
-    out.push(raw);
+    if (out.length >= GIT_LOG_MAX_LINES) looseOmitted += 1;
+    else out.push(raw);
   }
 
   flush();
 
   if (dropped > 0) out.push(`... (${dropped} more commits)`);
+  if (looseOmitted > 0) out.push(`... (${looseOmitted} more lines)`);
 
-  const result = out.join("\n");
+  let result = out.join("\n");
+  // The "Subject:" label saves nothing on a short default log. Drop only that
+  // label when the labeled render does not shrink, and keep the subject text.
+  if (subjectAt.size > 0 && result.length >= input.length) {
+    const compact = out.map((line, index) => (
+      subjectAt.has(index) ? `  ${line.slice(SUBJECT_PREFIX.length)}` : line
+    )).join("\n");
+    if (compact.length < input.length) result = compact;
+  }
   if (!result && input) return input;
   if (result.length > input.length) return input;
   return result;
@@ -164,8 +190,8 @@ function isNameStatusLine(line) {
 }
 
 function isStatFileLine(line) {
-  if (/^(?:\d+|-)\t(?:\d+|-)\t\S/.test(line)) return true;
-  return /^.+\s+\|\s+(?:\d+(?:\s+[+\-]+)?|Bin\s+\d+\s+->\s+\d+\s+bytes)$/.test(line);
+  return /^(?:\d+|-)\t(?:\d+|-)\t\S/.test(line) ||
+    /^.+\s+\|\s+(?:\d+(?:\s+[+\-]+)?|Bin\s+\d+\s+->\s+\d+\s+bytes)$/.test(line);
 }
 
 function isNameOnlyPath(line) {

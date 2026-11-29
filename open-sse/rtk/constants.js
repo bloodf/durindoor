@@ -8,8 +8,11 @@ export const GIT_DIFF_HUNK_MAX_LINES = 100;    // per-hunk line cap
 export const GIT_DIFF_MAX_LINES = 500;         // whole-diff line budget
 export const GIT_DIFF_CONTEXT_KEEP = 3;        // last leading context lines per hunk
 export const GIT_DIFF_CONTEXT_BUDGET_DIVISOR = 10; // diff-wide leading-context budget divisor
+export const GIT_LOG_MAX_LINES = 200;          // gitLog total output line budget
 export const GIT_LOG_MAX_COMMITS = 50;         // gitLog commit cap
 export const GIT_LOG_BODY_LINES = 3;           // retained message lines per commit
+export const STATUS_MAX_FILES = 10;            // known file rows kept per status section
+export const STATUS_MAX_UNTRACKED = 10;        // untracked rows kept per status section
 export const DEDUP_MIN_RUN = 3;                // adjacent nonblank run threshold
 export const DEDUP_LINE_MAX = 2000;            // dedupLog truncation cap
 

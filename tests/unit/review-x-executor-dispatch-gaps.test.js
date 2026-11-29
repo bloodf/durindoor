@@ -129,7 +129,9 @@ describe("PromptQL thread dispatch", () => {
   });
 
   it("settles a rejected model start before charging the default start", async () => {
-    const { executor } = playground({ StartThreadWithModel: () => Response.json({ errors: [{ message: "bad model" }] }, { status: 400 }) });
+    // A schema validation refusal precedes resolver execution. Generic "bad model"
+    // prose cannot establish that billable work was refused (public-flow #2034).
+    const { sends, executor } = playground({ StartThreadWithModel: () => Response.json({ errors: [{ message: 'Unknown argument "llmConfigId" on field "Mutation.start_thread".' }] }, { status: 400 }) });
     const first = ticket();
     const second = ticket();
     const begin = vi.fn().mockResolvedValueOnce(first).mockImplementationOnce(async () => {
@@ -140,6 +142,10 @@ describe("PromptQL thread dispatch", () => {
     const result = await tracked(() => executor.execute(input({ model: "wanted" })), begin);
 
     expect(begin).toHaveBeenCalledTimes(2);
+    expect(result.response.status).toBe(200);
+    expect(sends.map(({ operationName }) => operationName)).toEqual([
+      "FetchLlmConfigs", "StartThreadWithModel", "StartThreadRoomless", "QueryThreadEvents"
+    ]);
     await settleProviderAttemptDispatch(result.response, { success: true });
     expect(second.settle).toHaveBeenCalledOnce();
   });

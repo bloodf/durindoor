@@ -12,6 +12,7 @@ const SIZES = {
 
 const FOCUSABLE_SELECTOR =
   "button:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
+const RADIO_SELECTOR = "input[type='radio']";
 
 function isElementFocusable(element, requireTabStop = true) {
   if (!(element instanceof HTMLElement)) return false;
@@ -34,6 +35,89 @@ function isElementFocusable(element, requireTabStop = true) {
 
 function getFocusableElements(container) {
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((element) => isElementFocusable(element));
+}
+
+function isRadioInput(element) {
+  return element.tagName === "INPUT" && String(element.getAttribute("type") || "").toLowerCase() === "radio";
+}
+
+/**
+ * Radio groups inside the dialog, keyed the way the browser keys them: the
+ * radios that share a name and a form owner are one group. A radio without a
+ * name is its own group.
+ */
+function collectRadioGroups(container) {
+  const groups = new Map();
+  for (const radio of Array.from(container.querySelectorAll(RADIO_SELECTOR))) {
+    const name = radio.getAttribute("name");
+    if (!name) continue;
+    const form = radio.form ?? null;
+    let byName = groups.get(form);
+    if (!byName) {
+      byName = new Map();
+      groups.set(form, byName);
+    }
+    let group = byName.get(name);
+    if (!group) {
+      group = { members: [] };
+      byName.set(name, group);
+    }
+    group.members.push(radio);
+  }
+  return groups;
+}
+
+function radioGroupOf(groups, radio) {
+  const name = radio.getAttribute("name");
+  if (!name) return null;
+  const byName = groups.get(radio.form ?? null);
+  return byName ? byName.get(name) ?? null : null;
+}
+
+/**
+ * The tab stop a radio group offers.
+ *
+ * A group with a checked member is entered on that member. An unchecked group
+ * is entered on its first member going forward and on its last member going
+ * backward, which is how the browsers walk a group that has no selection yet.
+ * Hidden and disabled radios are never stops, and the group keeps the checked
+ * state it already has: reading it never checks a radio for the operator.
+ */
+function radioGroupStop(group) {
+  const members = group.members.filter((member) => isElementFocusable(member));
+  if (!members.length) return null;
+  const checked = members.find((member) => member.checked);
+  if (checked) return { members, forward: checked, backward: checked };
+  return { members, forward: members[0], backward: members[members.length - 1] };
+}
+
+/**
+ * The dialog's sequential tab stops, in the order the browser walks them.
+ *
+ * Every visible, enabled control is a stop, except that a radio group counts
+ * once: the group owns the stop at its entry radio and its other members are
+ * not stops of their own.
+ */
+function getSequentialTabStops(container) {
+  const focusable = getFocusableElements(container);
+  const groups = collectRadioGroups(container);
+  const stops = [];
+  const stopByGroup = new Map();
+  for (const element of focusable) {
+    const group = isRadioInput(element) ? radioGroupOf(groups, element) : null;
+    if (!group) {
+      stops.push({ members: [element], forward: element, backward: element });
+      continue;
+    }
+    let stop = stopByGroup.get(group);
+    if (stop === undefined) {
+      stop = radioGroupStop(group);
+      stopByGroup.set(group, stop);
+    }
+    if (!stop || stop.forward !== element) continue;
+    stops.push(stop);
+  }
+  return { focusable, stops };
 }
 
 // React synthetic keydown events bubble from inner DOM up to every dialog
@@ -76,6 +160,17 @@ function unlockScroll() {
  * dialogs and portal-rendered listboxes (e.g. Select) inside an outer dialog
  * still fall under the outer's trap because the dialog instance is the
  * topmost entry on the module-level stack.
+ *
+ * The boundaries follow the browser's own sequential order, where a radio
+ * group is a single stop: a group with a checked member is entered on that
+ * member, and a group without one is entered on its first member going
+ * forward and on its last member going backward. Because the group is one
+ * stop, the backward boundary is the stop itself and every member of the
+ * first stop's group wraps to the last stop. Groups are resolved inside
+ * the dialog and keyed by name and form owner, so a radio without a name is a
+ * stop of its own and same-named radios in different forms stay independent.
+ * Hidden and disabled radios are never stops, and the trap only reads the
+ * checked state - it never checks a radio for the operator.
  */
 export default function Modal({
   open,
@@ -145,24 +240,32 @@ export default function Modal({
     if (event.key !== "Tab" || topmostDialog() !== dialog) return;
     const sourceDialog = event.target.closest("dialog");
     if (sourceDialog && sourceDialog !== dialog) return;
-    const focusable = getFocusableElements(dialog);
-    if (focusable.length === 0) {
+    const { focusable, stops } = getSequentialTabStops(dialog);
+    if (stops.length === 0) {
       event.preventDefault();
       dialog.focus();
       return;
     }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
+    const first = stops[0];
+    const last = stops[stops.length - 1];
     const active = document.activeElement;
     const inside = dialog.contains(active);
+    const activeStop = stops.find((stop) => stop.members.includes(active));
     if (event.shiftKey) {
-      if (!inside || !focusable.includes(active) || active === first) {
+      // Shift+Tab on the first stop leaves the dialog, so wrap to the last
+      // stop. A radio group counts as one stop, so every member of the first
+      // stop already sits on that stop's backward boundary - comparing the
+      // focused element with the group's entry radio would let an unchecked
+      // group's backward entry walk out of the dialog.
+      if (!inside || !focusable.includes(active) || activeStop === first) {
         event.preventDefault();
-        last.focus();
+        last.backward.focus();
       }
-    } else if (!inside || !focusable.includes(active) || active === last) {
+    } else if (!inside || !focusable.includes(active) || activeStop === last) {
+      // Tab on the last stop leaves the dialog, so wrap to the first stop. A
+      // radio group is entered on its first member going forward.
       event.preventDefault();
-      first.focus();
+      first.forward.focus();
     }
   };
   if (!open) return null;

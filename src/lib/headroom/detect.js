@@ -1,3 +1,4 @@
+import fs from "fs";
 import { execFileSync, execSync } from "child_process";
 import path from "path";
 import { createDiagnostic, SetupError } from "@/shared/utils/setupDiagnostics.js";
@@ -50,6 +51,7 @@ const EXTRA_BINS = IS_WIN ?
 [
 "/usr/local/bin",
 "/opt/homebrew/bin",
+"/Library/Frameworks/Python.framework/Versions/3.14/bin",
 "/Library/Frameworks/Python.framework/Versions/3.13/bin",
 "/Library/Frameworks/Python.framework/Versions/3.12/bin",
 "/Library/Frameworks/Python.framework/Versions/3.11/bin",
@@ -186,6 +188,48 @@ export function findHeadroomBinary() {
 }
 
 /**
+ * Resolve a Headroom executable through symlinks.
+ *
+ * A uv or venv install often exposes `headroom` as a symlink whose interpreter
+ * lives beside the real file, not beside the link. Callers that compare
+ * identity or look for that interpreter must use the resolved path.
+ *
+ * Failure modes: never throws. A missing target returns the original path.
+ *
+ * @param {string | null | undefined} executable
+ * @returns {string | null}
+ */
+export function resolveHeadroomExecutable(executable) {
+  if (!executable) return null;
+  try {
+    return fs.realpathSync(executable);
+  } catch {
+    return executable;
+  }
+}
+
+// Python beside the resolved console script. The managed venv still wins;
+// this only runs when that interpreter is absent (9router#5423).
+function interpreterBesideResolvedHeadroom() {
+  const executable = findHeadroomBinary();
+  if (!executable) return null;
+  const resolved = resolveHeadroomExecutable(executable);
+  const names = IS_WIN ? ["python.exe", "python3.exe"] : ["python3", "python3.14", "python3.13", "python"];
+  const dirs = [path.dirname(resolved)];
+  const linkDir = path.dirname(executable);
+  if (linkDir !== dirs[0]) dirs.push(linkDir);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        if (fs.existsSync(candidate)) return candidate;
+      } catch {/* try the next name */}
+    }
+  }
+  return null;
+}
+
+/**
  * Nullable alias over `pickVenvBasePython()` for legacy callers that expect
  * a plain string-or-null result and must never throw. Does NOT require
  * `headroom-ai` to already be importable on the chosen interpreter — that
@@ -195,6 +239,8 @@ export function findHeadroomBinary() {
  * supported Python, only user-scoped Python under a root service, or no
  * interpreter can create a venv). Callers needing the reason should call
  * `pickVenvBasePython()` directly and catch `SetupError`.
+ * When the managed venv has no interpreter, a symlink `headroom` resolves
+ * and the Python beside that real file is preferred over a PATH scan.
  *
  * @returns {string | null}
  */
@@ -206,6 +252,9 @@ export function findPython310() {
   // (`pickVenvBasePython`/`ensureManagedVenv`), not to status.
   const managed = managedVenvPython();
   if (managed) return managed;
+  // Symlinked console script: the interpreter sits next to the real binary.
+  const beside = interpreterBesideResolvedHeadroom();
+  if (beside) return beside;
   const root = isFunction(process.getuid) && process.getuid() === 0;
   const usable = discoverInterpreters().find((entry) => entry.supported && !(root && entry.userScoped));
   return usable ? usable.resolvedPath : null;
@@ -247,6 +296,30 @@ export function isLoopbackHeadroomUrl(url) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Port a caller asked Headroom to use.
+ *
+ * An explicit URL port wins. A URL with no port stays on the Headroom default
+ * (8787), including `http://localhost`. Source 9router#5423 maps those URLs to
+ * 80/443; DurinDoor does not, because an unset port means the local proxy.
+ *
+ * Failure modes: never throws. Unparsable input returns `fallback`.
+ *
+ * @param {string} url
+ * @param {number} [fallback=8787]
+ * @returns {number}
+ */
+export function parsePortFromUrl(url, fallback = 8787) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.port) {
+      const port = parseInt(parsed.port, 10);
+      if (port > 0 && port < 65536) return port;
+    }
+  } catch {/* unparsable URL uses the Headroom default */}
+  return fallback;
 }
 
 /**

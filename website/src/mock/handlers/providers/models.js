@@ -1,13 +1,18 @@
 // /api/models catalog endpoints, /api/pricing and /api/health/providers.
 import { reply, notFound, badRequest, textStream } from "../../http.js";
-import { isObject, isString } from "@/shared/utils/typeChecks";
+import { isBoolean, isObject, isString } from "@/shared/utils/typeChecks";
 import { AI_MODELS } from "@/shared/constants/config";
 import { getProviderAlias } from "@/shared/constants/providers";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getDefaultPricing } from "open-sse/providers/pricing.js";
+import { canonicalVisibilityProvider, isProviderCombosOnly, normalizeVisibilityModelId } from "@/shared/utils/providerCombosOnly.js";
+import { normalizeVisibilityMode, resolveExplicitVisibility } from "@/shared/utils/modelVisibility.js";
+import { readSettings } from "../config/settings.js";
 import { MODEL_ALIASES } from "../../fixtures/world.js";
 import { HEALTH_OVERRIDES } from "../../fixtures/providers/catalog.js";
-import { CONNECTIONS, CUSTOM_MODELS, DISABLED_MODELS, PRICING, connections, hasActiveLock, latencyFor } from "./shared.js";
+import { CONNECTIONS, NODES, CUSTOM_MODELS, DISABLED_MODELS, PRICING, connections, hasActiveLock, latencyFor } from "./shared.js";
+
+const MODEL_VISIBILITY = "providers.modelVisibility";
 
 const MODEL_ALIAS_BY_TARGET = Object.fromEntries(Object.entries(MODEL_ALIASES).map(([alias, target]) => [target, alias]));
 
@@ -48,6 +53,66 @@ function healthRow(connection) {
 }
 
 export default function registerModels(router, { store }) {
+  // Keep explicit visibility separate from disabled models and inherited settings.
+  store.define(MODEL_VISIBILITY, {});
+  router.get("/api/provider-models", ({ query }) => {
+    const provider = query.provider?.trim();
+    if (provider === "") return badRequest("provider required");
+    const nodes = store.list(NODES);
+    const all = store.get(MODEL_VISIBILITY);
+    const key = provider ? canonicalVisibilityProvider(provider, nodes) : null;
+    const records = provider ? { [key]: Object.hasOwn(all, key) ? all[key] : {} } : all;
+    const buckets = { hidden: {}, combos_only: {}, visible: {} };
+    for (const [providerKey, models] of Object.entries(records)) {
+      for (const [id, flags] of Object.entries(models)) {
+        const mode = resolveExplicitVisibility(flags, query.modality || "chat");
+        if (!mode) continue;
+        const ids = Object.hasOwn(buckets[mode], providerKey) ? buckets[mode][providerKey] : [];
+        buckets[mode] = { ...buckets[mode], [providerKey]: [...ids, id] };
+      }
+    }
+    return { records, hiddenModelsByProvider: buckets.hidden, combosOnlyModelsByProvider: buckets.combos_only,
+      explicitVisibleModelsByProvider: buckets.visible,
+      providerCombosOnly: provider ? isProviderCombosOnly(provider, readSettings(store), nodes) : false };
+  });
+
+  router.patch("/api/provider-models", ({ query, body }) => {
+    if (!body || !isObject(body) || Array.isArray(body)) return badRequest("Invalid body");
+    const provider = query.provider?.trim();
+    const single = query.modelId || query.model;
+    const modelIds = [...(Array.isArray(body.modelIds) ? body.modelIds : []), ...(single ? [single] : [])];
+    if (!provider || !modelIds.length || modelIds.some((id) => !isString(id) || !id.trim())) {
+      return badRequest("provider and modelIds required");
+    }
+    const mode = Object.hasOwn(body, "visibilityMode") ? normalizeVisibilityMode(body.visibilityMode)
+      : isBoolean(body.isHidden) ? (body.isHidden ? "hidden" : "visible") : null;
+    if (!mode) return badRequest("visibilityMode must be one of visible, combos_only, hidden");
+    if (body.modality !== undefined && (!isString(body.modality) || !body.modality.trim())) return badRequest("Invalid modality");
+    const nodes = store.list(NODES);
+    const key = canonicalVisibilityProvider(provider, nodes);
+    const ids = [...new Set(modelIds.map((id) => normalizeVisibilityModelId(provider, id.trim(), nodes)))];
+    const all = store.update(MODEL_VISIBILITY, (current) => {
+      const records = Object.hasOwn(current, key) ? { ...current[key] } : {};
+      for (const id of ids) {
+        const row = Object.hasOwn(records, id) ? { ...records[id] } : {};
+        if (body.modality !== undefined) {
+          row.visibilityModalities = { ...row.visibilityModalities, [body.modality]: mode };
+          row.hiddenModalities = { ...row.hiddenModalities };
+          if (mode === "hidden") row.hiddenModalities[body.modality] = true;
+          else delete row.hiddenModalities[body.modality];
+          if (!Object.keys(row.hiddenModalities).length) delete row.hiddenModalities;
+        } else {
+          row.visibilityMode = mode;
+          if (mode === "hidden") row.isHidden = true;
+          else delete row.isHidden;
+        }
+        Object.defineProperty(records, id, { value: row, enumerable: true, configurable: true, writable: true });
+      }
+      return { ...current, [key]: records };
+    });
+    return { success: true, appliedVisibilityMode: mode, records: all[key] };
+  });
+
   store.define("providers.enabledModels", {});
   router.get("/api/models/enabled", ({ query }) => {
     const enabled = store.get("providers.enabledModels");

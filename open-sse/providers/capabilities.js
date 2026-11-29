@@ -210,14 +210,17 @@ export const MODEL_CAPABILITIES = {
    * https://docs.z.ai/guides/llm/glm-4.6
    * https://docs.z.ai/guides/llm/glm-4.5
    */
-  "glm-5.3": { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
+  // Source-owner Decision38: docs.z.ai/api-reference/llm/chat-completion.md
+  // (eae4f3354f4233654e8e9257ad30710709bb753710e3c5af37717c4174803213)
+  // declares low/high/max for exact GLM-5.3/Flash; no Anthropic parity claim.
+  "glm-5.3": { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, thinkingEfforts: ["low", "high", "max"], contextWindow: 1000000, maxOutput: 131072 },
   "glm-5.2": { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
   // Agnes AI (apihub.agnes-ai.com): both 3.0 models take text AND image URLs. Without these they
   // fell through to DEFAULT_CAPABILITIES (vision:false, 200k) and the router stripped images.
   "agnes-3.0-pro": { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 512000, maxOutput: 65536 },
   "agnes-3.0-flash": { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 512000, maxOutput: 65536 },
   // Upstream c61ee37d: z.ai docs say GLM-5.3-FLASH cannot disable thinking and carries the 1M window.
-  "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
+  "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, thinkingEfforts: ["low", "high", "max"], contextWindow: 1000000, maxOutput: 131072 },
   // OpenCode serves the same weights under this free id from its own inference
   // service, which rejects the zai `thinking` object (400 unknown field
   // "thinking") and accepts reasoning_effort (upstream 32c5f30a, probed on both
@@ -935,6 +938,11 @@ export const PATTERN_CAPABILITIES = [
 // ── Gemini (all 2.0+ multimodal + google_search grounding, 1M ctx) ─
 { pattern: "*gemini*image*", caps: { vision: true, imageOutput: true, contextWindow: 1048576 } },
 // Gemini 4 (Argon): no "minimal" tier and cannot disable thinking (upstream 9router 29fc880e).
+// Frozen decolua/9router#4887/#4934: PDF is proven for these Argon IDs only.
+{ pattern: "gemini-4-argon", caps: { vision: true, pdf: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["low", "medium", "high"], contextWindow: 1048576, maxOutput: 65536 } },
+{ pattern: "gemini-4-argon-low", caps: { vision: true, pdf: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["low", "medium", "high"], contextWindow: 1048576, maxOutput: 65536 } },
+{ pattern: "gemini-4-argon-medium", caps: { vision: true, pdf: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["low", "medium", "high"], contextWindow: 1048576, maxOutput: 65536 } },
+{ pattern: "gemini-4-argon-high", caps: { vision: true, pdf: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["low", "medium", "high"], contextWindow: 1048576, maxOutput: 65536 } },
 { pattern: "*gemini-4*", caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["low", "medium", "high"], contextWindow: 1048576, maxOutput: 65536 } },
 { pattern: "*gemini-3.8*", caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 } },
 { pattern: "*gemini-3*pro*", caps: { vision: true, audioInput: true, videoInput: true, reasoning: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65535 } },
@@ -1420,7 +1428,46 @@ function normalizeGlmVersion(id) {
   return isString(id) ? id.replace(/^glm-(\d+)-(\d+)(?=-|$)/i, "glm-$1.$2") : id;
 }
 
+const LIMIT_SOURCE_KEYS = ["contextWindow", "maxOutput"];
+
+/** Existing capability API. Diagnostics use the very same resolver. */
 export function getCapabilitiesForModel(provider, model, kind = undefined) {
+  return resolveCapabilities(provider, model, kind, null);
+}
+
+/**
+ * Per-limit diagnostics. `materialized` is the cache-only request model after
+ * catalog and persisted custom overlays, never a second capability engine.
+ * Unknown/invalid limits cannot acquire catalog provenance.
+ */
+export function getCapabilitiesWithSource(provider, model, kind = undefined, materialized = null) {
+  const capsSource = {};
+  const base = resolveCapabilities(provider, model, kind, capsSource);
+  if (!materialized) return { caps: base, capsSource };
+  const caps = materialized.capabilities;
+  const registry = REGISTRY.find((entry) => entry.id === provider || entry.alias === provider || entry.uiAlias === provider || entry.aliases?.includes(provider));
+  const providerId = registry?.id || provider;
+  const catalogLabel = `catalog:${providerId}/${model}`;
+  for (const key of LIMIT_SOURCE_KEYS) {
+    if (caps.customKeys?.has(key)) {
+      capsSource[key] = `custom:${providerId}/${model}`;
+      continue;
+    }
+    const live = materialized.discoveredCapabilities?.[key];
+    if (Number.isFinite(live) && live > 0 && caps[key] === live &&
+        !(providerId === "codex" && capsSource[key].startsWith("override:"))) {
+      capsSource[key] = catalogLabel;
+    } else if (caps[key] !== base[key]) {
+      capsSource[key] = Number.isFinite(caps[key]) && caps[key] > 0 ? catalogLabel : "default";
+    }
+  }
+  return { caps, capsSource };
+}
+
+function resolveCapabilities(provider, model, kind, sources) {
+  let declaration = null;
+  let label = "default";
+  const select = (caps, source) => { declaration = caps; label = source; return caps; };
   const finalize = (caps) => {
     let result = enforceCursorCapabilities(provider, provider === "huggingchat" ? { ...caps, vision: false } : caps);
     if (provider === "gemini-interactions" && model === "gemini-4-hydrogen") {
@@ -1431,6 +1478,9 @@ export function getCapabilitiesForModel(provider, model, kind = undefined) {
       result = { ...result, maxOutput: undefined };
     }
     if (hasUnpublishedOutput(provider, model)) result = { ...result, maxOutput: undefined };
+    if (sources) for (const key of LIMIT_SOURCE_KEYS) {
+      sources[key] = declaration && Object.hasOwn(declaration, key) && result[key] === caps[key] ? label : "default";
+    }
     return result;
   };
   // Operator model IDs have no implied chat/model-family capabilities.
@@ -1462,19 +1512,19 @@ export function getCapabilitiesForModel(provider, model, kind = undefined) {
   }
   if (kindCaps && registryModel?.kind !== "imageToText" && registryModel?.type !== "imageToText") {
     const declaredCaps = PROVIDER_CAPABILITIES[registry.id]?.[capabilityBaseModel] || PROVIDER_CAPABILITIES[registry.id]?.[freeSeatAlternate(capabilityBaseModel)] || MODEL_CAPABILITIES[capabilityBaseModel] || MODEL_CAPABILITIES[freeSeatAlternate(capabilityBaseModel)] || {};
-    return finalize({ ...DEFAULT_CAPABILITIES, ...kindCaps, ...declaredCaps });
+    return finalize({ ...DEFAULT_CAPABILITIES, ...kindCaps, ...select(declaredCaps, PROVIDER_CAPABILITIES[registry.id]?.[capabilityBaseModel] ? `override:${registry.id}` : `builtin:${capabilityBaseModel}`) });
   }
   if (provider) {
     const providerCaps = PROVIDER_CAPABILITIES[provider] || PROVIDER_CAPABILITIES[registry?.id];
-    if (providerCaps?.[normalizedModel]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[normalizedModel] });
-    if (providerCaps?.[capabilityBaseModel]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[capabilityBaseModel] });
-    if (providerCaps?.[freeSeatAlternate(normalizedModel)]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[freeSeatAlternate(normalizedModel)] });
-    if (providerCaps?.[freeSeatAlternate(capabilityBaseModel)]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[freeSeatAlternate(capabilityBaseModel)] });
+    if (providerCaps?.[normalizedModel]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[normalizedModel], `override:${registry?.id || provider}`) });
+    if (providerCaps?.[capabilityBaseModel]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[capabilityBaseModel], `override:${registry?.id || provider}`) });
+    if (providerCaps?.[freeSeatAlternate(normalizedModel)]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[freeSeatAlternate(normalizedModel)], `override:${registry?.id || provider}`) });
+    if (providerCaps?.[freeSeatAlternate(capabilityBaseModel)]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[freeSeatAlternate(capabilityBaseModel)], `override:${registry?.id || provider}`) });
     if (isKiroFamilyProvider(provider)) {
       const normalized = normalizeModelId(normalizedModel);
       const normalizedBase = normalizeModelId(baseModel);
-      if (providerCaps?.[normalized]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[normalized] });
-      if (providerCaps?.[normalizedBase]) return finalize({ ...DEFAULT_CAPABILITIES, ...providerCaps[normalizedBase] });
+      if (providerCaps?.[normalized]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[normalized], `override:${registry?.id || provider}`) });
+      if (providerCaps?.[normalizedBase]) return finalize({ ...DEFAULT_CAPABILITIES, ...select(providerCaps[normalizedBase], `override:${registry?.id || provider}`) });
     }
     // Command Code's wire is /alpha/generate for every model it lists, so the
     // global family patterns below (e.g. "*deepseek-v4*" -> thinkingFormat
@@ -1482,6 +1532,8 @@ export function getCapabilitiesForModel(provider, model, kind = undefined) {
     // to the wrong envelope field and hide vision on models that support it.
     // Reached only when no exact per-model override matched above.
     if (provider === "commandcode" || provider === "cmc") {
+      label = `provider:${registry?.id || provider}`;
+      declaration = { contextWindow: 1000000, maxOutput: COMMANDCODE_MAX_TOKENS };
       return finalize({
         ...DEFAULT_CAPABILITIES,
         reasoning: true,
@@ -1504,7 +1556,7 @@ export function getCapabilitiesForModel(provider, model, kind = undefined) {
   ].find((id) => MODEL_CAPABILITIES[id]);
   const exactCaps = MODEL_CAPABILITIES[exactId];
   if (exactCaps) {
-    const merged = { ...DEFAULT_CAPABILITIES, ...exactCaps };
+    const merged = { ...DEFAULT_CAPABILITIES, ...select(exactCaps, `builtin:${exactId}`) };
     if (hasUnpublishedOutput(provider, exactId)) merged.maxOutput = undefined;
     return finalize(merged);
   }
@@ -1515,7 +1567,7 @@ export function getCapabilitiesForModel(provider, model, kind = undefined) {
 
   for (const { pattern, caps } of PATTERN_CAPABILITIES) {
     if (matchPattern(pattern, capabilityBaseModel) || matchPattern(pattern, glmNormalized) || matchPattern(pattern, normalizedModel)) {
-      const merged = { ...DEFAULT_CAPABILITIES, ...caps };
+      const merged = { ...DEFAULT_CAPABILITIES, ...select(caps, `pattern:${pattern}`) };
       if (hasUnpublishedOutput(provider, baseModel)) merged.maxOutput = undefined;
       return finalize(merged);
     }

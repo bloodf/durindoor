@@ -1,0 +1,47 @@
+# Frozen unresolved evidence 58
+
+Freeze: `2026-11-27T23:49:25.752045Z`, 9router `master` `5ae63d22847e07042e235b40e1d926b65e509013`. Local source inspected at `1ce13fdaf8ec9949ca04da41fed8b82693176566`. Only the three pinned rows below are assessed. This documentation report does not qualify the product or declare parity complete. Existing implementation ownership remains unchanged.
+
+The primary evidence is [dispositions 0826–0850, lines 20–22](9router-freeze-pr-dispositions-0826-0850.md). Reused [source-proof recovery 09, lines 15–38](9router-freeze-source-proof-recovery-09.md) for the full #3205/#3203 scopes and its root/auth ownership restriction, rather than reopening other rows or creating implementation work. The earlier [claims, lines 16–18](open-prs-nov25-15.md) are retained as partial historical evidence, not complete acceptance receipts.
+
+## Pinned dispositions
+
+All comparisons use base `15223724c3e1ad898e84ef6e0cc1686cbafc8290`. Each row is one disposition; the details below explain the cited source differences.
+
+| Pinned PR and exact head | Disposition and smallest remaining gap | Existing owner |
+| --- | --- | --- |
+| [#3205 exact comparison](https://github.com/decolua/9router/compare/15223724c3e1ad898e84ef6e0cc1686cbafc8290...f224d658ca4762ec3638481ed8f87efec1f84b4d), `f224d658ca4762ec3638481ed8f87efec1f84b4d` | **Unresolved, existing controls retained.** Frozen `keyPolicy.js` and repository changes use rolling/open-ended `budgetPeriod`, budget edit/reset and completion accounting; local [calendar bounds, line 153](../../../src/lib/apiKeyLimits.js), [policy admission, line 197](../../../src/sse/services/apiKeyPolicy.js) and [RPM/TPM/monthly assertions, lines 80–124](../../../tests/unit/api-key-limits.test.js) establish only the adapted subset. Smallest next decision is acceptance of the budget window/edit-reset contract; API/UI snapshot, persistence and completion-accounting proof plus inherited #3203 gaps remain as recorded in [recovery 09, lines 19–28](9router-freeze-source-proof-recovery-09.md). | Existing root/auth owners recorded at recovery 09, line 28; no narrower named active claimant established in the reused evidence. No duplicate controls authorized. |
+| [#3204 exact comparison](https://github.com/decolua/9router/compare/15223724c3e1ad898e84ef6e0cc1686cbafc8290...ffdeaa41584bd81e42bd36b2f5c2a60ca1e4214a), `ffdeaa41584bd81e42bd36b2f5c2a60ca1e4214a` | **Unresolved, content-part fix present with an acceptance gap.** Frozen new Responses messages have role `system`; local [insertion, lines 134–140](../../../open-sse/rtk/systemInject.js) uses `developer`, and [existing assertions, lines 75–104](../../../tests/unit/system-inject-chat-array.test.js) require that Lite-compatible adaptation. Smallest remaining proof is owner acceptance or reconciliation of the plain Responses no-system fixture and role/order difference; Chat `text` and Responses `input_text` arrays are already covered by [lines 12–45](../../../tests/unit/system-inject-chat-array.test.js). | Existing implementation owner retained; the primary row and earlier claim at open-prs-nov25-15, line 17 do not identify a named active claimant. Root must resolve that ownership/acceptance gap, without a new implementation unit. |
+| [#3203 exact comparison](https://github.com/decolua/9router/compare/15223724c3e1ad898e84ef6e0cc1686cbafc8290...5c9163950b1d4b3a86acbb6f47638c3cb3c2be53), `5c9163950b1d4b3a86acbb6f47638c3cb3c2be53` | **Unresolved, account-RPM subset present.** Frozen cooldown maximum is six hours; local [maximum, line 72](../../../open-sse/config/errorConfig.js) is seven days and [structured-reset handling, lines 371–389](../../../open-sse/services/accountFallback.js) differs. [Existing assertions, lines 106–215](../../../tests/unit/account-rpm-limit-3203.test.js) cover NVIDIA 40/41, account isolation, settings round trips, authoritative resets and static cap. Smallest next decision is acceptance of cap/reset precedence, followed by exact reset-format and UI/settings acceptance evidence as retained in [recovery 09, lines 34–38](9router-freeze-source-proof-recovery-09.md). | Existing root/auth owners retained from recovery 09; no second limiter or replacement owner is created. |
+
+## Source and assertion comparison
+
+For #3205, the reused recovery accounts for key API/UI, schema/migration registration, repositories, chat policy, accounting and inherited account fallback changes. Current [repository, lines 130–137](../../../src/lib/db/repos/apiKeysRepo.js) normalizes expiry and policy on creation; [expiry assertions, lines 12–28](../../../tests/unit/api-key-expiry.test.js) check canonical timestamps, never-expire and exact boundaries. [Policy assertions, lines 74–127](../../../tests/unit/api-key-policy.test.js) check model, token and cost rejection. Those are concrete existing assertions, but they do not assert arbitrary rolling/open-ended budget periods or upstream budget-edit spend resets. The current UI counterpart is <a href="../../../src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.jsx">EndpointPageClient.jsx, line 105</a>, with model-policy fields in <a href="../../../src/app/(dashboard)/dashboard/endpoint/components/ApiKeyPolicyFields.js">ApiKeyPolicyFields.js, lines 15–31</a>. These references do not establish the frozen usage snapshot/edit contract or visual acceptance.
+
+For #3204, the complete immutable diff changes only the injector and adds six fixtures. Local [injector, lines 110–140 and 163–170](../../../open-sse/rtk/systemInject.js) selects the correct array part types, appends string content and creates a plain Chat system message; [assertions, lines 12–73](../../../tests/unit/system-inject-chat-array.test.js) cover those paths and top-level instructions. Frozen fixtures additionally require a newly created plain Responses item to equal `{type:"message",role:"system",content:[{type:"input_text",text:prompt}]}` and leave the user item next. Local insertion uses `developer` after `additional_tools`, while its creation fixture includes that envelope. This is a specific source/fixture difference, not proof of a provider failure or justification to replace the existing injector.
+
+For #3203, current [provider defaults/resolution, lines 204–213](../../../src/shared/constants/providers.js) retain NVIDIA 40 and zero/unlimited overrides; [auth, lines 213–216](../../../src/sse/services/auth.js) counts the selected connection. Existing tests at lines 134–192 of the cited account-RPM file check selected-account counting, zero override and settings persistence. The fixture at lines 194–215 checks a five-minute authoritative deadline and a 60-second static free-tier fallback, not every frozen fractional RetryInfo/reset epoch/Retry-After input or six-hour bound. UI settings load overrides in <a href="../../../src/app/(dashboard)/dashboard/providers/[id]/hooks/useConnectionLoading.js">useConnectionLoading.js, lines 98–101</a> and save RPM in <a href="../../../src/app/(dashboard)/dashboard/providers/[id]/hooks/useProviderSettings.js">useProviderSettings.js, lines 144–160</a>. Source presence and repository/API assertions do not establish browser acceptance.
+
+## Immutable retrieval and limits
+
+Only the three exact public comparison `.diff` URLs above were retrieved with `urllib.request.urlopen(..., timeout=25)` in the private credential-stripped evidence environment. No current upstream search, current PR lookup or post-freeze source was used. #3205 and #3203 hashes match recovery 09, lines 79–105. Temporary artifacts are inspection aids, not runtime receipts.
+
+| PR | SHA-256 of comparison bytes |
+| --- | --- |
+| #3205 | `505c33792ac9bbbe936dcad058af1c9a46f42746f7c906aac3ca1d835a13ccd5` |
+| #3204 | `76f90e3fba6109e27135384cd098e28f07a28cfbaddb82d5581892b6790e28db` |
+| #3203 | `ca203935e48268baeace396577edda9cd9dbc490a5e996ece5caab2498368ab6` |
+
+Retrieval/lookup failures were not treated as absence proof. Initial `git cat-file -t f224d658ca4762ec3638481ed8f87efec1f84b4d` returned `fatal: git cat-file: could not get object info`; immutable HTTP comparison retrieval then supplied source. The source lookup `rg -n 'Budget|budget|expires|allowedModels' 'src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js'` returned `rg: src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js: IO error for operation on src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.js: No such file or directory (os error 2)`. The tracked `.jsx` counterpart was read; no filename shim was created.
+
+The senior-frontend skill was applied to source reading only. Browser/visual acceptance is deferred by owner instruction. No tests were executed; assertions above were read statically. No installs, live providers, browser, e2e or full-unit runs occurred. Product, tests, secrets, baseline, issue/unit assignments and merge/push state were not changed.
+
+## Documentation validation
+
+Authorized command, with private `/var/tmp` HOME/DATA_DIR/TMPDIR/caches and an allowlisted credential-stripped child environment:
+
+```sh
+timeout --kill-after=5 295 python3 /home/cortexos/Developer/github.com/bloodf/durindoor-sync/.orq/orders/run-isolated-evidence.py -- 'timeout 300 node scripts/check-docs.mjs'
+```
+
+Result: exit 0, `Documentation integrity checks passed.` `git diff --check` passed, and a source-only link scan confirmed every local destination resolves to a tracked file. Documentation validation does not provide runtime or parity proof.

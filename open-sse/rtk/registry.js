@@ -11,7 +11,14 @@ import { smartTruncate } from "./filters/smartTruncate.js";
 import { readNumbered } from "./filters/readNumbered.js";
 import { searchList } from "./filters/searchList.js";
 
+import { tsc } from "./filters/tsc.js";
+import { vitest } from "./filters/vitest.js";
+import { phpunit } from "./filters/phpunit.js";
+
 const REGISTRY = {
+  [FILTERS.TSC]: tsc,
+  [FILTERS.VITEST]: vitest,
+  [FILTERS.PHPUNIT]: phpunit,
   [FILTERS.GIT_DIFF]: gitDiff,
   [FILTERS.GIT_STATUS]: gitStatus,
   [FILTERS.GIT_LOG]: gitLog,

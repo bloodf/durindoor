@@ -112,6 +112,8 @@ async function GETHandler(request, { params }) {
     }
 
     const models = await filterModelsForRequest(request, await buildModelsList([LLM_KIND], getProviderValidationGuard(), await getRequestModelDiscoveryOptions(request)));
+    // Lookup uses the visibility-filtered catalog. Join path segments intact so
+    // vendor/model slashes remain part of the upstream model identity.
     const matchedModel = findCatalogModel(models, identifier);
     return matchedModel ? json(matchedModel) : modelNotFoundResponse(identifier);
   } catch (error) {

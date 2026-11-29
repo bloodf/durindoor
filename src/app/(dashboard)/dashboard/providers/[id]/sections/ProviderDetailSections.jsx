@@ -19,6 +19,7 @@ import { translate } from "@/i18n/runtime";
 import NativeProviderReadiness from "../NativeProviderReadiness.jsx";
 
 import VisibleModelsModal from "../VisibleModelsModal";
+import ModelVisibilityControls from "../ModelVisibilityControls.jsx";
 import ModelAutoSyncPanel from "../ModelAutoSyncPanel";
 import SyncProviderModelsModal from "../SyncProviderModelsModal.jsx";
 
@@ -54,7 +55,7 @@ import buildConnectionSections from "./buildConnectionSections.jsx";
 
 import buildModelsSection from "./buildModelsSection.jsx";
 
-export default function ProviderDetailSections({ addConnectionError, allSelected, apiKeyConnectionLabel, apiKeyModalAuthType, autoPing, bulkFailures, bulkReview, bulkStatusAction, bulkTestingModels, bulkUpdatingProxy, cancelBulkReview, catalogEvidence, chutesCatalog, clearingCooldownId, closeBulkProxyModal, codexPlans, concurrencyLimit, confirmBulkReview, confirmState, connectionFilter, connectionPageSize, connections, cookieImportContract, copied, copy, currentProviderIdRef, customModels, devinDesktopBrowserSignIn, disabledModelIds, editingCustomModel, egressBucketed, enabledModelIds, errorRules, fetchAliases, fetchConnections, fetchCustomModels, fetchDisabledModels, getCaps, handleAddCustomModel, handleAgRiskConfirm, handleApplyOneToOne, handleApplySinglePool, handleAutoPingConnection, handleCacheAffinityToggle, handleClearCooldown, handleConcurrencyLimitChange, handleDelete, handleDeleteAlias, handleDeleteCustomModel, handleDisableAll, handleDisableFailedModels, handleDisableModel, handleEarliestResetToggle, handleEgressBucketedChange, handleEnableAll, handleEnableModel, handleIFlowCookieSuccess, handleImportQoderModels, handleImportTokenSubmit, handleOAuthSuccess, handleReconnect, handleReorderByStatus, handleRetryDelayChange, handleRoundRobinToggle, handleRunOneByOneTest, handleSaveApiKey, handleSaveAutoPingSchedule, handleSetAlias, handleStickyLimitChange, handleStopOneByOneTest, handleSwapPriority, handleSyncModels, handleTestModel, handleThinkingModeChange, handleUpdateConnection, handleUpdateConnectionStatus, handleUpdateCustomModel, handleUpdateNode, hasDualAuthModes, hiddenTestResultCount, importTokenError, importTokenValue, importingQoderModels, importingToken, isAnthropicCompatible, isCompatible, isDevinAgentic, isFreeNoAuth, isImportToken, isOAuth, isSelected, isStoredNoAuth, kiloFreeModels, loading, modelAliases, modelBulkBusy, modelFilter, modelGroup, modelOperator, modelSort, modelTestResults, models, modelsFetchedAt, modelsTestError, modelsTestMessage, oauthConnectionLabel, oneByOneCurrentConnectionId, oneByOneResults, oneByOneRunning, oneByOneStopping, oneByOneSummary, page, pageConnections, pageCount, persistedTests, profileRefreshStatus, providerApiKeyConnectionNames, providerDisplayAlias, providerGenerationRef, providerId, providerInfo, providerNode, providerStickyLimit, providerStorageAlias, providerStrategy, providerThinkingLevels, proxyPools, proxyPoolsReady, reconnectConnectionId, refreshingProfiles, requestBulkDeleteReview, requestBulkStatusReview, resolveThinkingSuffix, retryDelay, router, rpmLimit, saveErrorRules, saveRpmLimit, scheduleConnection, selectedActiveCount, selectedConnection, selectedConnectionIds, selectedConnections, selectedInactiveCount, selectedModels, selectedOrcaModel, setAddConnectionError, setApiKeyModalAuthType, setConfirmState, setConnectionFilter, setConnectionPageNumber, setConnectionPageSize, setConnections, setDevinDesktopBrowserSignIn, setEditingCustomModel, setEnabledModelIds, setImportTokenError, setImportTokenValue, setModelBulkBusy, setModelFilter, setModelGroup, setModelOperator, setModelSort, setModelsTestError, setModelsTestMessage, setProfileRefreshStatus, setReconnectConnectionId, setRefreshingProfiles, setRpmLimit, setScheduleConnection, setSelectedConnection, setSelectedConnectionIds, setSelectedModels, setSelectedOrcaModel, setShowAddApiKeyModal, setShowAddCustomModel, setShowAgRiskModal, setShowBulkImportCodex, setShowBulkImportGrokCli, setShowBulkProxyModal, setShowCookieImportModal, setShowEditModal, setShowEditNodeModal, setShowErrorRulesModal, setShowIFlowCookieModal, setShowImportTokenModal, setShowM365SignInModal, setShowOAuthModal, setShowSyncProviderModels, setShowVisibleModels, setSyncedModels, showAddApiKeyModal, showAddCustomModel, showAgRiskModal, showBulkImportCodex, showBulkImportGrokCli, showBulkProxyModal, showConnections, showCookieImportModal, showEditModal, showEditNodeModal, showErrorRulesModal, showIFlowCookieModal, showImportTokenModal, showM365SignInModal, showOAuthModal, showSyncProviderModels, showVisibleModels, suggestedModels, supportsApiKeyAuth, supportsAuthTokenAuth, syncingModels, testingModelIds, thinkingMode, toggleSelectAllConnections, toggleSelectConnection, triggerAddConnection, triggerApiKeyConnection, triggerOAuthConnection, uiV5, visibleConnections }) {
+export default function ProviderDetailSections({ addConnectionError, allSelected, apiKeyConnectionLabel, apiKeyModalAuthType, autoPing, bulkFailures, bulkReview, bulkStatusAction, bulkTestingModels, bulkUpdatingProxy, cancelBulkReview, catalogEvidence, chutesCatalog, clearingCooldownId, closeBulkProxyModal, codexPlans, concurrencyLimit, confirmBulkReview, confirmState, connectionFilter, connectionPageSize, connections, cookieImportContract, copied, copy, currentProviderIdRef, customModels, devinDesktopBrowserSignIn, disabledModelIds, editingCustomModel, egressBucketed, enabledModelIds, errorRules, fetchAliases, fetchConnections, fetchCustomModels, fetchDisabledModels, getCaps, handleAddCustomModel, handleAgRiskConfirm, handleApplyOneToOne, handleApplySinglePool, handleAutoPingConnection, handleCacheAffinityToggle, handleClearCooldown, handleConcurrencyLimitChange, handleDelete, handleDeleteAlias, handleDeleteCustomModel, handleDisableAll, handleDisableFailedModels, handleDisableModel, handleEarliestResetToggle, handleEgressBucketedChange, handleEnableAll, handleEnableModel, handleIFlowCookieSuccess, handleImportQoderModels, handleImportTokenSubmit, handleOAuthSuccess, handleReconnect, handleReorderByStatus, handleRetryDelayChange, handleRoundRobinToggle, handleRunOneByOneTest, handleSaveApiKey, handleSaveAutoPingSchedule, handleSetAlias, handleStickyLimitChange, handleStopOneByOneTest, handleSwapPriority, handleSyncModels, handleTestModel, handleThinkingModeChange, handleUpdateConnection, handleUpdateConnectionStatus, handleUpdateCustomModel, handleUpdateNode, hasDualAuthModes, hiddenTestResultCount, importTokenError, importTokenValue, importingQoderModels, importingToken, isAnthropicCompatible, isCompatible, isDevinAgentic, isFreeNoAuth, isImportToken, isOAuth, isSelected, isStoredNoAuth, kiloFreeModels, loading, modelAliases, modelBulkBusy, modelFilter, modelGroup, modelOperator, modelSort, modelTestResults, models, modelsFetchedAt, modelsTestError, modelsTestMessage, oauthConnectionLabel, oneByOneCurrentConnectionId, oneByOneResults, oneByOneRunning, oneByOneStopping, oneByOneSummary, page, pageConnections, pageCount, persistedTests, profileRefreshStatus, providerApiKeyConnectionNames, providerDisplayAlias, providerGenerationRef, providerId, providerInfo, providerNode, providerStickyLimit, providerStorageAlias, providerStrategy, providerThinkingLevels, proxyPools, proxyPoolsReady, reconnectConnectionId, refreshingProfiles, requestBulkDeleteReview, requestBulkStatusReview, resolveThinkingSuffix, retryDelay, router, rpmLimit, saveErrorRules, saveRpmLimit, scheduleConnection, selectedActiveCount, selectedConnection, selectedConnectionIds, selectedConnections, selectedInactiveCount, selectedModels, selectedOrcaModel, sessionImportOnly, setAddConnectionError, setApiKeyModalAuthType, setConfirmState, setConnectionFilter, setConnectionPageNumber, setConnectionPageSize, setConnections, setDevinDesktopBrowserSignIn, setEditingCustomModel, setEnabledModelIds, setImportTokenError, setImportTokenValue, setModelBulkBusy, setModelFilter, setModelGroup, setModelOperator, setModelSort, setModelsTestError, setModelsTestMessage, setProfileRefreshStatus, setReconnectConnectionId, setRefreshingProfiles, setRpmLimit, setScheduleConnection, setSelectedConnection, setSelectedConnectionIds, setSelectedModels, setSelectedOrcaModel, setShowAddApiKeyModal, setShowAddCustomModel, setShowAgRiskModal, setShowBulkImportCodex, setShowBulkImportGrokCli, setShowBulkProxyModal, setShowCookieImportModal, setShowEditModal, setShowEditNodeModal, setShowErrorRulesModal, setShowIFlowCookieModal, setShowImportTokenModal, setShowM365SignInModal, setShowOAuthModal, setShowSyncProviderModels, setShowVisibleModels, setSyncedModels, showAddApiKeyModal, showAddCustomModel, showAgRiskModal, showBulkImportCodex, showBulkImportGrokCli, showBulkProxyModal, showConnections, showCookieImportModal, showEditModal, showEditNodeModal, showErrorRulesModal, showIFlowCookieModal, showImportTokenModal, showM365SignInModal, showOAuthModal, showSyncProviderModels, showVisibleModels, suggestedModels, supportsApiKeyAuth, supportsAuthTokenAuth, syncingModels, testingModelIds, thinkingMode, toggleSelectAllConnections, toggleSelectConnection, triggerAddConnection, triggerApiKeyConnection, triggerOAuthConnection, uiV5, visibleConnections }) {
   // OpenAI-compatible nodes allow multiple API keys for the same base URL (upstream #1781);
   // Anthropic-compatible nodes stay single-connection in the provider detail UI.
   const canAddConnectionAfterFirst = !isCompatible || !isAnthropicCompatible;
@@ -86,7 +87,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
   const autoSyncPanel = !isCompatible ? (
     <ModelAutoSyncPanel
-      key={providerId}
+      key={`auto-sync:${providerId}`}
       providerId={providerId}
       hasConnection={connections.some((conn) => conn.isActive !== false)}
       onModelsChange={setSyncedModels}
@@ -508,6 +509,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
                       Microsoft sign-in
                     </Button>
               }
+                    {!sessionImportOnly &&
                     <Button
                 size="sm"
                 icon="add"
@@ -515,6 +517,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
                       {isCompatible ? "Add API Key" : providerId === "iflow" ? "OAuth" : "Add Connection"}
                     </Button>
+              }
                   </>
             }
               </div>
@@ -634,7 +637,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
                       Import cookies
                     </Button>
             }
-                  {hasDualAuthModes ?
+                  {sessionImportOnly ? null : hasDualAuthModes ?
             <>
                       {isOAuth &&
                       <Button
@@ -770,6 +773,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
           </div>
         }
         <p className="mb-3 text-xs text-dd-muted">Models are catalog or configuration entries; they do not verify authentication or inference. Manual inference results apply only to this session.</p>
+        <ModelVisibilityControls key={providerStorageAlias} provider={providerStorageAlias} models={models} customModels={customModels} />
         {renderModelsSection()}
       </Card>
 
@@ -1034,7 +1038,7 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
       {showVisibleModels && !isCompatible &&
       <VisibleModelsModal
-        key={providerStorageAlias}
+        key={`visible-models:${providerStorageAlias}`}
         isOpen
         onClose={() => setShowVisibleModels(false)}
         providerId={providerId}

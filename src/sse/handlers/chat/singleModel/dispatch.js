@@ -1,3 +1,4 @@
+import { resolveCompressionConfig } from "@/shared/utils/compressionConfig.js";
 import { projectProviderCredentials, markAccountUnavailable, clearAccountError } from "../../../services/auth.js";
 import { antigravityHealth, healthEnabled, trackHealthResponse } from "open-sse/services/antigravityHealth.js";
 import { runWithConnectionRecovery } from "@/lib/routing/connectionRecovery.js";
@@ -7,7 +8,6 @@ import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendHeadroomEvent } from "@/lib/headroom/events.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
-import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { CURSOR_MODEL_UNAVAILABLE_MESSAGE, EMPTY_CONTENT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -19,6 +19,7 @@ import { providerRefreshContext } from "@/shared/utils/providerCredentialContext
 import { allocateProviderAttemptTimestamp } from "@/shared/services/providerRateLimitEvidence";
 import { createQuotaReservationLifecycle } from "@/shared/services/quotaSelection";
 import { isString } from "../../../../shared/utils/typeChecks.js";
+import { persistRenewedMaxaiSession } from "@/lib/providers/maxaiSessionCredential.js";
 import * as log from "../../../utils/logger.js";
 import { requestAborted } from "../shared.js";
 import { proceed, proxyOptionsFromCredentials, RETRY, terminal } from "./context.js";
@@ -47,6 +48,7 @@ export function emptyStreamBench(provider, model, streamError) {
 
 function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThinking, pxpipeTransform, quotaReservation, cookieRefreshContext }) {
   const { provider, model, request, requestSignal, comboRouting } = ctx;
+  const compression = resolveCompressionConfig(chatSettings);
   const { credentials, dispatchedCredential } = attempt;
   // The conversation moved here from an account that already received it in this request.
   const accountSwitched = Boolean(state.sentConnectionId) && state.sentConnectionId !== credentials.connectionId;
@@ -81,24 +83,28 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
       attempt.latestAttemptStartedAt = allocateProviderAttemptTimestamp();
       return attempt.latestAttemptStartedAt;
     },
+    claudeCacheTtl: chatSettings.claudeCacheTtl,
     ccFilterNaming: !!chatSettings.ccFilterNaming,
-    rtkEnabled: !!chatSettings.rtkEnabled,
-    headroomEnabled: !!chatSettings.headroomEnabled,
-    headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
-    headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
-    headroomTimeoutMs: chatSettings.headroomTimeoutMs,
-    pxpipeEnabled: !!chatSettings.pxpipeEnabled,
-    cavemanEnabled: !!chatSettings.cavemanEnabled,
-    cavemanLevel: chatSettings.cavemanLevel || "full",
-    ponytailEnabled: !!chatSettings.ponytailEnabled,
+    // Keep the trusted per-request snapshot across retries.
+    rtkEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.rtkEnabled === true : !!compression.rtkEnabled,
+    headroomEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.headroomEnabled === true : !!compression.headroomEnabled,
+    headroomUrl: compression.headroomUrl,
+    headroomCompressUserMessages: !!compression.headroomCompressUserMessages,
+    headroomTimeoutMs: compression.headroomTimeoutMs,
+    pxpipeEnabled: !!compression.pxpipeEnabled,
+    cavemanEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.cavemanEnabled === true : !!compression.cavemanEnabled,
+    cavemanLevel: compression.cavemanLevel,
+    ponytailEnabled: ctx.tokenSaverFlags ? ctx.tokenSaverFlags.ponytailEnabled === true : !!chatSettings.ponytailEnabled,
     ponytailLevel: chatSettings.ponytailLevel || "full",
-    customPromptEnabled: !!chatSettings.customPromptEnabled,
-    customPrompt: chatSettings.customPrompt || "",
+    customPromptEnabled: ctx.trustedPrompt ? ctx.trustedPrompt.customPromptEnabled === true : !!chatSettings.customPromptEnabled,
+    customPrompt: ctx.trustedPrompt
+      ? (isString(ctx.trustedPrompt.customPrompt) ? ctx.trustedPrompt.customPrompt : "")
+      : (chatSettings.customPrompt || ""),
     comboPrompts: ctx.comboPrompts,
-    pxpipeMinChars: chatSettings.pxpipeMinChars,
-    pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,
+    pxpipeMinChars: compression.pxpipeMinChars,
+    pxpipeTimeoutMs: compression.pxpipeTimeoutMs,
     pxpipeTransform,
-    pxpipeAllowedModels: chatSettings.pxpipeAllowedModels,
+    pxpipeAllowedModels: compression.pxpipeAllowedModels,
     onPxpipeEvent: appendPxpipeEvent,
     onHeadroomEvent: appendHeadroomEvent,
     onTokenSaverEvent: (event) => {
@@ -115,11 +121,11 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
     claudeClassifierCompat: ["off", "auto", "always"].includes(chatSettings.claudeClassifierCompat) ?
     chatSettings.claudeClassifierCompat :
     "off",
-    compressionEnabled: !!chatSettings.compressionEnabled,
-    compressionEngines: chatSettings.compressionEngines || {},
+    compressionEnabled: !!compression.compressionEnabled,
+    compressionEngines: compression.compressionEngines || {},
     contentMasking: chatSettings.contentMasking ?? null,
-    compressionFidelityGate: chatSettings.compressionFidelityGate === true,
-    compressionAdaptive: chatSettings.compressionAdaptive ?? null,
+    compressionFidelityGate: compression.compressionFidelityGate === true,
+    compressionAdaptive: compression.compressionAdaptive ?? null,
     // Detect source format by endpoint + body
     sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, ctx.body) : null,
     // A durable credential (OrcaRouter) has nothing to refresh: injecting the
@@ -145,6 +151,11 @@ function buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThink
     // sending cookie so a concurrent re-import cannot receive a stale token.
     ...(attempt.activeConnection && attempt.activeConnection.authType !== "oauth" ? {
       onCredentialsRefreshed: async (next) => {
+        // MaxAI renews before its chat send (#2034); the write is a compare-and-swap against the
+        // row this attempt selected, and the executor sends only when it reports true.
+        if (provider === "maxai" && next?.maxaiSession) {
+          return persistRenewedMaxaiSession(attempt.activeConnection, next.maxaiSession.previous, next.maxaiSession.renewed);
+        }
         if (provider === "promptql" && cookieRefreshContext && next?.promptqlSession) {
           return updateProviderConnection(credentials.connectionId, {
             accessToken: next.accessToken,
@@ -222,7 +233,7 @@ export async function dispatchAttempt(ctx, state, attempt) {
   attempt.chatSettings = chatSettings;
   if (requestAborted(request, requestSignal)) return terminal(errorResponse(499, "Request aborted"));
   const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
-  const pxpipeTransform = chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null;
+  const pxpipeTransform = resolveCompressionConfig(chatSettings).pxpipeEnabled ? await getPxpipeTransform() : null;
   if (requestAborted(request, requestSignal)) return terminal(errorResponse(499, "Request aborted"));
   const quotaReservation = createQuotaReservationLifecycle({
     quotaProfile: credentials._quotaPreflight?.quotaProfile || null,

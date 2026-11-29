@@ -18,6 +18,8 @@ function files(dir) {
 const unsupported = new Set([
   // Authentication enrollment and external callbacks are unavailable in the demo.
   "/api/auth/mfa/disable", "/api/auth/mfa/enable", "/api/auth/mfa/setup", "/api/auth/mfa/verify", "/api/auth/oidc/callback",
+  "/api/auth/passkey/credentials", "/api/auth/passkey/credentials/:param",
+  "/api/auth/passkey/register/options", "/api/auth/passkey/register/verify",
   // These advanced management operations have no demo implementation yet.
   "/api/combos/:param/restore", "/api/combos/:param/stale-steps", "/api/deployment-mode",
   "/api/mcp-gateway/oauth/:param/:param", "/api/media-providers/routes", "/api/media-providers/tts/elevenlabs/models",

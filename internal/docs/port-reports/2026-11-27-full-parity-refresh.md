@@ -23,6 +23,7 @@ All 818 existing Markdown reports under this directory were searched in bounded 
 
 ## Reproduce the collection
 
+
 Use `gh api --paginate` on each endpoint. Fetch branch heads first and use their full SHAs for comparisons; a moving branch name is not a stable end boundary. With this installed gh version, `--slurp` is unavailable; `--jq ".[]"` or `--jq ".commits[]"` emits one JSON object per line across pages.
 
 ```sh
@@ -3307,3 +3308,11 @@ Each `parity-scope-NNN` unit is the next eight exclusion occurrences in the tabl
 Dependencies installed from frozen lockfiles at root, cli and tests with `--prefer-offline`. Required validation: `cd tests && timeout 300 node node_modules/vitest/vitest.mjs run unit/upstream-intake-ledger.test.js --maxWorkers=2`. Result: one test file passed, 33 tests passed, exit 0 at 11:21:46 UTC. The test took 686 ms. `git diff --cached --check` passed. The commit subject passed `npx --yes --package @commitlint/cli --package @commitlint/config-conventional commitlint --config .commitlintrc.cjs`; pnpm exec could not find a local commitlint executable, so the temporary runner was used without changing dependencies. No full suite or build was run. No GitHub comments were posted.
 
 Collection assertions checked unique PR numbers per source, unique commit SHAs, compare totals, presence of every current head in this report, and the newer-baseline commit subset. This verifies census completeness at the recorded snapshots, not full behavioral parity. Reports may contain stale or contradictory verdicts; those remain linked evidence and require the bounded reviews above. Source issues outside their recorded reports and closed-unmerged PRs were not freshly inventoried: this unit refreshes default-branch commits and every currently open PR as requested. Historical scope exclusions remain explicitly queued even if their PR has since closed.
+
+## Superseding corrections — November 27, 2026
+
+These corrections preserve the report's original source/target pins, timestamps, and historical judgments as-of collection. They record later local integration evidence and scope corrections; they do not imply that the earlier report had access to later private integration code.
+
+- **OmniRoute #18463 / Obscurify** (row O0599): do not treat the cited local-shaped `open-sse/providers/registry/obscurify.js` absence as an upstream source-scope finding. Upstream commit `48df79b1eea0efb95d83dacee4b64124cb6db776` owns `open-sse/config/providers/registry/obscurify/index.ts`; its owned files are byte-identical to PR head `9214eff8b51079ea28d14f087290b376c7ed15f1`. Local identity remains missing/pending, not NA or ported. Privacy/live contract is unverified; fixed-host isolation is not validated against runtime overrides.
+- **Claude cache TTL** (parity-cache-ttl row): the stale “no `claudeCacheTtl` / `CLAUDE_CACHE_TTL` setting exists” summary is superseded by the exact local integration documented in [open-prs-nov25-27.md](open-prs-nov25-27.md#superseding-correction--november-27-2026). That integration is unlanded relative to qualified main `dc624113dc5728c04a01c1dd49e37f9a1dd80c4b`. Keep CLI/env, backend, browser UI, API integration, and completed-port status distinct. No private integration details are attributed to this census's earlier snapshot.
+- **SenseNova #20403** (O0395): the blanket NA disposition does not stand for all behavior. See [1073-nov26-midday.md](1073-nov26-midday.md#superseding-correction--november-27-2026) for later local-presence evidence on CAS persistence, rotation, and security. No new port is claimed from static reading; cross-process lease remains locally stronger, custom-node routing and token 403/404 failure classification remain unresolved/auth-owned, and the at-rest secret regex is static evidence only, not proof of end-to-end runtime encryption.

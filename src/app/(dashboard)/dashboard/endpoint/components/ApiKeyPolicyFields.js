@@ -2,6 +2,7 @@
 
 import PropTypes from "prop-types";
 import { useDeferredValue, useMemo, useState } from "react";
+import TokenSaverPolicyFields from "@/shared/components/TokenSaverPolicyFields.js";
 import Input from "@/shared/ui/components/Input.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import Checkbox from "@/shared/ui/components/Checkbox.jsx";
@@ -100,6 +101,10 @@ export default function ApiKeyPolicyFields({ draft, onChange, catalog = [], usag
           placeholder="Unlimited"
         />
       </div>
+      <TokenSaverPolicyFields
+        value={draft.tokenSaver}
+        onChange={(tokenSaver) => onChange({ ...draft, tokenSaver, tokenSaverTouched: true })}
+      />
       {usage ? (
         <p
           className={`text-xs ${limitReached ? "text-dd-danger" : "text-dd-muted"}`}

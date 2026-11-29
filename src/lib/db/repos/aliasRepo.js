@@ -290,3 +290,18 @@ export async function getMitmAlias(toolName) {
 export async function setMitmAliasAll(toolName, mappings) {
   await mitmKv.set(toolName, mappings || {});
 }
+/** Explicit bulk selection, separate from imported metadata and atomic as a batch. */
+export async function addCustomModelsBulk({ providerAlias, type = "llm", ids }) {
+  const db = await getAdapter();
+  let added = 0;
+  db.transaction(() => {
+    for (const id of ids) {
+      const key = customKey(providerAlias, id, type);
+      if (db.get("SELECT 1 FROM kv WHERE scope = 'customModels' AND key = ?", [key])) continue;
+      db.run("INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?)",
+        [key, stringifyJson({ providerAlias, id, type, name: id, capabilities: {} })]);
+      added++;
+    }
+  });
+  return { added, skipped: ids.length - added };
+}

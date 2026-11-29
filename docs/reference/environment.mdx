@@ -60,6 +60,12 @@ Native default `DATA_DIR` remains `~/.9router` on macOS/Linux and `%APPDATA%\9ro
 | --- | --- | --- |
 | `DURINDOOR_UI_V5` | on | The V5 interface is the default. Set `DURINDOOR_UI_V5=0` (or `false` or `off`) to opt out and restore the previous interface. `1`, `true` and `on` keep V5 on, and any other value is treated as unset. The value is read at request time, so restart the process after changing it. |
 
+## Claude prompt cache
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CLAUDE_CACHE_TTL` | `5m` | Conversation cache lifetime when no dashboard setting is saved. Set to `1h` for one hour. A saved dashboard setting takes precedence. Values other than `1h` resolve to `5m`. Read at startup. |
+
 ## Rate-limit backoff
 
 Positive decimal integers only. A resolved maximum below the base resets the whole schedule to defaults. Maximum delay is capped at 7 days.

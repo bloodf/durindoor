@@ -26,9 +26,11 @@ Start with [`AGENTS.md`](../../AGENTS.md) for the contributor contract. [`PRODUC
 - [OmniRoute current sign-in/provider delta (release/v3.8.55, #2034)](./parity-omni-d3f06-refresh.md)
 - [OmniRoute auth and provider delta (through c71f006, #2034)](./parity-omni-c71f006-refresh.md)
 - [OpenCode Go DeepSeek effort tiers (#2034)](./opencode-go-effort-parity-2034.md)
+- [Anthropic credit and usage-limit cooldown (OmniRoute PR #21440, #2034)](./anthropic-usage-limit-2034.md)
 - [Vertex AI service-account and ADC comparison (#2034)](./vertex-signin-parity-2034.md)
 - [Copilot Web and Microsoft 365 Copilot Web cookie lifecycle (#2034)](./copilot-cookie-lifecycle-2034.md)
 - [Provider cookie capture extension (#2034)](./provider-cookie-capture-extension-2034.md)
+- [Media credential verification (#2034)](./media-credential-verification-2034.md)
 - [NoTrack developer API provider (#2034)](./notrack-2034.md)
 - [Firefly consumer browser contract (#2034)](./firefly-consumer-browser-contract.md)
 - [AI Horde native images on the existing provider (#2034)](./aihorde-images-2034.md)
@@ -53,6 +55,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [chatgpt-web-2034.md](./chatgpt-web-2034.md)
 - [chatgpt-web-codex-2034.md](./chatgpt-web-codex-2034.md)
 - [claude-web-2034.md](./claude-web-2034.md)
+- [Shipped terminal sign-in ownership (#2034)](./cli-oauth-flow-ownership-2034.md)
 - [cline-signin-2034.md](./cline-signin-2034.md)
 - [codebuddy-signin-parity-2034.md](./codebuddy-signin-parity-2034.md)
 - [codex-alpha-search-2034.md](./codex-alpha-search-2034.md)
@@ -102,6 +105,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [provider-parity-omni-vendor-gaps.md](./provider-parity-omni-vendor-gaps.md)
 - [provider-parity-omniroute.md](./provider-parity-omniroute.md)
 - [provider-parity-open-durindoor.md](./provider-parity-open-durindoor.md)
+- [Provider source comparison refresh — 2026-11-28 (#2034)](./provider-parity-refresh-2026-11-28.md)
 - [qoder-signin-2034.md](./qoder-signin-2034.md)
 - [qwen-signin-parity-2034.md](./qwen-signin-parity-2034.md)
 - [suno-signin-parity-2034.md](./suno-signin-parity-2034.md)
@@ -118,14 +122,18 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [zcode-2034.md](./zcode-2034.md)
 - [zcode-v4-compatibility-1252.md](./zcode-v4-compatibility-1252.md)
 - [zed-signin-parity-2034.md](./zed-signin-parity-2034.md)
+- [Zed Hosted credential isolation and error redaction follow-up (#2034)](./zed-hosted-followup-2034.md)
 - [zenmux-free-signin-parity-2034.md](./zenmux-free-signin-parity-2034.md)
 
 ### Provider contracts and implementation notes
 
 - [antigravity-2034.md](./antigravity-2034.md)
 - [antigravity-translator-refresh.md](./antigravity-translator-refresh.md)
+- [Frozen Argon contract port (#2034)](./argon-frozen-contract-2034.md)
+- [Argon bare default: decision34 (#2034)](./argon-medium-default-2034.md)
 - [chatgpt-plan-connection-2034.md](./chatgpt-plan-connection-2034.md)
 - [chatgpt-plan-transport.md](./chatgpt-plan-transport.md)
+- [ChatGPT Web raw image sources and download URLs (#5324, #2034)](./chatgpt-web-raw-download-5324.md)
 - [chatplayground-2034.md](./chatplayground-2034.md)
 - [cloudflare-playground-2034.md](./cloudflare-playground-2034.md)
 - [connection-circuit-1108-draft.md](./connection-circuit-1108-draft.md)
@@ -154,6 +162,8 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [omniroute-executor-audit.md](./omniroute-executor-audit.md)
 - [poe-2034.md](./poe-2034.md)
 - [promptql-2034.md](./promptql-2034.md)
+- [Provider check-in API handoff (#2034)](./provider-checkin-api-2034.md)
+- [Provider check-in backend handoff (#2034)](./provider-checkin-backend-2034.md)
 - [provider-zerolimitai-1253.md](./provider-zerolimitai-1253.md)
 - [quota-snapshot-evidence-1110.md](./quota-snapshot-evidence-1110.md)
 - [replicate-provider.md](./replicate-provider.md)
@@ -163,6 +173,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [twinmind-2034.md](./twinmind-2034.md)
 - [unknown-cost-rebuild-1655.md](./unknown-cost-rebuild-1655.md)
 - [upstream-1072-provider-intake.md](./upstream-1072-provider-intake.md)
+- [Optional Veo session quota preflight (#2034)](./veo-optional-quota-preflight-2034.md)
 - [windsurf-2034.md](./windsurf-2034.md)
 - [workbuddy-2034.md](./workbuddy-2034.md)
 - [zai-request-proof-provider-isolation-2034.md](./zai-request-proof-provider-isolation-2034.md)
@@ -176,6 +187,8 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [Upstream port review findings (#2627)](./upstream-review-2627-e6aed9d.md)
 
 ### Issue acceptance and audit records
+
+- [Combo runtime state and planning (#2266)](./combo-runtime-2266.md)
 
 - [2305-dashboard-cleanup.md](./2305-dashboard-cleanup.md)
 - [circuit-1108-audit.md](./circuit-1108-audit.md)
@@ -195,6 +208,8 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [v5-protocol-conformance.md](./v5-protocol-conformance.md)
 
 ### Development, testing, and operating references
+
+- [Compression pipeline settings (#2289)](./compression-pipeline-2289.md)
 
 - [1129-operational-metrics-coverage.md](./1129-operational-metrics-coverage.md)
 - [ai-tooling-plan.md](./ai-tooling-plan.md)

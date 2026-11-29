@@ -1,0 +1,211 @@
+{
+  "schema": "durindoor-immutable-dependency-impact/v1",
+  "issue": 2719,
+  "refs": [
+    2719,
+    2034
+  ],
+  "candidate": {
+    "base": "dc624113dc5728c04a01c1dd49e37f9a1dd80c4b",
+    "head": "bf9b826e3ec31f301c582b39ef83b8ae47eedbd3",
+    "baseTree": "b72c25f3ab7cc7eba224e398fe039d8680061326",
+    "headTree": "a874a5fc6565edfe52310c5c686eaea420e2194c",
+    "binaryGitDiffSha256": "589ccdb4e6cd97e6606323caa4bf1a52e8b6402c41f56a9f7041458c5285828c",
+    "identity": "frozen #2719 head; exact base-to-head diff",
+    "authorSet": "opaque-2719-impact-evidence"
+  },
+  "dependencyDiff": {
+    "packageJson": {
+      "added": [
+        {
+          "name": "@aws-sdk/client-bedrock",
+          "specifier": "3.1132.0",
+          "resolution": "3.1132.0"
+        }
+      ],
+      "removed": [],
+      "existingVersionChanges": []
+    },
+    "pnpmLock": {
+      "addedPackageIdentities": [
+        {
+          "name": "@aws-sdk/client-bedrock",
+          "version": "3.1132.0"
+        }
+      ],
+      "removedPackageIdentities": [],
+      "existingVersionChanges": [],
+      "integrityOrResolutionChanges": [],
+      "addedIntegrity": "sha512-S0gkV7lA0l9smmfqrIgs7cDOcvlJrHdAZN3NrSCuy8dVkwj13MMpudqUMigXaW/isaEgaFTmNl6EC9eLkYo+yw==",
+      "addedSnapshot": {
+        "@aws-sdk/core": "3.978.0",
+        "@aws-sdk/credential-provider-node": "3.972.83",
+        "@aws-sdk/token-providers": "3.1132.0",
+        "@aws-sdk/types": "3.974.5",
+        "@smithy/core": "3.34.1",
+        "@smithy/fetch-http-handler": "5.8.0",
+        "@smithy/node-http-handler": "4.12.1",
+        "@smithy/types": "4.18.0",
+        "tslib": "2.8.1"
+      },
+      "snapshotDisposition": "new snapshot for added package; it introduces references to already-resolved snapshot identities and adds no separate package identities"
+    },
+    "completeLockDiff": "19 insertions, 0 deletions; importer declaration, package resolution/integrity/engine block, and package snapshot only"
+  },
+  "affectedSource": [
+    {
+      "path": "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+      "match": "line 23: static ESM import of BedrockClient, ListFoundationModelsCommand, ListInferenceProfilesCommand from @aws-sdk/client-bedrock",
+      "role": "implementation; direct added-package consumer"
+    }
+  ],
+  "otherPackageNameOccurrences": [
+    {
+      "path": "package.json",
+      "match": "dependency-manifest importer declaration for the added package; dependency declaration, not source import"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "match": "dependency-manifest importer, package resolution/integrity/engine record, and snapshot; dependency metadata, not source import"
+    },
+    {
+      "path": "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+      "match": "line 8: comment occurrence of exact added package name; not an import"
+    },
+    {
+      "path": "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js",
+      "match": "line 5: vi.mock('@aws-sdk/client-bedrock')"
+    },
+    {
+      "path": "open-sse/services/providerParity/native-bedrock-discovery/manifest.json",
+      "match": "dependency metadata"
+    },
+    {
+      "path": "internal/docs/port-reports/2034-bedrock-discovery-handoff.json",
+      "match": "dependency evidence"
+    },
+    {
+      "path": "internal/docs/port-reports/2034-bedrock-sigv4-discovery.md",
+      "match": "dependency evidence"
+    },
+    {
+      "path": "internal/docs/port-reports/fix-bedrock-discovery-profile-boundary-2034.md",
+      "match": "dependency evidence"
+    }
+  ],
+  "changedFiles": {
+    "nonManifestSourceAnchors": [
+      "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+      "open-sse/services/providerParity/native-bedrock-discovery/normalize.js"
+    ],
+    "changedTestAnchors": [
+      "tests/unit/bedrock-sigv4-discovery-2034.test.js",
+      "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js"
+    ],
+    "changedManifest": [
+      "open-sse/services/providerParity/native-bedrock-discovery/manifest.json"
+    ],
+    "changedDependencyManifests": [
+      "package.json",
+      "pnpm-lock.yaml"
+    ],
+    "changedDocs": [
+      "internal/docs/port-reports/2034-bedrock-discovery-handoff.json",
+      "internal/docs/port-reports/2034-bedrock-review-proxy-env-followup.md",
+      "internal/docs/port-reports/2034-bedrock-sigv4-discovery.md",
+      "internal/docs/port-reports/fix-bedrock-discovery-profile-boundary-2034.md"
+    ]
+  },
+  "requiredPresentSuites": [
+    {
+      "path": "tests/unit/bedrock-sigv4-discovery-2034.test.js",
+      "count": 35
+    },
+    {
+      "path": "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js",
+      "count": 19
+    },
+    {
+      "path": "tests/unit/bedrock-aws-credentials.test.js",
+      "count": 26
+    },
+    {
+      "path": "tests/unit/bedrock-credential-boundaries.test.js",
+      "count": 20
+    }
+  ],
+  "requiredSuiteTotal": 100,
+  "additionalNotPresent": {
+    "path": "tests/unit/fix-bedrock-discovery-body-timeout-2034.test.js",
+    "absentAtCandidate": "bf9b826e3ec31f301c582b39ef83b8ae47eedbd3",
+    "presentAt2725Head": "1d128e86e052397affee4f75af269ee2d4cf28b9",
+    "alsoPresentAtAuthoredEquivalent": "7a85b063",
+    "disposition": "excluded; the 23-case suite is absent at frozen candidate bf9b826e3ec31f301c582b39ef83b8ae47eedbd3, present at #2725 head 1d128e86e052397affee4f75af269ee2d4cf28b9 under the fix-prefixed path, and also present at authored-equivalent commit 7a85b063; no future ancestry or selector fabricated",
+    "caseCountDerivationAt2725": "describe.each has 3 orders, each with two plain tests (6 cases); it.each has 4 statuses (12 cases); the neighbouring failures describe has five plain tests (5 cases); total 6 + 12 + 5 = 23",
+    "requiredCaseCountAt2725": 23
+  },
+  "staticCoverage": {
+    "exactAddedPackageImportMatchesOutsideTests": [
+      "open-sse/services/providerParity/native-bedrock-discovery/index.js:23"
+    ],
+    "dynamicImportOrRequireMatchesOutsideTests": [],
+    "packageNameNegativeSearch": "package-name hits are fully enumerated above; no other tracked hits",
+    "packageImportNegativeSearchOutsideImpactsAndSelectedTests": "no static/dynamic/require import hit",
+    "limitations": [
+      "Static source inspection cannot establish runtime module loading through computed names, generated bundles, or external packaging.",
+      "The listed local source imports are one hop only and do not prove a transitive dependency closure or that every optional or dynamic branch was traversed.",
+      "No install, Vitest discovery, test suite, browser suite, e2e suite, or runtime execution was performed."
+    ]
+  },
+  "relatedTestRunnerInspection": {
+    "path": "scripts/run-related-tests.mjs",
+    "modeInspected": "--discover",
+    "execution": "not-run",
+    "staticFinding": "--discover constructs Vitest with related changed paths and writes selected files; ordinary related mode subsequently executes selected files in batches of 50, maxWorkers 4, forks, isolate.",
+    "fanoutFinding": "Review lane observed package-only related-discovery fanout at its train head; that selection was rejected before tests. This is an observation from a different train/artifact context, not an assertion that 3408 is a frozen-head inventory count. The underlying Vitest default cause is unproven.",
+    "reviewLaneConstraint": "Root gate owner must inspect --discover output before execution, investigate any unexpected additional selection, refuse full-inventory/browser/e2e fanout, and re-ask if discovery fans out. No arbitrary skip/filter is permitted; all genuinely selected related tests must pass."
+  },
+  "gateStatus": "evidence-only; no gate pass/readiness claim",
+  "requiredOutsideThisReport": [
+    "Root lint, typecheck, build including CLI build, docs/catalog/inventory checks, exact-head related tests, and commitlint by gate owner.",
+    "Independent reviewer from outside the product author family must review this exact impact data."
+  ],
+  "localSourceImports": [
+    "open-sse/config/bedrock.js",
+    "open-sse/shared/awsCredentials.js",
+    "open-sse/utils/error.js",
+    "open-sse/utils/proxyFetch.js",
+    "open-sse/services/oauthCredentialManager.js",
+    "src/shared/utils/typeChecks.js",
+    "open-sse/services/providerParity/native-bedrock-discovery/normalize.js"
+  ],
+  "localSourceImportsDisposition": "seven direct local imports only (one hop); contextual dependency evidence, not additional changed-input anchors; no dependency affecting their versions changed",
+  "runtimeExposure": {
+    "manifestPath": "open-sse/services/providerParity/native-bedrock-discovery/manifest.json",
+    "manifestState": "staged-unregistered",
+    "activation": "private",
+    "publicImports": [],
+    "registryEntries": [],
+    "uiActivation": false,
+    "discoveryModuleImporters": [
+      "tests/unit/bedrock-sigv4-discovery-2034.test.js",
+      "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js"
+    ],
+    "productionImporterFoundInPinnedGitObjects": false,
+    "liveRequestPathActivationClaim": false
+  },
+  "packageNameCoverage": {
+    "scope": "exact added package @aws-sdk/client-bedrock",
+    "distinctPreexistingNameExcluded": "@aws-sdk/client-bedrock-runtime",
+    "runtimeSubstringIsNotCountedAsExactAddedPackage": true
+  },
+  "discoveryInput": [
+    "open-sse/services/providerParity/native-bedrock-discovery/index.js",
+    "open-sse/services/providerParity/native-bedrock-discovery/normalize.js",
+    "tests/unit/bedrock-sigv4-discovery-2034.test.js",
+    "tests/unit/fix-bedrock-discovery-profile-boundary-2034.test.js",
+    "tests/unit/bedrock-aws-credentials.test.js",
+    "tests/unit/bedrock-credential-boundaries.test.js"
+  ],
+  "discoveryInputDisposition": "exact six discovery paths: four changed source/test anchors (two source files and two tests) plus two unchanged required-present credential suites; excludes package.json, pnpm-lock.yaml, and unchanged local source imports; all added/changed dependency-consumer coverage is represented"
+}

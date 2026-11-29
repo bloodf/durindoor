@@ -1,3 +1,7 @@
+import { recordModelSpeed, SPEED_MODE } from "../../services/modelSpeed.js";
+import { RESPONSES_ITEM } from "../../translator/schema/blocks.js";
+import { OPENAI_FINISH } from "../../translator/schema/finishReasons.js";
+import { codexBillingQuotaCode } from "../../shared/codexQuotaWindow.js";
 import { invalidClassifierVerdict } from "./classifierVerdict.js";
 import { collectAntigravityGeminiSSE } from "./antigravityGeminiNative.js";
 import { responsesSearchToClaudeMessage } from "../../translator/response/responses-to-claude.js";
@@ -120,7 +124,11 @@ function aggregateParsedChunks(chunks, fallbackModel, {
   if (errorChunk) return {
     error: errorChunk.error,
     // A failed stream that already generated content must never be replayed.
-    upstreamPartialOutput: chunks.some((chunk) => chunk?.response?.candidates?.some((candidate) =>
+    upstreamPartialOutput: chunks.some((chunk) => chunk?.upstreamPartialOutput === true ||
+      chunk?.choices?.some((choice) => {
+        const delta = choice?.delta;
+        return Boolean(delta?.content || extractReasoningText(delta) || delta?.tool_calls?.length || delta?.audio);
+      }) || chunk?.response?.candidates?.some((candidate) =>
       candidate.content?.parts?.length > 0) || chunk?.candidates?.some((candidate) => candidate.content?.parts?.length > 0))
   };
   const terminal = createUpstreamTerminalTracker({
@@ -311,11 +319,16 @@ export function createSSEErrorResult(parsed, credentials = null, sourceFormat = 
     candidate : HTTP_STATUS.BAD_GATEWAY;
   const message = isString(parsed.error.message) && parsed.error.message.trim() ?
     parsed.error.message : "Upstream SSE stream failed";
-  return { ...createFormattedErrorResult(status, message, undefined, undefined, null, credentials, status, sourceFormat), quotaTerminalReason: "stream_error" };
+  return { ...createFormattedErrorResult(status, message, undefined, undefined, null, credentials, status, sourceFormat), quotaTerminalReason: "stream_error",
+    ...(parsed.upstreamPartialOutput === true ? { upstreamPartialOutput: true } : null) };
 }
 
-export function parseGeminiSSEToOpenAIResponse(rawSSE, fallbackModel, providerBody, toolNameMap, clientTools = null) {
-  const state = { toolNameMap, clientTools, providerBody };
+/**
+ * @param {{accountId: string|null, model: string|null}|null} [accountSignatures] - Antigravity only:
+ *   persist signatures for this account and model family instead of the session store.
+ */
+export function parseGeminiSSEToOpenAIResponse(rawSSE, fallbackModel, providerBody, toolNameMap, clientTools = null, accountSignatures = null) {
+  const state = { toolNameMap, clientTools, providerBody, ...(accountSignatures && { accountSignatures }) };
   const chunks = [];
 
   for (const { data, done } of parseSseEvents(rawSSE)) {
@@ -493,6 +506,22 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
     request: extractRequestConfig(body, stream),
     providerRequest: finalBody || translatedBody || null
   };
+  // This handler always delivers buffered JSON, including forced provider SSE.
+  const observeSpeed = (completion, usage) => {
+    try {
+      const refused = completion?.choices?.some((choice) => choice?.message?.refusal) ||
+        completion?.output?.some((item) => item?.content?.some((part) => part?.type === RESPONSES_ITEM.REFUSAL));
+      const finished = completion?.object === "response" ? completion.status === "completed" :
+        completion?.choices?.length > 0 && completion.choices.every((choice) =>
+          [OPENAI_FINISH.STOP, OPENAI_FINISH.TOOL_CALLS].includes(choice?.finish_reason));
+      const useful = completion?.output?.some((item) => item?.type === RESPONSES_ITEM.FUNCTION_CALL ||
+        item?.content?.some((part) => part?.type === RESPONSES_ITEM.OUTPUT_TEXT && part.text?.trim())) ||
+        completion?.choices?.some((choice) => choice?.message?.content?.trim?.() ||
+          choice?.message?.reasoning_content?.trim?.() || choice?.message?.tool_calls?.length);
+      if (!finished || refused || !useful || usage?.estimated || signal?.aborted) return;
+      recordModelSpeed(provider, model, SPEED_MODE.JSON, usage?.completion_tokens ?? usage?.output_tokens, { total: Date.now() - requestStartTime });
+    } catch {}
+  };
   const sessionId = (finalBody || translatedBody)?.conversationState?.conversationId;
   const markSuccess = async () => {
     if (!onRequestSuccess || !["upstream", "validated"].includes(terminalProvenance)) return;
@@ -513,6 +542,25 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
           maxBytes: MAX_PROVIDER_BODY_BYTES,
           timeoutMs: PROVIDER_BODY_TIMEOUT_MS
         });
+        // Codex billing failures after generated output are terminal even for
+        // JSON clients. Converting them to a generic 502 would replay generation.
+        if (provider === "codex") {
+          let generatedOutput = false;
+          for (const { data, done } of parseSseEvents(rawBody)) {
+            if (done) continue;
+            let event;
+            try { event = JSON.parse(data); } catch { continue; }
+            const code = codexBillingQuotaCode(event);
+            if (code) {
+              const message = "Codex credential quota exhausted";
+              const result = createErrorResult(429, message, undefined, { error: { code, type: "insufficient_quota", message } }, null, credentials, 429);
+              result.upstreamPartialOutput = generatedOutput;
+              return result;
+            }
+            if ((isString(event?.delta) && event.delta) || event?.type === "response.output_item.done" ||
+                (event?.type === "response.output_item.added" && (event.item?.arguments || event.item?.encrypted_content || event.item?.content?.length))) generatedOutput = true;
+          }
+        }
         const jsonDocument = parseJsonDocumentBehindEventStream(rawBody, targetFormat);
         const documentError = jsonDocument ? createSSEErrorResult(jsonDocument.body, credentials, sourceFormat) : null;
         if (documentError) {
@@ -576,7 +624,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
 
           await markSuccess();
           const clientBody = jsonResponse.usage ? { ...jsonResponse, usage: toRequiredResponsesUsage(jsonResponse.usage) } : jsonResponse;
-          return { success: true, response: new Response(JSON.stringify(clientBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } }) };
+          const response = new Response(JSON.stringify(clientBody), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } });
+          observeSpeed(jsonResponse, usage);
+          return { success: true, response };
         }
 
         const openAICompletion = responsesApiToOpenAICompletion(jsonResponse, model, {
@@ -611,7 +661,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         }, { endpoint: clientRawRequest?.endpoint || null })).catch(() => {});
 
         await markSuccess();
-        return { success: true, response: new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } }) };
+        const response = new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) } });
+        if (jsonResponse.status === "completed") observeSpeed(openAICompletion, usage);
+        return { success: true, response };
       } catch (err) {
         console.error(`[ChatCore] Responses API SSE→JSON failed: ${err?.name || "Error"}`);
         return {
@@ -631,6 +683,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         timeoutMs: responseBodyTimeoutMs
       });
       const isGeminiFamily = GEMINI_FAMILY_FORMATS.has(targetFormat);
+      const accountSignatures = targetFormat === FORMATS.ANTIGRAVITY ?
+      { accountId: connectionId || null, model: (finalBody || translatedBody)?.model || model } :
+      null;
       const terminalFormat = [FORMATS.KIRO, FORMATS.COMMANDCODE, FORMATS.CURSOR].includes(targetFormat) ?
       targetFormat :
       FORMATS.OPENAI;
@@ -642,7 +697,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       }) :
       null;
       let parsed = claudeSSE ? claudeSSE.completion : isGeminiFamily ?
-      parseGeminiSSEToOpenAIResponse(sseText, model, finalBody || translatedBody, toolNameMap, Array.isArray(body?.tools) ? body.tools : null) :
+      parseGeminiSSEToOpenAIResponse(sseText, model, finalBody || translatedBody, toolNameMap, Array.isArray(body?.tools) ? body.tools : null, accountSignatures) :
       parseSSEToOpenAIResponse(sseText, model, {
         format: terminalFormat,
         providerBody: finalBody || translatedBody,
@@ -651,7 +706,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       if (!parsed && clientRawRequest?.geminiNativeResponse === true && ["antigravity", "agy"].includes(provider) && targetFormat === FORMATS.ANTIGRAVITY) {
         const native = collectAntigravityGeminiSSE(sseText, toolNameMap);
         if (native.candidates?.length) {
-          parsed = parseGeminiSSEToOpenAIResponse(`data: ${JSON.stringify(native)}\n\n`, model, finalBody || translatedBody, toolNameMap);
+          parsed = parseGeminiSSEToOpenAIResponse(`data: ${JSON.stringify(native)}\n\n`, model, finalBody || translatedBody, toolNameMap, null, accountSignatures);
         }
       }
       // A forced-streaming upstream can answer with one complete JSON response
@@ -802,7 +857,9 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       }
       const responseHeaders = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", ...resolvedModelHeaders(provider, model) };
       if (nativeGemini) responseHeaders["x-durindoor-internal-gemini-native"] = "1";
-      return { success: true, response: new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: responseHeaders }) };
+      const response = new Response(JSON.stringify(unfenceJsonChoices(body, finalResp)), { headers: responseHeaders });
+      if (!emptyOutput) observeSpeed(parsed, usage);
+      return { success: true, response };
     } catch (err) {
       console.error(`[ChatCore] Chat Completions SSE→JSON failed: ${err?.name || "Error"}`);
       const status = err?.name === "AbortError" ?

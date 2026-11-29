@@ -1,5 +1,5 @@
 import { applyStreamQuirks } from "./streamQuirks.js";
-import { antigravityGeminiResponse } from "./antigravityGeminiNative.js";
+import { antigravityGeminiResponse, formatGoogleRpcStreamError } from "./antigravityGeminiNative.js";
 import { hasResponsesSnapshotOutput } from "./emptyStreamTerminal.js";
 import { translateResponse, initState } from "../translator/index.js";
 import { formatClaudeSseError, parseSseFrame } from "./sseFrames.js";
@@ -194,7 +194,9 @@ function formatTranslatedStreamError(error, sourceFormat, secrets = [], targetFo
           secrets,
         ).error
       : normalized;
-    return formatClaudeSseError(claudeError) + "data: [DONE]\n\n";
+    // Claude streams end on the error event; `[DONE]` is an OpenAI sentinel with no
+    // place in the Anthropic protocol (same framing as streamHelpers.buildStreamErrorBytes).
+    return formatClaudeSseError(claudeError);
   }
   return `data: ${JSON.stringify({ error: normalized })}\n\ndata: [DONE]\n\n`;
 }
@@ -533,6 +535,14 @@ export function createSSEStream(options = {}) {
   /** Append chunks without copying growing prefixes; join only at observable completion/snapshot boundaries. */
   const appendContent = (chunk) => contentChunks.push(chunk);
   const appendThinking = (chunk) => thinkingChunks.push(chunk);
+  // Live and EOF Claude deltas must contribute to both the saved text and
+  // fallback token estimate. Each parsed frame reaches this collector once.
+  const accumulateClaudeText = (parsed) => {
+    if (isString(parsed.delta?.text) && parsed.delta.text) {
+      totalContentLength += parsed.delta.text.length;
+      appendContent(parsed.delta.text);
+    }
+  };
   let hasSnapshotOutput = false;
   const getAccumulatedCompletion = () => ({
     ...(hasSnapshotOutput ? { hasSnapshotOutput: true } : null),
@@ -880,6 +890,7 @@ export function createSSEStream(options = {}) {
     clearTimeout(completionFlushTimer);
     completionFlushTimer = null;
   };
+  let measuredChatUsage = null;
   // Clients commonly cancel immediately after response.completed, so EOF is
   // too late for accounting and the completion callback on this path.
   const finalizeTranslatedStream = () => {
@@ -890,8 +901,11 @@ export function createSSEStream(options = {}) {
     if (provider !== "replicate" && !hasValidUsage(state?.usage) && totalContentLength > 0) {
       state.usage = mergeUsage(state.usage, estimateStreamUsage(totalContentLength, sourceFormat));
     }
-    if (hasValidUsage(state?.usage)) {
-      logUsage(state.provider || targetFormat, state.usage, model, connectionId, apiKey);
+    // Direct Chat→Claude client projection clamps cache reads. Accounting must
+    // use the separate provider receipt, not reconstruct input from that split.
+    const accountingUsage = measuredChatUsage || state?.usage;
+    if (hasValidUsage(accountingUsage)) {
+      logUsage(state.provider || targetFormat, accountingUsage, model, connectionId, apiKey);
     } else {
       appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
     }
@@ -902,7 +916,7 @@ export function createSSEStream(options = {}) {
         ...(hadToolCalls ? { hadToolCalls: true } : null),
         ...(toolCallNames.size ? { toolCallNames: [...toolCallNames] } : null),
         ...(streamErrorPayload ? { upstreamError: streamErrorPayload } : null)
-      }, state?.usage, ttftAt, completionSummary(state?.usage));
+      }, accountingUsage, ttftAt, completionSummary(state?.usage));
     }
   };
 
@@ -1452,7 +1466,10 @@ export function createSSEStream(options = {}) {
         if (terminalError) {
           streamErrorPayload ??= extractStreamErrorPayload({ error: terminalError });
           clearCompletionFlushTimer();
-          const output = formatTranslatedStreamError(terminalError, nativeGemini ? FORMATS.GEMINI : sourceFormat, errorSecrets, targetFormat);
+          // Native Google endpoints end a committed stream with a Google RPC error frame.
+          const output = nativeGemini ?
+          formatGoogleRpcStreamError(terminalError) :
+          formatTranslatedStreamError(terminalError, sourceFormat, errorSecrets, targetFormat);
           reqLogger?.appendConvertedChunk?.(output);
           controller.enqueue(sharedEncoder.encode(output));
           upstreamErrorForwarded = true;
@@ -1530,10 +1547,7 @@ export function createSSEStream(options = {}) {
         }
 
         // Claude format - content
-        if (parsed.delta?.text) {
-          totalContentLength += parsed.delta.text.length;
-          appendContent(parsed.delta.text);
-        }
+        accumulateClaudeText(parsed);
         // Claude format - thinking
         if (parsed.delta?.thinking) {
           totalContentLength += parsed.delta.thinking.length;
@@ -1573,7 +1587,12 @@ export function createSSEStream(options = {}) {
           parsed.response.usageMetadata = parsed.response.cpaUsageMetadata;
         }
         const extracted = extractUsage(parsed);
-        if (extracted) state.usage = mergeUsage(state.usage, extracted);
+        if (extracted) {
+          if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.CLAUDE) {
+            measuredChatUsage = mergeUsage(measuredChatUsage, extracted);
+          }
+          state.usage = mergeUsage(state.usage, extracted);
+        }
 
 
         // Responses same-format passthrough: re-emit with original event framing
@@ -1968,6 +1987,18 @@ export function createSSEStream(options = {}) {
           return;
         }
 
+        // A valid Responses terminal can end without a final newline. Reuse the
+        // live pipeline so client projection and raw accounting stay identical.
+        // Keep malformed tails and other providers on their existing EOF paths.
+        if (mode === STREAM_MODE.TRANSLATE && targetFormat === FORMATS.OPENAI_RESPONSES && buffer.trim()) {
+          const tail = parseSSELine(buffer.trim(), targetFormat);
+          if (tail && isOpenAIResponsesTerminalEvent(currentOpenAIResponsesEvent || currentUpstreamEvent, tail)) {
+            const line = buffer;
+            buffer = "";
+            processLines([line], controller);
+          }
+        }
+
         // An unterminated final error line never reached the main loop: route it through the
         // same formatter instead of letting the translators ignore it and synthesize success.
         if (mode === STREAM_MODE.TRANSLATE && !upstreamErrorForwarded && buffer.trim()) {
@@ -1976,10 +2007,12 @@ export function createSSEStream(options = {}) {
           // client-facing translation or formatted error terminal.
           streamErrorPayload ??= extractStreamErrorPayload(tail);
           sanitizePublicErrorEnvelope(tail, errorSecrets);
-          const tailError = translatedTerminalError(tail, sourceFormat, currentOpenAIResponsesEvent || currentUpstreamEvent);
+          const tailError = translatedTerminalError(tail, nativeGemini ? FORMATS.GEMINI : sourceFormat, currentOpenAIResponsesEvent || currentUpstreamEvent);
           if (tailError) {
             streamErrorPayload ??= extractStreamErrorPayload({ error: tailError });
-            const output = formatTranslatedStreamError(tailError, sourceFormat, errorSecrets, targetFormat);
+            const output = nativeGemini ?
+            formatGoogleRpcStreamError(tailError) :
+            formatTranslatedStreamError(tailError, sourceFormat, errorSecrets, targetFormat);
             reqLogger?.appendConvertedChunk?.(output);
             controller.enqueue(sharedEncoder.encode(output));
             upstreamErrorForwarded = true;
@@ -2020,6 +2053,7 @@ export function createSSEStream(options = {}) {
             /** recordCompletionData owns provider-summary ingestion for each parsed frame. */
             if (parsed && !parsed.done) {
               recordCompletionData(parsed, { trackUsage: false, content: true });
+              if (targetFormat === FORMATS.CLAUDE) accumulateClaudeText(parsed);
               const extracted = extractUsage(parsed);
               if (extracted) state.usage = mergeUsage(state.usage, extracted);
             }

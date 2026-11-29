@@ -153,7 +153,9 @@ function refusedAnswer(response, credentials) {
  */
 export function createHyperbolicImageAdapter(options = {}) {
   const {
-    fetchImpl = (...args) => globalThis.fetch(...args),
+    // The ambient fetch is proxyFetch's patchedFetch once that module loads. The
+    // submit is billable, so a failed proxy send must not be resent directly.
+    fetchImpl = (url, init) => globalThis.fetch(url, { ...init, noTransportReplay: true }),
     submitTimeoutMs = HYPERBOLIC_SUBMIT_TIMEOUT_MS,
     timeoutMs = HYPERBOLIC_TOTAL_TIMEOUT_MS,
     now = Date.now,

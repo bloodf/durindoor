@@ -585,8 +585,49 @@ describe("mcp-control tools", () => {
     expect(mocks.updateSettings).toHaveBeenCalledWith({ hidePaidModels: true });
   });
 
+  it("update_settings strips dedicated settings from a mixed patch", async () => {
+    mocks.getSettings.mockResolvedValue({ hidePaidModels: true });
+
+    const result = await callTool("update_settings", {
+      settings: {
+        hidePaidModels: true,
+        autoCheckin: { enabled: true, selections: [] },
+        passkeyMode: "only",
+        claudeAutoPing: { enabled: true },
+        codexAutoPing: { enabled: true },
+        requireLogin: false,
+        password: "untrusted",
+      },
+    });
+
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({ hidePaidModels: true });
+    expect(result).toEqual({ settings: { hidePaidModels: true } });
+  });
+
+  it("update_settings rejects a scoped-only patch without persistence", async () => {
+    await expect(callTool("update_settings", {
+      settings: {
+        autoCheckin: { enabled: true, selections: [] },
+        passkeyMode: "only",
+        claudeAutoPing: { enabled: true },
+        codexAutoPing: { enabled: true },
+      },
+    })).rejects.toMatchObject({ message: "No updatable settings provided", status: 400 });
+
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+    expect(mocks.getSettings).not.toHaveBeenCalled();
+  });
+
   it("update_settings rejects a patch left with nothing to write", async () => {
     await expect(callTool("update_settings", { settings: { requireApiKey: false } }))
+      .rejects.toThrow("No updatable settings provided");
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
+  // #1072: the passkey mode is scoped and auth-critical. This surface strips
+  // the scoped keys, so it must never write the mode.
+  it("update_settings strips the scoped passkey mode before writing", async () => {
+    await expect(callTool("update_settings", { settings: { passkeyMode: "on" } }))
       .rejects.toThrow("No updatable settings provided");
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });

@@ -39,6 +39,7 @@ export default function ProviderGroupCard({
   handleShowQuota,
   handleToggleConnectionActive,
   handleUltrafast,
+  handleViewGlmResetCards,
   handleViewClaudeResets,
   handleViewCodexResetCredits,
   keyboardProvider,
@@ -100,6 +101,7 @@ export default function ProviderGroupCard({
         <span className="flex min-w-0 max-w-full w-full flex-wrap items-center gap-1.5 sm:w-auto">
           {conn.quotaPaused && !isInactive ? <Badge tone="warning" size="sm">Paused (quota)</Badge> : null}
           {isCodex && codexPlan ? <Badge tone="accent" size="sm" className="capitalize">{codexPlan}</Badge> : null}
+          {conn.provider === "glm" ? <Button variant="secondary" size="sm" icon="restart_alt" onClick={() => handleViewGlmResetCards(conn)} disabled={isLoading || rowBusy}>View GLM reset cards</Button> : null}
           {isCodex || claudeReset ? <>
             <Tooltip content={resetCreditCount > 0 ? claudeReset ? `Use your reset now (${resetCreditCount} left, use by ${formatCreditDate(claudeReset.expiresAt)}) · refills ${formatClaudeResetClears(claudeReset.clears)}` : `Use one ${resetLabel}. Available: ${resetCreditCount}` : `No ${resetLabel}s available`}><Button variant="secondary" size="sm" icon={isResettingLimit ? "progress_activity" : "restart_alt"} onClick={() => setResetConfirmState({ connection: conn, resetCreditCount, grantId: claudeReset?.nextGrantId })} disabled={resetCreditCount <= 0 || isLoading || rowBusy} className={isResettingLimit ? "[&_span]:animate-spin dd-tnum" : "dd-tnum"} aria-label={resetCreditCount > 0 ? `Use one ${resetLabel}. ${resetCreditCount} available.` : `No ${resetLabel}s available`}>{resetCreditCount}</Button></Tooltip>
             <Tooltip content={isCodex ? "View Codex reset credit expiry" : "View Claude Code reset expiry"}><IconButton label={isCodex ? "View Codex reset credit expiry" : "View Claude Code reset expiry"} icon="schedule" onClick={() => isCodex ? handleViewCodexResetCredits(conn) : handleViewClaudeResets(conn, claudeReset)} disabled={isLoading || rowBusy} /></Tooltip>

@@ -27,6 +27,8 @@ const prefix = (...args) => entries("prefix", ...args);
 const oauthLeaf = (...args) => entries("oauthLeaf", ...args);
 
 export const ROUTE_POLICIES = Object.freeze([
+  ...exact("public", ["/api/auth/passkey/login/options", "/api/auth/passkey/login/verify"],
+    "passkey login", { methods: Object.freeze(["POST"]) }),
   // A management MCP endpoint with its own credential rules.
   ...prefix("mcp-control", ["/api/mcp/control"], "credential always required unless local and keyless"),
   ...prefix("pxpipe", ["/api/pxpipe"], "CLI token, session, or local login policy"),
@@ -105,6 +107,7 @@ export const ROUTE_POLICIES = Object.freeze([
     "/api/auth/reset-password",
     "/api/headroom/start",
     "/api/headroom/stop",
+    "/api/headroom/restart",
     "/api/headroom/proxy",
     "/api/headroom/extras",
   ], "spawns processes or reads host secrets"),
@@ -127,6 +130,7 @@ export const ROUTE_POLICIES = Object.freeze([
     "/api/headroom/stats",
     "/api/auth/oidc/test",
     "/api/health/providers",
+    "/api/provider-models",
   ], "operational state or stored secrets", { decoded: true }),
   // Management APIs — require JWT/CLI/API key; loopback may use the
   // open-dashboard requireLogin=false policy. Remote unauthenticated access is

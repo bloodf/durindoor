@@ -10,6 +10,11 @@
  * The replies given by the mocked chat.z.ai are fixtures. They show how DurinDoor behaves,
  * not what the live site accepts. Tests named "NOT PARITY" pin gaps recorded in
  * internal/docs/port-reports/cookie-flows/zai-web-2034.md.
+ *
+ * #2034 (register-cookie-repairs-02): capture and import now carry the source-backed Local Storage
+ * item `token` (OmniRoute tokenExtractionConfig.ts, blob d91c9cdb) into providerSpecificData.token,
+ * never a cookie. The former cookie cases keep their scenarios and request counts on that item; a
+ * cookie paste is refused with a fixed reason. A hand-pasted value in Add Connection still works.
  */
 import fs from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,6 +94,8 @@ function expectProofInBodyOnly(value) {
 }
 const inFuture = () => Math.floor(Date.now() / 1000) + 3600;
 const tokenCookie = (value, extra = {}) => ({ name: "token", value, domain: "chat.z.ai", secure: true, ...extra });
+/** The import body for the Local Storage item, as the extension and the dashboard dialog send it. */
+const storageItem = (value) => ({ localStorage: { token: value } });
 
 const sse = (...frames) => new Response(
   `${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`,
@@ -194,9 +201,15 @@ const chat = ({ connectionId, ...extra } = {}) => api.handleChat(new Request("ht
 const stored = (id) => api.localDb.getProviderConnectionById(id);
 const allStored = () => api.localDb.getProviderConnections({ provider: PROVIDER });
 
-/** A saved account created through the real import route. */
+/** The request the dashboard dialog sends for a pasted Local Storage value (CookieImportModal importSelected). */
+async function storageImport(value, target) {
+  const pairing = await mintPairing(target);
+  return submit(pairing, { provider: PROVIDER, origin: ORIGIN, ...storageItem(value), ...targetFields(target) });
+}
+
+/** A saved account created through the real import route from the Local Storage item. */
 async function importAccount(name, value) {
-  const response = await dashboardImport({ origin: ORIGIN, cookies: [tokenCookie(value)] }, { action: "create", name });
+  const response = await storageImport(value, { action: "create", name });
   expect(response.status).toBe(201);
   return (await response.json()).connection;
 }
@@ -284,47 +297,52 @@ afterAll(async () => {
 });
 
 describe("zai-web extension capture through to the executor", () => {
-  it("carries exactly the tab's chat.z.ai token cookie into encrypted storage, then dispatches it through the chosen proxy", async () => {
+  it("carries exactly the tab's chat.z.ai Local Storage token into encrypted storage, then dispatches it through the chosen proxy", async () => {
     const value = token("capture");
     const otherProfile = token("other-browser-profile");
     const chunk = token("chunk");
     const apiHost = token("api-host");
     const pairing = await mintPairing({ action: "create", name: "captured" });
     expect(pairing).toMatchObject({ provider: PROVIDER, importUrl: IMPORT_URL, ttlSeconds: 120 });
-    // The whole contract of the real registry entry: one cookie, no chunks, optional cookies or storage keys.
-    expect(pairing.contract).toEqual({ origin: ORIGIN, cookieNames: ["token"], cookiePrefixes: [] });
+    // The whole contract of the real registry entry: one Local Storage item, no cookie, chunk or optional cookie.
+    expect(pairing.contract).toEqual({ origin: ORIGIN, cookieNames: [], cookiePrefixes: [], localStorageKeys: ["token"] });
 
+    // Cookies named like the session, in this store and another profile's, must never be read.
     const chrome = browser({
       jar: [
         { name: "cf_clearance", value: "synthetic-clearance", domain: ".z.ai", secure: true },
         { name: "token.0", value: chunk, domain: "chat.z.ai", secure: true },
         tokenCookie(apiHost, { domain: "api.z.ai" }),
-        tokenCookie(value, { expirationDate: inFuture(), httpOnly: true, path: "/" }),
+        tokenCookie(otherProfile, { expirationDate: inFuture(), httpOnly: true, path: "/" }),
       ],
       otherStoreJar: [tokenCookie(otherProfile)],
-      pageStorage: { token: otherProfile },
+      pageStorage: { token: value },
     });
     const { prepared, result, send } = await capture(pairing, chrome);
 
-    expect(prepared.plan).toMatchObject({ cookieNames: ["token"], cookiePrefixes: [], optionalCookies: [], localStorageKeys: [] });
-    expect(result).toEqual({ ok: true, action: "create", cookieCount: 1, connection: { id: expect.any(String), name: "captured" } });
-    expect(chrome.cookies.get.mock.calls).toEqual([[{ url: `${ORIGIN}/`, name: "token", storeId: "store-tab" }]]);
+    expect(prepared.plan).toMatchObject({ cookieNames: [], cookiePrefixes: [], optionalCookies: [], localStorageKeys: ["token"] });
+    expect(result).toEqual({ ok: true, action: "create", cookieCount: 0, localStorageCount: 1, connection: { id: expect.any(String), name: "captured" } });
+    expect(chrome.cookies.get).not.toHaveBeenCalled();
     expect(chrome.cookies.getAll).not.toHaveBeenCalled();
-    expect(chrome.scripting.executeScript).not.toHaveBeenCalled();
-    const grant = { permissions: ["cookies"], origins: [`${ORIGIN}/*`, `${DASHBOARD}/*`] };
+    // One top-frame read of the built-in item, on the confirmed origin only.
+    expect(chrome.scripting.executeScript).toHaveBeenCalledTimes(1);
+    expect(chrome.scripting.executeScript.mock.calls[0][0]).toMatchObject({ target: { tabId: 7 }, args: [["token"], ORIGIN] });
+    const grant = { permissions: ["scripting"], origins: [`${ORIGIN}/*`, `${DASHBOARD}/*`] };
     expect(chrome.permissions.request.mock.calls).toEqual([[grant]]);
     expect(chrome.permissions.remove.mock.calls).toEqual([[grant]]);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0]).toBe(IMPORT_URL);
     expect(send.mock.calls[0][1]).toMatchObject({ method: "POST", credentials: "omit", redirect: "error" });
-    expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({
-      provider: PROVIDER, origin: ORIGIN,
-      cookies: [{ name: "token", value, domain: "chat.z.ai", secure: true, expirationDate: expect.any(Number) }],
-    });
+    expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ provider: PROVIDER, origin: ORIGIN, localStorage: { token: value } });
+    expect(send.mock.calls[0][1].body).not.toContain(otherProfile);
     expect(wire).toEqual([]);
 
     const { id } = result.connection;
-    expect(await stored(id)).toMatchObject({ provider: PROVIDER, authType: "cookie", apiKey: `token=${value}`, isActive: true });
+    const saved = await stored(id);
+    expect(saved).toMatchObject({ provider: PROVIDER, authType: "cookie", isActive: true });
+    // The item is the account's only credential: no cookie header beside it.
+    expect(saved.apiKey || null).toBeNull();
+    expect(saved.providerSpecificData.token).toBe(value);
     const listed = await (await api.listProviders(new Request(`${DASHBOARD}/api/providers`))).text();
     expect(listed).toContain(id);
     expect(listed).not.toContain(value);
@@ -342,7 +360,7 @@ describe("zai-web extension capture through to the executor", () => {
     for (const call of wire) {
       expect(call.proxyOptions).toMatchObject({ connectionProxyEnabled: true, connectionProxyPoolId: poolId, strictProxy: true });
       expect(call.init.redirect).toBe("manual");
-      // The stored `token=` pair becomes a bearer header; it is never replayed as a Cookie header.
+      // The stored item becomes a bearer header; it is never replayed as a Cookie header.
       expect(call.headers.has("cookie")).toBe(false);
       expect(call.headers.get("origin")).toBe(ORIGIN);
     }
@@ -359,20 +377,23 @@ describe("zai-web extension capture through to the executor", () => {
     expect(scanned.dump).toContain(id);
   });
 
-  it("refuses a wrong tab, signed-out store, insecure or foreign cookie without sending anything", async () => {
+  it("refuses a wrong tab, signed-out page, or an empty, spaced or foreign item without sending anything", async () => {
     const value = token("refused");
     for (const tabUrl of ["https://api.z.ai/", "https://z.ai/", "http://chat.z.ai/", "https://chat.z.ai.example/"]) {
-      const chrome = browser({ tabUrl, jar: [tokenCookie(value)] });
+      const chrome = browser({ tabUrl, jar: [tokenCookie(value)], pageStorage: { token: value } });
       const { prepared, send } = await capture(await mintPairing({ action: "create", name: "wrong-tab" }), chrome);
       expect(prepared).toMatchObject({ ok: false, code: "wrong_tab", expectedOrigin: ORIGIN });
       expect(chrome.cookies.get).not.toHaveBeenCalled();
+      expect(chrome.scripting.executeScript).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
       api.pairings.clearPairings();
     }
-    for (const jar of [[], [tokenCookie(value, { secure: false })], [tokenCookie(value, { domain: "api.z.ai" })], [tokenCookie("")]]) {
-      const chrome = browser({ jar, otherStoreJar: [tokenCookie(value)] });
-      const { result, send } = await capture(await mintPairing({ action: "create", name: "no-cookie" }), chrome);
-      expect(result).toMatchObject({ ok: false, code: "no_cookies" });
+    // A signed-out page, an empty value, a value with a space, and a session kept under another name.
+    for (const pageStorage of [{}, { token: "" }, { token: `${value} x` }, { accessToken: value }]) {
+      const chrome = browser({ jar: [tokenCookie(value)], otherStoreJar: [tokenCookie(value)], pageStorage });
+      const { result, send } = await capture(await mintPairing({ action: "create", name: "no-item" }), chrome);
+      expect(result).toMatchObject({ ok: false, code: "no_local_storage" });
+      expect(chrome.cookies.get).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
       expect(chrome.permissions.remove).toHaveBeenCalledTimes(1);
       api.pairings.clearPairings();
@@ -384,38 +405,42 @@ describe("zai-web extension capture through to the executor", () => {
     expectNoSecretLeak();
   });
 
-  it("is refused by the server when the captured cookie has expired, and leaves the saved account untouched", async () => {
+  it("is refused by the server when the captured item is not a storable value, and leaves the saved account untouched", async () => {
     const current = token("current");
     const connection = await importAccount("kept", current);
     const before = await stored(connection.id);
-    const stale = token("stale");
-    const chrome = browser({ jar: [tokenCookie(stale, { expirationDate: Math.floor(Date.now() / 1000) - 60 })] });
+    // Local Storage carries no expiry; a `;` passes the extension's printable check but not the server's.
+    const stale = `${token("stale")};extra`;
+    secrets.add(stale);
+    const chrome = browser({ pageStorage: { token: stale } });
     const pairing = await mintPairing({ action: "update", connectionId: connection.id });
     const { result, send } = await capture(pairing, chrome);
 
     expect(result).toEqual({ ok: false, code: "rejected", message: api.MESSAGES.rejected });
     const reply = await send.mock.results[0].value;
     expect(reply.status).toBe(400);
-    expect(await reply.json()).toEqual({ error: "Cookie is expired" });
+    expect(await reply.json()).toEqual({ error: "localStorage value is not acceptable" });
     expect(await stored(connection.id)).toEqual(before);
     expect(wire).toEqual([]);
     expectNoSecretLeak();
   });
 
-  it("NOT PARITY: a session held only in Local Storage is not captured, and nothing is read or sent in its place", async () => {
+  it("captures a session held only in Local Storage, and a widened pairing is narrowed back to that one item", async () => {
     const value = token("storage-only");
     const pairing = await mintPairing({ action: "create", name: "storage-only" });
-    // Even a pairing edited to ask for the storage item is narrowed back to the built-in table.
-    const asked = { ...pairing, contract: { ...pairing.contract, localStorageKeys: ["token"] } };
-    const chrome = browser({ jar: [], pageStorage: { token: value } });
+    // A pairing edited to ask for a cookie or more page storage is narrowed back to the built-in table.
+    const asked = { ...pairing, contract: { ...pairing.contract, cookieNames: ["token"], localStorageKeys: ["token", "refresh_token"] } };
+    const chrome = browser({ jar: [tokenCookie(token("cookie-copy"))], pageStorage: { token: value, refresh_token: "synthetic-refresh" } });
     const { prepared, result, send } = await capture(asked, chrome);
 
-    expect(prepared.plan.localStorageKeys).toEqual([]);
-    expect(result).toMatchObject({ ok: false, code: "no_cookies" });
-    expect(chrome.permissions.request.mock.calls[0][0].permissions).toEqual(["cookies"]);
-    expect(chrome.scripting.executeScript).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-    expect(await allStored()).toEqual([]);
+    expect(prepared.plan).toMatchObject({ cookieNames: [], localStorageKeys: ["token"] });
+    expect(result).toMatchObject({ ok: true, action: "create", cookieCount: 0, localStorageCount: 1 });
+    expect(chrome.permissions.request.mock.calls[0][0].permissions).toEqual(["scripting"]);
+    expect(chrome.cookies.get).not.toHaveBeenCalled();
+    expect(chrome.scripting.executeScript.mock.calls[0][0].args).toEqual([["token"], ORIGIN]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0][1].body).localStorage).toEqual({ token: value });
+    expect((await allStored()).map((row) => row.providerSpecificData.token)).toEqual([value]);
   });
 });
 
@@ -430,19 +455,20 @@ describe("zai-web dashboard import inputs", () => {
       { request: { url: "https://chat.z.ai.example/api/models", cookies: [{ name: "token", value: "synthetic-lookalike" }] } },
       { request: { url: `${ORIGIN}/api/models`, cookies: [{ name: "token", value }, { name: "cf_clearance", value: "synthetic-clearance" }] } },
     ] } }))],
-  ])("stores only the token pair from a %s paste and the executor consumes it", async (_label, kind, parse) => {
+  ])("refuses a %s paste as a cookie, and the same value as the Local Storage item is stored and consumed", async (_label, kind, parse) => {
     const value = token(`paste-${kind}`);
-    const built = candidateFrom(kind, parse(value));
-    expect(built.ok).toBe(true);
-    expect(built.candidates).toHaveLength(1);
-    expect(built.candidates[0]).toMatchObject({ origin: ORIGIN, originKnown: kind !== "header", cookies: [{ name: "token", value }] });
+    const parsed = parse(value);
+    // No source names a chat.z.ai session cookie, so the dialog finds nothing importable in a cookie paste.
+    const built = parsed.ok ? candidateFrom(kind, parsed) : parsed;
+    expect(built.ok).toBe(false);
+    expect(JSON.stringify(built)).not.toContain(value);
 
-    const response = await dashboardImport(built.candidates[0], { action: "create", name: kind });
+    const response = await storageImport(value, { action: "create", name: kind });
     expect(response.status).toBe(201);
     const text = await response.text();
     expect(text).not.toContain(value);
     const { connection } = JSON.parse(text);
-    expect((await stored(connection.id)).apiKey).toBe(`token=${value}`);
+    expect((await stored(connection.id)).providerSpecificData.token).toBe(value);
 
     requestProof = proof(`paste-${kind}`);
     expect((await chat({ connectionId: connection.id })).status).toBe(200);
@@ -451,43 +477,47 @@ describe("zai-web dashboard import inputs", () => {
     expectNoSecretLeak();
   });
 
-  it("makes the operator choose between two Z.ai sessions in one HAR and imports only the chosen one", async () => {
+  it("imports no cookie from a HAR holding two Z.ai sessions, and only the one Local Storage value the operator pastes", async () => {
     const first = token("har-first");
     const second = token("har-second");
     const entry = (value) => ({ request: { url: `${ORIGIN}/api/models`, headers: [{ name: "cookie", value: `token=${value}` }] } });
-    const { candidates } = candidateFrom("har", api.parseHarDocument(JSON.stringify({ log: { entries: [entry(first), entry(second)] } })));
-    expect(candidates).toHaveLength(2);
-    expect(api.candidatesAreAmbiguous(candidates)).toBe(true);
+    const built = candidateFrom("har", api.parseHarDocument(JSON.stringify({ log: { entries: [entry(first), entry(second)] } })));
+    expect(built.ok).toBe(false);
+    expect(JSON.stringify(built)).not.toContain(first);
 
-    expect((await dashboardImport(candidates[1], { action: "create", name: "chosen" })).status).toBe(201);
-    expect((await allStored()).map((row) => row.apiKey)).toEqual([`token=${second}`]);
+    expect((await storageImport(second, { action: "create", name: "chosen" })).status).toBe(201);
+    expect((await allStored()).map((row) => row.providerSpecificData.token)).toEqual([second]);
     expectNoSecretLeak();
   });
 
-  it("refuses foreign requests, chunked names and a bare Local Storage value with a reason and no secret in it", () => {
+  it("refuses foreign requests, chunked names, a token cookie and a bare value in the cookie parser with a reason and no secret in it", () => {
     const value = token("unsupported");
     for (const url of ["https://api.z.ai/api/models", "https://z.ai/", "http://chat.z.ai/api/models", "https://chat.z.ai.example/"]) {
       const built = candidateFrom("curl", api.parseCurlCommand(`curl ${url} -H 'Cookie: token=${value}'`));
       expect(built).toEqual({ ok: false, error: "The request origin is not approved for this provider." });
     }
     const chunked = candidateFrom("header", api.parseCookieHeaderValue(`token.0=${value}; token.1=${value}`));
-    expect(chunked).toEqual({ ok: false, error: "The input has no token cookie." });
-    // The import dialog needs a name=value pair; a bare value goes through Add Connection (below).
+    expect(chunked).toEqual({ ok: false, error: "The input has no cookie this provider approves." });
+    // A well-formed token cookie is refused the same way: the item is pasted as Local Storage instead.
+    expect(candidateFrom("header", api.parseCookieHeaderValue(`token=${value}`))).toEqual({ ok: false, error: "The input has no cookie this provider approves." });
+    // The cookie parser needs a name=value pair; a bare value goes in the dialog's Local Storage
+    // field or through Add Connection (below).
     expect(api.parseCookieHeaderValue(value)).toEqual({ ok: false, error: "No cookie name=value pair was found in the input." });
     const foreignHar = api.parseHarDocument(JSON.stringify({ log: { entries: [{ request: { url: "https://api.z.ai/", cookies: [{ name: "token", value }] } }] } }));
     expect(candidateFrom("har", foreignHar)).toEqual({ ok: false, error: `The HAR file has no request to ${ORIGIN}.` });
   });
 
+  // Every cookie is refused now (no source names one); the item itself must be the only, printable value.
   it.each([
-    ["a Local Storage payload", (v) => ({ cookies: [tokenCookie(v)], localStorage: { token: v } }), "This provider takes no localStorage value"],
-    ["a Local Storage payload instead of the cookie", (v) => ({ localStorage: { token: v } }), "cookies must be a non-empty array"],
-    ["an expired cookie", (v) => ({ cookies: [tokenCookie(v, { expirationDate: 1 })] }), "Cookie is expired"],
-    ["a chunked cookie", (v) => ({ cookies: [tokenCookie(v, { name: "token.0" })] }), "Cookie name is not approved for this provider"],
-    ["an extra cookie", (v) => ({ cookies: [tokenCookie(v), { name: "cf_clearance", value: v }] }), "Cookie name is not approved for this provider"],
-    ["an api.z.ai cookie", (v) => ({ cookies: [tokenCookie(v, { domain: "api.z.ai" })] }), "Cookie domain does not match the provider origin"],
-    ["an insecure cookie", (v) => ({ cookies: [tokenCookie(v, { secure: false })] }), "Cookie must be a secure cookie"],
-    ["two token cookies", (v) => ({ cookies: [tokenCookie(v), tokenCookie(v)] }), "Duplicate cookie name"],
-    ["another origin", (v) => ({ origin: "https://api.z.ai", cookies: [tokenCookie(v)] }), "Origin is not approved for this provider"],
+    ["the token cookie beside the Local Storage item", (v) => ({ cookies: [tokenCookie(v)], localStorage: { token: v } }), "Cookie name is not approved for this provider"],
+    ["the token cookie instead of the Local Storage item", (v) => ({ cookies: [tokenCookie(v)] }), "Cookie name is not approved for this provider"],
+    ["no Local Storage item", () => ({}), "localStorage values are required"],
+    ["a chunked item name", (v) => ({ localStorage: { "token.0": v } }), "localStorage key is not approved for this provider"],
+    ["an extra item", (v) => ({ localStorage: { token: v, refresh_token: v } }), "localStorage key is not approved for this provider"],
+    ["an api.z.ai cookie", (v) => ({ cookies: [tokenCookie(v, { domain: "api.z.ai" })], ...storageItem(v) }), "Cookie name is not approved for this provider"],
+    ["an item with a separator", (v) => ({ localStorage: { token: `${v};x` } }), "localStorage value is not acceptable"],
+    ["an empty item", () => ({ localStorage: { token: "  " } }), "localStorage value is not acceptable"],
+    ["another origin", (v) => ({ origin: "https://api.z.ai", ...storageItem(v) }), "Origin is not approved for this provider"],
   ])("rejects %s at the import route, writes nothing and spends the pairing", async (_label, fields, error) => {
     const value = token("rejected-body");
     const pairing = await mintPairing({ action: "create", name: "rejected" });
@@ -495,7 +525,7 @@ describe("zai-web dashboard import inputs", () => {
     const response = await submit(pairing, body);
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error });
-    expect((await submit(pairing, { provider: PROVIDER, origin: ORIGIN, cookies: [tokenCookie(value)] })).status).toBe(401);
+    expect((await submit(pairing, { provider: PROVIDER, origin: ORIGIN, ...storageItem(value) })).status).toBe(401);
     expect(await allStored()).toEqual([]);
     expectNoSecretLeak();
   });
@@ -522,7 +552,7 @@ describe("zai-web dashboard import inputs", () => {
     const response = await chat({ connectionId: connection.id });
     expect(response.status).toBe(401);
     const text = await response.text();
-    expect(text).toContain("Re-import the chat.z.ai token cookie");
+    expect(text).toContain("Re-import the chat.z.ai Local Storage token");
     expect(text).not.toContain(opaque);
     expect(wire).toEqual([]);
     expectNoSecretLeak();
@@ -542,7 +572,7 @@ describe("zai-web pairing authority and ownership", () => {
     vi.stubEnv("BASE_URL", DASHBOARD);
 
     const value = token("authority");
-    const body = { provider: PROVIDER, origin: ORIGIN, cookies: [tokenCookie(value)] };
+    const body = { provider: PROVIDER, origin: ORIGIN, ...storageItem(value) };
     const forged = { header: "x-durindoor-pairing-token", token: `ddpair_${"A".repeat(43)}` };
     expect((await submit(forged, body, { "x-9r-cli-token": "synthetic-operator" })).status).toBe(401);
     const pairing = await mintPairing({ action: "create", name: "authority" });
@@ -565,11 +595,11 @@ describe("zai-web pairing authority and ownership", () => {
     expect((await requestPairing({ provider: PROVIDER, action: "update", connectionId: "synthetic-missing" })).status).toBe(404);
 
     const intruder = token("intruder");
-    const body = { provider: PROVIDER, origin: ORIGIN, cookies: [tokenCookie(intruder)] };
+    const body = { provider: PROVIDER, origin: ORIGIN, ...storageItem(intruder) };
     const pairing = await mintPairing({ action: "update", connectionId: a.id });
     expect((await submit(pairing, { ...body, connectionId: b.id })).status).toBe(409);
     expect((await submit(pairing, { ...body, connectionId: a.id })).status).toBe(401);
-    const duplicate = await dashboardImport({ origin: ORIGIN, cookies: [tokenCookie(intruder)] }, { action: "create", name: "a" });
+    const duplicate = await storageImport(intruder, { action: "create", name: "a" });
     expect(duplicate.status).toBe(409);
 
     expect(await Promise.all([a.id, b.id, nativeZai.id].map(stored))).toEqual(before);
@@ -633,17 +663,18 @@ describe("zai-web stored account consumption", () => {
     expect(await first.text()).not.toContain(stale);
     expect(routes()).toEqual([[stale, bindingA.proxyUrl], [neighbour, proxyB], [neighbour, proxyB]]);
     expectProofInBodyOnly(requestProof);
-    expect(await stored(a.id)).toMatchObject({ testStatus: "unavailable", errorCode: 401, apiKey: `token=${stale}` });
+    expect(await stored(a.id)).toMatchObject({ testStatus: "unavailable", errorCode: 401, providerSpecificData: { token: stale } });
     const bBefore = await stored(b.id);
 
     const renewed = token("renew-fresh");
     const pairing = await mintPairing({ action: "update", connectionId: a.id });
-    const { result, send } = await capture(pairing, browser({ jar: [tokenCookie(renewed, { expirationDate: inFuture() })] }));
-    expect(result).toEqual({ ok: true, action: "update", cookieCount: 1, connection: { id: a.id, name: "a" } });
+    const { result, send } = await capture(pairing, browser({ jar: [tokenCookie(stale)], pageStorage: { token: renewed } }));
+    expect(result).toEqual({ ok: true, action: "update", cookieCount: 0, localStorageCount: 1, connection: { id: a.id, name: "a" } });
     expect(JSON.parse(send.mock.calls[0][1].body).connectionId).toBe(a.id);
 
     const updated = await stored(a.id);
-    expect(updated).toMatchObject({ apiKey: `token=${renewed}`, testStatus: "active", errorCode: null });
+    expect(updated).toMatchObject({ testStatus: "active", errorCode: null, providerSpecificData: { token: renewed } });
+    expect(updated.apiKey || null).toBeNull();
     expect(updated.providerSpecificData.proxyPoolId).toBe(bindingA.poolId);
     expect(Object.keys(updated).filter((key) => key.startsWith("modelLock_") && updated[key])).toEqual([]);
     expect(await stored(b.id)).toEqual(bBefore);

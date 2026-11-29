@@ -1,5 +1,6 @@
 export default {
   id: "nara",
+  hasFree: true,
   alias: "nara",
   display: {
     name: "NaraRouter",
@@ -8,7 +9,7 @@ export default {
     textIcon: "NR",
     website: "https://router.bynara.id",
     notice: {
-      text: "The free plan lists no models; every model needs credit. Link a Telegram account before /v1 answers (checked 2026-11-23).",
+      text: "Free plan: Agnes 2.5 Flash shares 7M tokens/day. Link Telegram before calling /v1 (checked 2026-11-27).",
     },
   },
   category: "apikey",

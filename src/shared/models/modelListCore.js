@@ -1,3 +1,4 @@
+import { getImportedModelMetadata } from "@/lib/db/repos/modelCapabilityOverridesRepo.js";
 import { getThinkingLevelsFromCapabilities } from "open-sse/providers/thinkingLevels.js";
 import { KIMI_CODING_MODELS_URL } from "../../../open-sse/providers/shared.js";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
@@ -26,7 +27,10 @@ import { isModelExposureAllowed } from "../utils/modelExposureList.js";
 import { isRecord, KIMI_LIVE_MODEL_PROVIDERS, LIVE_MODEL_UNION_PROVIDERS, LIVE_MODEL_RESOLVERS, normalizeKimiPlatformModel, OPENAI_MODELS_FETCHER_TYPES, fetchLocalPassthroughModels, resolveProviderMediaCatalog, PROVIDER_MEDIA_CATALOGS } from "./modelCatalogSources.js";
 import { LLM_KIND, modelKind, inferKindFromUnknownModelId, customModelKind, getCompatiblePublicIds, providerMatchesKinds } from "./modelListKinds.js";
 import { comboMatchesKinds, comboToEntry, visibleComboMembers, buildComboOnlyModels } from "./modelListCombos.js";
-import { withCatalogDeadline } from "./catalogDeadline.js";
+import { makeKv } from "@/lib/db/helpers/kvStore.js";
+import { getProviderNodes } from "@/lib/db/repos/nodesRepo.js";
+import { createModelVisibilityLookup } from "@/sse/services/hiddenModelLookup.js";
+import { LIVE_CATALOG_WAIT_MS, withCatalogDeadline } from "./catalogDeadline.js";
 import { isEffortSuffixedVariantOfListedId } from "../utils/effortSuffixedId.js";
 
 const modelsInFlight = new Map();
@@ -48,10 +52,68 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
     exposeComboOnly = false;
   }
 
+  // Load once when projecting metadata, after discovery has started its own
+  // deadline. An empty combo roster needs no earlier visibility read.
+  let visibilitySnapshotPromise;
+  const loadVisibilitySnapshot = () => visibilitySnapshotPromise ||= makeKv("modelVisibility").getAll().then(async (records) => {
+    const hasRules = Object.keys(records).length > 0 || settings?.combosOnlyProviders?.length > 0;
+    const nodes = hasRules ? await getProviderNodes() : [];
+    return { records, nodes, settings, hasRules };
+  });
+  let visibilitySnapshot;
+  const visibilityLookups = new Map();
+  const visibilityFor = (kind) => {
+    const modality = kind === LLM_KIND ? "chat" : kind;
+    if (!visibilityLookups.has(modality)) visibilityLookups.set(modality, createModelVisibilityLookup(visibilitySnapshot, modality));
+    return visibilityLookups.get(modality);
+  };
+  // Filter concrete members before capability aggregation. Stored combos retain
+  // combos_only targets; hidden targets cannot contribute metadata, even nested.
+  const filterCombos = async (combos) => {
+    if (!combos.length) return combos;
+    visibilitySnapshot = await loadVisibilitySnapshot();
+    if (!visibilitySnapshot.hasRules) return combos;
+    const { getModelInfo } = await import("@/sse/services/model.js");
+    return Promise.all(combos.map(async (combo) => ({
+      ...combo,
+      models: (await Promise.all((combo.models || []).map(async (member) => {
+        if (!isString(member)) return member;
+        const resolved = await getModelInfo(member);
+        if (resolved.provider && visibilityFor(combo.kind || LLM_KIND).isHiddenInCombo(resolved.provider, resolved.model)) return null;
+        return member;
+      }))).filter((member) => member !== null),
+    })));
+  };
+
   // Combo-only exposure is local state. Skip the provider aggregation entirely
   // (no live network probes, no per-provider network) so picker calls do not
   // amplify into upstream fetches.
-  if (exposeComboOnly) return buildComboOnlyModels(kindFilter, hidePaidModels);
+  if (exposeComboOnly) {
+    const entries = await buildComboOnlyModels(kindFilter, hidePaidModels);
+    visibilitySnapshot = await loadVisibilitySnapshot();
+    if (!visibilitySnapshot.hasRules) return entries;
+    const combos = await filterCombos((await getCombos()).filter((combo) => combo !== null));
+    const byName = Object.fromEntries(combos.map((combo) => [combo.name, combo]));
+    const custom = await getCustomModels();
+    const aliases = Object.fromEntries(Object.entries(PROVIDER_ID_TO_ALIAS).map(([id, alias]) => [alias, id]));
+    const caps = new Map(custom.filter((model) => model?.capabilities).map((model) => [`${aliases[model.providerAlias] || model.providerAlias}/${model.id}`, model.capabilities]));
+    return entries.map((entry) => {
+      const combo = byName[entry.id];
+      if (!combo || entry.kind === "webSearch" || entry.kind === "webFetch") return entry;
+      const derived = aggregateComboCapabilities(visibleComboMembers(combo, Object.fromEntries(combos.map((row) => [row.name, row.models])), hidePaidModels).filter(isString), byName, aliases, 0, caps);
+      const effective = overlayComboCapabilities(derived, isObject(combo.capabilities) ? combo.capabilities : null);
+      const result = { ...entry };
+      delete result.capabilities;
+      delete result.context_length;
+      delete result.max_completion_tokens;
+      if (effective) {
+        result.capabilities = effective;
+        if (Number.isFinite(effective.contextWindow) && effective.contextWindow > 0) result.context_length = effective.contextWindow;
+        if (Number.isFinite(effective.maxOutput) && effective.maxOutput > 0) result.max_completion_tokens = effective.maxOutput;
+      }
+      return result;
+    });
+  }
 
   // Settings decide whether provider aggregation is needed. Combo-only mode
   // returns above without touching connections or live discovery.
@@ -72,7 +134,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
 
   let combos = [];
   try {
-    combos = (await getCombos()).filter((c) => c !== null);
+    combos = await filterCombos((await getCombos()).filter((c) => c !== null));
   } catch (e) {
     console.log("Could not fetch combos");
   }
@@ -104,6 +166,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   }
 
   const sharedMetadata = await getSharedModelMetadata().catch(() => null);
+  const importedMetadata = await getImportedModelMetadata();
   let disabledByAlias = {};
   try {
     disabledByAlias = await getDisabledModels();
@@ -172,7 +235,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   new Set(options.allowedConnectionIds) : null;
   const activeConnectionByProvider = new Map();
   for (const conn of connections) {
-    if (scopedConnectionIds && isConnectionScopedSyncProvider(conn.provider) && !scopedConnectionIds.has(conn.id)) continue;
+    if (scopedConnectionIds && (conn.provider === "qwen-cloud" || isConnectionScopedSyncProvider(conn.provider)) && !scopedConnectionIds.has(conn.id)) continue;
     if (!activeConnectionByProvider.has(conn.provider)) {
       activeConnectionByProvider.set(conn.provider, conn);
     }
@@ -609,9 +672,14 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         const liveModelById = new Map();
 
         // Build kind lookup for static models so we can filter even when only IDs are exposed
-        const staticModelKindById = new Map(
-          providerModels.map((m) => [m.id, modelKind(m)])
-        );
+        // One id may serve several media kinds (Haiper `gen2` is an image and a
+        // video row); it is listed under the kind this request asks for.
+        const staticModelKindById = new Map();
+        for (const m of providerModels) {
+          const kind = modelKind(m);
+          const known = staticModelKindById.get(m.id);
+          if (known === undefined || !kindFilter.includes(known) && kindFilter.includes(kind)) staticModelKindById.set(m.id, kind);
+        }
         const staticModelById = new Map(providerModels.map((m) => [m.id, m]));
         const hasUsableCredential = conn.id !== "noauth" && [conn.apiKey, conn.accessToken].
         some((value) => isString(value) &&
@@ -674,7 +742,10 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         // catalog > default. Compatible catalogs merge live and saved IDs.
         const providerLiveResolver = isCompatibleProvider ? LIVE_MODEL_RESOLVERS.compatible : LIVE_MODEL_RESOLVERS[providerId];
         const registryFetcher = AI_PROVIDERS[providerId]?.modelsFetcher;
-        const genericFetcher = registryFetcher && OPENAI_MODELS_FETCHER_TYPES.has(registryFetcher.type) ?
+        // resolveLiveOpenAIModels sends the stored credential as a Bearer token, so a session-cookie
+        // provider (ChatPlayground) is never routed there: its Cookie header must not become Bearer (#2034).
+        const genericFetcher = registryFetcher && OPENAI_MODELS_FETCHER_TYPES.has(registryFetcher.type) &&
+        AI_PROVIDERS[providerId]?.authType !== "cookie" ?
         registryFetcher :
         null;
         const isKimiLiveProvider = KIMI_LIVE_MODEL_PROVIDERS.has(providerId);
@@ -704,7 +775,11 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
         const liveResolver = syncedModels || hasCuratedCompatibleModels ? null : providerLiveResolver || openAIStyleLiveResolver;
         // Taken before any lookup: a resolver may refresh the connection's tokens in place.
         const catalogIdentity = [providerId, conn.id, conn.apiKey, conn.accessToken, conn.providerSpecificData, guard];
-        const resolveLive = () => withCatalogDeadline(["live", ...catalogIdentity], () => liveResolver(conn, guard));
+        // Caller-owned Qwen work cannot join a shared flight: one disconnect
+        // must never abort another caller's catalog or replace its cached rows.
+        const resolveLive = () => providerId === "qwen-cloud" && options.signal
+          ? liveResolver(conn, guard, { signal: AbortSignal.any([options.signal, AbortSignal.timeout(LIVE_CATALOG_WAIT_MS)]) })
+          : withCatalogDeadline(["live", ...catalogIdentity], () => liveResolver(conn, guard));
         if (liveResolver && (!hasExplicitEnabledModels || providerLiveResolver || openAIStyleLiveResolver)) {
           try {
             const live = await resolveLive();
@@ -737,6 +812,13 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
                   const listed = new Set(liveModels.map((m) => m.id));
                   const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND ||
                     m.quotaFamily === "review" && listed.has(m.upstreamModelId));
+                  rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
+                } else if (providerId === "openrouter") {
+                  // The free catalog decides which chat models exist. The static
+                  // snapshot stays the fallback when that lookup fails. Embeddings,
+                  // speech, image, rerank, and System One rows are not in the feed.
+                  const listed = liveModels.map((m) => m.id);
+                  const registryOnly = providerModels.filter((m) => modelKind(m) !== LLM_KIND);
                   rawModelIds = Array.from(new Set([...listed, ...registryOnly.map((m) => m.id)]));
                 } else if (unionRegistryLiveModels || LIVE_MODEL_UNION_PROVIDERS.has(providerId)) {
                   rawModelIds = Array.from(new Set([...rawModelIds, ...liveModels.map((m) => m.id)]));
@@ -1032,6 +1114,7 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
   }
 
 
+  visibilitySnapshot = await loadVisibilitySnapshot();
   const dedupedModels = [];
   const seenModelIds = new Set();
   const listedIds = new Set(models.map((model) => model?.id));
@@ -1055,8 +1138,18 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
       const slash = model.id.indexOf("/");
       const provider = model.id.slice(0, slash);
       const modelId = model.id.slice(slash + 1);
+      if (visibilityFor(model.kind || LLM_KIND).isBlockedFromDirectUse(aliasToProviderId[provider] ?? provider, modelId)) continue;
       if (!isModelExposureAllowed(provider, modelId, settings, (p) => aliasToProviderId[p])) continue;
-      enforceCursorCapabilities(aliasToProviderId[provider] ?? provider, model.capabilities);
+      const providerId = aliasToProviderId[provider] ?? provider;
+      const imported = model.kind === LLM_KIND ? importedMetadata[providerId]?.[modelId]?.caps : null;
+      if (imported) {
+        const manual = customModels.find((row) => row.id === modelId && (row.type || "llm") === LLM_KIND &&
+          [providerId, provider, getProviderAlias(providerId), PROVIDER_ID_TO_ALIAS[providerId]].includes(row.providerAlias))?.capabilities || {};
+        model.capabilities = { ...model.capabilities, ...imported, ...manual };
+        if (imported.contextWindow !== undefined && manual.contextWindow === undefined) model.context_length = imported.contextWindow;
+        if (imported.maxOutput !== undefined && manual.maxOutput === undefined) model.max_completion_tokens = imported.maxOutput;
+      }
+      enforceCursorCapabilities(providerId, model.capabilities);
     }
     // Codex clients consume effort objects; advertise only the levels already
     // resolved for this model rather than a provider-wide guessed list. An
@@ -1097,14 +1190,19 @@ async function buildModelsListImpl(kindFilter, guard, options = {}) {
  *   mode for discovery fetches. Defaults to `getProviderValidationGuard()` so
  *   direct callers (policy catalog, tests) always run guarded; the models
  *   routes pass the same resolution explicitly.
- * @param {{ exposeComboOnly?: boolean, allowedConnectionIds?: string[]|null }} [options] -
+ * @param {{ exposeComboOnly?: boolean, allowedConnectionIds?: string[]|null, signal?: AbortSignal }} [options] -
  *   `exposeComboOnly` is an internal override for callers that require the full
  *   direct-model catalog. `allowedConnectionIds` is the caller's API-key scope
  *   (empty or absent means unrestricted); it selects the connection whose
  *   models connection-scoped providers (including MLX, OpenCode Server and Grokified) list.
+ *   `signal` cancels only Qwen Cloud discovery; caller-owned builds do not share
+ *   their Qwen pending work or cache with other callers.
  * @returns {Promise<object[]>} OpenAI-format model entries.
  */
 export function buildModelsList(kindFilter, guard = getProviderValidationGuard(), options = {}) {
+  // Qwen consumes the signal below. Other resolvers retain their two arguments
+  // and existing catalog coalescing, deadlines and cache identities.
+  if (options.signal) return buildModelsListImpl(kindFilter, guard, options);
   // A verified request must never share an account-bound result with another key.
   if (options.verifiedKey) return buildModelsListImpl(kindFilter, guard, options);
   // #6440: store the impl promise itself so concurrent same-kind callers get

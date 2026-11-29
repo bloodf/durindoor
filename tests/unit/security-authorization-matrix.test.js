@@ -18,6 +18,17 @@ vi.mock("@/lib/db/repos/usageRepo.js", async (importOriginal) => ({
 }));
 vi.mock("@/lib/apiKeyLimits.js", () => ({ enforceApiKeyLimits: async () => null }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }));
+// Visibility is another request input supplied by this in-memory fixture.
+// Keep every other KV scope behind the unexpected-database-access guard.
+vi.mock("@/lib/db/helpers/kvStore.js", async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    makeKv: (scope) => scope === "modelVisibility"
+      ? { getAll: async () => ({}) }
+      : original.makeKv(scope),
+  };
+});
 vi.mock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "matrix-cli" }));
 vi.mock("@/lib/auth/dashboardSession", () => ({ verifyDashboardAuthToken: async (value) => value === "matrix-session" }));
 vi.mock("@/lib/auth/trustedPeer", () => ({ hasTrustedPeerHeaders: () => fixture.trustedPeer }));

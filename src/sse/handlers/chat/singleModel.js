@@ -64,7 +64,7 @@ async function runSingleModelChat(ctx) {
       ctx.apiKey,
       ctx.attemptSignal,
       ctx.tokenSaverCollector,
-      { settings: ctx.settings, planRequest: ctx.planRequest, allowVisionBridge: false, preResolvedCapabilities: admitted.visionTargetCaps, apiKeyName: ctx.apiKeyName, apiKeyId: ctx.apiKeyId, billingEpoch: ctx.billingEpoch }
+      { settings: ctx.settings, planRequest: ctx.planRequest, allowVisionBridge: false, preResolvedCapabilities: admitted.visionTargetCaps, apiKeyName: ctx.apiKeyName, apiKeyId: ctx.apiKeyId, billingEpoch: ctx.billingEpoch, visibilitySnapshot: ctx.visibilitySnapshot, visibilityContext: ctx.visibilityContext, tokenSaverFlags: ctx.tokenSaverFlags, trustedPrompt: ctx.trustedPrompt }
     );
   }
 
@@ -82,5 +82,12 @@ async function runSingleModelChat(ctx) {
  * positional parameters into one context object and runs the stages.
  */
 export async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, attemptSignal = null, tokenSaverCollector = null, options = {}) {
-  return runSingleModelChat(createSingleModelContext({ body, modelStr, clientRawRequest, request, apiKey, attemptSignal, tokenSaverCollector, options }));
+  const ctx = createSingleModelContext({ body, modelStr, clientRawRequest, request, apiKey, attemptSignal, tokenSaverCollector, options });
+  ctx.visibilitySnapshot = options.visibilitySnapshot;
+  ctx.visibilityContext = options.visibilityContext;
+  if (ctx.dispatchNestedCombo) {
+    const dispatch = ctx.dispatchNestedCombo;
+    ctx.dispatchNestedCombo = (nested) => dispatch({ ...nested, visibilitySnapshot: ctx.visibilitySnapshot, parentVisibilityContext: ctx.visibilityContext });
+  }
+  return runSingleModelChat(ctx);
 }

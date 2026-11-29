@@ -155,7 +155,8 @@ describe("proxy credential reads", () => {
   describe("headroom status", () => {
     it("redacts the headroom URL for an API-key caller and keeps it for an operator", async () => {
       vi.doMock("@/lib/localDb", () => ({ getSettings: mocks.getSettings }));
-      vi.doMock("@/lib/headroom/detect", () => ({
+      vi.doMock("@/lib/headroom/detect", async (importOriginal) => ({
+        ...await importOriginal(),
         DEFAULT_HEADROOM_URL: "http://127.0.0.1:8000",
         getHeadroomStatus: vi.fn().mockResolvedValue({ running: true }),
       }));

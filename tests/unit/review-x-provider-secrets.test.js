@@ -25,6 +25,8 @@ const credentialReads = [
   "sessionToken", "storageState", "turnstileToken", "userToken",
   // Z.ai Web Local Storage session token (open-sse/executors/zai-web/session.js, #2034).
   "token",
+  // MaxAI legacy plain-family access token, checked by the session probe (open-sse/executors/maxai.js, #2034).
+  "accessToken",
 ];
 
 function sourceFiles(dir) {

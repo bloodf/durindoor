@@ -18,7 +18,11 @@ describe("repository check selection", () => {
 
   it("selects importers of a source hub and leaves unrelated files empty", () => {
     expect(selectChecks(["open-sse/handlers/chatCore.js"]).related).toContain("unit/zcode-provider.test.js");
-    expect(selectChecks(["scripts/checks-select.mjs"]).related).toContain("unit/checks-select.test.js");
+    expect(selectChecks(["scripts/checks-select.mjs"])).toEqual({
+      eslint: [],
+      tests: [],
+      related: ["unit/checks-lint-fail-fast.test.js", "unit/checks-select.test.js", "unit/checks-worker-ceiling.test.js"],
+    });
     expect(selectChecks(["scripts/bench-" + "db-queries.mjs"]).related).toEqual([]);
   });
 
@@ -29,15 +33,28 @@ describe("repository check selection", () => {
   it("selects tests mentioning deleted source basenames and requires full lint", () => {
     expect(selectChecks([], ["src/checks-select.mjs"])).toEqual({
       eslint: [],
-      tests: ["unit/checks-select.test.js"],
+      tests: ["unit/checks-lint-fail-fast.test.js", "unit/checks-select.test.js", "unit/checks-worker-ceiling.test.js"],
       related: ["unit/checks-select.test.js"],
+      fullLint: true,
+    });
+    expect(selectChecks([], ["scripts/checks-select.mjs"])).toEqual({
+      eslint: [],
+      tests: ["unit/checks-lint-fail-fast.test.js", "unit/checks-select.test.js", "unit/checks-worker-ceiling.test.js"],
+      related: ["unit/checks-lint-fail-fast.test.js", "unit/checks-select.test.js", "unit/checks-worker-ceiling.test.js"],
       fullLint: true,
     });
     expect(selectChecks(["AGENTS.md"], [])).toEqual(selectChecks(["AGENTS.md"]));
   });
 
   it("caps test workers", () => {
-    expect(read("scripts/checks.sh")).toContain("--maxWorkers=50%");
+    const vitestLines = read("scripts/checks.sh").split("\n").filter((line) => line.includes("vitest.mjs"));
+    expect(vitestLines).toHaveLength(2);
+    for (const line of vitestLines) {
+      expect(line).toMatch(/(?:^|\s)--maxWorkers=4(?=\s|$)/);
+      expect(line).not.toContain("--maxWorkers=50%");
+      expect(line).toContain("--pool=forks");
+      expect(line).toContain("--isolate");
+    }
     expect(read("playwright.config.mjs")).toMatch(/workers: Math\.min\(2,/);
     expect(read("website/playwright.config.mjs")).toMatch(/workers: 2/);
   });

@@ -3,6 +3,7 @@ import { canManageAccessConfig, isOperatorRequest } from "@/dashboardGuard";
 import { isApiKeyExpiryValidationError } from "@/shared/utils/apiKeyExpiry";
 import { toApiKeyManagementView } from "@/shared/utils/apiKeyManagement";
 import { isApiKeyPolicyInputError, resolveApiKeyPolicyInput } from "@/shared/utils/apiKeyPolicyManagement";
+import { applyTokenSaverApiAlias, tokenSaverFromRecord } from "@/lib/tokenSaver/keyPolicy.js";
 import {
   deleteApiKey,
   getApiKeyById,
@@ -36,7 +37,7 @@ export async function GET(request, { params }) {
       getApiKeyUsageTotals(id),
       getApiKeyProviderConnectionIds(id)
     ]);
-    return NextResponse.json({ key: { ...toApiKeyManagementView(key), providerConnectionIds, usage } });
+    return NextResponse.json({ key: { ...toApiKeyManagementView(key), tokenSaver: tokenSaverFromRecord(key), providerConnectionIds, usage } });
   } catch (error) {
     console.log("Error fetching key:", error);
     return NextResponse.json({ error: "Failed to fetch key" }, { status: 500 });
@@ -96,7 +97,7 @@ export async function PUT(request, { params }) {
     // (replaceApiKeyGroupsInTx runs inside updateApiKey's transaction).
     // Validation lives there too, so an unknown id aborts the whole write.
     if ("groupIds" in body) updateData.groupIds = body.groupIds;
-    const policyInput = await resolveApiKeyPolicyInput(body);
+    const policyInput = applyTokenSaverApiAlias(body, await resolveApiKeyPolicyInput(body));
     if (policyInput.present) {
       if (Object.hasOwn(policyInput, "value")) updateData.policy = policyInput.value;
       else updateData.policyPatch = policyInput.patch;
@@ -109,7 +110,7 @@ export async function PUT(request, { params }) {
       getApiKeyProviderConnectionIds(id),
       getGroupIdsForApiKey(id)
     ]);
-    return NextResponse.json({ key: { ...toApiKeyManagementView(updated), providerConnectionIds, groupIds, usage } });
+    return NextResponse.json({ key: { ...toApiKeyManagementView(updated), tokenSaver: tokenSaverFromRecord(updated), providerConnectionIds, groupIds, usage } });
   } catch (error) {
     console.log("Error updating key:", error);
     const status = /dailyLimitTokens/.test(error.message) || isApiKeyExpiryValidationError(error) || isApiKeyPolicyInputError(error) || error instanceof TypeError ? 400 : 500;

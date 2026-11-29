@@ -26,6 +26,27 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx",
+    "title": "V5 review/Pages/Pages/Checkin",
+    "storyId": "v5-review-pages-pages-checkin--loading",
+    "states": [
+      "Loading",
+      "Populated",
+      "Empty",
+      "LoadError"
+    ],
+    "storyIds": [
+      "v5-review-pages-pages-checkin--loading",
+      "v5-review-pages-pages-checkin--populated",
+      "v5-review-pages-pages-checkin--empty",
+      "v5-review-pages-pages-checkin--load-error"
+    ],
+    "pathname": "/dashboard/checkin",
+    "routePattern": "/dashboard/checkin",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/cli-tools/CLIToolsPageClient.stories.jsx",
     "title": "V5 review/Pages/cli-tools/CLIToolsPageClient",
     "storyId": "v5-review-pages-cli-tools-clitoolspageclient--catalog",
@@ -1369,12 +1390,14 @@ export const REVIEW_SURFACES = [
     "states": [
       "Open",
       "InvalidInput",
-      "Pending"
+      "Pending",
+      "VeoExistingSession"
     ],
     "storyIds": [
       "v5-review-pages-providers-cookieimportmodal--open",
       "v5-review-pages-providers-cookieimportmodal--invalid-input",
-      "v5-review-pages-providers-cookieimportmodal--pending"
+      "v5-review-pages-providers-cookieimportmodal--pending",
+      "v5-review-pages-providers-cookieimportmodal--veo-existing-session"
     ],
     "pathname": "/dashboard/providers/openai",
     "routePattern": "/dashboard/providers/[^/]+",
@@ -2434,6 +2457,27 @@ export const REVIEW_SURFACES = [
     ],
     "pathname": "/dashboard/usage",
     "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.stories.jsx",
+    "title": "V5 review/Pages/usage/GlmResetCardsModal",
+    "storyId": "v5-review-pages-usage-glmresetcardsmodal--loading",
+    "states": [
+      "Loading",
+      "Populated",
+      "Empty",
+      "LoadError"
+    ],
+    "storyIds": [
+      "v5-review-pages-usage-glmresetcardsmodal--loading",
+      "v5-review-pages-usage-glmresetcardsmodal--populated",
+      "v5-review-pages-usage-glmresetcardsmodal--empty",
+      "v5-review-pages-usage-glmresetcardsmodal--load-error"
+    ],
+    "pathname": "/dashboard/usage",
+    "routePattern": "/dashboard/usage/components/ProviderLimits",
     "routePriority": 0,
     "standalone": false
   },

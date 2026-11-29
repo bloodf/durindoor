@@ -5,6 +5,7 @@ import { resolveLocalWhisperHost } from "open-sse/config/providers.js";
 import { resolveFirecrawlBaseUrl } from "open-sse/handlers/fetch/index.js";
 import { fetchLocalDeviceVoices } from "open-sse/handlers/ttsProviders/localDevice.js";
 import { isString } from "@/shared/utils/typeChecks.js";
+import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy.js";
 
 /**
  * "Installed and working" check for keyless providers, used by media routes.
@@ -75,6 +76,45 @@ async function requestUrlsFor(providerId, apiKeyId) {
   return selected ? [resolve(selected)].filter(Boolean) : [];
 }
 
+// Anonymous video providers that also accept an optional saved web session
+// (auth.js NO_AUTH_OPTIONAL_SESSION_PROVIDERS). Only these take the
+// account-bound branch below; every other keyless provider keeps the probe.
+const ACCOUNT_BOUND_OPTIONAL_SESSION_PROVIDERS = new Set(["veoaifree-web"]);
+
+/**
+ * Account-bound availability for an optional-session provider (#2034).
+ *
+ * The probe is an anonymous, cookie-less GET from the gateway's own address.
+ * Once this caller can only be served by saved sessions behind a strict
+ * outbound route, that GET is an egress the selected account's route forbids,
+ * and its answer says nothing about the account dispatch will use. So the
+ * eligible rows decide, with no network and no shared cache:
+ *
+ * - eligible: active rows of the provider, narrowed to the key's allowed
+ *   accounts (when the key is scoped) and then to `pinnedConnectionId`
+ *   (the request's x-connection-id) when one is sent;
+ * - a pin that names no eligible row: not available (dispatch would refuse;
+ *   it never becomes anonymous);
+ * - any eligible row with a strict outbound route: available, deferred to
+ *   account-bound dispatch, which uses that row's route or refuses;
+ * - otherwise (no rows, or only rows without a strict route): null, and the
+ *   caller keeps the anonymous probe exactly as before.
+ *
+ * @returns {Promise<boolean|null>}
+ */
+async function accountBoundAvailability(providerId, apiKeyId, pinnedConnectionId) {
+  const allowedIds = apiKeyId ? await getApiKeyProviderConnectionIds(apiKeyId).catch(() => []) : [];
+  const connections = await getProviderConnections({ provider: providerId, isActive: true }).catch(() => []);
+  const scoped = allowedIds.length > 0 ? connections.filter((c) => allowedIds.includes(c.id)) : connections;
+  const eligible = pinnedConnectionId ? scoped.filter((c) => c.id === pinnedConnectionId) : scoped;
+  if (pinnedConnectionId && eligible.length === 0) return false;
+  for (const connection of eligible) {
+    const route = await resolveConnectionProxyConfig(connection.providerSpecificData || {}).catch(() => null);
+    if (route?.strictProxy === true) return true;
+  }
+  return null;
+}
+
 /** Any HTTP answer within the timeout means up; blocked, refused or silent means not. */
 async function answers(url, fetchImpl) {
   try {
@@ -95,11 +135,17 @@ function cached(key, now, compute) {
 
 /**
  * @param {string} providerId
- * @param {{ apiKeyId?: string|null, fetchImpl?: Function, now?: number }} [options]
+ * @param {{ apiKeyId?: string|null, pinnedConnectionId?: string|null, fetchImpl?: Function, now?: number }} [options]
+ *   `pinnedConnectionId` is the request's x-connection-id; only the
+ *   account-bound branch (accountBoundAvailability) reads it.
  * @returns {Promise<boolean>} true for keyed providers (their connection proves setup)
  */
-export async function isKeylessProviderWorking(providerId, { apiKeyId = null, fetchImpl = guardedProbeFetch, now = Date.now() } = {}) {
+export async function isKeylessProviderWorking(providerId, { apiKeyId = null, pinnedConnectionId = null, fetchImpl = guardedProbeFetch, now = Date.now() } = {}) {
   if (AI_PROVIDERS[providerId]?.noAuth !== true) return true;
+  if (ACCOUNT_BOUND_OPTIONAL_SESSION_PROVIDERS.has(providerId)) {
+    const bound = await accountBoundAvailability(providerId, apiKeyId, pinnedConnectionId);
+    if (bound !== null) return bound;
+  }
   if (providerId === "local-device") {
     return cached("local-device", now, async () => {
       const voices = await fetchLocalDeviceVoices().catch(() => []);

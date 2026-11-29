@@ -1,0 +1,9 @@
+{
+  "route": "dialog/GlmResetCardsModal",
+  "stories": [
+    "production-usage-glmresetcardsmodal--loading",
+    "production-usage-glmresetcardsmodal--populated",
+    "production-usage-glmresetcardsmodal--empty",
+    "production-usage-glmresetcardsmodal--load-error"
+  ]
+}

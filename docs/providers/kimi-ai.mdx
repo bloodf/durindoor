@@ -1,0 +1,20 @@
+---
+title: Kimi AI
+description: Sign in to Kimi Coding on kimi.ai with the same device grant as Kimi Code, on the international hosts.
+---
+
+Kimi AI (`kimi-ai`, alias `kimi.ai`, shown as Kimi Coding (International)) is the `.ai` Coding device grant. It uses the same public client and the same device rules as [Kimi Code](./kimi-coding.mdx), on `https://auth.kimi.ai` and `https://api.kimi.ai/coding`. It is not the Moonshot platform key, the Coding API key, [Kimi Web](./kimi-web.mdx), or Kimchi.
+
+## Sign in
+
+1. Open **Dashboard → Providers → Kimi Coding (International) → Connect**, or choose `kimi.ai` in the CLI device menu.
+2. Approve the user code at the verification URL. The flow is `POST /api/oauth/kimi-ai/device-code`, then poll. There is no PKCE and no token import.
+3. The connection stores the tokens, the expiry, and one device id. That id is the posted `deviceId` when you send a normalized one, otherwise the UUID minted for this sign-in. Refresh keeps that first id for the life of the connection. It does not mint a new id from a rotated refresh token.
+
+DurinDoor does not open the Kimi CLI config directory. Copy `device_id` yourself when you want the CLI's id, and send it on the device-code body. The usual locations are listed on the [Kimi Code](./kimi-coding.mdx) page. `KIMI_CODING_OAUTH_CLIENT_ID` does not change this `.ai` grant.
+
+Chat from an Anthropic client is translated to the regional OpenAI chat completions endpoint. Send `kimi-ai/<model>` or `kimi.ai/<model>`. A successful device poll does not prove that the account can use every catalog model.
+
+## Still separate
+
+Kimi Web refresh, effort-suffix splitting, Responses compaction, thinking-signature validation, and scoped thinking replay are not claimed here. Those stay on their own contracts, or remain unimplemented for this Coding grant.

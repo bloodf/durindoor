@@ -243,6 +243,7 @@ describe("Kimi device sign-in and Anthropic compatibility", () => {
   it("keeps the configured Coding client ID through sign-in and refresh of a legacy connection", async () => {
     vi.stubEnv("KIMI_CODING_OAUTH_CLIENT_ID", "fake-client-override");
     const auth = "https://auth.kimi.com/api/oauth";
+    let refreshDeviceId;
     steps.push({
       url: `${auth}/device_authorization`,
       respond: ({ body }) => {
@@ -251,15 +252,27 @@ describe("Kimi device sign-in and Anthropic compatibility", () => {
       },
     }, {
       url: `${auth}/token`,
-      respond: ({ body }) => {
+      respond: ({ body, headers }) => {
         expect(body.get("client_id")).toBe("fake-client-override");
+        refreshDeviceId = new Headers(headers).get("x-msh-device-id");
+        expect(refreshDeviceId).toEqual(expect.any(String));
+        expect(refreshDeviceId.length).toBeGreaterThan(0);
         return Response.json({ access_token: "refreshed-access", expires_in: 600 });
       },
     });
     expect((await post("kimi-coding", "device-code", { proxyMode: "direct" })).status).toBe(200);
-    expect(await getExecutor("kimi-coding").refreshCredentials(
+    const refreshed = await getExecutor("kimi-coding").refreshCredentials(
       { refreshToken: "legacy-fake-refresh" }, log, { disableEnvProxy: true },
-    )).toEqual({ accessToken: "refreshed-access", refreshToken: "legacy-fake-refresh", expiresIn: 600 });
+    );
+    expect(refreshed).toEqual({
+      accessToken: "refreshed-access",
+      refreshToken: "legacy-fake-refresh",
+      expiresIn: 600,
+      providerSpecificData: { deviceId: refreshDeviceId },
+    });
+    const { providerSpecificData, ...tokens } = refreshed;
+    expect(tokens).toEqual({ accessToken: "refreshed-access", refreshToken: "legacy-fake-refresh", expiresIn: 600 });
+    expect(providerSpecificData).toEqual({ deviceId: refreshDeviceId });
     expect(steps).toEqual([]);
   });
 

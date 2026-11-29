@@ -1,3 +1,4 @@
+import { shutdownProcess } from "@/lib/shutdown.js";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { stopMitmForUpdate } from "@/lib/appUpdater";
@@ -26,7 +27,7 @@ export async function POST() {
 
   const response = NextResponse.json({ success: true, message: "Shutting down..." });
   setTimeout(() => {
-    process.exit(0);
+    return shutdownProcess(0);
   }, 500);
 
   return response;

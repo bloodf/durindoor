@@ -19,6 +19,19 @@ export function buildUsage({ promptTokens, completionTokens, totalTokens, cached
 
 const n = (v) => isNumber(v) ? v : 0;
 
+// Select measured cache reads before projecting inclusive counts for clients.
+// Zero is evidence; invalid aliases fall through. DeepSeek's hit alias is a
+// Chat-only last fallback, so native Responses/Claude usage ignores it.
+export function selectCacheReadTokens(usage) {
+  return [
+    usage?.prompt_tokens_details?.cached_tokens,
+    usage?.cached_tokens,
+    usage?.input_tokens_details?.cached_tokens,
+    usage?.cache_read_input_tokens,
+    usage?.prompt_tokens !== undefined ? usage.prompt_cache_hit_tokens : undefined
+  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
+}
+
 // Per-provider raw token field-map + math. Returns buildUsage() args (NOT the usage object).
 // Keeps each provider's exact semantics: claude/gemini fold cache+reasoning, others don't.
 const USAGE_EXTRACTORS = {
@@ -127,13 +140,8 @@ export function toOpenAIUsage(raw, kind) {
  */
 export function toClaudePromptUsage(usage) {
   const count = (value) => Number.isFinite(value) && value > 0 ? value : 0;
-  const reportedCacheRead = [
-    usage?.prompt_tokens_details?.cached_tokens,
-    usage?.cached_tokens,
-    usage?.input_tokens_details?.cached_tokens,
-    usage?.cache_read_input_tokens
-  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
-  if (!usage?.prompt_tokens) {
+  const reportedCacheRead = selectCacheReadTokens(usage);
+  if (usage?.prompt_tokens == null) {
     return {
       input_tokens: n(usage?.input_tokens),
       ...(reportedCacheRead === 0 ? { cache_read_input_tokens: 0 } : null)
@@ -165,18 +173,19 @@ export function toResponsesUsage(raw) {
   const inputDetails = rawInputDetails && isObject(rawInputDetails) && !Array.isArray(rawInputDetails) ?
   { ...rawInputDetails } : {};
   const hasExclusiveCache = raw.cache_read_input_tokens !== undefined || (
-  raw.cache_creation_input_tokens !== undefined &&
+  raw.cache_creation_input_tokens != null &&
   raw.cached_tokens === undefined &&
   inputDetails.cache_creation_tokens === undefined);
   const cachedTokens = hasExclusiveCache ?
   n(raw.cache_read_input_tokens) :
   isNumber(raw.cached_tokens) ? raw.cached_tokens : n(inputDetails.cached_tokens);
-  // `cache_write_tokens` is an inclusive alias, top-level or nested (OmniRoute #21110).
+  // Exclusive receipts use only top-level aliases, write before creation.
+  // Inclusive `cache_write_tokens` may also be nested (OmniRoute #21110).
   // A canonical count wins over an alias, including a reported zero. A malformed
   // alias is ignored so it cannot create a creation counter.
   const aliasCount = (value) => Number.isInteger(value) && value >= 0 ? value : undefined;
   const cacheCreationTokens = hasExclusiveCache ?
-  n(raw.cache_creation_input_tokens) :
+  n(raw.cache_creation_input_tokens ?? aliasCount(raw.cache_write_tokens) ?? aliasCount(raw.cache_creation_tokens)) :
   [raw.cache_creation_input_tokens, aliasCount(raw.cache_write_tokens),
   inputDetails.cache_creation_tokens, aliasCount(inputDetails.cache_write_tokens)].find(isNumber) ?? 0;
   const inputTokens = hasExclusiveCache ? baseInputTokens + cachedTokens + cacheCreationTokens : baseInputTokens;
@@ -189,7 +198,9 @@ export function toResponsesUsage(raw) {
   const usage = {
     input_tokens: inputTokens,
     output_tokens: outputTokens,
-    total_tokens: hasExclusiveCache ? inputTokens + outputTokens : n(raw.total_tokens) || inputTokens + outputTokens
+    // A negative receipt is not a count; zero/missing still use components.
+    // Keep independently reported positive totals, even when components differ.
+    total_tokens: hasExclusiveCache || !(n(raw.total_tokens) > 0) ? inputTokens + outputTokens : raw.total_tokens
   };
 
   if (cachedTokens > 0) {

@@ -1,3 +1,4 @@
+import { mirrorCompressionPatch } from "@/shared/utils/compressionConfig.js";
 import { NextResponse } from "next/server";
 import { FREE_NO_AUTH_PROVIDER_IDS } from "@/shared/constants/freeNoAuthProviders";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -102,7 +103,7 @@ function sanitizeSettingsForResponse(settings, { privileged }) {
 async function requireSettingsReauth(request, body, { currentPassword, mfaCode }) {
   // Only these keys can need a password; the stored row decides which changed.
   const current = await getSettings();
-  const keys = reauthRequiredKeys(body, current);
+  const keys = reauthRequiredKeys(mirrorCompressionPatch(current, body), current);
   if (!keys.length || await hasValidCliToken(request)) return null;
   if (!current.password) {
     // Not REAUTH_REQUIRED: there is no password the dashboard could prompt for.
@@ -182,8 +183,12 @@ export async function PATCH(request) {
     }
 
     if (SCOPED_SETTING_KEYS.some((key) => Object.prototype.hasOwnProperty.call(body, key))) {
+      // #2034: the check-in config is scoped to its own endpoint. The guard,
+      // status, and refusal behavior are unchanged; only the message differs.
       return NextResponse.json({
-        error: "Auto-ping must be updated through the connection-scoped endpoint"
+        error: Object.prototype.hasOwnProperty.call(body, "autoCheckin")
+          ? "Check-in settings must be updated through the check-in endpoint"
+          : "Auto-ping must be updated through the connection-scoped endpoint"
       }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
     }
 
@@ -195,6 +200,10 @@ export async function PATCH(request) {
     stripSettingKeys(body, SECRET_SETTING_KEYS);
     const mayModifySecurityCritical = await canModifySecurityCriticalSettings(request);
     if (!mayModifySecurityCritical) {
+      // A nested alias cannot restore a security-critical flat switch after stripping.
+      if (isBoolean(body.compressionEngines?.headroom?.enabled)) {
+        return NextResponse.json({ error: "Headroom settings require operator authorization" }, { status: 403, headers: SETTINGS_RESPONSE_HEADERS });
+      }
       stripSettingKeys(body, AUTH_CRITICAL_SETTING_KEYS);
     }
 
@@ -342,8 +351,9 @@ export async function PATCH(request) {
     delete body.pxpipeAutoInstall;
 
     // OmniRoute #11481 (port(omniroute)): operator glob allow/deny list for
-    // /v1/models exposure. Same validation shape as pxpipeAllowedModels above.
-    for (const key of ["modelVisibilityAllowlist", "modelVisibilityDenylist"]) {
+    // /v1/models exposure, plus #21433 provider visibility defaults.
+    // Same validation shape as pxpipeAllowedModels above.
+    for (const key of ["modelVisibilityAllowlist", "modelVisibilityDenylist", "combosOnlyProviders"]) {
       if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
       const raw = body[key];
       if (!Array.isArray(raw) || raw.some((m) => !isString(m))) {

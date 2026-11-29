@@ -31,9 +31,9 @@ describe("settings schema regression (#2306)", () => {
       "oidcAllowedSubjects", "oidcAllowedEmails", "oidcAllowedDomains", "tunnelDashboardAccess",
       "enableObservability", "logToolSources", "enableSessionCapture", "outboundProxyEnabled", "outboundProxyUrl",
       "outboundNoProxy", "headroomEnabled", "headroomUrl", "headroomCompressUserMessages",
-      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled",
+      "mitmRouterBaseUrl", "claudeClassifierCompat", "lanDiscoveryEnabled", "passkeyMode",
     ].sort());
-    expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["claudeAutoPing", "codexAutoPing"].sort());
+    expect([...SCOPED_SETTING_KEYS].sort()).toEqual(["autoCheckin", "claudeAutoPing", "codexAutoPing", "passkeyMode"].sort());
     expect([...REDACT_ON_GET_SETTING_KEYS].sort()).toEqual([
       "password", "passwordSessionEpoch", "oidcClientSecret", "mitmSudoEncrypted", "postgresUrl",
       "mfaSecret", "mfaBackupCodes", "operatorWebhooks", "openrouterRouting",
@@ -50,6 +50,16 @@ describe("settings schema regression (#2306)", () => {
     expect(SETTINGS_SCHEMA.mfaSecret.redactOnGet).toBe(true);
   });
 
+  it("validates the scoped check-in configuration before persistence", () => {
+    expect(DEFAULT_SETTINGS_SCHEMA.autoCheckin).toEqual({ enabled: false, selections: [] });
+    expect(validateSettingsPatch({ autoCheckin: { enabled: false, selections: [] } })).toEqual([]);
+    for (const autoCheckin of [null, true, {}, { enabled: true, selections: [] }, {
+      enabled: true, selections: [{ provider: "unknown", accountId: "account" }],
+    }]) {
+      expect(validateSettingsPatch({ autoCheckin })).toEqual(["autoCheckin"]);
+    }
+  });
+
   it("returns 400 with offending keys before persistence", async () => {
     const response = await PATCH(new Request("http://localhost/api/settings", {
       method: "PATCH", headers: { "content-type": "application/json" },
@@ -57,6 +67,26 @@ describe("settings schema regression (#2306)", () => {
     }));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid settings", keys: ["totallyBogus", "stickyRoundRobinLimit"] });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("refuses scoped settings with the dedicated-endpoint message", async () => {
+    mocks.updateSettings.mockClear();
+    // #2034: the check-in config names its own endpoint; the auto-ping keys
+    // keep the existing message.
+    const checkin = await PATCH(new Request("http://localhost/api/settings", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ autoCheckin: { enabled: true, selections: [{ provider: "codebuddy-cn", accountId: "acct-1" }] } }),
+    }));
+    expect(checkin.status).toBe(400);
+    expect(await checkin.json()).toEqual({ error: "Check-in settings must be updated through the check-in endpoint" });
+
+    const autoPing = await PATCH(new Request("http://localhost/api/settings", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ claudeAutoPing: { enabled: true, connections: {} } }),
+    }));
+    expect(autoPing.status).toBe(400);
+    expect(await autoPing.json()).toEqual({ error: "Auto-ping must be updated through the connection-scoped endpoint" });
     expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 

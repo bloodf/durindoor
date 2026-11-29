@@ -87,6 +87,17 @@ describe("OmniRoute #20457 - relative quota countdowns get their own ceiling", (
     expect(result.cooldownMs).toBe(10 * HOUR);
   });
 
+  it("keeps a stated credit-pause reset despite stale relative prose evidence", async () => {
+    const deadline = NOW + 72 * HOUR;
+    const message = `You have reached your specified API usage limits. You will regain access on ${new Date(deadline).toISOString()}.`;
+    const result = await markAccountUnavailable("conn-1", 400, message, "anthropic", "claude-sonnet-4-5", NOW + 60_000, {
+      errorBody: { type: "error", error: { type: "invalid_request_error", message } },
+      rateLimitEvidence: { source: "quota_text", relativeCountdown: true, state: "exhausted", resetAtMs: NOW + 60_000 },
+    });
+    expect(result.shouldFallback).toBe(true);
+    expect(result.cooldownMs).toBe(72 * HOUR);
+  });
+
   it("keeps the default when the settings read fails", async () => {
     mocks.getSettings.mockRejectedValue(new Error("db down"));
     expect(await lockMs(PROSE)).toBe(6 * HOUR);

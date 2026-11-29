@@ -94,7 +94,7 @@ it("preserves the incumbent navigation labels when V5 is off", async () => {
   await render(React.createElement(Sidebar), false);
   const nav = container.querySelector("nav");
   const labels = [...nav.querySelectorAll("a, button")].map((node) => node.querySelector("span:not([aria-hidden])")?.textContent).filter(Boolean);
-  expect(labels).toEqual(["Usage", "Timeline", "Quota Tracker", "Health", "Console Log", "Playground", "Combos", "Providers", "Endpoint", "API Keys", "Proxy Pools", "Token Saver", "Statistics", "Settings", "Headroom", "Test Savers", "MCP Gateway", "CLI Tools", "Skills", "Auto-configure", "Media Providers", "Media Routes", "Docs"]);
+  expect(labels).toEqual(["Usage", "Timeline", "Quota Tracker", "Check-in", "Health", "Console Log", "Playground", "Combos", "Providers", "Endpoint", "API Keys", "Proxy Pools", "Token Saver", "Statistics", "Settings", "Headroom", "Test Savers", "MCP Gateway", "CLI Tools", "Skills", "Auto-configure", "Media Providers", "Media Routes", "Docs"]);
 });
 
 it("redirects the dashboard root to usage", async () => {

@@ -1,3 +1,6 @@
+import { refreshGoogleToken as refreshGeminiGoogleToken } from "open-sse/services/tokenRefresh/providers.js";
+import { GEMINI_CONFIG } from "@/lib/oauth/constants/oauth.js";
+import { refreshGeminiDiscoveryToken } from "@/lib/oauth/providerParity/gemini-cli/index.js";
 import { FILTERS } from "../../suggested-models/filters.js";
 import { parseTrustedRouterModels } from "open-sse/providers/trustedrouterCatalog.js";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
@@ -17,7 +20,8 @@ import { resolveKiroModels } from "open-sse/services/catalogs/kiroModels.js";
 import { resolveCopilotModels } from "open-sse/services/catalogs/copilotModels.js";
 import { buildCopilotEndpointContract, readCopilotEndpointContract } from "open-sse/services/copilotEndpointContract.js";
 import { updateProviderConnection } from "@/lib/localDb";
-import { resolveGheCopilotApiBase } from "open-sse/config/gheCopilot.js";
+import { gheRequestContext, gheBoundFetch } from "@/lib/oauth/providerParity/copilot/gheConnection.js";
+import { gheSelectedProxy, withSessionExpiry } from "open-sse/executors/gheBindingInput.js";
 import { GITHUB_COPILOT } from "open-sse/config/appConstants.js";
 import { resolveKimchiModels } from "open-sse/services/catalogs/kimchiModels.js";
 import { resolveQoderModels } from "open-sse/services/catalogs/qoderModels.js";
@@ -37,7 +41,7 @@ import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { guardedProbeFetch, getProviderValidationGuard } from "open-sse/utils/outboundUrlGuard.js";
 import { isOpenRouterFreeModel } from "open-sse/services/catalogs/openrouterCatalog.js";
 import { ANTHROPIC_API_VERSION, ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION, ANTIGRAVITY_OAUTH_CLIENT, CLAUDE_CLI_SPOOF_HEADERS } from "open-sse/providers/shared.js";
-import { sanitizeErrorMessage } from "open-sse/utils/error.js";
+import { classifyUpstreamError, sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { antigravityClientBindingBlocks, antigravityClientBindingError } from "open-sse/services/antigravityClientBinding.js";
 import {
   discoverOrcaRouterModels,
@@ -54,6 +58,7 @@ import { discoverVeniceWebModels } from "open-sse/executors/venice-web.js";
 import { discoverPoeWebModels } from "open-sse/providers/registry/poe-web.js";
 import { discoverV0Models } from "open-sse/providers/registry/v0-vercel-web.js";
 import { isObject, isString } from "../../../../../shared/utils/typeChecks.js";
+import { filterDashscopeChatModels, readQwenCloudModelCatalog, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
 import { CODEX_CLI_USER_AGENT, CODEX_CLI_VERSION } from "open-sse/config/appConstants.js";
 import { meetsMinimalCodexClientVersion } from "open-sse/config/codexClientVersion.js";
 import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
@@ -261,6 +266,64 @@ function renderHourDiscovery(connection) {
   const result = discoverRenderHourModels(connection);
   if (!result.success) return { error: result.error, status: result.status };
   return { models: result.data.map(({ id, name, kind }) => ({ id, name, kind })), source: "local_catalog" };
+}
+
+// Discovery is not inference: an upstream that cannot answer in time is down
+// for this connection.
+const QWEN_CLOUD_MODELS_TIMEOUT_MS = 8000;
+
+/**
+ * Qwen Cloud (qwc) lists the models of the region the key belongs to.
+ *
+ * The endpoint is the region's own authenticated /compatible-mode/v1/models.
+ * Listing models is not billable, so discovery never runs inference, and the
+ * only origin reachable is the fixed root of the connection's selected region
+ * (open-sse/config/qwenCloud.js). A redirect is refused rather than followed,
+ * so the key cannot leave that origin.
+ *
+ * Ported from OmniRoute #21443, head 1ef0cc746eb9933c255d9efc53de4dfb124457a0
+ * (MIT): src/app/api/providers/[id]/models/discovery/providerModelsConfig.ts
+ * (DASHSCOPE_TEXT_MODELS_CONFIG: GET, Bearer auth, regional /models URL) and
+ * open-sse/services/dashscopeTextModels.ts (the non-chat model markers).
+ */
+async function qwenCloudDiscovery(connection, proxyOptions = null, _requestUrl = null, signal = null) {
+  const apiKey = connection?.apiKey;
+  if (!apiKey) return { error: "No valid token found", status: 401 };
+
+  const deadline = AbortSignal.timeout(QWEN_CLOUD_MODELS_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  const url = resolveQwenCloudModelsUrl(connection);
+
+  let response;
+  try {
+    response = await proxyAwareFetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` },
+      redirect: "manual",
+      cache: "no-store",
+      signal: requestSignal,
+    }, proxyOptions);
+  } catch (error) {
+    if (requestSignal.aborted) return { error: "Model discovery aborted", status: 499 };
+    const failure = classifyUpstreamError(error);
+    return { error: sanitizeErrorMessage(failure.message || "Qwen Cloud model discovery failed"), status: failure.status };
+  }
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    return { error: sanitizeErrorMessage(text || `Qwen Cloud model discovery failed: ${response.status}`), status: response.status };
+  }
+
+  let data;
+  try {
+    data = await readQwenCloudModelCatalog(response, requestSignal);
+  } catch {
+    if (requestSignal.aborted) return { error: "Model discovery aborted", status: 499 };
+    // An unreadable body is not an empty catalog: the caller keeps its known list.
+    return { error: "Invalid model catalog response from qwen-cloud", status: 502 };
+  }
+
+  return { models: filterDashscopeChatModels(parseOpenAIStyleModels(data)), source: "provider_api" };
 }
 
 function adobeFireflyApiDiscovery(connection) {
@@ -477,6 +540,9 @@ function webSessionDiscovery(discover, label) {
 }
 
 export const PROVIDER_MODELS_CONFIG = {
+  // Qwen Cloud (qwc) discovers through the authenticated /models endpoint of the
+  // connection's own region. The key never leaves that region's fixed origin.
+  "qwen-cloud": { customResolver: qwenCloudDiscovery },
   // Web sessions registered for #2034 (1127). Inner.ai Web reads the account's own
   // catalog; Venice Web checks the session with one read-only Clerk GET and answers
   // its pinned list. Poe Web and v0 Web publish no list endpoint for the session, so
@@ -672,13 +738,17 @@ export const PROVIDER_MODELS_CONFIG = {
   // Enterprise discovery must use the connection's scoped token and tenant host.
   "ghe-copilot": {
     customResolver: async (connection, proxyOptions = null) => {
-      const data = connection.providerSpecificData || {};
-      const base = resolveGheCopilotApiBase(data);
-      if (!base || !data.copilotToken) return { error: "Enterprise Copilot token or host missing; reconnect or refresh the connection", status: 401 };
-      const response = await proxyAwareFetch(`${base}/models`, {
+      let context;
+      try {
+        const sending = withSessionExpiry(connection);
+        context = gheRequestContext(sending, gheSelectedProxy(sending, proxyOptions));
+      } catch {
+        return { error: "Enterprise Copilot reauthentication needed", status: 401 };
+      }
+      const response = await gheBoundFetch(context.binding, `${context.base}/models`, {
         method: "GET",
         headers: {
-          Authorization: `Bearer ${data.copilotToken}`,
+          Authorization: `Bearer ${context.token}`,
           "Copilot-Integration-Id": "vscode-chat",
           "editor-version": `vscode/${GITHUB_COPILOT.VSCODE_VERSION}`,
           "editor-plugin-version": `copilot-chat/${GITHUB_COPILOT.COPILOT_CHAT_VERSION}`,
@@ -686,7 +756,7 @@ export const PROVIDER_MODELS_CONFIG = {
           "x-github-api-version": GITHUB_COPILOT.API_VERSION
         },
         cache: "no-store"
-      }, proxyOptions);
+      });
       if (!response.ok) return { error: `Enterprise Copilot models request failed: ${response.status}`, status: response.status };
       const rows = parseOpenAIStyleModels(await response.json());
       const models = rows.map((row) => withCopilotEndpointContract(row));
@@ -936,12 +1006,7 @@ export const PROVIDER_MODELS_CONFIG = {
   "qoder-cn": buildQoderModelsResolver("qoder-cn"),
   "gemini-cli": {
     customResolver: buildOAuthResolver({
-      refreshFn: (conn, proxyOptions) => refreshGoogleToken(
-        conn.refreshToken,
-        process.env.GEMINI_CLIENT_ID,
-        process.env.GEMINI_CLIENT_SECRET,
-        proxyOptions
-      ),
+      refreshFn: (conn, proxyOptions) => refreshGeminiDiscoveryToken(refreshGeminiGoogleToken, GEMINI_CONFIG, conn, proxyOptions),
       fetchFn: (token, conn, proxyOptions) => {
         const projectId = conn.projectId || conn.providerSpecificData?.projectId;
         const body = projectId ? { project: projectId } : {};

@@ -11,6 +11,7 @@ import { resolveProviderId } from "@/shared/constants/providers.js";
 import * as log from "../../../utils/logger.js";
 import { terminal, proceed } from "./context.js";
 import { effectiveLeafCapabilities } from "./providerHooks.js";
+import { hiddenModelGate } from "../hiddenModelGate.js";
 
 /**
  * Strip reasoning_content from assistant messages in conversation history.
@@ -166,6 +167,9 @@ export async function admitRequest(ctx) {
   // the request started as a combo; the top-level combo name is not a model id.
   const policyError2 = await enforceApiKeyModelPolicy(request, `${provider}/${model}`, apiKey);
   if (policyError2) return terminal(ctx.reportComboPolicyRejections && policyError2.status === HTTP_STATUS.FORBIDDEN ? comboPolicyRejection() : policyError2);
+
+  const visibilityError = await hiddenModelGate(ctx);
+  if (visibilityError) return terminal(visibilityError);
 
   // Mixed providers also expose speech and embedding models; reject declared
   // non-chat kinds before selecting an account, while allowing unknown IDs.

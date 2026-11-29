@@ -1,4 +1,5 @@
 import { register } from "../registry.js";
+import { selectCacheReadTokens } from "../concerns/usage.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, CLAUDE_BLOCK, CLAUDE_STOP, MODEL_FALLBACK, OPENAI_FINISH } from "../schema/index.js";
 import { claudeStopReasonWithToolCalls } from "../concerns/finishReason.js";
@@ -312,23 +313,17 @@ function toClaudeUsage(usage) {
 
   // Extract cache tokens from prompt_tokens_details
   // A reported zero is evidence of "nothing cached", so keep it distinct from an omitted counter.
-  const reportedCacheReadTokens = [
-    usage.prompt_tokens_details?.cached_tokens,
-    usage.input_tokens_details?.cached_tokens,
-    // DeepSeek-style and flat aliases (OmniRoute #20279); Claude-shaped counter keeps priority.
-    usage.cache_read_input_tokens,
-    usage.prompt_cache_hit_tokens,
-    usage.cached_tokens
-  ].find((value) => isNumber(value) && Number.isFinite(value) && value >= 0);
-  const cacheReadTokens = reportedCacheReadTokens ?? 0;
+  const reportedCacheReadTokens = selectCacheReadTokens(usage);
+  const cacheReadTokens = Math.min(promptTokens, reportedCacheReadTokens ?? 0);
   // Cache-write accepts the same aliases as the shared normalizer: the
   // canonical top-level field, the top-level `cache_write_tokens` / `cache_creation_tokens` aliases and
   // both nested spellings. Canonical fields win over aliases and an explicitly
   // reported zero is kept as "nothing was written" rather than being read as
   // an omission. A present-but-non-numeric value counts as no cache write,
   // matching how the canonical field is treated elsewhere in this path.
+  // Match Responses and storage: the top-level creation alias must be an integer.
   const creationAlias = isNumber(usage.cache_creation_tokens) &&
-    Number.isFinite(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
+    Number.isInteger(usage.cache_creation_tokens) && usage.cache_creation_tokens >= 0 ? usage.cache_creation_tokens : undefined;
   const cacheWriteRaw = usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? creationAlias ??
     usage.prompt_tokens_details?.cache_creation_tokens ?? usage.prompt_tokens_details?.cache_write_tokens ??
     usage.input_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens;
@@ -340,7 +335,7 @@ function toClaudeUsage(usage) {
     input_tokens: Math.max(0, promptTokens - cacheReadTokens - cacheCreateTokens),
     output_tokens: outputTokens
   };
-  if (reportedCacheReadTokens !== undefined) claudeUsage.cache_read_input_tokens = reportedCacheReadTokens;
+  if (reportedCacheReadTokens !== undefined) claudeUsage.cache_read_input_tokens = cacheReadTokens;
   if (cacheCreateTokens > 0) claudeUsage.cache_creation_input_tokens = cacheCreateTokens;
 
   // reasoning_tokens is already included in output_tokens, so output_tokens stays

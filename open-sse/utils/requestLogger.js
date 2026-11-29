@@ -49,9 +49,8 @@ async function createLogSession(sourceFormat, targetFormat, model) {
     const safeTarget = String(targetFormat || "unknown").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 32);
     const safeModel = String(model || "unknown").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 128);
     const folderName = `${safeSource}_${safeTarget}_${safeModel}_${timestamp}`;
-    const sessionPath = path.join(LOGS_DIR, folderName);
+    const sessionPath = fs.mkdtempSync(path.join(LOGS_DIR, `${folderName}-`));
 
-    fs.mkdirSync(sessionPath, { recursive: true, mode: 0o700 });
 
     return sessionPath;
   } catch (err) {
@@ -106,10 +105,10 @@ export function maskSensitiveHeaders(headers) {
   ));
 }
 
-function diagnosticHeaders(headers) {
+function diagnosticHeaders(headers, redact = (value) => value) {
   return Object.fromEntries(Object.entries(maskSensitiveHeaders(headers)).slice(0, 64).map(([key, value]) => [
     String(key).replace(/[\r\n\0]/g, " ").slice(0, 128),
-    String(value ?? "").replace(/[\r\n\0]/g, " ").slice(0, 1024)
+    redact(String(value ?? "")).replace(/[\r\n\0]/g, " ").slice(0, 1024)
   ]));
 }
 
@@ -142,19 +141,28 @@ export function maskSensitiveUrl(value) {
   }
 }
 
-function diagnosticUrl(value) {
+function diagnosticUrl(value, redact = (value) => value) {
   if (value == null) return value;
+  const raw = String(value);
+  // Match before URL normalizes hosts; discarded userinfo/query are never retained.
+  const retained = raw.split(/[?#]/, 1)[0].replace(/^([a-z][a-z\d+.-]*:\/\/)[^/]*@/i, "$1");
+  let decoded = retained;
+  try { decoded = decodeURIComponent(retained); } catch { /* Keep malformed escapes literal. */ }
+  if (redact(retained) !== retained || redact(decoded) !== decoded) return REDACTED;
   try {
-    const raw = String(value);
     const absolute = /^[a-z][a-z\d+.-]*:\/\//i.test(raw);
     const parsed = new URL(raw, "http://request-log.invalid");
     parsed.username = "";
     parsed.password = "";
     parsed.search = "";
     parsed.hash = "";
-    return (absolute ? parsed.toString() : parsed.pathname).slice(0, 2048);
+    // Match decoded retained paths too: URL serialization escapes template braces.
+    let pathname = parsed.pathname;
+    try { pathname = decodeURIComponent(pathname); } catch { /* Keep malformed escapes literal. */ }
+    if (redact(pathname) !== pathname) return REDACTED;
+    return redact(absolute ? parsed.toString() : parsed.pathname).slice(0, 2048);
   } catch {
-    return String(value).split(/[?#]/, 1)[0].slice(0, 2048);
+    return redact(String(value).split(/[?#]/, 1)[0]).slice(0, 2048);
   }
 }
 
@@ -204,6 +212,7 @@ function writeStreamMetadata(sessionPath, filename, state) {
 function createNoOpLogger() {
   return {
     sessionPath: null,
+    addRedactionValues() {},
     logClientRawRequest() {},
     logRawRequest() {},
     logOpenAIRequest() {},
@@ -223,13 +232,31 @@ function createNoOpLogger() {
  * @param {string} sourceFormat - Source format from client (claude, openai, etc.)
  * @param {string} targetFormat - Target format to provider (antigravity, gemini-cli, etc.)
  * @param {string} model - Model name
+ * @param {object} [options] - Request-local, memory-only diagnostic redaction
+ * @param {string[]} [options.redactValues] - Known raw or expanded values; empty strings are ignored
  * @returns {Promise<object>} Promise that resolves to logger object with methods to log each stage
  */
-export async function createRequestLogger(sourceFormat, targetFormat, model) {
+export async function createRequestLogger(sourceFormat, targetFormat, model, options = {}) {
   // Return no-op logger if logging is disabled
   if (!LOGGING_ENABLED) {
     return createNoOpLogger();
   }
+
+  // Copy strings into a private set. Never serialize it or retain caller arrays.
+  const knownValues = new Set();
+  const addRedactionValues = (values) => {
+    if (!Array.isArray(values)) return;
+    for (const value of values) {
+      if (isString(value) && value.length > 0) knownValues.add(value);
+    }
+  };
+  addRedactionValues(options?.redactValues);
+  const redact = (value) => {
+    for (const known of knownValues) {
+      if (value.includes(known)) return REDACTED;
+    }
+    return value;
+  };
 
   // Wait for session to be created before returning logger
   const sessionPath = await createLogSession(sourceFormat, targetFormat, model);
@@ -245,13 +272,14 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
 
   return {
     get sessionPath() {return sessionPath;},
+    addRedactionValues,
 
     // 1. Log client raw request (before any conversion)
     logClientRawRequest(endpoint, body, headers = {}) {
       writeJsonFile(sessionPath, "1_req_client.json", {
         timestamp: new Date().toISOString(),
-        endpoint: diagnosticUrl(endpoint),
-        headers: diagnosticHeaders(headers),
+        endpoint: diagnosticUrl(endpoint, redact),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -260,7 +288,7 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
     logRawRequest(body, headers = {}) {
       writeJsonFile(sessionPath, "2_req_source.json", {
         timestamp: new Date().toISOString(),
-        headers: diagnosticHeaders(headers),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -277,8 +305,8 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
     logTargetRequest(url, headers, body) {
       writeJsonFile(sessionPath, "4_req_target.json", {
         timestamp: new Date().toISOString(),
-        url: diagnosticUrl(url),
-        headers: diagnosticHeaders(headers),
+        url: diagnosticUrl(url, redact),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },
@@ -289,7 +317,7 @@ export async function createRequestLogger(sourceFormat, targetFormat, model) {
       writeJsonFile(sessionPath, filename, {
         timestamp: new Date().toISOString(),
         status,
-        headers: diagnosticHeaders(headers),
+        headers: diagnosticHeaders(headers, redact),
         body: payloadMetadata(body)
       });
     },

@@ -15,6 +15,9 @@ export default {
     authHeader: "bearer",
   },
   models: [
+    { id: "doubao-seed-2-1-pro-260915", name: "Doubao Seed 2.1 Pro", contextLength: 1048576 },
+    { id: "doubao-seed-2-1-lite-260915", name: "Doubao Seed 2.1 Lite", contextLength: 1048576 },
+    { id: "doubao-seed-2-1-turbo-260628", name: "Doubao Seed 2.1 Turbo", contextLength: 262144 },
     { id: "doubao-seed-2-0-pro-260215", name: "Doubao Seed 2.0 Pro", contextLength: 262144 },
     { id: "doubao-seed-2-0-lite-260215", name: "Doubao Seed 2.0 Lite", contextLength: 262144 },
     { id: "doubao-seed-2-0-mini-260215", name: "Doubao Seed 2.0 Mini", contextLength: 262144 },

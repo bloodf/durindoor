@@ -1,3 +1,4 @@
+import { registerShutdownFlusher } from "../../shutdown.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { isString, runtimeTypeName } from "../../../shared/utils/typeChecks.js";
@@ -309,7 +310,8 @@ async function flushPending() {
 }
 
 const _shutdownHandler = () => flushPending();
-const registration = { handler: _shutdownHandler, flush: flushPending };
+const unregisterFlusher = registerShutdownFlusher(flushPending);
+const registration = { handler: _shutdownHandler, flush: flushPending, unregisterFlusher };
 
 function removeShutdownListeners(handler) {
   for (const evt of SHUTDOWN_EVENTS) process.off(evt, handler);
@@ -327,7 +329,7 @@ export async function disposeRequestDetailsRepo() {
   disposed = true;
   removeShutdownListeners(_shutdownHandler);
   if (globalThis[SHUTDOWN_SLOT] === registration) delete globalThis[SHUTDOWN_SLOT];
-  await flushPending();
+  try { await flushPending(); } finally { unregisterFlusher(); }
 }
 
 // Module reloads (HMR, vi.resetModules) create a new handler identity, so the
@@ -337,7 +339,9 @@ function ensureShutdownHandler() {
   const previous = globalThis[SHUTDOWN_SLOT];
   if (previous && previous !== registration) {
     removeShutdownListeners(previous.handler);
-    Promise.resolve().then(previous.flush).catch((e) => console.error("[requestDetailsRepo] previous instance flush err:", e));
+    Promise.resolve().then(previous.flush)
+      .catch(() => console.error("[requestDetailsRepo] previous instance flush failed"))
+      .finally(() => previous.unregisterFlusher?.());
   }
   removeShutdownListeners(_shutdownHandler);
   for (const evt of SHUTDOWN_EVENTS) process.on(evt, _shutdownHandler);

@@ -1,8 +1,10 @@
+import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
+import { MAX_PROVIDER_BODY_BYTES, RESPONSE_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { createHash } from "node:crypto";
 import { isString } from "../../src/shared/utils/typeChecks.js";
 import { promptqlCookieProfile } from "../providers/registry/promptql.js";
 import { BaseExecutor } from "./base.js";
-import { createExecutorSender, isRefusedRedirect, unpatchedGlobalFetch, withBillableDispatch } from "./sendRequest.js";
+import { cancelDiscardedResponse, createExecutorSender, isRefusedRedirect, unpatchedGlobalFetch, withBillableDispatch } from "./sendRequest.js";
 import { settleProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 
@@ -44,9 +46,11 @@ export function isPromptQlSessionError(status) {
 const sessionError = (message = "PromptQL session expired or invalid. Re-import your playground session.") =>
   Object.assign(new Error(message), { status: 401 });
 
-/** Read only a chat-capable token from the session exchange response. */
-export async function readPromptQlExchange(response, expectedProjectId) {
-  const raw = (await response.text()).trim();
+const readBody = (response, signal) => readBodyWithTimeout(response, { signal, maxBytes: MAX_PROVIDER_BODY_BYTES, timeoutMs: RESPONSE_BODY_TIMEOUT_MS });
+
+/** Read only a chat-capable token from the bounded session exchange response. */
+export async function readPromptQlExchange(response, expectedProjectId, signal) {
+  const raw = (await readBody(response, signal)).trim();
   let result;
   try { result = JSON.parse(raw); } catch { result = raw; }
   const token = normalizeToken(isString(result) ? result : result?.token || result?.accessToken || result?.access_token || result?.jwt);
@@ -81,7 +85,7 @@ export function readPromptQlCredentials(credentials) {
 }
 
 function isPlainRecord(value) { return value !== null && Object.getPrototypeOf(value) === Object.prototype; }
-function error(status, message, body) { return { response: new Response(JSON.stringify({ error: { message, type: "upstream_error", code: `HTTP_${status}` } }), { status, headers: { "content-type": "application/json" } }), url: GQL, headers: {}, transformedBody: body }; }
+function error(status, message, body, uncertain = false) { return { claudeRequestScoped: uncertain, response: new Response(JSON.stringify({ error: { message, type: "upstream_error", code: uncertain ? "upstream_outcome_unknown" : `HTTP_${status}` } }), { status, headers: { "content-type": "application/json" } }), url: GQL, headers: {}, transformedBody: body }; }
 function eventText(v) {
   let out = "";
   const walk = (x) => { if (!x) return; if (Array.isArray(x)) return x.forEach(walk); if (!isPlainRecord(x)) { try { walk(JSON.parse(String(x))); } catch {} return; } for (const [k, val] of Object.entries(x)) { if (["text", "content", "message"].includes(k) && val && !isPlainRecord(val) && !Array.isArray(val)) out += String(val); else if (isPlainRecord(val) || Array.isArray(val)) walk(val); } };
@@ -118,11 +122,15 @@ export class PromptQlExecutor extends BaseExecutor {
       sender.sendRequest(url, { ...init, directFetch: this.fetch ?? unpatchedGlobalFetch() }, input.proxyOptions, options);
     // The mutation that posts the message is the only request that spends quota.
     let message = null;
+    let uncertainWork = false;
     const sendMessage = async (url, init) => {
       await settleProviderAttemptDispatch(message, { reason: "fallback" });
       try {
+        uncertainWork = true;
         message = billed(await send(url, init, { quotaBearing: true }));
+        if (isPromptQlSessionError(message.status) || message.status === 429) uncertainWork = false;
       } catch (error) {
+        if (isRefusedRedirect(error) || isQuotaDispatchUnavailable(error)) uncertainWork = false;
         throw isRefusedRedirect(error) ? sessionError() : error;
       }
       return message;
@@ -131,10 +139,10 @@ export class PromptQlExecutor extends BaseExecutor {
       const expiresAt = Number(jwtPayload(token).exp) * 1000;
       if (cookie && (!token || !projectId || (expiresAt && expiresAt < Date.now() + 30000))) {
         const refreshed = await send(REFRESH, promptQlSessionRequest(cookie, projectId, input.signal));
-        if (isPromptQlSessionError(refreshed.status) || refreshed.status === 400) throw sessionError();
-        if (!refreshed.ok) throw Object.assign(new Error("PromptQL token exchange failed"), { status: refreshed.status });
+        if (isPromptQlSessionError(refreshed.status) || refreshed.status === 400) { cancelDiscardedResponse(refreshed); throw sessionError(); }
+        if (!refreshed.ok) { cancelDiscardedResponse(refreshed); throw Object.assign(new Error("PromptQL token exchange failed"), { status: refreshed.status }); }
 
-        ({ token, projectId } = await readPromptQlExchange(refreshed, projectId));
+        ({ token, projectId } = await readPromptQlExchange(refreshed, projectId, input.signal));
         sessionUpdate = { accessToken: token, promptqlSession: { promptqlSessionHash: sessionHash, promptqlSessionProjectId: projectId } };
       }
       const expiry = Number(jwtPayload(token).exp);
@@ -144,9 +152,17 @@ export class PromptQlExecutor extends BaseExecutor {
       const gql = async (query, variables, operationName, dispatch = send) => {
         const request = { method: "POST", headers, body: JSON.stringify({ query, variables, operationName }), redirect: "manual", signal: input.signal };
         const r = await dispatch(GQL, request);
-        if (isPromptQlSessionError(r.status)) throw sessionError();
-        if (r.status === 429) throw Object.assign(new Error("PromptQL quota or rate limit exceeded"), { status: 429 });
-        const j = await r.json(); if (!r.ok || j.errors?.length) throw Object.assign(new Error(j.errors?.map((e) => e.message).join("; ") || `PromptQL HTTP ${r.status}`), { status: r.status }); return j.data;
+        if (isPromptQlSessionError(r.status)) { cancelDiscardedResponse(r); throw sessionError(); }
+        if (r.status === 429) { cancelDiscardedResponse(r); throw Object.assign(new Error("PromptQL quota or rate limit exceeded"), { status: 429 }); }
+        const j = JSON.parse(await readBody(r, input.signal));
+        // GraphQL validation rejects this field before resolver execution. A generic
+        // error, 5xx or unreadable 200 cannot prove that a message was not accepted.
+        const unsupportedModel = operationName === "StartThreadWithModel" &&
+          (r.status === 200 || r.status === 400) && !j.data && j.errors?.length &&
+          j.errors.every((e) => /^Unknown argument "llmConfigId" on field "(?:Mutation\.)?start_thread"\.?$/.test(e.message || ""));
+        if (dispatch === sendMessage && unsupportedModel) uncertainWork = false;
+        if (!r.ok || j.errors?.length || !j.data) throw Object.assign(new Error("PromptQL GraphQL request failed"), { status: r.ok ? 502 : r.status, unsupportedModel });
+        return j.data;
       };
       const persistSession = async () => {
         if (sessionUpdate && input.onCredentialsRefreshed) {
@@ -175,22 +191,24 @@ export class PromptQlExecutor extends BaseExecutor {
             const selected = (catalog.llm_config || []).find((row) => [row.model_reference, row.model_id, row.id, row.display_label].some((name) => String(name || "").toLowerCase() === requested));
             if (selected?.id) started = await gql(START_MODEL, { ...variables, llmConfigId: selected.id }, "StartThreadWithModel", sendMessage);
           } catch (err) {
-            if (err.status === 401 || err.status === 429 || isQuotaDispatchUnavailable(err)) throw err;
-            // Fall back to the playground default if model selection fails.
+            if (uncertainWork || (message && !err.unsupportedModel) || err.status === 401 || err.status === 429 || isQuotaDispatchUnavailable(err)) throw err;
+            // Catalog setup can choose the default before any message is sent.
+            // After a send, only a proven validation refusal permits an alternative.
           }
         }
         if (!started) started = await gql(START, variables, "StartThreadRoomless", sendMessage);
         thread = started.start_thread.thread_id;
       }
-      let cursor = "0", answer = "";
+      let cursor = "0", answer = "", completed = false;
       for (let i = 0; i < 150; i++) {
         if (input.signal?.aborted) throw input.signal.reason || new DOMException("Request aborted", "AbortError");
         const data = await gql(EVENTS, { thread_id: thread, after_event_id: cursor }, "QueryThreadEvents");
-        for (const ev of data.thread_events || []) { cursor = String(ev.thread_event_id); answer = eventText(ev.event_data) || answer; }
-        if (answer && /final_response_sent|final_response|AgentMessage/i.test(JSON.stringify(data.thread_events || []))) break;
+        if (!Array.isArray(data.thread_events)) throw new Error("PromptQL returned invalid events");
+        for (const ev of data.thread_events) { cursor = String(ev.thread_event_id); answer = eventText(ev.event_data) || answer; }
+        if (answer && /final_response_sent|final_response|AgentMessage/i.test(JSON.stringify(data.thread_events))) { completed = true; break; }
         await sleep(1200, input.signal);
       }
-      if (!answer) throw new Error("PromptQL returned no assistant message before timeout");
+      if (!completed) throw new Error("PromptQL returned no assistant message before timeout");
       await persistSession();
       return { response: response(answer, input.model || body.model || "promptql-default", input.stream ?? body.stream), url: GQL, headers: { "X-PromptQL-Thread-Id": thread }, transformedBody: body };
     } catch (e) {
@@ -200,7 +218,12 @@ export class PromptQlExecutor extends BaseExecutor {
       }
       if (isQuotaDispatchUnavailable(e)) throw e;
       const status = e.status || (/expired|unauthorized|JWT/i.test(e.message) ? 401 : /quota|rate limit|429/i.test(e.message) ? 429 : 502);
-      return error(status, e.message || "PromptQL request failed", body);
+      // The trusted request-scoped flag crosses chatCore and stops same-account,
+      // sibling and outer transient replay after possibly billable work (#2034).
+      const message = uncertainWork ? "PromptQL message outcome is unknown; check the playground before retrying." :
+        status === 401 ? "PromptQL session expired or invalid. Re-import your playground session." :
+        status === 429 ? "PromptQL quota or rate limit exceeded" : "PromptQL request failed";
+      return error(uncertainWork ? 502 : status, message, body, uncertainWork);
     }
   }
 }

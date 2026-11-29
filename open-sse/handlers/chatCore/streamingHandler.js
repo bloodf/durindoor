@@ -1,7 +1,9 @@
+import { RESPONSES_ITEM } from "../../translator/schema/blocks.js";
 import { FORMATS } from "../../translator/formats.js";
 import { isDeepSeekFamilyModel } from "../../utils/dsmlToolCalls.js";
 import { needsTranslation } from "../../translator/index.js";
 import { createSSETransformStreamWithLogger, createPassthroughStreamWithLogger } from "../../utils/stream.js";
+import { createSseFrameReader } from "../../utils/sseFrames.js";
 import { pipeWithDisconnect } from "../../utils/streamHandler.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, SSE_KEEPALIVE_MS, STREAM_STALL_TIMEOUT_MS } from "../../config/runtimeConfig.js";
@@ -18,7 +20,8 @@ import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { resolvedModelHeaders } from "../../utils/routeResponseHeaders.js";
 import { createErrorResult as createFormattedErrorResult, credentialErrorSecrets, readBoundedResponseText, sanitizeErrorMessage, sanitizeStructuredErrorBody } from "../../utils/error.js";
 import { attachClientFrameTap, finishTrace } from "./proxyTimeline.js";
-import { CLAUDE_STOP } from "../../translator/schema/finishReasons.js";
+import { recordModelSpeed, SPEED_MODE } from "../../services/modelSpeed.js";
+import { CLAUDE_STOP, GEMINI_FINISH, OPENAI_FINISH } from "../../translator/schema/finishReasons.js";
 import { sseChunk } from "../../utils/sse.js";
 import { SSE_DONE } from "../../utils/sseConstants.js";
 
@@ -66,6 +69,71 @@ function warnMeasuredLowToolOutput({ provider, model, usage, tools }) {
   if (outTokens == null || outTokens <= 0 || outTokens >= LOW_OUTPUT_TOKEN_LIMIT) return;
   if (!Array.isArray(tools) || tools.length < LOW_OUTPUT_TOOL_FLOOR) return;
   console.warn(`[WARN] [EMPTY-RESPONSE] ${provider} | ${model} | out=${outTokens} tok but ${tools.length} tools sent — provider may not handle large tool lists. Remove this provider from tool-heavy combos.`);
+}
+
+// Executors that author every SSE frame themselves (Kiro decodes CRC-checked binary
+// EventStream frames) put a top-level `upstreamPartialOutput: true` on their failure
+// frame after emitted output or positive metering (#2034). Upstream and client text
+// cannot produce that key, so only these providers' frames are trusted for it.
+const EXECUTOR_OUTCOME_FRAME_PROVIDERS = new Set(["kiro"]);
+
+// Strict top-level boolean on the executor's error frame. Nested text, the string
+// "true", and false are not observed work. Malformed JSON is ignored.
+function rememberTrustedOutcome(frame, evidence) {
+  if (!frame.hasData || evidence.partialOutput) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(frame.data);
+  } catch {
+    return;
+  }
+  if (isRecord(parsed) && parsed.upstreamPartialOutput === true && isRecord(parsed.error)) {
+    evidence.partialOutput = true;
+  }
+}
+
+/**
+ * Pass provider bytes through unchanged while recording a trusted work marker on
+ * `evidence`. Frames are read with the shared SSE reader before format translation.
+ * The account loop reads the holder after the early-EOF peek, which consumes the
+ * client-side frames where translation may already have dropped the key.
+ * An over-cap frame is not a marker; that bound is the reader's, and the original
+ * chunk is still forwarded. Body and cancel errors are not caught here.
+ */
+export function tapExecutorOutcomeFrames(body, evidence) {
+  const decoder = new TextDecoder();
+  const frames = createSseFrameReader();
+  const accept = (batch) => {
+    for (const frame of batch) {
+      rememberTrustedOutcome(frame, evidence);
+      if (evidence.partialOutput) return;
+    }
+  };
+  const inspect = (text) => {
+    if (evidence.partialOutput) return;
+    try {
+      accept(frames.push(text));
+    } catch (error) {
+      if (error?.code !== "invalid_sse_payload") throw error;
+    }
+  };
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      // The marker has to be known before this chunk reaches translation.
+      if (!evidence.partialOutput) inspect(decoder.decode(chunk, { stream: true }));
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (evidence.partialOutput) return;
+      inspect(decoder.decode());
+      if (evidence.partialOutput) return;
+      try {
+        accept(frames.flush());
+      } catch (error) {
+        if (error?.code !== "invalid_sse_payload") throw error;
+      }
+    },
+  }));
 }
 
 /** Frame a complete OpenAI response for the normal streaming pipeline. */
@@ -213,8 +281,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   // cases). See upstream PR #3222.
   const nativeGemini = clientRawRequest?.geminiNativeResponse === true && ["antigravity", "agy"].includes(provider) && targetFormat === FORMATS.ANTIGRAVITY;
   let emptyVerdict = null;
+  // Live server-side holder; it is never read from or written to the client payload.
+  const upstreamWorkEvidence = EXECUTOR_OUTCOME_FRAME_PROVIDERS.has(provider) ? { partialOutput: false } : null;
   const observeCompletion = (...args) => {
     emptyVerdict = isEmptyCompletion(args[0], args[1], args[3]);
+    // The tap sees each provider frame before the transform flushes, so a trusted
+    // work marker is known here. Metered work is not an empty account failure.
+    if (upstreamWorkEvidence?.partialOutput) args[3] = { ...args[3], upstreamPartialOutput: true };
     onStreamComplete?.(...args);
   };
   const { stream: transformStream, emittedFormat } = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, model, connectionId, body, providerBody: finalBody || translatedBody, onStreamComplete: observeCompletion, onCoherentTerminal, apiKey, claudeClassifierCompat, credentials, nativeGemini });
@@ -265,7 +338,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     onStreamAbandoned?.(normalizedReason, transformStream.getStreamSnapshot?.() || null);
   });
   const transformedBody = pipeWithDisconnect(
-    providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs, terminalTracker,
+    upstreamWorkEvidence ? { body: tapExecutorOutcomeFrames(providerResponse.body, upstreamWorkEvidence) } : providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs, terminalTracker,
     clientTap?.onClientBytes || null, onClientEnd, onClientAbort, keepaliveFrame, SSE_KEEPALIVE_MS, undefined, emptyTerminalGuard, !!clientTap,
   );
 
@@ -292,7 +365,8 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     success: true,
     response: new Response(transformedBody, {
       headers: responseHeaders
-    })
+    }),
+    ...(upstreamWorkEvidence ? { upstreamWorkEvidence } : null)
   };
 }
 
@@ -403,6 +477,8 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     !isStreamedClaudeRefusal &&
     !summary?.hasTokenLimitTerminal &&
     !isRequestScopedRefusal &&
+    // Trusted executor work evidence (#2034): uncertain billable work, not a dead account.
+    summary?.upstreamPartialOutput !== true &&
     !contentObj?.content?.trim?.() &&
     !contentObj?.hadToolCalls &&
     !contentObj?.hasSnapshotOutput &&
@@ -413,6 +489,24 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
       try {Promise.resolve(onEmptyStream(contentObj?.upstreamError)).catch(() => console.error("[Stream] empty-stream cooldown failed"));}
       catch {console.error("[Stream] empty-stream cooldown failed");}
     }
+
+    // Observe only measured, useful, fully finished output. Log TTFT fallbacks
+    // and estimated billing usage are not speed measurements.
+    try {
+      const receipt = summary?.providerResponse;
+      const refused = receipt?.choices?.some((choice) => choice?.message?.refusal) ||
+        receipt?.output?.some((item) => item?.content?.some((part) => part?.type === RESPONSES_ITEM.REFUSAL));
+      const finished = receipt?.status === "completed" ||
+        [CLAUDE_STOP.END_TURN, CLAUDE_STOP.STOP_SEQUENCE, CLAUDE_STOP.TOOL_USE].includes(receipt?.stop_reason) ||
+        (receipt?.choices?.length > 0 && receipt.choices.every((choice) =>
+          [OPENAI_FINISH.STOP, OPENAI_FINISH.TOOL_CALLS].includes(choice?.finish_reason))) ||
+        (receipt?.candidates?.length > 0 && receipt.candidates.every((candidate) => candidate?.finishReason === GEMINI_FINISH.STOP));
+      if (finished && !refused && !streamError && !producedNothing && !summary?.hasTokenLimitTerminal &&
+          !isStreamedClaudeRefusal && !usage?.estimated && Number.isFinite(ttftAt) && ttftAt >= requestStartTime &&
+          (contentObj?.content?.trim?.() || contentObj?.thinking?.trim?.() || contentObj?.hadToolCalls || contentObj?.hasSnapshotOutput)) {
+        recordModelSpeed(provider, model, SPEED_MODE.STREAM, usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount, latency);
+      }
+    } catch {}
 
     // Completion only. Cancellation has no measured final output to judge,
     // and a missing usage object is not a low-output measurement.

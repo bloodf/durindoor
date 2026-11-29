@@ -14762,7 +14762,7 @@
             "src/app/(dashboard)/dashboard/mcp-gateway/page.stories.jsx": "13ea544349bb4ccee321c919c59b5c0d21ae0a4029f3c8fe7a7f07da5509d952",
             "src/app/(dashboard)/dashboard/mcp-gateway/McpGatewayPage.jsx": "e4d948d65aaf3e4790bdf71d47bfb1a15f356e8b19a00afe0fea1bdac9eceb18",
             "src/app/(dashboard)/dashboard/mcp-gateway/mcpServerPresets.js": "4edf303381cfa7eb42179efd63007b518b8e6ff6ab60ad06a1f71f8ea9e45fd4",
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db"
@@ -15127,7 +15127,7 @@
             "src/app/(dashboard)/dashboard/mcp-gateway/page.stories.jsx": "13ea544349bb4ccee321c919c59b5c0d21ae0a4029f3c8fe7a7f07da5509d952",
             "src/app/(dashboard)/dashboard/mcp-gateway/McpGatewayPage.jsx": "e4d948d65aaf3e4790bdf71d47bfb1a15f356e8b19a00afe0fea1bdac9eceb18",
             "src/app/(dashboard)/dashboard/mcp-gateway/mcpServerPresets.js": "4edf303381cfa7eb42179efd63007b518b8e6ff6ab60ad06a1f71f8ea9e45fd4",
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db"
@@ -16491,7 +16491,7 @@
             "src/app/(dashboard)/dashboard/mcp-gateway/page.stories.jsx": "13ea544349bb4ccee321c919c59b5c0d21ae0a4029f3c8fe7a7f07da5509d952",
             "src/app/(dashboard)/dashboard/mcp-gateway/McpGatewayPage.jsx": "e4d948d65aaf3e4790bdf71d47bfb1a15f356e8b19a00afe0fea1bdac9eceb18",
             "src/app/(dashboard)/dashboard/mcp-gateway/mcpServerPresets.js": "4edf303381cfa7eb42179efd63007b518b8e6ff6ab60ad06a1f71f8ea9e45fd4",
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db"
@@ -18103,7 +18103,7 @@
             "src/app/(dashboard)/dashboard/mcp-gateway/page.stories.jsx": "13ea544349bb4ccee321c919c59b5c0d21ae0a4029f3c8fe7a7f07da5509d952",
             "src/app/(dashboard)/dashboard/mcp-gateway/McpGatewayPage.jsx": "e4d948d65aaf3e4790bdf71d47bfb1a15f356e8b19a00afe0fea1bdac9eceb18",
             "src/app/(dashboard)/dashboard/mcp-gateway/mcpServerPresets.js": "4edf303381cfa7eb42179efd63007b518b8e6ff6ab60ad06a1f71f8ea9e45fd4",
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db"
@@ -56447,12 +56447,12 @@
       "id": "src/shared/components/Select.js#Select",
       "sourcePath": "src/shared/components/Select.js",
       "symbol": "Select",
-      "sourceSha256": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+      "sourceSha256": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: Select maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-actions-select--standalone",
         "production-shared-actions-select--modal-form-fields",
@@ -56461,14 +56461,7 @@
         "production-shared-actions-select--working-selection",
         "production-shared-actions-select--escape-closes"
       ],
-      "approvedScenarioIds": [
-        "production-shared-actions-select--standalone",
-        "production-shared-actions-select--modal-form-fields",
-        "production-shared-actions-select--toolbar-placement",
-        "production-shared-actions-select--empty-options",
-        "production-shared-actions-select--working-selection",
-        "production-shared-actions-select--escape-closes"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-actions-select--standalone",
@@ -56478,7 +56471,7 @@
             "closed trigger"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "Standalone renders closed Provider combobox; listbox is absent. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -56497,7 +56490,7 @@
             "error"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "ModalFormFields renders Provider hint and Faulty choice error controls.",
@@ -56512,7 +56505,7 @@
             "top placement"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "ToolbarPlacement renders closed selected OpenAI trigger; no listbox mounts until opened.",
@@ -56526,7 +56519,7 @@
             "empty listbox"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "EmptyOptions opens Empty provider and asserts listbox text No provider accounts available.",
@@ -56540,7 +56533,7 @@
             "keyboard selection"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "WorkingSelection opens Provider, ArrowDown+Enter, then asserts Current: openai.",
@@ -56555,7 +56548,7 @@
             "focus restore"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "EscapeCloses opens Escape provider, presses Escape, and asserts trigger focus. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -56566,36 +56559,150 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: Select maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "historicalSourceReviewFindings": [
         "Empty-options listbox presentation requires opening control; current story only proves trigger placeholder."
       ],
       "proposedSourceReviewNotes": "Current source/CSF audit: Select maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-actions-select--standalone",
+            "production-shared-actions-select--modal-form-fields",
+            "production-shared-actions-select--toolbar-placement",
+            "production-shared-actions-select--empty-options",
+            "production-shared-actions-select--working-selection",
+            "production-shared-actions-select--escape-closes"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-actions-select--standalone",
+              "storyId": "production-shared-actions-select--standalone",
+              "runtimeArtifactId": "production-shared-actions-select--standalone",
+              "axes": [
+                "closed trigger"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "Standalone renders closed Provider combobox; listbox is absent. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "combobox",
+                "name": "Provider"
+              }
+            },
+            {
+              "id": "production-shared-actions-select--modal-form-fields",
+              "storyId": "production-shared-actions-select--modal-form-fields",
+              "runtimeArtifactId": "production-shared-actions-select--modal-form-fields",
+              "axes": [
+                "label",
+                "hint",
+                "error"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "ModalFormFields renders Provider hint and Faulty choice error controls.",
+              "expectedVisibleText": "Provider connection failed."
+            },
+            {
+              "id": "production-shared-actions-select--toolbar-placement",
+              "storyId": "production-shared-actions-select--toolbar-placement",
+              "runtimeArtifactId": "production-shared-actions-select--toolbar-placement",
+              "axes": [
+                "selected value",
+                "top placement"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "ToolbarPlacement renders closed selected OpenAI trigger; no listbox mounts until opened.",
+              "expectedVisibleText": "OpenAI"
+            },
+            {
+              "id": "production-shared-actions-select--empty-options",
+              "storyId": "production-shared-actions-select--empty-options",
+              "runtimeArtifactId": "production-shared-actions-select--empty-options",
+              "axes": [
+                "empty listbox"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "EmptyOptions opens Empty provider and asserts listbox text No provider accounts available.",
+              "expectedVisibleText": "No provider accounts available"
+            },
+            {
+              "id": "production-shared-actions-select--working-selection",
+              "storyId": "production-shared-actions-select--working-selection",
+              "runtimeArtifactId": "production-shared-actions-select--working-selection",
+              "axes": [
+                "keyboard selection"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "WorkingSelection opens Provider, ArrowDown+Enter, then asserts Current: openai.",
+              "expectedVisibleText": "Current: openai"
+            },
+            {
+              "id": "production-shared-actions-select--escape-closes",
+              "storyId": "production-shared-actions-select--escape-closes",
+              "runtimeArtifactId": "production-shared-actions-select--escape-closes",
+              "axes": [
+                "Escape",
+                "focus restore"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "EscapeCloses opens Escape provider, presses Escape, and asserts trigger focus. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedControl": {
+                "role": "combobox",
+                "name": "Escape provider"
+              }
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: Select maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/components/Select.js#listboxContent",
       "sourcePath": "src/shared/components/Select.js",
       "symbol": "listboxContent",
-      "sourceSha256": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+      "sourceSha256": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: listboxContent maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-actions-select--empty-options"
       ],
-      "approvedScenarioIds": [
-        "production-shared-actions-select--empty-options"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-actions-select--empty-options",
@@ -56605,7 +56712,7 @@
             "opened empty listbox"
           ],
           "sourceHashes": {
-            "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+            "src/shared/components/Select.js": "5a5e2ffbca9976139768de7320d33c699662c478b65b614e29c9b118358fbcb8",
             "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
           },
           "proposedSourceEvidence": "Only EmptyOptions opens select and asserts portal listbox content.",
@@ -56613,19 +56720,70 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: listboxContent maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "historicalSourceReviewFindings": [
         "Reject empty-options mapping for private listboxContent: no final interaction opens listbox."
       ],
       "proposedSourceReviewNotes": "Current source/CSF audit: listboxContent maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-actions-select--empty-options"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-actions-select--empty-options",
+              "storyId": "production-shared-actions-select--empty-options",
+              "runtimeArtifactId": "production-shared-actions-select--empty-options",
+              "axes": [
+                "opened empty listbox"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Select.js": "f92f3ddacd48f96eb4ef99fbe3bbba0786be1d4bfae798f7899ff1fca794d217",
+                "src/shared/components/Select.stories.jsx": "d95e1db0d0635a3afa042a1f2b25831d7999a9d6859eb201b96b94b923361269"
+              },
+              "proposedSourceEvidence": "Only EmptyOptions opens select and asserts portal listbox content.",
+              "expectedVisibleText": "No provider accounts available"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: listboxContent maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
+    },
+    {
+      "id": "src/shared/components/SelectValue.jsx#SelectValue",
+      "sourcePath": "src/shared/components/SelectValue.jsx",
+      "symbol": "SelectValue",
+      "sourceSha256": "71a08d3294bf9518502cf7751687e4e255b35c15cccaf3a6456ef4da44bc4f54",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/components/SetupDiagnosticCard.jsx#SetupDiagnosticCard",
@@ -64855,12 +65013,12 @@
       "id": "src/shared/ui/components/Select.jsx#Select",
       "sourcePath": "src/shared/ui/components/Select.jsx",
       "symbol": "Select",
-      "sourceSha256": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+      "sourceSha256": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-forms-select--default",
         "durin-ds-forms-select--error",
@@ -64874,19 +65032,7 @@
         "durin-ds-forms-select--example-form",
         "durin-ds-forms-select--compact-filter-toolbar"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-forms-select--default",
-        "durin-ds-forms-select--error",
-        "durin-ds-forms-select--disabled",
-        "durin-ds-forms-select--many-options",
-        "durin-ds-forms-select--with-icons-and-hints",
-        "durin-ds-forms-select--placement-top",
-        "durin-ds-forms-select--empty",
-        "durin-ds-forms-select--inside-modal",
-        "durin-ds-forms-select--with-label-and-hint",
-        "durin-ds-forms-select--example-form",
-        "durin-ds-forms-select--compact-filter-toolbar"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-forms-select--default",
@@ -64898,7 +65044,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Default resolves to durin-ds-forms-select--default; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -64915,7 +65061,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Error resolves to durin-ds-forms-select--error; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -64931,7 +65077,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Disabled resolves to durin-ds-forms-select--disabled; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -64948,7 +65094,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export ManyOptions resolves to durin-ds-forms-select--many-options; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -64965,7 +65111,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export WithIconsAndHints resolves to durin-ds-forms-select--with-icons-and-hints; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -64980,7 +65126,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "Select.stories.jsx PlacementTop opens Select with MODEL_OPTIONS; visible option `Claude Sonnet` remains in final open listbox.",
@@ -64996,7 +65142,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Empty resolves to durin-ds-forms-select--empty; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -65012,7 +65158,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export InsideModal resolves to durin-ds-forms-select--inside-modal; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -65028,7 +65174,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export WithLabelAndHint resolves to durin-ds-forms-select--with-label-and-hint; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -65044,7 +65190,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export ExampleForm resolves to durin-ds-forms-select--example-form; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -65061,7 +65207,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export CompactFilterToolbar resolves to durin-ds-forms-select--compact-filter-toolbar; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
@@ -65069,39 +65215,240 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-forms-select--default",
+            "durin-ds-forms-select--error",
+            "durin-ds-forms-select--disabled",
+            "durin-ds-forms-select--many-options",
+            "durin-ds-forms-select--with-icons-and-hints",
+            "durin-ds-forms-select--placement-top",
+            "durin-ds-forms-select--empty",
+            "durin-ds-forms-select--inside-modal",
+            "durin-ds-forms-select--with-label-and-hint",
+            "durin-ds-forms-select--example-form",
+            "durin-ds-forms-select--compact-filter-toolbar"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-forms-select--default",
+              "storyId": "durin-ds-forms-select--default",
+              "runtimeArtifactId": "durin-ds-forms-select--default",
+              "axes": [
+                "selection",
+                "keyboard",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Default resolves to durin-ds-forms-select--default; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "OpenAI"
+            },
+            {
+              "id": "durin-ds-forms-select--error",
+              "storyId": "durin-ds-forms-select--error",
+              "runtimeArtifactId": "durin-ds-forms-select--error",
+              "axes": [
+                "error",
+                "required",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Error resolves to durin-ds-forms-select--error; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Choose a provider before continuing."
+            },
+            {
+              "id": "durin-ds-forms-select--disabled",
+              "storyId": "durin-ds-forms-select--disabled",
+              "runtimeArtifactId": "durin-ds-forms-select--disabled",
+              "axes": [
+                "disabled",
+                "selection",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Disabled resolves to durin-ds-forms-select--disabled; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Anthropic"
+            },
+            {
+              "id": "durin-ds-forms-select--many-options",
+              "storyId": "durin-ds-forms-select--many-options",
+              "runtimeArtifactId": "durin-ds-forms-select--many-options",
+              "axes": [
+                "many-options",
+                "keyboard",
+                "selection",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export ManyOptions resolves to durin-ds-forms-select--many-options; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Model 18"
+            },
+            {
+              "id": "durin-ds-forms-select--with-icons-and-hints",
+              "storyId": "durin-ds-forms-select--with-icons-and-hints",
+              "runtimeArtifactId": "durin-ds-forms-select--with-icons-and-hints",
+              "axes": [
+                "icon",
+                "hint",
+                "selection",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export WithIconsAndHints resolves to durin-ds-forms-select--with-icons-and-hints; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Claude Sonnet"
+            },
+            {
+              "id": "durin-ds-forms-select--placement-top",
+              "storyId": "durin-ds-forms-select--placement-top",
+              "runtimeArtifactId": "durin-ds-forms-select--placement-top",
+              "axes": [
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "Select.stories.jsx PlacementTop opens Select with MODEL_OPTIONS; visible option `Claude Sonnet` remains in final open listbox.",
+              "expectedVisibleText": "Claude Sonnet"
+            },
+            {
+              "id": "durin-ds-forms-select--empty",
+              "storyId": "durin-ds-forms-select--empty",
+              "runtimeArtifactId": "durin-ds-forms-select--empty",
+              "axes": [
+                "expanded",
+                "empty",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export Empty resolves to durin-ds-forms-select--empty; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "No options"
+            },
+            {
+              "id": "durin-ds-forms-select--inside-modal",
+              "storyId": "durin-ds-forms-select--inside-modal",
+              "runtimeArtifactId": "durin-ds-forms-select--inside-modal",
+              "axes": [
+                "expanded",
+                "controls",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export InsideModal resolves to durin-ds-forms-select--inside-modal; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Provider settings"
+            },
+            {
+              "id": "durin-ds-forms-select--with-label-and-hint",
+              "storyId": "durin-ds-forms-select--with-label-and-hint",
+              "runtimeArtifactId": "durin-ds-forms-select--with-label-and-hint",
+              "axes": [
+                "hint",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export WithLabelAndHint resolves to durin-ds-forms-select--with-label-and-hint; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Determines request translation."
+            },
+            {
+              "id": "durin-ds-forms-select--example-form",
+              "storyId": "durin-ds-forms-select--example-form",
+              "runtimeArtifactId": "durin-ds-forms-select--example-form",
+              "axes": [
+                "selection",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export ExampleForm resolves to durin-ds-forms-select--example-form; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Anthropic"
+            },
+            {
+              "id": "durin-ds-forms-select--compact-filter-toolbar",
+              "storyId": "durin-ds-forms-select--compact-filter-toolbar",
+              "runtimeArtifactId": "durin-ds-forms-select--compact-filter-toolbar",
+              "axes": [
+                "controls",
+                "compact",
+                "narrow",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export CompactFilterToolbar resolves to durin-ds-forms-select--compact-filter-toolbar; its actual production component parent reaches src/shared/ui/components/Select.jsx#Select.",
+              "expectedVisibleText": "Anthropic"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/Select.jsx#listbox",
       "sourcePath": "src/shared/ui/components/Select.jsx",
       "symbol": "listbox",
-      "sourceSha256": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+      "sourceSha256": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Private listbox has actual parent open-state ownership; closed ManyOptions remains exported Select interaction coverage only.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-forms-select--with-icons-and-hints",
         "durin-ds-forms-select--placement-top",
         "durin-ds-forms-select--empty",
         "durin-ds-forms-select--inside-modal"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-forms-select--with-icons-and-hints",
-        "durin-ds-forms-select--placement-top",
-        "durin-ds-forms-select--empty",
-        "durin-ds-forms-select--inside-modal"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-forms-select--with-icons-and-hints",
@@ -65115,7 +65462,7 @@
             "with-icons-and-hints"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "Actual own with-icons-and-hints play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
@@ -65133,7 +65480,7 @@
             "placement-top"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "Actual own placement-top play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
@@ -65151,7 +65498,7 @@
             "empty"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "Actual own empty play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage.",
@@ -65169,7 +65516,7 @@
             "inside-modal"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+            "src/shared/ui/components/Select.jsx": "56a20fbc13a593b2a6cda55e69d09ef5e467d23388f3091939ddc2f68967231f",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "Actual own inside-modal play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
@@ -65177,16 +65524,108 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Private listbox has actual parent open-state ownership; closed ManyOptions remains exported Select interaction coverage only.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-forms-select--with-icons-and-hints",
+            "durin-ds-forms-select--placement-top",
+            "durin-ds-forms-select--empty",
+            "durin-ds-forms-select--inside-modal"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-forms-select--with-icons-and-hints",
+              "storyId": "durin-ds-forms-select--with-icons-and-hints",
+              "runtimeArtifactId": "durin-ds-forms-select--with-icons-and-hints",
+              "axes": [
+                "text",
+                "controls",
+                "open-final",
+                "listbox",
+                "with-icons-and-hints"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "Actual own with-icons-and-hints play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
+              "expectedVisibleText": "Claude Sonnet"
+            },
+            {
+              "id": "durin-ds-forms-select--placement-top",
+              "storyId": "durin-ds-forms-select--placement-top",
+              "runtimeArtifactId": "durin-ds-forms-select--placement-top",
+              "axes": [
+                "text",
+                "controls",
+                "open-final",
+                "listbox",
+                "placement-top"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "Actual own placement-top play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
+              "expectedVisibleText": "Claude Sonnet"
+            },
+            {
+              "id": "durin-ds-forms-select--empty",
+              "storyId": "durin-ds-forms-select--empty",
+              "runtimeArtifactId": "durin-ds-forms-select--empty",
+              "axes": [
+                "text",
+                "controls",
+                "open-final",
+                "listbox",
+                "empty"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "Actual own empty play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage.",
+              "expectedVisibleText": "No options"
+            },
+            {
+              "id": "durin-ds-forms-select--inside-modal",
+              "storyId": "durin-ds-forms-select--inside-modal",
+              "runtimeArtifactId": "durin-ds-forms-select--inside-modal",
+              "axes": [
+                "text",
+                "controls",
+                "open-final",
+                "listbox",
+                "inside-modal"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Select.jsx": "7688fcf4b9f7ec09ae78be20e1c4a7c02d7e6c744bd060d95e8baedc6fcb0caa",
+                "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
+              },
+              "proposedSourceEvidence": "Actual own inside-modal play opens the Select listbox and leaves it open; private listbox is mounted in this final state. ManyOptions closes on Escape and is not assigned as visible listbox coverage. Actual MODEL_OPTIONS label is Claude Sonnet, not a versioned sibling model catalog name.",
+              "expectedVisibleText": "Claude Sonnet"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Private listbox has actual parent open-state ownership; closed ManyOptions remains exported Select interaction coverage only.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/StatCard.jsx#StatCard",
@@ -107316,9 +107755,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "4c5b64bb9edc8d22b25c7da73a9ace694e747e895c39ffab5a2c42bd51102061",
-    "pendingRows": 491,
-    "retainedApprovedRows": 184,
+    "sourceCensusSha256": "5198afd77bc8cc5be193aa65c244c33195ce2f589c2e3946d6e7a615d925c660",
+    "pendingRows": 496,
+    "retainedApprovedRows": 180,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"
   }

@@ -19,7 +19,7 @@ Starting composed local head is `411928c2222cd34634952f9874b49ad1c01f544c`. Prio
 | `constants.js`, `-36,13 +36,21` | Replace shared smart head/tail constants with the structural 300-line budget/gate; add independent read constants. Do not add upstream runner diagnostic/failure caps, which would discard retained diagnostics. |
 | `autodetect.js`, `-58,7 +81,7` | Use `READ_NUMBERED_MIN_LINES` instead of the smart threshold. Only this condition and its import change. Existing first-1KB sampling, hit ratio, minimum sample count and filter precedence remain. |
 
-`headTail.js` is a local-only supporting path, absent from the source diff. Both truncators share its file-boundary splitter for `--- path ---`, `=== path ===` and `<file path=...>` headers. Numbered reads retain head and tail per segment. Structural truncation applies its selection independently per segment, with a minimum six-line allowance so every file retains its header and a visible content slice. A preamble is a separate retained segment. This can exceed the nominal global budget for many files; preserving visibility takes precedence over the frozen single-file budget. No compatibility filler was added.
+`headTail.js` is a local-only supporting path, absent from the source diff. Both truncators share its file-boundary splitter for `--- path ---`, `=== path ===` and `<file path=...>` headers. Numbered reads retain head and tail per segment. After the retained-gate repair below, smart truncation also delegates concatenated files to the original shared head/tail window. The contract includes every file ending, the local `lines truncated` marker and compact output, as well as every header and first content slice. A preamble is a separate retained segment. Structural selection and the optional single-file budget do not replace this stronger local multi-file contract. The shared minimum can exceed the nominal total for many files; preserving head and tail visibility takes precedence over the frozen single-file budget. No compatibility filler was added.
 
 ## All 20 source paths
 
@@ -70,11 +70,11 @@ Initial required six-file command exited 1: 4 failed, 166 passed across six file
 
 Pre-correction targeted verification exited 0: `timeout 295 node node_modules/vitest/vitest.mjs run unit/rtk-remaining-filters-5133.test.js unit/rtk-dedup-log-cap.test.js --maxWorkers=2`, from `tests/`, passed two files and 38 tests (`new-and-cap.log`). Scoped ESLint for the eight changed RTK JavaScript files and the new fixture file exited 0 (`lint.log`). Final six-file and docs results are recorded after verification below. No full suite, build, browser, provider/service calls, production data access or independent review/gate is claimed. Failure baseline is unchanged. Request bypass/error/fail-open protections, scalar fields, ANSI preservation and Cursor placement remain covered by the new and credited tests.
 
-Residual source behavior: numbered detection still gates on split lines within the existing 1KB sample, exactly as the frozen hunk does. Normal long numbered rows can exhaust that sample before 250 rows, selecting generic dedup instead. Changing sampling is outside the explicitly bounded threshold-only edit. Generic dedup precedes smart truncation; long generic text with five sample lines keeps that precedence. These are explicit limits, not full parity claims. Structural maxLines=1 follows the frozen loop: a non-important first line yields only the count; an important first line may yield a line plus trailer. The per-file minimum overrides tiny global budgets to preserve every file.
+Residual source behavior: numbered detection still gates on split lines within the existing 1KB sample, exactly as the frozen hunk does. Normal long numbered rows can exhaust that sample before 250 rows, selecting generic dedup instead. Changing sampling is outside the explicitly bounded threshold-only edit. Generic dedup precedes smart truncation; long generic text with five sample lines keeps that precedence. These are explicit limits, not full parity claims. Structural maxLines=1 follows the frozen loop: a non-important first line yields only the count; an important first line may yield a line plus trailer. Concatenated files use the original shared head/tail window, including when a nonzero optional single-file budget is tiny; zero still explicitly returns empty.
 
-## Final scoped verification
+## Initial scoped verification before retained-gate repair
 
-Behavior and new literal coverage are committed as `f65baf69ce4`. The separate expectation correction changes only the three cases listed above plus this evidence record. The final source/test tree passed the required command from `tests/`, exit 0 (`evidence-final.log`):
+Behavior and new literal coverage are committed as `f65baf69ce4`. The separate expectation correction changes only the three cases listed above plus this evidence record. The initial source/test tree passed the required command from `tests/`, exit 0 (`evidence-final.log`):
 
 ```sh
 timeout 295 node node_modules/vitest/vitest.mjs run unit/rtk-remaining-filters-5133.test.js unit/rtk-log-status-5133.test.js unit/rtk-git-diff-5133.test.js unit/rtk.test.js unit/rtk-cursor-pretranslate.test.js unit/rtk-test-runners-5133.test.js --maxWorkers=2
@@ -95,4 +95,43 @@ Final scoped lint exited 0 with no output (`lint-final.log`), run from the root 
 timeout 295 node node_modules/eslint/bin/eslint.js open-sse/rtk/autodetect.js open-sse/rtk/constants.js open-sse/rtk/filters/dedupLog.js open-sse/rtk/filters/ls.js open-sse/rtk/filters/tree.js open-sse/rtk/filters/readNumbered.js open-sse/rtk/filters/smartTruncate.js open-sse/rtk/filters/headTail.js tests/unit/rtk-remaining-filters-5133.test.js tests/unit/rtk.test.js --max-warnings=0
 ```
 
-`timeout 295 node scripts/check-docs.mjs` exited 0 (`docs-final.log`), printing `Documentation integrity checks passed.` `git diff --check` passed. No other tracked paths changed. These are author-scoped results; independent review and the orchestrator's integration gate remain outstanding. The bounded port is complete with the explicit normalization, sampling, ANSI/runner and per-file-budget divergences documented above.
+`timeout 295 node scripts/check-docs.mjs` exited 0 (`docs-final.log`), printing `Documentation integrity checks passed.` `git diff --check` passed. No other tracked paths changed. These are author-scoped results; independent review and the orchestrator's integration gate remain outstanding. These initial results did not include the full retained selection. The subsequent gate found the two failures below; the initial six-file success did not establish integration success.
+
+
+## Retained-gate repair
+
+The orchestrator tested `bf53dd89d44bdfbc298ff038a9dc5238a3684078` and rejected the selected batch: 13 files, 300 passed and two failed assertions, exit 1. Original retained output is `/var/tmp/dd-orq.gpHYl0/tmp/orq-unit-output.log`. Both original failures are material evidence:
+
+1. `port-omniroute-rtk-outcomes.test.js`, `keeps every file header and a slice of each file`, expected `a-99`. The initial per-segment structural selection retained file heads but dropped every tail. This was a genuine regression, not an obsolete expectation. The production fix routes concatenated files through the shared `headTail` helper again. The original fixture remains byte-for-byte unchanged, including each `name-99`, four `lines truncated` markers and fewer than 200 output lines. The new remaining-filter fixture additionally compares the entire four-file output with 30 head content rows, 15 tail rows, exact `... +55 lines truncated` markers and exactly 188 output lines. This fails against the rejected implementation because it lacks every tail and those markers. Existing concatenated fixtures now compare the literal retained head/tail output instead of encoding the regression.
+2. `rtk-grep-log-misdetect.test.js`, `collapses a heartbeat log through dedup-log, keeping distinct lines`, expected the obsolete substring `duplicate lines`. The returned gate instruction and parent clarification explicitly expand the original file scope for this expectation correction only. It now compares the entire literal output: the first run's original timestamped head, `[x40]`, the distinct error row, the second run's original timestamped head, `[x40]`. Filter-hit, compression-size and distinct-error checks remain. No compatibility text is added to production.
+
+The automated `test-weakened` flag counted six removed lines in `rtk.test.js`: two renamed case descriptions and four obsolete assertions. The assertions are not restored with knowingly false expectations. The replacement contracts are stronger whole-output comparisons, now supplemented with explicit five-row dedup ordering, no ls summary or final newline, 151 smart-output rows and the exact `line 149\n[250 more lines]` boundary. The old single-file tail expectation is intentionally changed by the frozen structural algorithm. Per-file tails remain required and are now proven by the unchanged OmniRoute regression plus the new whole-output fixture. No skips, baseline changes or unrelated assertion edits occur.
+
+The repeated mistake class was treating a visible file head as the complete local per-file contract while author-only evidence omitted existing consumer tests. The structural fix reuses the existing helper as the one owner of per-file head/tail elision; the literal four-file regression makes that loss observable. A type or prose rule cannot encode which source rows survive this string transform, so runtime output assertions are the appropriate enforcement. No contributor-rule file is changed outside the authorized path scope.
+
+Repair evidence uses a stripped environment and private HOME, DATA_DIR, TMPDIR and cache under `/tmp/5133-remaining-private/repair`, with 295 seconds per command and two Vitest workers. The union of the original 13 retained files and the required six-file selection is 15 explicit files. Its result and scoped lint/docs are recorded below after completion. No full inventory, build, browser, external service, credential-bearing child environment or baseline edit is used.
+
+Repair verification exited 0 for the following union command, run from `tests/` (`repair/tests.log`):
+
+```sh
+timeout 295 node node_modules/vitest/vitest.mjs run unit/omniroute-provider-audit.test.js unit/buildOutputFilterAdversarial.test.js unit/buildOutputFilter.test.js unit/rtk-remaining-filters-5133.test.js unit/rtk-git-diff-5133.test.js unit/rtk-grep-log-misdetect.test.js unit/qoder-catalog-images-3555.test.js unit/qoder.test.js unit/rtk-test-runners-5133.test.js unit/rtkFindWindows.test.js unit/rtk-dedup-log-cap.test.js unit/rtk.test.js unit/port-omniroute-rtk-outcomes.test.js unit/rtk-log-status-5133.test.js unit/rtk-cursor-pretranslate.test.js --maxWorkers=2
+```
+
+```text
+ Test Files  15 passed (15)
+      Tests  325 passed (325)
+   Start at  20:31:35
+   Duration  8.21s
+```
+
+The remaining-filter file now has 36 cases. This covers all 13 retained files plus the original log/status and Cursor placement requirements. The failure baseline and the original OmniRoute outcome fixture are unchanged.
+
+A direct regression proof loads `smartTruncate.js` from the exact rejected git object `bf53dd89d44`, resolving its unchanged helpers against this checkout. It asserts that the new literal four-file expectation rejects that artifact and passes the repaired production export. `timeout 295 node /tmp/5133-remaining-private/repair/prove-regression.mjs` exited 0 and printed `Exact four-file fixture rejects bf53dd89d44 and passes the repaired implementation.` Raw proof is `repair/regression-proof.log`. No source file was swapped or modified for this proof.
+
+Scoped ESLint exited 0 with no output (`repair/lint.log`):
+
+```sh
+timeout 295 node node_modules/eslint/bin/eslint.js open-sse/rtk/filters/smartTruncate.js tests/unit/rtk-remaining-filters-5133.test.js tests/unit/rtk-grep-log-misdetect.test.js tests/unit/rtk.test.js --max-warnings=0
+```
+
+The documentation integrity command `timeout 295 node scripts/check-docs.mjs` exited 0 (`repair/docs.log`). `git diff --check` passed. The repair changes only production smart truncation, the remaining-filter coverage, the explicitly authorized heartbeat expectation, additional assertions in the three already corrected core cases, and this report. The retained gate must still be independently rerun by the orchestrator; these results are scoped repair evidence, not a merge or full-project claim.

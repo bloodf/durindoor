@@ -1,7 +1,7 @@
 // Frozen text::smart_truncate: head-biased structural selection, exact omitted count.
-// Concatenated files retain separate visible slices even when that exceeds the budget.
+// Concatenated files retain the existing per-file head AND tail windows.
 import { SMART_TRUNCATE_MAX_LINES } from "../constants.js";
-import { fileSegments } from "./headTail.js";
+import { fileSegments, headTail } from "./headTail.js";
 
 const RE_IMPORT = /^(use |import |from |require\(|#include)/;
 const RE_FUNC_SIGNATURE = /^(pub\s+)?(async\s+)?(fn|def|function|func|class|struct|enum|trait|interface|type)\s+\w+/;
@@ -32,9 +32,11 @@ export function smartTruncate(input, maxLines = SMART_TRUNCATE_MAX_LINES) {
   const lines = input.split("\n");
   if (lines.length <= maxLines) return input;
   const segments = fileSegments(lines);
-  if (!segments) return truncate(lines, maxLines).join("\n");
-  const budget = Math.max(6, Math.floor(maxLines / segments.length));
-  return segments.flatMap(segment => truncate(segment, budget)).join("\n");
+  // The local multi-file contract includes tails, omission markers and its compact
+  // shared window. Keep that stronger contract instead of spending a soft head
+  // independently in each file and hiding every file ending.
+  if (segments) return headTail(input);
+  return truncate(lines, maxLines).join("\n");
 }
 
 smartTruncate.filterName = "smart-truncate";

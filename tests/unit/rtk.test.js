@@ -522,6 +522,7 @@ describe("RTK filters", () => {
     const out = dedupLog(input);
     expect(out).toContain("repeated log line A");
     expect(out).toBe("repeated log line A\n[x20]\nunique\nanother dup\n[x10]");
+    expect(out.split("\n")).toEqual(["repeated log line A", "[x20]", "unique", "another dup", "[x10]"]);
     expect(out.length).toBeLessThan(input.length);
   });
 });
@@ -591,6 +592,8 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("5.5K");
     expect(out).not.toContain("drwx");
     expect(out).toBe("src/\nCargo.toml  1.2K\nREADME.md  5.5K");
+    expect(out).not.toContain("Summary:");
+    expect(out.endsWith("\n")).toBe(false);
   });
 
   it("ls: filters noise dirs", () => {
@@ -622,6 +625,8 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("line 0");
     expect(out).not.toContain("line 399");
     expect(out).toBe(Array.from({ length: 150 }, (_, i) => `line ${i}`).join("\n") + "\n[250 more lines]");
+    expect(out.split("\n")).toHaveLength(151);
+    expect(out).toContain("line 149\n[250 more lines]");
     expect(out.length).toBeLessThan(input.length);
   });
 

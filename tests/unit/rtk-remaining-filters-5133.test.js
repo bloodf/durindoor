@@ -108,7 +108,7 @@ describe("#5133 independent numbered and structural windows", () => {
   ])("retains a visible slice of every concatenated file: %j", (a, b, c) => {
     const headers = [a, b, c];
     const input = headers.map(h => `${h}\n${repeat("1|x", 300)}`).join("\n");
-    const smartExpected = headers.map(h => `${h}\n${repeat("1|x", 49)}\n[251 more lines]`).join("\n");
+    const smartExpected = headers.map(h => `${h}\n${repeat("1|x", 40)}\n... +240 lines truncated\n${repeat("1|x", 20)}`).join("\n");
     const numberedExpected = headers.map(h => `${h}\n${repeat("1|x", 40)}\n... +240 lines truncated (file continues)\n${repeat("1|x", 20)}`).join("\n");
     expect(smartTruncate(input)).toBe(smartExpected);
     expect(readNumbered(input)).toBe(numberedExpected);
@@ -116,8 +116,19 @@ describe("#5133 independent numbered and structural windows", () => {
     const body = { messages: [{ role: "tool", content: input }] };
     expect(compressMessages(body, true).hits[0].filter).toBe("read-numbered");
     expect(body.messages[0].content).toBe(numberedExpected);
-    // Even a tiny global budget must not erase a file.
-    expect(smartTruncate(input, 1)).toBe(headers.map(h => `${h}\n1|x\n1|x\n[298 more lines]`).join("\n"));
+    // The local concatenated-file window overrides the single-file budget.
+    expect(smartTruncate(input, 1)).toBe(smartExpected);
+  });
+  it("retains literal heads and tails in a compact four-file result", () => {
+    const input = ["a", "b", "c", "d"].flatMap(name => [`=== ${name}.ts ===`, ...Array.from({ length: 100 }, (_, i) => `${name}-${i}`)]).join("\n");
+    const expected = ["a", "b", "c", "d"].map(name => [
+      `=== ${name}.ts ===`,
+      ...Array.from({ length: 30 }, (_, i) => `${name}-${i}`),
+      "... +55 lines truncated",
+      ...Array.from({ length: 15 }, (_, i) => `${name}-${i + 85}`)
+    ].join("\n")).join("\n");
+    expect(smartTruncate(input)).toBe(expected);
+    expect(smartTruncate(input).split("\n")).toHaveLength(188);
   });
 });
 

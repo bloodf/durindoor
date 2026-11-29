@@ -75,7 +75,9 @@ describe("RTK grep detection vs timestamped logs", () => {
     expect(stats.hits.map((h) => h.filter)).toEqual(["dedup-log"]);
     expect(out.length).toBeLessThan(text.length);
     expect(out).toContain("ERROR payment failed for order 991");
-    expect(out).toContain("duplicate lines");
+    // Frozen #5133 counts the entire adjacent run, preserving both timestamped
+    // run heads and the distinct error between them.
+    expect(out).toBe("2026-10-31T12:00:00Z INFO heartbeat ok\n[x40]\n2026-10-31T12:01:00Z ERROR payment failed for order 991\n2026-10-31T12:02:00Z INFO heartbeat ok\n[x40]");
   });
 
   it("still detects real grep output whose content contains a timestamp", () => {

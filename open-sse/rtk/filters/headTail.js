@@ -1,7 +1,7 @@
 // Head+tail elision shared by smart-truncate and read-numbered. A result that
 // concatenates several files (`--- path ---`, `=== path ===`, `<file path=…>`)
 // splits the line budget per file, so no file disappears without a trace.
-import { SMART_TRUNCATE_HEAD, SMART_TRUNCATE_TAIL, SMART_TRUNCATE_MIN_LINES } from "../constants.js";
+import { READ_NUMBERED_HEAD, READ_NUMBERED_TAIL, READ_NUMBERED_MIN_LINES } from "../constants.js";
 
 const RE_FILE_HEADER = /^(?:--- \S.* ---|=== \S.* ===|<file path=.+>)\s*$/;
 
@@ -13,17 +13,20 @@ function elide(lines, headCount, tailCount, note) {
 
 export function headTail(input, note = "") {
   const lines = input.split("\n");
-  if (lines.length < SMART_TRUNCATE_MIN_LINES) return input;
+  if (lines.length < READ_NUMBERED_MIN_LINES) return input;
 
-  const starts = lines.flatMap((line, index) => RE_FILE_HEADER.test(line) ? [index] : []);
-  if (starts.length < 2) return elide(lines, SMART_TRUNCATE_HEAD, SMART_TRUNCATE_TAIL, note).join("\n");
+  const segments = fileSegments(lines);
+  if (!segments) return elide(lines, READ_NUMBERED_HEAD, READ_NUMBERED_TAIL, note).join("\n");
 
-  const budget = Math.max(6, Math.floor((SMART_TRUNCATE_HEAD + SMART_TRUNCATE_TAIL) / starts.length));
+  const budget = Math.max(6, Math.floor((READ_NUMBERED_HEAD + READ_NUMBERED_TAIL) / segments.length));
   const head = Math.ceil(budget * 2 / 3);
+  return segments.flatMap(segment => elide(segment, head + 1, budget - head, note)).join("\n");
+}
+
+// Shared by both truncators: allocate a visible slice to every concatenated file.
+export function fileSegments(lines) {
+  const starts = lines.flatMap((line, index) => RE_FILE_HEADER.test(line) ? [index] : []);
+  if (starts.length < 2) return null;
   const cuts = [...new Set([0, ...starts])];
-  return cuts.flatMap((start, index) => {
-    const segment = lines.slice(start, cuts[index + 1] ?? lines.length);
-    // +1 keeps the header line on top of the per-file budget.
-    return elide(segment, head + 1, budget - head, note);
-  }).join("\n");
+  return cuts.map((start, index) => lines.slice(start, cuts[index + 1] ?? lines.length));
 }

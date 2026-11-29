@@ -1,5 +1,5 @@
 // Handles Cursor/Codex read_file output: "  1|content\n  2|content".
-// Strategy mirrors Rust filter::smart_truncate (filter.rs): keep head+tail, drop middle.
+// Independent 120/60 window at 250 lines, shared per-file visibility protection.
 import { headTail } from "./headTail.js";
 
 const LINE_RE = /^\s*\d+\|/;

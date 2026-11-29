@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { WebSessionExecutor } from "./webSessionBase.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
-import { errorJson, extractTextFromContent, jsonResponse, readTextStream } from "./websession-utils.js";
+import { errorJson, extractTextFromContent, jsonResponse, readTextStream, withTimeoutSignal } from "./websession-utils.js";
 import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
 
 const DUCKDUCKGO_BASE = "https://duckduckgo.com";
@@ -107,7 +107,11 @@ export class DuckDuckGoWebExecutor extends WebSessionExecutor {
       "x-vqd-accept": "1"
     };
     // Fetching the VQD token is setup; only the chat send is quota-bearing.
-    const status = await transport.send(STATUS_URL, { method: "GET", headers, signal });
+    // The setup GET keeps its own 30s budget, merged with the caller signal:
+    // a stalled token request must be abandoned on that budget instead of
+    // waiting out the shared 60s header deadline of the billable chat send.
+    const setupSignal = withTimeoutSignal(signal);
+    const status = await transport.send(STATUS_URL, { method: "GET", headers, signal: setupSignal });
     const vqd4 = status.headers.get("x-vqd-4");
     const vqdHash = status.headers.get("x-vqd-hash-1");
     if (!status.ok || !vqd4 && !vqdHash) return { response: errorJson(503, "Failed to acquire DuckDuckGo VQD token"), url: STATUS_URL, headers, transformedBody: body };

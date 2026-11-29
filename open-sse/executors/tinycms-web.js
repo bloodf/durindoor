@@ -50,11 +50,11 @@ function proxyKey(proxyOptions) {
 }
 
 /**
- * The public IP that feeds the challenge signature. It is a setup probe, never
- * a charged send, and it is cached per route (the proxy options) for the IP
- * TTL. A probe that stalls, fails or returns no address falls back to the
- * cached address or to the loopback default; the caller signal still cancels
- * the probe.
+ * The public IP that feeds the challenge signature. It is a setup probe: the
+ * transport sends it without the quota-bearing marker. It is cached per route
+ * (the proxy options) for the IP TTL. A probe that stalls, fails or returns
+ * no address falls back to the cached address or to the loopback default; the
+ * caller signal still cancels the probe.
  */
 async function getPublicIp(fetcher, proxyOptions, signal) {
   const key = proxyKey(proxyOptions);

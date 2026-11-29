@@ -6,16 +6,21 @@
  * shared transport; every upstream call is answered by an inert mock, so no
  * network, provider or account is contacted.
  *
+ * Scope of the evidence: these cases drive the real executor, the real shared
+ * transport, the real quota terminal classifier and the standalone
+ * account-fallback classifier. They do not run the full chatCore request
+ * loop, so they prove the classification each layer reads, not an end-to-end
+ * replay, account-rotation or billing outcome.
+ *
  * 1. Grok Web transport catch.
  *    The reconcile merged the quota refusal and the caller abort into one raw
  *    rethrow. A caller abort whose reason is not an AbortError
- *    (AbortSignal.timeout() supplies a TimeoutError) then left the gateway
- *    holding a timeout error instead of a client abort: the quota terminal
- *    classifier answered "timeout", the request was answered 502 instead of
- *    499, and the account layer rotated to a sibling account, replaying a chat
- *    the caller had already cancelled. The split is restored: a quota refusal
- *    rethrows unchanged, a caller abort throws requestAbortError(signal.reason),
- *    which normalizes any caller reason to AbortError.
+ *    (AbortSignal.timeout() supplies a TimeoutError) then reached the gateway
+ *    as a TimeoutError, which the terminal classifier reads as a timeout
+ *    rather than a client abort, so the gateway's transport catch did not take
+ *    its client-abort branch. The split is restored: a quota refusal rethrows
+ *    unchanged, a caller abort throws requestAbortError(signal.reason), which
+ *    normalizes any caller reason to AbortError.
  *
  * 2. TinyCMS Web public IP probe.
  *    getPublicIp() lost its own 5s probe deadline and inherited the shared 60s
@@ -136,12 +141,14 @@ describe("Grok Web transport catch (#2799)", () => {
 
     // The real quota terminal classifier reads the normalized abort.
     expect(classifyQuotaTerminalReason(error, { providerSignal: controller.signal, fallback: "transport_error" })).toBe("abort");
-    // 499 is terminal for the account layer: no sibling account is tried.
+    // The standalone account-fallback classifier treats 499 as terminal.
     expect(checkFallbackError(499, "Request aborted", 0, "grok-web")).toMatchObject({ shouldFallback: false });
 
-    // Why the split matters: the raw reason is a timeout, so the merged catch
-    // settled as a timeout and answered 502, which the account layer rotates
-    // and replays on the next account.
+    // What the merged catch lost: the raw reason is a timeout, so the terminal
+    // classifier answers "timeout" and the gateway's transport catch does not
+    // take its client-abort branch. The end-to-end replay decision is not
+    // observed here: the request-aborted guards read the signal, not the
+    // error name.
     expect(classifyQuotaTerminalReason(reason, { providerSignal: controller.signal, fallback: "transport_error" })).toBe("timeout");
     expect(checkFallbackError(502, "Grok connection failed", 0, "grok-web")).toMatchObject({ shouldFallback: true });
   });
@@ -247,12 +254,12 @@ describe("TinyCMS Web public IP probe (#2799)", () => {
   });
 
   it("marks only the chat send as quota bearing", async () => {
-    const billed = [];
+    const sends = [];
     proxyFetch.mockImplementation(async (url, options = {}) => {
       const target = String(url);
       const host = new URL(target).hostname;
       wire.calls.push({ url: target, host, options });
-      billed.push({ host, quotaBearing: isQuotaBearingProviderRequest() });
+      sends.push({ host, quotaBearing: isQuotaBearingProviderRequest() });
       if (host === IP_HOST) return Response.json({ ip: PROBED_IP });
       if (target === CHALLENGE_URL) return Response.json({ ...CHALLENGE_FIXTURE });
       if (target === CHAT_URL) return Response.json(completion("hello"));
@@ -262,8 +269,10 @@ describe("TinyCMS Web public IP probe (#2799)", () => {
     const result = await gatewayExecute(new TinyCmsExecutor(), tinyCmsInput({ route: "billed" }));
 
     expect(result.response.status).toBe(200);
-    expect(billed.map((entry) => entry.quotaBearing)).toEqual([false, false, true]);
-    expect(billed.map((entry) => entry.host)).toEqual([IP_HOST, TINYCMS_HOST, TINYCMS_HOST]);
+    // The shared transport marks the send that spends the account's quota; the
+    // IP lookup and the challenge are setup sends and carry no marker.
+    expect(sends.map((entry) => entry.quotaBearing)).toEqual([false, false, true]);
+    expect(sends.map((entry) => entry.host)).toEqual([IP_HOST, TINYCMS_HOST, TINYCMS_HOST]);
   });
 
   it("aborts a stalled probe at the 5s local bound, far below the shared header deadline", async () => {
@@ -290,7 +299,7 @@ describe("TinyCMS Web public IP probe (#2799)", () => {
     expect(chatCalls()[0].options.headers["x-secure-client-ip"]).toBe(FALLBACK_IP);
   });
 
-  it("treats caller cancellation during the probe as terminal and sends no billable chat", async () => {
+  it("treats caller cancellation during the probe as terminal and sends no chat", async () => {
     wire.ip.mode = "stall";
     const controller = new AbortController();
 

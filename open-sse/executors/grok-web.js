@@ -395,8 +395,9 @@ export class GrokWebExecutor extends WebSessionExecutor {
       // the quota layer can answer 503. A caller abort rethrows as
       // requestAbortError(signal.reason), which normalizes any caller reason
       // (AbortSignal.timeout() supplies a TimeoutError) to an AbortError. The
-      // gateway reads that name to answer 499 and to keep the request terminal
-      // instead of rotating to a sibling account and replaying the chat.
+      // gateway classifies the thrown error by name: an AbortError takes the
+      // client-abort branch (499), while a raw TimeoutError does not and is
+      // answered as a transport failure instead.
       if (isQuotaDispatchUnavailable(err)) throw err;
       if (signal?.aborted) throw requestAbortError(signal.reason);
       log?.error?.("GROK-WEB", `Fetch failed: ${err.message || String(err)}`);

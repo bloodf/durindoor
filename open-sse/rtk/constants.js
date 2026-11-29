@@ -8,7 +8,8 @@ export const GIT_DIFF_HUNK_MAX_LINES = 100;    // per-hunk line cap
 export const GIT_DIFF_MAX_LINES = 500;         // whole-diff line budget
 export const GIT_DIFF_CONTEXT_KEEP = 3;        // last leading context lines per hunk
 export const GIT_DIFF_CONTEXT_BUDGET_DIVISOR = 10; // diff-wide leading-context budget divisor
-export const GIT_LOG_MAX_LINES = 200;          // gitLog line cap
+export const GIT_LOG_MAX_COMMITS = 50;         // gitLog commit cap
+export const GIT_LOG_BODY_LINES = 3;           // retained message lines per commit
 export const DEDUP_LINE_MAX = 2000;            // dedupLog truncation cap
 
 // Rust pipe_cmd.rs parity caps
@@ -18,10 +19,6 @@ export const GREP_PER_FILE_MAX = 10;           // match rust: matches.iter().tak
 export const GREP_MIN_HIT_RATIO = 0.6;
 export const FIND_PER_DIR_MAX = 10;            // match rust: files.iter().take(10)
 export const FIND_TOTAL_DIR_MAX = 20;          // match rust: dirs.iter().take(20)
-
-// git status caps (rust config::limits())
-export const STATUS_MAX_FILES = 10;            // config::limits().status_max_files
-export const STATUS_MAX_UNTRACKED = 10;        // config::limits().status_max_untracked
 
 // ls compact_ls (rtk/src/cmds/system/ls.rs)
 export const LS_EXT_SUMMARY_TOP = 5;           // top-N extensions in summary

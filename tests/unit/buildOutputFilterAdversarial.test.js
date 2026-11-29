@@ -376,14 +376,14 @@ describe("PR #1175 - porcelain regression deeper", () => {
     expect(filter).toBe(gitStatus);
   });
 
-  it("manual gitStatus() call on workdir-only porcelain still parses correctly", () => {
+  it("manual gitStatus() preserves every workdir-only porcelain row", () => {
     const input = [
       " M src/a.js",
       " M src/b.js",
       " D src/c.js"
     ].join("\n");
     const out = gitStatus(input);
-    expect(out).toContain("Modified: 3 files");
+    expect(out).toBe(" M src/a.js\n M src/b.js\n D src/c.js");
   });
 });
 

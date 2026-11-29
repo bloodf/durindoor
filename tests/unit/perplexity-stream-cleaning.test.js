@@ -101,6 +101,52 @@ async function streamCleaned(cumulative) {
   return contents;
 }
 
+// A markdown block carries the answer without the trimming the plain text
+// event applies, so the scanner sees exactly the characters under test.
+async function streamMarkdownText(text) {
+  const payloads = [
+    `data: ${JSON.stringify({
+      blocks: [{ intended_usage: "markdown", markdown_block: { chunks: [text], progress: "DONE" } }],
+      status: "COMPLETED",
+    })}\n\n`,
+    "data: [DONE]\n\n",
+  ];
+  let index = 0;
+  const encoder = new TextEncoder();
+  transport.state.next = () => new Response(new ReadableStream({
+    async pull(controller) {
+      if (index >= payloads.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(encoder.encode(payloads[index]));
+      index += 1;
+    },
+  }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+
+  const { response } = await new PerplexityWebExecutor().execute({
+    model: "pplx-auto",
+    body: { messages: [{ role: "user", content: "inert" }], stream: true },
+    stream: true,
+    credentials: {},
+  });
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let raw = "";
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    raw += decoder.decode(chunk.value, { stream: true });
+  }
+  const contents = [];
+  for (const line of raw.split("\n")) {
+    if (!line.startsWith("data: {")) continue;
+    const content = JSON.parse(line.slice(6)).choices[0].delta.content;
+    if (isString(content)) contents.push(content);
+  }
+  return contents;
+}
+
 describe("perplexity streamed cleanup #2788", () => {
   it("emits the cleaned delta after a raw citation and later text", async () => {
     const contents = await streamCleaned(["See [1] ok", "See [1] ok now"]);
@@ -167,5 +213,46 @@ describe("perplexity streamed cleanup #2788", () => {
     expect(contents).toEqual(["Go", " Keep", " on"]);
     expect(contents.join("")).toBe("Go Keep on");
     expect(await streamCleaned(["1 < 2", "1 < 2 ok"])).toEqual(["1 < 2", " ok"]);
+  });
+
+  // A literal extended keyword is prose, not a control: the character behind
+  // "response" is a word character, so no word boundary follows it and the
+  // scanner must not hold it back. The first chunk therefore reaches the
+  // client right away instead of waiting for a delimiter that never comes.
+  it("keeps a literal extended response keyword and emits the first chunk at once", async () => {
+    const extra = await streamCleaned([
+      "Keep </response_extra> literal",
+      "Keep </response_extra> literal now",
+    ]);
+    expect(extra[0]).toBe("Keep </response_extra> literal");
+    expect(extra.join("")).toBe("Keep </response_extra> literal now");
+
+    const suffixed = await streamCleaned([
+      "Keep </responsex> literal",
+      "Keep </responsex> literal now",
+    ]);
+    expect(suffixed[0]).toBe("Keep </responsex> literal");
+    expect(suffixed.join("")).toBe("Keep </responsex> literal now");
+  });
+
+  // The response scan must not re-case the rest of the answer for every
+  // literal "<" it meets, which made the inspected characters grow with the
+  // square of the answer length. "1 < 2 " repeated 8/16/32 times is 48/96/192
+  // characters; the scan inspects 80/168/344 of them now, against 200/784/3104
+  // before. The bound below is an upper limit only, so an implementation that
+  // compares case-insensitively without lowercasing the answer still passes.
+  it("inspects a bounded prefix per literal less-than", async () => {
+    for (const repeats of [8, 16, 32]) {
+      const text = "1 < 2 ".repeat(repeats);
+      const spy = vi.spyOn(String.prototype, "toLowerCase");
+      let inspected = 0;
+      try {
+        await streamMarkdownText(text);
+        for (const context of spy.mock.contexts) inspected += String(context ?? "").length;
+      } finally {
+        spy.mockRestore();
+      }
+      expect(inspected).toBeLessThanOrEqual(4 * text.length);
+    }
   });
 });

@@ -11,7 +11,7 @@ the commit that last updated this file.
 | Legacy `Card`, `Modal`, `Drawer`, `Pagination` compose the `shared/ui` primitive | Done in earlier commits; each file in `shared/components` is an adapter |
 | Remove the `Drawer` and `Pagination` adapters, which have no production importer | Open. Stories and `ui-production-shared-overlays.test.js` still cover them, so removal also removes tests |
 | `Button`, `Input`, `Badge` | Open. Their headers record that the `shared/ui` props cannot keep the current DOM and styling |
-| `Select`, `Toggle`, `SegmentedControl` | Open. Still separate implementations |
+| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select and SegmentedControl remain separate |
 | `Tooltip` | Done. The legacy file composes the `shared/ui` tooltip |
 | V5 `DataTable` and `Forms` as a third set | Open |
 

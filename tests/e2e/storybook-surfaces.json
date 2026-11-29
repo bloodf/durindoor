@@ -23707,6 +23707,26 @@
       "historicalSourceApprovals": []
     },
     {
+      "id": "src/app/(dashboard)/dashboard/profile/PasskeysCard.jsx#PasskeysCard",
+      "sourcePath": "src/app/(dashboard)/dashboard/profile/PasskeysCard.jsx",
+      "symbol": "PasskeysCard",
+      "sourceSha256": "5cbb8d08c57a3be68bd480b0d5cc1c81bef3b38a0f0fb9450b17aa13712b0a40",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/profile/RoutingSettingsSection.jsx#RoutingSettingsSection",
       "sourcePath": "src/app/(dashboard)/dashboard/profile/RoutingSettingsSection.jsx",
       "symbol": "RoutingSettingsSection",
@@ -23730,7 +23750,7 @@
       "id": "src/app/(dashboard)/dashboard/profile/SecuritySettingsSection.jsx#SecuritySettingsSection",
       "sourcePath": "src/app/(dashboard)/dashboard/profile/SecuritySettingsSection.jsx",
       "symbol": "SecuritySettingsSection",
-      "sourceSha256": "8b467c441cf03f9f25e7e121414261aa5fd306ec77140e023de8116197d6cfd4",
+      "sourceSha256": "7ff7ccc7d0ab4ddb76506d5d1e7abc31a6d7a6f49b926c09219091286461f8d0",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -46253,7 +46273,7 @@
       "id": "src/app/login/LoginView.js#LoginView",
       "sourcePath": "src/app/login/LoginView.js",
       "symbol": "LoginView",
-      "sourceSha256": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+      "sourceSha256": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -46283,7 +46303,7 @@
             "password-login"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "LoginView.jsx renders Durin Door heading; Default play mounts actual LoginPage and finds Password input."
@@ -46297,7 +46317,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Stateful harness renders actual LoginView and types into controlled password input.",
@@ -46312,7 +46332,7 @@
             "oidc-and-password"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual LoginView receives both-mode props.",
@@ -46327,7 +46347,7 @@
             "rate-limit"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual LoginView retryAfter prop.",
@@ -46342,7 +46362,7 @@
             "password-change"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual LoginView proof/mustChange props.",
@@ -46360,7 +46380,7 @@
           ],
           "proposedSourceEvidence": "error/resetHint props.",
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           }
         },
@@ -46373,7 +46393,7 @@
             "oidc-only"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual LoginView configured OIDC-only props.",
@@ -46388,7 +46408,7 @@
             "oidc-recovery"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual LoginView misconfigured OIDC props; play asserts warning and required password.",
@@ -46404,7 +46424,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/LoginView.js": "5002136c4b173ac5ea2c5505316a5b2f24eca01ac7fa1415fc58b08d3bf13d2e",
+            "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual route state machine renders owned LoginView MFA error form.",
@@ -46593,7 +46613,7 @@
       "id": "src/app/login/page.js#LoginPage",
       "sourcePath": "src/app/login/page.js",
       "symbol": "LoginPage",
-      "sourceSha256": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+      "sourceSha256": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -46621,7 +46641,7 @@
             "password"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Direct actual page, auth status fixture resolves; play awaits password.",
@@ -46637,7 +46657,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Real page form submission rejected by fixture; reset hint remains visible.",
@@ -46653,7 +46673,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Real password submit enters second-factor form.",
@@ -46669,7 +46689,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Real MFA verify request rejected; input clears.",
@@ -46685,7 +46705,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual login response proof drives password update form.",
@@ -46700,7 +46720,7 @@
             "remote-default-blocked"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual login response without proof drives remote-access denial.",
@@ -46715,7 +46735,7 @@
             "no-password"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual auth status hasPassword=false.",
@@ -46731,7 +46751,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Actual auth status selects configured OIDC-only mode, password input absent.",
@@ -46748,7 +46768,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/login/page.js": "71bffac6aa0e3d97636d89acbb464143c8582cb72793e14891fc17a6a3396fc6",
+            "src/app/login/page.js": "78635ed41b5161105441649fc4e44f17f0d1cadbbf84ef17b13d24b9999dc811",
             "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
           },
           "proposedSourceEvidence": "Real change-password submission handles reauthenticate response and clears password.",
@@ -77358,6 +77378,46 @@
       }
     },
     {
+      "storyId": "v5-review-pages-pages-checkin--loading",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-checkin-checkinclient.stories.jsx",
+      "sourceSha256": "feccc1bb361ca13a866f5b4085896c0f1d45497d8a8fe7c900b21af60fe16dec",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-pages-checkin--populated",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-checkin-checkinclient.stories.jsx",
+      "sourceSha256": "feccc1bb361ca13a866f5b4085896c0f1d45497d8a8fe7c900b21af60fe16dec",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-pages-checkin--empty",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-checkin-checkinclient.stories.jsx",
+      "sourceSha256": "feccc1bb361ca13a866f5b4085896c0f1d45497d8a8fe7c900b21af60fe16dec",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-pages-checkin--load-error",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-checkin-checkinclient.stories.jsx",
+      "sourceSha256": "feccc1bb361ca13a866f5b4085896c0f1d45497d8a8fe7c900b21af60fe16dec",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
       "storyId": "v5-review-pages-cli-tools-clitoolspageclient--catalog",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-cli-tools-clitoolspageclient.stories.jsx",
       "sourceSha256": "30439aa9012a7e68c2db5bf10b8c086735553bbc9e2decfcb900fd8bc9070684",
@@ -84451,6 +84511,46 @@
       "storyId": "v5-review-pages-usage-monitoring-widgets--recovery",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-monitoringwidgets.stories.jsx",
       "sourceSha256": "a953bf4d8aa032aad83feef88f8206b58cc77284ba130758ab1528093e362661",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-glmresetcardsmodal--loading",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-glmresetcardsmodal.stories.jsx",
+      "sourceSha256": "a7706e1f11f2c906d282931ec44f0017e14fbeb877db90ac89fbad9484cdd791",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-glmresetcardsmodal--populated",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-glmresetcardsmodal.stories.jsx",
+      "sourceSha256": "a7706e1f11f2c906d282931ec44f0017e14fbeb877db90ac89fbad9484cdd791",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-glmresetcardsmodal--empty",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-glmresetcardsmodal.stories.jsx",
+      "sourceSha256": "a7706e1f11f2c906d282931ec44f0017e14fbeb877db90ac89fbad9484cdd791",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-glmresetcardsmodal--load-error",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-glmresetcardsmodal.stories.jsx",
+      "sourceSha256": "a7706e1f11f2c906d282931ec44f0017e14fbeb877db90ac89fbad9484cdd791",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -106215,10 +106315,10 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "0257950122f915bb14a7435518ce1a67cf190d2d00840c26e58427c15551ebc7",
-    "sourceCensusSha256": "1b871c8fbf8fb15219f5e5bd59e3b26e28ef63eaa70f4203fda3a046639d2f47",
-    "pendingRows": 478,
+    "sourceCensusSha256": "ee76342839ef087bb4ed9152547f44fd9beaf6e7423bcde41868dcfb7e33a696",
+    "pendingRows": 479,
     "retainedApprovedRows": 192,
-    "pendingReferences": 1500,
+    "pendingReferences": 1508,
     "runtimeStatus": "pending"
   }
 }

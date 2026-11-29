@@ -1,3 +1,4 @@
+import { annotateChatDirectResponse } from "open-sse/services/combo.js";
 import { recordTokenSaverEvent } from "@/lib/usageDb";
 import { createSingleModelContext, createLoopState } from "./singleModel/context.js";
 import { resolveModel } from "./singleModel/resolveModel.js";
@@ -89,5 +90,6 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
     const dispatch = ctx.dispatchNestedCombo;
     ctx.dispatchNestedCombo = (nested) => dispatch({ ...nested, visibilitySnapshot: ctx.visibilitySnapshot, parentVisibilityContext: ctx.visibilityContext });
   }
-  return runSingleModelChat(ctx);
+  const response = await runSingleModelChat(ctx);
+  return ctx.provider ? annotateChatDirectResponse({ requestedModel: modelStr, provider: ctx.provider, model: ctx.model }, response) : response;
 }

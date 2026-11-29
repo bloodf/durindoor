@@ -276,7 +276,10 @@ describe("combo fallback", () => {
       log: { info: vi.fn(), warn: vi.fn() },
       comboName: "usage-limit", comboStrategy: "fallback",
     });
-    expect(response).toBe(success);
+    expect(response.status).toBe(success.status);
+    expect(response.statusText).toBe(success.statusText);
+    expect(response.body).toBe(success.body);
+    expect(response.headers.get("x-durindoor-combo")).toBe("usage-limit");
     expect(handleSingleModel.mock.calls.map((call) => call[1])).toEqual(models);
   });
 });

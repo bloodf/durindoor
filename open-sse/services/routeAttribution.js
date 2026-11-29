@@ -1,10 +1,28 @@
 import { isString } from "../../src/shared/utils/typeChecks.js";
-import { ROUTE_ATTRIBUTION } from "../config/routeAttribution.js";
+import { LEGACY_ROUTE_HEADERS, ROUTE_ATTRIBUTION } from "../config/routeAttribution.js";
+import { copyServedRouteProvenance, readServedRouteProvenance } from "../utils/routeResponseHeaders.js";
 
 // Only responses annotated in this module may contribute nested attribution.
 const trustedAttribution = new WeakMap();
 
-const EXPOSED_HEADERS = Object.values(ROUTE_ATTRIBUTION.headers);
+const EXPOSED_HEADERS = [...new Set(Object.values(ROUTE_ATTRIBUTION.headers))];
+
+function routeHeadersDisabled() {
+  return /^(?:0|false)$/i.test(process.env.DURINDOOR_ROUTE_HEADERS || "");
+}
+
+// Only a model this process recorded is a served route. A header, including a
+// real registry id, does not become that record.
+function truthfulModel(value) {
+  return isString(value) && value !== "" && value !== "unknown" && !/^unknown-\d+$/.test(value);
+}
+
+function displayValues(response, values) {
+  const name = ROUTE_ATTRIBUTION.headers.model;
+  const local = readServedRouteProvenance(response)?.model;
+  if (truthfulModel(local)) return values[name] === local ? values : { ...values, [name]: local };
+  return values;
+}
 
 export function safeToken(value) {
   return (isString(value) && Object(value) !== value ? value : "")
@@ -32,17 +50,54 @@ export function unique(values) {
   return [...new Set(values.filter(Boolean))].slice(0, ROUTE_ATTRIBUTION.maxAttempts);
 }
 
-export function withHeaders(response, values) {
+const LEGACY_EXPOSE = new Set(LEGACY_ROUTE_HEADERS.map(name => name.toLowerCase()));
+
+// Opt-out skips new metadata. It still removes forged legacy attribution names
+// and their CORS exposure. Truthful served-route headers stay. The enabled
+// path filters the same exposure names before it appends the public list.
+export function stripLegacyRouteHeaders(response) {
   if (!(response instanceof Response)) return response;
   const headers = new Headers(response.headers);
+  let changed = false;
+  for (const name of LEGACY_ROUTE_HEADERS) {
+    if (headers.has(name)) {
+      headers.delete(name);
+      changed = true;
+    }
+  }
+  const rawExpose = headers.get("access-control-expose-headers");
+  if (rawExpose != null) {
+    const parts = rawExpose.split(",").map(value => value.trim()).filter(Boolean);
+    const kept = parts.filter(name => !LEGACY_EXPOSE.has(name.toLowerCase()));
+    if (kept.length !== parts.length) {
+      changed = true;
+      if (kept.length === 0) headers.delete("access-control-expose-headers");
+      else headers.set("access-control-expose-headers", kept.join(", "));
+    }
+  }
+  if (!changed) return response;
+  const wrapped = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+  return copyServedRouteProvenance(response, wrapped);
+}
+
+export function withHeaders(response, values) {
+  if (!(response instanceof Response)) return response;
+  if (routeHeadersDisabled()) return stripLegacyRouteHeaders(response);
+  const headers = new Headers(response.headers);
   for (const name of EXPOSED_HEADERS) headers.delete(name);
+  for (const name of LEGACY_ROUTE_HEADERS) headers.delete(name);
   for (const [name, value] of Object.entries(values)) {
     if (value != null && value !== "") {
       headers.set(name, String(value));
     }
   }
   const exposed = (headers.get("Access-Control-Expose-Headers") || "")
-    .split(",").map(value => value.trim()).filter(Boolean);
+    .split(",").map(value => value.trim()).filter(Boolean)
+    .filter(name => !LEGACY_EXPOSE.has(name.toLowerCase()));
   const seen = new Set(exposed.map(value => value.toLowerCase()));
   for (const name of EXPOSED_HEADERS) {
     if (!seen.has(name.toLowerCase())) exposed.push(name);
@@ -97,7 +152,7 @@ export function annotateComboResponse({ comboName, selectedModel, attemptedModel
     [headers.attemptedModels]: unique([...currentAttempts, ...priorAttempts]).join(","),
     [headers.model]: actualModel,
     [headers.routerModel]: actualModel,
-    [headers.combo]: "true",
+    [headers.combo]: combo,
   });
 }
 
@@ -105,9 +160,13 @@ export function annotateComboResponse({ comboName, selectedModel, attemptedModel
 // Internal metadata survives only on the exact returned Response, not copies/clones.
 function annotateTrusted(response, values) {
   if (!(response instanceof Response)) return response;
-  const wrapped = withHeaders(response, values);
-  // Direct annotations reset stale combo state without touching unrelated headers.
+  if (routeHeadersDisabled()) return stripLegacyRouteHeaders(response);
+  const wrapped = withHeaders(response, displayValues(response, values));
+  copyServedRouteProvenance(response, wrapped);
+  // Direct annotations clear a combo flag. A truthful public combo name stays
+  // when this annotation itself recorded one. Unrelated headers are not touched.
   if (!values[ROUTE_ATTRIBUTION.headers.combo]) wrapped.headers.delete(ROUTE_ATTRIBUTION.headers.combo);
+  // Trust is the locally computed record, never the display header or upstream.
   trustedAttribution.set(wrapped, new Headers(values));
   return wrapped;
 }

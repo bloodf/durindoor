@@ -137,8 +137,12 @@ describe("combo empty-stream failover (#3463)", () => {
     }, { consume: false });
 
     expect(attempted).toEqual(["p1/first"]);
-    expect(response).toBe(first);
+    expect(response.status).toBe(first.status);
+    expect(response.statusText).toBe(first.statusText);
+    expect(response.body).toBe(first.body);
+    expect(response.headers.get("x-durindoor-combo")).toBe("empty-stream-test");
     expect(first.bodyUsed).toBe(false);
+    expect(response.bodyUsed).toBe(false);
   });
 
   it("treats null non-stream chat content as empty and falls through", async () => {

@@ -169,6 +169,16 @@ describe("gitLog filter", () => {
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5");
     expect(out).toContain("Add auth middleware");
     expect(out).toContain("More body detail should be dropped.");
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "",
+      "    Add auth middleware",
+      "",
+      "    More body detail should be dropped.",
+      "    This is padding that consumes tokens.",
+    ].join("\n"));
   });
 
   it("keeps decorated commit headers and short body", () => {
@@ -177,6 +187,15 @@ describe("gitLog filter", () => {
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)");
     expect(out).toContain("Add auth middleware");
     expect(out).toContain("Body detail should be dropped.");
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "",
+      "    Add auth middleware",
+      "",
+      "    Body detail should be dropped.",
+    ].join("\n"));
   });
 
   it("handles git log --parents commit headers", () => {
@@ -198,6 +217,16 @@ describe("gitLog filter", () => {
     expect(out).not.toContain("Padding body detail should be dropped.");
     expect(out).toContain("[+1 lines omitted]");
     expect(out).toContain("Body detail should be dropped.");
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5 def5678abc1234def5678abc1234def5678a",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Subject: Merge branch",
+      "  Body detail should be dropped.",
+      "  More body detail should be dropped.",
+      "  Even more body detail should be dropped.",
+      "  [+1 lines omitted]",
+    ].join("\n"));
   });
 
   it("preserves git log --pretty=fuller metadata", () => {
@@ -306,6 +335,15 @@ describe("gitLog filter", () => {
     expect(out).toContain("src/main.js | 3 ++-");
     expect(out).toContain("1 file changed, 2 insertions(+), 1 deletion(-)");
     expect(out).toContain("verbose body line omitted by RTK");
+    expect(out).toBe([
+      "* commit abc1234def5678abc1234def5678abc1234def5",
+      "| Author: Dev One <dev1@example.com>",
+      "| Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Subject: Fix typo",
+      "  verbose body line omitted by RTK",
+      "  src/main.js | 3 ++-",
+      "  1 file changed, 2 insertions(+), 1 deletion(-)",
+    ].join("\n"));
   });
 
   it("keeps git log --numstat file-level rows", () => {
@@ -375,6 +413,29 @@ describe("gitLog filter", () => {
     const outLines = out.split("\n").filter(l => l.length > 0);
     expect(outLines.length).toBeLessThanOrEqual(21); // 20 commits + optional skipped note
     expect(out).toContain("... (30 more commits)");
+    expect(out).toBe([
+      "commit 0000000000000000000000000000000000000000",
+      "commit 0000000000000000000000000000000000000001",
+      "commit 0000000000000000000000000000000000000002",
+      "commit 0000000000000000000000000000000000000003",
+      "commit 0000000000000000000000000000000000000004",
+      "commit 0000000000000000000000000000000000000005",
+      "commit 0000000000000000000000000000000000000006",
+      "commit 0000000000000000000000000000000000000007",
+      "commit 0000000000000000000000000000000000000008",
+      "commit 0000000000000000000000000000000000000009",
+      "commit 0000000000000000000000000000000000000010",
+      "commit 0000000000000000000000000000000000000011",
+      "commit 0000000000000000000000000000000000000012",
+      "commit 0000000000000000000000000000000000000013",
+      "commit 0000000000000000000000000000000000000014",
+      "commit 0000000000000000000000000000000000000015",
+      "commit 0000000000000000000000000000000000000016",
+      "commit 0000000000000000000000000000000000000017",
+      "commit 0000000000000000000000000000000000000018",
+      "commit 0000000000000000000000000000000000000019",
+      "... (30 more commits)",
+    ].join("\n"));
   });
 
   it("preserves input when compressed output inflates", () => {
@@ -422,6 +483,18 @@ describe("RTK filters", () => {
     expect(out).not.toContain('(use "git add');
     expect(out).toContain("src/a.js");
     expect(out.length).toBeLessThan(input.length);
+    expect(out).toBe([
+      "On branch main",
+      "Your branch is up to date with 'origin/main'.",
+      "Changes not staged for commit:",
+      "\tmodified:   src/a.js",
+      "\tmodified:   src/b.js",
+      "\tnew file:   src/c.js",
+      "\tdeleted:    src/old.js",
+      "Untracked files:",
+      "\tnotes.txt",
+      "no changes added to commit",
+    ].join("\n"));
   });
 
   it("grep groups matches by file and caps per-file lines (Rust format)", () => {

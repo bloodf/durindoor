@@ -294,3 +294,98 @@ under `/var/tmp/dd-orq.finish4850/`:
   Protected-path name diff is empty. `routeResponseHeaders.js` is the
   authorized provenance handoff only. No manifest, lockfile, `#5802` test,
   affinity, fallback-status or compact file changed.
+
+## Decision-1 public identities
+
+The historical paragraph above records the wiring commit. This later caller
+correction closes the registry-membership half of that gap. It does not claim
+a live provider or a whole-release pass.
+
+`publicRouteModel` accepts a registry id, alias, or `aliases` entry plus the
+actual model name. `registry.models` membership is not provenance. A canonical
+provider may serve a non-seeded custom or discovered model. A pin
+(`|fp|`) is still `unknown`.
+
+Requested identity is independent. A request that is itself a registry leaf
+stays, even when the resolved leaf is `unknown`. A non-private spelling stays
+only when the resolved leaf is public. A custom node id, a pin, an unresolved
+bare name, or an upstream header cannot mint a public name. Unproven combo
+positions stay `unknown-1`, `unknown-2`, and so on.
+
+Compatible nodes stay `unknown`. `getModelInfo` matches `node.prefix` and
+returns `{ provider: node.id, model }`. `resolveModel` copies those two fields
+onto `ctx`. The configured public prefix is not on the caller. Inferring it
+from the request string would trust an unconfigured prefix. No second
+`getProviderNodes` or `getModelInfo` lookup was added.
+
+Handoff required before a configured prefix can be published. Do not implement
+it in this write set:
+
+- `src/sse/services/model.js`: when the match is the configured prefix, return
+  `publicProvider: node.prefix`. A raw node id match must not set it.
+- `src/sse/handlers/chat/singleModel/resolveModel.js`: copy `publicProvider`
+  onto `ctx`.
+- `src/sse/handlers/chat/singleModel.js` can then pass that field into
+  `annotateChatDirectResponse`.
+
+Until that handoff, a configured prefix such as `mirai4850/model` resolves to
+the private node id inside the real resolver and is withheld from headers.
+An unconfigured prefix does not resolve to that node and is not published.
+
+Real chat success handlers spread `resolvedModelHeaders(provider, model)`, so
+the core model header is `provider/model` (for example `openai/gpt-4o`), not a
+bare name. The new fixture does the same. With route metadata off, that core
+model header and its context window stay, and the new route fields are absent.
+`withRouteResponseHeaders` does not add provider or attempts on that path.
+
+A locally recorded served model is kept when the attribution leaf is `unknown`
+only if the value is safe: a registry-qualified name, or a bare name with no
+provider prefix. A pin, a private node id, or any other non-registry qualified
+prefix is dropped, including the `provider/model` value `resolvedModelHeaders`
+wrote for that node. Context window and attempt count stay. A registry
+`x-durindoor-provider` stays. A node id, pin, or other non-registry provider
+header is removed. The direct node dispatch therefore keeps context and
+attempts and does not keep `nodeId/model`. The protected combo contract that
+records a bare safe name is unchanged, because combo finish does not call this
+scrub.
+
+### Rejected generic findings
+
+F6 and F7 are not frozen-contract defects. Frozen source uses
+`selectedModel: "failed"` on exhausted responses. `currentAttempts` is
+`unique(attemptedModels.map(safeToken))`, and `fallbackCount` uses that unique
+list. A native exhausted `model: "failed"` response has
+`servedRouteProvenance = null`. A repeated exact public model dedupes and the
+fallback count stays 0. This correction does not unify `failed` with
+`unknown`, does not change helper dedup, and does not count physical accounts.
+
+The only adapter-specific risk would be two already-proven public aliases
+collapsed to one canonical id before that helper. The real-resolver fixture
+does not put two such aliases in one attempt list. The `cx/...` case is one
+direct leaf whose requested spelling stays `cx/...` and whose resolved id is
+`codex/...`. No deviation is shown. No extra case was added. F8's requested
+public identity is the correction above. The dynamic node prefix remains the
+handoff. F9 has no demonstrated bug and no change.
+
+### Evidence for this correction
+
+`timeout 295`, `env -i`, private HOME/DATA_DIR/TMPDIR/cache under
+`/var/tmp/dd-orq.public4850/`. Root `pnpm install --frozen-lockfile` reused
+the store, downloaded 0 packages, and did not change a lockfile. `tests/`
+uses the parent tests `node_modules` because `tests/pnpm-lock.yaml` matches.
+No full suite, build, service, or provider traffic.
+
+- Seven-file Vitest, 7 files / 71 tests, exit 0,
+  `/var/tmp/dd-orq.public4850/tmp/vitest.log`.
+- ESLint on `open-sse/services/combo.js` and
+  `tests/unit/route-attribution-public-models-4850.test.js`: exit 0,
+  `/var/tmp/dd-orq.public4850/tmp/eslint.log`.
+- Oxlint `.oxlintrc.json` on `open-sse/services/combo.js`: exit 0, 0 warnings
+  and 0 errors, `/var/tmp/dd-orq.public4850/tmp/oxlint.log`.
+
+Residuals: `resolveModel.js`, `context.js`, `src/sse/services/model.js`,
+`postProcess.js`, and both route-attribution modules are unchanged. The scrub
+lives in the combo adapter. An unresolved bare name still 404s with that name
+in the body and is not annotated. Operator-off still leaves a registry-qualified
+core model header. A compatible-node public prefix cannot be published until
+the handoff above. No live provider and no whole-release claim.

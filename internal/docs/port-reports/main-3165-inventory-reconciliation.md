@@ -187,3 +187,29 @@ The correction changes only those two specifiers to `open-sse/services/catalogs/
 On fixture commit `4638347430dff2e637d7ecbd8c9691748d9a7f6d`, one private command ran the two corrected fixtures and the three focused files: `cd tests && node node_modules/vitest/vitest.mjs run unit/frozen-existing-contract-4959.test.js unit/qwen-cloud-region-discovery-2034.test.js unit/1300-v5-storybook-inventory.test.js unit/vitest-config-runtime.test.js unit/vitest-projects-classifier.test.js --maxWorkers=2`. Exit 0. Five files, 89 tests passed, 0 failed: classifier 43, Clinepass contract 2, config runtime 2, Qwen discovery 39, strict inventory 3. The Clinepass case still printed `Could not fetch System One provider nodes` and passed. Guards on that commit passed: non-empty report, config blob `f473e268cf8a820d0a04e42d02138b6ba4da1503`, empty known-fails blob, and ancestry of `3165f9f925`, `44c38b7b89`, `4dc15e6a50`, and `1a790a2b16`. Log: `/var/tmp/dd-orq.DqYYcQ/tmp/focused-after.log`.
 
 This documentation commit does not change source, inventory, config, or tests. Root integration was still `759f20a25574ccec2285060c79ed631e7e4c240f` before the commit. No full suite, browser, main push, or live qualification is claimed.
+
+
+## Canonical successor after combo, Check-in and GLM story integration
+
+Exact input base: `ca8351c814d1e0705b504e8b1f199bdaa7cff40d`. This is the current private integration ref and includes qualified Check-in `4f1ac7bbb4f369d0fb9f9d1ffa45495194907053`, the combo UI, and the integrated Check-in and GLM story registrations. The latest implementer instruction resumed this work after the earlier #2792 generation hold. No accepted #2792 successor is included or claimed. Any subsequent Modal source change requires regeneration before the writer is released.
+
+Built the actual integrated source with `pnpm run storybook:build`, then ran `node scripts/sync-storybook-inventory.mjs --write`. Both exited 0 under a stripped environment with disposable HOME, DATA_DIR, cache and temporary directories in `/var/tmp/dd-storybook-7w0qc8qi`; each command used `timeout 295`. Build warnings are retained in `storybook-build.log`; no browser or runtime qualification is claimed.
+
+Generated inventory: 670 source rows, 192 retained approved rows, 478 pending rows, 1512 reference rows, 12 approved references, 1500 pending references, and 6 historical rows. The built catalog contains 2554 stories. All approved rows and reference records are unchanged from the base. The generator added four pending scenario associations each to CheckinClient and GlmResetCardsModal. Combo and navigation hashes were already current in the base and remain unchanged. No approval was granted.
+
+Built-index SHA-256: `0257950122f915bb14a7435518ce1a67cf190d2d00840c26e58427c15551ebc7`. Source-census SHA-256: `1b871c8fbf8fb15219f5e5bd59e3b26e28ef63eaa70f4203fda3a046639d2f47`.
+
+Exact input-source snapshot: `/var/tmp/dd-storybook-7w0qc8qi/input-source.json`, SHA-256 `34a86a152a0e750f05064357855ccfc5f952bd52b9b1d67e08be4c04c992c98b`. This sorted path-to-SHA-256 map covers tracked src and .storybook inputs, inventory generator and validator, root package/lockfile and Vitest config. It was recorded before generation and compared against the source with no drift. Relevant input hashes:
+
+- `src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx`: `ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672`
+- `src/shared/components/ComboPromptFields.js`: `8061e2e5e80408baa0f7a7fa196798b2b8e63fca6b26da4431a8dbac85f387e1`
+- `src/app/(dashboard)/dashboard/checkin/page.js`: `ec49c63231e87402169c3d547ecd879ddf08f955ea2c7fed07494146f7e7c3be`
+- `src/app/(dashboard)/dashboard/checkin/CheckinClient.js`: `04199956c6172ebadd5068f985ac1ec46b1628a1d4f122f9e167fcb9d8704f14`
+- `src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx`: `c4e5bbdbbb948500af2a0448c303dee9f90322e335abe516b04f4acc18c1f88f`
+- `src/shared/components/SidebarNavIcons.js`: `ed2616352bfba512f291d0a5b319cdb24651723ab5e41d60ab74a26c7de4a083`
+- `src/shared/ui/shell/Sidebar.jsx`: `7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000`
+- `src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js`: `0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d`
+
+Reviewed public `3165f9f925db8f24201d7747f3632aef82951e31` remains an ancestor. Vitest config blob remains `f473e268cf8a820d0a04e42d02138b6ba4da1503`. Production source, validators, tests, and baseline are unchanged. Exact candidate head and post-commit verification are recorded below once available. Sync retains the writer pending independent evidence and a source-drift check.
+
+Post-commit candidate verification: exact inventory head `25ea8d799fdbdf094c44287f52484f2ca70d12b6`, based on `ca8351c814d1e0705b504e8b1f199bdaa7cff40d`. `timeout 295 node scripts/sync-storybook-inventory.mjs --check` exited 0. From `tests/`, `timeout 295 node node_modules/vitest/vitest.mjs run unit/1300-v5-storybook-inventory.test.js unit/vitest-config-runtime.test.js unit/vitest-projects-classifier.test.js --maxWorkers=2` exited 0: 3 files and 48 tests passed (3 inventory, 2 config runtime, 43 classifier). Logs: `/var/tmp/dd-storybook-7w0qc8qi/canonical-check.log` and `focused.log`. Input snapshot comparison still reports no drift; the private integration ref still equals the exact input base. The failure baseline remains empty. This appended verification receipt changes only this report; the same canonical check and focused tests will also run after its commit, with the resulting exact head and logs recorded outside the tree. Independent exact-head review remains outstanding, and Sync retains writer authority.

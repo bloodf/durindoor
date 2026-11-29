@@ -938,8 +938,66 @@
       "approvedClassification": null,
       "approvedScenarioIds": [],
       "approvedException": null,
-      "requiredScenarioIds": [],
-      "storyScenarios": [],
+      "requiredScenarioIds": [
+        "production-pages-checkin--loading",
+        "production-pages-checkin--populated",
+        "production-pages-checkin--empty",
+        "production-pages-checkin--load-error"
+      ],
+      "storyScenarios": [
+        {
+          "id": "production-pages-checkin--loading",
+          "storyId": "production-pages-checkin--loading",
+          "runtimeArtifactId": "production-pages-checkin--loading",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.js": "04199956c6172ebadd5068f985ac1ec46b1628a1d4f122f9e167fcb9d8704f14",
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx": "c4e5bbdbbb948500af2a0448c303dee9f90322e335abe516b04f4acc18c1f88f"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-pages-checkin--populated",
+          "storyId": "production-pages-checkin--populated",
+          "runtimeArtifactId": "production-pages-checkin--populated",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.js": "04199956c6172ebadd5068f985ac1ec46b1628a1d4f122f9e167fcb9d8704f14",
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx": "c4e5bbdbbb948500af2a0448c303dee9f90322e335abe516b04f4acc18c1f88f"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-pages-checkin--empty",
+          "storyId": "production-pages-checkin--empty",
+          "runtimeArtifactId": "production-pages-checkin--empty",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.js": "04199956c6172ebadd5068f985ac1ec46b1628a1d4f122f9e167fcb9d8704f14",
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx": "c4e5bbdbbb948500af2a0448c303dee9f90322e335abe516b04f4acc18c1f88f"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-pages-checkin--load-error",
+          "storyId": "production-pages-checkin--load-error",
+          "runtimeArtifactId": "production-pages-checkin--load-error",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.js": "04199956c6172ebadd5068f985ac1ec46b1628a1d4f122f9e167fcb9d8704f14",
+            "src/app/(dashboard)/dashboard/checkin/CheckinClient.stories.jsx": "c4e5bbdbbb948500af2a0448c303dee9f90322e335abe516b04f4acc18c1f88f"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
       "unresolvedHistoricalScenarioIds": [],
       "reviewEvidence": null,
       "sourceReviewStatus": "pending-independent-source-review",
@@ -39210,8 +39268,66 @@
       "approvedClassification": null,
       "approvedScenarioIds": [],
       "approvedException": null,
-      "requiredScenarioIds": [],
-      "storyScenarios": [],
+      "requiredScenarioIds": [
+        "production-usage-glmresetcardsmodal--loading",
+        "production-usage-glmresetcardsmodal--populated",
+        "production-usage-glmresetcardsmodal--empty",
+        "production-usage-glmresetcardsmodal--load-error"
+      ],
+      "storyScenarios": [
+        {
+          "id": "production-usage-glmresetcardsmodal--loading",
+          "storyId": "production-usage-glmresetcardsmodal--loading",
+          "runtimeArtifactId": "production-usage-glmresetcardsmodal--loading",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js": "0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.stories.jsx": "e87b84d1b8c9ef2aa63c569260902c4818cd95fe2e7155d4ab1c77a3a53b9bf8"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-glmresetcardsmodal--populated",
+          "storyId": "production-usage-glmresetcardsmodal--populated",
+          "runtimeArtifactId": "production-usage-glmresetcardsmodal--populated",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js": "0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.stories.jsx": "e87b84d1b8c9ef2aa63c569260902c4818cd95fe2e7155d4ab1c77a3a53b9bf8"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-glmresetcardsmodal--empty",
+          "storyId": "production-usage-glmresetcardsmodal--empty",
+          "runtimeArtifactId": "production-usage-glmresetcardsmodal--empty",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js": "0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.stories.jsx": "e87b84d1b8c9ef2aa63c569260902c4818cd95fe2e7155d4ab1c77a3a53b9bf8"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-glmresetcardsmodal--load-error",
+          "storyId": "production-usage-glmresetcardsmodal--load-error",
+          "runtimeArtifactId": "production-usage-glmresetcardsmodal--load-error",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.js": "0432ef351f40582f98dfc1301f954bc461df845b9b29e8418a26d68ff73e1e7d",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/GlmResetCardsModal.stories.jsx": "e87b84d1b8c9ef2aa63c569260902c4818cd95fe2e7155d4ab1c77a3a53b9bf8"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
       "unresolvedHistoricalScenarioIds": [],
       "reviewEvidence": null,
       "sourceReviewStatus": "pending-independent-source-review",
@@ -106098,7 +106214,7 @@
   ],
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
-    "builtIndexSha256": "a12264775c779094a373f1cd99343e9601d338f52a437e9d11a97a1e2025afed",
+    "builtIndexSha256": "0257950122f915bb14a7435518ce1a67cf190d2d00840c26e58427c15551ebc7",
     "sourceCensusSha256": "1b871c8fbf8fb15219f5e5bd59e3b26e28ef63eaa70f4203fda3a046639d2f47",
     "pendingRows": 478,
     "retainedApprovedRows": 192,

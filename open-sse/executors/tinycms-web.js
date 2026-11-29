@@ -7,10 +7,10 @@
 // request with the x-secure-* headers. The upstream answers in OpenAI format (JSON
 // or SSE), so a good response is passed through and only failures are mapped.
 import { randomUUID } from "node:crypto";
-import { BaseExecutor } from "./base.js";
+import { WebSessionExecutor } from "./webSessionBase.js";
 import { errorResponse } from "../utils/error.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { cancelDiscardedResponse, createExecutorSender, isRefusedRedirect, requestAbortError, withBillableDispatch } from "./sendRequest.js";
+import { cancelDiscardedResponse, isRefusedRedirect, requestAbortError } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { peekStreamForContent } from "../utils/streamContentPeek.js";
@@ -49,11 +49,21 @@ function proxyKey(proxyOptions) {
   try { return JSON.stringify(proxyOptions ?? null); } catch { return "default"; }
 }
 
+/**
+ * The public IP that feeds the challenge signature. It is a setup probe: the
+ * transport sends it without the quota-bearing marker. It is cached per route
+ * (the proxy options) for the IP TTL. A probe that stalls, fails or returns
+ * no address falls back to the cached address or to the loopback default; the
+ * caller signal still cancels the probe.
+ */
 async function getPublicIp(fetcher, proxyOptions, signal) {
   const key = proxyKey(proxyOptions);
   const cached = ipCache.get(key);
   if (cached && Date.now() - cached.at < IP_TTL_MS) return cached.ip;
   try {
+    // The probe owns a local 5s deadline. The shared transport deadline is 60s,
+    // and a stalled IP lookup must not hold the whole request for a minute
+    // before the fallback runs. The caller's signal still cancels the probe.
     const timeout = AbortSignal.timeout(5000);
     // No credential travels to the IP service, so its redirects stay allowed.
     const res = await fetcher(IP_URL, { redirect: "follow", signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
@@ -163,21 +173,16 @@ async function streamedChat(upstream, signal, chatBody) {
   return outcomeUnknown(peek.outcome === "timeout" ? "TinyCMS stream produced no output in time" : "TinyCMS stream ended before any output", chatBody);
 }
 
-export class TinyCmsExecutor extends BaseExecutor {
-  constructor() { super("tinycms-web", { id: "tinycms-web", baseUrl: TINYCMS_CHAT_URL }); }
+export class TinyCmsExecutor extends WebSessionExecutor {
+  constructor() { super("tinycms-web", { id: "tinycms-web", baseUrl: TINYCMS_CHAT_URL }, { observePatchedFetch: false }); }
 
-  async execute(input) {
-    if (input.signal?.aborted) throw requestAbortError(input.signal.reason);
-    const sender = createExecutorSender(this, input, { observePatchedFetch: false });
-    return withBillableDispatch(sender, (billed) => this.runChat(input, sender, billed));
-  }
-
-  async runChat(input, sender, billed) {
+  /** Shared transport owns cancellation and quota transfer; post-send unknown outcomes stay terminal. */
+  async runSession(input, transport) {
     const body = isRecord(input.body) ? input.body : {};
     const uuid = tinyCmsDeviceUuid(input.credentials ?? {});
     if (!isTinyCmsDeviceUuid(uuid)) return failure(401, "TinyCMS: invalid or missing device UUID (must start with 'R')", "authentication_error", TINYCMS_CHAT_URL, input.body);
     // The IP lookup and the challenge are not charged; only the chat send is quota-bearing.
-    const fetcher = (url, options) => sender.sendRequest(url, options, input.proxyOptions, { quotaBearing: false });
+    const fetcher = (url, options) => transport.send(url, options);
     try {
       const { initTinyCmsWasm, generateSecurePayload } = await loadSigner();
       await initTinyCmsWasm();
@@ -221,7 +226,7 @@ export class TinyCmsExecutor extends BaseExecutor {
       const chatBody = { ...body, model, stream };
       let upstream;
       try {
-        upstream = billed(await sender.sendRequest(TINYCMS_CHAT_URL, { method: "POST", headers, redirect: "manual", body: JSON.stringify(chatBody), signal: input.signal }, input.proxyOptions));
+        upstream = await transport.sendBillable(TINYCMS_CHAT_URL, { method: "POST", headers, redirect: "manual", body: JSON.stringify(chatBody), signal: input.signal });
       } catch (error) {
         if (isRefusedRedirect(error)) {
           const mapped = classify(302);

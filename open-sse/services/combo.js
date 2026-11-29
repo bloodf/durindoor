@@ -1,6 +1,6 @@
 import { stripRecognizedContextSuffix } from "./contextSuffix.js";
 import { hasResponsesContentItem, isResponsesEnvelope, isResponsesReceipt } from "../utils/responsesContent.js";
-import { copyServedRouteProvenance, withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
+import { copyServedRouteProvenance, readServedRouteProvenance, withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
 import { annotateClientAdmissionFailure, copyClientAdmissionFailure } from "./operationalMetrics.js";
 import { annotateDirectResponse, annotateComboResponse, stripLegacyRouteHeaders } from "./routeAttribution.js";
 import REGISTRY from "../providers/registry/index.js";
@@ -37,6 +37,7 @@ import { JEV_STATE_CHAR_BUDGET, JEV_TIER_TO_TASK_LEVEL } from "../config/jev.js"
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
 // stripped). Must be prioritized. Soft (e.g. search) only degrades a feature.
 import { isBoolean, isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isCustomProviderId } from "../../src/shared/utils/providerPrefix.js";
 const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
 const SSE_CONTENT_TYPE = "text/event-stream";
@@ -107,16 +108,92 @@ const RESPONSE_MARKERS = [
   "skipAntigravityTimeoutReplay", "claudeRequestScoped", "claudeFast",
 ];
 
-/** Internal route syntax may contain an account pin or a provider-node ID.
- * Only registry provider names qualify as public leaf identities here. */
+function registryProvider(prefix) {
+  if (!isString(prefix) || !prefix) return undefined;
+  return REGISTRY.find((row) => row.id === prefix || row.alias === prefix || row.aliases?.includes(prefix));
+}
+
+/** Registry id, alias, or aliases name a public provider. Membership of
+ * registry.models is not required: a canonical provider may serve a custom or
+ * discovered model. A compatible-node id is not a public provider. The
+ * resolver's configured prefix is not on this caller, so that leaf stays
+ * unknown. Pins never qualify. */
 function publicRouteModel(value) {
   if (!isString(value) || value.includes(FP_PIN_SEPARATOR)) return "unknown";
   const slash = value.indexOf("/");
-  const prefix = value.slice(0, slash);
-  const entry = slash > 0 && REGISTRY.find((row) =>
-    row.id === prefix || row.alias === prefix || row.aliases?.includes(prefix));
+  if (slash <= 0) return "unknown";
   const model = value.slice(slash + 1);
-  return entry?.models?.some((row) => row.id === model) ? `${entry.id}/${model}` : "unknown";
+  if (!model || model.includes(FP_PIN_SEPARATOR)) return "unknown";
+  const entry = registryProvider(value.slice(0, slash));
+  return entry ? `${entry.id}/${model}` : "unknown";
+}
+
+function resolvedPublicLeaf(provider, model) {
+  return publicRouteModel(`${provider}/${model}`);
+}
+
+function provenRequested(requestedModel, resolvedModel) {
+  if (!isString(requestedModel) || !requestedModel || requestedModel.includes(FP_PIN_SEPARATOR)) return "unknown";
+  const slash = requestedModel.indexOf("/");
+  const prefix = slash > 0 ? requestedModel.slice(0, slash) : requestedModel;
+  if (isCustomProviderId(prefix)) return "unknown";
+  if (publicRouteModel(requestedModel) !== "unknown") return requestedModel;
+  return resolvedModel !== "unknown" ? requestedModel : "unknown";
+}
+
+function copyRouteMarkers(source, target) {
+  for (const key of RESPONSE_MARKERS) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+  }
+  const routes = responseRoutes.get(source);
+  if (routes) responseRoutes.set(target, routes);
+  return copyClientAdmissionFailure(source, target);
+}
+
+function providerHeaderLeaks(header, resolvedModel) {
+  if (!isString(header) || !header) return false;
+  if (header.includes(FP_PIN_SEPARATOR) || isCustomProviderId(header)) return true;
+  if (registryProvider(header)) return false;
+  return resolvedModel === "unknown";
+}
+
+/** A pin, a private node id, or any non-registry qualified prefix must not be
+ * republished. A registry-qualified name, or a bare local name with no
+ * provider prefix, stays even when the attribution leaf is still unknown. */
+function servedModelLeaks(served) {
+  if (!isString(served) || !served || served === "unknown") return false;
+  if (served.includes(FP_PIN_SEPARATOR)) return true;
+  const slash = served.indexOf("/");
+  const head = slash > 0 ? served.slice(0, slash) : served;
+  if (isCustomProviderId(head)) return true;
+  return slash > 0 && !registryProvider(head);
+}
+
+/** Drop unsafe served-model provenance. Remove a private provider header.
+ * Keep a safe local served model, context window, and attempt count. */
+function preparePublicResponse(response, provider, resolvedModel) {
+  if (!(response instanceof Response)) return response;
+  const served = readServedRouteProvenance(response)?.model;
+  const servedHeader = response.headers.get("x-durindoor-model");
+  const leakServed = servedModelLeaks(served);
+  const leakHeader = servedModelLeaks(servedHeader);
+  const providerHeader = response.headers.get("x-durindoor-provider");
+  if (!leakServed && !leakHeader && !providerHeaderLeaks(providerHeader, resolvedModel)) return response;
+  const headers = new Headers(response.headers);
+  if (leakServed || leakHeader) headers.delete("x-durindoor-model");
+  if (providerHeaderLeaks(providerHeader, resolvedModel)) {
+    const slash = resolvedModel.indexOf("/");
+    if (resolvedModel !== "unknown" && slash > 0) headers.set("x-durindoor-provider", resolvedModel.slice(0, slash));
+    else headers.delete("x-durindoor-provider");
+  }
+  const wrapped = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+  if (!leakServed) copyServedRouteProvenance(response, wrapped);
+  return copyRouteMarkers(response, wrapped);
 }
 
 function applyRoute(response, route) {
@@ -168,10 +245,14 @@ export function annotateChatDirectResponse({ requestedModel, provider, model }, 
   // leaf while the outer adapter restores the originally requested public name.
   const prior = responseRoutes.get(response)?.at(-1);
   if (prior?.kind === "combo") return response;
-  const resolvedModel = prior?.identity.resolvedModel || publicRouteModel(`${provider}/${model}`);
-  const requested = resolvedModel !== "unknown" && isString(requestedModel) &&
-    !requestedModel.includes(FP_PIN_SEPARATOR) ? requestedModel : "unknown";
-  return annotateRoute(response, { kind: "direct", identity: { requestedModel: requested, resolvedModel } });
+  const resolvedModel = prior
+    ? (prior.identity.resolvedModel || "unknown")
+    : resolvedPublicLeaf(provider, model);
+  const requested = provenRequested(requestedModel, resolvedModel);
+  return annotateRoute(preparePublicResponse(response, provider, resolvedModel), {
+    kind: "direct",
+    identity: { requestedModel: requested, resolvedModel },
+  });
 }
 
 const LIFTED_TOOL_MEDIA = Symbol("liftedToolMedia");

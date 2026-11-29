@@ -1,39 +1,35 @@
-DONE_WITH_CONCERNS
-
 # Frozen 9router #5131 shutdown proof
 
-## Pins and scope
+## Pins and evidence
 
-- Frozen source base: `1855aa44473e88feac9d3f131b9c0c5fc9706b68`.
-- Frozen source head: `a5e28d056b875803c1867cd66f0274fbe2c0d77b`.
-- Frozen comparison recorded in [nov28-9router-existing-evidence-04.md](nov28-9router-existing-evidence-04.md): 15,641 bytes, five paths, raw SHA256 `a9d3a62c0bdb3a66825970abac2dec6355691d235c3bf834b032ee51c870811a`.
-- Local checkout HEAD when inspected: `dd5924f303ac6492f756622c2794fc61b6a0e216`.
+The GitHub pull request API returned base `1855aa44473e88feac9d3f131b9c0c5fc9706b68` and head `a5e28d056b875803c1867cd66f0274fbe2c0d77b` before source inspection. `gh api --paginate repos/decolua/9router/pulls/5131/files` returned the five patches below for that frozen comparison. The earlier [comparison record](nov28-9router-existing-evidence-04.md) records 15,641 bytes and raw SHA256 `a9d3a62c0bdb3a66825970abac2dec6355691d235c3bf834b032ee51c870811a`. A local upload-pack request for the source object previously failed with `not our ref`; the API supplied the patches, not a local source checkout.
 
-The frozen source commit objects are not available in this checkout. A local `git diff` request could not resolve the frozen head and returned `fatal: remote error: upload-pack: not our ref`; no fetch or source refresh was attempted. Consequently the five source path names and each path's individual termination hunk cannot be independently recovered here. The prior evidence names the source behavior as Next worker termination in launcher and updater, with cwd ownership on Linux/macOS and command-line path ownership on Windows. That attribution is retained as prior static evidence, not upgraded to a fresh five-path comparison.
+The local inspected head is `26f1b6b750d95770b4bad80f07431fa8d9fdc583`, a merge whose second parent is the independent gate-tested head `11576fbe047e40b33f019a757b3eeea0ecb14f28`. The inspected launcher, scanner, updater, shutdown module and three gate fixture files have no diff between those two heads. This is a scoped file comparison, not a claim that the whole heads are equivalent.
 
-## Local entrypoint mapping (static inspection)
+## Five-path mapping
 
-The shared implementation is [processScan.js](../../../cli/src/lib/processScan.js). `collectAppPids` takes process-table candidates, excludes the current process and ancestors, re-reads each candidate's live command, rejects changed or vanished identities, and only accepts a Next worker when `ownsNextServer` proves installation ownership. Ownership is fail closed: Linux reads the process cwd; macOS uses the process cwd from the process table; Windows uses the process command line and requires an app path within the configured app directory. `killAppPids` only receives this verified list. The generic worker is not accepted based on a command-line substring alone.
+| Frozen source path and hunk | Local mapping and limits |
+| --- | --- |
+| `cli/cli.js` | The upstream Windows and POSIX process sweeps replace bare `next-server` matches with `processRunsFrom`, using the install's `app` directory. Local [cli/cli.js](../../../cli/cli.js) passes its `app` directory and install context to shared `collectAppPids` before `killAppPids`. Its worker recovery also uses the scanner. Other PID-file and port cleanup paths are separate; this mapping does not prove every termination path end to end. |
+| `cli/src/cli/utils/ownedProcess.js` | Upstream adds a CommonJS ownership helper: Linux `/proc/<pid>/cwd`, other POSIX `lsof`, canonical or resolved path containment, and normalized Windows WMI command-line substring matching. Local [processScan.js](../../../cli/src/lib/processScan.js) supplies the package-local CommonJS scanner and `ownsNextServer`: realpath containment on POSIX, a Windows path boundary, and refusal when ownership cannot be established. Unlike the upstream fallback to resolved paths, local realpath errors fail closed. |
+| `src/lib/appUpdater.js` | Upstream gates both Windows and POSIX `next-server` matches with the app's `process.cwd()`. Local [appUpdater.js](../../../src/lib/appUpdater.js) passes `process.cwd()` to the shared scanner and then sends its results to `killAppPids`. The gate's three fixtures do not directly exercise updater termination wiring. |
+| `src/lib/ownedProcess.js` | Upstream adds the ESM counterpart of the CLI ownership helper. The local updater imports the shared CLI-package scanner instead of maintaining a second copy. The package-local import requirement from #2781 remains a constraint; this comparison does not establish packaging or runtime wiring end to end. |
+| `tests/unit/owned-next-server.test.js` | Upstream tests both helpers with spawned fake Next workers in the app directory, a nested directory, another project and a same-prefix sibling; it also checks missing PID/app directory, Windows command lines, equal/nested/sibling/parent containment, and static gating at both call sites. Local [process-scan.test.js](../../../tests/unit/process-scan.test.js) instead uses literal process rows and injected ownership decisions, including an unverifiable worker, live-command reread, vanished candidate, PID parsing and ancestor exclusion. [review-cli-process-fixes.test.js](../../../tests/unit/review-cli-process-fixes.test.js) covers literal cloudflared, tray and launcher ownership cases, including Windows tray paths, not Windows Next ownership. [cli-launcher-process.test.js](../../../tests/unit/cli-launcher-process.test.js) exercises mocked launcher lifecycle. These are not the upstream spawned-worker or call-site tests. |
 
-| Local termination entrypoint | Local path and scanner handoff | Coverage / limit |
-| --- | --- | --- |
-| Launcher startup cleanup | `cli/cli.js` `killAllAppProcesses` calls `collectAppPids` with `appDir: path.join(__dirname, "app")`, `installDir: __dirname`, app port and tunnel PID file; then calls `killAppPids`. | `review-cli-process-fixes.test.js` asserts launcher ownership bounds and mocked unrelated ownership cases. |
-| Launcher occupied-port cleanup | `cli/cli.js` `killProcessOnPort` passes the discovered listener PID to `portOccupantToKill`, which rejects invalid PIDs and the current process/ancestor chain before platform-specific termination. | `process-scan.test.js` covers invalid/ancestor PID selection. The three requested files do not perform a real signal. |
-| Launcher worker cleanup | `cli/cli.js` tray worker shutdown uses `ownsWorker` backed by `collectAppPids` with explicit standalone app/install/data directories; worker-local cleanup signals the child/process group it just spawned. | `cli-launcher-process.test.js` covers mocked launcher lifecycle and worker ownership. |
-| Updater cleanup | `src/lib/appUpdater.js` `killAppProcesses` calls `collectAppPids`, whose app directory is `process.cwd()`, then `killAppPids`; MITM cleanup runs through the authenticated manager first. | Static only for updater call wiring in this three-file command; no updater-specific fixture was requested. |
+The local scanner rereads each candidate's command and checks that the live command is still an eligible app process, then applies ownership checks. It does not compare the reread command byte-for-byte with the original table row, and the reread precedes the signal rather than being atomic with it. The #2778 PID and ancestor exclusions, command reread, and refusal of foreign or unknown ownership remain required. This report does not claim all platform cases are independently proven.
 
-These local paths establish the shared scanner handoff, not a complete source-to-local mapping of all five frozen source paths. In particular, process platform behavior is not exercised on actual Linux, macOS, or Windows hosts by the mocked fixtures. Windows command-line ownership has direct mocked path cases in `review-cli-process-fixes.test.js`; the requested fixtures do not establish Windows termination behavior end to end. Keep those facets open.
+## Independent gate and historical attempt
 
-## Evidence command and actual result
-
-The unchanged three-file command was run with a private temporary `HOME`, `DATA_DIR`, `XDG_CACHE_HOME`, and `TMPDIR`, through `env -i` with only `PATH`, locale, timezone and `CI` retained. It ran no live account or host-process signaling:
+The parent checkout's retained `.orq/units/qualify-frozen-shutdown-5131/gate-1.json` records **PASS** at `11576fbe047e40b33f019a757b3eeea0ecb14f28`: setup, evidence and checks each exited 0. The independent evidence reports three files and **33 tests passed** for:
 
 ```sh
 timeout 295 node node_modules/vitest/vitest.mjs run tests/unit/process-scan.test.js tests/unit/review-cli-process-fixes.test.js tests/unit/cli-launcher-process.test.js --maxWorkers=2
 ```
 
-Result: **not run; command exited 1 before test collection**. Node reported `Cannot find module '/home/cortexos/.local/share/t3-cortexos/worktrees/durindoor-sync/orq-tp9vm9-qualify-froz-b12b5bc8b3886478/node_modules/vitest/vitest.mjs'` (`MODULE_NOT_FOUND`). Root, `tests/`, and `cli/` `node_modules` directories are all absent. Dependencies were not installed. No tests passed in this attempt.
+This is a scoped mocked-fixture gate, not a live cross-platform or updater end-to-end proof. It was not rerun for this report.
 
-## Disposition and bounded next proof
+The earlier author attempt remains historical evidence: the same three-file command exited 1 before collection with `MODULE_NOT_FOUND` for the root Vitest executable in the unprovisioned author worktree. No tests passed in that attempt. It does not supersede the later independent pass.
 
-Retain #5131 as **unproven / residual**. The previously credited local scanner, launcher and updater work remains credited; this report does not claim frozen source equivalence or test success. To close the remaining gap, use an already provisioned owning lane without refreshing source: recover the immutable five-path patch from its pinned local evidence/object store, map every termination hunk to the local entrypoint/scanner, then run the three named fixtures with private directories and credential-free environment. If those fixtures do not cover platform-specific identity/recheck behavior, add no claim from them: retain the Linux/macOS cwd and Windows command-line facets as open until mocked cases directly establish fail-closed ownership, ancestor exclusion, and pre-signal identity recheck for each applicable path. Never signal host processes.
+## Residuals and preserved constraints
+
+The frozen five-path source mapping is complete, but equivalent end-to-end termination wiring and the upstream real-cwd, path-boundary and Windows Next-worker cases remain open. The gate does not establish behavior on actual Linux, macOS and Windows hosts. Preserve #2777's awaited tray cleanup and failure veto, #2778's ownership and identity safeguards, #2781's package-local imports, OAuth drain, and tunnel watchdog ordering. This report does not establish an equivalent for private Review `7b68`: its blob has not been compared. No host processes were signaled for this proof.

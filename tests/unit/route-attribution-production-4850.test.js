@@ -32,17 +32,37 @@ vi.mock("../../src/sse/services/model.js", async (original) => ({
   ...(await original()),
   loadCustomCapabilities: async () => null,
 }));
-vi.mock("../../open-sse/handlers/chatCore.js", () => ({
-  handleChatCore: async (options) => {
-    const result = await fixtures.core(options);
-    // Completed non-SSE results fire the real core completion callback before
-    // returning. SSE fixtures retain the existing recovery/lifetime wrapper.
-    if (result.success && !result.response.headers.get("content-type")?.includes("text/event-stream")) {
-      await options.onRequestSuccess?.();
+vi.mock("../../open-sse/handlers/chatCore.js", () => {
+  let resolvedModelHeaders;
+  // Success responses only. createErrorResult does not stamp these headers.
+  // A planted x-durindoor-model stays, so spoof and forged opt-out cases
+  // still exercise the response the annotator actually sees.
+  async function carryCoreServedHeaders(result, options) {
+    const response = result?.response;
+    if (!result?.success || !(response instanceof Response) || response.headers.has("x-durindoor-model")) {
+      return response;
     }
-    return result;
-  },
-}));
+    resolvedModelHeaders ??= (await import("../../open-sse/utils/routeResponseHeaders.js")).resolvedModelHeaders;
+    const extra = resolvedModelHeaders(options?.modelInfo?.provider, options?.modelInfo?.model);
+    if (!extra["x-durindoor-model"]) return response;
+    // Stamp the existing Response. A second Response would tee the combo
+    // empty-body clone away from the fixture stream.
+    for (const [name, value] of Object.entries(extra)) response.headers.set(name, value);
+    return response;
+  }
+  return {
+    handleChatCore: async (options) => {
+      const result = await fixtures.core(options);
+      await carryCoreServedHeaders(result, options);
+      // Completed non-SSE results fire the real core completion callback before
+      // returning. SSE fixtures retain the existing recovery/lifetime wrapper.
+      if (result?.success && !result.response?.headers?.get("content-type")?.includes("text/event-stream")) {
+        await options.onRequestSuccess?.();
+      }
+      return result;
+    },
+  };
+});
 
 import { withRouteResponseHeaders } from "../../open-sse/utils/routeResponseHeaders.js";
 import { dispatchChat } from "../../src/sse/handlers/chat/combo.js";
@@ -160,7 +180,9 @@ describe("#4850 production response wiring", () => {
     const upstream = providerResponse();
     fixtures.core.mockResolvedValue({ success: true, response: upstream });
     const response = await dispatch(A);
-    expectAttribution(response, { requested: A, path: A, model: "gpt-4o" });
+    expect(response.headers.get("x-durindoor-model")).toBe("openai/gpt-4o");
+    expect(response.headers.get("x-durindoor-context-window")).toBe("128000");
+    expectAttribution(response, { requested: A, path: A, model: "openai/gpt-4o" });
     expect(response.headers.get("x-durindoor-provider")).toBe("openai");
     expect(response.headers.get("x-durindoor-attempts")).toBe("1");
     expect(response.status).toBe(200); expect(response.statusText).toBe("Provider OK");
@@ -180,9 +202,27 @@ describe("#4850 production response wiring", () => {
         ? { success: true, response: upstream }
         : { success: false, status, error: "terminal", response: upstream });
       const response = await dispatch(model);
-      expect([...response.headers.keys()].filter(name =>
+      const routeNames = [...response.headers.keys()].filter(name =>
         name.startsWith("x-9router-") || name.startsWith("x-durindoor-") || name === "x-model"
-      )).toEqual([]);
+      );
+      if (status === 200) {
+        expect(response.headers.get("x-durindoor-model")).toBe("openai/gpt-4o");
+        expect(response.headers.get("x-durindoor-context-window")).toBe("128000");
+        expect(response.headers.get("x-durindoor-provider")).toBeNull();
+        expect(response.headers.get("x-durindoor-attempts")).toBeNull();
+        expect(response.headers.get("x-durindoor-requested-model")).toBeNull();
+        expect(response.headers.get("x-durindoor-route-path")).toBeNull();
+        expect(response.headers.get("x-durindoor-resolved-provider")).toBeNull();
+        expect(response.headers.get("x-durindoor-resolved-model")).toBeNull();
+        expect(response.headers.get("x-durindoor-fallback-count")).toBeNull();
+        expect(response.headers.get("x-durindoor-attempted-models")).toBeNull();
+        expect(response.headers.get("x-durindoor-combo")).toBeNull();
+        expect(response.headers.get("x-9router-model")).toBeNull();
+        expect(response.headers.get("x-model")).toBeNull();
+        expect(routeNames.sort()).toEqual(["x-durindoor-context-window", "x-durindoor-model"]);
+      } else {
+        expect(routeNames).toEqual([]);
+      }
       expect(response.headers.has("access-control-expose-headers")).toBe(false);
       expect(response.status).toBe(status);
       expect(response.body).toBe(upstream.body);
@@ -231,7 +271,7 @@ describe("#4850 production response wiring", () => {
 
   it("keeps a resolved public alias as the requested identity", async () => {
     const response = await dispatch("public-alias");
-    expectAttribution(response, { requested: "public-alias", path: A, model: "gpt-4o" });
+    expectAttribution(response, { requested: "public-alias", path: A, model: "openai/gpt-4o" });
     expect(await response.text()).toBe(bytes);
   });
 
@@ -241,7 +281,9 @@ describe("#4850 production response wiring", () => {
     const response = await dispatch(model, { body: { model, messages: [{ role: "user", content: [
       { type: "text", text: "describe" }, { type: "image_url", image_url: { url: "https://fixture.invalid/image.png" } },
     ] }] } });
-    expectAttribution(response, { requested: model, path: A, model: "gpt-4o" });
+    expect(response.headers.get("x-durindoor-model")).toBe("openai/gpt-4o");
+    expect(response.headers.get("x-durindoor-context-window")).toBe("128000");
+    expectAttribution(response, { requested: model, path: A, model: "openai/gpt-4o" });
     expect(fixtures.core.mock.calls.map(([o]) => o.modelInfo)).toEqual([{ provider: "openai", model: "gpt-4o" }]);
     expect(await response.text()).toBe(bytes);
   });
@@ -254,7 +296,7 @@ describe("#4850 production response wiring", () => {
     const response = await dispatch(A, { stream: true });
     await Promise.resolve(); expect(pulls).toBe(0); expect(response.body).toBe(body);
     expect(response.claudeFast).toBe(true);
-    expectAttribution(response, { requested: A, path: A, model: "gpt-4o" });
+    expectAttribution(response, { requested: A, path: A, model: "openai/gpt-4o" });
     await response.body.cancel("client cancelled"); expect(cancel).toHaveBeenCalledWith("client cancelled");
   });
 
@@ -278,7 +320,7 @@ describe("#4850 production response wiring", () => {
       { success: true, response: providerResponse() });
     const response = await dispatch("public-combo");
     expect(fixtures.core.mock.calls.map(([o]) => o.modelInfo.model)).toEqual(["gpt-4o", "gpt-4o-mini"]);
-    expectAttribution(response, { requested: "public-combo", path: `public-combo,${B}`, resolved: B, attempts: `${A},${B}`, fallbacks: "1", combo: "public-combo", model: "gpt-4o-mini" });
+    expectAttribution(response, { requested: "public-combo", path: `public-combo,${B}`, resolved: B, attempts: `${A},${B}`, fallbacks: "1", combo: "public-combo", model: "openai/gpt-4o-mini" });
     expect(await response.text()).toBe(bytes);
   });
 
@@ -289,7 +331,7 @@ describe("#4850 production response wiring", () => {
       { success: true, response: providerResponse() });
     const response = await dispatch("outer-combo");
     expectAttribution(response, { requested: "outer-combo", path: `outer-combo,inner-combo,${B}`, resolved: B,
-      attempts: `inner-combo,${A},${B}`, fallbacks: "1", combo: "outer-combo", model: "gpt-4o-mini" });
+      attempts: `inner-combo,${A},${B}`, fallbacks: "1", combo: "outer-combo", model: "openai/gpt-4o-mini" });
     expect(await response.text()).toBe(bytes); expect(fixtures.core).toHaveBeenCalledTimes(2);
   });
 
@@ -300,7 +342,7 @@ describe("#4850 production response wiring", () => {
     fixtures.core.mockResolvedValue({ success: true, response: upstream, claudeFast: true });
     const response = await dispatch("outer-stream", { stream: true });
     expectAttribution(response, { requested: "outer-stream", path: `outer-stream,inner-stream,${A}`,
-      attempts: `inner-stream,${A}`, combo: "outer-stream", model: "gpt-4o" });
+      attempts: `inner-stream,${A}`, combo: "outer-stream", model: "openai/gpt-4o" });
     expect(await response.text()).toBe(frames); expect(fixtures.core).toHaveBeenCalledOnce();
   });
 
@@ -463,7 +505,8 @@ describe("#4850 production response wiring", () => {
   it("keeps compact on the actual route -> handleChat -> direct dispatch pipeline", async () => {
     const req = new Request("https://router.test/v1/responses/compact", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "cx/gpt-5.3-codex", input: "compact this" }) });
     const response = await compact(req);
-    expectAttribution(response, { requested: "cx/gpt-5.3-codex", path: "codex/gpt-5.3-codex", resolved: "codex/gpt-5.3-codex", model: "gpt-5.3-codex" });
+    expect(response.headers.get("x-durindoor-context-window")).toBe("400000");
+    expectAttribution(response, { requested: "cx/gpt-5.3-codex", path: "codex/gpt-5.3-codex", resolved: "codex/gpt-5.3-codex", model: "codex/gpt-5.3-codex" });
     expect(fixtures.core).toHaveBeenCalledOnce();
     const options = fixtures.core.mock.calls[0][0];
     expect(options.clientRawRequest.endpoint).toBe("/v1/responses/compact");

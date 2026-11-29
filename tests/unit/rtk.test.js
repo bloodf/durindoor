@@ -169,15 +169,14 @@ describe("gitLog filter", () => {
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5");
     expect(out).toContain("Add auth middleware");
     expect(out).toContain("More body detail should be dropped.");
+    expect(out.length).toBeLessThan(input.length);
     expect(out).toBe([
       "commit abc1234def5678abc1234def5678abc1234def5",
       "Author: Dev One <dev1@example.com>",
       "Date:   Sun Jul 6 10:00:00 2026 +0700",
-      "",
-      "    Add auth middleware",
-      "",
-      "    More body detail should be dropped.",
-      "    This is padding that consumes tokens.",
+      "  Add auth middleware",
+      "  More body detail should be dropped.",
+      "  This is padding that consumes tokens.",
     ].join("\n"));
   });
 
@@ -187,14 +186,13 @@ describe("gitLog filter", () => {
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)");
     expect(out).toContain("Add auth middleware");
     expect(out).toContain("Body detail should be dropped.");
+    expect(out.length).toBeLessThan(input.length);
     expect(out).toBe([
       "commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)",
       "Author: Dev One <dev1@example.com>",
       "Date:   Sun Jul 6 10:00:00 2026 +0700",
-      "",
-      "    Add auth middleware",
-      "",
-      "    Body detail should be dropped.",
+      "  Add auth middleware",
+      "  Body detail should be dropped.",
     ].join("\n"));
   });
 

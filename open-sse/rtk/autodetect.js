@@ -19,8 +19,10 @@ import { tsc, isTscOutput } from "./filters/tsc.js";
 import { vitest, isVitestOutput } from "./filters/vitest.js";
 import { phpunit, isPhpunitOutput } from "./filters/phpunit.js";
 
-const RE_GIT_DIFF = /^diff --git /m;
+// Unified and combined headers share the existing first-match log/diff ordering.
+const RE_GIT_DIFF = /^diff --(git|cc|combined) /m;
 const RE_GIT_DIFF_HUNK = /^@@ /m;
+const RE_GIT_DIFF_HUNK_COMBINED = /^@@@ /m;
 const RE_GIT_STATUS = /^On branch |^nothing to commit|^Changes (not |to be )|^Untracked files:/m;
 const RE_GIT_LOG = /^(?:commit [0-9a-f]{7,40}(?:\s+[0-9a-f]{7,40})*(?:\s+\(.+\))?|[*|/\\][*|/\\ ]*commit [0-9a-f]{7,40}(?:\s+[0-9a-f]{7,40})*(?:\s+\(.+\))?)$/m;
 const RE_GIT_LOG_ONELINE = /^(?:(?=[0-9a-f]{7,40}\s)(?=[0-9a-f]*[a-f][0-9a-f]*\s)[0-9a-f]{7,40}\s+\S|[*|/\\][*|/\\ ]*(?=[0-9a-f]{7,40}\s)(?=[0-9a-f]*[a-f][0-9a-f]*\s)[0-9a-f]{7,40}\s+\S)/m;
@@ -38,7 +40,7 @@ export function autoDetectFilter(text) {
   const head = text.length > DETECT_WINDOW ? text.slice(0, DETECT_WINDOW) : text;
 
   const gitLogIndex = gitLogDetectionIndex(head);
-  const gitDiffIndex = firstMatchIndex(head, RE_GIT_DIFF, RE_GIT_DIFF_HUNK);
+  const gitDiffIndex = firstMatchIndex(head, RE_GIT_DIFF, RE_GIT_DIFF_HUNK, RE_GIT_DIFF_HUNK_COMBINED);
   if (gitDiffIndex !== -1 && (gitLogIndex === -1 || gitDiffIndex < gitLogIndex)) return gitDiff;
   if (gitLogIndex !== -1) return gitLog;
   if (RE_GIT_STATUS.test(head)) return gitStatus;

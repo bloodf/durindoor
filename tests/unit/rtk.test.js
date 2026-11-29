@@ -406,7 +406,7 @@ describe("RTK filters", () => {
     const input = makeLongDiff();
     const out = gitDiff(input, 500);
     expect(out).toContain("foo.js");
-    expect(out).toContain("lines truncated");
+    expect(out).toContain("  ... (100 additions truncated)");
     expect(out.length).toBeLessThan(input.length);
   });
 

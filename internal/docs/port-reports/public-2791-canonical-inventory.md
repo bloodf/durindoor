@@ -182,3 +182,6 @@ No real provider, service, credential, or gateway action occurred.
 The separate fastest dispatcher and DeepRelay remain held.
 Browser, end-to-end, and full-inventory suites were not run by this author-scoped unit.
 All external release holds remain pending an explicit qualified handoff.
+
+The old exact `700332b4f80af33375e9634908d923e40298ccb2` related gate exhausted the 300-second deadline on its first 150-file leaf; the 75+75 diagnostic runs passed, with existing `it.fails` cases declared expected.
+The corrected local controller retains the full selector set, and its native result remains pending.

@@ -51634,7 +51634,7 @@
       "id": "src/shared/components/Input.js#Input",
       "sourcePath": "src/shared/components/Input.js",
       "symbol": "Input",
-      "sourceSha256": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+      "sourceSha256": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -51661,7 +51661,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "FormStates renders Search models hint, API key validation error, Read-only endpoint, and Disabled key.",
@@ -51676,7 +51676,7 @@
             "validation"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "EditConnectionModalFields renders Base URL error and API key placeholder.",
@@ -51690,7 +51690,7 @@
             "read-only URL"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "ReadOnlyAuthUrl renders labeled Authorization URL native input with supplied value. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -51707,7 +51707,7 @@
             "number inputs"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "NumericPolicyLimits renders lifetime token and USD number inputs. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -51724,7 +51724,7 @@
             "controlled input"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "402cddd03b02d19ed6141d6d2e7807c8112258b8fb949979d6a70e9c6376d3ae",
+            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "WorkingValue types claude into Filter and asserts output claude.",
@@ -62957,12 +62957,12 @@
       "id": "src/shared/ui/components/Input.jsx#Input",
       "sourcePath": "src/shared/ui/components/Input.jsx",
       "symbol": "Input",
-      "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+      "sourceSha256": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-forms-input--default",
         "durin-ds-forms-input--with-icon",
@@ -62972,15 +62972,7 @@
         "durin-ds-forms-input--with-error",
         "durin-ds-forms-input--password"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-forms-input--default",
-        "durin-ds-forms-input--with-icon",
-        "durin-ds-forms-input--small",
-        "durin-ds-forms-input--disabled",
-        "durin-ds-forms-input--with-hint",
-        "durin-ds-forms-input--with-error",
-        "durin-ds-forms-input--password"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-forms-input--default",
@@ -62990,7 +62982,7 @@
             "control"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Default resolves to durin-ds-forms-input--default; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -63006,7 +62998,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithIcon resolves to durin-ds-forms-input--with-icon; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63023,7 +63015,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Small resolves to durin-ds-forms-input--small; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63039,7 +63031,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Disabled resolves to durin-ds-forms-input--disabled; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63056,7 +63048,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithHint resolves to durin-ds-forms-input--with-hint; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63074,7 +63066,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithError resolves to durin-ds-forms-input--with-error; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63092,7 +63084,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Password resolves to durin-ds-forms-input--password; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63100,14 +63092,9 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "boundedSourceReview": {
         "id": "src/shared/ui/components/Input.jsx#Input",
         "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
@@ -63187,24 +63174,166 @@
         "missingBranches": []
       },
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-forms-input--default",
+            "durin-ds-forms-input--with-icon",
+            "durin-ds-forms-input--small",
+            "durin-ds-forms-input--disabled",
+            "durin-ds-forms-input--with-hint",
+            "durin-ds-forms-input--with-error",
+            "durin-ds-forms-input--password"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-forms-input--default",
+              "storyId": "durin-ds-forms-input--default",
+              "runtimeArtifactId": "durin-ds-forms-input--default",
+              "axes": [
+                "control"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Default resolves to durin-ds-forms-input--default; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
+              "expectedVisibleText": null
+            },
+            {
+              "id": "durin-ds-forms-input--with-icon",
+              "storyId": "durin-ds-forms-input--with-icon",
+              "runtimeArtifactId": "durin-ds-forms-input--with-icon",
+              "axes": [
+                "icon",
+                "placeholder",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithIcon resolves to durin-ds-forms-input--with-icon; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "Search providers"
+            },
+            {
+              "id": "durin-ds-forms-input--small",
+              "storyId": "durin-ds-forms-input--small",
+              "runtimeArtifactId": "durin-ds-forms-input--small",
+              "axes": [
+                "small",
+                "icon",
+                "placeholder",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Small resolves to durin-ds-forms-input--small; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "Filter models"
+            },
+            {
+              "id": "durin-ds-forms-input--disabled",
+              "storyId": "durin-ds-forms-input--disabled",
+              "runtimeArtifactId": "durin-ds-forms-input--disabled",
+              "axes": [
+                "disabled",
+                "value",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Disabled resolves to durin-ds-forms-input--disabled; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "API key"
+            },
+            {
+              "id": "durin-ds-forms-input--with-hint",
+              "storyId": "durin-ds-forms-input--with-hint",
+              "runtimeArtifactId": "durin-ds-forms-input--with-hint",
+              "axes": [
+                "label",
+                "hint",
+                "control",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithHint resolves to durin-ds-forms-input--with-hint; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "Leave empty to use the provider default."
+            },
+            {
+              "id": "durin-ds-forms-input--with-error",
+              "storyId": "durin-ds-forms-input--with-error",
+              "runtimeArtifactId": "durin-ds-forms-input--with-error",
+              "axes": [
+                "label",
+                "error",
+                "required",
+                "control",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithError resolves to durin-ds-forms-input--with-error; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "This key failed validation against the provider."
+            },
+            {
+              "id": "durin-ds-forms-input--password",
+              "storyId": "durin-ds-forms-input--password",
+              "runtimeArtifactId": "durin-ds-forms-input--password",
+              "axes": [
+                "password",
+                "label",
+                "hint",
+                "icon",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Password resolves to durin-ds-forms-input--password; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
+              "expectedVisibleText": "Used only for OAuth token exchange."
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/Input.jsx#control",
       "sourcePath": "src/shared/ui/components/Input.jsx",
       "symbol": "control",
-      "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+      "sourceSha256": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-forms-input--with-icon"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-forms-input--with-icon"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-forms-input--with-icon",
@@ -63216,7 +63345,7 @@
             "labeled-parent"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
@@ -63224,14 +63353,9 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "boundedSourceReview": {
         "id": "src/shared/ui/components/Input.jsx#control",
         "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
@@ -63254,7 +63378,65 @@
         ]
       },
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-forms-input--with-icon"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-forms-input--with-icon",
+              "storyId": "durin-ds-forms-input--with-icon",
+              "runtimeArtifactId": "durin-ds-forms-input--with-icon",
+              "axes": [
+                "text",
+                "controls",
+                "labeled-parent"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Input.jsx": "42c8a23d5002c685ab611fb2285a7b0344f7283715288b1043015fd828f82786",
+                "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
+              },
+              "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
+              "expectedVisibleText": "Search providers"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
+    },
+    {
+      "id": "src/shared/ui/components/InputControl.jsx#InputControl",
+      "sourcePath": "src/shared/ui/components/InputControl.jsx",
+      "symbol": "InputControl",
+      "sourceSha256": "bbca52a14fc76953320d592d19e151ed2167cc3cb85622e5d73ff17f8d354316",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/ui/components/KeyValue.jsx#KeyValue",
@@ -107134,9 +107316,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "81c14873f49b56bf7622e24ba8fc9d4db5a72d5fd3c13ac4df3b83907b0a44bc",
-    "pendingRows": 488,
-    "retainedApprovedRows": 186,
+    "sourceCensusSha256": "4c5b64bb9edc8d22b25c7da73a9ace694e747e895c39ffab5a2c42bd51102061",
+    "pendingRows": 491,
+    "retainedApprovedRows": 184,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"
   }

@@ -164,7 +164,9 @@ function unlockScroll() {
  * The boundaries follow the browser's own sequential order, where a radio
  * group is a single stop: a group with a checked member is entered on that
  * member, and a group without one is entered on its first member going
- * forward and on its last member going backward. Groups are resolved inside
+ * forward and on its last member going backward. Because the group is one
+ * stop, the backward boundary is the stop itself and every member of the
+ * first stop's group wraps to the last stop. Groups are resolved inside
  * the dialog and keyed by name and form owner, so a radio without a name is a
  * stop of its own and same-named radios in different forms stay independent.
  * Hidden and disabled radios are never stops, and the trap only reads the
@@ -251,8 +253,11 @@ export default function Modal({
     const activeStop = stops.find((stop) => stop.members.includes(active));
     if (event.shiftKey) {
       // Shift+Tab on the first stop leaves the dialog, so wrap to the last
-      // stop. A radio group is entered on its last member going backward.
-      if (!inside || !focusable.includes(active) || (activeStop === first && active === first.forward)) {
+      // stop. A radio group counts as one stop, so every member of the first
+      // stop already sits on that stop's backward boundary - comparing the
+      // focused element with the group's entry radio would let an unchecked
+      // group's backward entry walk out of the dialog.
+      if (!inside || !focusable.includes(active) || activeStop === first) {
         event.preventDefault();
         last.backward.focus();
       }

@@ -34,7 +34,9 @@ function closeButton(dialog) {
 }
 
 function pressTab(target, { shiftKey = false } = {}) {
-  target.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+  const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
 }
 
 function radios(dialog) {
@@ -113,6 +115,39 @@ describe("Modal radio group tab boundary", () => {
     close.focus();
     pressTab(close, { shiftKey: true });
     expect(document.activeElement).toBe(dialog.querySelector("#r3"));
+  });
+
+  it("keeps the backward boundary on an unchecked group that is the first stop", async () => {
+    render(h(Modal, { open: true, onClose: vi.fn(), title: "Unchecked group first", showClose: false },
+      h("input", { type: "radio", name: "plan", id: "b1" }),
+      h("input", { type: "radio", name: "plan", id: "b2" }),
+      h("input", { type: "radio", name: "plan", id: "b3" }),
+      h("button", { id: "after" }, "After")));
+    await flush();
+    const dialog = openDialog();
+    const backwardEntry = dialog.querySelector("#b3");
+    const after = dialog.querySelector("#after");
+    backwardEntry.focus();
+    const event = pressTab(backwardEntry, { shiftKey: true });
+    // The group is the first stop, so Shift+Tab from its backward entry has to
+    // be intercepted instead of walking out of the dialog.
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(after);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("keeps focus on the last backward stop when an unchecked group is the only stop", async () => {
+    render(h(Modal, { open: true, onClose: vi.fn(), title: "Unchecked group only", showClose: false },
+      h("input", { type: "radio", name: "plan", id: "s1" }),
+      h("input", { type: "radio", name: "plan", id: "s2" }),
+      h("input", { type: "radio", name: "plan", id: "s3" })));
+    await flush();
+    const dialog = openDialog();
+    const backwardEntry = dialog.querySelector("#s3");
+    backwardEntry.focus();
+    const event = pressTab(backwardEntry, { shiftKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(backwardEntry);
   });
 
   it("keeps same-named radios in different forms as independent groups", async () => {

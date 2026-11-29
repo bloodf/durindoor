@@ -2,6 +2,12 @@
 
 import NativeButton from "./ButtonRenderer.jsx";
 
+// Preserve legacy Storybook action inference at the public adapter boundary.
+// The migrated UI adapter uses the shared renderer's plain native target.
+function LegacyNativeButton(props) {
+  return <button {...props} />;
+}
+
 /**
  * The UI Button changes classes and icon DOM, and its V5 branch infers icons;
  * it cannot preserve this legacy surface with its current props.
@@ -106,7 +112,7 @@ export default function Button({
     .join(" ");
 
   return (
-    <NativeButton rest={rest} type={type} disabled={disabled || loading}
+    <NativeButton as={LegacyNativeButton} rest={rest} type={type} disabled={disabled || loading}
       loading={loading} className={classes}>
 
       {loading ? (

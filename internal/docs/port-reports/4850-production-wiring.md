@@ -328,9 +328,9 @@ it in this write set:
 - `src/sse/handlers/chat/singleModel.js` can then pass that field into
   `annotateChatDirectResponse`.
 
-Until that handoff, a configured prefix such as `mirai4850/model` resolves to
-the private node id inside the real resolver and is withheld from headers.
-An unconfigured prefix does not resolve to that node and is not published.
+That paragraph records the residual before this write. The configured-prefix
+section below closes it. `resolveModel.js` and `context.js` stay unchanged.
+An unconfigured prefix still does not resolve to that node and is not published.
 
 Real chat success handlers spread `resolvedModelHeaders(provider, model)`, so
 the core model header is `provider/model` (for example `openai/gpt-4o`), not a
@@ -383,9 +383,36 @@ No full suite, build, service, or provider traffic.
 - Oxlint `.oxlintrc.json` on `open-sse/services/combo.js`: exit 0, 0 warnings
   and 0 errors, `/var/tmp/dd-orq.public4850/tmp/oxlint.log`.
 
-Residuals: `resolveModel.js`, `context.js`, `src/sse/services/model.js`,
-`postProcess.js`, and both route-attribution modules are unchanged. The scrub
-lives in the combo adapter. An unresolved bare name still 404s with that name
-in the body and is not annotated. Operator-off still leaves a registry-qualified
-core model header. A compatible-node public prefix cannot be published until
-the handoff above. No live provider and no whole-release claim.
+Residuals of that correction: `resolveModel.js`, `context.js`,
+`postProcess.js`, and both route-attribution modules stayed unchanged. The
+scrub lives in the combo adapter. An unresolved bare name still 404s with that
+name in the body and is not annotated. Operator-off still leaves a
+registry-qualified core model header. The compatible-node public prefix is no
+longer withheld; see the next section. No live provider and no whole-release
+claim.
+
+## Configured public prefix
+
+`getModelInfo` returns `publicProvider: node.prefix` only when the request
+matched that configured prefix. A raw node id, a pin, an empty prefix, a prefix
+equal to the node id, or a prefix that is itself a custom provider id does not
+set it. Registry providers are unchanged. `resolveModel` already keeps the
+whole result on `ctx.modelInfo`, so this write does not copy the field again
+and does not call `getProviderNodes` or `getModelInfo` a second time.
+
+`handleSingleModelChat` passes `publicProvider` only when
+`ctx.modelInfo.provider` is still `ctx.provider`. The combo adapter accepts it
+only for that private node. A prior direct leaf is kept, so a vision reroute
+cannot reuse the outer prefix as the served model. A request proved by this
+field stays when the served leaf is `unknown`. The request string alone is not
+proof. Execution still dispatches `node.id` and the stripped model. The
+executor payload stays `{ provider, model }`.
+
+On success, the existing scrub replaces a leaking `x-durindoor-provider` node
+id with the proved prefix. Route headers use `prefix/model`. The node id is
+absent. Operator-off adds no route fields and does not leave the node id.
+Combo attempts record the proved leaf. Unique-list fallback math and the
+exhausted `failed` sentinel are unchanged. `unknown-N` remains for raw ids.
+
+Detail and the private-env counts are in
+[4850-configured-prefix.md](./4850-configured-prefix.md).

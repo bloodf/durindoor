@@ -115,9 +115,8 @@ function registryProvider(prefix) {
 
 /** Registry id, alias, or aliases name a public provider. Membership of
  * registry.models is not required: a canonical provider may serve a custom or
- * discovered model. A compatible-node id is not a public provider. The
- * resolver's configured prefix is not on this caller, so that leaf stays
- * unknown. Pins never qualify. */
+ * discovered model. A compatible-node id is not a public provider. A configured
+ * prefix is public only when this call proved it for that node. Pins never qualify. */
 function publicRouteModel(value) {
   if (!isString(value) || value.includes(FP_PIN_SEPARATOR)) return "unknown";
   const slash = value.indexOf("/");
@@ -128,16 +127,35 @@ function publicRouteModel(value) {
   return entry ? `${entry.id}/${model}` : "unknown";
 }
 
-function resolvedPublicLeaf(provider, model) {
+function trustedPublicPrefix(prefix) {
+  if (!isString(prefix) || !prefix || prefix.includes("/") || prefix.includes(FP_PIN_SEPARATOR)) return undefined;
+  if (isCustomProviderId(prefix) || registryProvider(prefix)) return undefined;
+  return prefix;
+}
+
+// The prefix is valid only for the private node it was proved against.
+function boundPublicPrefix(provider, publicProvider) {
+  if (!isCustomProviderId(provider)) return undefined;
+  return trustedPublicPrefix(publicProvider);
+}
+
+function publicLeaf(provider, model, publicProvider) {
+  const prefix = boundPublicPrefix(provider, publicProvider);
+  if (prefix && isString(model) && model && !model.includes(FP_PIN_SEPARATOR)) return `${prefix}/${model}`;
   return publicRouteModel(`${provider}/${model}`);
 }
 
-function provenRequested(requestedModel, resolvedModel) {
+function provenRequested(requestedModel, resolvedModel, publicProvider) {
   if (!isString(requestedModel) || !requestedModel || requestedModel.includes(FP_PIN_SEPARATOR)) return "unknown";
   const slash = requestedModel.indexOf("/");
   const prefix = slash > 0 ? requestedModel.slice(0, slash) : requestedModel;
   if (isCustomProviderId(prefix)) return "unknown";
   if (publicRouteModel(requestedModel) !== "unknown") return requestedModel;
+  const trusted = trustedPublicPrefix(publicProvider);
+  if (trusted && slash > 0 && prefix === trusted) {
+    const model = requestedModel.slice(slash + 1);
+    if (model && !model.includes(FP_PIN_SEPARATOR)) return requestedModel;
+  }
   return resolvedModel !== "unknown" ? requestedModel : "unknown";
 }
 
@@ -240,15 +258,18 @@ function annotateRoute(response, route) {
 }
 
 /** Called after the single-model stages have completed all lifetime/body wrapping. */
-export function annotateChatDirectResponse({ requestedModel, provider, model }, response) {
+export function annotateChatDirectResponse({ requestedModel, provider, model, publicProvider }, response) {
   // A nested combo owns its composition. A vision reroute keeps the final
   // leaf while the outer adapter restores the originally requested public name.
+  // publicProvider applies only when this provider is the proved node. A prior
+  // leaf stays, so a reroute cannot reuse the outer prefix as the served model.
   const prior = responseRoutes.get(response)?.at(-1);
   if (prior?.kind === "combo") return response;
+  const prefix = boundPublicPrefix(provider, publicProvider);
   const resolvedModel = prior
     ? (prior.identity.resolvedModel || "unknown")
-    : resolvedPublicLeaf(provider, model);
-  const requested = provenRequested(requestedModel, resolvedModel);
+    : publicLeaf(provider, model, prefix);
+  const requested = provenRequested(requestedModel, resolvedModel, prefix);
   return annotateRoute(preparePublicResponse(response, provider, resolvedModel), {
     kind: "direct",
     identity: { requestedModel: requested, resolvedModel },

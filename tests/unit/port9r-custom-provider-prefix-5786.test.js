@@ -520,9 +520,9 @@ describe("route selection", () => {
   it("routes the published prefix and the legacy node id to the same node", async () => {
     await seed();
     const { getModelInfo } = await import("@/sse/services/model.js");
-    const expected = { provider: NODE_ID, model: MODEL };
-    await expect(getModelInfo(`${PREFIX}/${MODEL}`)).resolves.toEqual(expected);
-    await expect(getModelInfo(`${NODE_ID}/${MODEL}`)).resolves.toEqual(expected);
+    const routed = { provider: NODE_ID, model: MODEL };
+    await expect(getModelInfo(`${PREFIX}/${MODEL}`)).resolves.toEqual({ ...routed, publicProvider: PREFIX });
+    await expect(getModelInfo(`${NODE_ID}/${MODEL}`)).resolves.toEqual(routed);
   });
 
   it("routes the node id of a node without a configured prefix", async () => {

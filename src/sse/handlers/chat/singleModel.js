@@ -91,5 +91,14 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
     ctx.dispatchNestedCombo = (nested) => dispatch({ ...nested, visibilitySnapshot: ctx.visibilitySnapshot, parentVisibilityContext: ctx.visibilityContext });
   }
   const response = await runSingleModelChat(ctx);
-  return ctx.provider ? annotateChatDirectResponse({ requestedModel: modelStr, provider: ctx.provider, model: ctx.model }, response) : response;
+  if (!ctx.provider) return response;
+  // publicProvider belongs to the provider resolveModel stored. A vision
+  // reroute or nested call has its own ctx, so this field cannot follow it.
+  const info = ctx.modelInfo;
+  return annotateChatDirectResponse({
+    requestedModel: modelStr,
+    provider: ctx.provider,
+    model: ctx.model,
+    publicProvider: info?.provider === ctx.provider ? info.publicProvider : undefined,
+  }, response);
 }

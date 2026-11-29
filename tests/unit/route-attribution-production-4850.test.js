@@ -117,6 +117,26 @@ describe("#4850 production response wiring", () => {
     expect(fixtures.core).toHaveBeenCalledOnce();
   });
 
+  it.each(["0", "false"])("honors DURINDOOR_ROUTE_HEADERS=%s in direct and combo dispatch", async (disabled) => {
+    vi.stubEnv("DURINDOOR_ROUTE_HEADERS", disabled);
+    fixtures.combos.set("optout-combo", [A]);
+    for (const model of [A, "optout-combo"]) {
+      fixtures.core.mockClear();
+      const upstream = new Response(bytes, { headers: { "content-type": "text/plain", "x-unrelated": "retained" } });
+      fixtures.core.mockResolvedValue({ success: true, response: upstream });
+      const response = await dispatch(model);
+      expect([...response.headers.keys()].filter(name =>
+        name.startsWith("x-9router-") || name.startsWith("x-durindoor-") || name === "x-model"
+      )).toEqual([]);
+      expect(response.headers.has("access-control-expose-headers")).toBe(false);
+      expect(response.status).toBe(200);
+      expect(response.body).toBe(upstream.body);
+      expect(response.headers.get("x-unrelated")).toBe("retained");
+      expect(await response.text()).toBe(bytes);
+      expect(fixtures.core).toHaveBeenCalledOnce();
+    }
+  });
+
   it("keeps a resolved public alias as the requested identity", async () => {
     const response = await dispatch("public-alias");
     expectAttribution(response, { requested: "public-alias", path: A });

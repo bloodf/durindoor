@@ -113,7 +113,11 @@ describe("cooldown retry timing", () => {
   });
   it("returns a successful fallback without retry guidance", async () => {
     const success = Response.json({ choices: [{ message: { role: "assistant", content: "ok" } }] });
-    expect(await run([failure("10"), success])).toBe(success);
+    const response = await run([failure("10"), success]);
+    expect(response.status).toBe(200);
+    expect(response.body).toBe(success.body);
+    expect(response.headers.has("retry-after")).toBe(false);
+    expect((await response.json()).choices[0].message.content).toBe("ok");
   });
   it.each([
     [429, 429], ["429", 429], [401, 401], [403, 403], [502, 502],

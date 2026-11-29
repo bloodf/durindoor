@@ -137,3 +137,74 @@ reset suffix. Fixtures/expectations were corrected to current production behavio
 The actual alias/vision-reroute cases then verified the original requested name
 and final leaf independently. Protected foundation, affinity, fallback and compact
 test files are unchanged. No baseline entry was added.
+
+## Retained gate follow-up
+
+The retained broader gate on `3bf0c983811cb4c4e8a163fe8a9e636667f5278b`
+reported 15 failures in 11 files. Fourteen failures were exact Response-object
+identity expectations in ten files. The remaining failure was the public
+namespace guard in `tests/unit/port9r-5802-resolved-model-headers.test.js`.
+The source gate log is `/var/tmp/dd-orq.GOjlUe/tmp/orq-unit-output.log`.
+A focused reproduction returned the same 15 failures and 101 passing tests:
+`/var/tmp/wire4850-private/gate-repro.log`.
+
+The implementer was subsequently authorized to edit necessary non-protected
+files outside the original write list. The ten pointer-only test files below
+now check the selected status/status text and identical body rather than the
+Response wrapper identity. Existing stream, classifier, accounting and routing
+checks remain intact. The retry-after case additionally checks its literal
+payload and missing retry hint; the partial-output case explicitly checks the
+no-replay flag and unread body. These updates do not change production selection
+or mutate a Response in place.
+
+| Additional edited file under `tests/unit/` | Preserved observable contract |
+| --- | --- |
+| `anthropic-credit-quota-21440.test.js` | Selected success body/status and actual fallback member order. |
+| `combo-credit-fallback.test.js` | Correct selected body/status for each error case and exact dispatch calls. |
+| `combo-empty-stream-3463.test.js` | First successful body identity and both source/returned bodies remain unread. All existing SSE byte replay/cancel cases remain. |
+| `combo-retry-after-port.test.js` | Successful fallback body identity, literal `ok` output and absent Retry-After. |
+| `combo-review-composition.test.js` | Same partial-output body, unread response, retained partial-output flag and no sibling/replay beyond the existing retry. |
+| `media-combo-accounting-failure.test.js` | Same audio body, literal bytes, provider order and one usage write. Accounting exceptions still escape. |
+| `omni-combo-nonjson-error-classification.test.js` | One clone, one diagnostic read, selected body/status and unchanged provider error text. |
+| `omni-grok-empty-payment-model-scope.test.js` | Winning body/status and exact model order after empty payment failure. |
+| `omni-qoder-model-queue-scope.test.js` | Winning body/status and exact model order after queue throttle. |
+| `review-w-fallback-model.test.js` | Winning body/status and unchanged echoed-model classifier inputs/verdicts for HTTP 400/200. |
+
+An early diagnostic transform also relaxed the #5802 namespace guard and all
+116 assertions passed. That transform is not accepted gate evidence. The
+#5802 edit was restored when the parent explicitly protected that file; its
+branding and credential guards are unchanged. Foundation/config and all other
+protected tests remain unchanged. The 164-test run that included that temporary
+guard edit is likewise not an accepted final gate result.
+
+A separate genuine implementation defect was reproduced through actual dispatch:
+`DURINDOOR_ROUTE_HEADERS=false` still added attribution headers to a clean
+provider response. The failing evidence is
+`/var/tmp/wire4850-private/diagnostic-optout.log`. The central annotation boundary
+now honors the existing `0`/`false`, case-insensitive operator switch before
+adding metadata, matching the established served-model header helper. Two new
+production cases exercise direct and combo dispatch with that switch disabled,
+preserving status, body identity, unrelated headers, bytes and dispatch counts.
+The required six-file command now passes 6 files / 50 tests, including 19
+production cases, exit 0: `/var/tmp/wire4850-private/optout-six.log`.
+
+The public namespace adaptation remains separate. The protected foundation
+config still names the frozen `X-9Router-*` headers, while protected #5802 rejects
+that prefix on a public combo response. No namespace policy was waived by test
+changes. The parent is resolving the concrete public-header adaptation and its
+interaction with the protected foundation/config. The separately queued
+real-resolver public-identity change was not duplicated here.
+
+Additional scoped validation for this follow-up, with the same private environment
+and 295-second ceilings:
+
+- Ten pointer-only test files: 10 files / 108 tests, exit 0,
+  `/var/tmp/wire4850-private/pointer-ten.log`.
+- Scoped ESLint on the changed production module and eleven changed test files:
+  exit 0, no diagnostics, `/var/tmp/wire4850-private/optout-eslint.log`.
+- Scoped repository anti-slop/oxlint on the three production wiring files:
+  exit 0, zero diagnostics, `/var/tmp/wire4850-private/optout-oxlint.log`.
+- Documentation integrity: exit 0,
+  `/var/tmp/wire4850-private/optout-docs.log`.
+- Explicit protected-path diff and whitespace checks: exit 0. No manifest,
+  lockfile, baseline, protected guard or protected foundation changed.

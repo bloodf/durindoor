@@ -140,6 +140,8 @@ export function preserveRouteResponse(source, target) {
 }
 
 function annotateRoute(response, route) {
+  // The existing operator switch covers route attribution as well as served-model headers.
+  if (/^(?:0|false)$/i.test(process.env.DURINDOOR_ROUTE_HEADERS || "")) return response;
   const annotated = applyRoute(response, route);
   for (const key of RESPONSE_MARKERS) {
     const descriptor = Object.getOwnPropertyDescriptor(response, key);

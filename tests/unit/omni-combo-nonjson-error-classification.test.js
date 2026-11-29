@@ -85,7 +85,10 @@ describe("combo non-JSON provider error classification (#943)", () => {
 
     expect(cloneSpy).toHaveBeenCalledTimes(1);
     expect(textSpy).toHaveBeenCalledTimes(1);
-    expect(response).toBe(original);
+    expect(response.status).toBe(original.status);
+    expect(response.statusText).toBe(original.statusText);
+    expect(response.body).toBe(original.body);
+    expect(response.headers.get("x-9router-combo")).toBe("true");
     expect(await response.text()).toContain("unsupported parameter: foo");
   });
 

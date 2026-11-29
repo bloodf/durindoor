@@ -83,7 +83,10 @@ describe("media combo accounting failures", () => {
     const dispatch = vi.fn(async (_body, model) => recordApiKeyUsageForResponse(
       "client-key", await provider(model), { ...usage, model: model.split("/")[1] },
     ));
-    expect(await runCombo(dispatch)).toBe(response);
+    const result = await runCombo(dispatch);
+    expect(result.status).toBe(200);
+    expect(result.body).toBe(response.body);
+    expect(await result.text()).toBe("fallback audio");
     expect(provider.mock.calls).toEqual(models.map((model) => [model]));
     expect(saveRequestUsage).toHaveBeenCalledTimes(1);
   });

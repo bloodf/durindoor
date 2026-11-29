@@ -1,6 +1,13 @@
 "use client";
 
-/** Shared trigger content; wrappers retain IDs, events, classes and API semantics. */
+/**
+ * Shared trigger content; wrappers retain IDs, events, classes and API semantics.
+ *
+ * `iconFallback` preserves the legacy adapter's `selected.icon && ...` rendering:
+ * a falsy `0` icon rendered the literal `0` there, while the DS adapter's
+ * conditional rendered nothing. The legacy adapter passes its own icon through
+ * as the fallback, so both lanes keep their original output.
+ */
 export default function SelectValue({ selected, placeholder, iconFallback = null }) {
   return (
     <>{selected ? (

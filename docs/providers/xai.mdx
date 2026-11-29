@@ -1,0 +1,18 @@
+---
+title: xAI
+description: Connect xAI with browser PKCE on loopback port 56121, or with an API key. This is not Grok CLI.
+---
+
+xAI (`xai`, shown as xAI (Grok)) calls `https://api.x.ai`. It is separate from [Grok CLI](./grok-cli.mdx), which uses `cli-chat-proxy.grok.com` and loopback port 56122, and from [Grokified](./grokified.mdx). The CLI device menu does not list `xai`. Sign in from the dashboard.
+
+## Browser sign-in
+
+1. Open **Dashboard → Providers → xAI (Grok) → Connect**. The dialog title is **Connect Grok Build OAuth**.
+2. Approve the consent page. The callback is `http://127.0.0.1:56121/callback`, with PKCE S256 and scope `openid profile email offline_access grok-cli:access api:access`.
+3. Return to the same Connect attempt. The connection stores the token pair for `api.x.ai`.
+
+Before the consent URL is built, DurinDoor reads the OpenID configuration at `https://auth.x.ai/.well-known/openid-configuration`. A failed lookup is not cached, so the next attempt tries discovery again and otherwise uses the static authorize and token URLs. Exchange errors keep the OAuth error code. They do not include the upstream body.
+
+An API key from [console.x.ai](https://console.x.ai) is the other auth mode on the same provider. An OAuth connection and an API-key connection stay separate rows.
+
+xAI requests do not send Grok CLI `x-grok-*` or `x-xai-*` headers. Model ids that are not in the seeded catalog can still be sent (`passthroughModels`). Image, video, speech, and realtime routes are their own endpoints on this provider. A completed OAuth exchange is not a live model entitlement check. Send a short `xai/<model>` request and check **Usage**.

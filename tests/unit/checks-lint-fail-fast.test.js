@@ -49,8 +49,8 @@ it("runs the same explicit and related tests in unchanged batches after lint pas
   expect(result.calls.slice(0, 2)).toEqual(["pnpm exec eslint src/example.js", "pnpm run lint:anti-slop"]);
   expect(result.calls.filter((call) => call.startsWith("git "))).toHaveLength(1);
   const batches = result.calls.filter((call) => call.startsWith("[")).map(JSON.parse);
-  const options = ["run", "--passWithNoTests", "--maxWorkers=50%"];
-  expect(batches.map((batch) => batch.slice(0, 3))).toEqual([options, options]);
-  expect(batches.map((batch) => batch.length - 3)).toEqual([150, 2]);
-  expect(batches.flatMap((batch) => batch.slice(3))).toEqual([...Array.from({ length: 151 }, (_, i) => `unit/case-${i}.test.js`), "unit/related.test.js"]);
+  const options = ["run", "--passWithNoTests", "--maxWorkers=4", "--pool=forks", "--isolate"];
+  expect(batches.map((batch) => batch.slice(0, 5))).toEqual([options, options]);
+  expect(batches.map((batch) => batch.length - 5)).toEqual([150, 2]);
+  expect(batches.flatMap((batch) => batch.slice(5))).toEqual([...Array.from({ length: 151 }, (_, i) => `unit/case-${i}.test.js`), "unit/related.test.js"]);
 });

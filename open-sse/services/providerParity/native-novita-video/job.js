@@ -144,6 +144,9 @@ export async function runNovitaVideoTask({
       body: JSON.stringify(request),
       redirect: "manual",
       proxyOptions,
+      // The ambient fetch is proxyFetch.js patchedFetch, which would resend a
+      // failed legacy-proxy POST directly: a second billable task (#2034).
+      noTransportReplay: true,
     }, { signal, timeoutMs: Math.min(submitTimeoutMs, remaining()) });
   } catch (error) {
     const unsent = provenUnsent(error);

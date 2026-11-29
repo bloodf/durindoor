@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { readCursorAuthFromDb } from "../../src/lib/oauth/services/cursorLocalStore.js";
+import { readCursorRefreshTokenFromDb } from "../../src/lib/oauth/providerParity/cursor/index.js";
 
 function cursorDb(rows) {
   const db = new DatabaseSync(":memory:");
@@ -19,6 +20,12 @@ describe("port(upstream) #5238: Cursor auto-import only reads the field it asked
       "telemetry.sqmId": "sqm",
     }));
     expect(auth).toEqual({ accessToken: null, machineId: null, cachedEmail: null });
+    expect(readCursorRefreshTokenFromDb(cursorDb({
+      "cursorAuth/refreshToken": "refresh-secret",
+      "cursorAuth/stripeMembershipType": "pro",
+      "storage.workspaceHistory": "private-history",
+      "telemetry.sqmId": "sqm",
+    }))).toBe("refresh-secret");
   });
 
   it("still finds renamed token, machine id and email keys behind many unrelated rows", () => {
@@ -31,6 +38,13 @@ describe("port(upstream) #5238: Cursor auto-import only reads the field it asked
       "cursorAuth/primaryEmail": "user@example.com",
     }));
     expect(auth).toEqual({ accessToken: "renamed-token", machineId: "renamed-machine", cachedEmail: "user@example.com" });
+    expect(readCursorRefreshTokenFromDb(cursorDb({
+      ...noise,
+      "cursorAuth/refreshToken": "refresh-secret",
+      "cursorAuth/v2AccessToken": "\"renamed-token\"",
+      "storage.cursorMachineId": "renamed-machine",
+      "cursorAuth/primaryEmail": "user@example.com",
+    }))).toBe("refresh-secret");
   });
 
   it("prefers the exact keys", () => {

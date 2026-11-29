@@ -14,12 +14,13 @@ export function checkinDay(provider, now, timezoneId) {
  * reserve MUST persist before dispatch, never expire unknown reservations automatically,
  * and serialize across all controllers/processes. mark records only proved success.
  * Both must be bounded promises. No storage or credential format is introduced here.
- * configure({enabled:true,selections:[{provider,accountId}],timezoneId}) explicitly opts in.
+ * configure(checkinOptions) explicitly opts in; checkinOptions are nested controller
+ * options owned by this instance, not top-level global settings
  * run({mode:'probe'|'claim',signal}), stop(), status(); caller owns authentication.
  */
 export function createCheckinController({ getAccounts, reserve, mark, now = Date.now, transport = {},
   schedule = setTimeout, unschedule = clearTimeout }) {
-  let config = { enabled: false, selections: [] };
+  let controllerOptions = { enabled: false, selections: [] };
   let timer; let active; let busy = false; let generation = 0;
   const known = new Set();
   const bounded = async (fn) => {
@@ -31,12 +32,12 @@ export function createCheckinController({ getAccounts, reserve, mark, now = Date
     } finally { clearTimeout(timeout); }
   };
   const stop = () => {
-    config = { enabled: false, selections: [] }; generation++;
+    controllerOptions = { enabled: false, selections: [] }; generation++;
     if (timer !== undefined) unschedule(timer);
     timer = undefined; active?.abort();
   };
   const run = async ({ mode = "claim", signal } = {}) => {
-    if (busy || !config.enabled || !config.selections.length) return [];
+    if (busy || !controllerOptions.enabled || !controllerOptions.selections.length) return [];
     if (!["probe", "claim"].includes(mode)) return [];
     busy = true;
     const version = generation;
@@ -48,13 +49,13 @@ export function createCheckinController({ getAccounts, reserve, mark, now = Date
     try {
       const accounts = await bounded(getAccounts);
       if (!Array.isArray(accounts) || accounts.length > 100) return [];
-      for (const selection of config.selections) {
+      for (const selection of controllerOptions.selections) {
         if (version !== generation || active.signal.aborted) break;
         const matches = accounts.filter(a => a.id === selection.accountId && a.provider === selection.provider && a.isActive !== false);
         if (matches.length !== 1) continue;
         const account = matches[0];
-        const day = checkinDay(account.provider, now(), config.timezoneId);
-        const key = createHash("sha256").update(JSON.stringify([account.provider, account.id, day, account.provider === "minimax" ? config.timezoneId : "UTC+8"])).digest("hex");
+        const day = checkinDay(account.provider, now(), controllerOptions.timezoneId);
+        const key = createHash("sha256").update(JSON.stringify([account.provider, account.id, day, account.provider === "minimax" ? controllerOptions.timezoneId : "UTC+8"])).digest("hex");
         if (mode === "claim") {
           if (known.has(key) || known.size >= 10000) continue;
           // Fence before dispatch. A failed mark cannot make a claim replayable.
@@ -63,7 +64,7 @@ export function createCheckinController({ getAccounts, reserve, mark, now = Date
         }
         if (version !== generation || active.signal.aborted) break;
         const outcome = await providerCheckin(account.provider, account, mode, {
-          ...transport, timezoneId: config.timezoneId, signal: active.signal,
+          ...transport, timezoneId: controllerOptions.timezoneId, signal: active.signal,
           proxyOptions: account.proxyOptions,
         });
         output.push({ provider: account.provider, ...outcome });
@@ -78,21 +79,27 @@ export function createCheckinController({ getAccounts, reserve, mark, now = Date
       timer = undefined;
       if (version !== generation) return;
       await run();
-      if (version === generation && config.enabled) arm(version);
+      if (version === generation && controllerOptions.enabled) arm(version);
     }, 60000);
   };
   return {
     run, stop,
-    status: () => ({ enabled: config.enabled, running: busy, scheduled: timer !== undefined }),
-    configure(checkinConfig = {}) {
+    status: () => ({ enabled: controllerOptions.enabled, running: busy, scheduled: timer !== undefined }),
+    /**
+     * Applies nested controller options to this controller instance only.
+     * `checkinOptions` are local controller options, not top-level global settings:
+     * they are never read from or written to the settings store.
+     * @param {{enabled?: boolean, selections?: Array<{provider: string, accountId: string}>, timezoneId?: string}} checkinOptions
+     */
+    configure(checkinOptions = {}) {
       stop();
-      if (checkinConfig.enabled !== true || !Array.isArray(checkinConfig.selections) || !checkinConfig.selections.length || checkinConfig.selections.length > 100) return;
-      const selections = checkinConfig.selections.filter(s => supportedProviders.includes(s?.provider) && isString(s.accountId) && s.accountId.length > 0 && s.accountId.length <= 256);
+      if (checkinOptions.enabled !== true || !Array.isArray(checkinOptions.selections) || !checkinOptions.selections.length || checkinOptions.selections.length > 100) return;
+      const selections = checkinOptions.selections.filter(s => supportedProviders.includes(s?.provider) && isString(s.accountId) && s.accountId.length > 0 && s.accountId.length <= 256);
       if (!selections.length) return;
       if (selections.some(s => s.provider === "minimax")) {
-        try { if (!checkinConfig.timezoneId) return; new Intl.DateTimeFormat("en", { timeZone: checkinConfig.timezoneId }).format(); } catch { return; }
+        try { if (!checkinOptions.timezoneId) return; new Intl.DateTimeFormat("en", { timeZone: checkinOptions.timezoneId }).format(); } catch { return; }
       }
-      config = { enabled: true, selections: selections.map(s => ({ provider: s.provider, accountId: s.accountId })), timezoneId: checkinConfig.timezoneId };
+      controllerOptions = { enabled: true, selections: selections.map(s => ({ provider: s.provider, accountId: s.accountId })), timezoneId: checkinOptions.timezoneId };
       arm(generation);
     },
   };

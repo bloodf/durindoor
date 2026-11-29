@@ -7,7 +7,9 @@
  *    of provider and dashboard destination;
  *  - asks for optional permissions on exactly two origins (provider, paired
  *    dashboard) plus `cookies`, and gives back what it was granted afterwards;
- *  - reads only cookie names that are in both the built-in table and the pairing;
+ *  - reads only cookie names that are in both the built-in table and the pairing, each by its exact
+ *    name; built-in hashed families use one bounded provider-URL enumeration in the confirmed
+ *    tab store, matching names before reading values;
  *  - for a provider whose credential is a localStorage item (TinyCMS, DeepSeek Web), reads only the
  *    built-in item names, once, from the confirmed tab, through `chrome.scripting`, and only
  *    while that tab and its page are still on the provider origin;
@@ -22,6 +24,8 @@ const MAX_PAIRING_TEXT = 4096;
 const MAX_PAIRING_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_TARGET_LENGTH = 200;
 const REQUEST_TIMEOUT_MS = 15_000;
+// Mirror the import endpoint body ceiling; oversized sessions must never leave the browser.
+const MAX_IMPORT_BODY_BYTES = 32 * 1024;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Fixed user-facing text. Nothing here is built from cookie values, the secret or server output. */
@@ -37,6 +41,8 @@ export const MESSAGES = Object.freeze({
   permission_denied: "Permission was not granted, so nothing was read or sent. Click Send to try again, or Cancel.",
   no_cookie_store: "Could not find the browser session for this tab. Nothing was sent.",
   no_cookies: "No approved session cookie was found. Sign in to the provider in this tab, create a new pairing and try again.",
+  ambiguous_cookies: "The provider site holds more than one signed-in session cookie, so nothing was sent. Sign out, sign in once more in this tab, create a new pairing and try again.",
+  incomplete_cookies: "The provider session cookie is split into pieces that are incomplete or exceed the import limit, so nothing was sent. Sign out, sign in once more in this tab, create a new pairing and try again.",
   no_local_storage: "The provider page holds no approved session value. Open the provider site in this tab, create a new pairing and try again.",
   tab_navigated: "The tab left the provider site while its session value was being read, so nothing was sent. Return to the provider site in this tab and click Send again.",
   cancelled: "Cancelled. Create a new pairing if you want to try again.",
@@ -51,6 +57,11 @@ export const MESSAGES = Object.freeze({
 });
 
 const fail = (code, extra) => ({ ok: false, code, message: MESSAGES[code], ...extra });
+// WordPress core: LOGGED_IN_COOKIE is `wordpress_logged_in_` . COOKIEHASH, COOKIEHASH = md5(siteurl).
+const MD5_HEX_SUFFIX_RE = /^[0-9a-f]{32}$/;
+const hashedMember = (prefix, name) => isString(name) && name.startsWith(prefix) && MD5_HEX_SUFFIX_RE.test(name.slice(prefix.length));
+/** True when the plan reads at least one cookie (fixed name or hashed family). */
+const planUsesCookies = (plan) => plan.cookieNames.length > 0 || (plan.hashedCookiePrefixes?.length ?? 0) > 0;
 const matchPattern = (origin) => { const u = new URL(origin); return `${u.protocol}//${u.hostname}/*`; };
 
 function originOf(value) {
@@ -104,6 +115,11 @@ export function parsePairing(text, now = Date.now()) {
   const prefixes = Array.isArray(contract.cookiePrefixes) ? contract.cookiePrefixes : [];
   const cookiePrefixes = def.cookiePrefixes.filter((prefix) => prefixes.includes(prefix));
   if (cookieNames.length !== def.cookieNames.length) return fail("invalid_pairing");
+  // Hashed families are required like cookie names: the pairing must carry every built-in one.
+  const builtInHashed = def.hashedCookiePrefixes ?? [];
+  const pairedHashed = Array.isArray(contract.hashedCookiePrefixes) ? contract.hashedCookiePrefixes : [];
+  const hashedCookiePrefixes = builtInHashed.filter((prefix) => pairedHashed.includes(prefix));
+  if (hashedCookiePrefixes.length !== builtInHashed.length) return fail("invalid_pairing");
   // Optional cookies are never required: a pairing that omits them (an older dashboard) simply narrows them away.
   const pairedOptional = Array.isArray(contract.optionalCookies) ? contract.optionalCookies : [];
   const optionalCookies = (def.optionalCookies ?? []).filter((name) => pairedOptional.includes(name));
@@ -126,6 +142,7 @@ export function parsePairing(text, now = Date.now()) {
       importUrl: destination.url,
       cookieNames,
       cookiePrefixes,
+      hashedCookiePrefixes,
       optionalCookies,
       localStorageKeys,
       expiresAt,
@@ -144,7 +161,11 @@ export function describePlan(plan) {
     dashboardOrigin: plan.dashboardOrigin,
     action: plan.action,
     target: plan.action === "create" ? plan.name : plan.connectionId,
-    cookieNames: [...plan.cookieNames, ...plan.cookiePrefixes.map((prefix) => `${prefix}<n>`)],
+    cookieNames: [
+      ...plan.cookieNames,
+      ...plan.cookiePrefixes.map((prefix) => `${prefix}<n>`),
+      ...(plan.hashedCookiePrefixes ?? []).map((prefix) => `${prefix}<md5>`),
+    ],
     optionalCookies: [...(plan.optionalCookies ?? [])],
     localStorageKeys: [...(plan.localStorageKeys ?? [])],
   };
@@ -184,7 +205,7 @@ export async function preflightPermissions(chrome, plan) {
   const missing = { permissions: [], origins: [] };
   const origins = [matchPattern(plan.providerOrigin), matchPattern(plan.dashboardOrigin)];
   // Each API is asked for only when the provider's credential needs it.
-  const needed = [...(plan.cookieNames.length ? ["cookies"] : []), ...(plan.localStorageKeys?.length ? ["scripting"] : [])];
+  const needed = [...(planUsesCookies(plan) ? ["cookies"] : []), ...(plan.localStorageKeys?.length ? ["scripting"] : [])];
   for (const permission of needed) {
     if (!(await chrome.permissions.contains({ permissions: [permission] }))) missing.permissions.push(permission);
   }
@@ -200,6 +221,64 @@ function cookieHostAllowed(host, domain) {
   return d.includes(".") && (host === d || host.endsWith(`.${d}`));
 }
 
+/** The submitted shape of a browser cookie, or null unless it is a secure, non-empty cookie of `host`. */
+function approvedCookie(cookie, host) {
+  if (!isRecord(cookie) || cookie.secure !== true || !isString(cookie.value) || !cookie.value || !cookieHostAllowed(host, cookie.domain)) return null;
+  const out = { name: cookie.name, value: cookie.value, domain: cookie.domain.replace(/^\./, ""), secure: true };
+  if (isNumber(cookie.expirationDate)) out.expirationDate = cookie.expirationDate;
+  return out;
+}
+
+/** One bounded enumeration for built-in hashed families; unrelated values are never inspected. */
+async function readHashedFamily(chrome, plan, storeId, cancelled, now) {
+  if (!(await tabOnProvider(chrome, plan))) return { cookies: [], navigated: true };
+  const entries = await chrome.cookies.getAll({ url: plan.providerOrigin + "/", storeId });
+  if (!(await tabOnProvider(chrome, plan))) return { cookies: [], navigated: true };
+  if (cancelled() || !Array.isArray(entries) || entries.length > 64) return { cookies: [] };
+  const cookies = [];
+  const host = new URL(plan.providerOrigin).hostname;
+  for (const prefix of plan.hashedCookiePrefixes) {
+    const members = [];
+    for (const entry of entries) {
+      if (!isRecord(entry) || !hashedMember(prefix, entry.name)) continue;
+      if (entry.storeId !== storeId || (entry.expirationDate !== undefined &&
+        (!isNumber(entry.expirationDate) || entry.expirationDate * 1000 <= now()))) continue;
+      const cookie = approvedCookie(entry, host);
+      if (cookie) members.push(cookie);
+    }
+    if (members.length > 1) return { cookies: [], ambiguous: true };
+    if (!members.length) return { cookies: [] };
+    cookies.push(members[0]);
+  }
+  return { cookies };
+}
+
+/**
+ * Chunk families whose consumer reassembles every indexed chunk it is given, gap or not.
+ * NextAuth (`buildNextAuthSessionCookie`) keeps every `.N` sorted by index and drops the whole
+ * cookie as soon as any chunk exists, so a whole cookie never stands in for a broken chunk set.
+ * Other families (Arena's Supabase chunks) are read by their consumer from `.0` up to the first gap.
+ */
+const ALL_INDEX_CHUNK_PREFIXES = new Set(["__Secure-next-auth.session-token."]);
+
+/**
+ * Exact-name reads of the approved cookies in the tab's own store; never enumerates the jar.
+ *
+ * Chunked families (`<name>.<n>`):
+ *  - whole cookie missing, or present in a family whose consumer reassembles every index
+ *    (NextAuth): every canonical index `.0`..`.15` is read, even after a hole, plus the overflow
+ *    sentinel `.16`. An approved chunk after a hole, or the sentinel, makes the capture
+ *    `incomplete`: nothing is sent and nothing is truncated silently;
+ *  - whole cookie present in a family read up to its first gap (Arena): chunks are read from `.0`
+ *    up to the first gap; when `.0`..`.15` are all present the `.16` sentinel is read too.
+ * The cookie ceiling never cuts a chunk family short. When the whole cookie plus its chunks would
+ * exceed it, the whole copy is left out, because every consumer drops it once chunks exist; a set
+ * that still does not fit is `incomplete`.
+ * A chunk that is not a secure cookie of this host counts as absent, like any unapproved cookie.
+ * A missing final chunk with no higher index present cannot be told apart from a complete set.
+ *
+ * @returns {Promise<{ cookies: object[], ambiguous: boolean, incomplete: boolean }>}
+ */
 async function readApprovedCookies(chrome, plan, storeId, cancelled) {
   const url = `${plan.providerOrigin}/`;
   const host = new URL(plan.providerOrigin).hostname;
@@ -208,28 +287,56 @@ async function readApprovedCookies(chrome, plan, storeId, cancelled) {
     const cookie = await chrome.cookies.get({ url, name, storeId });
     if (cancelled() || !cookie) return null;
     // Only secure cookies of this host, under exactly the requested name.
-    if (cookie.name !== name || cookie.secure !== true || !isString(cookie.value) || !cookie.value || !cookieHostAllowed(host, cookie.domain)) return null;
-    const out = { name: cookie.name, value: cookie.value, domain: cookie.domain.replace(/^\./, ""), secure: true };
-    if (isNumber(cookie.expirationDate)) out.expirationDate = cookie.expirationDate;
-    found.push(out);
+    if (cookie.name !== name) return null;
+    const out = approvedCookie(cookie, host);
+    if (out) found.push(out);
     return out;
   };
+  const done = (ambiguous = false, incomplete = false) => ({ cookies: ambiguous || incomplete ? [] : found, ambiguous, incomplete });
   for (const name of plan.cookieNames) {
     await take(name);
-    if (cancelled()) return found;
+    if (cancelled()) return done();
   }
   // Optional cookies are read the same way but their absence is not an error.
   for (const name of plan.optionalCookies ?? []) {
     await take(name);
-    if (cancelled()) return found;
+    if (cancelled()) return done();
   }
+  const shadowed = new Set();
   for (const prefix of plan.cookiePrefixes) {
-    // Chunks are contiguous from .0; stop at the first gap.
-    for (let index = 0; index < MAX_COOKIES && found.length < MAX_COOKIES; index += 1) {
-      if (!(await take(`${prefix}${index}`)) || cancelled()) break;
+    const whole = plan.cookieNames.find((name) => prefix === `${name}.`);
+    const wholePresent = whole !== undefined && found.some((cookie) => cookie.name === whole);
+    let chunkCount = 0;
+    if (wholePresent && !ALL_INDEX_CHUNK_PREFIXES.has(prefix)) {
+      // Read up to the first gap, as the consumer does; all of `.0`..`.15` present means `.16` is checked.
+      for (let index = 0; index <= MAX_COOKIES; index += 1) {
+        const chunk = await take(`${prefix}${index}`);
+        if (cancelled()) return done();
+        if (!chunk) break;
+        if (index === MAX_COOKIES) return done(false, true);
+        chunkCount += 1;
+      }
+    } else {
+      // The chunks are (or override) the session. Read 0..MAX_COOKIES-1 and the sentinel.
+      let hole = false;
+      for (let index = 0; index <= MAX_COOKIES; index += 1) {
+        const chunk = await take(`${prefix}${index}`);
+        if (cancelled()) return done();
+        if (!chunk) { hole = true; continue; }
+        // The overflow sentinel, or a chunk after a hole: the set is not one complete session.
+        if (index === MAX_COOKIES || hole) return done(false, true);
+        chunkCount += 1;
+      }
     }
+    if (wholePresent && chunkCount > 0) shadowed.add(whole);
   }
-  return found;
+  if (found.some((cookie) => cookie.value.length > 8192 || /[^\x20-\x7e]|;|^\s|\s$/.test(cookie.value))) return done(true);
+  if (found.length > MAX_COOKIES) {
+    // Leave out whole copies that chunks supersede rather than cut a chunk family short.
+    for (let i = found.length - 1; i >= 0; i -= 1) if (shadowed.has(found[i].name)) found.splice(i, 1);
+    if (found.length > MAX_COOKIES) return done(false, true);
+  }
+  return done();
 }
 
 /**
@@ -347,7 +454,9 @@ export async function runCapture({ chrome, fetch, plan, confirmed, signal, now =
     if (cancelled()) return fail("cancelled");
 
     let cookies = [];
-    if (plan.cookieNames.length) {
+    let ambiguousCookies = false;
+    let incompleteCookies = false;
+    if (planUsesCookies(plan)) {
       // The session is the cookie store that owns this tab (normal, incognito, container).
       let stores;
       try { stores = await chrome.cookies.getAllCookieStores(); }
@@ -356,8 +465,17 @@ export async function runCapture({ chrome, fetch, plan, confirmed, signal, now =
       if (cancelled()) return fail("cancelled");
       if (!store) return fail("no_cookie_store");
 
-      try { cookies = await readApprovedCookies(chrome, plan, store.id, cancelled); }
+      try { ({ cookies, ambiguous: ambiguousCookies, incomplete: incompleteCookies } = await readApprovedCookies(chrome, plan, store.id, cancelled)); }
       catch { await permissionsAvailable(); return cancelled() ? fail("cancelled") : fail("permission_denied"); }
+      if (plan.hashedCookiePrefixes?.length) {
+        let read;
+        try { read = await readHashedFamily(chrome, plan, store.id, cancelled, now); }
+        catch { await permissionsAvailable(); return cancelled() ? fail("cancelled") : fail("permission_denied"); }
+        if (cancelled()) return fail("cancelled");
+        if (read.navigated) return fail("tab_navigated");
+        cookies = read.cookies;
+        ambiguousCookies = read.ambiguous;
+      }
       if (cancelled()) return fail("cancelled");
     }
 
@@ -372,13 +490,17 @@ export async function runCapture({ chrome, fetch, plan, confirmed, signal, now =
     }
     if (!(await permissionsAvailable())) return cancelled() ? fail("cancelled") : fail("permission_denied");
     if (cancelled()) return fail("cancelled");
-    if (plan.cookieNames.length && cookies.length === 0) return fail("no_cookies");
+    if (incompleteCookies) return fail("incomplete_cookies");
+    if (ambiguousCookies) return fail("ambiguous_cookies");
+    if (planUsesCookies(plan) && cookies.length === 0) return fail("no_cookies");
     if (localStorage && Object.keys(localStorage).length !== plan.localStorageKeys.length) return fail("no_local_storage");
 
     const body = { provider: plan.provider, origin: plan.providerOrigin };
-    if (plan.cookieNames.length) body.cookies = cookies;
+    if (planUsesCookies(plan)) body.cookies = cookies;
     if (localStorage) body.localStorage = localStorage;
     if (plan.action === "update") body.connectionId = plan.connectionId;
+
+    if (new TextEncoder().encode(JSON.stringify(body)).length > MAX_IMPORT_BODY_BYTES) return fail("ambiguous_cookies");
 
     // From here the secret is spent, whatever the outcome.
     spentPlans.add(plan);

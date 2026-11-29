@@ -1,6 +1,13 @@
+import { buildCodexRefreshRequest } from "../../../src/lib/oauth/providerParity/codex/index.js";
 import { buildKiroIdentityHeaders } from "../../shared/kiroHeaders.js";
 import { PROVIDERS, PROVIDER_OAUTH } from "../../config/providers.js";
-import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiDeviceHeaders, buildKimiHeaders, getKimiOAuthClientId } from "../../config/appConstants.js";
+import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiDeviceHeaders, getKimiOAuthClientId } from "../../config/appConstants.js";
+import {
+  buildKimiDeviceIdentityHeaders,
+  isKimiCodingProvider,
+  normalizeKimiDeviceId,
+  resolveKimiDeviceId } from
+"../../../src/lib/oauth/providerParity/kimi/index.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { buildKiroOidcEndpoint, KIRO_DEFAULT_REGION } from "../../config/kiroRegions.js";
 import { dedupRefresh } from "./dedup.js";
@@ -115,17 +122,24 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
 
 export async function refreshKimiToken(provider, credentials, log, proxyOptions = null) {
   const { refreshToken, providerSpecificData } = credentials;
-  if (!refreshToken) return null;
+  // Coding and Kimi AI only. Platform, browser, and API-key identities stay out.
+  if (!isKimiCodingProvider(provider) || !refreshToken) return null;
 
   return dedupRefresh(provider, refreshToken, async () => {
     try {
-      const deviceId = providerSpecificData?.deviceId;
+      // Resolve from the token being presented, before the response rotates it.
+      const storedDeviceId = normalizeKimiDeviceId(providerSpecificData?.deviceId);
+      const deviceId = resolveKimiDeviceId({ deviceId: storedDeviceId, refreshToken });
       const response = await proxyAwareFetch(PROVIDERS[provider].refreshUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
           Accept: "application/json",
-          ...(deviceId ? buildKimiDeviceHeaders(deviceId) : buildKimiHeaders())
+          ...buildKimiDeviceIdentityHeaders({
+            platform: "DurinDoor",
+            version: buildKimiDeviceHeaders(deviceId)["X-Msh-Version"],
+            deviceId
+          })
         },
         body: new URLSearchParams({
           grant_type: "refresh_token",
@@ -146,11 +160,15 @@ export async function refreshKimiToken(provider, credentials, log, proxyOptions 
       if (!isString(tokens?.access_token) || !tokens.access_token.trim() ||
           (tokens.refresh_token !== undefined &&
             (!isString(tokens.refresh_token) || !tokens.refresh_token.trim()))) return null;
-      return {
+      const refreshed = {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token || refreshToken,
         expiresIn: tokens.expires_in
       };
+      // A stored id is already the epoch identity. Persist a derived id only
+      // on the first refresh that had none, so later rotations do not rederive.
+      if (!storedDeviceId) refreshed.providerSpecificData = { deviceId };
+      return refreshed;
     } catch (error) {
       log?.warn?.("TOKEN_REFRESH", `Kimi refresh failed: ${safeRefreshError(error)}`);
       return null;
@@ -478,20 +496,12 @@ export async function refreshCodexToken(refreshToken, log, proxyOptions = null, 
 
   async function exchange() {
     try {
-      const response = await proxyAwareFetch(OAUTH_ENDPOINTS.openai.token, {
-        method: "POST",
+      const request = buildCodexRefreshRequest({ refreshToken, clientId: PROVIDERS.codex.clientId });
+      const response = await proxyAwareFetch(request.url, {
+        ...request.init,
         redirect: "error",
         noTransportReplay: true,
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json"
-        },
-        body: JSON.stringify({
-          client_id: PROVIDERS.codex.clientId,
-          grant_type: "refresh_token",
-          refresh_token: refreshToken
-        })
+        signal: AbortSignal.timeout(30_000)
       }, proxyOptions);
 
       if (!response.ok) {

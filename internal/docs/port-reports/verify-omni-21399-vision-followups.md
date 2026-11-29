@@ -80,7 +80,7 @@ Severity: low. This is an absent upstream follow-up enhancement, not an existing
 - The brief lists #2266 and #2289 as auth-owned. They are not. `gh issue view` returned:
   - #2266 (OPEN): "[low] Combo routing: 2348-line combo.js, inconsistent runtime-state convention, O(n) affinity prune per request"
   - #2289 (OPEN): "[medium] Compression split across three stages and config sources; headroom stack engine always assumes OpenAI; dead compact.js"
-  
+
   #2266 is the nearest owner for `open-sse/services/combo.js` routing. Neither is about auth or vision.
 - Refresh ledger row O0019 (`internal/docs/port-reports/2026-11-27-full-parity-refresh.md:1687`) lists #21399 as "Unrecorded at this head; review required." No prior verdict.
 - Sync-lane usage and shared refresh files are not touched by this path.

@@ -2,7 +2,7 @@
 
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -17,6 +17,9 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   const uiV5 = useUiV5();
   const [accessToken, setAccessToken] = useState("");
   const [machineId, setMachineId] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const loginSessionRef = useRef(null);
   const [error, setError] = useState(null);
   const [autoDetectError, setAutoDetectError] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -45,6 +48,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
       if (data.found) {
         setAccessToken(data.accessToken);
         setMachineId(data.machineId);
+        if (data.refreshToken) setRefreshToken(data.refreshToken);
         setAutoDetected(true);
       } else if (data.windowsManual) {
         setWindowsManual(true);
@@ -64,8 +68,18 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   // credential left sitting in a form field, visible to anyone who reopens it.
   useEffect(() => {
     if (!isOpen) {
+      const sessionId = loginSessionRef.current;
+      loginSessionRef.current = null;
+      if (sessionId) {
+        void fetch("/api/oauth/cursor/login/cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId })
+        }).catch(() => {});
+      }
       setAccessToken("");
       setMachineId("");
+      setRefreshToken("");
       setError(null);
       setAutoDetectError(null);
       setAutoDetected(false);
@@ -97,6 +111,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
         body: JSON.stringify({
           accessToken: accessToken.trim(),
           machineId: machineId.trim(),
+          ...(refreshToken.trim() ? { refreshToken: refreshToken.trim() } : null),
         }),
       });
 
@@ -115,6 +130,52 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     }
   };
 
+  const stopIdeLogin = async () => {
+    const sessionId = loginSessionRef.current;
+    loginSessionRef.current = null;
+    if (!sessionId) return;
+    await fetch("/api/oauth/cursor/login/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId })
+    }).catch(() => {});
+  };
+
+  const startIdeLogin = async () => {
+    setLoginBusy(true);
+    setError(null);
+    try {
+      const started = await fetch("/api/oauth/cursor/login/start", { method: "POST" });
+      const session = await started.json();
+      if (!started.ok || !session.sessionId || !session.loginUrl) throw new Error(session.error || "Could not start Cursor login");
+      loginSessionRef.current = session.sessionId;
+      window.open(session.loginUrl, "_blank", "noopener,noreferrer");
+      const deadline = Date.now() + (session.expiresInSeconds || 60) * 1000;
+      while (loginSessionRef.current === session.sessionId && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (loginSessionRef.current !== session.sessionId) return;
+        const polled = await fetch("/api/oauth/cursor/login/poll", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: session.sessionId })
+        });
+        const body = await polled.json();
+        if (body.status === "pending") continue;
+        if (body.status === "ok" || body.success) {
+          loginSessionRef.current = null;
+          onSuccess?.();
+          onClose();
+          return;
+        }
+        throw new Error(body.error || "Cursor login did not finish");
+      }
+    } catch (err) {
+      setError(err.message || "Cursor login failed");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
   return (
     <Modal {...(uiV5 ? { surfaceClassName: "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" } : {})} open={isOpen} title="Connect Cursor IDE" subtitle="Detect or paste tokens from Cursor IDE." onClose={onClose} pending={importing} closeOnEscape={!importing} closeOnOverlay={!importing}>
       <div className="flex flex-col gap-4">
@@ -125,7 +186,13 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
           {autoDetectError ? <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 p-3 text-[13px] text-dd-danger">{autoDetectError}</p> : null}
           <Textarea label="Access Token" required value={accessToken} onChange={(event) => setAccessToken(event.target.value)} placeholder="Access token will be auto-filled..." rows={3} className="resize-none font-mono" error={error} />
           <Input label="Machine ID" required value={machineId} onChange={(event) => setMachineId(event.target.value)} placeholder="Machine ID will be auto-filled..." className="font-mono" />
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="ghost" onClick={onClose} disabled={importing}>Cancel</Button><Button variant="primary" loading={importing} disabled={!accessToken.trim() || !machineId.trim()} onClick={handleImportToken}>Import Token</Button></div>
+          <Notice tone="warning" icon="info" message="Attaching a refresh token lets DurinDoor renew this session. Renewal may sign the source Cursor IDE out." />
+          <Textarea label="Refresh Token (optional)" value={refreshToken} onChange={(event) => setRefreshToken(event.target.value)} placeholder="From cursorAuth/refreshToken. Leave empty to import the access token only." rows={2} className="resize-none font-mono" />
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={() => { void stopIdeLogin(); onClose(); }} disabled={importing}>Cancel</Button>
+            <Button variant="secondary" loading={loginBusy} onClick={() => { void startIdeLogin(); }}>Sign in with Cursor</Button>
+            <Button variant="primary" loading={importing} disabled={!accessToken.trim() || !machineId.trim()} onClick={handleImportToken}>Import Token</Button>
+          </div>
         </>}
       </div>
     </Modal>

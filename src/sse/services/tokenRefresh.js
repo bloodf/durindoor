@@ -1,4 +1,5 @@
 // Re-export from open-sse with local logger
+import { isDeepStrictEqual } from "node:util";
 import * as log from "../utils/logger.js";
 import { getProviderConnectionById, updateProviderConnection } from "../../lib/localDb.js";
 import { isObject, isString } from "../../shared/utils/typeChecks.js";
@@ -32,6 +33,7 @@ import {
 import { refreshCapabilities } from "open-sse/services/tokenRefresh/capabilities.js";
 import { hasCodexIdentityClaims } from "open-sse/services/usage/codexCredentialBinding.js";
 import { providerRefreshContext } from "../../shared/utils/providerCredentialContext.js";
+import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 
@@ -321,6 +323,13 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
   if (!creds.connectionId && creds.id) {
     creds.connectionId = creds.id;
   }
+  // An enterprise Copilot connection is bound to the proxy route it signed in
+  // through. Callers without request proxy options (the background scheduler)
+  // resolve the saved pool; an unavailable strict pool resolves to a failed
+  // route, which the connection binding refuses rather than refreshing direct.
+  if (provider === "ghe-copilot" && !proxyOptions) {
+    proxyOptions = await resolveConnectionProxyConfig(creds._connection?.providerSpecificData || creds.providerSpecificData || {});
+  }
   const effectiveProxyOptions = _resolveCredentialProxyOptions(creds, proxyOptions);
   const force = options?.force === true;
   // CAS fingerprint of the credentials we are about to present. Matches the
@@ -385,11 +394,19 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
         existingProviderSpecificData: creds._connection?.providerSpecificData || creds.providerSpecificData
       };
 
-      // Persist to DB (non-blocking path continues below)
+      // Copilot refresh also carries routing metadata. Compare the durable
+      // sending row under the writer lock rather than only the refresh token.
+      const guardedCopilot = provider === "github" || provider === "ghe-copilot";
+      const snapshot = structuredClone(credentials._connection || credentials);
+      const shouldCommitConnection = (stored) => Boolean(stored) &&
+        isDeepStrictEqual(providerRefreshContext(stored), providerRefreshContext(snapshot)) &&
+        isDeepStrictEqual(stored.providerSpecificData || {}, snapshot.providerSpecificData || {}) &&
+        (!snapshot.updatedAt || stored.updatedAt === snapshot.updatedAt);
       const guardedCodex = provider === "codex" && expectedRefreshContext.provider === "codex";
       const applied = newCreds.rotationCommitted === true ? true : await updateProviderCredentials(creds.connectionId, mergedCreds,
+        guardedCopilot ? { shouldCommitConnection, presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt } :
         guardedCodex ? { expectedRefreshContext } : { presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt });
-      // Never dispatch a Codex token whose identity the store did not accept.
+      // A rejected write must dispatch the stored winner, including a Copilot snapshot miss.
       if (!applied) return storedWinnerCredentials(creds, await getProviderConnectionById(creds.connectionId));
 
       creds = {
@@ -401,6 +418,16 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
         { ...creds.providerSpecificData, ...newCreds.providerSpecificData } :
         creds.providerSpecificData
       };
+
+      if (guardedCopilot && creds.connectionId) {
+        const committed = await getProviderConnectionById(creds.connectionId);
+        const expected = { ...snapshot, ...newCreds,
+          providerSpecificData: { ...(snapshot.providerSpecificData || {}), ...(newCreds.providerSpecificData || {}) } };
+        if (!committed || !isDeepStrictEqual(providerRefreshContext(committed), providerRefreshContext(expected))) return creds;
+        // Use the post-commit revision for the secondary session exchange.
+        creds._connection = committed;
+        creds.updatedAt = committed.updatedAt;
+      }
 
       // Non-blocking: discover only when this connection has no stored project ID.
       if (!creds.projectId && (provider !== "antigravity" && provider !== "agy" ||
@@ -425,9 +452,22 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
         expiresIn: copilotToken ? Math.round(remaining / 1000) : "missing"
       });
 
-      // Compare the exchange snapshot too: another exchange can keep OAuth tokens unchanged.
+      // Reconnects and a newer Copilot exchange must both win over this in-flight write.
+      const sending = structuredClone({
+        ...creds,
+        ...creds._connection,
+        accessToken: creds.accessToken,
+        refreshToken: creds.refreshToken,
+        providerSpecificData: creds._connection?.providerSpecificData || creds.providerSpecificData
+      });
       const expectedCopilotToken = creds.providerSpecificData?.copilotToken;
       const expectedCopilotExpiry = creds.providerSpecificData?.copilotTokenExpiresAt;
+      const shouldCommitConnection = (stored) => Boolean(stored) &&
+        isDeepStrictEqual(providerRefreshContext(stored), providerRefreshContext(sending)) &&
+        isDeepStrictEqual(stored.providerSpecificData || {}, sending.providerSpecificData || {}) &&
+        (!sending.updatedAt || stored.updatedAt === sending.updatedAt) &&
+        (stored.providerSpecificData?.copilotToken ?? null) === (expectedCopilotToken ?? null) &&
+        (stored.providerSpecificData?.copilotTokenExpiresAt ?? null) === (expectedCopilotExpiry ?? null);
       const copilotTokenResult = await refreshCopilotToken(creds.accessToken, effectiveProxyOptions);
       if (copilotTokenResult && !isValidCopilotTokenResult(copilotTokenResult)) {
         log.warn("TOKEN_REFRESH", "Rejected malformed Copilot token result", { provider, connectionId: creds.connectionId });
@@ -445,10 +485,7 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
             copilotTokenExpiresAt: copilotTokenResult.expiresAt
           }
         }, { presentedRefreshToken: creds.refreshToken, presentedAccessToken: creds.accessToken,
-          presentedLastRefreshAt: creds.lastRefreshAt,
-          shouldCommitConnection: (connection) =>
-            connection.providerSpecificData?.copilotToken === expectedCopilotToken &&
-            connection.providerSpecificData?.copilotTokenExpiresAt === expectedCopilotExpiry });
+          presentedLastRefreshAt: creds.lastRefreshAt, shouldCommitConnection });
         if (!applied) return storedWinnerCredentials(creds, await getProviderConnectionById(creds.connectionId));
 
         creds.providerSpecificData = updatedSpecific;

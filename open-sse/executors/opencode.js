@@ -12,6 +12,7 @@ import { applyFingerprintTools } from "../utils/opencodeFingerprint.js";
 import { readBoundedResponseText } from "../utils/error.js";
 import { getOpencodeTlsFetch } from "../services/opencodeTlsClient.js";
 import { aliasLongResponsesToolNames } from "../utils/responsesToolNames.js";
+import { extractClientSessionId } from "../utils/sessionManager.js";
 import { composeToolNameMaps } from "../translator/concerns/toolCall.js";
 
 /**
@@ -26,7 +27,8 @@ import { composeToolNameMaps } from "../translator/concerns/toolCall.js";
  *    `x-session-affinity`, `x-session-id`) in the canonical
  *    `ses_<12 hex><14 base62>` shape, whose hex prefix is the CLI's inverted
  *    `timeMs * 0x1000 + counter` with a small counter (`descendingTimeHex`).
- *    Any `x-opencode-request` header is rejected, so none is sent.
+ *    A fresh `req_` identifier uses `x-request-id` per outbound attempt;
+ *    the shipped v2 contract still excludes `x-opencode-request`.
  * 2. A v2 `User-Agent`: `opencode/<channel>/<major>.<minor>.<patch>/<client>`
  *    with major >= 2.
  * 3. OpenCode's own `read` and `shell` tool definitions, verbatim, plus the
@@ -37,10 +39,10 @@ import { composeToolNameMaps } from "../translator/concerns/toolCall.js";
  *
  * Session identity is resolved once per request in `prepareRequestCredentials`
  * (called from `execute`) onto a request-local credentials copy: no session
- * state lives on this singleton executor. The session source is
- * `[connectionId, requestContext.sessionId]` (`canonicalSessionId` /
- * `trustedSessionKey`); the canonical id is minted from the current time and
- * memoized per source, so one conversation keeps one stable, valid session.
+ * state lives on this singleton executor. Every session hint is memoized under
+ * the selected connection/account, server-established apiKeyId (when available),
+ * client tool and agent. Workspace/project hints only select a project within
+ * that namespace. Canonical-looking native IDs never bypass this boundary.
  *
  * The source is what separates callers, not the id itself: the id must decode
  * to a recent inverted timestamp for Zen's free tier to accept it, so it
@@ -70,6 +72,11 @@ export const OPENCODE_SESSION_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
 const BASE62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SESSION_HEADER = "x-opencode-session";
 const SESSION_FIELD = "_opencodeSession";
+// Only preparation that saw the body can replace its explicit cache hint.
+// Standalone transforms retain their existing caller-key contract.
+const PREPARED_BODY = Symbol("opencodePreparedBody");
+const IDENTITY_HEADERS = new Set(["x-opencode-client", "x-opencode-project", "x-opencode-request",
+  "x-opencode-session", "x-opencode-session-id", "x-session-affinity", "x-session-id", "x-request-id"]);
 
 // Session prefix = 12 hex of ~(timeMs * 0x1000 + counter), low 48 bits, like the
 // CLI. Upstream decodes it and rejects a non-small counter with 403
@@ -91,20 +98,18 @@ function hasValidOpencodeVersion(ua) {
 function normalizeSession(value) {
   if (!isString(value)) return null;
   const trimmed = value.trim();
-  return trimmed && trimmed.length <= 256 ? trimmed : null;
+  return trimmed && trimmed.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value) ? trimmed : null;
 }
 
 function readHeader(rawHeaders, name) {
   if (!rawHeaders) return null;
-  for (const [key, value] of Object.entries(rawHeaders)) {
+  for (const [key, value] of rawHeaders instanceof Headers ? rawHeaders : Object.entries(rawHeaders)) {
     if (key.toLowerCase() === name) return value;
   }
   return null;
 }
 
-// A caller-supplied session header is only trusted when it already matches
-// the canonical shape — otherwise it gets translated below like any other
-// seed, so a spoofed/legacy header can't skip validation.
+// A native-shaped session is a high-priority hint, always namespaced below.
 function nativeSession(rawHeaders) {
   const normalized = normalizeSession(readHeader(rawHeaders, SESSION_HEADER));
   return normalized && OPENCODE_SESSION_RE.test(normalized) ? normalized : null;
@@ -134,7 +139,7 @@ const translatedSessionCleanup = setInterval(() => {
 if (translatedSessionCleanup.unref) translatedSessionCleanup.unref();
 
 function canonicalSessionId(source, clientTool) {
-  const key = `${clientTool || "generic"}\0${source}`;
+  const key = JSON.stringify([normalizeSession(clientTool) || "generic", source]);
   const existing = translatedSessions.get(key);
   if (existing) {
     existing.lastUsed = Date.now();
@@ -157,15 +162,15 @@ function generateSessionId() {
   return `ses_${descendingTimeHex(Date.now(), 1)}${randomPart}`;
 }
 
-function trustedSessionKey(credentials, requestContext, fallback) {
-  const connectionId = isString(credentials?.connectionId) && credentials.connectionId.trim() ?
-  credentials.connectionId.trim() :
-  null;
-  if (!connectionId) return fallback;
-  const sessionId = isString(requestContext?.sessionId) && requestContext.sessionId.trim() ?
-  requestContext.sessionId.trim() :
-  null;
-  return JSON.stringify([connectionId, sessionId]);
+// All client identifiers are hints. Only the selected connection and the caller's
+// server-established apiKeyId form the authenticated namespace; never raw keys.
+const SESSION_HINT_HEADERS = ["x-session-id", "session-id", "session_id", "x-amp-thread-id",
+  "x-claude-code-session-id", "x-conversation-id"];
+function identityNamespace(credentials, apiKeyId, connectionId, headers, fallback) {
+  const account = normalizeSession(connectionId) || normalizeSession(credentials.connectionId) ||
+    normalizeSession(credentials.id) || fallback;
+  const anonymous = credentials.id === "noauth" || account === "noauth";
+  return [account, normalizeSession(apiKeyId), anonymous ? anonymousCallerIp(headers) : null];
 }
 
 function isEnabled(name) {
@@ -190,7 +195,7 @@ function isPrivateIp(ip) {
 
 // Every no-auth caller shares the literal connectionId "noauth" (there is no
 // per-account row for the public fallback — src/sse/services/auth.js
-// buildNoAuthCredential/buildOptionalNoAuthCredential). trustedSessionKey and
+// buildNoAuthCredential/buildOptionalNoAuthCredential). The connection namespace and
 // chatCore's own resolveSessionId(connectionId) fallback both derive from that
 // same shared literal on a first turn with no client session hint, so two
 // unrelated anonymous callers can land on the identical canonical session.
@@ -239,25 +244,33 @@ export class OpenCodeExecutor extends BaseExecutor {
 
   /**
    * Resolve the free-tier session onto a request-local credentials copy
-   * (never mutates the shared `credentials` object or `this`). A valid native
-   * `x-opencode-session` header wins as-is; otherwise the chatCore-forwarded
-   * `providerSessionId`/connection identity is translated into the canonical
-   * shape and memoized per source (see class doc). Anonymous callers fold in
+   * (never mutates the shared `credentials` object or `this`). A validated native
+   * `x-opencode-session` hint has first priority, followed by bounded body and
+   * header hints, forwarded session and context fallback. Every hint is
+   * namespaced and memoized (see class doc). Anonymous callers fold in
    * their public peer IP (see `anonymousCallerIp`).
    */
-  prepareRequestCredentials({ credentials, providerSessionId, clientTool, requestContext } = {}) {
+  prepareRequestCredentials({ credentials, body, apiKeyId, connectionId, providerSessionId, clientTool, requestContext } = {}) {
     const sourceCredentials = credentials || {};
-    const headerSource = sourceCredentials.rawHeaders || requestContext?.clientHeaders;
-    const native = nativeSession(headerSource);
-    const isAnonymous = sourceCredentials.id === "noauth" || sourceCredentials.connectionId === "noauth";
-    const identityIp = isAnonymous ? anonymousCallerIp(headerSource) : null;
-    const source = normalizeSession(providerSessionId) ||
-    trustedSessionKey(sourceCredentials, requestContext, this._privateSessionKey);
-    const sessionSource = identityIp ? `${source}\0ip:${identityIp}` : source;
-    const session = native || canonicalSessionId(sessionSource, clientTool);
+    const headers = sourceCredentials.rawHeaders || requestContext?.clientHeaders;
+    const namespace = identityNamespace(sourceCredentials, apiKeyId, connectionId, headers, this._privateSessionKey);
+    const hint = nativeSession(headers) || normalizeSession(body?.prompt_cache_key) ||
+      normalizeSession(body?.session_id) || normalizeSession(body?.conversation_id) ||
+      SESSION_HINT_HEADERS.map((name) => normalizeSession(readHeader(headers, name))).find(Boolean) ||
+      normalizeSession(providerSessionId) || normalizeSession(extractClientSessionId({}, body, "opencode")) ||
+      normalizeSession(requestContext?.sessionId) || "default";
+    // Separate agent/subagent identities even when a higher-priority hint wins.
+    const agent = [body?.metadata?.agent_id, body?.metadata?.subagent_id,
+      readHeader(headers, "x-claude-code-agent-id"), readHeader(headers, "x-agent-id"),
+      body?.request?.metadata?.agent_id, body?.request?.metadata?.subagent_id]
+      .map(normalizeSession).find((value) => value && value !== "main") || null;
+    const workspace = normalizeSession(readHeader(headers, "x-opencode-project")) ||
+      normalizeSession(readHeader(headers, "x-workspace-id")) || normalizeSession(sourceCredentials.workspaceId);
     return {
       ...sourceCredentials,
-      [SESSION_FIELD]: session,
+      [SESSION_FIELD]: canonicalSessionId(JSON.stringify([namespace, hint, agent]), clientTool),
+      [PREPARED_BODY]: body != null,
+      _opencodeProject: crypto.createHash("sha1").update(JSON.stringify([namespace, workspace])).digest("hex"),
     };
   }
 
@@ -265,7 +278,22 @@ export class OpenCodeExecutor extends BaseExecutor {
   // no-proxy path goes through the wreq-js transport. Without wreq-js the
   // request stays on native fetch (logged once in opencodeTlsClient.js).
   async execute(args) {
-    const request = { ...args, credentials: this.prepareRequestCredentials(args) };
+    const body = args.body ? structuredClone(args.body) : args.body;
+    // Non-enumerable response restoration metadata must survive the local copy.
+    if (body && args.body?._toolNameMap) {
+      Object.defineProperty(body, "_toolNameMap", { value: new Map(args.body._toolNameMap), configurable: true });
+    }
+    // Filter only provider-local overrides; retain authentication, proxy options
+    // and unrelated headers without mutating the caller's override object.
+    let providerOverrides = args.providerOverrides;
+    if (providerOverrides?.headers) {
+      const entries = providerOverrides.headers instanceof Headers ? providerOverrides.headers :
+        Object.entries(providerOverrides.headers);
+      providerOverrides = { ...providerOverrides, headers: Object.fromEntries(
+        [...entries].filter(([name]) => !IDENTITY_HEADERS.has(name.toLowerCase()))
+      ) };
+    }
+    const request = { ...args, body, providerOverrides, credentials: this.prepareRequestCredentials(args) };
     const directFetch = await getOpencodeTlsFetch();
     if (directFetch) request.directFetch = directFetch;
     return super.execute(request);
@@ -304,19 +332,14 @@ export class OpenCodeExecutor extends BaseExecutor {
       // decolua/9router eafac37d) as part of its existing item-shape pass.
       sanitizeResponsesItems(body);
       const toolNameMap = ensureToolNameMap(body, composeToolNameMaps(longNames, applyFingerprintTools(body, "responses")));
-      // Upstream #4128: the real client pins its Responses prompt cache to the
-      // session it is running under. Mirror that with the same canonical
-      // session id, so repeated turns of one conversation share a cache entry.
-      // Only ever fills a missing value: a caller-supplied key wins.
-      const session = credentials?.[SESSION_FIELD];
-      // A whitespace-only key ("   ") is still caller-supplied by the null
-      // check above but is not a usable cache key — Zen can 400 on a blank
-      // one. Treat trim-empty the same as missing so the session pin runs.
-      const hasUsableCacheKey = isString(body.prompt_cache_key) ?
-      body.prompt_cache_key.trim() !== "" :
-      body.prompt_cache_key !== undefined && body.prompt_cache_key !== null;
-      if (session && !hasUsableCacheKey) {
-        body.prompt_cache_key = session;
+      // Responses cache affinity must match the namespaced outbound session,
+      // including when the incoming cache key supplied the session hint. A
+      // standalone transform has no binding between its body and credentials;
+      // retain its explicit key unless preparation actually saw that body.
+      const hasUsableCacheKey = isString(body.prompt_cache_key) ? body.prompt_cache_key.trim() !== "" :
+        body.prompt_cache_key !== undefined && body.prompt_cache_key !== null;
+      if (credentials?.[SESSION_FIELD] && (credentials[PREPARED_BODY] || !hasUsableCacheKey)) {
+        body.prompt_cache_key = credentials[SESSION_FIELD];
       }
       // OpenCode Free 400s muse-spark-1.3-contributor-free when tool_choice is
       // anything but "auto" (port of decolua/9router aa14ef72). The fingerprint
@@ -377,9 +400,10 @@ export class OpenCodeExecutor extends BaseExecutor {
     // Unsupported under v2: the synthesized opencode-cli/1.0.0 UA is rejected
     // (v2 needs major >= 2). Kept only for legacy /zen deployments.
     const synthesizeCli = isEnabled("OPENCODE_SYNTHESIZE_CLI_HEADERS");
-    // Mirrors the v2 CLI: the session travels under all four names, and any
-    // x-opencode-request (v1 only) is answered with 403.
-    const session = credentials?.[SESSION_FIELD] ?? generateSessionId();
+    // Build anew per attempt. Incoming headers are never spread over generated
+    // identity headers, so casing cannot override session/project/request IDs.
+    const prepared = credentials?.[SESSION_FIELD] ? credentials : this.prepareRequestCredentials({ credentials, requestContext });
+    const session = prepared[SESSION_FIELD];
     const headers = {
       ...baseHeaders,
       "x-opencode-client": OPENCODE_CLIENT,
@@ -387,7 +411,8 @@ export class OpenCodeExecutor extends BaseExecutor {
       "x-opencode-session-id": session,
       "x-session-affinity": session,
       "x-session-id": session,
-      "x-opencode-project": "global"
+      "x-opencode-project": prepared._opencodeProject,
+      "x-request-id": `req_${crypto.randomBytes(12).toString("hex")}`
     };
     const rawIp = (clientHeaders.get("x-9r-real-ip") || clientHeaders.get("x-real-ip") || "").trim();
     if (rawIp && !isPrivateIp(rawIp)) headers["x-real-ip"] = rawIp;

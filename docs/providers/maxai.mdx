@@ -1,19 +1,33 @@
 ---
 title: MaxAI
-description: Import a MaxAI browser session with its access token, device ID and user ID, and know the signing and expiry limits.
+description: Paste a MaxAI session with its access token, device ID, user ID and refresh token, and know the signing, renewal and capture limits.
 ---
 
-MaxAI is a browser-backed web app, not a public API-key service. DurinDoor uses: `POST https://api.maxai.me/gpt/cwc/chat`, a browser-minted Bearer access token and a request signature bound to the matching device and user identifiers. The access token expires and must be renewed through a browser session; the refresh endpoint is browser/TLS gated.
+MaxAI is a browser-backed web app, not a public API-key service. DurinDoor uses `POST https://api.maxai.me/gpt/cwc/chat`, a Bearer access token and a request signature bound to the matching device and user identifiers.
 
-## Setup and session capture
+## Setup
 
-Sign in at [MaxAI](https://www.maxai.co/app/) in a browser. Import the MaxAI session from the extension, or paste a Cookie header / cURL command / HAR from the signed-in app. Keep `access_token`, `device_id`, and `user_id` from the same browser session together; the token and identifiers are connection-specific. The signer also needs current client signing constants. Reconnect through a browser session when the access token expires or MaxAI rotates its public web client.
+In **Add Connection** (or **Edit** to replace a session), paste one complete session object from an authorized export:
 
-The provider includes a capture profile for `www.maxai.co` and `api.maxai.me`. Do not paste a token from another account into the captured session. All catalog models are account and plan dependent; the included model list is a catalog snapshot and can become stale. MaxAI controls access, pricing, rate limits, and service availability.
+```json
+{"accessToken":"...","deviceId":"...","userId":"...","refreshToken":"..."}
+```
+
+`access_token`, `user_id` and `refresh_token` are accepted as aliases. All values must come from the same account: the user ID must match the access token's subject, and duplicate aliases must agree. Unknown fields are ignored, and a field named `cookie` is refused. The access token is stored in the encrypted credential fields, the refresh token in the encrypted refresh-token field, and the device and user IDs in the connection metadata. `refreshToken` is optional, but a connection that already has one only accepts a replacement that includes one. Do not combine values from different accounts.
+
+A legacy Cookie header (`access_token=...; device_id=...; user_id=...`), pasted in Add Connection or through **Import cookies** (Cookie header, cURL or HAR from `www.maxai.co`), still works for existing accounts. That path never renews.
+
+The cookie capture extension does not support MaxAI. No source names MaxAI's site cookies or storage keys, and an extension cannot read another extension's private storage.
+
+## Renewal
+
+When the access token's own `exp` claim is less than an hour away, DurinDoor renews it before the chat request. It sends one `POST https://api.maxai.me/oauth/refresh_access_token` with the refresh token, signed for the same device and user and sent through the connection's own proxy. The new token is saved only if the connection is unchanged since the request selected it. A reconnect, deletion, disable or proxy change in the meantime wins, and the request fails with HTTP 409 without being sent. A token with no `exp` is never renewed. An expired token whose renewal fails is refused with HTTP 401 before anything is sent. A token that is still valid is sent unchanged. Renewal is skipped for routes it cannot reproduce exactly: relay pools, a no-proxy list, a failed strict pool, or a direct route where an environment proxy is set. A chat request is never repeated after renewal. A 401 or 418 from the chat endpoint fails the request. Reconnect if that happens.
+
+All catalog models are account and plan dependent; the included model list is a catalog snapshot and can become stale. MaxAI controls access, pricing, rate limits, and service availability.
 
 ## Limits
 
-MaxAI's web endpoint is not a stable public API contract. Tool calling, vision, reasoning, and usage reporting can differ by model; usage is not currently reported by the web stream. The web session can expire, requests can be blocked by browser/TLS checks, and server-side validation cannot refresh a session.
+MaxAI's web endpoint is not a stable public API contract. Tool calling, vision, reasoning, and usage reporting can differ by model; usage is not currently reported by the web stream. Live acceptance of the renewal request, the signature and the token lifetimes has not been verified. Requests can still be blocked by browser or TLS checks, and **Test Connection** never renews a session.
 
 ## Sources
 

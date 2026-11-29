@@ -156,3 +156,17 @@ describe("test:ci batched supervision", () => {
     }
   });
 });
+
+
+describe("bounded timeout diagnostics", () => {
+  it("records a synthetic hanging child's lifecycle without changing failure", async () => {
+    const result = await runSupervised(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeoutMs: 800 });
+    expect(result.timedOut).toBe(true);
+    expect(result.timeoutDiagnostic).toMatchObject({ phase: "running", exitCode: null, exitSignal: null, stdio: "inherited", lastCompletedTest: null });
+    expect(result.timeoutDiagnostic.elapsedMs).toBeGreaterThanOrEqual(500);
+  });
+  it("preserves normal exit", async () => {
+    const result = await runSupervised(process.execPath, ["-e", "process.exit(0)"], { timeoutMs: 2000 });
+    expect(result).toMatchObject({ code: 0, timedOut: false, timeoutDiagnostic: null });
+  });
+});

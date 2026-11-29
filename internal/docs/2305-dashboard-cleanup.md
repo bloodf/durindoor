@@ -14,7 +14,7 @@ this file.
 | `Button` | Open. Its header records that the `shared/ui` props cannot keep the current DOM and styling |
 | `Badge` | Partial. The production adapter and UI Badge share one markup renderer; the broader primitive migration is still incomplete |
 | `Input` | Partial. The production adapter and UI Input share one native control renderer; each adapter keeps its own DOM, classes and props |
-| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select and SegmentedControl remain separate |
+| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select shares one selected-value renderer between its two adapters; SegmentedControl remains separate |
 | `Tooltip` | Done. The legacy file composes the `shared/ui` tooltip |
 | V5 `DataTable` and `Forms` as a third set | Open |
 
@@ -132,3 +132,41 @@ primitive migration. Consumers still import `Input` from the same modules, so
 `2305-primitive-importers.tsv` is unchanged. That census remains a source
 import inventory, not proof that the historical 19 production importers have
 all migrated. Browser acceptance remains pending.
+
+### Select renderer consolidation
+
+The production Select adapter and UI Select now use one shared selected-value
+renderer (`shared/components/SelectValue.jsx`). Each adapter keeps its own
+props, defaults and exports, its relative wrapper markup and class strings, its
+`useId` identifiers, ref forwarding, caller spread precedence, its listbox
+markup, its keyboard and ARIA contracts, and its change payload: the production
+adapter emits `onChange({ target: { value } })` and the UI adapter emits the
+selected value itself.
+
+The shared renderer also keeps the difference between the two lanes. The
+production adapter's trigger used `selected.icon && ...`, so a falsy `0` icon
+rendered the literal `0` there, while the UI adapter used a conditional and
+rendered nothing for every falsy icon. The production adapter passes its own
+icon through as the renderer's `iconFallback`, so both lanes keep their
+original output. The focused tests
+(`tests/unit/select-shared-value.test.js`) cover the shared renderer and both
+adapters for a selected option that carries no icon, a zero, empty and false
+icon, the exact selected icon classes and aria, the placeholder, and the change
+payload of each lane.
+
+The canonical inventory was regenerated from the built Storybook index. The
+changed Select and listbox rows and the new `SelectValue` row are pending
+independent source review and runtime qualification; the prior Select approvals
+are retained as historical source approvals. The production Select story
+association is carried with its current source hashes and stays pending. No
+story was added, no scanner rule changed and no runtime coverage is claimed.
+
+This is the same bounded renderer consolidation as the Badge and Input rows
+above, not a primitive migration. Consumers still import `Select` from the same
+modules, so `2305-primitive-importers.tsv` is unchanged. That census remains a
+source import inventory, not proof that the historical 19 production importers
+have all migrated. Browser acceptance remains pending.
+
+Remaining renderer work in this row: the two adapters still carry separate
+trigger, listbox and option renderers, and the broader `shared/ui` primitive
+migration is still incomplete.

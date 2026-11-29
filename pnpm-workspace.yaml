@@ -18,6 +18,12 @@ overrides:
   brace-expansion@>=4.0.0 <5.0.12: 5.0.12
   postcss: ^8.5.28
   undici: ^7.30.1
+  # GHSA-mrhx-c7xc-m3w5. OMP 19.2.1 pins puppeteer-core 25.3.0 exactly, and that
+  # pin pulls chromium-bidi 16.0.1 plus zod 3.25.76. This one dev edge uses the
+  # cached puppeteer-core 25.18.1 already resolved for the root graph. It does
+  # not claim that OMP's browser tooling runs on 25.18.1. The copied extension
+  # imports OMP as types only.
+  '@oh-my-pi/pi-coding-agent@19.2.1>puppeteer-core': 25.18.1
 # Reviewed from pnpm ignored-builds on macOS arm64 with Node 24.22.2.
 allowBuilds:
   better-sqlite3: true # Native SQLite binding used by the preferred database driver.

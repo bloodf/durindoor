@@ -10,6 +10,7 @@ export const GIT_DIFF_CONTEXT_KEEP = 3;        // last leading context lines per
 export const GIT_DIFF_CONTEXT_BUDGET_DIVISOR = 10; // diff-wide leading-context budget divisor
 export const GIT_LOG_MAX_COMMITS = 50;         // gitLog commit cap
 export const GIT_LOG_BODY_LINES = 3;           // retained message lines per commit
+export const DEDUP_MIN_RUN = 3;                // adjacent nonblank run threshold
 export const DEDUP_LINE_MAX = 2000;            // dedupLog truncation cap
 
 // Rust pipe_cmd.rs parity caps
@@ -21,7 +22,7 @@ export const FIND_PER_DIR_MAX = 10;            // match rust: files.iter().take(
 export const FIND_TOTAL_DIR_MAX = 20;          // match rust: dirs.iter().take(20)
 
 // ls compact_ls (rtk/src/cmds/system/ls.rs)
-export const LS_EXT_SUMMARY_TOP = 5;           // top-N extensions in summary
+export const LS_INVENTORY_MAX = 50;            // maximum displayed listing entries
 export const LS_NOISE_DIRS = [
   "node_modules", ".git", "target", "__pycache__",
   ".next", "dist", "build", ".cache", ".turbo",
@@ -40,12 +41,14 @@ export const SEARCH_LIST_PER_DIR_MAX = 10;
 export const SEARCH_LIST_TOTAL_DIR_MAX = 20;
 
 // Smart truncate (port of filter.rs smart_truncate fallback)
-export const SMART_TRUNCATE_HEAD = 120;        // lines kept from top
-export const SMART_TRUNCATE_TAIL = 60;         // lines kept from bottom
-export const SMART_TRUNCATE_MIN_LINES = 250;   // only kick in above this
+export const SMART_TRUNCATE_MAX_LINES = 300;   // structure-aware line budget
+export const SMART_TRUNCATE_MIN_LINES = 300;   // autodetect gate
 
 // readNumbered (files with "  N|content" lines, e.g. Cursor read_file)
 export const READ_NUMBERED_MIN_HIT_RATIO = 0.7;
+export const READ_NUMBERED_HEAD = 120;
+export const READ_NUMBERED_TAIL = 60;
+export const READ_NUMBERED_MIN_LINES = 250;
 
 // Filter name strings (Rust parity + JS extras)
 export const FILTERS = {

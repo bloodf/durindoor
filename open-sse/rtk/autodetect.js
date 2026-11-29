@@ -1,7 +1,7 @@
 // Port of auto_detect_filter (rtk/src/cmds/system/pipe_cmd.rs:132-188) + JS extras
 // Detection order: git-diff-vs-log disambiguation → git-status → build-output → grep → find → tree → ls → search-list
 //                  → read-numbered → dedup-log → smart-truncate → null
-import { DETECT_WINDOW, GREP_MIN_HIT_RATIO, READ_NUMBERED_MIN_HIT_RATIO, SMART_TRUNCATE_MIN_LINES } from "./constants.js";
+import { DETECT_WINDOW, GREP_MIN_HIT_RATIO, READ_NUMBERED_MIN_HIT_RATIO, READ_NUMBERED_MIN_LINES, SMART_TRUNCATE_MIN_LINES } from "./constants.js";
 import { gitDiff } from "./filters/gitDiff.js";
 import { gitStatus } from "./filters/gitStatus.js";
 import { gitLog } from "./filters/gitLog.js";
@@ -79,7 +79,7 @@ export function autoDetectFilter(text) {
   if (SEARCH_LIST_HEADER_RE.test(head)) return searchList;
 
   // Line-numbered file dump ("  N|content") — fire only if many lines match
-  if (lines.length >= SMART_TRUNCATE_MIN_LINES && isLineNumbered(lines)) {
+  if (lines.length >= READ_NUMBERED_MIN_LINES && isLineNumbered(lines)) {
     return readNumbered;
   }
 

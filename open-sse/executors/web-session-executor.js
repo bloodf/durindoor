@@ -21,7 +21,8 @@ export class WebSessionExecutor extends BaseExecutor {
   }
 
   async execute(input) {
-    if (input.signal?.aborted) throw requestAbortError(input.signal.reason);
+    // Adapta and DeepSeek map transport cancellation to their existing 499 response.
+    if (input.signal?.aborted && !["adapta-web", "deepseek-web"].includes(this.provider)) throw requestAbortError(input.signal.reason);
     const sender = createExecutorSender(this, input, { observePatchedFetch: this.observePatchedFetch });
     const result = await withBillableDispatch(sender, (billed) => this.runSession(input, this.sessionTransport(input, sender, billed)));
     // A session may read the answer with a later request, so report the latest physical send.

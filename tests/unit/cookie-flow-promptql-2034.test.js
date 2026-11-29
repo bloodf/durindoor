@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { __resetColumnCryptoForTests } from "../../src/lib/crypto/columnCrypto.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createBetterSqliteAdapter } from "../../src/lib/db/adapters/betterSqliteAdapter.js";
@@ -24,7 +28,12 @@ const cookies = (who) => names.map((name, i) => ({ name, value: `synthetic-${who
 const header = (who) => cookies(who).map(({ name, value }) => `${name}=${value}`).join("; ");
 const request = (url, body, headers = {}) => new NextRequest(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 let db;
+let dataDir;
 beforeEach(() => {
+  // Keep real encryption keys private and disposable for each fixture.
+  dataDir = mkdtempSync(join(tmpdir(), "cookie-flow-promptql-"));
+  vi.stubEnv("DATA_DIR", dataDir);
+  __resetColumnCryptoForTests();
   clearPairings();
   vi.stubEnv("BASE_URL", dashboard);
   db = createBetterSqliteAdapter(":memory:");
@@ -32,7 +41,15 @@ beforeEach(() => {
   applyVersionedMigrations(db, MIGRATIONS);
   state.getAdapter.mockResolvedValue(db); state.getAdapterSync.mockReturnValue(db); state.access.mockResolvedValue(true);
 });
-afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => {
+  try { db?.close(); } finally {
+    clearPairings();
+    __resetColumnCryptoForTests();
+    try { if (dataDir) rmSync(dataDir, { recursive: true, force: true }); } finally {
+      vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+    }
+  }
+});
 async function pairing(target) {
   const response = await pair(request(`${dashboard}/api/providers/cookie-import/pairing`, { provider: "promptql", ...target }, { origin: dashboard, "x-9r-cli-token": "synthetic-operator" }));
   expect(response.status).toBe(201);

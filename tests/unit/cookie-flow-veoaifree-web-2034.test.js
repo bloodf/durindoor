@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { __resetColumnCryptoForTests } from "../../src/lib/crypto/columnCrypto.js";
 // Offline integration for #2034: real Veo descriptor, extension, handlers and repository.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -30,7 +34,12 @@ async function issue(target) {
 }
 const send = (token, body) => importCookies(request(`${dashboard}/api/providers/cookie-import`, body, { "x-durindoor-pairing-token": token }));
 const body = (value = secret) => ({ provider: "veoaifree-web", origin, cookies: [{ name, value, domain: "veoaifree.com", secure: true }] });
+let dataDir;
 beforeEach(() => {
+  // Keep real encryption keys private and disposable for each fixture.
+  dataDir = mkdtempSync(join(tmpdir(), "cookie-flow-veoaifree-web-"));
+  vi.stubEnv("DATA_DIR", dataDir);
+  __resetColumnCryptoForTests();
   vi.stubEnv("BASE_URL", dashboard);
   db = createBetterSqliteAdapter(":memory:");
   db.exec("CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
@@ -40,7 +49,15 @@ beforeEach(() => {
   clearPairings();
   logs = ["log", "info", "warn", "error", "debug"].map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
 });
-afterEach(() => { db.close(); clearPairings(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => {
+  try { db?.close(); } finally {
+    clearPairings();
+    __resetColumnCryptoForTests();
+    try { if (dataDir) rmSync(dataDir, { recursive: true, force: true }); } finally {
+      vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+    }
+  }
+});
 
 it("captures through a real pairing into SQLite and sends the selected stored session to the registered video transport", async () => {
   const pairing = await issue({ action: "create", name: "Veo A" });

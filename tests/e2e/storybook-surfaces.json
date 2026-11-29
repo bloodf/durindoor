@@ -47682,8 +47682,8 @@
       "id": "src/shared/components/Badge.js#Badge",
       "sourcePath": "src/shared/components/Badge.js",
       "symbol": "Badge",
-      "sourceSha256": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
-      "proposedClassification": "visual",
+      "sourceSha256": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+      "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -47705,7 +47705,7 @@
             "default"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Playground args children Badge and play finds Badge.",
@@ -47720,7 +47720,7 @@
             "dots"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "AllVariants renders Default, Primary, Success, Warning, Error, and Info twice with dot variants.",
@@ -47735,7 +47735,7 @@
             "icons"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Sizes renders sm, md, lg text and icon-bearing badges.",
@@ -47750,7 +47750,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "WithDotAndIcon renders Healthy, Degraded, Offline, Beta, and Featured; play finds Healthy.",
@@ -47764,7 +47764,7 @@
             "status list"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "StatusInList renders anthropic/claude-sonnet-4.5 with Rate limited; play asserts both.",
@@ -60433,24 +60433,19 @@
       "id": "src/shared/ui/components/Badge.jsx#Badge",
       "sourcePath": "src/shared/ui/components/Badge.jsx",
       "symbol": "Badge",
-      "sourceSha256": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-surfaces-badge--playground",
         "durin-ds-surfaces-badge--tones",
         "durin-ds-surfaces-badge--with-icons",
         "durin-ds-surfaces-badge--in-context"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-surfaces-badge--playground",
-        "durin-ds-surfaces-badge--tones",
-        "durin-ds-surfaces-badge--with-icons",
-        "durin-ds-surfaces-badge--in-context"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-surfaces-badge--playground",
@@ -60462,7 +60457,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export playground directly renders visible canvas text 'Badge'.",
@@ -60478,7 +60473,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Badge.stories.jsx meta title Durin DS/Surfaces/Badge export Tones resolves to durin-ds-surfaces-badge--tones; its actual production component parent reaches src/shared/ui/components/Badge.jsx#Badge.",
@@ -60494,7 +60489,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export with icons directly renders visible canvas text 'Healthy', 'Degraded'.",
@@ -60510,7 +60505,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export in context directly renders visible canvas text 'openai/gpt-5', 'Healthy'.",
@@ -60518,16 +60513,256 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-surfaces-badge--playground",
+            "durin-ds-surfaces-badge--tones",
+            "durin-ds-surfaces-badge--with-icons",
+            "durin-ds-surfaces-badge--in-context"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-surfaces-badge--playground",
+              "storyId": "durin-ds-surfaces-badge--playground",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export playground directly renders visible canvas text 'Badge'.",
+              "expectedVisibleText": "Badge"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--tones",
+              "storyId": "durin-ds-surfaces-badge--tones",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+              "axes": [
+                "tones",
+                "sizes",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Badge.stories.jsx meta title Durin DS/Surfaces/Badge export Tones resolves to durin-ds-surfaces-badge--tones; its actual production component parent reaches src/shared/ui/components/Badge.jsx#Badge.",
+              "expectedVisibleText": "Success"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--with-icons",
+              "storyId": "durin-ds-surfaces-badge--with-icons",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export with icons directly renders visible canvas text 'Healthy', 'Degraded'.",
+              "expectedVisibleText": "Healthy"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--in-context",
+              "storyId": "durin-ds-surfaces-badge--in-context",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export in context directly renders visible canvas text 'openai/gpt-5', 'Healthy'.",
+              "expectedVisibleText": "openai/gpt-5"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
+    },
+    {
+      "id": "src/shared/ui/components/Badge.jsx#BadgeMarkup",
+      "sourcePath": "src/shared/ui/components/Badge.jsx",
+      "symbol": "BadgeMarkup",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "durin-ds-surfaces-badge--playground",
+        "durin-ds-surfaces-badge--tones",
+        "durin-ds-surfaces-badge--with-icons",
+        "durin-ds-surfaces-badge--in-context"
+      ],
+      "storyScenarios": [
+        {
+          "id": "durin-ds-surfaces-badge--playground",
+          "storyId": "durin-ds-surfaces-badge--playground",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--tones",
+          "storyId": "durin-ds-surfaces-badge--tones",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--with-icons",
+          "storyId": "durin-ds-surfaces-badge--with-icons",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--in-context",
+          "storyId": "durin-ds-surfaces-badge--in-context",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
+      "id": "src/shared/ui/components/Badge.jsx#LegacyBadge",
+      "sourcePath": "src/shared/ui/components/Badge.jsx",
+      "symbol": "LegacyBadge",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "durin-ds-surfaces-badge--playground",
+        "durin-ds-surfaces-badge--tones",
+        "durin-ds-surfaces-badge--with-icons",
+        "durin-ds-surfaces-badge--in-context"
+      ],
+      "storyScenarios": [
+        {
+          "id": "durin-ds-surfaces-badge--playground",
+          "storyId": "durin-ds-surfaces-badge--playground",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--tones",
+          "storyId": "durin-ds-surfaces-badge--tones",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--with-icons",
+          "storyId": "durin-ds-surfaces-badge--with-icons",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--in-context",
+          "storyId": "durin-ds-surfaces-badge--in-context",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/ui/components/Button.jsx#Button",
@@ -106899,9 +107134,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "ea6b1863d75df442ebf8a30cc6049525646226367e8e40042a3a65ddf481a3c2",
-    "pendingRows": 485,
-    "retainedApprovedRows": 187,
+    "sourceCensusSha256": "81c14873f49b56bf7622e24ba8fc9d4db5a72d5fd3c13ac4df3b83907b0a44bc",
+    "pendingRows": 488,
+    "retainedApprovedRows": 186,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import SwitchRenderer from "@/shared/ui/components/SwitchRenderer";
 import useSwitchDescription from "@/shared/ui/components/useSwitchDescription";
 import { cn } from "@/shared/utils/cn";
 
@@ -61,7 +62,10 @@ export default function Toggle({
   );
 
   const switchButton = (
-    <button
+    <SwitchRenderer
+      trackClassName={trackClassName}
+      knobClassName={knobClassName}
+      hideTrack={true}
       {...rest}
       id={switchId}
       type="button"
@@ -77,10 +81,7 @@ export default function Toggle({
         !hasText && className
       )}
     >
-      <span aria-hidden="true" className={trackClassName}>
-        <span aria-hidden="true" className={knobClassName} />
-      </span>
-    </button>
+    </SwitchRenderer>
   );
 
   if (!hasText) return switchButton;

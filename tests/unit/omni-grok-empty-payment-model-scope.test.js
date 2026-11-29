@@ -147,7 +147,7 @@ describe("combo behavior on an empty Grok 402", () => {
     expect(response.status).toBe(success.status);
     expect(response.statusText).toBe(success.statusText);
     expect(response.body).toBe(success.body);
-    expect(response.headers.get("x-9router-combo")).toBe("true");
+    expect(response.headers.get("x-durindoor-combo")).toBe("grok-empty-402");
     expect(handleSingleModel.mock.calls.map((call) => call[1])).toEqual(models);
   });
 });

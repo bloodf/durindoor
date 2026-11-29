@@ -88,7 +88,7 @@ describe("combo non-JSON provider error classification (#943)", () => {
     expect(response.status).toBe(original.status);
     expect(response.statusText).toBe(original.statusText);
     expect(response.body).toBe(original.body);
-    expect(response.headers.get("x-9router-combo")).toBe("true");
+    expect(response.headers.get("x-durindoor-combo")).toBe("combo-nonjson-error-classification");
     expect(await response.text()).toContain("unsupported parameter: foo");
   });
 

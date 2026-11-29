@@ -1,8 +1,8 @@
 import { stripRecognizedContextSuffix } from "./contextSuffix.js";
 import { hasResponsesContentItem, isResponsesEnvelope, isResponsesReceipt } from "../utils/responsesContent.js";
-import { withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
+import { copyServedRouteProvenance, withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
 import { annotateClientAdmissionFailure, copyClientAdmissionFailure } from "./operationalMetrics.js";
-import { annotateDirectResponse, annotateComboResponse } from "./routeAttribution.js";
+import { annotateDirectResponse, annotateComboResponse, stripLegacyRouteHeaders } from "./routeAttribution.js";
 import REGISTRY from "../providers/registry/index.js";
 /**
  * Shared combo (model combo) handling with fallback support
@@ -127,6 +127,7 @@ function applyRoute(response, route) {
 /** Preserve in-process failure ownership and trusted route composition, not Response internals. */
 export function preserveRouteResponse(source, target) {
   if (source === target) return target;
+  copyServedRouteProvenance(source, target);
   const routes = responseRoutes.get(source);
   if (routes) {
     for (const route of routes) target = applyRoute(target, route);
@@ -140,8 +141,17 @@ export function preserveRouteResponse(source, target) {
 }
 
 function annotateRoute(response, route) {
-  // The existing operator switch covers route attribution as well as served-model headers.
-  if (/^(?:0|false)$/i.test(process.env.DURINDOOR_ROUTE_HEADERS || "")) return response;
+  // The operator switch blocks new metadata. Forged legacy attribution still
+  // comes off; this early return is the production path that reaches the strip.
+  if (/^(?:0|false)$/i.test(process.env.DURINDOOR_ROUTE_HEADERS || "")) {
+    const stripped = stripLegacyRouteHeaders(response);
+    if (stripped === response) return response;
+    for (const key of RESPONSE_MARKERS) {
+      const descriptor = Object.getOwnPropertyDescriptor(response, key);
+      if (descriptor) Object.defineProperty(stripped, key, descriptor);
+    }
+    return copyClientAdmissionFailure(response, stripped);
+  }
   const annotated = applyRoute(response, route);
   for (const key of RESPONSE_MARKERS) {
     const descriptor = Object.getOwnPropertyDescriptor(response, key);

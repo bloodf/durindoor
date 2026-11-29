@@ -26,7 +26,7 @@ describe("classified empty-body retry keeps upstream partial output", () => {
     expect(response.status).toBe(partial.status);
     expect(response.statusText).toBe(partial.statusText);
     expect(response.body).toBe(partial.body);
-    expect(response.headers.get("x-9router-combo")).toBe("true");
+    expect(response.headers.get("x-durindoor-combo")).toBe("review-composition");
     expect(response.upstreamPartialOutput).toBe(true);
     expect(response.bodyUsed).toBe(false);
     expect(calls).toEqual(["p/first", "p/first"]);

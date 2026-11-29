@@ -140,7 +140,7 @@ describe("combo empty-stream failover (#3463)", () => {
     expect(response.status).toBe(first.status);
     expect(response.statusText).toBe(first.statusText);
     expect(response.body).toBe(first.body);
-    expect(response.headers.get("x-9router-combo")).toBe("true");
+    expect(response.headers.get("x-durindoor-combo")).toBe("empty-stream-test");
     expect(first.bodyUsed).toBe(false);
     expect(response.bodyUsed).toBe(false);
   });

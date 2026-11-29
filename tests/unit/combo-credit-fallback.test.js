@@ -31,7 +31,7 @@ describe("combo credit fallback", () => {
     expect(response.status).toBe(selected.status);
     expect(response.statusText).toBe(selected.statusText);
     expect(response.body).toBe(selected.body);
-    expect(response.headers.get("x-9router-combo")).toBe("true");
+    expect(response.headers.get("x-durindoor-combo")).toBe("credit-fallback");
     // DurinDoor's handleComboChat passes (body, model, signal); signal is null
     // when no per-member timeout AbortSignal is installed for the attempt.
     expect(handleSingleModel.mock.calls).toEqual(

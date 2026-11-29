@@ -208,3 +208,89 @@ and 295-second ceilings:
   `/var/tmp/wire4850-private/optout-docs.log`.
 - Explicit protected-path diff and whitespace checks: exit 0. No manifest,
   lockfile, baseline, protected guard or protected foundation changed.
+
+## Compatibility correction
+
+Decision 2 maps the nine frozen source names onto eight DurinDoor headers.
+Both source model aliases share `x-durindoor-model`. `x-durindoor-combo` carries
+the public combo name, never the flag `true`.
+
+| Source name | Published header |
+| --- | --- |
+| `X-9Router-Requested-Model` | `x-durindoor-requested-model` |
+| `X-9Router-Route-Path` | `x-durindoor-route-path` |
+| `X-9Router-Resolved-Provider` | `x-durindoor-resolved-provider` |
+| `X-9Router-Resolved-Model` | `x-durindoor-resolved-model` |
+| `X-9Router-Fallback-Count` | `x-durindoor-fallback-count` |
+| `X-9Router-Attempted-Models` | `x-durindoor-attempted-models` |
+| `x-model` | `x-durindoor-model` |
+| `x-9router-model` | `x-durindoor-model` |
+| `x-9router-combo` | `x-durindoor-combo` |
+
+`DURINDOOR_ROUTE_HEADERS` values `0` and `false` match `/^(?:0|false)$/i` with
+no trim, on direct, combo and error paths. That switch blocks new metadata and
+new CORS names. It still deletes the nine legacy header values and those names
+from `Access-Control-Expose-Headers`. Unrelated expose names keep their case
+and order. When nothing legacy is present, the same Response is returned.
+A strip that must wrap copies served-route provenance and the existing local
+markers, and it does not record a route while the switch is off. The enabled
+path deletes the same legacy values and filters those tokens out of
+`Access-Control-Expose-Headers` before appending the eight public names. New
+names are deduped. Unrelated names stay.
+
+Served `x-durindoor-model`, provider, context, attempts and combo stay when
+this process wrote them. `withRouteResponseHeaders` records a model only when
+the existing header equals the bare model or `provider/model` it was given.
+An unmarked header, including a real registry id, does not become that record.
+A computed `unknown` leaf replaces an unmarked spoof. A locally recorded bare
+id wins over a second computed spelling. Upstream headers never seed the
+trusted WeakMap.
+
+The non-stream combo empty-body probe still calls `response.clone().text()`
+once. After a strip wrapper, that existing clone tees the shared body, so the
+pre-wrapper stream is not the returned body. The probe is unchanged. Direct
+opt-out dispatch, where that probe does not run, keeps the same body, zero
+clones and zero pulls. `#5802` is not edited.
+
+Original related run, `/var/tmp/dd-orq.BOJk8H/tmp/orq-unit-output.log`:
+11 files failed, 139 passed (150); 15 tests failed, 3595 passed (3610).
+
+| # | Failure | Cause |
+| --- | --- | --- |
+| 1–3 | `combo-credit-fallback.test.js` three `routes a 400 response correctly` cases, line 30 `toBe` | Annotation wraps a new Response. `x-9router-combo` was `true`. |
+| 4 | `combo-empty-stream-3463.test.js` `does not touch a successful non-SSE body`, line 140 | Same wrapper identity. |
+| 5 | `combo-review-composition.test.js` retry response, line 26 | Same wrapper identity. |
+| 6 | `anthropic-credit-quota-21440.test.js` usage-limit fallback, line 279 | Same wrapper identity. |
+| 7 | `combo-retry-after-port.test.js` successful fallback, line 116 | Same wrapper identity. No combo-header assertion, so the file stays unchanged. |
+| 8 | `media-combo-accounting-failure.test.js` upstream exception, line 86 | Same wrapper identity. No combo-header assertion, so the file stays unchanged. |
+| 9–10 | `omni-combo-nonjson-error-classification.test.js` plain and JSON, line 88 | Same wrapper identity. |
+| 11 | `omni-grok-empty-payment-model-scope.test.js`, line 147 | Same wrapper identity. |
+| 12 | `omni-qoder-model-queue-scope.test.js`, line 253 | Same wrapper identity. |
+| 13 | `port9r-5802-resolved-model-headers.test.js` `assertNoUpstreamBrandOrSecrets` line 20, caller line 321 | Genuine defect: the response emitted `x-9router-*`. Fixed by publishing DurinDoor names. The test file is unchanged. |
+| 14–15 | `review-w-fallback-model.test.js` HTTP 400 and HTTP 200, line 73 | Combo response identity, not the classifier verdict. |
+
+Fourteen failures were wrapper identity. One was the `x-9router-` prefix.
+Pointer fixtures now expect the public combo name where they already asserted
+`x-9router-combo`. Status, body, unread, flags and fallback order stay.
+
+Private and custom nodes that have no registry public id still become
+`unknown` and `unknown-N`. That dynamic-identity gap is the separate queued
+decision-1 fix. It is not implemented here.
+
+Correction evidence, `timeout 295`, `env -i`, private HOME/DATA_DIR/TMPDIR/cache
+under `/var/tmp/dd-orq.finish4850/`:
+
+- Attribution files: 2 files / 39 tests, exit 0,
+  `/var/tmp/dd-orq.finish4850/tmp/attr-optout2.log`.
+- Expanded 17-file gate: 17 files / 178 tests, exit 0,
+  `/var/tmp/dd-orq.finish4850/tmp/gate-17-final.log`.
+- ESLint on the four production files and ten changed tests: exit 0, no
+  diagnostics, `/var/tmp/dd-orq.finish4850/tmp/eslint-final.log`.
+- Oxlint with `.oxlintrc.json` on the four production files: exit 0, 0 warnings
+  and 0 errors, `/var/tmp/dd-orq.finish4850/tmp/oxlint-final.log`.
+- `node scripts/check-docs.mjs`: exit 0,
+  `/var/tmp/dd-orq.finish4850/tmp/docs-final.log`.
+- `git diff --check`: exit 0, `/var/tmp/dd-orq.finish4850/tmp/diff-check.log`.
+  Protected-path name diff is empty. `routeResponseHeaders.js` is the
+  authorized provenance handoff only. No manifest, lockfile, `#5802` test,
+  affinity, fallback-status or compact file changed.

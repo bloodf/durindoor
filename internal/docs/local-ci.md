@@ -16,6 +16,81 @@ fnm exec --using=24.22.2 node scripts/local-ci.mjs \
 
 Full is the default. PR runs may use `--website auto`. Every command has a 300-second ceiling. Twelve sequential Vitest batches together cover the complete tracked test inventory, and the failure baseline stays empty. `cd tests && pnpm run test:ci` uses the same partition and batch arguments from `tests/__baseline__/full-batches.mjs`, with its own 300-second ceiling per command, so a developer or hosted run exercises the same commands as the checkpoint. When the full website job is selected (`--website always`, or `--website auto` with changed website inputs), an executable local Chromium browser is required; a missing or invalid browser fails `website-browser-suites` and the evidence/summary. When available, `scripts/local-ci.mjs` discovers the complete configured Playwright inventory (`website-browser-inventory`, running `node website/node_modules/@playwright/test/cli.js test --list --reporter=json`) and splits it into deterministic shards (`website-browser-shard-1` through `website-browser-shard-N`, up to 8 shards via `--shard=i/N --reporter=list,json --output=<private-dir>`). Each shard is a separate supervised command under its own 300-second ceiling with its own transient loopback Next.js server, process-group cleanup, and private output/screenshot/report paths under `--out`. Each shard server gets a free loopback port reserved just before the shard starts (never the fixed 3100), a private state file and a random owner token, all passed through the child env allowlist. Playwright runs the server in its own process group, so killing a shard does not stop it; the launcher (`website/scripts/transient-server.mjs`) watches the runner PID and stops its server when the runner is gone. After every shard, whatever ended it, `website-browser-shard-N-server-cleanup` (`scripts/lib/website-shard-server.mjs`) signals only processes that `/proc` shows carry that shard's token in their environment under the same uid with an unchanged start time, never a listener it cannot attribute, and fails the gate and stops the remaining shards when an owned process survives, a live process's ownership cannot be read, an unattributed listener still holds the port, or ownership cannot be verified at all; `verify-website-browser-reports` fails the gate on any failed shard, zero-test shard, skipped/unexpected test, or incomplete union against the discovered inventory. Together with a review from a different model family than the author, a passing run is sufficient to merge. See [AGENTS.md](../../AGENTS.md#local-gate-authority). No owner receipt, frozen bundle or hash manifest is required.
 
+### Required typecheck compiler
+
+The reduced gate typechecks the exact PR head from the repository root with the
+compiler the root manifest declares:
+
+```sh
+node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json
+```
+
+That path is required, and it is the whole command. The root `package.json`
+carries `typescript` as a direct pinned devDependency (`6.0.3`), and
+`pnpm-lock.yaml` resolves that exact version for the root importer, so a root
+`pnpm install --frozen-lockfile` materializes
+`node_modules/typescript/bin/tsc`. The `cli/`, `tests/` and `website/`
+projects have their own lockfiles and never provide the root entrypoint. A
+TypeScript that is only present as a tool peer resolves for the tools that
+need it and still leaves the root `node_modules/typescript` link absent, so a
+lockfile entry for TypeScript alone does not make the compiler reachable.
+
+A missing compiler fails the typecheck stage. Do not skip the stage, do not
+record it as unavailable, and do not substitute a different compiler version
+or a different entrypoint. Install the root dependencies and run the
+documented command, under the same five-minute ceiling as the other gate
+commands.
+
+Once the compiler starts, its diagnostics are the stage result. Configuration
+errors, peer-type errors and source errors are reported exactly as the
+compiler emits them, and they are fixed in separately reviewed scope. They are
+never removed by excluding files from the project, relaxing `checkJs` or
+`skipLibCheck`, adding ignore directives, or editing the gate. A compiler
+version string, a missing-tool failure or a skipped stage is never evidence of
+type safety.
+
+The TS5101 `baseUrl` deprecation was one such configuration error. It is
+fixed in the root configuration itself, not silenced, by the migration below.
+
+### Root jsconfig migration (#2779)
+
+The root `jsconfig.json` no longer sets `baseUrl` and now sets
+`allowImportingTsExtensions`. The change is configuration-only. The file
+inventory, the strictness settings, `checkJs`, `skipLibCheck` and the absence
+of any `include`, `exclude` or `files` entry are unchanged, and the typecheck
+command above is unchanged.
+
+`baseUrl` is deprecated and stops functioning in TypeScript 7.0. Since
+TypeScript 4.1, `paths` resolve relative to the config file when `baseUrl` is
+absent. The removed value was `.`, the same directory the config file sits in,
+so the alias anchor did not move. The three aliases `@/*`, `open-sse` and
+`open-sse/*` are unchanged.
+
+Resolution was compared across the whole program. `--showConfig` reports the
+same 7003 files in the same order before and after, and each of the 1428
+unique bare import specifiers in that program resolves to the same file: no
+specifier lost resolution and none changed target. The exact-match `open-sse`
+alias is the single behavioural difference and it only improves, from
+unresolved to `open-sse/index.js`. No file in the program imports the bare
+`open-sse` specifier, so nothing depends on the previous outcome.
+
+`allowImportingTsExtensions` is what the existing no-emit, bundler `.ts`
+imports under `tools/oxlint/anti-slop/` require. The compiler rejected those
+35 imports with TS5097 while the option was off.
+
+The configuration error is gone, and the 23 `omp-extension/` compiler
+diagnostics named above are gone with it. Root
+`node node_modules/typescript/bin/tsc --noEmit -p jsconfig.json` exits 0
+with an empty log on this lock. The six anti-slop diagnostics that
+typecheck does not cover, in `omp-extension/index.ts`, are fixed in that
+file. `node scripts/check-anti-slop.mjs` reports 0 diagnostics across 3483
+files. The dev-graph advisory GHSA-mrhx-c7xc-m3w5 is off this lock. A
+parent-scoped override in `pnpm-workspace.yaml` points
+`@oh-my-pi/pi-coding-agent@19.2.1` at cached `puppeteer-core@25.18.1`.
+Root `pnpm audit` reports no known vulnerabilities. The selector, the
+deviation from OMP's exact 25.3.0 pin, and the unverified browser path
+are recorded in `omp-extension/README.md`.
+
 ## Workflow coverage
 
 Audited all ten workflows at main `05614249fae91cbb8c4022e91607857e3f942e25`.

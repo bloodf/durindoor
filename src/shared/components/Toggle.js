@@ -66,20 +66,22 @@ export default function Toggle({
       trackClassName={trackClassName}
       knobClassName={knobClassName}
       hideTrack={true}
-      {...rest}
-      id={switchId}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel ?? rest["aria-label"]}
-      aria-describedby={mergedDescribedBy}
-      disabled={disabled}
-      onClick={() => onChange?.(!checked)}
-      className={cn(
+      buttonProps={{
+        ...rest,
+        'id': switchId,
+        'type': "button",
+        'role': "switch",
+        'aria-checked': checked,
+        'aria-label': ariaLabel ?? rest["aria-label"],
+        'aria-describedby': mergedDescribedBy,
+        'disabled': disabled,
+        'onClick': () => onChange?.(!checked),
+        'className': cn(
         "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus",
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
         !hasText && className
-      )}
+      )
+      }}
     >
     </SwitchRenderer>
   );

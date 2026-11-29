@@ -31,3 +31,5 @@ Vitest from tests, maxWorkers=2: remaining-renderers-2305.test.js and
 segmented-control-disabled-selection.test.js, 2 files / 6 tests passed. Scoped
 ESLint passed. Separate git diff --check passed. Commands had 300-second ceilings.
 No browser, e2e or full inventory run. Review qualification remains outstanding.
+
+Review correction: DS Toggle track has no aria-hidden attribute; legacy track retains aria-hidden=true. Internal appearance is separated from the original root rest attributes through buttonProps. SegmentedControl retains legacy zero text and DS zero omission.

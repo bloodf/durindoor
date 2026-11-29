@@ -1,5 +1,5 @@
 /** Shared switch DOM. Adapters retain class, event and ARIA precedence policies. */
-export default function SwitchRenderer({ trackClassName, knobClassName, hideTrack, ...buttonProps }) {
+export default function SwitchRenderer({ trackClassName, knobClassName, hideTrack, buttonProps }) {
   return (
     <button {...buttonProps}>
       <span aria-hidden={hideTrack ? true : undefined} className={trackClassName}>

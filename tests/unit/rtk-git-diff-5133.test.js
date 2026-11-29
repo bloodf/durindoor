@@ -1,7 +1,55 @@
 import { describe, expect, it } from "vitest";
 import { gitDiff } from "../../open-sse/rtk/filters/gitDiff.js";
+import { autoDetectFilter } from "../../open-sse/rtk/autodetect.js";
+import { compressMessages } from "../../open-sse/rtk/index.js";
+import { gitLog } from "../../open-sse/rtk/filters/gitLog.js";
+import { dedupLog } from "../../open-sse/rtk/filters/dedupLog.js";
+import { grep } from "../../open-sse/rtk/filters/grep.js";
 
 const hint = "[full diff: rtk git diff --no-compact]";
+
+describe("combined diff production selection", () => {
+  const hunk = "@@@ -1 -1 +1 @@@\n- old-one\n -old-two\n++new";
+
+  it.each(["diff --cc merge.js", "diff --combined merge.js", ""])("detects and compresses %s through the request entry point", (header) => {
+    // Metadata puts the real tool result above the production minimum size.
+    const input = [header, `index ${"a".repeat(260)},${"b".repeat(260)}..ccccccc`, hunk].filter(Boolean).join("\n");
+    const expected = header ? `\nmerge.js\n${hunk}\n  +1 -2` : hunk;
+    expect(autoDetectFilter(input)).toBe(gitDiff);
+    const body = { messages: [{ role: "tool", tool_call_id: "combined", content: input }] };
+    const stats = compressMessages(body, true);
+    expect(body.messages[0].content).toBe(expected);
+    expect(stats.hits).toEqual([{ layout: "openai-tool", filter: "git-diff", saved: input.length - expected.length }]);
+  });
+
+  it("keeps an earlier log header ahead of an embedded combined diff", () => {
+    expect(autoDetectFilter(`commit abcdef1234567\nAuthor: Example\n\ndiff --cc merge.js\n${hunk}`)).toBe(gitLog);
+    expect(autoDetectFilter(`abcdef1 first\nbcdef12 second\ndiff --combined merge.js\n${hunk}`)).toBe(gitLog);
+  });
+
+  it("keeps an earlier combined diff ahead of later log-like content", () => {
+    expect(autoDetectFilter(`diff --combined merge.js\n${hunk}\ncommit abcdef1234567`)).toBe(gitDiff);
+    expect(autoDetectFilter(`${hunk}\ncommit abcdef1234567`)).toBe(gitDiff);
+  });
+
+  it("does not treat embedded header or hunk prose as a diff", () => {
+    expect(autoDetectFilter("Document mentions diff --cc merge.js\nExample uses @@@ -1 -1 +1 @@@")).toBeNull();
+    expect(autoDetectFilter("Error: ordinary document\nDocument mentions diff --combined merge.js")).toBeNull();
+  });
+
+  it("retains the majority grep rule for mixed documents", () => {
+    const mixed = "Document mentions diff --cc merge.js\nsrc/a.js:1:hit\nordinary prose\nmore prose\nlast prose";
+    expect(autoDetectFilter(mixed)).toBe(dedupLog);
+    expect(autoDetectFilter("src/a.js:1:first\nsrc/b.js:2:second\nsrc/c.js:3:third\nDocument mentions diff --combined merge.js")).toBe(grep);
+  });
+
+  it("preserves JSON tool output containing combined diff text", () => {
+    const input = JSON.stringify({ output: `diff --cc merge.js\n${hunk}`, padding: "x".repeat(600) });
+    const body = { messages: [{ role: "tool", content: input }] };
+    expect(compressMessages(body, true).hits).toEqual([]);
+    expect(body.messages[0].content).toBe(input);
+  });
+});
 
 describe("frozen #5133 git diff behavior", () => {
   it("keeps unified headers, adjacent context and UTF-8 while stopping at declared exhaustion", () => {

@@ -1,3 +1,4 @@
+import SelectValue from "../../components/SelectValue.jsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isBrowser } from "../../utils/typeChecks.js";
@@ -239,7 +240,7 @@ export default function Select({
         className={triggerClassName}
         {...rest}
       >
-        {selected ? <span className="flex min-w-0 items-center gap-2">{selected.icon ? <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none text-dd-muted">{selected.icon}</span> : null}<span className="truncate">{selected.label}</span></span> : <span className="truncate text-dd-subtle">{placeholder}</span>}
+        <SelectValue selected={selected} placeholder={placeholder} />
         <span aria-hidden="true" className={`material-symbols-outlined w-[1em] shrink-0 overflow-hidden text-[18px]! leading-none text-dd-muted transition-transform ${open ? "rotate-180" : ""}`}>expand_more</span>
       </button>
       {portalHost ? createPortal(listbox, portalHost) : null}

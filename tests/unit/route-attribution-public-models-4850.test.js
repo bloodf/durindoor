@@ -58,6 +58,7 @@ vi.mock("../../open-sse/handlers/chatCore.js", () => ({
 }));
 
 import { dispatchChat } from "../../src/sse/handlers/chat/combo.js";
+import { getModelInfo } from "../../src/sse/services/model.js";
 import { POST as compact } from "../../src/app/api/v1/responses/compact/route.js";
 import { resolvedModelHeaders } from "../../open-sse/utils/routeResponseHeaders.js";
 
@@ -237,7 +238,7 @@ describe("#4850 public custom and discovered identities", () => {
     expect(fixtures.core).toHaveBeenCalledOnce();
   });
 
-  it("canonicalizes a provider alias and withholds a node prefix the resolver already mapped", async () => {
+  it("canonicalizes a provider alias and publishes a proved configured prefix", async () => {
     const alias = `cx/${CUSTOM}`;
     const aliased = await dispatch(alias);
     expectResolved(fixtures.core.mock.calls[0][0].modelInfo, "codex", CUSTOM);
@@ -250,21 +251,21 @@ describe("#4850 public custom and discovered identities", () => {
     expect(await aliased.text()).toBe(bytes);
 
     fixtures.core.mockClear();
-    const prefixed = `${PREFIX}/${CUSTOM}`;
+    const dynamic = "dynamic-model-4850";
+    const prefixed = `${PREFIX}/${dynamic}`;
     const mapped = await dispatch(prefixed);
-    expectResolved(fixtures.core.mock.calls[0][0].modelInfo, NODE, CUSTOM);
+    expect(fixtures.core.mock.calls[0][0].modelInfo).toEqual({ provider: NODE, model: dynamic });
+    expect(fixtures.core.mock.calls[0][0].body.model).toBe(`${NODE}/${dynamic}`);
     expect(fixtures.core).toHaveBeenCalledOnce();
     expect(mapped.status).toBe(200);
     expectAttribution(mapped, {
-      requested: "unknown",
-      path: "unknown",
-      resolved: "unknown",
-      attempts: "unknown",
-      model: "unknown",
+      requested: prefixed,
+      path: prefixed,
+      resolved: prefixed,
     });
-    expect(mapped.headers.get("x-durindoor-provider")).toBeNull();
+    expect(mapped.headers.get("x-durindoor-provider")).toBe(PREFIX);
     expect(mapped.headers.get("x-durindoor-attempts")).toBe("1");
-    expect([...mapped.headers].flat().join(" ")).not.toContain(PREFIX);
+    expect([...mapped.headers].flat().join(" ")).not.toContain(NODE);
     expect(await mapped.text()).toBe(bytes);
 
     fixtures.core.mockClear();
@@ -456,5 +457,211 @@ describe("#4850 public custom and discovered identities", () => {
     expect(response.headers.get("x-durindoor-model")).toBe(resolvedModelHeaders("openai", CUSTOM)["x-durindoor-model"]);
     await response.body.cancel("client cancelled");
     expect(cancel).toHaveBeenCalledWith("client cancelled");
+  });
+
+  it("proves a configured prefix with the real resolver and withholds private ids", async () => {
+    const dynamic = "dynamic-model-4850";
+    await expect(getModelInfo(`${PREFIX}/${dynamic}`)).resolves.toEqual({
+      provider: NODE, model: dynamic, publicProvider: PREFIX,
+    });
+    await expect(getModelInfo(`${NODE}/${dynamic}`)).resolves.toEqual({ provider: NODE, model: dynamic });
+    await expect(getModelInfo(`${NODE}/${PREFIX}/${dynamic}`)).resolves.toEqual({ provider: NODE, model: dynamic });
+    const forged = await getModelInfo("forged-prefix/dynamic-model-4850");
+    expect(forged.publicProvider).toBeUndefined();
+    expect(forged).toMatchObject({ provider: "forged-prefix", model: "dynamic-model-4850" });
+    const pinned = await getModelInfo(`${PREFIX}/name|fp|fingerprint-private-4850`);
+    expect(pinned).toEqual({ provider: NODE, model: "name|fp|fingerprint-private-4850", publicProvider: PREFIX });
+
+    fixtures.nodes = [{ id: NODE, type: "openai-compatible", prefix: NODE }];
+    await expect(getModelInfo(`${NODE}/same-as-id`)).resolves.toEqual({ provider: NODE, model: "same-as-id" });
+
+    fixtures.nodes = [{ id: "anthropic-compatible-4850", type: "anthropic-compatible", prefix: "anth4850" }];
+    await expect(getModelInfo("anth4850/dyn")).resolves.toEqual({
+      provider: "anthropic-compatible-4850", model: "dyn", publicProvider: "anth4850",
+    });
+    await expect(getModelInfo("anthropic-compatible-4850/dyn")).resolves.toEqual({
+      provider: "anthropic-compatible-4850", model: "dyn",
+    });
+
+    fixtures.nodes = [{ id: "custom-embedding-4850", type: "custom-embedding", prefix: "emb4850" }];
+    await expect(getModelInfo("emb4850/vec")).resolves.toEqual({
+      provider: "custom-embedding-4850", model: "vec", publicProvider: "emb4850",
+    });
+
+    fixtures.nodes = [{ id: "systemone-compatible-4850", type: "systemone-compatible", prefix: "sys4850" }];
+    fixtures.customModels = [{ id: "dyn", providerAlias: "sys4850", kind: "systemone" }];
+    await expect(getModelInfo("sys4850/dyn")).resolves.toEqual({
+      provider: "systemone-compatible-4850", model: "dyn", publicProvider: "sys4850",
+    });
+    await expect(getModelInfo("systemone-compatible-4850/dyn")).resolves.toEqual({
+      provider: "systemone-compatible-4850", model: "dyn",
+    });
+    await expect(getModelInfo("sys4850/missing")).resolves.toEqual({ provider: null, model: null });
+
+    fixtures.nodes = [{ id: NODE, type: "openai-compatible", prefix: PREFIX }];
+    fixtures.customModels = [{ id: "bare-prefix-4850", providerAlias: PREFIX }];
+    await expect(getModelInfo("bare-prefix-4850")).resolves.toEqual({
+      provider: NODE, model: "bare-prefix-4850", publicProvider: PREFIX,
+    });
+    fixtures.customModels = [{ id: "bare-node-4850", providerAlias: NODE }];
+    const byNodeRow = await getModelInfo("bare-node-4850");
+    expect(byNodeRow).toEqual({ provider: NODE, model: "bare-node-4850" });
+    expect(byNodeRow.publicProvider).toBeUndefined();
+  });
+
+  it("publishes the proved prefix on failure and withholds a pinned model", async () => {
+    fixtures.core.mockImplementation(async () => ({
+      success: false,
+      status: 400,
+      error: "terminal",
+      localSchemaError: true,
+      response: providerResponse("terminal bytes", 400),
+    }));
+    const dynamic = "dynamic-model-4850";
+    const prefixed = `${PREFIX}/${dynamic}`;
+    const failed = await dispatch(prefixed);
+    expect(fixtures.core.mock.calls[0][0].modelInfo).toEqual({ provider: NODE, model: dynamic });
+    expectAttribution(failed, { requested: prefixed, path: prefixed, resolved: prefixed });
+    expect(failed.status).toBe(400);
+    expect([...failed.headers].flat().join(" ")).not.toContain(NODE);
+    expect(await failed.text()).toBe("terminal bytes");
+
+    fixtures.core.mockClear();
+    fixtures.core.mockImplementation(async (options) => {
+      options.onProviderAttempt();
+      return { success: true, response: providerResponse(bytes, 200, {}, options.modelInfo) };
+    });
+    const pinned = await dispatch(`${PREFIX}/name|fp|fingerprint-private-4850`);
+    expect(fixtures.core.mock.calls[0][0].modelInfo).toEqual({
+      provider: NODE, model: "name|fp|fingerprint-private-4850",
+    });
+    expectAttribution(pinned, {
+      requested: "unknown", path: "unknown", resolved: "unknown", attempts: "unknown", model: "unknown",
+    });
+    const pinnedHeaders = [...pinned.headers].flat().join(" ");
+    expect(pinnedHeaders).not.toContain(PREFIX);
+    expect(pinnedHeaders).not.toContain(NODE);
+    expect(pinnedHeaders).not.toContain("fingerprint-private-4850");
+    expect(await pinned.text()).toBe(bytes);
+  });
+
+  it("keeps a proved prefix request when the vision leaf is an unproved node", async () => {
+    fixtures.settings.visionBridgeEnabled = true;
+    fixtures.settings.visionBridgeModel = `${NODE}/${HIDDEN}`;
+    const dynamic = "dynamic-model-4850";
+    const requested = `${PREFIX}/${dynamic}`;
+    const response = await dispatch(requested, {
+      body: {
+        model: requested,
+        messages: [{ role: "user", content: [
+          { type: "text", text: "describe" },
+          { type: "image_url", image_url: { url: "https://fixture.invalid/image.png" } },
+        ] }],
+      },
+    });
+    expect(fixtures.core.mock.calls[0][0].modelInfo).toEqual({ provider: NODE, model: HIDDEN });
+    expect(fixtures.core.mock.calls[0][0].body.model).toBe(`${NODE}/${HIDDEN}`);
+    expectAttribution(response, {
+      requested,
+      path: "unknown",
+      resolved: "unknown",
+      attempts: "unknown",
+      model: "unknown",
+    });
+    const headers = [...response.headers].flat().join(" ");
+    expect(headers).not.toContain(NODE);
+    expect(headers).not.toContain(HIDDEN);
+    expect(response.headers.get("x-durindoor-resolved-provider")).toBe("unknown");
+    expect(response.headers.get("x-durindoor-resolved-model")).toBe("unknown");
+    expect(await response.text()).toBe(bytes);
+  });
+
+  it("binds a vision leaf proved by its own prefix and leaves the outer provider", async () => {
+    fixtures.settings.visionBridgeEnabled = true;
+    fixtures.settings.visionBridgeModel = `${PREFIX}/${HIDDEN}`;
+    const requested = `openai/${CUSTOM}`;
+    const response = await dispatch(requested, {
+      body: {
+        model: requested,
+        messages: [{ role: "user", content: [
+          { type: "text", text: "describe" },
+          { type: "image_url", image_url: { url: "https://fixture.invalid/image.png" } },
+        ] }],
+      },
+    });
+    const leaf = `${PREFIX}/${HIDDEN}`;
+    expect(fixtures.core.mock.calls[0][0].modelInfo).toEqual({ provider: NODE, model: HIDDEN });
+    expect(fixtures.core.mock.calls[0][0].body.model).toBe(`${NODE}/${HIDDEN}`);
+    expectAttribution(response, {
+      requested,
+      path: leaf,
+      resolved: leaf,
+    });
+    expect([...response.headers].flat().join(" ")).not.toContain(NODE);
+    expect(await response.text()).toBe(bytes);
+  });
+
+  it("counts a proved prefix leaf in combo attempts and keeps failed on exhaustion", async () => {
+    fixtures.combos.set("outer-prefix", ["inner-prefix"]);
+    fixtures.combos.set("inner-prefix", [`${PREFIX}/dyn-4850`, `cx/${CUSTOM}`]);
+    fixtures.core.mockImplementation(async ({ modelInfo }) => (
+      modelInfo.provider === NODE
+        ? { success: false, status: 429, error: "rate limit", response: providerResponse("rate limit", 429) }
+        : { success: true, response: providerResponse(bytes, 200, {}, modelInfo) }
+    ));
+    const response = await dispatch("outer-prefix");
+    const leaf = `codex/${CUSTOM}`;
+    const prefixLeaf = `${PREFIX}/dyn-4850`;
+    expectAttribution(response, {
+      requested: "outer-prefix",
+      path: `outer-prefix,inner-prefix,${leaf}`,
+      resolved: leaf,
+      attempts: `inner-prefix,${prefixLeaf},${leaf}`,
+      fallbacks: "1",
+      combo: "outer-prefix",
+    });
+    expect(fixtures.core.mock.calls.map(([call]) => call.modelInfo)).toEqual([
+      { provider: NODE, model: "dyn-4850" },
+      { provider: "codex", model: CUSTOM },
+    ]);
+    expect(fixtures.core.mock.calls.map(([call]) => call.body.model)).toEqual([
+      `${NODE}/dyn-4850`,
+      `codex/${CUSTOM}`,
+    ]);
+    expect([...response.headers].flat().join(" ")).not.toContain(NODE);
+
+    fixtures.core.mockClear();
+    fixtures.combos.set("prefix-exhausted", [`${PREFIX}/dyn-a`, `${PREFIX}/dyn-b`]);
+    fixtures.core.mockImplementation(async () => ({
+      success: false,
+      status: 429,
+      error: "rate limit",
+      response: providerResponse("rate limit", 429),
+    }));
+    const exhausted = await dispatch("prefix-exhausted");
+    expectAttribution(exhausted, {
+      requested: "prefix-exhausted",
+      path: "prefix-exhausted,failed",
+      resolved: "failed",
+      attempts: `${PREFIX}/dyn-a,${PREFIX}/dyn-b`,
+      fallbacks: "1",
+      combo: "prefix-exhausted",
+      model: "failed",
+    });
+    expect([...exhausted.headers].flat().join(" ")).not.toContain(NODE);
+  });
+
+  it("does not publish a configured prefix when route headers are off", async () => {
+    vi.stubEnv("DURINDOOR_ROUTE_HEADERS", "false");
+    const dynamic = "dynamic-model-4850";
+    const response = await dispatch(`${PREFIX}/${dynamic}`);
+    expect(response.headers.get("x-durindoor-requested-model")).toBeNull();
+    expect(response.headers.get("x-durindoor-resolved-provider")).toBeNull();
+    expect(response.headers.get("x-durindoor-model")).toBeNull();
+    expect(response.headers.get("x-durindoor-provider")).toBeNull();
+    const headers = [...response.headers].flat().join(" ");
+    expect(headers).not.toContain(PREFIX);
+    expect(headers).not.toContain(NODE);
+    expect(await response.text()).toBe(bytes);
   });
 });

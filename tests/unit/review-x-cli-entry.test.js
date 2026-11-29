@@ -102,7 +102,7 @@ describe("cli.js entry point (issue 2292)", () => {
 
   const defaults = {
     port: 20128, host: "0.0.0.0", noBrowser: false, skipUpdate: false,
-    showLog: false, trayMode: false, headless: false,
+    showLog: false, trayMode: false, headless: false, foreground: false,
   };
 
   it.each([
@@ -115,6 +115,7 @@ describe("cli.js entry point (issue 2292)", () => {
     [["-t", "-p", "3002", "-H", "::1"], { trayMode: true, port: 3002, host: "::1" }],
     [["--skip-update"], { skipUpdate: true }],
     [["--tray", "--headless"], { headless: true, noBrowser: true }],
+    [["--foreground"], { foreground: true, headless: true, showLog: true, noBrowser: true }],
     [["-n", "-l"], { noBrowser: true, showLog: true }],
   ])("parses %j without touching the environment", (args, expected) => {
     const env = {};

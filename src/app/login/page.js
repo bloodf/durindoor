@@ -5,6 +5,14 @@ import { safeNextPath } from "@/lib/auth/safeNextPath";
 import { isBrowser } from "../../shared/utils/typeChecks.js";
 import { LoginView } from "./LoginView.js";
 
+export const passkeyCeremony = {
+  async startAuthentication(options) {
+    // Literal import lets the bundler resolve the installed browser package.
+    const browser = await import("@simplewebauthn/browser");
+    return browser.startAuthentication(options);
+  },
+};
+
 function loginDestination(path) {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   return basePath && (path === basePath || path.startsWith(`${basePath}/`) || path.startsWith(`${basePath}?`)) ? path : basePath + path;
@@ -21,6 +29,7 @@ const OIDC_LOGIN_ERRORS = Object.freeze({
 });
 
 export default function LoginPage() {
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [resetHint, setResetHint] = useState("");
@@ -72,7 +81,8 @@ export default function LoginPage() {
         setHasPassword(!!data.hasPassword);
         setUsingDefaultPassword(data.usingDefaultPassword === true && data.passwordAvailable === true);
         setAuthMode(data.authMode || "password");
-        setPasswordAvailable(data.passwordAvailable === true);
+        setPasswordAvailable(data.passwordAvailable === true && data.passwordLoginAllowed !== false);
+        setPasskeyAvailable(data.passkeyAvailable === true && data.passkeyMode !== "off");
         setOidcAvailable(data.oidcAvailable === true);
         setOidcConfigured(data.oidcConfigured === true);
         setOidcLoginLabel(data.oidcLoginLabel || "Sign in with OIDC");
@@ -83,6 +93,39 @@ export default function LoginPage() {
     }
     checkAuth();
   }, []);
+
+  const handlePasskeyLogin = async () => {
+    if (loading || retryAfter > 0) return;
+    setError("");
+    if (!window.isSecureContext || !window.PublicKeyCredential) {
+      setError("Passkeys require a supported browser and a secure connection.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const request = async (path, body) => {
+        const res = await fetch(`/api/auth/passkey/login/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (!res.ok) {
+          if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
+          throw new Error(data.error || "Passkey sign-in failed. Please try again.");
+        }
+        return data;
+      };
+      const optionsJSON = await request("options", {});
+      const response = await passkeyCeremony.startAuthentication({ optionsJSON });
+      const data = await request("verify", { response });
+      if (data.mfaRequired) {
+        setPassword(""); setMfaCode(""); setMfaRequired(true);
+      } else if (data.success === true) {
+        window.location.assign(loginDestination(nextPath));
+      } else {
+        setError(data.error || "Passkey sign-in was not completed. Please try again.");
+      }
+    } catch (err) {
+      setError(err.name === "NotAllowedError" ? "Passkey sign-in was cancelled or timed out. Please try again." : err.message || "Passkey sign-in failed. Please try again.");
+    } finally { setLoading(false); }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -173,6 +216,8 @@ export default function LoginPage() {
 
   return (
     <LoginView
+      passkeyAvailable={passkeyAvailable}
+      handlePasskeyLogin={handlePasskeyLogin}
       authMode={authMode}
       oidcConfigured={oidcConfigured}
       oidcLoginLabel={oidcLoginLabel}

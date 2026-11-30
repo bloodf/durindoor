@@ -1,4 +1,4 @@
-const { isFunction } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isFunction } = require("../../shared/utils/typeChecks.cjs");
 const { exec } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -122,7 +122,16 @@ function handleClick(index, options, onAutostartToggle) {
     } catch (e) {}
   } else if (index === MENU_INDEX.QUIT) {
     console.log("\n👋 Shutting down...");
-    if (onQuit) onQuit();
+    // Quit contract: the launcher owns shutdown cleanup and reports a refused
+    // cleanup by returning false. A refused cleanup must keep this tray and
+    // the launcher alive, so the operator can retry and the app worker that
+    // still owns the system redirect state is not orphaned. A missing
+    // callback keeps the legacy behaviour: quit without asking anyone.
+    const quitAllowed = onQuit ? onQuit() !== false : true;
+    if (!quitAllowed) {
+      console.error("Shutdown was refused: cleanup could not be confirmed. The tray stays alive; resolve the cleanup failure and quit again.");
+      return;
+    }
     killTray();
     setTimeout(() => process.exit(0), 500);
   }

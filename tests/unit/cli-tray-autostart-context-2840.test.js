@@ -105,6 +105,7 @@ describe("tray autostart context", () => {
 
   it("passes the running settings from the launcher to the tray", () => {
     const source = fs.readFileSync(new URL("../../cli/cli.js", import.meta.url), "utf8");
-    expect(source).toMatch(/initTray\(\{\s*cliPath: typeof __filename === "undefined" \? undefined : __filename,\s*host,\s*port,/);
+    expect(source).toMatch(/cliPath = __filename/);
+    expect(source).toMatch(/initTray\(\{\s*cliPath,\s*host,\s*port,/);
   });
 });

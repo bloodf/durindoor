@@ -39,6 +39,9 @@ describe("copyRequiredStandaloneSidecars", () => {
     fs.writeFileSync(path.join(appDir, "realtime-upgrade.cjs"), "// realtime upgrade\n");
     fs.writeFileSync(path.join(appDir, "head-response-guard.cjs"), "// head guard\n");
     fs.writeFileSync(path.join(appDir, "web-login-host-boundary.cjs"), "// login host boundary\n");
+    const sharedGuard = path.join(appDir, "src/shared/utils/ssrfGuard.js");
+    fs.mkdirSync(path.dirname(sharedGuard), { recursive: true });
+    fs.writeFileSync(sharedGuard, "// shared outbound guard classifier\n");
   });
 
   afterEach(() => {

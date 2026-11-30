@@ -11,7 +11,7 @@ this file.
 | --- | --- |
 | Legacy `Card`, `Modal`, `Drawer`, `Pagination` compose the `shared/ui` primitive | Done in earlier commits; each file in `shared/components` is an adapter |
 | Remove the `Drawer` and `Pagination` adapters, which have no production importer | Open. Stories and `ui-production-shared-overlays.test.js` still cover them, so removal also removes tests |
-| `Button` | Open. Its header records that the `shared/ui` props cannot keep the current DOM and styling |
+| `Button` | Partial. The production adapter and UI Button share one native renderer; each adapter keeps its own DOM, classes and props |
 | `Badge` | Partial. The production adapter and UI Badge share one markup renderer; the broader primitive migration is still incomplete |
 | `Input` | Partial. The production adapter and UI Input share one native control renderer; each adapter keeps its own DOM, classes and props |
 | `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select shares one selected-value renderer between its two adapters; SegmentedControl remains separate |
@@ -170,3 +170,36 @@ have all migrated. Browser acceptance remains pending.
 Remaining renderer work in this row: the two adapters still carry separate
 trigger, listbox and option renderers, and the broader `shared/ui` primitive
 migration is still incomplete.
+
+### Button renderer consolidation
+
+The production Button adapter and UI Button now use one shared native renderer
+(`shared/components/ButtonRenderer.jsx`). Each adapter keeps its own props,
+defaults and exports, its variant and size class strings, its icon DOM, its
+loading policy, its ref forwarding, its rest-spread precedence and its
+accessibility behaviour. The shared renderer keeps a default native target, so
+the migrated UI adapter renders the same native button it rendered before; the
+production adapter alone passes a literal button element, which keeps the
+existing Storybook action inference at that public boundary.
+
+The focused test (`tests/unit/button-native-renderer.test.js`) covers both
+adapters for falsy icons, explicit attributes and loading, the distinct
+trailing-icon loading policies, the forwarded UI ref and native click events,
+the two Storybook native-action boundaries, and each adapter's exact default
+class string. Its source reads resolve through Node's own path helpers from
+the test module location, so the file does not depend on the working directory
+the suite is invoked from.
+
+The canonical inventory was regenerated from the built Storybook index in the
+follow-up inventory refresh (`ede43eee45`). The changed Button rows and the new
+`NativeButton` and `LegacyNativeButton` rows are pending independent source
+review and runtime qualification; the prior Button approvals are retained as
+historical source approvals. The production Button story associations are
+carried with their current source hashes and stay pending. No story was added,
+no scanner rule changed and no runtime coverage is claimed.
+
+This is the same bounded renderer consolidation as the Badge, Input and Select
+rows above, not a primitive migration. Consumers still import `Button` from the
+same modules, so `2305-primitive-importers.tsv` is unchanged. That census
+remains a source import inventory, not proof that the historical 19 production
+importers have all migrated. Browser acceptance remains pending.

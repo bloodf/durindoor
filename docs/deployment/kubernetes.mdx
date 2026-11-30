@@ -15,14 +15,23 @@ The PostgreSQL engine moves storage out of the volume, but it does not coordinat
 
 ## Before you apply
 
-1. Create the namespace and the Secret from your own values. Do not apply `secret.example.yaml` as is.
+1. Create the namespace and the Secret from your own values. Do not apply `secret.example.yaml` as is. Its values are empty on purpose, so applying it creates an unusable Secret.
+
+   Choose an initial password first and export it in the same shell that creates the Secret. The `read` command waits for your chosen password without echoing it:
+
+   ```bash
+   read -r -s DURINDOOR_INITIAL_PASSWORD
+   export DURINDOOR_INITIAL_PASSWORD
+   ```
+
+   Then create the Secret. The password argument reads your variable and fails when it is unset or empty, so no published value can reach the Secret:
 
    ```bash
    kubectl apply -f deploy/kubernetes/namespace.yaml
    kubectl -n durindoor create secret generic durindoor-secrets \
      --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
      --from-literal=API_KEY_SECRET="$(openssl rand -hex 32)" \
-     --from-literal=INITIAL_PASSWORD='<your password>'
+     --from-literal=INITIAL_PASSWORD="${DURINDOOR_INITIAL_PASSWORD:?set a unique initial password first}"
    ```
 
    Keep these values for the life of the install. If you regenerate them, every session is signed out and existing API keys stop working. See [Security](../operations/security.mdx).
@@ -32,6 +41,18 @@ The PostgreSQL engine moves storage out of the volume, but it does not coordinat
 3. Pin the image. In `deploy/kubernetes/kustomization.yaml`, replace `newTag: latest` with a verified numbered tag such as `X.Y.Z`, or with a digest. The example sets `imagePullPolicy: Always` because `latest` moves; after pinning you can switch to `IfNotPresent`.
 
 4. Check the storage size in `pvc.yaml`, and set a `storageClassName` if your cluster has no default.
+
+## Replacing values copied from an older example
+
+Older copies of `deploy/kubernetes/secret.example.yaml` shipped public example values, and older copies of this page published a literal initial password. Kubernetes injects Secret values verbatim, so an install that copied either still carries those public values.
+
+DurinDoor does not rewrite stored secrets for you, and it does not refuse to start because of them. Replacing them is a deliberate operator step:
+
+- `JWT_SECRET`: the published value is now ignored. DurinDoor falls back to an existing `DATA_DIR/jwt-secret` file when the install has one, and otherwise refuses to sign dashboard sessions until you set a real `JWT_SECRET`.
+- `API_KEY_SECRET`: the published value is refused, and an existing `DATA_DIR/api-key-secret` is left untouched. Set a real `API_KEY_SECRET` instead. API keys issued under the published value were signed with a secret every reader of the example knew, so reissue the keys you still need.
+- The initial password: the published literal is refused for remote sign-in and is rejected as a new password. Change it to one of your own.
+
+Take a backup first, roll the Secret with your own values, and restart the pod: the Deployment reads the Secret through `envFrom`, so a running pod keeps the old values until it restarts. Rotating `JWT_SECRET` signs out every dashboard session, and rotating `API_KEY_SECRET` invalidates the keys signed with the old value.
 
 ## Apply
 

@@ -123,6 +123,65 @@ describe("apiKey secret resolution (SEC-B-01)", () => {
     expect(isNewFormatKey(legacy)).toBe(false);
   });
 
+  // #2813: the Kubernetes example published "<openssl rand -hex 32>" as
+  // API_KEY_SECRET. Kubernetes injects Secret stringData verbatim, so an install
+  // that copied it signed every API key CRC with a public HMAC secret.
+  it.each([
+    "<openssl rand -hex 32>",
+    "<OPENSSL RAND -HEX 32>",
+    "  <openssl rand -hex 32>  ",
+  ])("refuses the published Kubernetes example secret %j", async (value) => {
+    process.env.API_KEY_SECRET = value;
+    const { getApiKeySecret } = await loadModuleFresh();
+
+    let message = "";
+    try {
+      getApiKeySecret();
+    } catch (error) {
+      message = String(error?.message ?? error);
+    }
+    expect(message).toMatch(/published example value/);
+    // The refusal never repeats the value it rejected.
+    expect(message).not.toContain("<openssl rand -hex 32>");
+    expect(message).not.toContain(value);
+  });
+
+  it("does not rewrite or replace a stored secret when the published example value is set", async () => {
+    process.env.DATA_DIR = tempDir;
+    const secretPath = path.join(tempDir, SECRET_FILE_BASENAME);
+    fs.writeFileSync(secretPath, "existing-private-secret", { mode: 0o600 });
+    process.env.API_KEY_SECRET = "<openssl rand -hex 32>";
+    const { getApiKeySecret } = await loadModuleFresh();
+
+    expect(() => getApiKeySecret()).toThrow(/published example value/);
+    // The stored secret is untouched: same bytes, same mode.
+    expect(fs.readFileSync(secretPath, "utf8")).toBe("existing-private-secret");
+    expect(fs.statSync(secretPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("does not mint a secret when the published example value is set", async () => {
+    process.env.DATA_DIR = tempDir;
+    process.env.API_KEY_SECRET = "<openssl rand -hex 32>";
+    const { getApiKeySecret } = await loadModuleFresh();
+
+    expect(() => getApiKeySecret()).toThrow(/published example value/);
+    // Nothing is written: no file is minted, and no secret is cached.
+    expect(fs.readdirSync(tempDir)).toEqual([]);
+    expect(fs.existsSync(path.join(tempDir, SECRET_FILE_BASENAME))).toBe(false);
+  });
+
+  it("keeps an operator-chosen API_KEY_SECRET without touching a stored secret", async () => {
+    process.env.DATA_DIR = tempDir;
+    const secretPath = path.join(tempDir, SECRET_FILE_BASENAME);
+    fs.writeFileSync(secretPath, "existing-private-secret", { mode: 0o600 });
+    process.env.API_KEY_SECRET = "operator-chosen-api-key-secret";
+    const { getApiKeySecret } = await loadModuleFresh();
+
+    expect(getApiKeySecret()).toBe("operator-chosen-api-key-secret");
+    // The env value wins, and the stored secret is never rewritten.
+    expect(fs.readFileSync(secretPath, "utf8")).toBe("existing-private-secret");
+  });
+
   it("the file-backed secret is not embedded in any exported DB dump (exportDb)", async () => {
     process.env.DATA_DIR = tempDir;
     const { getApiKeySecret } = await loadModuleFresh();

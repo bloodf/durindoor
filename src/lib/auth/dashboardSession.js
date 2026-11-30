@@ -41,6 +41,10 @@ const MFA_PENDING_SCOPE = "mfa_pending";
  * Compared case-insensitively after trimming.
  * tests/unit/auth-placeholder-initial-password.test.js fails if a doc adds a
  * literal example that is missing here.
+ *
+ * "<your password>" is the literal the Kubernetes example and docs used to
+ * publish (issue #2813). The template no longer ships it, but an install that
+ * copied it keeps that environment value, so the literal stays refused here.
  */
 const PLACEHOLDER_INITIAL_PASSWORDS = new Set([
   "change-me",
@@ -51,6 +55,7 @@ const PLACEHOLDER_INITIAL_PASSWORDS = new Set([
   "your-secure-password",
   "votre-mot-de-passe",
   "tu-contraseña",
+  "<your password>",
 ]);
 
 export function isPlaceholderInitialPassword(value) {
@@ -137,6 +142,12 @@ export async function isUsingDefaultPassword(settings) {
  * session signed with one can be forged. Compared case-insensitively after
  * trimming. tests/unit/auth-jwt-secret-placeholder.test.js fails if a doc adds
  * a literal example that is missing here.
+ *
+ * "<openssl rand -hex 32>" is the literal the Kubernetes example and docs used
+ * to publish (issue #2813). Kubernetes injects Secret stringData verbatim, so
+ * an install that copied it signs every session with a public key. The
+ * template no longer ships it; the literal stays refused here so an install
+ * that already carries it cannot forge sessions either.
  */
 const PLACEHOLDER_JWT_SECRETS = new Set([
   "change-me",
@@ -151,6 +162,7 @@ const PLACEHOLDER_JWT_SECRETS = new Set([
   "generated-secret-here",
   "tu-secreto-seguro-cámbialo",
   "votre-secret-sécurisé-changez-le",
+  "<openssl rand -hex 32>",
 ]);
 
 export function isPlaceholderJwtSecret(secret) {

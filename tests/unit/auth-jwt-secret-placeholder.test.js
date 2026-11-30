@@ -77,6 +77,46 @@ describe("placeholder JWT_SECRET", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  // #2813: the Kubernetes example published "<openssl rand -hex 32>" as
+  // JWT_SECRET. Kubernetes injects Secret stringData verbatim, so an install
+  // that copied it signed every session with a public key.
+  it.each([
+    "<openssl rand -hex 32>",
+    "<OPENSSL RAND -HEX 32>",
+    "  <openssl rand -hex 32>  ",
+  ])("ignores the published Kubernetes example secret %j", async (value) => {
+    const { isPlaceholderJwtSecret, loadJwtSecret } = await loadModuleFresh(tempDir, value);
+
+    expect(isPlaceholderJwtSecret(value)).toBe(true);
+    // No legacy file and no usable env value: resolution fails closed.
+    expect(() => loadJwtSecret()).toThrow(/JWT_SECRET environment variable is required/);
+    expect(String(warnSpy.mock.calls[0][0])).toContain("published example value");
+    // Nothing is minted on disk while refusing to sign.
+    expect(fs.readdirSync(tempDir)).toEqual([]);
+  });
+
+  it("refuses to sign a session with the published Kubernetes example secret", async () => {
+    const session = await loadModuleFresh(tempDir, "<openssl rand -hex 32>");
+
+    await expect(session.createDashboardAuthToken()).rejects.toThrow(
+      /JWT_SECRET environment variable is required/,
+    );
+    // A token forged with the published value never authenticates.
+    expect(await session.verifyDashboardAuthToken(await forge("<openssl rand -hex 32>"))).toBe(false);
+  });
+
+  it("keeps the private legacy file while refusing the published example secret", async () => {
+    const privateSecret = "b".repeat(64);
+    fs.writeFileSync(path.join(tempDir, "jwt-secret"), privateSecret, { mode: 0o600 });
+    const session = await loadModuleFresh(tempDir, "<openssl rand -hex 32>");
+
+    // The published value is ignored; the private legacy file still signs.
+    expect(session.loadJwtSecret()).toBe(privateSecret);
+    expect(await session.verifyDashboardAuthToken(await forge("<openssl rand -hex 32>"))).toBe(false);
+    expect(await session.verifyDashboardAuthToken(await forge(privateSecret))).toBe(true);
+    expect(await session.verifyDashboardAuthToken(await session.createDashboardAuthToken())).toBe(true);
+  });
+
   // A new JWT_SECRET example in any doc must also be added to PLACEHOLDER_JWT_SECRETS.
   it("covers every literal JWT_SECRET example shipped in the repo docs", async () => {
     const { isPlaceholderJwtSecret } = await loadModuleFresh(tempDir, "");

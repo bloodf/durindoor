@@ -8,6 +8,10 @@ const {
   extractRealtimeKey, isRealtimePath, loopbackAuthUrl, loopbackChatUrl,
   loopbackNativeRealtimeUrl, modelFromUrl, probeApiKey, selectProtocol
 } = require("./src/shared/utils/wsHandshake");
+// Operator proof for the native realtime control route (#2767). This socket
+// runs under plain Node, so it signs with the SAME helper the Next route
+// verifies with — one implementation, one secret, no local re-derivation.
+const { createRealtimeOperatorProof } = require("./src/mitm/controlProof.js");
 const { createRealtimeSession, publicSession: publicRealtimeSession } = require("./open-sse/handlers/realtimeCore");
 const { createNativeRealtimeRelay } = require("./open-sse/handlers/nativeRealtimeRelay");
 const { consumeNativeRealtimeHandoff } = require("./open-sse/handlers/nativeRealtimeHandoff.cjs");

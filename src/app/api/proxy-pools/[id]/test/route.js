@@ -66,7 +66,21 @@ async function testVercelRelay(relayUrl, relaySecret = "", timeoutMs = 30000) {
   }
 }
 
-// POST /api/proxy-pools/[id]/test - Test proxy pool entry
+/**
+ * POST /api/proxy-pools/[id]/test - Test proxy pool entry.
+ *
+ * Diagnostic only. The probe records pool health metadata (`testStatus`,
+ * `lastTestedAt`, `lastError`) and never writes the administrative
+ * `isActive` flag. Enabling or disabling a pool stays an explicit operator
+ * action (PUT /api/proxy-pools/[id]).
+ *
+ * Keeping the two apart is a routing requirement, not cosmetics: a strict
+ * pool binding fails closed only while the pool is active. A failing probe
+ * that flipped `isActive` to false would silently drop that binding to the
+ * legacy proxy, to an environment proxy, or to a direct connection, and a
+ * passing probe would re-enable a pool the operator had deliberately
+ * disabled. Neither outcome may follow from a diagnostic result.
+ */
 export async function POST(request, { params }) {
   try {
     const { id } = await params;
@@ -81,11 +95,12 @@ export async function POST(request, { params }) {
       : await testProxyUrl({ proxyUrl: proxyPool.proxyUrl, testUrl: (await getSettings()).proxyTestUrl });
     const now = new Date().toISOString();
 
+    // Health metadata only. `isActive` is administrative state and is left
+    // exactly as the operator configured it (see the note above the handler).
     await updateProxyPool(id, {
       testStatus: result.ok ? "active" : "error",
       lastTestedAt: now,
       lastError: result.ok ? null : (result.error || `Proxy test failed with status ${result.status}`),
-      isActive: result.ok,
     });
 
     return NextResponse.json(

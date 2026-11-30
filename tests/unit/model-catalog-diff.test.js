@@ -380,5 +380,7 @@ describe("comparisonReport", () => {
     expect(md).toMatch(/# Model Catalog Report/);
     expect(md).toMatch(/ours \(HEAD\): `[0-9a-f]{40}`/);
     expect(md).toMatch(/\| model id \| ours \| upstream \| omniroute \|/);
+    expect(md).toContain("| `gpt-5.6-sol` | ✓ | — | — |");
+    expect(md).not.toContain("not-a-committed-model");
   }, 30_000);
 });

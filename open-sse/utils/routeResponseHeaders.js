@@ -4,6 +4,22 @@ import { isString } from "../../src/shared/utils/typeChecks.js";
 
 const HEADER_VALUE_RE = /^[\x20-\x7e]+$/;
 
+// In-process record of served fields this helper wrote from its arguments.
+// Upstream headers are not copied into the record.
+const servedRouteProvenance = new WeakMap();
+
+export function readServedRouteProvenance(response) {
+  return servedRouteProvenance.get(response) || null;
+}
+
+export function copyServedRouteProvenance(source, target) {
+  const fields = servedRouteProvenance.get(source);
+  if (fields && target instanceof Response && target !== source) {
+    servedRouteProvenance.set(target, { ...fields });
+  }
+  return target;
+}
+
 /**
  * Build informational response headers naming the resolved model that served
  * the request and its context window when known by capability lookup.
@@ -41,16 +57,26 @@ export function withRouteResponseHeaders(response, { provider, model, combo, att
   for (const existingHeader of ["x-durindoor-model", "x-durindoor-context-window"]) {
     if (headers.has(existingHeader)) exposed.add(existingHeader);
   }
+  const provenance = { ...(servedRouteProvenance.get(response) || {}) };
   for (const [name, value] of Object.entries({ provider, model, combo, attempts })) {
     if (value === undefined || value === null || value === "") continue;
-    // Preserve `<provider>/<model>` when already set by resolvedModelHeaders.
-    if (name === "model" && headers.has("x-durindoor-model")) continue;
     const text = String(value);
     // Header values must be representable and cannot contain control characters.
     if (!HEADER_VALUE_RE.test(text)) continue;
+    // Preserve `<provider>/<model>` when already set by resolvedModelHeaders.
+    // Record it only when it is the model this call was given, not an arbitrary header.
+    if (name === "model" && headers.has("x-durindoor-model")) {
+      const existing = headers.get("x-durindoor-model");
+      const composed = isString(provider) && provider !== "" ? `${provider}/${text}` : text;
+      if (existing === text || existing === composed) provenance.model = existing;
+      continue;
+    }
     headers.set(`x-durindoor-${name}`, text);
     exposed.add(`x-durindoor-${name}`);
+    provenance[name] = text;
   }
   if (exposed.size) headers.set("access-control-expose-headers", [...exposed].join(", "));
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  const wrapped = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  servedRouteProvenance.set(wrapped, provenance);
+  return wrapped;
 }

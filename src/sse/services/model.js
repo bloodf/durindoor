@@ -13,6 +13,7 @@ import { isDevinBinAvailable } from "open-sse/executors/devin-acp-stdio.js";
 import { parseSuffix } from "open-sse/translator/concerns/thinkingSuffix.js";
 import { PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
 import { isObject, isString } from "../../shared/utils/typeChecks.js";
+import { isCustomProviderId } from "../../shared/utils/providerPrefix.js";
 
 export function resolveCustomCapabilities(provider, model, requestPrefix, customModels, inheritedCaps = null, kind = "llm") {
   if (!Array.isArray(customModels) || !model) return null;
@@ -329,6 +330,26 @@ export function createRoutableModelIdChecker() {
   };
 }
 
+// A configured node prefix is public only when this request matched that
+// prefix. A raw node id, a pin, or a prefix that is itself a node id is not.
+function configuredPublicPrefix(node, requestedAlias) {
+  const prefix = node?.prefix;
+  if (!isString(prefix) || prefix !== requestedAlias || !prefix) return undefined;
+  if (prefix === node.id || isCustomProviderId(prefix)) return undefined;
+  if (prefix.includes("/") || prefix.includes("|fp|")) return undefined;
+  return prefix;
+}
+
+function compatibleNodeResolution(node, model, requestedAlias, proven) {
+  const prefix = configuredPublicPrefix(node, requestedAlias)
+    || (proven?.provider === node.id && proven.publicProvider === node.prefix
+      ? configuredPublicPrefix(node, node.prefix)
+      : undefined);
+  return prefix
+    ? { provider: node.id, model, publicProvider: prefix }
+    : { provider: node.id, model };
+}
+
 /**
  * Get full model info (parse or resolve). Shared/media callers retain the
  * OpenAI passthrough for unknown bare names; inference explicitly rejects them.
@@ -340,6 +361,7 @@ export function createRoutableModelIdChecker() {
 export async function getModelInfo(modelStr, { rejectUnknownBare = false } = {}) {
   modelStr = normalizeModelReference(modelStr);
   let parsed = parseModel(modelStr);
+  let provenPrefix;
   if (parsed.isAlias) {
     const combo = await getComboForModel(parsed.model);
     if (combo) return { provider: null, model: combo.name };
@@ -371,6 +393,9 @@ export async function getModelInfo(modelStr, { rejectUnknownBare = false } = {})
         }
       }
     }
+    if (isString(resolved.publicProvider)) {
+      provenPrefix = { provider: resolved.provider, publicProvider: resolved.publicProvider };
+    }
     parsed = parseModel(`${resolved.provider}/${resolved.model}`);
   }
 
@@ -387,19 +412,19 @@ export async function getModelInfo(modelStr, { rejectUnknownBare = false } = {})
       const openaiNodes = await getProviderNodes({ type: "openai-compatible" });
       const matchedOpenAI = openaiNodes.find((node) => node.prefix === parsed.providerAlias || node.id === parsed.providerAlias);
       if (matchedOpenAI) {
-        return { provider: matchedOpenAI.id, model: stripRedundantNodePrefix(parsed.model, matchedOpenAI.prefix) };
+        return compatibleNodeResolution(matchedOpenAI, stripRedundantNodePrefix(parsed.model, matchedOpenAI.prefix), parsed.providerAlias, provenPrefix);
       }
 
       const anthropicNodes = await getProviderNodes({ type: "anthropic-compatible" });
       const matchedAnthropic = anthropicNodes.find((node) => node.prefix === parsed.providerAlias || node.id === parsed.providerAlias);
       if (matchedAnthropic) {
-        return { provider: matchedAnthropic.id, model: stripRedundantNodePrefix(parsed.model, matchedAnthropic.prefix) };
+        return compatibleNodeResolution(matchedAnthropic, stripRedundantNodePrefix(parsed.model, matchedAnthropic.prefix), parsed.providerAlias, provenPrefix);
       }
 
       const embeddingNodes = await getProviderNodes({ type: "custom-embedding" });
       const matchedEmbedding = embeddingNodes.find((node) => node.prefix === parsed.providerAlias);
       if (matchedEmbedding) {
-        return { provider: matchedEmbedding.id, model: parsed.model };
+        return compatibleNodeResolution(matchedEmbedding, parsed.model, parsed.providerAlias, provenPrefix);
       }
 
       const systemoneNodes = await getProviderNodes({ type: "systemone-compatible" });
@@ -410,7 +435,9 @@ export async function getModelInfo(modelStr, { rejectUnknownBare = false } = {})
         const registered = customModels.some((row) =>
           (row.providerAlias === matchedSystemone.prefix || row.providerAlias === matchedSystemone.id) &&
           row.id === model && (row.kind || row.type) === "systemone");
-        return registered ? { provider: matchedSystemone.id, model } : { provider: null, model: null };
+        return registered
+          ? compatibleNodeResolution(matchedSystemone, model, parsed.providerAlias, provenPrefix)
+          : { provider: null, model: null };
       }
     }
     const model = resolveProviderModelAlias(parsed.provider, parsed.model);

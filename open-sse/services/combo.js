@@ -1,7 +1,9 @@
 import { stripRecognizedContextSuffix } from "./contextSuffix.js";
 import { hasResponsesContentItem, isResponsesEnvelope, isResponsesReceipt } from "../utils/responsesContent.js";
-import { withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
-import { annotateClientAdmissionFailure } from "./operationalMetrics.js";
+import { copyServedRouteProvenance, readServedRouteProvenance, withRouteResponseHeaders } from "../utils/routeResponseHeaders.js";
+import { annotateClientAdmissionFailure, copyClientAdmissionFailure } from "./operationalMetrics.js";
+import { annotateDirectResponse, annotateComboResponse, stripLegacyRouteHeaders } from "./routeAttribution.js";
+import REGISTRY from "../providers/registry/index.js";
 /**
  * Shared combo (model combo) handling with fallback support
  */
@@ -35,6 +37,7 @@ import { JEV_STATE_CHAR_BUDGET, JEV_TIER_TO_TASK_LEVEL } from "../config/jev.js"
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
 // stripped). Must be prioritized. Soft (e.g. search) only degrades a feature.
 import { isBoolean, isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isCustomProviderId } from "../../src/shared/utils/providerPrefix.js";
 const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
 const SSE_CONTENT_TYPE = "text/event-stream";
@@ -96,6 +99,183 @@ export const ACCEPTED_JOB_HEADER = "x-durindoor-accepted-job";
 // In-process marker: upstream response bodies and headers cannot impersonate local failures.
 export const LOCAL_REQUEST_ERROR = Symbol("localRequestError");
 export const LOCAL_POLICY_REJECTION = Symbol("localPolicyRejection");
+// Reapply only locally recorded annotation arguments after an existing stream/header
+// reconstruction. Upstream headers never seed this record or the foundation's WeakMap.
+const responseRoutes = new WeakMap();
+const RESPONSE_MARKERS = [
+  LOCAL_REQUEST_ERROR, LOCAL_POLICY_REJECTION, Symbol.for("durindoor.localSchemaError"),
+  "upstreamPartialOutput", "localAdmissionRejected", "localProgrammingError",
+  "skipAntigravityTimeoutReplay", "claudeRequestScoped", "claudeFast",
+];
+
+function registryProvider(prefix) {
+  if (!isString(prefix) || !prefix) return undefined;
+  return REGISTRY.find((row) => row.id === prefix || row.alias === prefix || row.aliases?.includes(prefix));
+}
+
+/** Registry id, alias, or aliases name a public provider. Membership of
+ * registry.models is not required: a canonical provider may serve a custom or
+ * discovered model. A compatible-node id is not a public provider. A configured
+ * prefix is public only when this call proved it for that node. Pins never qualify. */
+function publicRouteModel(value) {
+  if (!isString(value) || value.includes(FP_PIN_SEPARATOR)) return "unknown";
+  const slash = value.indexOf("/");
+  if (slash <= 0) return "unknown";
+  const model = value.slice(slash + 1);
+  if (!model || model.includes(FP_PIN_SEPARATOR)) return "unknown";
+  const entry = registryProvider(value.slice(0, slash));
+  return entry ? `${entry.id}/${model}` : "unknown";
+}
+
+function trustedPublicPrefix(prefix) {
+  if (!isString(prefix) || !prefix || prefix.includes("/") || prefix.includes(FP_PIN_SEPARATOR)) return undefined;
+  if (isCustomProviderId(prefix) || registryProvider(prefix)) return undefined;
+  return prefix;
+}
+
+// The prefix is valid only for the private node it was proved against.
+function boundPublicPrefix(provider, publicProvider) {
+  if (!isCustomProviderId(provider)) return undefined;
+  return trustedPublicPrefix(publicProvider);
+}
+
+function publicLeaf(provider, model, publicProvider) {
+  const prefix = boundPublicPrefix(provider, publicProvider);
+  if (prefix && isString(model) && model && !model.includes(FP_PIN_SEPARATOR)) return `${prefix}/${model}`;
+  return publicRouteModel(`${provider}/${model}`);
+}
+
+function provenRequested(requestedModel, resolvedModel, publicProvider) {
+  if (!isString(requestedModel) || !requestedModel || requestedModel.includes(FP_PIN_SEPARATOR)) return "unknown";
+  const slash = requestedModel.indexOf("/");
+  const prefix = slash > 0 ? requestedModel.slice(0, slash) : requestedModel;
+  if (isCustomProviderId(prefix)) return "unknown";
+  if (publicRouteModel(requestedModel) !== "unknown") return requestedModel;
+  const trusted = trustedPublicPrefix(publicProvider);
+  if (trusted && slash > 0 && prefix === trusted) {
+    const model = requestedModel.slice(slash + 1);
+    if (model && !model.includes(FP_PIN_SEPARATOR)) return requestedModel;
+  }
+  return resolvedModel !== "unknown" ? requestedModel : "unknown";
+}
+
+function copyRouteMarkers(source, target) {
+  for (const key of RESPONSE_MARKERS) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+  }
+  const routes = responseRoutes.get(source);
+  if (routes) responseRoutes.set(target, routes);
+  return copyClientAdmissionFailure(source, target);
+}
+
+function providerHeaderLeaks(header, resolvedModel) {
+  if (!isString(header) || !header) return false;
+  if (header.includes(FP_PIN_SEPARATOR) || isCustomProviderId(header)) return true;
+  if (registryProvider(header)) return false;
+  return resolvedModel === "unknown";
+}
+
+/** A pin, a private node id, or any non-registry qualified prefix must not be
+ * republished. A registry-qualified name, or a bare local name with no
+ * provider prefix, stays even when the attribution leaf is still unknown. */
+function servedModelLeaks(served) {
+  if (!isString(served) || !served || served === "unknown") return false;
+  if (served.includes(FP_PIN_SEPARATOR)) return true;
+  const slash = served.indexOf("/");
+  const head = slash > 0 ? served.slice(0, slash) : served;
+  if (isCustomProviderId(head)) return true;
+  return slash > 0 && !registryProvider(head);
+}
+
+/** Drop unsafe served-model provenance. Remove a private provider header.
+ * Keep a safe local served model, context window, and attempt count. */
+function preparePublicResponse(response, provider, resolvedModel) {
+  if (!(response instanceof Response)) return response;
+  const served = readServedRouteProvenance(response)?.model;
+  const servedHeader = response.headers.get("x-durindoor-model");
+  const leakServed = servedModelLeaks(served);
+  const leakHeader = servedModelLeaks(servedHeader);
+  const providerHeader = response.headers.get("x-durindoor-provider");
+  if (!leakServed && !leakHeader && !providerHeaderLeaks(providerHeader, resolvedModel)) return response;
+  const headers = new Headers(response.headers);
+  if (leakServed || leakHeader) headers.delete("x-durindoor-model");
+  if (providerHeaderLeaks(providerHeader, resolvedModel)) {
+    const slash = resolvedModel.indexOf("/");
+    if (resolvedModel !== "unknown" && slash > 0) headers.set("x-durindoor-provider", resolvedModel.slice(0, slash));
+    else headers.delete("x-durindoor-provider");
+  }
+  const wrapped = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+  if (!leakServed) copyServedRouteProvenance(response, wrapped);
+  return copyRouteMarkers(response, wrapped);
+}
+
+function applyRoute(response, route) {
+  return route.kind === "direct" ?
+    annotateDirectResponse(route.identity, response) : annotateComboResponse(route.identity, response);
+}
+
+/** Preserve in-process failure ownership and trusted route composition, not Response internals. */
+export function preserveRouteResponse(source, target) {
+  if (source === target) return target;
+  copyServedRouteProvenance(source, target);
+  const routes = responseRoutes.get(source);
+  if (routes) {
+    for (const route of routes) target = applyRoute(target, route);
+    responseRoutes.set(target, routes);
+  }
+  for (const key of RESPONSE_MARKERS) {
+    const descriptor = Object.getOwnPropertyDescriptor(source, key);
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+  }
+  return copyClientAdmissionFailure(source, target);
+}
+
+function annotateRoute(response, route) {
+  // The operator switch blocks new metadata. Forged legacy attribution still
+  // comes off; this early return is the production path that reaches the strip.
+  if (/^(?:0|false)$/i.test(process.env.DURINDOOR_ROUTE_HEADERS || "")) {
+    const stripped = stripLegacyRouteHeaders(response);
+    if (stripped === response) return response;
+    for (const key of RESPONSE_MARKERS) {
+      const descriptor = Object.getOwnPropertyDescriptor(response, key);
+      if (descriptor) Object.defineProperty(stripped, key, descriptor);
+    }
+    return copyClientAdmissionFailure(response, stripped);
+  }
+  const annotated = applyRoute(response, route);
+  for (const key of RESPONSE_MARKERS) {
+    const descriptor = Object.getOwnPropertyDescriptor(response, key);
+    if (descriptor) Object.defineProperty(annotated, key, descriptor);
+  }
+  copyClientAdmissionFailure(response, annotated);
+  responseRoutes.set(annotated, [...(responseRoutes.get(response) || []), route]);
+  return annotated;
+}
+
+/** Called after the single-model stages have completed all lifetime/body wrapping. */
+export function annotateChatDirectResponse({ requestedModel, provider, model, publicProvider }, response) {
+  // A nested combo owns its composition. A vision reroute keeps the final
+  // leaf while the outer adapter restores the originally requested public name.
+  // publicProvider applies only when this provider is the proved node. A prior
+  // leaf stays, so a reroute cannot reuse the outer prefix as the served model.
+  const prior = responseRoutes.get(response)?.at(-1);
+  if (prior?.kind === "combo") return response;
+  const prefix = boundPublicPrefix(provider, publicProvider);
+  const resolvedModel = prior
+    ? (prior.identity.resolvedModel || "unknown")
+    : publicLeaf(provider, model, prefix);
+  const requested = provenRequested(requestedModel, resolvedModel, prefix);
+  return annotateRoute(preparePublicResponse(response, provider, resolvedModel), {
+    kind: "direct",
+    identity: { requestedModel: requested, resolvedModel },
+  });
+}
+
 const LIFTED_TOOL_MEDIA = Symbol("liftedToolMedia");
 const FUSION_REQUIRED_INPUT = Symbol("fusionRequiredInput");
 
@@ -1248,10 +1428,15 @@ export async function handleComboChat({
   capabilitiesMap = null,
   comboMembers = []
 }) {
-  const abortedResponse = () => new Response(
+  const attemptedModels = [];
+  const finish = (response, selectedModel = "failed") => annotateRoute(response, {
+    kind: "combo",
+    identity: { comboName: comboName || body?.model, selectedModel, attemptedModels: [...attemptedModels] },
+  });
+  const abortedResponse = () => finish(new Response(
     JSON.stringify({ error: { message: "Request aborted" } }),
     { status: 499, headers: { "Content-Type": "application/json" } }
-  );
+  ));
   if (signal?.aborted) return abortedResponse();
 
   let plan = planComboModels({
@@ -1261,7 +1446,7 @@ export async function handleComboChat({
   }, PLANNING_HELPERS);
   // Await only when an async planning step ran, so dispatch timing is unchanged.
   if (plan instanceof Promise) plan = await plan;
-  if (!plan.ok) return plan.response;
+  if (!plan.ok) return finish(plan.response);
   const { activeModels, conversationCacheKey, toolOutputMedia } = plan;
   const successAffinity = {
     strategy: comboStrategy, stickyLimit: normalizeStickyLimit(comboStickyLimit),
@@ -1306,6 +1491,13 @@ export async function handleComboChat({
   members: for (let i = 0; i < rotatedModels.length; i++) {
     if (signal?.aborted) return abortedResponse();
     const modelStr = rotatedModels[i];
+    let selectedModel = publicRouteModel(modelStr);
+    const recordPublicAttempt = () => {
+      // Distinct private candidates still count as distinct fallback positions.
+      attemptedModels[i] = selectedModel === "unknown" ? `unknown-${i + 1}` : selectedModel;
+    };
+    recordPublicAttempt();
+    const finishMember = (response) => finish(response, selectedModel);
     log.info("COMBO", `Trying model ${i + 1}/${rotatedModels.length}: ${modelStr}`);
 
     let timedOut = false;
@@ -1362,10 +1554,15 @@ export async function handleComboChat({
       // from the first response (#2766).
       let emptyBodyRetried = false;
       classifyAttempt: for (;;) {
+      const memberRoute = responseRoutes.get(result)?.at(-1);
+      if (memberRoute) {
+        selectedModel = memberRoute.kind === "combo" ? memberRoute.identity.comboName : memberRoute.identity.resolvedModel;
+        recordPublicAttempt();
+      }
 
       if (result.upstreamPartialOutput === true) {
         releaseFailedAffinity(modelStr, i);
-        return result;
+        return finishMember(result);
       }
 
       // A timed-out attempt may return a 499 Response; treat it as a deadline miss
@@ -1377,7 +1574,7 @@ export async function handleComboChat({
       }
       if (result.claudeRequestScoped === true) {
         releaseFailedAffinity(modelStr, i);
-        return result;
+        return finishMember(result);
       }
 
       // A provider can tunnel a backend failure through HTTP 200. Classify that
@@ -1393,7 +1590,7 @@ export async function handleComboChat({
           });
           if (!shouldFallback) {
             log.warn("COMBO", `Model ${modelStr} returned 200 with a non-fallback error`);
-            return result;
+            return finishMember(result);
           }
           if (comboStrategy === "smart-scoring") updateComboModelScore(comboName, modelStr, false, result.status);
           releaseFailedAffinity(modelStr, i);
@@ -1433,11 +1630,11 @@ export async function handleComboChat({
           }
           if (!hasContent && result.claudeFast === true) {
             releaseFailedAffinity(modelStr, i);
-            return replayBody ? new Response(replayBody, {
+            return finishMember(replayBody ? preserveRouteResponse(result, new Response(replayBody, {
               status: result.status,
               statusText: result.statusText,
               headers: result.headers
-            }) : result;
+            })) : result);
           }
           if (!hasContent) {
             replayBody?.cancel("combo stream contained no meaningful frame").catch(() => {});
@@ -1462,11 +1659,11 @@ export async function handleComboChat({
             continue members;
           }
           if (replayBody) {
-            successfulResult = new Response(replayBody, {
+            successfulResult = preserveRouteResponse(result, new Response(replayBody, {
               status: result.status,
               statusText: result.statusText,
               headers: result.headers
-            });
+            }));
           }
         } else if (checkEmptyBody && !body?.stream && await isBodyEmpty(result)) {
           // The retry is classified from the top of this loop, so it cannot
@@ -1495,18 +1692,19 @@ export async function handleComboChat({
           commitSuccessfulComboMember({ ...successAffinity, body, models: activeModels, model: modelStr });
         }
         log.info("COMBO", `Model ${modelStr} succeeded · ATTEMPT ${i + 1}/${rotatedModels.length}`);
-        return jevClassify ? withRouteResponseHeaders(successfulResult, { combo: comboName, attempts: i + 1 }) : successfulResult;
+        return finishMember(jevClassify ? preserveRouteResponse(successfulResult,
+          withRouteResponseHeaders(successfulResult, { combo: comboName, attempts: i + 1 })) : successfulResult);
       }
 
       if (result[Symbol.for("durindoor.localSchemaError")]) {
         releaseFailedAffinity(modelStr, i);
-        return result;
+        return finishMember(result);
       }
 
       if (result.headers?.get?.(ACCEPTED_JOB_HEADER)) {
         releaseFailedAffinity(modelStr, i);
         log.warn("COMBO", `Model ${modelStr} failed after the provider accepted the job; not trying other models`, { status: result.status });
-        return result;
+        return finishMember(result);
       }
 
       // Extract error info from response
@@ -1593,7 +1791,7 @@ export async function handleComboChat({
       if (!shouldFallback) {
         if (comboStrategy === "smart-scoring") updateComboModelScore(comboName, modelStr, false, result.status);
         log.warn("COMBO", `Model ${modelStr} failed (no fallback)`, { status: result.status });
-        return result;
+        return finishMember(result);
       }
 
       // Billing and authentication failures can rotate without offering a reset.
@@ -1643,16 +1841,16 @@ export async function handleComboChat({
 
   // Keep the trusted marker through nested fallback. Every candidate must reject locally.
   if (rotatedModels.length > 0 && recoveryBlockedTargets === rotatedModels.length) {
-    return unavailableResponse(
+    return finish(unavailableResponse(
       HTTP_STATUS.SERVICE_UNAVAILABLE,
       "All combo targets are waiting for connection recovery",
       null,
       ""
-    );
+    ));
   }
 
   if (localPolicyRejections > 0 && localPolicyRejections === rotatedModels.length) {
-    return comboPolicyRejection(toolOutputMedia.has("vision"));
+    return finish(comboPolicyRejection(toolOutputMedia.has("vision")));
   }
 
   // A member rejected the request itself: return its own response (status and
@@ -1663,11 +1861,11 @@ export async function handleComboChat({
   if (requestScopedResult && earliestRetryAfter > Date.now()) {
     const retryHuman = formatRetryAfter(earliestRetryAfter);
     log.warn("COMBO", `No model served the request; returning the retryable failure | ${earliestRetryError} (${retryHuman})`);
-    return unavailableResponse(getClientStatusFromError(earliestRetryStatus, earliestRetryError), earliestRetryError, earliestRetryAfter, retryHuman);
+    return finish(unavailableResponse(getClientStatusFromError(earliestRetryStatus, earliestRetryError), earliestRetryError, earliestRetryAfter, retryHuman));
   }
   if (requestScopedResult) {
     log.warn("COMBO", `No model served the request; returning the first request-scoped failure (${requestScopedResult.status})`);
-    return requestScopedResult;
+    return finish(requestScopedResult);
   }
 
   // All models failed
@@ -1681,14 +1879,14 @@ export async function handleComboChat({
   if (earliestRetryAfter > Date.now() && status !== 401 && status !== 403) {
     const retryHuman = formatRetryAfter(earliestRetryAfter);
     log.warn("COMBO", `All models failed | ${msg} (${retryHuman})`);
-    return unavailableResponse(status, msg, earliestRetryAfter, retryHuman);
+    return finish(unavailableResponse(status, msg, earliestRetryAfter, retryHuman));
   }
 
   log.warn("COMBO", `All models failed | ${msg}`);
-  return new Response(
+  return finish(new Response(
     JSON.stringify({ error: { message: msg } }),
     { status, headers: { "Content-Type": "application/json" } }
-  );
+  ));
 }
 
 /**

@@ -27,3 +27,43 @@ First failed command was the same focused Vitest command, exit 1 at that base SH
 The orchestrator's `pnpm run lint:anti-slop` rejected foundation commit `4a382ca71b425c819f44bbada9a052fa4e5519bd`, exit 1, for two `anti-slop/no-runtime-typeof` diagnostics in `safeToken` and `list`. A one-file oxlint reproduction returned the same two errors, exit 1; raw evidence is `/var/tmp/dd-orq-fix.FR4b3e/repro.log`. Both public-name decoders now use the existing shared `isString` boundary predicate, matching other open-sse utilities and preserving rejection of objects without coercion. No lint rule, baseline or gate selector changed. Correction validation passed: one-file oxlint, zero diagnostics, exit 0 (`/var/tmp/dd-orq-fix.iuYFbR/lint.log`); focused Vitest, 8/8 tests, exit 0 (`/var/tmp/dd-orq-fix.UOf9qO/tests.log`); requested `pnpm run lint:anti-slop`, zero diagnostics across 3506 files, exit 0 (`/var/tmp/dd-orq-fix.7lOacY/gate.log`). Fixtures additionally reject boxed strings and spoofed string tags. The primitive-only check prevents an object with a string tag from entering string operations.
 
 Execution deviation: the `pnpm` wrapper unexpectedly performed dependency setup and registry supply-chain requests before lint despite this task's network restriction. Its log reports zero downloaded packages. No provider traffic was performed. The generated tracked lint bundle was restored; no dependency manifests or lockfiles changed.
+
+## Current fork adaptation
+
+Historical source, validation, and the gate failure above stay as recorded.
+This note is the current DurinDoor adaptation. It is not a live-provider or
+whole-release claim. The foundation modules
+`open-sse/config/routeAttribution.js` and `open-sse/services/routeAttribution.js`
+are unchanged. Production wiring and the later public-identity correction are
+caller-side.
+
+Nine frozen source names publish as eight DurinDoor headers. `x-model` and
+`x-9router-model` share `x-durindoor-model`. The other names are
+`x-durindoor-requested-model`, `x-durindoor-route-path`,
+`x-durindoor-resolved-provider`, `x-durindoor-resolved-model`,
+`x-durindoor-fallback-count`, `x-durindoor-attempted-models`, and
+`x-durindoor-combo`. `x-durindoor-combo` carries the public combo name, never
+the flag `true`.
+
+`DURINDOOR_ROUTE_HEADERS` values `0` and `false` (case-insensitive, no trim)
+block the new route fields on direct, combo, and error responses. That path
+still strips the nine legacy names and their CORS tokens. A registry-qualified
+core model header and its context window, written by `resolvedModelHeaders`,
+stay. A core header that is a pin, a private node id, or a non-registry
+qualified prefix does not.
+
+Local provenance is an in-process WeakMap. Upstream headers never seed it.
+`displayValues` may restore a locally recorded safe model over the attribution
+spelling. Cloning or reconstructing a Response drops foundation trust.
+Callers re-annotate after reconstruction through `preserveRouteResponse`.
+
+Actual gate files for the caller wiring and the public-identity correction,
+not a whole-release set:
+
+- `tests/unit/route-attribution-contract-4850.test.js`
+- `tests/unit/route-attribution-production-4850.test.js`
+- `tests/unit/route-attribution-public-models-4850.test.js`
+- `tests/unit/combo-success-affinity-5316.test.js`
+- `tests/unit/port9r-combo-fallback-status-4823.test.js`
+- `tests/unit/codex-compact-route.test.js`
+- `tests/unit/codex-compact-chatcore.test.js`

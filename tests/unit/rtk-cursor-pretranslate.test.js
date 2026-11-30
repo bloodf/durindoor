@@ -119,7 +119,7 @@ describe("RTK on Cursor runs before translation", () => {
     expect(blob).toContain("<tool_result>");
     // RTK compressed the diff before that fold, so the huge padded diff
     // never reached the translator at full size.
-    expect(blob).toContain("lines truncated");
+    expect(blob).toContain("  ... (100 additions truncated)");
     expect(blob).not.toContain("UNIQUE_PADDING_150");
   });
 });

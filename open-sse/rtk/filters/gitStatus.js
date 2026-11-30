@@ -1,117 +1,116 @@
-// Port of git::format_status_output (rtk/src/cmds/git/git.rs:619-730)
-// Output format:
-//   * <branch>
-//   + Staged: N files
-//      path1
-//      ... +K more
-//   ~ Modified: N files
-//   ? Untracked: N files
-//   conflicts: N files
-//   clean — nothing to commit
+// Port of upstream git-status output rules (rtk/src/cmds/git/git_cmd.rs):
+//
+// - `format_status_output` (porcelain): the `## branch` header becomes
+//   `* branch`, every other porcelain line passes through unchanged, and a
+//   branch-only status gains a `clean — nothing to commit` marker. Upstream no
+//   longer groups entries into Staged/Modified/Untracked buckets.
+// - `filter_status_with_args` (plain `git status`): drop empty lines and git's
+//   own standalone hint lines (`(use "git ...`), retain clean context,
+//   and answer `ok` when nothing is left.
+//
+// Known file rows stop at STATUS_MAX_FILES / STATUS_MAX_UNTRACKED. Raw rows
+// stay raw. Unknown lines and error text are kept, and a dirty tree is never
+// reported clean just because later rows were omitted.
 import { STATUS_MAX_FILES, STATUS_MAX_UNTRACKED } from "../constants.js";
 
+// Only complete standalone Git instructions are hints; paths and inline text
+// containing similar words must survive. Unknown rows never imply cleanliness.
+const RE_GIT_HINT = /^\((?:use "git [^"]+" .+|create\/copy files .+)\)$/;
+const RE_PORCELAIN_FILE = /^[ MADRCU?!][ MADRCU?!] /;
+const RE_PLAIN_FILE = /^\t\S/;
+
+function porcelainKind(line) {
+  if (!RE_PORCELAIN_FILE.test(line)) return null;
+  return line.startsWith("??") ? "untracked" : "files";
+}
+
+function boundKnownFiles(entries) {
+  const tally = new Map();
+  for (const entry of entries) {
+    if (!entry.key) continue;
+    let row = tally.get(entry.key);
+    if (!row) {
+      row = { kept: 0, omitted: 0, limit: entry.limit };
+      tally.set(entry.key, row);
+    }
+    if (row.kept < row.limit) {
+      entry.keep = true;
+      row.kept += 1;
+    } else row.omitted += 1;
+  }
+
+  const left = new Map();
+  for (const [key, row] of tally) left.set(key, row.kept);
+  const out = [];
+  for (const entry of entries) {
+    if (!entry.key || entry.keep) out.push(entry.line);
+    if (!entry.key || !entry.keep) continue;
+    const remain = left.get(entry.key) - 1;
+    left.set(entry.key, remain);
+    const row = tally.get(entry.key);
+    if (remain === 0 && row.omitted > 0) out.push(`... +${row.omitted} more`);
+  }
+  return out;
+}
+
+function fileEntry(line, key, limit) {
+  return { line, key, limit };
+}
+
+function formatStatusOutput(input) {
+  // Rust: .lines().filter(|line| !line.trim().is_empty())
+  const lines = input.split("\n").filter(line => line.trim().length > 0);
+  if (lines.length === 0) return "Clean working tree";
+
+  const entries = lines.map(line => {
+    if (line.startsWith("## ")) return { line: `* ${line.replace(/^(## )+/, "")}` };
+    const kind = porcelainKind(line);
+    if (!kind) return { line };
+    const limit = kind === "untracked" ? STATUS_MAX_UNTRACKED : STATUS_MAX_FILES;
+    return fileEntry(line, kind, limit);
+  });
+  const out = boundKnownFiles(entries);
+
+  if (lines.length === 1 && lines[0].startsWith("## ")) out.push("clean — nothing to commit");
+  return out.join("\n");
+}
+
+function filterStatusWithArgs(input) {
+  const entries = [];
+  let section = 0;
+  let limit = STATUS_MAX_FILES;
+
+  for (const line of input.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || RE_GIT_HINT.test(trimmed)) continue;
+
+    const kind = porcelainKind(line);
+    if (kind) {
+      entries.push(fileEntry(line, kind, kind === "untracked" ? STATUS_MAX_UNTRACKED : STATUS_MAX_FILES));
+      continue;
+    }
+    if (RE_PLAIN_FILE.test(line)) {
+      entries.push(fileEntry(line, `plain:${section}`, limit));
+      continue;
+    }
+
+    section += 1;
+    limit = /^untracked files:/i.test(trimmed) ? STATUS_MAX_UNTRACKED : STATUS_MAX_FILES;
+    entries.push({ line });
+  }
+
+  return entries.length === 0 ? "ok" : boundKnownFiles(entries).join("\n");
+}
+
 export function gitStatus(input) {
-  const lines = input.split("\n");
-  if (lines.length === 0 || (lines.length === 1 && !lines[0].trim())) {
-    return "Clean working tree";
-  }
+  if (!input || !input.trim()) return "Clean working tree";
 
-  let branch = "";
-  const stagedFiles = [];
-  const modifiedFiles = [];
-  const untrackedFiles = [];
-  let staged = 0;
-  let modified = 0;
-  let untracked = 0;
-  let conflicts = 0;
-
-  for (const raw of lines) {
-    if (!raw.trim()) continue;
-
-    // Long-form branch detection (LLM usually sends this, not porcelain)
-    const longBranch = raw.match(/^On branch (\S+)/);
-    if (longBranch) { branch = longBranch[1]; continue; }
-
-    // Porcelain branch header: "## main...origin/main"
-    if (raw.startsWith("##")) { branch = raw.replace(/^##\s*/, ""); continue; }
-
-    // Porcelain status (2 chars + space + path)
-    if (raw.length >= 3 && /^[ MADRCU?!][ MADRCU?!] /.test(raw)) {
-      const x = raw[0];
-      const y = raw[1];
-      const file = raw.slice(3);
-
-      if (raw.slice(0, 2) === "??") {
-        untracked++;
-        untrackedFiles.push(file);
-        continue;
-      }
-
-      if ("MADRC".includes(x)) {
-        staged++;
-        stagedFiles.push(file);
-      } else if (x === "U") {
-        conflicts++;
-      }
-
-      if (y === "M" || y === "D") {
-        modified++;
-        modifiedFiles.push(file);
-      }
-      continue;
-    }
-
-    // Long form fallback ("modified:   path", "new file:   path", ...)
-    const longMatch = raw.match(/^\s*(modified|new file|deleted|renamed|both modified):\s+(.+)$/);
-    if (longMatch) {
-      const kind = longMatch[1];
-      const path = longMatch[2].trim();
-      if (kind === "both modified") { conflicts++; }
-      else if (kind === "modified" || kind === "deleted") { modified++; modifiedFiles.push(path); }
-      else if (kind === "new file" || kind === "renamed") { staged++; stagedFiles.push(path); }
-      continue;
-    }
-
-    // "Untracked files:" section — gather bare paths after this marker
-    // Handled implicitly: plain paths without markers are skipped (safer).
-  }
-
-  let out = "";
-  if (branch) out += `* ${branch}\n`;
-
-  if (staged > 0) {
-    out += `+ Staged: ${staged} files\n`;
-    for (const f of stagedFiles.slice(0, STATUS_MAX_FILES)) out += `   ${f}\n`;
-    if (stagedFiles.length > STATUS_MAX_FILES) {
-      out += `   ... +${stagedFiles.length - STATUS_MAX_FILES} more\n`;
-    }
-  }
-
-  if (modified > 0) {
-    out += `~ Modified: ${modified} files\n`;
-    for (const f of modifiedFiles.slice(0, STATUS_MAX_FILES)) out += `   ${f}\n`;
-    if (modifiedFiles.length > STATUS_MAX_FILES) {
-      out += `   ... +${modifiedFiles.length - STATUS_MAX_FILES} more\n`;
-    }
-  }
-
-  if (untracked > 0) {
-    out += `? Untracked: ${untracked} files\n`;
-    for (const f of untrackedFiles.slice(0, STATUS_MAX_UNTRACKED)) out += `   ${f}\n`;
-    if (untrackedFiles.length > STATUS_MAX_UNTRACKED) {
-      out += `   ... +${untrackedFiles.length - STATUS_MAX_UNTRACKED} more\n`;
-    }
-  }
-
-  if (conflicts > 0) {
-    out += `conflicts: ${conflicts} files\n`;
-  }
-
-  if (staged === 0 && modified === 0 && untracked === 0 && conflicts === 0) {
-    out += "clean — nothing to commit\n";
-  }
-
-  return out.replace(/\n+$/, "");
+  // Porcelain (`git status --porcelain -b`) starts with the `## branch` header;
+  // plain `git status` starts with `On branch …` / state text.
+  const firstLine = input.split("\n").find(line => line.trim().length > 0) || "";
+  return firstLine.startsWith("## ")
+    ? formatStatusOutput(input)
+    : filterStatusWithArgs(input);
 }
 
 gitStatus.filterName = "git-status";

@@ -41,6 +41,9 @@ const {
   updateComboManaged,
   deleteComboManaged,
 } = await import("../../src/lib/combos/comboManagement.js");
+// The repository raises the exact-name conflict from inside the combo graph
+// write transaction; the managed layer maps it onto its own client error.
+const { ComboNameConflictError } = await import("../../src/lib/db/repos/combosRepo.js");
 
 describe("combo management", () => {
   beforeEach(() => {
@@ -119,6 +122,19 @@ describe("combo management", () => {
       message: "Combo name already exists",
       status: 400,
     });
+    expect(mocks.createCombo).not.toHaveBeenCalled();
+  });
+
+  it("maps the repository name conflict on create onto a client error", async () => {
+    // The repository claims the exact name inside its write transaction, so a
+    // race loser is rejected there rather than by the read above.
+    mocks.createCombo.mockRejectedValue(new ComboNameConflictError());
+
+    await expect(createComboManaged({ name: "fast" })).rejects.toMatchObject({
+      message: "Combo name already exists",
+      status: 400,
+    });
+    expect(mocks.createCombo).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an oversized connection allowlist", async () => {
@@ -163,6 +179,19 @@ describe("combo management", () => {
       status: 400,
     });
     expect(mocks.updateCombo).not.toHaveBeenCalled();
+  });
+
+  it("maps the repository name conflict on update onto a client error", async () => {
+    // The repository claims the exact name inside its write transaction, so a
+    // race loser is rejected there rather than by the read above.
+    mocks.getComboById.mockResolvedValue({ id: "cb1", name: "fast" });
+    mocks.updateCombo.mockRejectedValue(new ComboNameConflictError());
+
+    await expect(updateComboManaged("cb1", { name: "slow" })).rejects.toMatchObject({
+      message: "Combo name already exists",
+      status: 400,
+    });
+    expect(mocks.resetComboRotation).not.toHaveBeenCalled();
   });
 
   it("rejects an explicitly empty name on update", async () => {

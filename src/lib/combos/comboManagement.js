@@ -12,7 +12,7 @@ import { resetComboRotation, resetComboScoring } from "open-sse/services/combo.j
 import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { normalizeComboModelId } from "./modelIds.js";
 
-import { normalizeComboCustomPrompt } from "../db/repos/combosRepo.js";
+import { normalizeComboCustomPrompt, ComboNameConflictError } from "../db/repos/combosRepo.js";
 
 import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 
@@ -47,10 +47,21 @@ async function parseAllowedConnectionIds(body) {
   return await validateConnectionIds(body.allowedConnectionIds);
 }
 
-/** Member/allowlist validation errors are caller mistakes, not server faults. */
+/**
+ * Member/allowlist validation errors are caller mistakes, not server faults.
+ *
+ * A name conflict is the same kind of mistake. The repository raises it from
+ * inside the combo graph write transaction, where the exact name is claimed
+ * under the graph lock, so the loser of a create/create or rename/rename race
+ * is reported as a client conflict instead of a raw driver failure that the
+ * REST route would answer with a generic 500.
+ */
 function asManagementError(error) {
   if (error instanceof ComboManagementError) return error;
   if (error instanceof ComboMemberError || error instanceof ConnectionGroupValidationError) {
+    return new ComboManagementError(error.message, 400);
+  }
+  if (error instanceof ComboNameConflictError) {
     return new ComboManagementError(error.message, 400);
   }
   return null;
@@ -80,6 +91,14 @@ function assertValidName(name) {
   }
 }
 
+/**
+ * Fast rejection of a name another combo already stores.
+ *
+ * This read is a convenience, not the enforcement point: it runs before the
+ * write transaction, so two writers can both pass it. The repository claims
+ * the exact name inside the combo graph write transaction, under the shared
+ * graph lock, and that claim is what decides the race.
+ */
 async function assertNameAvailable(name, excludeId) {
   const existing = await getComboByName(name);
   // The stored id and the caller's id can differ in type (route string vs number).
@@ -112,7 +131,15 @@ function normalizeCapabilities(capabilities) {
 
 /**
  * Create a combo from an untrusted body.
- * @throws {ComboManagementError}
+ *
+ * A name another combo already stores is rejected twice over: the read here
+ * rejects it before the write, and the repository claims the exact name inside
+ * the combo graph write transaction, so two simultaneous creates of the same
+ * name cannot both pass a check and then persist. The loser of that race is
+ * reported as a client conflict, not as a server fault.
+ *
+ * @throws {ComboManagementError} 400 for a caller mistake, including an exact
+ * name another combo already stores.
  */
 export async function createComboManaged(body) {
   try {
@@ -149,7 +176,16 @@ export async function createComboManaged(body) {
 
 /**
  * Update a combo and invalidate its rotation/scoring state.
- * @throws {ComboManagementError}
+ *
+ * A rename claims the exact name inside the combo graph write transaction,
+ * before the row is updated and before the name-based grants follow it. The
+ * read above is a fast rejection; the claim in the repository is what decides
+ * a race, so two simultaneous renames onto the same name leave one combo
+ * renamed and report the other one as a client conflict. An update that does
+ * not change the name keeps the stored one and never touches the name claim.
+ *
+ * @throws {ComboManagementError} 400 for a caller mistake, including an exact
+ * name another combo already stores; 404 when the combo does not exist.
  */
 export async function updateComboManaged(id, patch) {
   try {
@@ -160,7 +196,10 @@ export async function updateComboManaged(id, patch) {
       body.allowedConnectionIds = await parseAllowedConnectionIds(body);
     }
     // An omitted name keeps the stored one; an explicitly supplied name is
-    // validated even when it is empty, null or not a string.
+    // validated even when it is empty, null or not a string. The read here is
+    // a fast rejection; the exact name is claimed by the repository inside the
+    // combo graph write transaction, so a concurrent rename cannot pass a
+    // check and then persist anyway.
     if (Object.hasOwn(body, "name")) {
       assertValidName(body.name);
       await assertNameAvailable(body.name, id);

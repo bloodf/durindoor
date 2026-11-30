@@ -17,37 +17,55 @@ export const LEARNED_CAP_WINDOW_MS = 60_000;
 const LEARNED_CAP_TTL_MS = 60 * 60_000;
 const MAX_TRACKED_CONNECTIONS = 10_000;
 
-/** @type {Map<string, {rpm: number, learnedAt: number}>} */
+/** @type {Map<string, {rpm: number, interval: number, learnedAt: number, lastRequest: number | null}>} */
 const learnedCaps = new Map();
 
 /**
  * Parse a 429 body for a stated request cap and record it for this
  * connection, normalized to requests-per-minute so it composes with
- * rpmLimiter's fixed 60s window. Returns the learned RPM, or null when the
- * body carries no parseable cap.
+ * rpmLimiter's fixed 60s window. Sub-one RPM hints retain a spacing interval
+ * instead of rounding up. Returns the learned RPM, or null for no cap.
  */
 export function learnRequestCapFromBody(connectionId, body, now = Date.now()) {
   if (!connectionId) return null;
   const cap = parseRequestCapFromBody(body);
   if (!cap) return null;
-  const rpm = Math.max(1, Math.floor((cap.requests * LEARNED_CAP_WINDOW_MS) / cap.windowMs));
+  const rate = (cap.requests * LEARNED_CAP_WINDOW_MS) / cap.windowMs;
+  const rpm = rate < 1 ? rate : Math.floor(rate);
+  const interval = rate < 1 ? Math.ceil(cap.windowMs / cap.requests) : 0;
+  const previous = getLearnedRequestCap(connectionId, now);
   if (!learnedCaps.has(connectionId) && learnedCaps.size >= MAX_TRACKED_CONNECTIONS) {
     learnedCaps.delete(learnedCaps.keys().next().value);
   }
-  learnedCaps.set(connectionId, { rpm, learnedAt: now });
+  learnedCaps.set(connectionId, { rpm, interval, learnedAt: now, lastRequest: previous?.lastRequest ?? null });
   return rpm;
 }
 
 /** Learned RPM for this connection, or 0 when none is recorded or it has gone stale. */
 export function getLearnedRpmCap(connectionId, now = Date.now()) {
-  if (!connectionId) return 0;
+  return getLearnedRequestCap(connectionId, now)?.rpm ?? 0;
+}
+
+/**
+ * Keep the usual one-hour learning horizon, extending it only through a
+ * pending slow interval (up to the parser's 24-hour window). This prevents
+ * expiry from releasing an already admitted request early.
+ */
+export function getLearnedRequestCap(connectionId, now = Date.now()) {
+  if (!connectionId) return null;
   const entry = learnedCaps.get(connectionId);
-  if (!entry) return 0;
-  if (now - entry.learnedAt > LEARNED_CAP_TTL_MS) {
+  if (!entry) return null;
+  const expiresAt = Math.max(entry.learnedAt + LEARNED_CAP_TTL_MS, (entry.lastRequest ?? entry.learnedAt) + entry.interval);
+  if (now > expiresAt) {
     learnedCaps.delete(connectionId);
-    return 0;
+    return null;
   }
-  return entry.rpm;
+  return entry;
+}
+
+/** Test reset for admission history, without forgetting learned hints. */
+export function _resetLearnedRequestHistory() {
+  for (const entry of learnedCaps.values()) entry.lastRequest = null;
 }
 
 /** Forget a connection's learned cap (e.g. the operator cleared its cooldown/limits). */

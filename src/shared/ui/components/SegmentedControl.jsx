@@ -1,3 +1,4 @@
+import SegmentRenderer from "./SegmentRenderer";
 import { useRef } from "react";
 
 /**
@@ -105,7 +106,9 @@ export default function SegmentedControl({
         ].join(" ");
 
         return (
-          <button
+          <SegmentRenderer
+            icon={option.icon}
+            preserveFalsyIcon={false}
             key={option.value}
             type="button"
             role="radio"
@@ -115,16 +118,8 @@ export default function SegmentedControl({
             onClick={() => selectOption(option, index)}
             className={segmentClassName}
           >
-            {option.icon ? (
-              <span
-                aria-hidden="true"
-                className="material-symbols-outlined text-[18px] leading-none"
-              >
-                {option.icon}
-              </span>
-            ) : null}
             {option.label}
-          </button>
+          </SegmentRenderer>
         );
       })}
     </div>

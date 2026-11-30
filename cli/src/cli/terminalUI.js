@@ -20,7 +20,7 @@ let cachedHeader = "";
 let fetchingHeader = false;
 
 function renderHeader(port, keys, tunnel) {
-  const tunnelEnabled = tunnel && tunnel.enabled === true;
+  const tunnelEnabled = tunnel?.enabled === true && Object.prototype.toString.call(tunnel.publicUrl) === "[object String]" && URL.canParse(tunnel.publicUrl) && !/[?#]/.test(tunnel.publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(tunnel.publicUrl);
   const lines = [];
   if (tunnelEnabled && tunnel.publicUrl) {
     lines.push(`Endpoint: ${COLORS.green}${tunnel.publicUrl}/v1${COLORS.reset}`);
@@ -47,7 +47,7 @@ async function refreshHeaderBg(port) {
       api.getTunnelStatus()
     ]);
     const keys = keysResult.success ? (keysResult.data.keys || []) : [];
-    const tunnel = tunnelResult.success ? (tunnelResult.data || {}) : {};
+    const tunnel = tunnelResult?.success ? (tunnelResult.data?.tunnel || {}) : {};
     cachedHeader = renderHeader(port, keys, tunnel);
   } finally {
     fetchingHeader = false;
@@ -111,7 +111,7 @@ async function startTerminalUI(port, host) {
       {
         label: "Settings",
         action: async () => {
-          await showSettingsMenu([...basePath, "Settings"]);
+          await showSettingsMenu([...basePath, "Settings"], port);
           return true;
         }
       }

@@ -18,8 +18,9 @@ const DEFAULT_PASSWORD = "123456";
 /**
  * Show settings menu (tunnel + RTK + reset password)
  * @param {Array<string>} breadcrumb - Breadcrumb path
+ * @param {number} [port=20128] - Running local server port used when the tunnel is unavailable.
  */
-async function showSettingsMenu(breadcrumb = []) {
+async function showSettingsMenu(breadcrumb = [], port = 20128) {
   await showMenuWithBack({
     title: "⚙️  Settings",
     breadcrumb,
@@ -28,11 +29,11 @@ async function showSettingsMenu(breadcrumb = []) {
 
       // Tunnel section
       const tunnel = data?.tunnel || {};
-      if (tunnel.enabled && tunnel.publicUrl) {
+      if (tunnel.enabled === true && Object.prototype.toString.call(tunnel.publicUrl) === "[object String]" && URL.canParse(tunnel.publicUrl) && !/[?#]/.test(tunnel.publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(tunnel.publicUrl)) {
         lines.push(`  Endpoint: ${COLORS.green}${tunnel.publicUrl}/v1${COLORS.reset}`);
         lines.push(`  Tunnel:   ${COLORS.green}ON${COLORS.reset} ${COLORS.dim}(${tunnel.shortId})${COLORS.reset}`);
       } else {
-        lines.push(`  Endpoint: http://localhost:20128/v1`);
+        lines.push(`  Endpoint: http://localhost:${port}/v1`);
         lines.push(`  Tunnel:   ${COLORS.red}OFF${COLORS.reset} ${COLORS.dim}(local only)${COLORS.reset}`);
       }
 
@@ -55,7 +56,7 @@ async function showSettingsMenu(breadcrumb = []) {
         api.getSettings()
       ]);
       return {
-        tunnel: tunnelRes.success ? (tunnelRes.data || {}) : {},
+        tunnel: tunnelRes?.success ? (tunnelRes.data?.tunnel || {}) : {},
         settings: settingsRes.success ? (settingsRes.data || {}) : {}
       };
     },

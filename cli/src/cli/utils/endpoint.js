@@ -6,14 +6,15 @@ const COLORS = {
 };
 
 /**
- * Get endpoint URL based on tunnel status
+ * Get endpoint URL from the nested tunnel status; invalid, query-bearing, fragment-bearing or unavailable URLs use the local endpoint.
  * @param {number} port - Local server port
  * @returns {Promise<{endpoint: string, tunnelEnabled: boolean}>}
  */
 async function getEndpoint(port) {
   const result = await api.getTunnelStatus();
-  const tunnelEnabled = result.success && result.data?.enabled === true;
-  const publicUrl = result.success ? result.data?.publicUrl : "";
+  const tunnel = result?.success ? result.data?.tunnel : null;
+  const publicUrl = tunnel?.publicUrl;
+  const tunnelEnabled = tunnel?.enabled === true && Object.prototype.toString.call(publicUrl) === "[object String]" && URL.canParse(publicUrl) && !/[?#]/.test(publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(publicUrl);
   
   const endpoint = tunnelEnabled && publicUrl ? `${publicUrl}/v1` : `http://localhost:${port}/v1`;
   return { endpoint, tunnelEnabled };

@@ -70,6 +70,13 @@ function makeLongDiff() {
   return lines.join("\n");
 }
 
+function frozenFooDiff() {
+  const lines = ["", "foo.js", "@@ -1,3 +1,200 @@"];
+  for (let i = 0; i < 100; i++) lines.push(`+added line ${i} UNIQUE_PADDING_${i} ${"x".repeat(20)}`);
+  lines.push("  ... (100 additions truncated)", "  +200 -0", "[full diff: rtk git diff --no-compact]");
+  return lines.join("\n");
+}
+
 function cursorMessages() {
   const diff = makeLongDiff();
   return [
@@ -284,10 +291,27 @@ it("runs Cursor RTK once from the resolved flag", async () => {
   await db.updateApiKey("trusted-key", { policy: { tokenSaver: six({ rtkEnabled: true, headroomEnabled: false, cavemanEnabled: false, ponytailEnabled: false }) } });
   expect((await invoke("cu/default", { messages: cursorMessages() })).status).toBe(200);
   expect(cursorSpy).toHaveBeenCalledTimes(1);
-  const compressed = JSON.stringify(state.cursorBodies[0]);
+  const compressedBody = state.cursorBodies[0];
+  const compressed = JSON.stringify(compressedBody);
+  const expected = frozenFooDiff();
+  const text = compressedBody.messages.map((message) => typeof message.content === "string" ? message.content : "").join("\n");
+  const tool = compressedBody.messages.find((message) => message.role === "tool");
   expect(compressed).toContain("<tool_result>");
-  expect(compressed.split("lines truncated").length - 1).toBe(1);
+  expect(compressed.split("<tool_result>").length - 1).toBe(1);
+  expect(text.split(`<result>${expected}</result>`).length - 1).toBe(1);
+  expect(compressed.split("  ... (100 additions truncated)").length - 1).toBe(1);
+  expect(compressed).toContain("foo.js");
+  expect(compressed).toContain("@@ -1,3 +1,200 @@");
+  expect(compressed).toContain("UNIQUE_PADDING_0 ");
+  expect(compressed).toContain("UNIQUE_PADDING_99 ");
+  expect(compressed).not.toContain("UNIQUE_PADDING_100");
   expect(compressed).not.toContain("UNIQUE_PADDING_150");
+  expect(compressed).not.toContain("diff --git a/foo.js b/foo.js");
+  expect(compressed).toContain("  +200 -0");
+  expect(compressed).toContain("[full diff: rtk git diff --no-compact]");
+  expect(expected.length).toBeLessThan(makeLongDiff().length);
+  expect(tool.content).not.toContain("diff --git");
+  expect(tool.content).not.toContain("UNIQUE_PADDING_0");
 
   cursorSpy.mockClear();
   state.cursorBodies = [];
@@ -295,8 +319,14 @@ it("runs Cursor RTK once from the resolved flag", async () => {
   await db.updateSettings({ rtkEnabled: true });
   expect((await invoke("cu/default", { messages: cursorMessages() })).status).toBe(200);
   const plain = JSON.stringify(state.cursorBodies[0]);
+  expect(plain).toContain("diff --git a/foo.js b/foo.js");
+  expect(plain).toContain("UNIQUE_PADDING_0 ");
   expect(plain).toContain("UNIQUE_PADDING_150");
+  expect(plain).toContain("UNIQUE_PADDING_199 ");
   expect(plain).not.toContain("lines truncated");
+  expect(plain).not.toContain("  ... (100 additions truncated)");
+  expect(plain).not.toContain("[full diff: rtk git diff --no-compact]");
+  expect(plain.length).toBeGreaterThan(compressed.length);
 
   cursorSpy.mockClear();
   state.cursorBodies = [];
@@ -307,8 +337,14 @@ it("runs Cursor RTK once from the resolved flag", async () => {
   });
   expect(headerOff.status).toBe(200);
   const skipped = JSON.stringify(state.cursorBodies[0]);
+  expect(skipped).toContain("diff --git a/foo.js b/foo.js");
+  expect(skipped).toContain("UNIQUE_PADDING_0 ");
   expect(skipped).toContain("UNIQUE_PADDING_150");
+  expect(skipped).toContain("UNIQUE_PADDING_199 ");
   expect(skipped).not.toContain("lines truncated");
+  expect(skipped).not.toContain("  ... (100 additions truncated)");
+  expect(skipped).not.toContain("[full diff: rtk git diff --no-compact]");
+  expect(skipped.length).toBeGreaterThan(compressed.length);
   expect(cursorSpy).toHaveBeenCalledTimes(1);
 });
 

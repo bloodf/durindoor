@@ -763,6 +763,8 @@ function startServer(updatePromise, installAccelerator, { foregroundMode = false
       return Promise.resolve(ensureTrayRuntime({ silent: true, asynchronous: true })).then(() => {
         const { initTray } = require("./src/cli/tray/tray");
         initTray({
+          cliPath: typeof __filename === "undefined" ? undefined : __filename,
+          host,
           port,
           // Quit contract: this launcher owns shutdown cleanup. exitAfterCleanup
           // returns false when cleanup is refused (for example, MITM ownership

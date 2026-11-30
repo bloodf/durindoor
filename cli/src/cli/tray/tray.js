@@ -37,11 +37,6 @@ function isTraySupported() {
   return true;
 }
 
-/**
- * Initialize system tray with menu
- * @param {Object} options - { port, onQuit, onOpenDashboard }
- * @returns {Object|null} tray instance or null if not supported/failed
- */
 function trackTrayStartup({ onReady, onError }, timeoutMs = 4000) {
   let pending = true;
   const settle = (callback, error) => {
@@ -58,6 +53,14 @@ function trackTrayStartup({ onReady, onError }, timeoutMs = 4000) {
   };
 }
 
+/**
+ * Initialize system tray with menu
+ * @param {Object} options - Tray callbacks and current launcher settings.
+ * @param {string} options.cliPath - Absolute path to the running cli.js.
+ * @param {string} options.host - Current server bind address.
+ * @param {number} options.port - Current server port.
+ * @returns {Object|null} tray instance or null if not supported/failed
+ */
 function initTray(options) {
   if (!isTraySupported()) {
     options.onError?.(new Error("System tray is unavailable for this session"));
@@ -116,9 +119,10 @@ function handleClick(index, options, onAutostartToggle) {
     const enabled = getAutostartEnabled();
     try {
       const { enableAutoStart, disableAutoStart } = require("./autostart");
-      if (enabled) disableAutoStart();else
-      enableAutoStart();
-      onAutostartToggle(!enabled);
+      const succeeded = enabled
+        ? disableAutoStart()
+        : enableAutoStart(options.cliPath, { host: options.host, port });
+      if (succeeded) onAutostartToggle(!enabled);
     } catch (e) {}
   } else if (index === MENU_INDEX.QUIT) {
     console.log("\n👋 Shutting down...");

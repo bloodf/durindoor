@@ -28,7 +28,7 @@ async function showSettingsMenu(breadcrumb = []) {
 
       // Tunnel section
       const tunnel = data?.tunnel || {};
-      if (tunnel.enabled && tunnel.publicUrl) {
+      if (tunnel.enabled === true && Object.prototype.toString.call(tunnel.publicUrl) === "[object String]" && URL.canParse(tunnel.publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(tunnel.publicUrl)) {
         lines.push(`  Endpoint: ${COLORS.green}${tunnel.publicUrl}/v1${COLORS.reset}`);
         lines.push(`  Tunnel:   ${COLORS.green}ON${COLORS.reset} ${COLORS.dim}(${tunnel.shortId})${COLORS.reset}`);
       } else {
@@ -55,7 +55,7 @@ async function showSettingsMenu(breadcrumb = []) {
         api.getSettings()
       ]);
       return {
-        tunnel: tunnelRes.success ? (tunnelRes.data || {}) : {},
+        tunnel: tunnelRes?.success ? (tunnelRes.data?.tunnel || {}) : {},
         settings: settingsRes.success ? (settingsRes.data || {}) : {}
       };
     },

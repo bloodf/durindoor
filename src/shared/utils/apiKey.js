@@ -16,6 +16,27 @@ import { isString } from "./typeChecks.js";
 import { timingSafeCompare } from "./timingSafeCompare.js";
 const SECRET_FILE_BASENAME = "api-key-secret";
 
+/**
+ * The API_KEY_SECRET literal published in deploy/kubernetes/secret.example.yaml
+ * and the Kubernetes docs (issue #2813). Kubernetes injects Secret stringData
+ * verbatim, so an operator who copies the example unchanged signs every API key
+ * CRC with a public HMAC secret.
+ *
+ * Rejected before the value is cached and before any secret is generated or
+ * written, so an install that already carries a private
+ * DATA_DIR/api-key-secret keeps that file untouched: throwing never rewrites
+ * or replaces stored material. Compared case-insensitively after trimming,
+ * like the JWT placeholder set, so case and whitespace variants of the
+ * published literal are refused too.
+ */
+const PUBLISHED_API_KEY_SECRET_PLACEHOLDERS = new Set([
+  "<openssl rand -hex 32>",
+]);
+
+function isPublishedApiKeySecretPlaceholder(value) {
+  return isString(value) && PUBLISHED_API_KEY_SECRET_PLACEHOLDERS.has(value.trim().toLowerCase());
+}
+
 let cachedSecret = null;
 
 /**
@@ -28,6 +49,17 @@ export function getApiKeySecret() {
 
   const fromEnv = process.env.API_KEY_SECRET;
   if (isString(fromEnv) && fromEnv.length > 0) {
+    // A published example value is public, so it must never become the signing
+    // material. Fail loudly instead: the message never repeats the value.
+    if (isPublishedApiKeySecretPlaceholder(fromEnv)) {
+      throw new Error(
+        "API_KEY_SECRET is a published example value and is refused. " +
+          "Set API_KEY_SECRET to a unique random value of your own. " +
+          "An existing DATA_DIR/" +
+          SECRET_FILE_BASENAME +
+          " is left untouched; keep using it instead of replacing it.",
+      );
+    }
     cachedSecret = fromEnv;
     return cachedSecret;
   }

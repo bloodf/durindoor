@@ -6978,6 +6978,26 @@
       ]
     },
     {
+      "id": "src/app/(dashboard)/dashboard/combos/ComboCard.jsx#ComboCard",
+      "sourcePath": "src/app/(dashboard)/dashboard/combos/ComboCard.jsx",
+      "symbol": "ComboCard",
+      "sourceSha256": "5174b1d761281f63032bbda767f4b42edf30ac685e789069034f599f6bbdfb4e",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/combos/ConnectionGroupsPanel.jsx#ConnectionGroupsPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/combos/ConnectionGroupsPanel.jsx",
       "symbol": "ConnectionGroupsPanel",
@@ -7162,7 +7182,7 @@
             "empty"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx": "ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672"
@@ -7178,7 +7198,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx": "ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672"
@@ -7199,7 +7219,7 @@
           ],
           "proposedSourceEvidence": "Actual CreateComboSpacing opens and retains production ComboFormModal, asserts its real footer actions, selects a real nested combo, closes the picker and leaves the form/model row visible. This supplies retained create-form ownership, unlike CreateFlow which cancels/unmounts. Existing native geometry/process and full browser/accessibility obligations remain pending. Extracted component source now src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx; scenario still exercises the real mounted route editor. Pending review.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx": "ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672"
@@ -7216,7 +7236,7 @@
           ],
           "proposedSourceEvidence": "Actual CreateComboSpacingMobile opens and retains production ComboFormModal, asserts its real footer actions, selects a real nested combo, closes the picker and leaves the form/model row visible. This supplies retained create-form ownership, unlike CreateFlow which cancels/unmounts. Existing native geometry/process and full browser/accessibility obligations remain pending. Extracted component source now src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx; scenario still exercises the real mounted route editor. Pending review.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx": "ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672"
@@ -7261,7 +7281,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/components/ComboFormModal.jsx": "ff97e3b54f43acc1a410df19eb2ffc3cc24510e479b67a8e5b7788c03518d672"
@@ -7435,7 +7455,7 @@
           "sourceHashes": {
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52"
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220"
           },
           "proposedSourceEvidence": "Actual LoadFailure renders CombosErrorResetHarness, not CombosPage. Play asserts initial production error title/dashboard destination and fixture counter, activates Try again, then asserts Combos restored in the harness main and absence of the production title/retry/dashboard link. Neither the error nor a restored production CombosPage remains mounted; this is a transition-only reference, not retained page/widget coverage.",
           "expectedConsoleErrors": [],
@@ -7705,8 +7725,8 @@
       "id": "src/app/(dashboard)/dashboard/combos/page.js#ComboCard",
       "sourcePath": "src/app/(dashboard)/dashboard/combos/page.js",
       "symbol": "ComboCard",
-      "sourceSha256": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
-      "proposedClassification": "visual",
+      "sourceSha256": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
+      "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -7725,7 +7745,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7836,7 +7856,7 @@
       "id": "src/app/(dashboard)/dashboard/combos/page.js#CombosPage",
       "sourcePath": "src/app/(dashboard)/dashboard/combos/page.js",
       "symbol": "CombosPage",
-      "sourceSha256": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+      "sourceSha256": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -7865,7 +7885,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7883,7 +7903,7 @@
             "empty"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7901,7 +7921,7 @@
             "asserted unmount reset"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7924,7 +7944,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7943,7 +7963,7 @@
             "asserted modal unmount"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7962,7 +7982,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7978,7 +7998,7 @@
             "error"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -7994,7 +8014,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           }
@@ -8009,7 +8029,7 @@
           ],
           "proposedSourceEvidence": "CreateComboSpacing play opens live Create Combo dialog and proves footer controls plus model row geometry.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -8025,7 +8045,7 @@
           ],
           "proposedSourceEvidence": "CreateComboSpacingMobile executes same live dialog and geometry assertions at mobile viewport.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/combos/page.js": "80cf8d3a87dff69a53bd92c57bc3517ab78d8bfa11e817597523a7628acd8a52",
+            "src/app/(dashboard)/dashboard/combos/page.js": "561cf06e8191e63000f3b1f37ae003278cc2a9c2e3b4737e8dd4ce8eb25f7220",
             "src/app/(dashboard)/dashboard/combos/page.stories.jsx": "78fefde3278bb040006cf31f9fede53c96e761c392469c424da7d90897841309",
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377"
           },
@@ -23079,7 +23099,7 @@
       "id": "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js#PlaygroundPageClient",
       "sourcePath": "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js",
       "symbol": "PlaygroundPageClient",
-      "sourceSha256": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+      "sourceSha256": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -23103,7 +23123,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
             "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx": "ca1ef25a3ae2415ad83bbe3aa5382feab4cca6a21501606adcc4365fd27e83ea"
           },
           "proposedSourceEvidence": "PlaygroundPageClient.stories.jsx#EmptyConversation",
@@ -23119,7 +23139,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
             "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx": "ca1ef25a3ae2415ad83bbe3aa5382feab4cca6a21501606adcc4365fd27e83ea"
           },
           "proposedSourceEvidence": "PlaygroundPageClient.stories.jsx#SendsCompletion",
@@ -23135,7 +23155,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
             "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx": "ca1ef25a3ae2415ad83bbe3aa5382feab4cca6a21501606adcc4365fd27e83ea"
           },
           "proposedSourceEvidence": "Play opens provider/model menu."
@@ -23150,7 +23170,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
             "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx": "ca1ef25a3ae2415ad83bbe3aa5382feab4cca6a21501606adcc4365fd27e83ea"
           },
           "proposedSourceEvidence": "Play opens history."
@@ -23164,7 +23184,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "ffa75b4dd7709c5ecc410d67195c6d87ab9cc82b879f7fc0da001d825d2bcbe9",
+            "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.js": "da9139f80bad876103007981160e116ba85712ce22fcf1a469cf02a8d844c05a",
             "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx": "ca1ef25a3ae2415ad83bbe3aa5382feab4cca6a21501606adcc4365fd27e83ea"
           },
           "proposedSourceEvidence": "CompletionError fixture returns HTTP503 with error Fixture provider unavailable.; sendMessage sets the sanitized loadError banner and assistant error message. Frozen ff930 screenshot shows both retained texts; the real play asserts the Error status.",
@@ -40303,8 +40323,80 @@
       "approvedClassification": null,
       "approvedScenarioIds": [],
       "approvedException": null,
-      "requiredScenarioIds": [],
-      "storyScenarios": [],
+      "requiredScenarioIds": [
+        "production-usage-resetcreditsmodal--open",
+        "production-usage-resetcreditsmodal--claude-grants",
+        "production-usage-resetcreditsmodal--loading",
+        "production-usage-resetcreditsmodal--error",
+        "production-usage-resetcreditsmodal--empty"
+      ],
+      "storyScenarios": [
+        {
+          "id": "production-usage-resetcreditsmodal--open",
+          "storyId": "production-usage-resetcreditsmodal--open",
+          "runtimeArtifactId": "production-usage-resetcreditsmodal--open",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx": "68bcb7c901ecbfaec46ef1877d5865af8f6d16cab95780b9402cb80fbbb8dc64"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-resetcreditsmodal--claude-grants",
+          "storyId": "production-usage-resetcreditsmodal--claude-grants",
+          "runtimeArtifactId": "production-usage-resetcreditsmodal--claude-grants",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx": "68bcb7c901ecbfaec46ef1877d5865af8f6d16cab95780b9402cb80fbbb8dc64"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-resetcreditsmodal--loading",
+          "storyId": "production-usage-resetcreditsmodal--loading",
+          "runtimeArtifactId": "production-usage-resetcreditsmodal--loading",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx": "68bcb7c901ecbfaec46ef1877d5865af8f6d16cab95780b9402cb80fbbb8dc64"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-resetcreditsmodal--error",
+          "storyId": "production-usage-resetcreditsmodal--error",
+          "runtimeArtifactId": "production-usage-resetcreditsmodal--error",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx": "68bcb7c901ecbfaec46ef1877d5865af8f6d16cab95780b9402cb80fbbb8dc64"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-resetcreditsmodal--empty",
+          "storyId": "production-usage-resetcreditsmodal--empty",
+          "runtimeArtifactId": "production-usage-resetcreditsmodal--empty",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.js": "56f2f8724b90b134adb0ce4b2e1620291d8502b6a2b83930d6543949643f0137",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx": "68bcb7c901ecbfaec46ef1877d5865af8f6d16cab95780b9402cb80fbbb8dc64"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
       "unresolvedHistoricalScenarioIds": [],
       "reviewEvidence": null,
       "sourceReviewStatus": "pending-independent-source-review",
@@ -47590,8 +47682,8 @@
       "id": "src/shared/components/Badge.js#Badge",
       "sourcePath": "src/shared/components/Badge.js",
       "symbol": "Badge",
-      "sourceSha256": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
-      "proposedClassification": "visual",
+      "sourceSha256": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+      "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -47613,7 +47705,7 @@
             "default"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Playground args children Badge and play finds Badge.",
@@ -47628,7 +47720,7 @@
             "dots"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "AllVariants renders Default, Primary, Success, Warning, Error, and Info twice with dot variants.",
@@ -47643,7 +47735,7 @@
             "icons"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Sizes renders sm, md, lg text and icon-bearing badges.",
@@ -47658,7 +47750,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "WithDotAndIcon renders Healthy, Degraded, Offline, Beta, and Featured; play finds Healthy.",
@@ -47672,7 +47764,7 @@
             "status list"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "eebedd59cb46c73444e30a6845f314ea6eeec6892e073c781f85674e5e0c653b",
+            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "StatusInList renders anthropic/claude-sonnet-4.5 with Rate limited; play asserts both.",
@@ -60341,24 +60433,19 @@
       "id": "src/shared/ui/components/Badge.jsx#Badge",
       "sourcePath": "src/shared/ui/components/Badge.jsx",
       "symbol": "Badge",
-      "sourceSha256": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-surfaces-badge--playground",
         "durin-ds-surfaces-badge--tones",
         "durin-ds-surfaces-badge--with-icons",
         "durin-ds-surfaces-badge--in-context"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-surfaces-badge--playground",
-        "durin-ds-surfaces-badge--tones",
-        "durin-ds-surfaces-badge--with-icons",
-        "durin-ds-surfaces-badge--in-context"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-surfaces-badge--playground",
@@ -60370,7 +60457,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export playground directly renders visible canvas text 'Badge'.",
@@ -60386,7 +60473,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Badge.stories.jsx meta title Durin DS/Surfaces/Badge export Tones resolves to durin-ds-surfaces-badge--tones; its actual production component parent reaches src/shared/ui/components/Badge.jsx#Badge.",
@@ -60402,7 +60489,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export with icons directly renders visible canvas text 'Healthy', 'Degraded'.",
@@ -60418,7 +60505,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export in context directly renders visible canvas text 'openai/gpt-5', 'Healthy'.",
@@ -60426,16 +60513,256 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-surfaces-badge--playground",
+            "durin-ds-surfaces-badge--tones",
+            "durin-ds-surfaces-badge--with-icons",
+            "durin-ds-surfaces-badge--in-context"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-surfaces-badge--playground",
+              "storyId": "durin-ds-surfaces-badge--playground",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export playground directly renders visible canvas text 'Badge'.",
+              "expectedVisibleText": "Badge"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--tones",
+              "storyId": "durin-ds-surfaces-badge--tones",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+              "axes": [
+                "tones",
+                "sizes",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Badge.stories.jsx meta title Durin DS/Surfaces/Badge export Tones resolves to durin-ds-surfaces-badge--tones; its actual production component parent reaches src/shared/ui/components/Badge.jsx#Badge.",
+              "expectedVisibleText": "Success"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--with-icons",
+              "storyId": "durin-ds-surfaces-badge--with-icons",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export with icons directly renders visible canvas text 'Healthy', 'Degraded'.",
+              "expectedVisibleText": "Healthy"
+            },
+            {
+              "id": "durin-ds-surfaces-badge--in-context",
+              "storyId": "durin-ds-surfaces-badge--in-context",
+              "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+              "axes": [
+                "size",
+                "tones",
+                "icon"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Badge.jsx": "6e2c091c52c71bf30aef648a4f85f3d112eb936362c87f077b54df9c6b14dde7",
+                "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+              },
+              "proposedSourceEvidence": "Badge.stories.jsx export in context directly renders visible canvas text 'openai/gpt-5', 'Healthy'.",
+              "expectedVisibleText": "openai/gpt-5"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
+    },
+    {
+      "id": "src/shared/ui/components/Badge.jsx#BadgeMarkup",
+      "sourcePath": "src/shared/ui/components/Badge.jsx",
+      "symbol": "BadgeMarkup",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "durin-ds-surfaces-badge--playground",
+        "durin-ds-surfaces-badge--tones",
+        "durin-ds-surfaces-badge--with-icons",
+        "durin-ds-surfaces-badge--in-context"
+      ],
+      "storyScenarios": [
+        {
+          "id": "durin-ds-surfaces-badge--playground",
+          "storyId": "durin-ds-surfaces-badge--playground",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--tones",
+          "storyId": "durin-ds-surfaces-badge--tones",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--with-icons",
+          "storyId": "durin-ds-surfaces-badge--with-icons",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--in-context",
+          "storyId": "durin-ds-surfaces-badge--in-context",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
+      "id": "src/shared/ui/components/Badge.jsx#LegacyBadge",
+      "sourcePath": "src/shared/ui/components/Badge.jsx",
+      "symbol": "LegacyBadge",
+      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "durin-ds-surfaces-badge--playground",
+        "durin-ds-surfaces-badge--tones",
+        "durin-ds-surfaces-badge--with-icons",
+        "durin-ds-surfaces-badge--in-context"
+      ],
+      "storyScenarios": [
+        {
+          "id": "durin-ds-surfaces-badge--playground",
+          "storyId": "durin-ds-surfaces-badge--playground",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--playground",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--tones",
+          "storyId": "durin-ds-surfaces-badge--tones",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--tones",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--with-icons",
+          "storyId": "durin-ds-surfaces-badge--with-icons",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--with-icons",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-surfaces-badge--in-context",
+          "storyId": "durin-ds-surfaces-badge--in-context",
+          "runtimeArtifactId": "durin-ds-surfaces-badge--in-context",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/ui/components/Button.jsx#Button",
@@ -85100,6 +85427,56 @@
       "reviewEvidence": null
     },
     {
+      "storyId": "v5-review-pages-usage-resetcreditsmodal--open",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-resetcreditsmodal.stories.jsx",
+      "sourceSha256": "96aebdd9349fbf90ac5c889b7037901d72f964557713834fcf762e1cf77bd468",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-resetcreditsmodal--claude-grants",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-resetcreditsmodal.stories.jsx",
+      "sourceSha256": "96aebdd9349fbf90ac5c889b7037901d72f964557713834fcf762e1cf77bd468",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-resetcreditsmodal--loading",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-resetcreditsmodal.stories.jsx",
+      "sourceSha256": "96aebdd9349fbf90ac5c889b7037901d72f964557713834fcf762e1cf77bd468",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-resetcreditsmodal--error",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-resetcreditsmodal.stories.jsx",
+      "sourceSha256": "96aebdd9349fbf90ac5c889b7037901d72f964557713834fcf762e1cf77bd468",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-usage-resetcreditsmodal--empty",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-resetcreditsmodal.stories.jsx",
+      "sourceSha256": "96aebdd9349fbf90ac5c889b7037901d72f964557713834fcf762e1cf77bd468",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
       "storyId": "v5-review-pages-usage-usage-surfaces--overview",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-usagesurface.stories.jsx",
       "sourceSha256": "2df968e4760e57e2cb21d89fc87e4bd2f147129493cf1051de5cb23029652097",
@@ -106756,11 +107133,11 @@
   ],
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
-    "builtIndexSha256": "a177fce1795eb504627bc1564944fcc6c8152d661a989cad8cb75db9fc9af34d",
-    "sourceCensusSha256": "0d7b9a04c92e538ace774ec49335504bf3183ed1008986fc390f7ce6b1af8f67",
-    "pendingRows": 484,
-    "retainedApprovedRows": 187,
-    "pendingReferences": 1508,
+    "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
+    "sourceCensusSha256": "81c14873f49b56bf7622e24ba8fc9d4db5a72d5fd3c13ac4df3b83907b0a44bc",
+    "pendingRows": 488,
+    "retainedApprovedRows": 186,
+    "pendingReferences": 1513,
     "runtimeStatus": "pending"
   }
 }

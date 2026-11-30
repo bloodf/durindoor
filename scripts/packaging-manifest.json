@@ -42,6 +42,10 @@
     "path": "src/shared/utils/typeChecks.js"
   },
   {
+    "path": "src/shared/utils/ssrfGuard.js",
+    "sidecar": true
+  },
+  {
     "path": "src/shared/utils/typeChecks.cjs"
   },
   {

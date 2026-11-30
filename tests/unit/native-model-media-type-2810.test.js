@@ -76,3 +76,39 @@ it("retains supported multipart transcription model rewriting", async () => {
   expect((await send("multipart/form-data; boundary=fixture", raw, "/v1/speech_to_text", "minimax")).status).toBe(200);
   expect(m.fetch.mock.calls[0][1].body.get("model")).toBe("allowed");
 });
+
+it("serializes rewritten multipart with a matching boundary and intact file", async () => {
+  const raw = '--fixture\r\nContent-Disposition: form-data; name="model"\r\n\r\nminimax/allowed\r\n--fixture\r\nContent-Disposition: form-data; name="file"; filename="sample.txt"\r\nContent-Type: text/plain\r\n\r\nhello bytes\r\n--fixture--\r\n';
+  m.fetch.mockImplementation(async (url, options) => {
+    const outbound = new Request(url, options);
+    const form = await outbound.formData();
+    expect(form.get("model")).toBe("allowed");
+    expect(form.get("file").name).toBe("sample.txt");
+    expect(await form.get("file").text()).toBe("hello bytes");
+    return Response.json({ id: "file" });
+  });
+  expect((await send("multipart/form-data; boundary=fixture", raw, "/v1/speech_to_text", "minimax")).status).toBe(200);
+  expect(m.fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  '{"session":{"model":"denied"},"session":{"model":"allowed"}}',
+  '{"session":{},"session":{"model":"allowed"}}',
+  '{"session":{"delegation":{"responses":{"model":"denied"}},"delegation":{"responses":{"model":"allowed"}}}}',
+  '{"session":{"audio":{"input":{"transcription":{}}},"audio":{"input":{"transcription":{"model":"allowed"}}}}}',
+])("rejects ambiguous model ancestors: %s", async (raw) => {
+  expect((await send("application/json", raw, "/v1/realtime/client_secrets")).status).toBe(400);
+  expect(m.policy).not.toHaveBeenCalled();
+  expect(m.fetch).not.toHaveBeenCalled();
+});
+
+it("rejects a file-valued multipart model even with a query model", async () => {
+  const raw = '--fixture\r\nContent-Disposition: form-data; name="model"; filename="model.txt"\r\nContent-Type: text/plain\r\n\r\nallowed\r\n--fixture--\r\n';
+  expect((await send("multipart/form-data; boundary=fixture", raw, "/v1/speech_to_text", "minimax")).status).toBe(400);
+  expect(m.fetch).not.toHaveBeenCalled();
+});
+it("allows query fallback when multipart model is absent", async () => {
+  const raw = '--fixture\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nhello\r\n--fixture--\r\n';
+  expect((await send("multipart/form-data; boundary=fixture", raw, "/v1/speech_to_text", "minimax")).status).toBe(200);
+  expect(m.fetch).toHaveBeenCalledOnce();
+});

@@ -11,6 +11,7 @@ vi.mock("@/lib/db/repos/mediaJobsRepo.js", () => ({ createMediaJob: vi.fn(), get
 vi.mock("@/lib/db/repos/reportQueriesRepo.js", () => ({ assertVideoBillingEpoch: vi.fn() }));
 vi.mock("open-sse/handlers/videoCore.js", async (original) => ({ ...await original(), handleVideoProxyCore: m.dispatch }));
 vi.mock("@/sse/services/mediaRoutes.js", async (original) => ({ ...await original(), resolveMediaRoute: async () => ({ models: ["xai/grok-imagine-video"] }), listMediaRouteCandidates: async () => [{ id: "xai/grok-imagine-video" }] }));
+import { parseMediaType } from "../../src/shared/utils/mediaType.js";
 import { handleVideoCreate } from "../../src/sse/handlers/video.js";
 const send = (type, raw) => handleVideoCreate(new Request("http://local/v1/videos/generations", { method: "POST", headers: { "content-type": type }, body: raw }), "generations");
 beforeEach(() => {
@@ -53,4 +54,17 @@ it("rejects duplicate multipart models before dispatch", async () => {
   const raw = '--fixture\r\nContent-Disposition: form-data; name="model"\r\n\r\ngrok-imagine-video\r\n--fixture\r\nContent-Disposition: form-data; name="model"\r\n\r\ndenied\r\n--fixture--\r\n';
   expect((await send("multipart/form-data; boundary=fixture", raw)).status).toBe(400);
   expect(m.dispatch).not.toHaveBeenCalled();
+});
+
+it.each(["application/json\u00a0", "application/json; p=\"bad\u007fvalue\"", "application/json; p=\"bad\u0001value\""])("rejects invalid media type grammar %s", async (type) => {
+  expect((await send(type, '{"model":"xai/grok-imagine-video"}')).status).toBe(400);
+  expect(m.dispatch).not.toHaveBeenCalled();
+});
+it.each(["\tApplication/Json ; p=\"a\\\"b\"\t", "application/json; p=\"a\tb\""])("accepts valid media type grammar %s", async (type) => {
+  expect((await send(type, '{"model":"xai/grok-imagine-video"}')).status).toBe(200);
+  expect(m.dispatch).toHaveBeenCalledOnce();
+});
+
+it("parses vendor JSON and valid quoted parameter escapes", () => {
+  expect(parseMediaType(' Application/Vnd.Example+Json; p="a\\"b"\t')).toBe("application/vnd.example+json");
 });

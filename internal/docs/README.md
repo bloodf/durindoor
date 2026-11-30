@@ -192,6 +192,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 
 - [2305-dashboard-cleanup.md](./2305-dashboard-cleanup.md)
 - [#2305 original 19: evidence gap packet](./2305-original19-disposition-evidence.md)
+- [#2305 remaining renderer consolidation](./2305-remaining-renderers.md)
 - [circuit-1108-audit.md](./circuit-1108-audit.md)
 - [executor-dispatch-2308.md](./executor-dispatch-2308.md)
 - [issue-1090-acceptance.md](./issue-1090-acceptance.md)

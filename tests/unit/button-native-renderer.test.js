@@ -64,9 +64,16 @@ it("preserves unloaded falsy icon text", () => {
 
 it("preserves the two Storybook native-action boundaries", async () => {
   const { readFile } = await import("node:fs/promises");
+  const { dirname, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
   const { reviewNativeButtons } = await import("../../.storybook/review-button-boundary.mjs");
-  const legacy = await readFile("../src/shared/components/Button.js", "utf8");
-  const renderer = await readFile("../src/shared/components/ButtonRenderer.jsx", "utf8");
+  // Resolve through Node's own path helpers. Vite rewrites a literal
+  // new URL('...', import.meta.url) into a dev-server URL, which readFile
+  // rejects because it is not a file: URL, and a relative path would depend
+  // on the working directory the suite is invoked from.
+  const shared = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/shared/components");
+  const legacy = await readFile(resolve(shared, "Button.js"), "utf8");
+  const renderer = await readFile(resolve(shared, "ButtonRenderer.jsx"), "utf8");
   expect(reviewNativeButtons(legacy, "/review-native-button")).toContain("V5ReviewNativeButton");
   expect(reviewNativeButtons(renderer, "/review-native-button")).toBe(renderer);
 });

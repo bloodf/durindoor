@@ -163,20 +163,37 @@ describe("gitLog filter", () => {
     expect(out.length).toBeLessThanOrEqual(input.length);
   });
 
-  it("keeps commit header + subject in default git log, drops body detail", () => {
+  it("keeps commit header, subject and short body in default git log", () => {
     const input = makeGitLogDefault();
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5");
     expect(out).toContain("Add auth middleware");
-    expect(out).not.toContain("More body detail should be dropped.");
+    expect(out).toContain("More body detail should be dropped.");
+    expect(out.length).toBeLessThan(input.length);
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Add auth middleware",
+      "  More body detail should be dropped.",
+      "  This is padding that consumes tokens.",
+    ].join("\n"));
   });
 
-  it("keeps decorated commit headers and still drops body detail", () => {
+  it("keeps decorated commit headers and short body", () => {
     const input = makeGitLogDecorated();
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)");
     expect(out).toContain("Add auth middleware");
-    expect(out).not.toContain("Body detail should be dropped.");
+    expect(out).toContain("Body detail should be dropped.");
+    expect(out.length).toBeLessThan(input.length);
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5 (HEAD -> main, origin/main)",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Add auth middleware",
+      "  Body detail should be dropped.",
+    ].join("\n"));
   });
 
   it("handles git log --parents commit headers", () => {
@@ -195,7 +212,19 @@ describe("gitLog filter", () => {
     const out = gitLog(input);
     expect(out).toContain("commit abc1234def5678abc1234def5678abc1234def5 def5678abc1234def5678abc1234def5678a");
     expect(out).toContain("Merge branch");
-    expect(out).not.toContain("Body detail should be dropped.");
+    expect(out).not.toContain("Padding body detail should be dropped.");
+    expect(out).toContain("[+1 lines omitted]");
+    expect(out).toContain("Body detail should be dropped.");
+    expect(out).toBe([
+      "commit abc1234def5678abc1234def5678abc1234def5 def5678abc1234def5678abc1234def5678a",
+      "Author: Dev One <dev1@example.com>",
+      "Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Subject: Merge branch",
+      "  Body detail should be dropped.",
+      "  More body detail should be dropped.",
+      "  Even more body detail should be dropped.",
+      "  [+1 lines omitted]",
+    ].join("\n"));
   });
 
   it("preserves git log --pretty=fuller metadata", () => {
@@ -303,7 +332,16 @@ describe("gitLog filter", () => {
     expect(out).not.toBe(input);
     expect(out).toContain("src/main.js | 3 ++-");
     expect(out).toContain("1 file changed, 2 insertions(+), 1 deletion(-)");
-    expect(out).not.toContain("verbose body line omitted by RTK");
+    expect(out).toContain("verbose body line omitted by RTK");
+    expect(out).toBe([
+      "* commit abc1234def5678abc1234def5678abc1234def5",
+      "| Author: Dev One <dev1@example.com>",
+      "| Date:   Sun Jul 6 10:00:00 2026 +0700",
+      "  Subject: Fix typo",
+      "  verbose body line omitted by RTK",
+      "  src/main.js | 3 ++-",
+      "  1 file changed, 2 insertions(+), 1 deletion(-)",
+    ].join("\n"));
   });
 
   it("keeps git log --numstat file-level rows", () => {
@@ -362,7 +400,7 @@ describe("gitLog filter", () => {
     expect(out).not.toContain("diff --git a/src/main.js b/src/main.js");
   });
 
-  it("truncates beyond maxLines and reports skipped count", () => {
+  it("truncates beyond maxCommits and reports skipped count", () => {
     // Generate 50 commit lines but cap at 20
     const lines = [];
     for (let i = 0; i < 50; i++) {
@@ -372,7 +410,30 @@ describe("gitLog filter", () => {
     const out = gitLog(input, 20);
     const outLines = out.split("\n").filter(l => l.length > 0);
     expect(outLines.length).toBeLessThanOrEqual(21); // 20 commits + optional skipped note
-    expect(out).toContain("more lines");
+    expect(out).toContain("... (30 more commits)");
+    expect(out).toBe([
+      "commit 0000000000000000000000000000000000000000",
+      "commit 0000000000000000000000000000000000000001",
+      "commit 0000000000000000000000000000000000000002",
+      "commit 0000000000000000000000000000000000000003",
+      "commit 0000000000000000000000000000000000000004",
+      "commit 0000000000000000000000000000000000000005",
+      "commit 0000000000000000000000000000000000000006",
+      "commit 0000000000000000000000000000000000000007",
+      "commit 0000000000000000000000000000000000000008",
+      "commit 0000000000000000000000000000000000000009",
+      "commit 0000000000000000000000000000000000000010",
+      "commit 0000000000000000000000000000000000000011",
+      "commit 0000000000000000000000000000000000000012",
+      "commit 0000000000000000000000000000000000000013",
+      "commit 0000000000000000000000000000000000000014",
+      "commit 0000000000000000000000000000000000000015",
+      "commit 0000000000000000000000000000000000000016",
+      "commit 0000000000000000000000000000000000000017",
+      "commit 0000000000000000000000000000000000000018",
+      "commit 0000000000000000000000000000000000000019",
+      "... (30 more commits)",
+    ].join("\n"));
   });
 
   it("preserves input when compressed output inflates", () => {
@@ -406,17 +467,32 @@ describe("RTK filters", () => {
     const input = makeLongDiff();
     const out = gitDiff(input, 500);
     expect(out).toContain("foo.js");
-    expect(out).toContain("lines truncated");
+    expect(out).toContain("  ... (100 additions truncated)");
     expect(out.length).toBeLessThan(input.length);
   });
 
-  it("gitStatus groups by kind and produces compact output (Rust format)", () => {
+  it("gitStatus preserves plain sections and removes Git hints", () => {
     const input = makeGitStatus();
     const out = gitStatus(input);
-    expect(out).toContain("* main");
-    expect(out).toMatch(/~ Modified: \d+ files/);
+    expect(out).toContain("On branch main");
+    expect(out).toContain("Changes not staged for commit:");
+    expect(out).toContain("\tmodified:   src/a.js");
+    expect(out).toContain("\tnotes.txt");
+    expect(out).not.toContain('(use "git add');
     expect(out).toContain("src/a.js");
     expect(out.length).toBeLessThan(input.length);
+    expect(out).toBe([
+      "On branch main",
+      "Your branch is up to date with 'origin/main'.",
+      "Changes not staged for commit:",
+      "\tmodified:   src/a.js",
+      "\tmodified:   src/b.js",
+      "\tnew file:   src/c.js",
+      "\tdeleted:    src/old.js",
+      "Untracked files:",
+      "\tnotes.txt",
+      "no changes added to commit",
+    ].join("\n"));
   });
 
   it("grep groups matches by file and caps per-file lines (Rust format)", () => {
@@ -439,11 +515,12 @@ describe("RTK filters", () => {
     expect(out.length).toBeLessThan(input.length);
   });
 
-  it("dedupLog collapses consecutive duplicates", () => {
+  it("dedupLog counts adjacent runs of at least three", () => {
     const input = Array(20).fill("repeated log line A").join("\n") + "\nunique\n" + Array(10).fill("another dup").join("\n");
     const out = dedupLog(input);
     expect(out).toContain("repeated log line A");
-    expect(out).toContain("duplicate lines");
+    expect(out).toBe("repeated log line A\n[x20]\nunique\nanother dup\n[x10]");
+    expect(out.split("\n")).toEqual(["repeated log line A", "[x20]", "unique", "another dup", "[x10]"]);
     expect(out.length).toBeLessThan(input.length);
   });
 });
@@ -512,7 +589,9 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("1.2K");
     expect(out).toContain("5.5K");
     expect(out).not.toContain("drwx");
-    expect(out).toContain("Summary: 2 files, 1 dirs");
+    expect(out).toBe("src/\nCargo.toml  1.2K\nREADME.md  5.5K");
+    expect(out).not.toContain("Summary:");
+    expect(out.endsWith("\n")).toBe(false);
   });
 
   it("ls: filters noise dirs", () => {
@@ -538,12 +617,14 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("main.rs");
   });
 
-  it("smartTruncate: keeps head+tail, drops middle", () => {
+  it("smartTruncate: keeps a soft head and counts omitted ordinary lines", () => {
     const input = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
     const out = smartTruncate(input);
     expect(out).toContain("line 0");
-    expect(out).toContain("line 399");
-    expect(out).toContain("lines truncated");
+    expect(out).not.toContain("line 399");
+    expect(out).toBe(Array.from({ length: 150 }, (_, i) => `line ${i}`).join("\n") + "\n[250 more lines]");
+    expect(out.split("\n")).toHaveLength(151);
+    expect(out).toContain("line 149\n[250 more lines]");
     expect(out.length).toBeLessThan(input.length);
   });
 

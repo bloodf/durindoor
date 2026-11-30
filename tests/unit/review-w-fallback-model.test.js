@@ -70,7 +70,10 @@ it.each([400, 200])("classifies a combo member's echoed model on HTTP %s", async
     comboStrategy: "fallback",
   });
 
-  expect(response).toBe(success);
+  expect(response.status).toBe(success.status);
+  expect(response.statusText).toBe(success.statusText);
+  expect(response.body).toBe(success.body);
+  expect(response.headers.get("x-durindoor-combo")).toBe("echo-test");
   expect(checkFallbackError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status, provider, model }));
   const decision = checkFallbackError.mock.results[0].value;
   expect(decision.terminal).toBeUndefined();

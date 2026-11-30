@@ -1,3 +1,4 @@
+import { annotateChatDirectResponse } from "open-sse/services/combo.js";
 import { recordTokenSaverEvent } from "@/lib/usageDb";
 import { createSingleModelContext, createLoopState } from "./singleModel/context.js";
 import { resolveModel } from "./singleModel/resolveModel.js";
@@ -89,5 +90,15 @@ export async function handleSingleModelChat(body, modelStr, clientRawRequest = n
     const dispatch = ctx.dispatchNestedCombo;
     ctx.dispatchNestedCombo = (nested) => dispatch({ ...nested, visibilitySnapshot: ctx.visibilitySnapshot, parentVisibilityContext: ctx.visibilityContext });
   }
-  return runSingleModelChat(ctx);
+  const response = await runSingleModelChat(ctx);
+  if (!ctx.provider) return response;
+  // publicProvider belongs to the provider resolveModel stored. A vision
+  // reroute or nested call has its own ctx, so this field cannot follow it.
+  const info = ctx.modelInfo;
+  return annotateChatDirectResponse({
+    requestedModel: modelStr,
+    provider: ctx.provider,
+    model: ctx.model,
+    publicProvider: info?.provider === ctx.provider ? info.publicProvider : undefined,
+  }, response);
 }

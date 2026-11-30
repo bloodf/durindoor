@@ -64,6 +64,7 @@ describe("connId-addressed custom node prefix normalization (#6890)", () => {
     await expect(ctx.getModelInfo(`${PREFIX}/${RAW_MODEL_ID}`)).resolves.toEqual({
       provider: CONN_ID,
       model: RAW_MODEL_ID,
+      publicProvider: PREFIX,
     });
   });
 

@@ -65,6 +65,38 @@ function showFile(ref, path) {
   }
 }
 
+// Read many committed blobs in one Git process while keeping ref:path semantics.
+function showFiles(ref, paths) {
+  if (paths.length === 0) return new Map();
+  let output;
+  try {
+    output = execFileSync(
+      "git",
+      ["cat-file", "--batch"],
+      { cwd: ROOT, input: paths.map((p) => `${ref}:${p}\n`).join(""), maxBuffer: 64 * 1024 * 1024 }
+    );
+  } catch {
+    // Aggregate buffer/Git failures must not discard individually readable blobs.
+    // The old per-file reader preserves committed-ref reads and catch/skip behavior.
+    return new Map(paths.map((path) => [path, showFile(ref, path)]));
+  }
+  const files = new Map();
+  let offset = 0;
+  for (const path of paths) {
+    const headerEnd = output.indexOf(10, offset);
+    const header = output.toString("utf8", offset, headerEnd).split(" ");
+    offset = headerEnd + 1;
+    if (header[1] === "missing") {
+      files.set(path, null);
+      continue;
+    }
+    const size = Number(header[2]);
+    files.set(path, output.toString("utf8", offset, offset + size));
+    offset += size + 1; // blob bytes plus cat-file's delimiter newline
+  }
+  return files;
+}
+
 // ── local audit ────────────────────────────────────────────────────────────
 /**
  * Load our RAW registry array (default export of registry/index.js). This is the
@@ -412,17 +444,25 @@ function addExtras(map, ref, key) {
 }
 
 async function loadOurIdMap() {
-  // Comparison groups by registry file. Use raw file text (git show HEAD) so the
-  // extractor is symmetric across all three trees (ours/upstream JS, omniroute TS).
+  // Keep raw committed-tree semantics; batch reads avoid one Git process per blob.
   const map = new Map();
   const paths = listTree("HEAD", OUR_REGISTRY_GLOB_DIR).filter(
     (p) => p.endsWith(".js") && !p.endsWith("/index.js")
   );
+  const extraPaths = EXTRA_SOURCES.map((src) => src.ours).filter(Boolean);
+  const contents = showFiles("HEAD", [...paths, ...extraPaths]);
   for (const p of paths) {
-    const src = showFile("HEAD", p);
+    const src = contents.get(p);
     map.set(providerFromPath(p, "ours"), extractModelIds(src));
   }
-  addExtras(map, "HEAD", "ours");
+  for (const src of EXTRA_SOURCES) {
+    const text = contents.get(src.ours);
+    if (text == null) continue;
+    const ids = extractExtraIds(text, src.bucket);
+    const existing = map.get(src.bucket) || new Set();
+    for (const id of ids) existing.add(id);
+    map.set(src.bucket, existing);
+  }
   return map;
 }
 

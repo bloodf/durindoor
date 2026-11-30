@@ -410,17 +410,62 @@ function collectAppPids(options = {}) {
 /**
  * The pid to free a port from, or why we will not touch it.
  *
- * A port occupant is a *listener*. A client with an established connection to
- * that port (a supervisor's health probe, say) is not one, and our own process
- * tree is never a target — killing the thing that launched us is how a
- * supervisor dies. `lsof -ti:${port}` (no LISTEN filter, first line only) used
- * to hand us exactly those pids.
+ * A port occupant is a listener. Our own process tree, including ancestors and
+ * PID 1, is never a target. Every other listener must be a verified stale
+ * process from this installation under the same rules as `collectAppPids`.
+ * A matching name is not ownership. The caller re-reads the command at the
+ * kill boundary and passes it as `options.expectedCommand`; a different
+ * command is `changed` and must not be signalled.
+ *
+ * `options.readCommand` overrides the live command read. Tests pass fixtures
+ * there so this function does not inspect the machine.
  */
-function portOccupantToKill(candidate, chain = ownProcessChain()) {
+function portOccupantToKill(candidate, chain = ownProcessChain(), options = {}) {
   const pid = Number(candidate);
   if (!Number.isInteger(pid) || pid <= 1) return { pid: null, reason: "none" };
   if (chain.has(pid)) return { pid: null, reason: "own-process-tree" };
-  return { pid, reason: "ok" };
+
+  const readLive = options.readCommand || readCommand;
+  let command = null;
+  try {
+    command = readLive(pid);
+  } catch {
+    command = null;
+  }
+  if (command == null || String(command).trim() === "") {
+    return { pid: null, reason: "unknown" };
+  }
+  if (options.expectedCommand != null && command !== options.expectedCommand) {
+    return { pid: null, reason: "changed", command };
+  }
+
+  // Snapshot the command we just read. A second live read belongs to the caller.
+  let verified = [];
+  try {
+    verified = collectAppPids({
+      appDir: options.appDir,
+      installDir: options.installDir,
+      dataDir: options.dataDir,
+      appPort: options.appPort,
+      cloudflaredPid: options.cloudflaredPid,
+      cloudflaredPidFile: options.cloudflaredPidFile,
+      trayDirs: options.trayDirs,
+      cliPath: options.cliPath,
+      platform: options.platform,
+      ownsNextServer: options.ownsNextServer,
+      ownsCloudflared: options.ownsCloudflared,
+      ownsTrayProcess: options.ownsTrayProcess,
+      readPidFile: options.readPidFile,
+      processes: [{ pid, command }],
+      readCommand: () => command,
+      exclude: new Set(),
+    });
+  } catch {
+    return { pid: null, reason: "unknown" };
+  }
+  if (verified.includes(pid)) return { pid, reason: "ok", command };
+  if (!isAppProcess(command)) return { pid: null, reason: "foreign", command };
+  return { pid: null, reason: "unverifiable", command };
 }
 
 /** SIGKILL (or `taskkill /F`), best effort — a pid that vanished is not an error. */

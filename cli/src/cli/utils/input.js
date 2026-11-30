@@ -1,4 +1,4 @@
-const { isString } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isString } = require("../../shared/utils/typeChecks.cjs");
 const readline = require("readline");
 
 const COLORS = {

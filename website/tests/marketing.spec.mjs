@@ -3,15 +3,9 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { batches, verifySitemap } from "./sitemap-inventory.mjs";
+import { readyHome, readyHomeDemo } from "./home-readiness.mjs";
 
 const screenshots = process.env.WEBSITE_REVIEW_SCREENSHOTS || "/tmp/durindoor-marketing-visant-screens";
-async function readyHome(page) {
-  await page.goto("/", { waitUntil: "networkidle" });
-  // This is a real interaction after hydration, not just a loaded HTML document.
-  await page.getByRole("button", { name: "Language", exact: true }).click();
-  await expect(page.getByRole("listbox", { name: "Language" })).toBeVisible();
-  await page.keyboard.press("Escape");
-}
 
 test("short mobile navigation keeps every action reachable without document overflow", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -72,7 +66,13 @@ test("clipboard denial is visible, retry succeeds, and the command stays readabl
 
 test("mobile homepage has distinguishable landmarks", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  // Parent readiness first: the audit reads the document once, so it has to
+  // run against a page that is hydrated and styled rather than against the
+  // first parse.
+  await readyHome(page);
+  // Frame readiness next: the audit covers the live demo iframe too, so the
+  // demo has to hold a real mock dashboard instead of an empty frame.
+  await readyHomeDemo(page);
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations).toEqual([]);
 });
@@ -127,9 +127,13 @@ test("docs keep English semantics and expose the mobile theme action while sideb
 });
 
 test("public metadata resolves deployed cards and publishes only public docs", async ({ page, request }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  // The deployed metadata is part of the served head, so the readiness here is
+  // the parsed head with its metadata attached, not a quiet network.
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('meta[property="og:image"]')).toBeAttached();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://durindoor.vercel.app/brand/durindoor-social.png");
-  await page.goto("/docs/getting-started/installation", { waitUntil: "networkidle" });
+  await page.goto("/docs/getting-started/installation", { waitUntil: "domcontentloaded" });
+  await expect(page.locator('link[rel="canonical"]')).toBeAttached();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://durindoor.vercel.app/docs/getting-started/installation");
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://durindoor.vercel.app/brand/durindoor-social.png");
   const sitemap = await request.get("/sitemap.xml");

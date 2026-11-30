@@ -56,10 +56,23 @@ export function updateComboModelScore(comboName, modelStr, success, httpStatus) 
   } else {
     delta = SCORE_CFG.onTransient;
   }
+  // Passive recovery is only running while the entry keeps an error baseline;
+  // `getComboModelScore` treats a falsy baseline as "no recovery".
+  const recovering = Boolean(existing?.lastErrorMs);
   scores.set(modelStr, {
     score: Math.min(Math.max(current + delta, SCORE_CFG.min), SCORE_CFG.max),
     lastSuccessMs: success ? now : existing?.lastSuccessMs ?? null,
-    lastErrorMs: success ? existing?.lastErrorMs ?? null : now
+    // Baseline bookkeeping (#2825): `score` holds the materialized score and
+    // `lastErrorMs` is the instant that score was materialized at, so the
+    // passive recovery in `getComboModelScore` always accrues from that
+    // instant to "now". `current` already carries the recovery accrued since
+    // the previous baseline, so writing it back while keeping the old
+    // baseline counts that recovery twice: a success after 10 idle minutes
+    // stored 85 but read back 100 (85 + 10min * 3/min, clamped). Re-baseline
+    // to `now` so the materialized score and the recovery window describe the
+    // same instant. The recovery keeps running after a partial success
+    // instead of being switched off.
+    lastErrorMs: success ? (recovering ? now : null) : now
   });
 }
 

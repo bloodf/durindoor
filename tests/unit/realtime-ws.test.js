@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createRequire } from "module";
 import http from "http";
 import { EventEmitter } from "events";
@@ -14,6 +14,7 @@ const cs = require("../../custom-server.js");
 const realtimeCore = require("../../open-sse/handlers/realtimeCore.js");
 const wsHandshake = require("../../src/shared/utils/wsHandshake.js");
 const handoff = require("../../open-sse/handlers/nativeRealtimeHandoff.cjs");
+const controlProof = require("../../src/mitm/controlProof.js");
 const { MAX_REALTIME_PREAUTH_FRAMES } = require("../../src/shared/utils/realtimeConfig.js");
 
 const tick = () => new Promise((r) => queueMicrotask(r));
@@ -516,6 +517,249 @@ describe("integration: native realtime async authorization buffer", () => {
     expect(requests).toHaveLength(2);
     expect(requests.map((request) => request.connectionId)).toEqual(["pinned-account", "pinned-account"]);
     ws.close();
+  });
+});
+
+describe("realtime operator proof binding (#2767)", () => {
+  // The realtime socket runs under plain Node, so it signs the native-control
+  // operator proof with the SAME helper the Next route verifies with
+  // (src/mitm/controlProof.js). When that binding was missing, the upgrade
+  // handler threw a ReferenceError before the native/Chat split and the
+  // catch-all turned it into a 1011 close — visible only for operator
+  // clients, because the auth bridge reports `operator: true` for them.
+  //
+  // The transport here is inert: the native relay is stubbed and no provider
+  // is contacted.
+  const OPERATOR_SECRET = "2767".padEnd(64, "0");
+  let previousSecret;
+
+  beforeEach(() => {
+    previousSecret = process.env.DURINDOOR_CONTROL_PROOF_SECRET;
+    process.env.DURINDOOR_CONTROL_PROOF_SECRET = OPERATOR_SECRET;
+  });
+
+  afterEach(() => {
+    if (previousSecret === undefined) delete process.env.DURINDOOR_CONTROL_PROOF_SECRET;
+    else process.env.DURINDOOR_CONTROL_PROOF_SECRET = previousSecret;
+  });
+
+  /** Proof header the native control route reads. */
+  const proofHeader = (request) => request.headers["x-9r-realtime-operator-proof"];
+
+  /** Verify a captured native request with the route's own verifier. */
+  const proofVerifies = (request, overrides = {}) => controlProof.verifyRealtimeOperatorProof({
+    proof: proofHeader(request),
+    model: request.body.model,
+    path: request.body.path,
+    expiresAt: request.body.operatorExpiresAt,
+    secret: OPERATOR_SECRET,
+    ...overrides,
+  });
+
+  /**
+   * Boot an inert realtime server. `auth` shapes the auth-bridge answer and
+   * `native` answers the native control route; every native POST is captured
+   * with its headers and body so the proof can be asserted on.
+   */
+  async function bootRealtime({ auth, native }) {
+    const nativeRequests = [];
+    const chatRequests = [];
+    const server = http.createServer((req, res) => {
+      if (req.url === "/api/v1/realtime/auth") {
+        res.writeHead(auth.status || 200, { "content-type": "application/json" });
+        res.end(JSON.stringify(auth.body));
+        return;
+      }
+      if (req.url === "/api/v1/realtime/native") {
+        let body = "";
+        req.on("data", (chunk) => { body += chunk; });
+        req.on("end", () => {
+          const parsed = JSON.parse(body || "{}");
+          nativeRequests.push({ headers: { ...req.headers }, body: parsed });
+          native(parsed, req, res);
+        });
+        return;
+      }
+      if (req.url === "/api/v1/chat/completions") {
+        let body = "";
+        req.on("data", (chunk) => { body += chunk; });
+        req.on("end", () => {
+          chatRequests.push({ headers: { ...req.headers }, body: JSON.parse(body || "{}") });
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+        });
+        return;
+      }
+      res.writeHead(404); res.end();
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    let disposals = 0;
+    let authorizeModel = null;
+    const relayFactory = vi.fn(async (options) => {
+      authorizeModel = options.authorizeModel;
+      return {
+        native: true,
+        opened: Promise.resolve(),
+        dispose: () => { disposals += 1; },
+        handleClientEvent: async () => {},
+      };
+    });
+    cs.installRealtimeUpgradeDispatcher(server, { dashboardPort: port, relayFactory });
+    await tick();
+    return {
+      server,
+      port,
+      nativeRequests,
+      chatRequests,
+      relayFactory,
+      getAuthorizeModel: () => authorizeModel,
+      disposeCount: () => disposals,
+    };
+  }
+
+  /** Native route answer that hands the socket a relay handoff. */
+  function nativeHandoff(parsed, _req, res) {
+    if (parsed.authorizeModel) { res.writeHead(204); res.end(); return; }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({
+      handoffId: handoff.createNativeRealtimeHandoff({
+        wsUrl: "wss://api.openai.com/v1/realtime",
+        authorization: "Bearer provider-secret",
+        binaryAudio: false,
+      }),
+    }));
+  }
+
+  it("signs the native handoff and the later authorizeModel call with a valid operator proof", async () => {
+    const { server, port, nativeRequests, relayFactory, getAuthorizeModel, disposeCount } = await bootRealtime({
+      auth: { body: { ok: true, operator: true } },
+      native: nativeHandoff,
+    });
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/realtime?model=openai/gpt-4o-mini`, {
+        headers: { "x-9r-cli-token": "operator-token", Authorization: "Bearer client-key" },
+      });
+      const closes = [];
+      ws.on("close", (code) => closes.push(code));
+      await once(ws, "open");
+      await waitFor(() => nativeRequests.length === 1, 3000);
+
+      // The handoff carries a proof the native route can verify with its own
+      // verifier, and the socket is still open — the setup no longer throws.
+      expect(proofHeader(nativeRequests[0])).toMatch(/^[a-f0-9]{64}$/i);
+      expect(proofVerifies(nativeRequests[0])).toBe(true);
+      expect(nativeRequests[0].headers["x-9r-realtime-client-key"]).toBe("client-key");
+      expect(relayFactory).toHaveBeenCalledTimes(1);
+      expect(closes).toEqual([]);
+
+      // The proof is bound to the model and path, not just present.
+      expect(proofVerifies(nativeRequests[0], { model: "openai/other-model" })).toBe(false);
+      expect(proofVerifies(nativeRequests[0], { path: "/v1/realtime/other" })).toBe(false);
+
+      // The relay's authorizeModel callback re-signs for the model check.
+      await waitFor(() => getAuthorizeModel(), 3000);
+      await getAuthorizeModel()("openai/gpt-4o-mini");
+      await waitFor(() => nativeRequests.length === 2, 3000);
+      expect(nativeRequests[1].body.authorizeModel).toBe("openai/gpt-4o-mini");
+      expect(proofHeader(nativeRequests[1])).toMatch(/^[a-f0-9]{64}$/i);
+      expect(proofVerifies(nativeRequests[1])).toBe(true);
+      expect(closes).toEqual([]);
+
+      // Clean teardown: the client close disposes the relay exactly once and
+      // never reports the 1011 setup-throw code.
+      ws.close();
+      await waitFor(() => closes.length === 1, 3000);
+      expect(closes).not.toContain(1011);
+      await waitFor(() => disposeCount() === 1, 3000);
+      expect(disposeCount()).toBe(1);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("operator auth still reaches the Chat transport when the native route answers 204", async () => {
+    const { server, port, nativeRequests, chatRequests } = await bootRealtime({
+      auth: { body: { ok: true, operator: true } },
+      native: (_parsed, _req, res) => { res.writeHead(204); res.end(); },
+    });
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/realtime?model=openai/gpt-4o-mini`, {
+        headers: { "x-9r-cli-token": "operator-token", Authorization: "Bearer client-key" },
+      });
+      const events = [];
+      ws.on("message", (data) => events.push(JSON.parse(data.toString())));
+      const closes = [];
+      ws.on("close", (code) => closes.push(code));
+      await once(ws, "open");
+      await waitFor(() => events.some((event) => event.type === "session.created"), 3000);
+      ws.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: "go" } }));
+      ws.send(JSON.stringify({ type: "response.create" }));
+      await waitFor(() => events.some((event) => event.type === "response.done"), 3000);
+
+      // The 204 split is reached (not a thrown setup), and the proof still
+      // travelled with the native control request.
+      expect(proofVerifies(nativeRequests[0])).toBe(true);
+      expect(chatRequests).toHaveLength(1);
+      expect(chatRequests[0].headers.authorization).toBe("Bearer client-key");
+      expect(chatRequests[0].headers["x-9r-cli-token"]).toBe("operator-token");
+      expect(closes).toEqual([]);
+      ws.close();
+      await waitFor(() => closes.length === 1, 3000);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("an ordinary API-key client gets no operator proof on the native control route", async () => {
+    const { server, port, nativeRequests, disposeCount } = await bootRealtime({
+      auth: { body: { ok: true, operator: false } },
+      native: nativeHandoff,
+    });
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/realtime?model=openai/gpt-4o-mini`, {
+        headers: { Authorization: "Bearer client-key" },
+      });
+      const closes = [];
+      ws.on("close", (code) => closes.push(code));
+      await once(ws, "open");
+      await waitFor(() => nativeRequests.length === 1, 3000);
+
+      // A non-operator client is never signed for: the proof header is absent.
+      expect(nativeRequests[0].headers["x-9r-realtime-operator-proof"]).toBeUndefined();
+      expect(closes).toEqual([]);
+      ws.close();
+      await waitFor(() => closes.length === 1, 3000);
+      await waitFor(() => disposeCount() === 1, 3000);
+      expect(disposeCount()).toBe(1);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("a rejected key never reaches the native route, even with an operator token", async () => {
+    const { server, port, nativeRequests } = await bootRealtime({
+      auth: { status: 401, body: { ok: false, error: { message: "Invalid API key" } } },
+      native: () => { throw new Error("native control route must not be reached"); },
+    });
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/realtime`, {
+        headers: { "x-9r-cli-token": "operator-token", Authorization: "Bearer bad" },
+      });
+      const closeInfo = await new Promise((resolve) => {
+        ws.on("message", (data) => {
+          const event = JSON.parse(data.toString());
+          if (event.type === "error") ws.__lastError = event.error;
+        });
+        ws.on("close", (code) => resolve({ code, error: ws.__lastError }));
+      });
+      expect(closeInfo.code).toBe(4001);
+      expect(closeInfo.error.code).toBe("invalid_api_key");
+      expect(closeInfo.error.type).toBe("invalid_request_error");
+      expect(nativeRequests).toHaveLength(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

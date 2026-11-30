@@ -2002,7 +2002,12 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       /billing cycle|5-hour usage limit/i.test(message))
       {
         try {
-          const usage = await getUsageForProvider({ ...credentials, provider: "kimi" }, proxyOptions);
+          // Dispatch usage for the provider that actually served the request.
+          // The quota handler is registered per Coding provider id
+          // (kimi-coding, kimi-coding-apikey); the Kimi Platform id `kimi`
+          // has no usage handler at all, so overriding the provider here
+          // silently dropped the quota snapshot and lost the reset deadline.
+          const usage = await getUsageForProvider({ ...credentials, provider }, proxyOptions);
           const resetAt = getKimiTemporaryRateLimitResetAt(usage);
           if (resetAt) resetsAtMs = new Date(resetAt).getTime();
         } catch {

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
-  getUsageForProvider: vi.fn(),
+  getKimiUsage: vi.fn(),
 }));
 
 vi.mock("../../open-sse/utils/bypassHandler.js", () => ({
@@ -29,9 +29,21 @@ vi.mock("../../open-sse/utils/clientDetector.js", () => ({
   isCodexOriginatedHeaders: vi.fn(() => false),
 }));
 
-vi.mock("../../open-sse/services/usage.js", () => ({
-  getUsageForProvider: mocks.getUsageForProvider,
+// Mock only the leaf adapter that performs the HTTP call. The registered
+// provider lookup in open-sse/services/usage.js stays real, so a provider id
+// without a quota handler still resolves to "Usage API not implemented"
+// exactly like production instead of being masked by a blanket stub.
+vi.mock("../../open-sse/services/usage/kimi.js", () => ({
+  getKimiUsage: mocks.getKimiUsage,
 }));
+
+// Spy on the real dispatcher instead of replacing it. The spy keeps the
+// registered-provider lookup, so the assertions below can observe which
+// provider identity actually reached the registry.
+vi.mock("../../open-sse/services/usage.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, getUsageForProvider: vi.fn(actual.getUsageForProvider) };
+});
 
 vi.mock("../../open-sse/executors/index.js", () => ({
   getExecutor: vi.fn(() => ({
@@ -61,8 +73,18 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { getUsageForProvider } = await import("../../open-sse/services/usage.js");
 
 const RESET_AT = "2030-01-01T01:00:00.000Z";
+
+// Provider ids that register a Kimi Coding quota handler. The Kimi Platform
+// id "kimi" is deliberately absent: it has no usage handler at all.
+const KIMI_QUOTA_PROVIDERS = ["kimi-coding", "kimi-coding-apikey"];
+
+// Model ids the temporary 403 branch is scoped to.
+const KIMI_CODING_MODELS = ["k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed"];
+
+const LIMIT_MESSAGE = "Request limit reached for current billing cycle";
 
 function options(provider = "kimi-coding", model = "kimi-for-coding") {
   const body = { model, stream: false, messages: [{ role: "user", content: "hi" }] };
@@ -76,15 +98,25 @@ function options(provider = "kimi-coding", model = "kimi-for-coding") {
   };
 }
 
-function quotaExhausted() {
+function quotaExhausted(message = LIMIT_MESSAGE) {
   return {
-    response: new Response(JSON.stringify({ error: { message: "Request limit reached for current billing cycle" } }), {
+    response: new Response(JSON.stringify({ error: { message } }), {
       status: 403,
       headers: { "content-type": "application/json" },
     }),
     url: "https://api.kimi.com/coding/v1/chat/completions",
     headers: {},
     transformedBody: null,
+  };
+}
+
+/** Quota snapshot shaped like the Kimi Coding usage adapter output. */
+function quotaSnapshot({ rolling = 0, weekly = 50, resetAt = RESET_AT } = {}) {
+  return {
+    quotas: {
+      "Rolling 5-hour": { remainingPercentage: rolling, resetAt },
+      Weekly: { remainingPercentage: weekly },
+    },
   };
 }
 
@@ -98,66 +130,94 @@ describe("Kimi temporary quota recovery in chatCore", () => {
     expect(resolveFallbackModelScope("kimi-coding", "kimi-for-coding")).toBe("kimi-for-coding");
   });
 
-  it("returns the usage reset deadline for a temporary Kimi request limit", async () => {
-    mocks.getUsageForProvider.mockResolvedValue({
-      quotas: {
-        "Rolling 5-hour": { remainingPercentage: 0, resetAt: RESET_AT },
-        Weekly: { remainingPercentage: 50 },
-      },
-    });
+  it.each(KIMI_QUOTA_PROVIDERS)(
+    "dispatches the usage lookup through the registered %s provider",
+    async (provider) => {
+      mocks.getKimiUsage.mockResolvedValue(quotaSnapshot());
 
-    const result = await handleChatCore(options());
+      const result = await handleChatCore(options(provider));
 
-    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: Date.parse(RESET_AT) });
-    expect(mocks.getUsageForProvider).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "kimi", accessToken: "token" }),
-      expect.anything(),
-    );
-  });
+      expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: Date.parse(RESET_AT) });
+      // The upstream error still surfaces to the caller; only the reset
+      // deadline is added by the recovery.
+      expect(result.error).toContain("billing cycle");
+      expect(getUsageForProvider).toHaveBeenCalledTimes(1);
 
-  it("applies documented rolling-window recovery to every current Kimi Code model", async () => {
-    mocks.getUsageForProvider.mockResolvedValue({
-      quotas: {
-        "Rolling 5-hour": { remainingPercentage: 0, resetAt: RESET_AT },
-        Weekly: { remainingPercentage: 50 },
-      },
-    });
+      const [connection, proxyOptions] = getUsageForProvider.mock.calls[0];
+      // The dispatched identity must stay the Coding provider that served the
+      // request, and it must be one of the ids that registers a quota handler.
+      expect(connection.provider).toBe(provider);
+      expect(KIMI_QUOTA_PROVIDERS).toContain(connection.provider);
+      expect(connection.accessToken).toBe("token");
+      expect(connection.providerSpecificData).toEqual({});
+      expect(proxyOptions).toMatchObject({ proxyMode: "legacy" });
 
-    const result = await handleChatCore(options("kimi-coding", "k3"));
+      // The real dispatcher resolved a registered handler, so the snapshot
+      // really came from the Kimi Coding usage adapter.
+      expect(mocks.getKimiUsage).toHaveBeenCalledTimes(1);
+    },
+  );
 
-    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: Date.parse(RESET_AT) });
-    expect(mocks.getUsageForProvider).toHaveBeenCalledOnce();
-  });
+  it.each(KIMI_CODING_MODELS)(
+    "applies documented rolling-window recovery to %s",
+    async (model) => {
+      mocks.getKimiUsage.mockResolvedValue(quotaSnapshot());
 
-  it("keeps the original terminal 403 when the usage body times out", async () => {
-    mocks.getUsageForProvider.mockRejectedValue(new DOMException("Request aborted", "AbortError"));
+      const result = await handleChatCore(options("kimi-coding", model));
 
-    const result = await handleChatCore(options());
-
-    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
-  });
+      expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: Date.parse(RESET_AT) });
+      expect(getUsageForProvider).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("leaves an exhausted weekly quota terminal", async () => {
-    mocks.getUsageForProvider.mockResolvedValue({
-      quotas: {
-        "Rolling 5-hour": { remainingPercentage: 0, resetAt: RESET_AT },
-        Weekly: { remainingPercentage: 0 },
-      },
-    });
+    mocks.getKimiUsage.mockResolvedValue(quotaSnapshot({ weekly: 0 }));
 
     const result = await handleChatCore(options("kimi-coding-apikey"));
 
     expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
+    expect(mocks.getKimiUsage).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["has no usable reset", { quotas: { "Rolling 5-hour": { remainingPercentage: 0, resetAt: "not-a-date" }, Weekly: { remainingPercentage: 50 } } }],
-    ["cannot read usage", new Error("usage probe failed")],
-  ])("leaves a request limit terminal when it %s", async (_case, usage) => {
-    mocks.getUsageForProvider.mockImplementation(() => {
-      if (usage instanceof Error) throw usage;
-      return usage;
-    });
+  it("does not probe usage for an unrelated forbidden response", async () => {
+    mocks.execute.mockResolvedValue(
+      quotaExhausted("This model is not available for your account"),
+    );
+
+    const result = await handleChatCore(options("kimi-coding", "kimi-for-coding"));
+
+    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
+    expect(getUsageForProvider).not.toHaveBeenCalled();
+    expect(mocks.getKimiUsage).not.toHaveBeenCalled();
+  });
+
+  it("never dispatches usage through the Kimi Platform provider id", async () => {
+    const result = await handleChatCore(options("kimi", "kimi-k3.1-pro"));
+
+    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
+    expect(getUsageForProvider).not.toHaveBeenCalled();
+    expect(mocks.getKimiUsage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original terminal 403 when the usage lookup is unavailable", async () => {
+    mocks.getKimiUsage.mockRejectedValue(new Error("usage probe failed"));
+
+    const result = await handleChatCore(options());
+
+    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
+    expect(mocks.getKimiUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the original terminal 403 when the usage body times out", async () => {
+    mocks.getKimiUsage.mockRejectedValue(new DOMException("Request aborted", "AbortError"));
+
+    const result = await handleChatCore(options());
+
+    expect(result).toMatchObject({ success: false, status: 403, resetsAtMs: undefined });
+  });
+
+  it("leaves a request limit terminal when the usage body has no usable reset", async () => {
+    mocks.getKimiUsage.mockResolvedValue(quotaSnapshot({ resetAt: "not-a-date" }));
 
     const result = await handleChatCore(options());
 

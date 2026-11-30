@@ -14,7 +14,7 @@ this file.
 | `Button` | Partial. The production adapter and UI Button share one native renderer; each adapter keeps its own DOM, classes and props |
 | `Badge` | Partial. The production adapter and UI Badge share one markup renderer; the broader primitive migration is still incomplete |
 | `Input` | Partial. The production adapter and UI Input share one native control renderer; each adapter keeps its own DOM, classes and props |
-| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select shares one selected-value renderer between its two adapters; SegmentedControl remains separate |
+| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; the production and DS Toggle adapters now share one switch renderer and the production and DS SegmentedControl adapters share one segment renderer, each retaining its own DOM and classes. Select shares one selected-value renderer between its two adapters |
 | `Tooltip` | Done. The legacy file composes the `shared/ui` tooltip |
 | V5 `DataTable` and `Forms` as a third set | Open |
 
@@ -203,3 +203,54 @@ rows above, not a primitive migration. Consumers still import `Button` from the
 same modules, so `2305-primitive-importers.tsv` is unchanged. That census
 remains a source import inventory, not proof that the historical 19 production
 importers have all migrated. Browser acceptance remains pending.
+
+### Toggle and SegmentedControl renderer consolidation
+
+The production Toggle adapter and UI Toggle now use one shared switch renderer
+(`shared/ui/components/SwitchRenderer.jsx`), and the production and DS
+SegmentedControl adapters use one shared segment renderer
+(`shared/ui/components/SegmentRenderer.jsx`). Each adapter keeps its own
+props, exports, classes, prop precedence, hooks, navigation and event policy,
+and Toggle keeps `useSwitchDescription` in each adapter.
+
+The shared renderers keep the lane differences that the source actually
+demonstrates. The production Toggle keeps its hidden track, while the DS track
+retains its omitted `aria-hidden` attribute. The explicit `buttonProps` channel
+separates the caller root attributes from the internal track and knob
+configuration while preserving the root spread order, so a caller
+`trackClassName`, `knobClassName` or `hideTrack` reaches the root button
+without displacing the internal appearance. The segment renderer keeps the
+truthful zero, false and empty distinction: the production lane still renders
+its legacy zero text and the DS lane still omits it. Drawer and Pagination
+already compose their DS counterparts on this base, so their production
+adapters are preserved.
+
+The focused test (`tests/unit/remaining-renderers-2305.test.js`) covers both
+SegmentedControl adapters for the repeated-selection policy, both Toggle
+adapters for the track policy and conflicting root rest attributes, and both
+lanes of the icon expression for the truthy, zero, false and empty cases.
+
+The canonical inventory was regenerated from the built Storybook index in the
+follow-up inventory refresh (`f94c4f39ef`). The changed Toggle and
+SegmentedControl rows are demoted to pending because their source bytes
+changed, and their prior approvals are retained as historical source
+approvals. The new `SwitchRenderer`, `SegmentRenderer` and `glyph` rows are
+pending independent source review and runtime qualification. The production
+SegmentedControl story associations are carried with their current source
+hashes and stay pending. No story was added, no scanner rule changed and no
+runtime coverage is claimed.
+
+This is the same bounded renderer consolidation as the Badge, Input, Select
+and Button rows above, not a primitive migration. Consumers still import
+`Toggle` and `SegmentedControl` from the same modules, so
+`2305-primitive-importers.tsv` is unchanged. That census remains a source
+import inventory, not proof that the historical 19 production importers have
+all migrated, and the historical 19 membership remains unresolved. Browser
+acceptance remains pending.
+
+The frozen PR 2804 head `481e92c5eb8659a86cb3d52a22383b623b829702` and its
+reviewed successor `94d6e7f099d3854d9074989c0d2b18d561cf33e5` were merged as
+`b7db3563abbd14f5f62f4694306f1d3990464077`, with the frozen history retained
+as the second parent and the public base
+`736cbb4e41a96c20e28e6b29b96e9aa439f409a2` as the merge base. Source blob
+equality to the reviewed successor is exact for all eight merged paths.

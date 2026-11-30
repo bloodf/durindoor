@@ -1,3 +1,4 @@
+import { parseMediaType } from "../../shared/utils/mediaType.js";
 import { admit } from "../services/admission.js";
 import { getApiKeyById } from "@/lib/localDb";
 import { errorResponse, readBoundedResponseText, sanitizeErrorMessageWithSecrets } from "open-sse/utils/error.js";
@@ -28,6 +29,27 @@ function fail(status, message) {
 }
 
 
+// Check every ancestor used by model collection before JSON.parse and the tree
+// can disagree about which duplicate property supplies the policy identity.
+function hasAmbiguousModelPath(node, paths) {
+  if (!node) return false;
+  if (Array.isArray(paths)) return node.type === "array" && (node.children || []).some((child) => hasAmbiguousModelPath(child, paths[0]));
+  if (node.type !== "object") return false;
+  for (const [key, childPaths] of Object.entries(paths)) {
+    const matches = (node.children || []).filter((property) => property.children?.[0]?.value === key);
+    if (matches.length > 1) return true;
+    if (matches.length && childPaths && hasAmbiguousModelPath(matches[0].children?.[1], childPaths)) return true;
+  }
+  return false;
+}
+const modelHolder = { model: null, tools: [{ type: null, model: null }] };
+const modelPaths = {
+  ...modelHolder,
+  session: { ...modelHolder, type: null, delegation: { responses: modelHolder }, audio: { input: { transcription: { model: null } } } },
+  input_audio_transcription: { model: null },
+};
+const batchModelPaths = { ...modelPaths, requests: [{ params: modelHolder }] };
+
 function connectionHeader(response, connectionId) {
   const headers = new Headers(response.headers);
   headers.set("x-9router-connection-id", String(connectionId));
@@ -50,6 +72,10 @@ async function forwardError(response, credentials) {
  * Native vendor proxy. Account pins select credentials, never resource owners.
  * Anthropic files and batches require recorded ownership, including list entries;
  * only the existing operator authorization may cross owners, not unknown records.
+ * Inspect JSON before forwarding so model and background policy binds to the
+ * dispatched body. Reject ambiguous model paths and non-string form models;
+ * reconstructed forms use a fresh transport boundary. Opaque bytes are reserved
+ * for file operations.
  */
 export async function handleNativeProvider(request, provider, path) {
   const operation = findNativeOperation(provider, request.method, path);
@@ -64,23 +90,36 @@ export async function handleNativeProvider(request, provider, path) {
   const url = new URL(request.url);
   const queryModel = url.searchParams.get("model");
   url.searchParams.delete("model");
-  const hasBody = request.method !== "GET" && request.method !== "DELETE";
+  const hasBody = request.method !== "GET" && request.method !== "DELETE" && request.body !== null;
   const contentType = request.headers.get("content-type") || "";
+  const mediaType = parseMediaType(contentType);
+  // Inspect before forwarding: only file uploads may carry opaque bytes;
+  // all other body-bearing operations derive policy from JSON or multipart.
+  if (hasBody && (!mediaType || (operation.kind !== "file" && !["application/json", "multipart/form-data"].includes(mediaType)))) {
+    return fail(HTTP_STATUS.BAD_REQUEST, "Unsupported native content type");
+  }
+  if (hasBody && mediaType === "multipart/form-data" &&
+    ["responses", "chat", "messages", "batches", "realtime", "realtime-translation", "realtime-transcription", "live"].includes(operation.kind)) {
+    return fail(HTTP_STATUS.BAD_REQUEST, "Native operation requires JSON");
+  }
   let parsed = null;
   let multipart = null;
   let rawBody = hasBody ? request.body : null;
   let jsonBody = null;
   let jsonTree = null;
   const modelEdits = [];
-  if (hasBody && contentType.includes("application/json")) {
+  if (hasBody && mediaType === "application/json") {
     try {
       jsonBody = await request.clone().text();
       parsed = JSON.parse(jsonBody);
       jsonTree = parseTree(jsonBody);
+      if (hasAmbiguousModelPath(jsonTree, operation.kind === "batches" ? batchModelPaths : modelPaths)) return fail(HTTP_STATUS.BAD_REQUEST, "Ambiguous native model field");
     } catch { return fail(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body"); }
-  } else if (hasBody && contentType.includes("multipart/form-data") && operation.kind !== "file") {
+  } else if (hasBody && mediaType === "multipart/form-data" && operation.kind !== "file") {
     try { multipart = await request.clone().formData(); } catch { return fail(HTTP_STATUS.BAD_REQUEST, "Invalid multipart body"); }
+    if (multipart.getAll("model").length > 1) return fail(HTTP_STATUS.BAD_REQUEST, "Ambiguous native model field");
     const value = multipart.get("model");
+    if (value !== null && !isString(value)) return fail(HTTP_STATUS.BAD_REQUEST, "Invalid native model field");
     parsed = isString(value) ? { model: value } : null;
   }
   let slots;
@@ -224,6 +263,8 @@ export async function handleNativeProvider(request, provider, path) {
 
   const headers = new Headers();
   for (const [name, value] of request.headers) if (FORWARD_HEADERS.has(name.toLowerCase())) headers.set(name, value);
+  // Fetch supplies the boundary for reconstructed FormData; opaque uploads keep theirs.
+  if (multipart) headers.delete("content-type");
   if (operation.auth === "x-api-key" || provider === "anthropic") headers.set("x-api-key", secret);
   else headers.set("authorization", `Bearer ${secret}`);
   headers.set("accept-encoding", "identity");

@@ -14,6 +14,8 @@ durindoor --host 127.0.0.1
 Launcher options include `--host <host>` (`-H`) and `--port <port>` (`-p`). Both
 require a value; the port must be an integer from 1 through 65535. Use
 `--headless` to run without a browser, tray or interactive menu.
+The terminal UI sends API requests to the selected listener host and port. For
+wildcard hosts (`0.0.0.0` or `::`), it uses the corresponding loopback address.
 
 Replace the password before running the command. Keep the signing secret stable across restarts. Open `http://localhost:20128/dashboard`, sign in, connect a provider, and create a gateway key.
 

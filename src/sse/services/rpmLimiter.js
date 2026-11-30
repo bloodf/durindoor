@@ -2,7 +2,7 @@
 // ponytail: process-local budget; move to shared storage only for multi-instance routing.
 
 import { MAX_PROVIDER_RPM } from "@/shared/constants/providers.js";
-import { getLearnedRpmCap } from "open-sse/services/learnedRequestCap.js";
+import { getLearnedRequestCap, _resetLearnedRequestHistory } from "open-sse/services/learnedRequestCap.js";
 
 export const RPM_WINDOW_MS = 60_000;
 const MAX_TRACKED_CONNECTIONS = 10_000;
@@ -15,9 +15,10 @@ const hits = new Map();
 // for this one connection when it is lower — it never widens it, and an
 // unconfigured (0 = unlimited) provider limit still gets paced under a
 // learned cap instead of racing into it uncapped.
-function boundedLimit(limit, connectionId = null) {
+function boundedLimit(limit, connectionId = null, now = Date.now()) {
   const configured = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, MAX_PROVIDER_RPM) : 0;
-  const learned = connectionId ? getLearnedRpmCap(connectionId) : 0;
+  const learned = connectionId ? getLearnedRequestCap(connectionId, now)?.rpm ?? 0 : 0;
+  if (learned > 0 && learned < 1) return configured || 1;
   if (learned > 0 && (configured === 0 || learned < configured)) return learned;
   return configured;
 }
@@ -52,8 +53,10 @@ export function usage(connectionId, now = Date.now()) {
 
 /** True once account has spent configured positive RPM budget. */
 export function isOverLimit(connectionId, limit, now = Date.now()) {
-  const cap = boundedLimit(limit, connectionId);
-  return cap > 0 && usage(connectionId, now) >= cap;
+  const cap = boundedLimit(limit, connectionId, now);
+  const learned = getLearnedRequestCap(connectionId, now);
+  return (learned?.interval > 0 && learned.lastRequest !== null && now < learned.lastRequest + learned.interval) ||
+    (cap > 0 && usage(connectionId, now) >= cap);
 }
 
 /**
@@ -61,10 +64,13 @@ export function isOverLimit(connectionId, limit, now = Date.now()) {
  * global connection caps even if a caller accidentally records sustained traffic.
  */
 export function recordRequest(connectionId, limit, now = Date.now()) {
-  const cap = boundedLimit(limit, connectionId);
+  const cap = boundedLimit(limit, connectionId, now);
   if (!connectionId || cap === 0) return;
+  const learned = getLearnedRequestCap(connectionId, now);
+  if (learned?.interval > 0 && learned.lastRequest !== null && now < learned.lastRequest + learned.interval) return;
   const timestamps = pruneConnection(connectionId, now);
   if (timestamps.length >= cap) return;
+  if (learned?.interval > 0) learned.lastRequest = now;
   timestamps.push(now);
   if (!hits.has(connectionId) && hits.size >= MAX_TRACKED_CONNECTIONS) {
     _pruneIdleConnections(now);
@@ -75,11 +81,15 @@ export function recordRequest(connectionId, limit, now = Date.now()) {
 
 /** Earliest epoch-ms when this account regains capacity, or null when eligible. */
 export function retryAfterMs(connectionId, limit, now = Date.now()) {
-  const cap = boundedLimit(limit, connectionId);
-  if (cap === 0 || !isOverLimit(connectionId, cap, now)) return null;
+  const cap = boundedLimit(limit, connectionId, now);
+  const learned = getLearnedRequestCap(connectionId, now);
+  const slowRetry = learned?.interval > 0 && learned.lastRequest !== null && now < learned.lastRequest + learned.interval
+    ? learned.lastRequest + learned.interval : null;
+  if (cap === 0) return slowRetry;
+  const count = usage(connectionId, now);
   const timestamps = hits.get(connectionId) || [];
-  const oldestRequired = timestamps[Math.max(0, timestamps.length - cap)];
-  return oldestRequired == null ? null : oldestRequired + RPM_WINDOW_MS;
+  const minuteRetry = count >= cap ? timestamps[timestamps.length - cap] + RPM_WINDOW_MS : null;
+  return slowRetry === null ? minuteRetry : Math.max(slowRetry, minuteRetry ?? 0);
 }
 
 /** Test-only bounded-state snapshot. */
@@ -93,6 +103,7 @@ export function _rpmLimiterState() {
 /** Test-only reset. */
 export function _resetRpmLimiter() {
   hits.clear();
+  _resetLearnedRequestHistory();
 }
 
 const cleanup = setInterval(_pruneIdleConnections, CLEANUP_INTERVAL_MS);

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { readyHome } from "./home-readiness.mjs";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const docsRoot = join(websiteRoot, "..", "docs");
@@ -510,7 +511,9 @@ test("public docs exclude AI references and brand maintenance files", async ({ p
 
 test("quota labels and resolver feedback retain quiet readable type", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/", { waitUntil: "networkidle" });
+  // Parent readiness: the quota ledger is rendered and styled by a hydrated
+  // home page, so wait for that instead of for a quiet network.
+  await readyHome(page);
   const sample = page.locator(".sample-tag");
   const ledger = page.locator(".quota-ledger-title");
   await expect(sample).toHaveText("Sample data");
@@ -534,11 +537,26 @@ test("quota labels and resolver feedback retain quiet readable type", async ({ p
 
 test("tunnel packets animate within each track and stop for reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/", { waitUntil: "networkidle" });
+  // Parent readiness: the tunnel tracks are rendered by a hydrated home page.
+  await readyHome(page);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const tracks = page.locator(".tunnel-path i");
     await expect(tracks).toHaveCount(2);
+    // Readiness for the sampled frames: the packets are read from a
+    // running CSS animation, so the stylesheet has to be applied before the
+    // sampling step reads it.
+    await expect
+      .poll(() =>
+        tracks.evaluateAll((nodes) =>
+          nodes.filter((node) =>
+            node
+              .getAnimations({ subtree: true })
+              .some((entry) => entry.animationName === "tunnel-packet"),
+          ).length,
+        ),
+      )
+      .toBe(2);
     const samples = await tracks.evaluateAll((nodes) => nodes.map((node) => {
       const animation = node.getAnimations({ subtree: true }).find((entry) => entry.animationName === "tunnel-packet");
       if (!animation) throw new Error("Tunnel packet animation missing");

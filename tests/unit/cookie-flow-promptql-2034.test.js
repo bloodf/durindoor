@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { createBetterSqliteAdapter } from "../../src/lib/db/adapters/betterSqliteAdapter.js";
 import { MIGRATIONS } from "../../src/lib/db/migrations/index.js";
@@ -24,15 +27,18 @@ const cookies = (who) => names.map((name, i) => ({ name, value: `synthetic-${who
 const header = (who) => cookies(who).map(({ name, value }) => `${name}=${value}`).join("; ");
 const request = (url, body, headers = {}) => new NextRequest(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 let db;
+const fixtureDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "promptql-import-"));
 beforeEach(() => {
   clearPairings();
   vi.stubEnv("BASE_URL", dashboard);
+  vi.stubEnv("DATA_DIR", fixtureDataDir);
   db = createBetterSqliteAdapter(":memory:");
   db.exec("CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   applyVersionedMigrations(db, MIGRATIONS);
   state.getAdapter.mockResolvedValue(db); state.getAdapterSync.mockReturnValue(db); state.access.mockResolvedValue(true);
 });
 afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterAll(() => { fs.rmSync(fixtureDataDir, { recursive: true, force: true }); });
 async function pairing(target) {
   const response = await pair(request(`${dashboard}/api/providers/cookie-import/pairing`, { provider: "promptql", ...target }, { origin: dashboard, "x-9r-cli-token": "synthetic-operator" }));
   expect(response.status).toBe(201);

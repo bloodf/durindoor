@@ -13,7 +13,24 @@
 // Only account storage, the usage ledger rows, caller admission, webhooks and
 // logging are substituted. Closed network: every request is answered below and
 // every credential is synthetic. Nothing here shows how a live account behaves.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { closeAdapterWithin } from "./helpers/closeAdapterWithin.js";
+
+// Fixture storage isolation: currentDataDir() returns process.env.DATA_DIR
+// or the mocked DATA_DIR. Fork workers that inherit one gate DATA_DIR open
+// the same SQLite file. Claim a private directory before the first real
+// database open, then close that handle before removing it.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  const had = Object.hasOwn(process.env, "DATA_DIR");
+  const previous = process.env.DATA_DIR;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adobe-firefly-api-quota-data-"));
+  process.env.DATA_DIR = dir;
+  return { dir, had, previous };
+});
 
 const m = vi.hoisted(() => ({
   credentials: vi.fn(),
@@ -235,6 +252,16 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   global.fetch = originalFetch;
+});
+
+afterAll(async () => {
+  try {
+    await closeAdapterWithin(globalThis._dbAdapter, isolated.dir);
+    fs.rmSync(isolated.dir, { recursive: true, force: true });
+  } finally {
+    if (isolated.had) process.env.DATA_DIR = isolated.previous;
+    else delete process.env.DATA_DIR;
+  }
 });
 
 const ACCESS_403 = [

@@ -1,5 +1,6 @@
 import { forwardRef, useId } from "react";
 
+import InputControl from "./InputControl.jsx";
 import Field, { useFieldContext } from "./Field.jsx";
 
 /**
@@ -60,31 +61,21 @@ const Input = forwardRef(function Input(
     .join(" ");
 
   const control = (
-    <div className="relative">
-      {icon ? (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 flex items-center ${
-            size === "sm" ? "pl-2.5" : "pl-3"
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px] leading-none text-dd-subtle">
-            {icon}
-          </span>
-        </span>
-      ) : null}
-      <input
-        ref={ref}
-        id={inputId}
-        type="text"
-        required={required}
-        disabled={disabled}
-        className={inputClassName}
-        {...rest}
-        aria-invalid={ariaInvalid}
-        aria-describedby={mergedDescribedBy}
-      />
-    </div>
+    <InputControl
+      ref={ref}
+      icon={icon || null}
+      iconPadding={size === "sm" ? "pl-2.5" : "pl-3"}
+      inputProps={{
+        id: inputId,
+        type: "text",
+        required,
+        disabled,
+        className: inputClassName,
+        ...rest,
+        "aria-invalid": ariaInvalid,
+        "aria-describedby": mergedDescribedBy,
+      }}
+    />
   );
 
   if (createsField) {

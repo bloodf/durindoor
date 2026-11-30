@@ -8,7 +8,8 @@ import { USAGE_DAILY_ROLLUP_TABLE } from "./helpers/usageDailyRollups.js";
 // `pg-cutover-log` migration, and check-postgres-migrations.mjs requires a
 // shared version to carry the same name in both migration sets.
 // 40 is the passkey credential table. It follows combo custom-prompt 39.
-export const SCHEMA_VERSION = 40;
+// 41 is the compact allowance ledger. It follows passkeys 40.
+export const SCHEMA_VERSION = 41;
 
 export const PRAGMA_SQL = `
 PRAGMA busy_timeout = 5000;
@@ -142,6 +143,27 @@ export const TABLES = {
       unknownCostRequests: "INTEGER NOT NULL DEFAULT 0",
       updatedAt: "TEXT",
     },
+  },
+  // Allowance counts that must outlive dashboard history. One row is one
+  // stable key id and one server-local day. Deleting the key drops the row.
+  // There is no secret, request body, or provider payload in this table.
+  usageWindowLedger: {
+    columns: {
+      scopeKey: "TEXT NOT NULL REFERENCES apiKeys(id) ON DELETE CASCADE",
+      dateKey: "TEXT NOT NULL",
+      inputTokens: "INTEGER NOT NULL DEFAULT 0",
+      outputTokens: "INTEGER NOT NULL DEFAULT 0",
+      requests: "INTEGER NOT NULL DEFAULT 0",
+      cost: "REAL NOT NULL DEFAULT 0",
+      unknownCostRequests: "INTEGER NOT NULL DEFAULT 0",
+      committedTokens: "INTEGER NOT NULL DEFAULT 0",
+      coveredUntil: "TEXT NOT NULL",
+      ledgerVersion: "INTEGER NOT NULL DEFAULT 1",
+    },
+    primaryKey: "PRIMARY KEY (scopeKey, dateKey)",
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_usage_window_ledger_day ON usageWindowLedger(dateKey)",
+    ],
   },
   combos: {
     columns: {

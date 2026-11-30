@@ -114,11 +114,11 @@ describe("passkey migration 40", () => {
     expect(PG_MIGRATIONS.map((migration) => migration.version).filter((version) => version === 40)).toEqual([40]);
     expect(MIGRATIONS.find((migration) => migration.version === 39)?.name).toBe("combo-custom-prompt");
     expect(PG_MIGRATIONS.find((migration) => migration.version === 39)?.name).toBe("combo-custom-prompt");
-    expect(latestVersion()).toBe(40);
-    expect(pgLatestVersion()).toBe(40);
+    expect(latestVersion()).toBe(41);
+    expect(pgLatestVersion()).toBe(41);
 
     const first = applyVersionedMigrations(db, MIGRATIONS);
-    expect(first).toMatchObject({ applied: 1, to: 40 });
+    expect(first).toMatchObject({ applied: 2, to: 41 });
     const second = applyVersionedMigrations(db, MIGRATIONS);
     expect(second.applied).toBe(0);
     expect(db.get(`SELECT key FROM apiKeys WHERE id = ?`, ["k1"]).key).toBe("opaque-key-secret");

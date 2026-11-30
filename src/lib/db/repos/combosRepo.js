@@ -263,6 +263,17 @@ export async function updateCombo(id, data) {
     if (!row) return;
     // prunedSteps is written only by pruneComboSteps / restorePrunedSteps.
     const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), updatedAt: new Date().toISOString() };
+    // The graph must hold the stored row, not the body. `merged.id` stays on
+    // the stored row so `validateComboCycles` replaces that row instead of
+    // adding a second one with the same name, and `merged.createdAt` stays
+    // on the stored date so the graph keeps the stored order: the graph sorts
+    // by `createdAt ASC, id ASC` and resolves a case-insensitive name to the
+    // first matching row in that order, the rule `getComboForModel` applies
+    // at runtime. A body-supplied date would move the edited row in that
+    // order, so one reference could resolve to a different combo during the
+    // check than it does during routing.
+    merged.id = row.id;
+    merged.createdAt = row.createdAt;
     const priorMembers = rowToCombo(row).members;
     merged.models = Array.isArray(data.models) ? data.models : merged.models;
     merged.members = data.members !== undefined ?

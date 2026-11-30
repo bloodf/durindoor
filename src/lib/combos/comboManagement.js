@@ -14,7 +14,7 @@ import { normalizeComboModelId } from "./modelIds.js";
 
 import { normalizeComboCustomPrompt } from "../db/repos/combosRepo.js";
 
-import { isBoolean } from "@/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 
 const MAX_ALLOWLIST_IDS = 500;
 
@@ -56,7 +56,25 @@ function asManagementError(error) {
   return null;
 }
 
+/**
+ * Caller-side contract for a combo name.
+ *
+ * A name must be a non-empty string drawn from the allowed character set.
+ * `RegExp.test` stringifies its argument, so a number or a boolean would pass
+ * the pattern as "123" / "true" and be stored as a non-string; the type is
+ * therefore checked before the pattern runs and a name is never coerced.
+ *
+ * Omitted (undefined), null and empty names are reported as missing, every
+ * other non-string is a type error. Both are caller mistakes (400) and are
+ * rejected before anything is persisted.
+ */
 function assertValidName(name) {
+  if (name === undefined || name === null || name === "") {
+    throw new ComboManagementError("Name is required");
+  }
+  if (!isString(name)) {
+    throw new ComboManagementError("Name must be a string");
+  }
   if (!VALID_NAME_REGEX.test(name)) {
     throw new ComboManagementError("Name can only contain letters, numbers, -, _ and .");
   }
@@ -102,7 +120,7 @@ export async function createComboManaged(body) {
     const { name, models, members, kind, capabilities, noLog } = body ?? {};
     const allowedConnectionIds = await parseAllowedConnectionIds(body ?? {});
 
-    if (!name) throw new ComboManagementError("Name is required");
+    // An unusable name is a caller mistake: it never reaches the repository.
     assertValidName(name);
     const normalizedCapabilities = normalizeCapabilities(capabilities);
     const targets = normalizeTargets(models || [], members);
@@ -141,7 +159,9 @@ export async function updateComboManaged(id, patch) {
     if (Object.prototype.hasOwnProperty.call(body, "allowedConnectionIds")) {
       body.allowedConnectionIds = await parseAllowedConnectionIds(body);
     }
-    if (body.name) {
+    // An omitted name keeps the stored one; an explicitly supplied name is
+    // validated even when it is empty, null or not a string.
+    if (Object.hasOwn(body, "name")) {
       assertValidName(body.name);
       await assertNameAvailable(body.name, id);
     }

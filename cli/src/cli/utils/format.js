@@ -1,4 +1,4 @@
-const { isNumber } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isNumber } = require("../../shared/utils/typeChecks.cjs");
 /**
  * Truncate text with ellipsis
  * @param {string} text - Text to truncate

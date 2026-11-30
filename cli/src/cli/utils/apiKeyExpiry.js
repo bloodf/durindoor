@@ -1,4 +1,4 @@
-const { isFunction, isString } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isString } = require("../../shared/utils/typeChecks.cjs");
 const EXPIRY_OPTIONS = Object.freeze([
 { label: "Never expires", value: "never", days: null },
 { label: "1 day", value: "1", days: 1 },

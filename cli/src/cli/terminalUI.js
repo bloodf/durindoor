@@ -1,4 +1,5 @@
 const api = require("./api/client");
+const { getProbeHost } = require("./host");
 const { showMenuWithBack } = require("./utils/menuHelper");
 const { showProvidersMenu } = require("./menus/providers");
 const { showApiKeysMenu } = require("./menus/apiKeys");
@@ -62,10 +63,11 @@ function getHeader(port) {
 /**
  * Start Terminal UI
  * @param {number} port - Server port number
+ * @param {string} [host] - Listener host; wildcard addresses use their loopback equivalent
  */
-async function startTerminalUI(port) {
+async function startTerminalUI(port, host) {
   // Configure API client
-  api.configure({ port });
+  api.configure(host ? { port, host: getProbeHost(host) } : { port });
 
   const basePath = ["DurinDoor"];
 

@@ -5,7 +5,8 @@
  */
 import { fileURLToPath } from "node:url";
 import { scanDocExamples } from "../utils/docExamples.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import bcrypt from "bcryptjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   isLocalRequest: vi.fn(() => false),
@@ -27,6 +28,7 @@ vi.mock("@/lib/auth/passwordChangeProof", () => ({ issuePasswordChangeProof: () 
 vi.mock("@/dashboardGuard", () => ({ isLocalRequest: mocks.isLocalRequest }));
 
 const { POST } = await import("../../src/app/api/auth/login/route.js");
+const { getSettings } = await import("@/lib/localDb");
 const {
   invalidateDefaultPasswordCache,
   isPlaceholderInitialPassword,
@@ -52,6 +54,12 @@ describe("placeholder INITIAL_PASSWORD", () => {
     vi.unstubAllEnvs();
     invalidateDefaultPasswordCache();
     mocks.isLocalRequest.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    // A test that swaps in a stored password hash must not leak it into the
+    // next one: restore the empty-settings default.
+    getSettings.mockImplementation(async () => ({}));
   });
 
   it.each(["change-me", "your-password", "replace-me", "CHANGE_ME_STRONG_PASSWORD", " changeme "])(
@@ -100,6 +108,50 @@ describe("placeholder INITIAL_PASSWORD", () => {
   it("rejects a documented example as a new password", () => {
     expect(validateDashboardPassword("change-me")).toMatch(/example/);
     expect(validateDashboardPassword("k7#Qv9!operator-chosen")).toBeNull();
+  });
+
+  // #2813: the Kubernetes example and docs published "<your password>" as the
+  // initial password. Kubernetes injects Secret stringData verbatim, so an
+  // install that copied it accepted a publicly known password.
+  it.each([
+    "<your password>",
+    "<YOUR PASSWORD>",
+    " <your password> ",
+  ])("treats the published Kubernetes example %j as the default password", async (value) => {
+    vi.stubEnv("INITIAL_PASSWORD", value);
+    expect(await isUsingDefaultPassword({})).toBe(true);
+  });
+
+  it.each(["<your password>", "<YOUR PASSWORD>"])(
+    "refuses a remote session for the published Kubernetes example %j",
+    async (value) => {
+      vi.stubEnv("INITIAL_PASSWORD", value);
+
+      const res = await login(value);
+
+      expect(res.status).toBe(403);
+      expect((await res.json()).mustChangePassword).toBe(true);
+      expect(mocks.setDashboardAuthCookie).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects the published Kubernetes example as a new password", () => {
+    expect(validateDashboardPassword("<your password>")).toMatch(/example/);
+    expect(validateDashboardPassword("<YOUR PASSWORD>")).toMatch(/example/);
+  });
+
+  it("keeps a stored custom password authoritative over the published example", async () => {
+    const custom = "k7#Qv9!operator-chosen";
+    const hash = await bcrypt.hash(custom, 10);
+    getSettings.mockImplementation(async () => ({ password: hash, passwordSessionEpoch: "epoch-1" }));
+    vi.stubEnv("INITIAL_PASSWORD", "<your password>");
+
+    const res = await login(custom);
+
+    expect(res.status).toBe(200);
+    expect(mocks.setDashboardAuthCookie).toHaveBeenCalledOnce();
+    // The stored hash wins over the published environment value.
+    expect(await isUsingDefaultPassword({ password: hash })).toBe(false);
   });
 
   // A new INITIAL_PASSWORD example in any doc must also be added to the placeholder list.

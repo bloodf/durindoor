@@ -4,6 +4,31 @@ import { runtimeTypeName } from "@/shared/utils/typeChecks.js";
 
 const PAYLOAD_FIELDS = ["request", "providerRequest", "providerResponse", "response"];
 const PAYLOAD_TYPES = new Set(["none", "string", "object", "array", "bytes", "buffer", "stream", "boolean", "number"]);
+const DATE_FILTER_KEYS = ["startDate", "endDate"];
+
+/**
+ * Route-boundary date validation for the startDate/endDate query parameters.
+ *
+ * The repository converts those bounds with `new Date(value).toISOString()`,
+ * which throws on an unparseable value and would surface as a 500. This
+ * rejects exactly the values that conversion rejects, before any repository
+ * access, so the spellings the repository already accepts (including
+ * date-only, ISO, offset and other `new Date()`-parsable forms), the
+ * empty/absent behaviour and the raw filter values handed to the repository
+ * all stay unchanged.
+ *
+ * @param {string | null} value raw query value; null when the parameter is absent
+ * @returns {boolean} true when the value is absent or convertible to an ISO string
+ */
+function isConvertibleDate(value) {
+  if (value === null || value === "") return true;
+  try {
+    new Date(value).toISOString();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function safePayloadMetadata(value) {
   const storedMetadata = value?.redacted === true && value?.version === 1;
@@ -62,7 +87,16 @@ export async function GET(request) {
         { status: 400 }
       );
     }
-    
+
+    for (const key of DATE_FILTER_KEYS) {
+      if (!isConvertibleDate(searchParams.get(key))) {
+        return NextResponse.json(
+          { error: `Invalid ${key}` },
+          { status: 400 }
+        );
+      }
+    }
+
     const filter = {
       page,
       pageSize

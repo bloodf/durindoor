@@ -125,9 +125,18 @@ export async function POST(request) {
       // complete, and resetting it would hand an attacker a fresh lockout
       // budget for brute-forcing the second factor.
       if (isMfaEnabled(currentSettings)) {
+        try {
+          await setMfaPendingCookie(cookieStore, request, { passwordSessionEpoch: settings.passwordSessionEpoch ?? "initial" });
+        } catch (error) {
+          if (error && error.message === "AUTH_EPOCH_RACE") {
+            releaseReservation(ip);
+            settled = true;
+            return NextResponse.json({ error: "Login state changed, please retry" }, { status: 409, headers: NO_STORE_HEADERS });
+          }
+          throw error;
+        }
         releaseReservation(ip);
         settled = true;
-        await setMfaPendingCookie(cookieStore, request);
         return NextResponse.json(
           { success: false, mfaRequired: true, mustChangePassword: false },
           { headers: NO_STORE_HEADERS }

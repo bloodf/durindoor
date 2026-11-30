@@ -7502,7 +7502,7 @@
           "sourceHashes": {
             "src/app/(dashboard)/dashboard/combos/error.js": "318ea7f6567c639652e79a0025d5f8be801650b6555cf32e00d9c58186b61377",
             "src/app/(dashboard)/dashboard/combos/error.stories.jsx": "fffcffb381cd2f060a1a4c9a22cf3e2a335aac2858f493673314a44a7d3144dc",
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/fixtures.js": "9cdaf7a17ab7bcae1c5f59fbddc5151e3e4599e251a1023188e26b5757ec31db"
@@ -47881,7 +47881,7 @@
       "id": "src/shared/components/Button.js#Button",
       "sourcePath": "src/shared/components/Button.js",
       "symbol": "Button",
-      "sourceSha256": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+      "sourceSha256": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -47904,7 +47904,7 @@
             "variants"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "Variants renders Apply, Cancel, Preview, More, Delete, and Complete.",
@@ -47919,7 +47919,7 @@
             "loading"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "SizesAndLoading renders Small, Default, Continue, and disabled loading Saving.",
@@ -47934,7 +47934,7 @@
             "full width"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "ModalAndAuthActions renders Save changes, Delete connection, and Sign in.",
@@ -47948,7 +47948,7 @@
             "tool-card actions"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "ToolCard story renders Apply, Reset, and Manual Config.",
@@ -47962,7 +47962,7 @@
             "click transition"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "WorkingAction clicks Save settings and asserts output changes to Saved.",
@@ -48078,7 +48078,7 @@
       "id": "src/shared/components/Button.js#ButtonIcon",
       "sourcePath": "src/shared/components/Button.js",
       "symbol": "ButtonIcon",
-      "sourceSha256": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+      "sourceSha256": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -48098,7 +48098,7 @@
             "leading icon geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "Variants passes leading icons to Apply, Delete, and Complete; ButtonIcon is aria-hidden Material Symbol content. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -48116,7 +48116,7 @@
             "loading spinner"
           ],
           "sourceHashes": {
-            "src/shared/components/Button.js": "04a42c070abfaf3dc0f6dc87603b5ca92b387b8e07e19005f5e1f651434b67d2",
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
             "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
           },
           "proposedSourceEvidence": "SizesAndLoading gives Continue iconRight and Saving loading, whose ButtonIcon is aria-hidden. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -48193,6 +48193,118 @@
           "sourceReviewStatus": "approved-source-contract-runtime-pending"
         }
       ]
+    },
+    {
+      "id": "src/shared/components/Button.js#LegacyNativeButton",
+      "sourcePath": "src/shared/components/Button.js",
+      "symbol": "LegacyNativeButton",
+      "sourceSha256": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "production-shared-actions-button--variants",
+        "production-shared-actions-button--sizes-and-loading",
+        "production-shared-actions-button--modal-and-auth-actions",
+        "production-shared-actions-button--tool-card-apply-reset-manual-config",
+        "production-shared-actions-button--working-action"
+      ],
+      "storyScenarios": [
+        {
+          "id": "production-shared-actions-button--variants",
+          "storyId": "production-shared-actions-button--variants",
+          "runtimeArtifactId": "production-shared-actions-button--variants",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+            "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-shared-actions-button--sizes-and-loading",
+          "storyId": "production-shared-actions-button--sizes-and-loading",
+          "runtimeArtifactId": "production-shared-actions-button--sizes-and-loading",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+            "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-shared-actions-button--modal-and-auth-actions",
+          "storyId": "production-shared-actions-button--modal-and-auth-actions",
+          "runtimeArtifactId": "production-shared-actions-button--modal-and-auth-actions",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+            "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-shared-actions-button--tool-card-apply-reset-manual-config",
+          "storyId": "production-shared-actions-button--tool-card-apply-reset-manual-config",
+          "runtimeArtifactId": "production-shared-actions-button--tool-card-apply-reset-manual-config",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+            "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-shared-actions-button--working-action",
+          "storyId": "production-shared-actions-button--working-action",
+          "runtimeArtifactId": "production-shared-actions-button--working-action",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/components/Button.js": "36a41671f941c473fb9548387574fa8bfe46ed4f576acca2d1b24a42d85c9ad0",
+            "src/shared/components/Button.stories.jsx": "d3b0f9cbb5c936ea8e94132a2a8b46b4839021a396141736f840c74eb4702cd5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
+      "id": "src/shared/components/ButtonRenderer.jsx#NativeButton",
+      "sourcePath": "src/shared/components/ButtonRenderer.jsx",
+      "symbol": "NativeButton",
+      "sourceSha256": "21fd41b5a09d244ebf19d2034f0345194c0dfcb9cdf971c44c2ae9414ab3ab2c",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/components/CapacityBadges.js#CapacityBadges",
@@ -60926,7 +61038,7 @@
       "id": "src/shared/ui/components/Button.jsx#Button",
       "sourcePath": "src/shared/ui/components/Button.jsx",
       "symbol": "Button",
-      "sourceSha256": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+      "sourceSha256": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -60959,7 +61071,7 @@
             "variants"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export primary directly renders visible canvas text 'Create connection'.",
@@ -60973,7 +61085,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export secondary directly renders visible canvas text 'Save changes'.",
@@ -60987,7 +61099,7 @@
             "variants"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export ghost directly renders visible canvas text 'Save changes'.",
@@ -61002,7 +61114,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export danger directly renders visible canvas text 'Delete connection'.",
@@ -61018,7 +61130,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export with leading icon directly renders visible canvas text 'New model'.",
@@ -61032,7 +61144,7 @@
             "variants"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export with trailing icon directly renders visible canvas text 'More actions'.",
@@ -61047,7 +61159,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export long label with icon directly renders visible canvas text 'Generate a replacement production access key'.",
@@ -61063,7 +61175,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export small directly renders visible canvas text 'Rename'.",
@@ -61079,7 +61191,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Button.stories.jsx meta title Durin DS/Actions/Button export Loading resolves to durin-ds-actions-button--loading; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61095,7 +61207,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Button.stories.jsx meta title Durin DS/Actions/Button export KeyboardActivation resolves to durin-ds-actions-button--keyboard-activation; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61111,7 +61223,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Button.stories.jsx meta title Durin DS/Actions/Button export Disabled resolves to durin-ds-actions-button--disabled; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61126,7 +61238,7 @@
             "variants"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "Button.stories.jsx export variant matrix directly renders visible canvas text 'primary', 'Default'.",
@@ -61142,7 +61254,7 @@
             "narrow"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/PageHeader.stories.jsx": "525514b73337ad220d8141499aed0ff03ff2d9966532b6bc8fe5e7dae3b79386"
           },
           "proposedSourceEvidence": "src/shared/ui/components/PageHeader.stories.jsx meta title Durin DS/Data/PageHeader export NarrowWithLongContent resolves to durin-ds-data-pageheader--narrow-with-long-content; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61159,7 +61271,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Select.stories.jsx": "510e5c9865332746389c8e53f6aba5fc77edc9a3f0f226f935eb79a32d5b3072"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Select.stories.jsx meta title Durin DS/Forms/Select export CompactFilterToolbar resolves to durin-ds-forms-select--compact-filter-toolbar; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61176,7 +61288,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Button.stories.jsx meta title Durin DS/Actions/Button export RightToLeft resolves to durin-ds-actions-button--right-to-left; its actual production component parent reaches src/shared/ui/components/Button.jsx#Button.",
@@ -61464,7 +61576,7 @@
       "id": "src/shared/ui/components/Button.jsx#ButtonIcon",
       "sourcePath": "src/shared/ui/components/Button.jsx",
       "symbol": "ButtonIcon",
-      "sourceSha256": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+      "sourceSha256": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -61485,7 +61597,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Button.jsx": "81d478ddec6bea1bacf92f8c60d695fc27a0ae59a0a63d2795d2b8e5a6a239e4",
+            "src/shared/ui/components/Button.jsx": "de8efbe276dba8beea1732c5899d8b3aa5bafe7192d9490878072a6fb43d8fa9",
             "src/shared/ui/components/Button.stories.jsx": "663631e93d6ff1c64f70949fc118ef050babb8212eacb2244367c0b621c1054c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Button.stories.jsx meta title Durin DS/Actions/Button export WithLeadingIcon resolves to durin-ds-actions-button--with-leading-icon; its actual production component parent reaches src/shared/ui/components/Button.jsx#ButtonIcon.",
@@ -107755,8 +107867,8 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "5198afd77bc8cc5be193aa65c244c33195ce2f589c2e3946d6e7a615d925c660",
-    "pendingRows": 496,
+    "sourceCensusSha256": "6000de90a40bdf9d7251b7cfa38437a0e21c8efc2fd793704070f744d897f3e2",
+    "pendingRows": 498,
     "retainedApprovedRows": 180,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"

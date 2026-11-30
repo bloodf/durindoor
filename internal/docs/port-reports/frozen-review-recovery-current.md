@@ -465,8 +465,11 @@ from the owned test files and from behaviour-level assertions rather than direct
 `src/lib/tunnel/tailscale/manager.js`, `src/shared/services/initializeApp.js`,
 `src/shared/ui/components/Modal.jsx`.
 
-Group B is documentation-only and needs no Vitest selector beyond
-`tests/unit/review-w-compose-default.test.js`; it is a `check:docs` surface, not a runtime one.
+Group B includes deployment configuration (`docker-compose.postgres.yml`) and its regression
+test alongside documentation; it is not eligible for a documentation-only gate exemption.
+The listed direct-import selector is a planning input, not the complete required related-test
+union. Preserve the repository reduced gate and applicable Compose/deployment validation,
+including `tests/unit/review-w-compose-default.test.js`; `check:docs` does not replace them.
 
 ## 9. Unmet scope and open items
 

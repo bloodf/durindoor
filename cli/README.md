@@ -30,6 +30,8 @@ startup when SQL.js WASM or other selected runtime dependencies are missing.
 
 The CLI performs startup cleanup before launching. Use the [CLI reference](../docs/reference/cli.mdx) for flags, updates, tray behavior, port handling, and recovery. Follow [Installation](../docs/getting-started/installation.mdx) for other install methods and first-run configuration.
 
+If the requested port is already taken, startup stops a listener only when that listener is still a verified stale DurinDoor or legacy 9router process from this installation at the moment of the stop. A foreign listener, a listener DurinDoor cannot verify, and a listener whose command changes before the stop are left running, and startup exits with an error instead of taking the port. The launcher's own process, its ancestors, and PID 1 are never stopped.
+
 - [First request](../docs/getting-started/first-request.mdx)
 - [npm package](https://www.npmjs.com/package/durindoor)
 - [Docker image](https://github.com/bloodf/durindoor/pkgs/container/durindoor)
@@ -96,3 +98,22 @@ sign-in follows the provider's polling interval, slows down when requested,
 and stops when the server session expires. Press Esc or Ctrl+C while waiting
 to cancel. If sign-in expires, is declined, or has already been used, restart
 it from Add New Connection. Keep the CLI and server up to date together.
+
+## Developer boundary: package-local runtime predicates
+
+The published package ships `cli/` as `src/`, so an installed launcher has no
+repository tree next to it. Modules under `cli/src/cli/` therefore load the
+runtime predicates from the packaged copy in
+`cli/src/shared/utils/typeChecks.cjs`, using the package-local
+`../../shared/utils/typeChecks.cjs` specifier.
+
+A relative import that climbs above the package root resolves outside
+`node_modules/durindoor` and fails at runtime with `MODULE_NOT_FOUND`, even
+though the same import works in a repository checkout. Keep every CLI import
+inside the package.
+
+The packaged copy mirrors the canonical `src/shared/utils/typeChecks.cjs`. Keep
+the two in sync when the predicates change.
+`tests/unit/cli-package-predicate-boundary.test.js` loads the real CLI modules
+out of a private installed-package layout and fails when an import escapes the
+package.

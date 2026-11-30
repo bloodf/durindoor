@@ -150,8 +150,9 @@ export async function DELETE(request) {
 }
 
 /**
- * GET /api/pricing/defaults
- * Get default pricing configuration
+ * Unrouted helper: returns the default pricing configuration.
+ * Next.js serves only the HTTP method exports (GET, POST, PATCH, ...) of this route
+ * file, so this function is not reachable at /api/pricing/defaults.
  */
 export async function GET_DEFAULTS() {
   try {

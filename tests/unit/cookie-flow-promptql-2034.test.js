@@ -362,8 +362,19 @@ describe("promptql public route dispatch (#2034)", () => {
   it("advances a fake timer past the keepalive boundary without compressing its deadline", async () => {
     await withControlledClock(0, async () => {
       const started = Date.now();
-      await pumpControlledClock(new Promise((resolve) => setTimeout(resolve, 2001)), { stepMs: 2001 });
+      // Sample inside the callback: the pump's final clock also reads 2001
+      // when a timer incorrectly fires at 1 ms during the same advance.
+      const callbackAt = await pumpControlledClock(new Promise((resolve) => setTimeout(() => resolve(Date.now()), 2001)), { stepMs: 2001 });
+      expect(callbackAt - started).toBeGreaterThanOrEqual(2001);
+    });
+  });
+  it("rejects an early fake callback even when the pump advances past the keepalive boundary", async () => {
+    await withControlledClock(0, async () => {
+      const started = Date.now();
+      const callbackAt = await pumpControlledClock(new Promise((resolve) => setTimeout(() => resolve(Date.now()), 1)), { stepMs: 2001 });
       expect(Date.now() - started).toBeGreaterThanOrEqual(2001);
+      expect(callbackAt - started).toBe(1);
+      expect(() => expect(callbackAt - started).toBeGreaterThanOrEqual(2001)).toThrow();
     });
   });
   /** Parse an SSE body into `{ event, data }` frames. */

@@ -1,5 +1,6 @@
 "use client";
 
+import SegmentRenderer from "@/shared/ui/components/SegmentRenderer";
 import { useRef } from "react";
 import { cn } from "@/shared/utils/cn";
 import { isBrowser } from "@/shared/utils/typeChecks";
@@ -84,7 +85,9 @@ export default function SegmentedControl({
         const optionDisabled = disabled || Boolean(option.disabled);
         const tabbable = !optionDisabled && (selected || (selectedIndex === -1 && index === firstEnabledIndex));
         return (
-          <button
+          <SegmentRenderer
+            icon={option.icon}
+            preserveFalsyIcon={true}
             key={option.value}
             type="button"
             role="radio"
@@ -99,9 +102,8 @@ export default function SegmentedControl({
               optionDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
             )}
           >
-            {option.icon && <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">{option.icon}</span>}
             {option.label}
-          </button>
+          </SegmentRenderer>
         );
       })}
     </div>

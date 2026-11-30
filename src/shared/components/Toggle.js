@@ -1,5 +1,6 @@
 "use client";
 
+import SwitchRenderer from "@/shared/ui/components/SwitchRenderer";
 import useSwitchDescription from "@/shared/ui/components/useSwitchDescription";
 import { cn } from "@/shared/utils/cn";
 
@@ -61,26 +62,28 @@ export default function Toggle({
   );
 
   const switchButton = (
-    <button
-      {...rest}
-      id={switchId}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel ?? rest["aria-label"]}
-      aria-describedby={mergedDescribedBy}
-      disabled={disabled}
-      onClick={() => onChange?.(!checked)}
-      className={cn(
+    <SwitchRenderer
+      trackClassName={trackClassName}
+      knobClassName={knobClassName}
+      hideTrack={true}
+      buttonProps={{
+        ...rest,
+        'id': switchId,
+        'type': "button",
+        'role': "switch",
+        'aria-checked': checked,
+        'aria-label': ariaLabel ?? rest["aria-label"],
+        'aria-describedby': mergedDescribedBy,
+        'disabled': disabled,
+        'onClick': () => onChange?.(!checked),
+        'className': cn(
         "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus",
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
         !hasText && className
-      )}
+      )
+      }}
     >
-      <span aria-hidden="true" className={trackClassName}>
-        <span aria-hidden="true" className={knobClassName} />
-      </span>
-    </button>
+    </SwitchRenderer>
   );
 
   if (!hasText) return switchButton;

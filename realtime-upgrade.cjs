@@ -5,8 +5,9 @@ const { isFunction, isObject, isString } = require("./src/shared/utils/typeCheck
 const { WebSocketServer } = require("ws");
 const { denyIsolatedUpgrade } = require("./web-login-host-boundary.cjs");
 const {
-  extractRealtimeKey, isRealtimePath, loopbackAuthUrl, loopbackChatUrl,
-  loopbackNativeRealtimeUrl, modelFromUrl, probeApiKey, selectProtocol
+  extractRealtimeBrowserContext, extractRealtimeKey, isRealtimePath, loopbackAuthUrl,
+  loopbackChatUrl, loopbackNativeRealtimeUrl, modelFromUrl, probeApiKey, selectProtocol,
+  REALTIME_HOST_HEADER
 } = require("./src/shared/utils/wsHandshake");
 // Operator proof for the native realtime control route (#2767). This socket
 // runs under plain Node, so it signs with the SAME helper the Next route
@@ -213,18 +214,34 @@ function handleRealtimeUpgrade(req, socket, head, { port, relayFactory = createN
       const remotePeer = !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peerIp) ||
         Boolean(req.headers?.["x-forwarded-for"] || req.headers?.["x-real-ip"]);
       const peerHeaders = remotePeer ? { "x-forwarded-for": "0.0.0.0" } : {};
+      // Browser context of the upgrade (#2812). A page cannot forge `Origin`
+      // or `Host` on a WebSocket handshake, so they describe the page that
+      // opened this socket — the only evidence of a cross-origin page once the
+      // request is replayed over loopback. They travel with EVERY hop below
+      // (auth probe, native control, the later authorizeModel callback and the
+      // Chat fallback) so the Next policy judges the original request instead
+      // of a reconstructed loopback request whose missing context would read
+      // as authority.
+      const browser = extractRealtimeBrowserContext(req);
+      const browserHeaders = {
+        ...(browser.origin ? { Origin: browser.origin } : null),
+        ...(browser.host ? { [REALTIME_HOST_HEADER]: browser.host } : null)
+      };
       const { key } = extractRealtimeKey(req);
       const cliToken = isString(req.headers?.["x-9r-cli-token"]) ?
       req.headers["x-9r-cli-token"] :
       null;
-      const auth = await probeApiKey({ key, cliToken, remotePeer, authUrl: loopbackAuthUrl(port) });
+      const auth = await probeApiKey({ key, cliToken, remotePeer, origin: browser.origin, host: browser.host, authUrl: loopbackAuthUrl(port) });
       if (closed) return;
       if (!auth.ok) {
         queue.length = 0; // discard anything the optimistic client already sent
-        const credentialFailure = auth.status === 401;
+        // 401 is a rejected credential, 403 is a refused browser context
+        // (foreign Origin or non-loopback Host without a credential). Both are
+        // the caller's problem, never a server fault.
+        const credentialFailure = auth.status === 401 || auth.status === 403;
         const code = credentialFailure ? 4001 : 1011;
         const errType = credentialFailure ? "invalid_request_error" : "server_error";
-        const errCode = credentialFailure ? "invalid_api_key" : "auth_probe_failed";
+        const errCode = auth.status === 403 ? "cross_origin_denied" : credentialFailure ? "invalid_api_key" : "auth_probe_failed";
         const errMsg = credentialFailure ?
         auth.reason || "Unauthorized" :
         "Realtime auth probe unavailable; retry shortly";
@@ -261,7 +278,13 @@ function handleRealtimeUpgrade(req, socket, head, { port, relayFactory = createN
       const nativeRequest = await fetch(loopbackNativeRealtimeUrl(port), {
         method: "POST",
         signal: AbortSignal.any([setupAbort.signal, AbortSignal.timeout(10_000)]),
-        headers: { "content-type": "application/json", ...peerHeaders, ...(key ? { "x-9r-realtime-client-key": key } : null), ...(auth.operator ? { "x-9r-realtime-operator-proof": createRealtimeOperatorProof({ model: nativeModel, path: nativePath, expiresAt: operatorExpiresAt }) } : null) },
+        // The browser context travels with the native control hop too, so the
+        // Next policy sees the same page it saw on the auth probe instead of a
+        // context-free request. The client key is presented BOTH as the native
+        // route's own `x-9r-realtime-client-key` and as `Authorization`, and the
+        // operator token rides along, so every hop judges the same credential
+        // the probe already validated.
+        headers: { "content-type": "application/json", ...peerHeaders, ...browserHeaders, ...(key ? { "x-9r-realtime-client-key": key } : null), ...(key ? { Authorization: `Bearer ${key}` } : null), ...(cliToken ? { "x-9r-cli-token": cliToken } : null), ...(auth.operator ? { "x-9r-realtime-operator-proof": createRealtimeOperatorProof({ model: nativeModel, path: nativePath, expiresAt: operatorExpiresAt }) } : null) },
         body: JSON.stringify({ model: nativeModel, path: nativePath, operatorExpiresAt, query: [...nativeUrl.searchParams], ...(connectionId ? { connectionId } : null) })
       });
       if (nativeRequest.status === 200) {
@@ -270,9 +293,13 @@ function handleRealtimeUpgrade(req, socket, head, { port, relayFactory = createN
         if (!native) throw new Error("Native realtime handoff unavailable");
         const authorizeModel = async (value) => {
           const expiresAt = Date.now() + 5000;
+          // A later callback must not be able to lose the browser context: the
+          // model-authorization hop re-sends the same Origin/Host as the
+          // initial handoff, so a policy change between the two hops cannot
+          // widen what the first hop refused.
           const checked = await fetch(loopbackNativeRealtimeUrl(port), {
             method: "POST", signal: AbortSignal.timeout(5000),
-            headers: { "content-type": "application/json", ...peerHeaders, ...(key ? { "x-9r-realtime-client-key": key } : null), ...(auth.operator ? { "x-9r-realtime-operator-proof": createRealtimeOperatorProof({ model: nativeModel, path: nativePath, expiresAt }) } : null) },
+            headers: { "content-type": "application/json", ...peerHeaders, ...browserHeaders, ...(key ? { "x-9r-realtime-client-key": key } : null), ...(key ? { Authorization: `Bearer ${key}` } : null), ...(cliToken ? { "x-9r-cli-token": cliToken } : null), ...(auth.operator ? { "x-9r-realtime-operator-proof": createRealtimeOperatorProof({ model: nativeModel, path: nativePath, expiresAt }) } : null) },
             body: JSON.stringify({ model: nativeModel, path: nativePath, operatorExpiresAt: expiresAt, authorizeModel: value, ...(connectionId ? { connectionId } : null) })
           });
           if (checked.status !== 204) throw new Error("Native realtime model access denied");
@@ -309,7 +336,11 @@ function handleRealtimeUpgrade(req, socket, head, { port, relayFactory = createN
         return;
       }
       const session = { id: `sess_${crypto.randomUUID()}`, model: nativeModel, instructions: "", modalities: ["text"], temperature: undefined, maxOutputTokens: undefined, items: [] };
-      const headers = { ...peerHeaders, ...(key ? { Authorization: `Bearer ${key}` } : null), ...(cliToken ? { "x-9r-cli-token": cliToken } : null) };
+      // The Chat fallback is the provider-spend path, so it carries the same
+      // browser context and the same credentials as the auth probe. The guard
+      // therefore applies the identical public-LLM rule to the fallback that
+      // it applies to an ordinary `POST /api/v1/chat/completions`.
+      const headers = { ...peerHeaders, ...browserHeaders, ...(key ? { Authorization: `Bearer ${key}` } : null), ...(cliToken ? { "x-9r-cli-token": cliToken } : null) };
       const chat = async ({ body, headers: h, signal }) => fetch(loopbackChatUrl(port), { method: "POST", headers: { "content-type": "application/json", ...h }, body: JSON.stringify(body), signal });
       rt = createRealtimeSession({ ws, session, chat, headers });
       ws.send(JSON.stringify({ type: "session.created", event_id: `evt_${crypto.randomUUID()}`, session: publicRealtimeSession(session) }));

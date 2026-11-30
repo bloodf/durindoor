@@ -5,6 +5,7 @@
  * current props cannot preserve this legacy DOM and styling.
  */
 
+import InputControl from "../ui/components/InputControl.jsx";
 import { useId } from "react";
 import { cn } from "@/shared/utils/cn";
 
@@ -51,38 +52,24 @@ export default function Input({
           )}
         </label>
       )}
-      <div className="relative">
-        {icon && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3"
-          >
-            <span className="material-symbols-outlined text-[18px] leading-none text-dd-subtle">
-              {icon}
-            </span>
-          </span>
-        )}
-        <input
-          {...props}
-          id={inputId}
-          type={type}
-          placeholder={placeholder}
-          value={value}
-          onChange={onChange}
-          required={required}
-          disabled={disabled}
-          aria-invalid={error ? true : props["aria-invalid"]}
-          aria-describedby={describedBy}
-          className={cn(
+      <InputControl
+        icon={icon}
+        iconPadding="pl-3"
+        inputProps={{
+          ...props,
+          id: inputId, type, placeholder, value, onChange, required, disabled,
+          "aria-invalid": error ? true : props["aria-invalid"],
+          "aria-describedby": describedBy,
+          className: cn(
             "min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-3 text-[16px] text-dd-text outline-none transition-colors placeholder:text-dd-subtle sm:text-[13px]",
             "hover:border-dd-border-subtle focus:border-dd-accent focus-visible:shadow-dd-focus",
             "aria-invalid:border-dd-danger aria-invalid:hover:border-dd-danger aria-invalid:focus:border-dd-danger",
             "disabled:cursor-not-allowed disabled:opacity-60",
             icon && "pl-9",
             inputClassName
-          )}
-        />
-      </div>
+          )
+        }}
+      />
       {error ? (
         <p id={errorId} role="alert" className="flex items-center gap-1 text-xs text-dd-danger">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-none">

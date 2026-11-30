@@ -1,8 +1,9 @@
 # #2305 dashboard cleanup checklist
 
 Reconciles [#2305](https://github.com/bloodf/durindoor/issues/2305) with the tree.
-Status is **partial**: do not close the issue from this list. "This change" means
-the commit that last updated this file.
+Status is **partial**: do not close the issue from this list. Each row names the
+commit it refers to, so the checklist stays accurate when later changes update
+this file.
 
 ## 1. Duplicate primitive sets
 
@@ -10,13 +11,15 @@ the commit that last updated this file.
 | --- | --- |
 | Legacy `Card`, `Modal`, `Drawer`, `Pagination` compose the `shared/ui` primitive | Done in earlier commits; each file in `shared/components` is an adapter |
 | Remove the `Drawer` and `Pagination` adapters, which have no production importer | Open. Stories and `ui-production-shared-overlays.test.js` still cover them, so removal also removes tests |
-| `Button`, `Input`, `Badge` | Open. Their headers record that the `shared/ui` props cannot keep the current DOM and styling |
-| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select and SegmentedControl remain separate |
+| `Button` | Open. Its header records that the `shared/ui` props cannot keep the current DOM and styling |
+| `Badge` | Partial. The production adapter and UI Badge share one markup renderer; the broader primitive migration is still incomplete |
+| `Input` | Partial. The production adapter and UI Input share one native control renderer; each adapter keeps its own DOM, classes and props |
+| `Select`, `Toggle`, `SegmentedControl` | Partial. Toggle shares ID and description association logic through `useSwitchDescription`; renderers retain their distinct DOM/classes. Select shares one selected-value renderer between its two adapters; SegmentedControl remains separate |
 | `Tooltip` | Done. The legacy file composes the `shared/ui` tooltip |
 | V5 `DataTable` and `Forms` as a third set | Open |
 
-The open rows need either new props on the `shared/ui` primitives or an accepted
-visual change. Neither is a behaviour-preserving swap.
+The remaining open rows need either new props on the `shared/ui` primitives or an
+accepted visual change. Neither is a behaviour-preserving swap.
 
 ## 2. `shared/ui` README and preview shell
 
@@ -29,10 +32,10 @@ visual change. Neither is a behaviour-preserving swap.
 | --- | --- |
 | Client with status check, non-JSON handling, `AbortSignal` and one error shape | Done (`a4ce362ba19`, `f2be79c29f0`) |
 | Health, Timeline, Skills, connection groups and optional provider catalog reads | Done (`4577b90fe72`, `db1f65a5954`, `3c08a3ae533`, `89c900d09f8`, `4bcde3f0031`) |
-| Standalone model alias reads | Done in this change, through `shared/utils/modelAliases.js` |
+| Standalone model alias reads | Done (`f1e6ab0671`), through `shared/utils/modelAliases.js` |
 | Model alias reads batched in `ModelsCard.js` and `media-providers/combo/[id]/page.js` | Open. Each shares one `Promise.all` failure path with other reads |
 | `ReviewComboFormModal.jsx` alias read | Open. V5 review-scope copy |
-| Other raw `fetch(` calls | Open. A text search of `src/app/(dashboard)`, `src/shared` and `src/store` finds 457 matches in 145 files (475 in 146 before this change). The count includes writes and stories |
+| Other raw `fetch(` calls | Open. A text search of `src/app/(dashboard)`, `src/shared` and `src/store` finds 457 matches in 145 files (475 in 146 before `f1e6ab0671`). The count includes writes and stories |
 
 The alias helper passes `defaultHeaders: false`, so the request stays a bare
 `fetch("/api/models/alias")`. Other `api.get` callers still send the JSON
@@ -43,7 +46,7 @@ The alias helper passes `defaultHeaders: false`, so the request stays a bare
 | Item | Status |
 | --- | --- |
 | Delete `providerStore.js` | Done (`a4ce362ba19`) |
-| Delete the unused `userStore.js` and the `store/index.js` barrel | Done in this change |
+| Delete the unused `userStore.js` and the `store/index.js` barrel | Done (`f1e6ab0671`) |
 | Dashboard `/api/settings` reads and writes go through `settingsStore` | Done (`dff7e4f4f5d`, `a4ce362ba19`). Only story assertions call the route directly |
 | Repeated `/api/providers` GETs | Open. Several pages still call `fetch` directly, with different cache and abort options |
 
@@ -53,7 +56,7 @@ The alias helper passes `defaultHeaders: false`, so the request stays a bare
 | --- | --- |
 | `providers/[id]/page.js` (2667 lines) split into route-local hooks and sections | Done (`a4ce362ba19`); the page is 15 lines |
 | `combos/page.js` editor extraction | Done (`f0f920b933e`) |
-| `providers/page.js` provider cards, status badges and test results | Done in this change, under `providers/components/`; the page went from 1161 to 717 lines |
+| `providers/page.js` provider cards, status badges and test results | Done (`f1e6ab0671`), under `providers/components/`; the page went from 1161 to 717 lines |
 
 Open: these dashboard files are still over 800 lines.
 
@@ -101,4 +104,69 @@ Badge story ownership follows the UI Badge implementation and the production
 adapter's existing stories. `LegacyBadge` and `BadgeMarkup` are implementation
 candidates of that shared renderer, not new independently approved surfaces.
 Their canonical inventory disposition remains pending serialized review; prior
-approval history must be retained. No scanner or generated inventory is changed.
+approval history must be retained. The scanner is unchanged. The canonical
+inventory was regenerated from the built Storybook index in the follow-up
+inventory refresh (`277e618ba2`); its Badge rows stay pending and their prior
+approval history is retained.
+
+### Input renderer consolidation
+
+The production Input adapter and UI Input now use one shared native control
+renderer (`shared/ui/components/InputControl.jsx`). Each adapter keeps its own
+props, defaults and exports, its relative wrapper markup and class strings, its
+Field creation and inheritance behaviour, its `useId` identifiers, ref
+forwarding, caller spread precedence, and its icon and accessibility behaviour.
+The focused tests cover the static markup of both adapters
+(`tests/unit/input-renderer-consolidation.test.js`) and the mounted ref, Field
+and `useId` identities that static markup cannot show
+(`tests/unit/input-renderer-mounted.test.js`).
+
+The canonical inventory was regenerated from the built Storybook index. The
+changed Input rows and the new `InputControl` row are pending independent
+source review and runtime qualification; the prior Input approvals are
+retained as historical source approvals. No story was added, no scanner rule
+changed and no runtime coverage is claimed.
+
+This is the same bounded renderer consolidation as the Badge row above, not a
+primitive migration. Consumers still import `Input` from the same modules, so
+`2305-primitive-importers.tsv` is unchanged. That census remains a source
+import inventory, not proof that the historical 19 production importers have
+all migrated. Browser acceptance remains pending.
+
+### Select renderer consolidation
+
+The production Select adapter and UI Select now use one shared selected-value
+renderer (`shared/components/SelectValue.jsx`). Each adapter keeps its own
+props, defaults and exports, its relative wrapper markup and class strings, its
+`useId` identifiers, ref forwarding, caller spread precedence, its listbox
+markup, its keyboard and ARIA contracts, and its change payload: the production
+adapter emits `onChange({ target: { value } })` and the UI adapter emits the
+selected value itself.
+
+The shared renderer also keeps the difference between the two lanes. The
+production adapter's trigger used `selected.icon && ...`, so a falsy `0` icon
+rendered the literal `0` there, while the UI adapter used a conditional and
+rendered nothing for every falsy icon. The production adapter passes its own
+icon through as the renderer's `iconFallback`, so both lanes keep their
+original output. The focused tests
+(`tests/unit/select-shared-value.test.js`) cover the shared renderer and both
+adapters for a selected option that carries no icon, a zero, empty and false
+icon, the exact selected icon classes and aria, the placeholder, and the change
+payload of each lane.
+
+The canonical inventory was regenerated from the built Storybook index. The
+changed Select and listbox rows and the new `SelectValue` row are pending
+independent source review and runtime qualification; the prior Select approvals
+are retained as historical source approvals. The production Select story
+association is carried with its current source hashes and stays pending. No
+story was added, no scanner rule changed and no runtime coverage is claimed.
+
+This is the same bounded renderer consolidation as the Badge and Input rows
+above, not a primitive migration. Consumers still import `Select` from the same
+modules, so `2305-primitive-importers.tsv` is unchanged. That census remains a
+source import inventory, not proof that the historical 19 production importers
+have all migrated. Browser acceptance remains pending.
+
+Remaining renderer work in this row: the two adapters still carry separate
+trigger, listbox and option renderers, and the broader `shared/ui` primitive
+migration is still incomplete.

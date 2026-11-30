@@ -1,3 +1,4 @@
+import NativeButton from "../../components/ButtonRenderer.jsx";
 import { forwardRef } from "react";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import AnimateButton from "@/shared/ui/v5/motion/AnimateButton.jsx";
@@ -95,13 +96,9 @@ const Button = forwardRef(function Button({
     .join(" ");
 
   return (
-    <button ref={ref}
-      {...rest}
-      type={type}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      className={classes}
-    >
+    <NativeButton ref={ref} rest={rest} type={type} disabled={disabled || loading}
+      loading={loading} className={classes}>
+
       {loading ? (
         <ButtonIcon name="progress_activity" spin />
       ) : icon ? (
@@ -109,7 +106,7 @@ const Button = forwardRef(function Button({
       ) : null}
       {children}
       {iconTrailing ? <ButtonIcon name={iconTrailing} /> : null}
-    </button>
+    </NativeButton>
   );
 });
 

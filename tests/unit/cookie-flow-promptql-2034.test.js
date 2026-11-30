@@ -329,23 +329,13 @@ describe("promptql public route dispatch (#2034)", () => {
     for (const terminal of ["[DONE]", "message_stop", '"finish_reason":"stop"', "end_turn", "synthetic reply", "partial upstream text"]) expect(text).not.toContain(terminal);
   }
   /**
-   * Deterministic scheduler for the token-exchange deadline cases.
+   * Controlled timer pump for the token-exchange deadline cases.
    *
-   * The real handler, executor, account loop and storage run unchanged; only the
-   * clock and the approved retry-jitter source are controlled, so the outcome
-   * no longer depends on host CPU load.
-   *
-   * The gateway does host-bound work before it reaches the vendor (request
-   * parsing, credential, proxy and account resolution). That work must not be
-   * charged to the clock: on a loaded host it can take longer than the 2 s
-   * keepalive threshold, and charging it would reproduce exactly the race this
-   * case must stay clear of. The pump therefore yields with a real macrotask
-   * until `reachedVendor()` reports the first vendor call, and only then
-   * advances the controlled clock. The elapsed time therefore measures the
-   * clock is advanced in 1 ms steps after the vendor boundary. The fast-path
-   * keepalive contract is observed when dispatch returns its response head;
-   * body consumption is a later phase and must not decide whether that head
-   * was committed before the threshold.
+   * The handler, executor, account loop and storage run unchanged. Before
+   * the first vendor call the pump yields through a captured native timer;
+   * afterwards it advances fake timers, including deadlines and retry waits.
+   * Async stream and storage work can also run between those advances, so
+   * fake elapsed time must not be described as scheduled delays alone.
    */
   async function pumpControlledClock(promise, { reachedVendor, stepMs = 1, maxSteps = 8000 } = {}) {
     let settled = false, value, failure;
@@ -369,7 +359,7 @@ describe("promptql public route dispatch (#2034)", () => {
     const jitter = vi.spyOn(Math, "random").mockReturnValue(random);
     try { return await work(); } finally { jitter.mockRestore(); vi.useRealTimers(); }
   }
-  it("advances a real timer past the keepalive boundary without compressing its deadline", async () => {
+  it("advances a fake timer past the keepalive boundary without compressing its deadline", async () => {
     await withControlledClock(0, async () => {
       const started = Date.now();
       await pumpControlledClock(new Promise((resolve) => setTimeout(resolve, 2001)), { stepMs: 2001 });
@@ -565,25 +555,23 @@ describe("promptql public route dispatch (#2034)", () => {
         const calls = vendor(flow, { exchange: () => { reachedVendor = true; return new Response(new ReadableStream({ start() {}, cancel: cancelled })); } });
         // The deadline case runs on a controlled clock. The three synthetic
         // 100 ms body deadlines and the two existing retry waits (the real
-        // 200 ms lower bound each) always complete before the 2 s keepalive
-        // threshold, whatever the host CPU load happens to be. The expected
+        // 200 ms lower bound each) total 700 ms of scheduled delays. The
+        // complete-body assertion also covers async work between ticks. The expected
         // status stays the original 502: the keepalive wrapper must not
         // commit a stream for this request.
         await withControlledClock(0, async () => {
           const started = Date.now();
           const response = await pumpControlledClock(flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers }), { reachedVendor: () => reachedVendor });
           expect(response.status).toBe(502);
-          // The status head is the observable fast-path boundary. The
-          // scheduled work (three 100 ms body deadlines and two 200 ms retry
-          // waits) stays below 2 s, so this wrapper must not commit a stream.
-          // Measure before reading the body, which is a separate phase.
+          // An additional head check does not replace the complete-body bound.
           expect(Date.now() - started).toBeLessThan(2000);
           noSuccess(await pumpControlledClock(response.text(), { reachedVendor: () => reachedVendor }));
           // Prework remains retryable on the pinned account, but every body is
           // bounded and cancelled and no message has been submitted anywhere.
           expect(calls).toEqual(Array.from({ length: 3 }, () => happy("alice", "alice")[0]));
           expect(cancelled).toHaveBeenCalledTimes(3);
-          // Keep complete response-body consumption under the existing cap.
+          // The accepted fast-path contract includes complete body consumption.
+          expect(Date.now() - started).toBeLessThan(2000);
           expect(Date.now() - started).toBeLessThan(10000);
         });
       });

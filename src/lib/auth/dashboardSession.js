@@ -310,7 +310,7 @@ export async function getMfaPendingSession(token) {
     if (payload.scope !== MFA_PENDING_SCOPE) return null;
     /** A pending token remains bound to the epoch of its verified first factor. */
     const settings = await getSettings();
-    if (typeof payload.passwordSessionEpoch !== "string" ||
+    if (!isString(payload.passwordSessionEpoch) ||
         payload.passwordSessionEpoch !== (settings.passwordSessionEpoch ?? "initial")) return null;
     if (payload.passkey === true) {
       if (!(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({ passkeyId: payload.passkeyId,

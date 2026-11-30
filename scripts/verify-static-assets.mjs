@@ -6,8 +6,145 @@ import os from "node:os";
 import path from "node:path";
 import { isMainModule } from "./lib/is-main-module.mjs";
 
+const SMOKE_JWT_SECRET = "smoke-jwt-secret-do-not-reuse";
+const SMOKE_API_KEY_SECRET = "smoke-api-key-secret-do-not-reuse";
+
+// Platform runtime the standalone process needs. Every other parent value is
+// dropped: PostgreSQL settings, proxies, Node preload, and provider or
+// publisher credentials.
+const PLATFORM_ENV_KEYS = Object.freeze([
+  "PATH", "PATHEXT", "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC",
+  "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+]);
+
+// The parent selects the build and the path prefix. These are not credentials.
+const BUILD_ENV_KEYS = Object.freeze(["NEXT_DIST_DIR", "DURINDOOR_BASE_PATH"]);
+
+function isNonEmptyString(value) {
+  return Object.prototype.toString.call(value) === "[object String]" && value.length > 0;
+}
+
+function isFunction(value) {
+  const tag = Object.prototype.toString.call(value);
+  return tag === "[object Function]" || tag === "[object AsyncFunction]";
+}
+
+function copyEnv(target, source, keys) {
+  if (!source) return;
+  for (const key of keys) {
+    const value = source[key];
+    if (!isNonEmptyString(value)) continue;
+    target[key] = value;
+  }
+}
+
+// Do not set DURINDOOR_PG_URL, even to an empty string. The driver treats the
+// key's presence as fail-closed PostgreSQL mode. SQLite is selected by the
+// existing DURINDOOR_DATABASE_ENGINE=sqlite path; this does not change that code.
+export function buildStaticSmokeEnv(source, home, dataDir, tmp, cache, port, execPath = process.execPath) {
+  const env = {};
+  copyEnv(env, source, PLATFORM_ENV_KEYS);
+  copyEnv(env, source, BUILD_ENV_KEYS);
+  if (!env.PATH) env.PATH = path.dirname(execPath);
+  env.HOME = home;
+  env.USERPROFILE = home;
+  env.XDG_CONFIG_HOME = path.join(home, "config");
+  env.XDG_CACHE_HOME = cache;
+  env.XDG_DATA_HOME = path.join(home, "data");
+  env.APPDATA = home;
+  env.LOCALAPPDATA = home;
+  env.TMPDIR = tmp;
+  env.TMP = tmp;
+  env.TEMP = tmp;
+  env.NODE_ENV = "production";
+  env.NODE_PATH = "";
+  env.NODE_OPTIONS = "";
+  env.HOSTNAME = "127.0.0.1";
+  env.PORT = String(port);
+  env.DATA_DIR = dataDir;
+  env.JWT_SECRET = SMOKE_JWT_SECRET;
+  env.API_KEY_SECRET = SMOKE_API_KEY_SECRET;
+  env.DURINDOOR_DATABASE_ENGINE = "sqlite";
+  env.NEXT_TELEMETRY_DISABLED = "1";
+  env.DURINDOOR_BROWSER_AUTO_INSTALL = "0";
+  env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+  return env;
+}
+
+// Node leaves exitCode null when a signal killed the child and sets signalCode.
+export function childHasTerminated(child) {
+  if (!child) return false;
+  return (child.exitCode !== null && child.exitCode !== undefined)
+    || (child.signalCode !== null && child.signalCode !== undefined);
+}
+
+function signalChild(child, signal) {
+  try { child.kill(signal); }
+  catch { /* already reaped */ }
+}
+
+function boundedWait(exited, timeoutMs) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    exited.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+// A child that has already exited will not emit "exit" again. Return before
+// waiting. A child that ignores both signals still returns within the budget.
+export async function stopStaticSmokeChild(child, graceMs = 5000, killWaitMs = 2000) {
+  if (!child || childHasTerminated(child)) return;
+  let finished = false;
+  const exited = new Promise((resolve) => {
+    if (!isFunction(child.once)) {
+      resolve();
+      return;
+    }
+    child.once("exit", () => {
+      finished = true;
+      resolve();
+    });
+  });
+  if (childHasTerminated(child) || finished) return;
+  signalChild(child, "SIGTERM");
+  if (childHasTerminated(child) || finished) return;
+  await boundedWait(exited, graceMs);
+  if (childHasTerminated(child) || finished) return;
+  signalChild(child, "SIGKILL");
+  if (childHasTerminated(child) || finished) return;
+  await boundedWait(exited, killWaitMs);
+}
+
+export function createStaticSmokeCleanup(getChild, getDirectory, graceMs = 5000, killWaitMs = 2000) {
+  let pending = null;
+  return function cleanupStaticSmoke() {
+    if (pending) return pending;
+    pending = (async () => {
+      await stopStaticSmokeChild(getChild(), graceMs, killWaitMs);
+      const directory = getDirectory();
+      if (!directory) return;
+      try { fs.rmSync(directory, { recursive: true, force: true }); }
+      catch { /* Temp cleanup must not replace the smoke failure. */ }
+    })();
+    return pending;
+  };
+}
+
+function childFailure(child, startupError) {
+  if (startupError) return new Error(`Server failed to start: ${startupError.message || startupError}`);
+  if (!childHasTerminated(child)) return null;
+  if (child.signalCode !== null && child.signalCode !== undefined) {
+    return new Error(`Server terminated by signal ${child.signalCode}`);
+  }
+  return new Error(`Server exited early with code ${child.exitCode}`);
+}
+
 // Shared by the build-tree check and the relocated installed-artifact check.
-export async function verifyStaticAssets(baseUrl, pageHtml, headers = {}) {
+export async function verifyStaticAssets(baseUrl, pageHtml, headers = {}, fetchImpl) {
+  const request = fetchImpl ?? ((url, init) => fetch(url, init));
   const urls = new Set();
   const pattern = /(?:src|href)="(\/(?!\/)[^"?#]+\.(?:js|css|ico|webmanifest|woff2|svg|png)(?:[?#][^"]*)?)"/g;
   for (const match of pageHtml.matchAll(pattern)) urls.add(match[1]);
@@ -21,7 +158,7 @@ export async function verifyStaticAssets(baseUrl, pageHtml, headers = {}) {
     if (target.origin !== new URL(baseUrl).origin || target.username || target.password) {
       throw new Error(`Asset URL must stay on the artifact origin: ${url}`);
     }
-    const response = await fetch(target, {
+    const response = await request(target, {
       headers, redirect: "manual", signal: AbortSignal.timeout(10000),
     });
     const body = Buffer.from(await response.arrayBuffer());
@@ -68,91 +205,105 @@ function findFreePort() {
   });
 }
 
-async function waitForUrl(url, { timeoutMs = 30000, child } = {}) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (child.exitCode !== null) {
-      throw new Error(`Server exited early with code ${child.exitCode}`);
-    }
+async function waitForUrl(url, timeoutMs, child, request, sleepImpl, now, getStartupError) {
+  const start = now();
+  while (now() - start < timeoutMs) {
+    const failure = childFailure(child, getStartupError());
+    if (failure) throw failure;
     try {
-      const response = await fetch(url, { redirect: "follow" });
+      const response = await request(url, { redirect: "follow" });
       if (response.status < 500) return response.status;
     } catch {
       // server not ready yet
     }
-    await sleep(250);
+    const failureAfter = childFailure(child, getStartupError());
+    if (failureAfter) throw failureAfter;
+    await sleepImpl(250);
   }
+  const failure = childFailure(child, getStartupError());
+  if (failure) throw failure;
   throw new Error(`Server did not respond within ${timeoutMs}ms`);
 }
 
-async function main() {
-  if (!fs.existsSync(SERVER_ENTRY)) {
-    throw new Error(`Standalone server not found at ${SERVER_ENTRY}. Run "npm run build" first.`);
+export async function runStaticAssetSmoke({
+  serverEntry = SERVER_ENTRY,
+  spawnImpl = spawn,
+  fetchImpl,
+  sourceEnv = process.env,
+  execPath = process.execPath,
+  tmpRoot = os.tmpdir(),
+  readinessTimeoutMs = 30000,
+  graceMs = 5000,
+  killWaitMs = 2000,
+  sleepImpl = sleep,
+  now = () => Date.now(),
+  log = (message) => console.log(message),
+  findPort = findFreePort,
+  installSignalHandlers = false,
+} = {}) {
+  if (!fs.existsSync(serverEntry)) {
+    throw new Error(`Standalone server not found at ${serverEntry}. Run "npm run build" first.`);
   }
 
-  const port = await findFreePort();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-smoke-data-"));
+  const port = await findPort();
+  const directory = fs.mkdtempSync(path.join(tmpRoot, "durindoor-static-smoke-"));
+  const home = path.join(directory, "home");
+  const dataDir = path.join(directory, "data");
+  const tmp = path.join(directory, "tmp");
+  const cache = path.join(directory, "cache");
+  for (const dir of [home, path.join(home, "config"), path.join(home, "data"), dataDir, tmp, cache]) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const childEnv = buildStaticSmokeEnv(sourceEnv, home, dataDir, tmp, cache, port, execPath);
   let child = null;
-  let cleanupPromise = null;
-
-  async function cleanup() {
-    if (cleanupPromise) return cleanupPromise;
-    cleanupPromise = (async () => {
-      if (child && child.exitCode === null) {
-        child.kill("SIGTERM");
-        const timer = setTimeout(() => {
-          if (child.exitCode === null) child.kill("SIGKILL");
-        }, 5000);
-        await new Promise((resolve) => child.once("exit", resolve)).finally(() => clearTimeout(timer));
-      }
-      try {
-        fs.rmSync(dataDir, { recursive: true, force: true });
-      } catch {
-        // ignore cleanup errors
-      }
-    })();
-    return cleanupPromise;
+  let startupError = null;
+  const cleanup = createStaticSmokeCleanup(() => child, () => directory, graceMs, killWaitMs);
+  if (installSignalHandlers) {
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+      process.once(signal, () => {
+        cleanup().then(() => process.exit(1));
+      });
+    }
   }
 
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.once(signal, () => cleanup().then(() => process.exit(1)));
-  }
-
+  const request = fetchImpl ?? ((url, init) => fetch(url, init));
   try {
-    const env = {
-      ...process.env,
-      NODE_OPTIONS: "",
-      HOSTNAME: "127.0.0.1",
-      PORT: String(port),
-      DATA_DIR: dataDir,
-      JWT_SECRET: "smoke-jwt-secret-do-not-reuse",
-      API_KEY_SECRET: "smoke-api-key-secret-do-not-reuse",
-    };
-
-    child = spawn(process.execPath, [SERVER_ENTRY], {
-      env,
-      stdio: ["ignore", "inherit", "inherit"],
-    });
+    try {
+      child = spawnImpl(execPath, [serverEntry], {
+        env: childEnv,
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+    } catch (error) {
+      throw new Error(`Server failed to start: ${error?.message || error}`);
+    }
+    if (child && isFunction(child.once)) {
+      child.once("error", (error) => { startupError = error; });
+    }
 
     const baseUrl = `http://127.0.0.1:${port}`;
     const pageUrl = `${baseUrl}/dashboard`;
-    const pageStatus = await waitForUrl(pageUrl, { child });
+    const pageStatus = await waitForUrl(
+      pageUrl, readinessTimeoutMs, child, request, sleepImpl, now, () => startupError,
+    );
     if (pageStatus !== 200) {
       throw new Error(`Page ${pageUrl} returned ${pageStatus}`);
     }
 
-    const pageHtml = await fetch(pageUrl, { redirect: "follow" }).then((r) => r.text());
-    const count = await verifyStaticAssets(baseUrl, pageHtml);
-    console.log(`Static asset smoke OK: ${count} assets, port ${port}`);
+    const pageHtml = await request(pageUrl, { redirect: "follow" }).then((response) => response.text());
+    const count = await verifyStaticAssets(baseUrl, pageHtml, {}, request);
+    log(`Static asset smoke OK: ${count} assets, port ${port}`);
+    return { count, port, directory };
   } finally {
     await cleanup();
   }
 }
 
-if (isMainModule(import.meta.url)) main().then(
-  () => process.exit(0),
-  (error) => {
-    console.error(error?.message || error);
-    process.exit(1);
-  }
-);
+if (isMainModule(import.meta.url)) {
+  runStaticAssetSmoke({ installSignalHandlers: true }).then(
+    () => process.exit(0),
+    (error) => {
+      console.error(error?.message || error);
+      process.exit(1);
+    },
+  );
+}

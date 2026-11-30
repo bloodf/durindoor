@@ -20,7 +20,7 @@ let cachedHeader = "";
 let fetchingHeader = false;
 
 function renderHeader(port, keys, tunnel) {
-  const tunnelEnabled = tunnel?.enabled === true && typeof tunnel.publicUrl === "string" && URL.canParse(tunnel.publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(tunnel.publicUrl);
+  const tunnelEnabled = tunnel?.enabled === true && Object.prototype.toString.call(tunnel.publicUrl) === "[object String]" && URL.canParse(tunnel.publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(tunnel.publicUrl);
   const lines = [];
   if (tunnelEnabled && tunnel.publicUrl) {
     lines.push(`Endpoint: ${COLORS.green}${tunnel.publicUrl}/v1${COLORS.reset}`);

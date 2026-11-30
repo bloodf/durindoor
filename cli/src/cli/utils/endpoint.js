@@ -14,7 +14,7 @@ async function getEndpoint(port) {
   const result = await api.getTunnelStatus();
   const tunnel = result?.success ? result.data?.tunnel : null;
   const publicUrl = tunnel?.publicUrl;
-  const tunnelEnabled = tunnel?.enabled === true && typeof publicUrl === "string" && URL.canParse(publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(publicUrl);
+  const tunnelEnabled = tunnel?.enabled === true && Object.prototype.toString.call(publicUrl) === "[object String]" && URL.canParse(publicUrl) && /^https?:\/\/[^\s/]+(?:\/[^\s]*)?$/i.test(publicUrl);
   
   const endpoint = tunnelEnabled && publicUrl ? `${publicUrl}/v1` : `http://localhost:${port}/v1`;
   return { endpoint, tunnelEnabled };

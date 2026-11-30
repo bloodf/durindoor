@@ -17,3 +17,28 @@ A direct Node assertion run passed for all three selectors, literal retained dia
 ## Remaining full-head work
 
 This is not a full #5133 port. Existing git diff, log, status, ls, tree, dedup, read-numbered, ANSI and truncation changes, their constants and related upstream tests remain unresolved. The README change and upstream edits to the protected tests are not included. Full comparison equivalence and independent review remain outstanding.
+
+## Delivery checkpoint — 2026-11-30
+
+The runtime implementation documented in this runner-slice report was delivered
+in [DurinDoor PR #2828](https://github.com/bloodf/durindoor/pull/2828), public
+commit [`8213230`](https://github.com/bloodf/durindoor/commit/821323012958ed0c4a178fb3a9826ac19795b5a3).
+Its tree `64937f4152517a456a85a86d90a872214729cec8` matches the qualified
+candidate [`e56e5a7`](https://github.com/bloodf/durindoor/commit/e56e5a7bc4b256069eaf376caf51b9e55284acc5)
+exactly. This records delivery of the described RTK runner slice; it does not
+claim byte equivalence or completion of the full upstream #5133 comparison.
+The later [git-diff report](5133-git-diff.md),
+[log/status report](5133-log-status.md),
+[remaining-filters report](5133-remaining-filters.md),
+[Cursor gate fixtures](5133-cursor-full-gate-fixtures.md), and
+[native log/status bounds report](5133-native-log-status-bounds.md), together
+with the frozen dispositions linked above, retain their separate scopes and
+open findings.
+
+The prior full-CI result is bound to qualified `e56e5a7` and the same shipped
+tree: run `47477` passed, with 0 unexpected failures, 8 expected failures and
+116 configured skips across 12 configured batches. It is historical checkpoint
+evidence, not a run on this documentation head or evidence for later private
+changes. This is scoped runtime delivery only; it does not establish v5,
+all-upstream, or release readiness. Current PG18 boot, static/public
+composition/catalog, and PromptQL source acceptance remain separate.

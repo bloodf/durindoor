@@ -416,3 +416,23 @@ exhausted `failed` sentinel are unchanged. `unknown-N` remains for raw ids.
 
 Detail and the private-env counts are in
 [4850-configured-prefix.md](./4850-configured-prefix.md).
+
+## Delivery checkpoint — 2026-11-30
+
+The production caller wiring and configured public-prefix behavior recorded
+above were delivered in [DurinDoor PR #2828](https://github.com/bloodf/durindoor/pull/2828),
+public commit
+[`8213230`](https://github.com/bloodf/durindoor/commit/821323012958ed0c4a178fb3a9826ac19795b5a3).
+Its tree `64937f4152517a456a85a86d90a872214729cec8` matches the qualified
+candidate [`e56e5a7`](https://github.com/bloodf/durindoor/commit/e56e5a7bc4b256069eaf376caf51b9e55284acc5)
+exactly. This records the scoped production-wiring/configured-public-prefix
+delivery described in this report; it does not change the historical F6/F7
+conclusions or expand the raw-id, privacy, error, or accounting guarantees.
+
+The prior full-CI result is bound to qualified `e56e5a7` and the same shipped
+tree: run `47477` passed, with 0 unexpected failures, 8 expected failures and
+116 configured skips across 12 configured batches. It is historical checkpoint
+evidence, not a run on this documentation head or evidence for later private
+changes. This is scoped runtime delivery only; it does not establish v5,
+all-upstream, or release readiness. Current PG18 boot, static/public
+composition/catalog, and PromptQL source acceptance remain separate.

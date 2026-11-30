@@ -112,3 +112,13 @@ it("allows query fallback when multipart model is absent", async () => {
   expect((await send("multipart/form-data; boundary=fixture", raw, "/v1/speech_to_text", "minimax")).status).toBe(200);
   expect(m.fetch).toHaveBeenCalledOnce();
 });
+
+// Parameters require name=value; HTTP OWS is allowed around separators only.
+it.each(["application/json; charset =utf-8", "application/json; charset= utf-8", "application/json; charset\t=\tutf-8"])("rejects whitespace around parameter equals: %s", async (type) => {
+  expect((await send(type, '{"model":"allowed"}')).status).toBe(400);
+  expect(m.fetch).not.toHaveBeenCalled();
+});
+it("allows HTTP whitespace around the parameter separator", async () => {
+  expect((await send("application/json \t; \tcharset=utf-8", '{"model":"allowed"}')).status).toBe(200);
+  expect(m.fetch).toHaveBeenCalledOnce();
+});

@@ -66,13 +66,21 @@ docker compose up -d durindoor
 docker compose logs --tail 100 durindoor
 ```
 
-Compose mounts the named volume `durindoor-data` at `/app/data`. It does not define a DurinDoor health check. PostgreSQL profiles are optional and have their own volumes; follow the [Postgres runbook](../operations/postgres.mdx) before starting one.
+Compose mounts the named volume `durindoor-data` at `/app/data`. It defines a liveness health check for the `durindoor` service: `wget -qO- http://127.0.0.1:20128/api/livez` runs every 5 seconds with a 5-second timeout, and 10 consecutive failures mark the container unhealthy. `/api/livez` answers `{"ok":true}` whenever the HTTP server can run the handler, so the check reports that the process is alive and nothing more. It never touches the database, the provider catalog, or provider connections, so a healthy result does not mean the gateway is ready to serve inference. Compose records the unhealthy status without restarting the container, and `restart: always` still applies when the process exits. PostgreSQL profiles are optional and have their own volumes; follow the [Postgres runbook](../operations/postgres.mdx) before starting one.
 
 The default `docker-compose.yml` does not require a PostgreSQL password. To start a PostgreSQL profile, download `docker-compose.postgres.yml` alongside it, set `POSTGRES_PASSWORD` in `.env`, and include both files. For example:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.postgres.yml --profile postgres18 up -d
 ```
+
+## Optional PostgreSQL profiles
+
+The PostgreSQL profiles are opt-in and network-scoped. They publish no host port: the clusters listen on the Compose network only, and the gateway reaches them at the service name, such as `postgres18:5432`. Add your own `ports` mapping to a local override file if you need host access, and bind it to loopback.
+
+The profiles differ in data layout. PostgreSQL 18 stores its data directory at `/var/lib/postgresql/18/docker`, so the `durindoor-pg18-data` volume is mounted at `/var/lib/postgresql`. PostgreSQL 16 and 17 keep `/var/lib/postgresql/data` and their existing volume names. Mounting a PostgreSQL 18 volume at `/var/lib/postgresql/data` makes the image refuse to start.
+
+PostgreSQL 18 runs with `-c io_method=worker` and `-c io_workers=8` on the server command line. Those are server settings, not `initdb` options, and they stay off on the 16 and 17 profiles. An existing PostgreSQL 18 volume keeps its data where it was; moving it needs operator planning. See the [Postgres runbook](../operations/postgres.mdx) for the layout, the supported tunables, and the volume migration notes.
 
 The image includes the shared host mapping required by the MITM DNS process. See [MITM Proxy](../features/mitm.mdx) for host and certificate setup; container networking and hosts-file changes must be configured for the client machine.
 

@@ -1,3 +1,5 @@
+import { parseMediaType } from "../../shared/utils/mediaType.js";
+import { applyEdits, findNodeAtLocation, modify, parseTree } from "jsonc-parser";
 import { parseAutoModel, getAutoModelCandidates } from "../services/autoModel.js";
 import { getApiKeyByKey } from "@/lib/localDb";
 import { credentialDispatchSnapshot } from "@/shared/utils/credentialFingerprint.js";
@@ -18,7 +20,7 @@ import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import * as log from "../utils/logger.js";
-import { isString } from "@/shared/utils/typeChecks.js";
+import { isObject, isString } from "@/shared/utils/typeChecks.js";
 import { ACCEPTED_JOB_HEADER, handleComboChat } from "open-sse/services/combo.js";
 import { supportsVideoGeneration } from "open-sse/handlers/videoGenerationCore.js";
 import {
@@ -266,28 +268,39 @@ async function dispatchSingleModelVideo(body, modelInfo, credentials, request, a
 /**
  * Read the request body once, byte-preserving.
  * JSON bodies are additionally parsed so the `model` provider prefix can be
- * resolved (and stripped) — everything else is forwarded exactly as received.
+ * resolved (and stripped) — unrelated JSON bytes and multipart boundaries stay
+ * intact. Unsupported types fail closed before model-dependent dispatch.
  */
 async function readForwardableBody(request) {
   const contentType = request.headers.get("content-type") || "";
-  if (contentType.includes("application/json")) {
+  const mediaType = parseMediaType(contentType);
+  // Inspect before forwarding: opaque bodies cannot supply enforceable model policy.
+  if (!["application/json", "multipart/form-data"].includes(mediaType)) {
+    return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Unsupported video content type") };
+  }
+  if (mediaType === "application/json") {
     const raw = await request.text();
     let parsed;
     try {
       parsed = JSON.parse(raw);
+      if (!parsed || !isObject(parsed) || Array.isArray(parsed)) throw new Error("Expected object");
+      const tree = parseTree(raw);
+      if (tree.children.filter((property) => property.children?.[0]?.value === "model").length > 1) throw new Error("Ambiguous model");
     } catch {
       return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body") };
     }
     return { raw, parsed, contentType };
   }
-  // Multipart (or any other content type): forward the exact bytes — parsing
+  // Multipart: forward the exact bytes — parsing
   // and re-encoding FormData would change the multipart boundary. A copy is
   // parsed only to read the `model` field that picks the provider.
   const buf = Buffer.from(await request.arrayBuffer());
   let formModel = null;
-  if (contentType.includes("multipart/form-data")) {
+  if (mediaType === "multipart/form-data") {
     try {
-      const value = (await new Response(buf, { headers: { "content-type": contentType } }).formData()).get("model");
+      const form = await new Response(buf, { headers: { "content-type": contentType } }).formData();
+      if (form.getAll("model").length > 1) throw new Error("Ambiguous model");
+      const value = form.get("model");
       formModel = isString(value) ? value : null;
     } catch {
       return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid multipart body") };
@@ -415,8 +428,11 @@ async function submitVideoJob(request, action, billingEpoch, { settings, apiKey,
   let forwardBody = bodyInfo.raw;
   let forwardContentType = bodyInfo.contentType || null;
   if (bodyInfo.parsed && model && bodyInfo.parsed.model !== model) {
-    forwardBody = JSON.stringify({ ...bodyInfo.parsed, model });
-  } else if ((bodyInfo.contentType || "").includes("multipart/form-data") && model && bodyInfo.formModel !== model) {
+    const node = findNodeAtLocation(parseTree(bodyInfo.raw), ["model"]);
+    forwardBody = node
+      ? applyEdits(bodyInfo.raw, [{ offset: node.offset, length: node.length, content: JSON.stringify(model) }])
+      : applyEdits(bodyInfo.raw, modify(bodyInfo.raw, ["model"], model, {}));
+  } else if (parseMediaType(bodyInfo.contentType) === "multipart/form-data" && model && bodyInfo.formModel !== model) {
     // A prefixed, missing, or blank multipart model: send the provider-local
     // id, like a JSON body, so upstream runs the model the gateway chose.
     ({ body: forwardBody, contentType: forwardContentType } = await withMultipartModel(bodyInfo.raw, bodyInfo.contentType, model));

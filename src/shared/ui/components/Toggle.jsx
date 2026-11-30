@@ -1,3 +1,4 @@
+import SwitchRenderer from "./SwitchRenderer";
 import useSwitchDescription from "./useSwitchDescription";
 
 /**
@@ -59,21 +60,23 @@ export default function Toggle({
   ].join(" ");
 
   const switchButton = (
-    <button
-      {...rest}
-      type="button"
-      role="switch"
-      id={switchId}
-      aria-checked={checked}
-      aria-describedby={mergedDescribedBy}
-      disabled={disabled}
-      onClick={() => onChange?.(!checked)}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full outline-none focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-60"
+    <SwitchRenderer
+      trackClassName={trackClassName}
+      knobClassName={knobClassName}
+      hideTrack={false}
+      buttonProps={{
+        ...rest,
+        'type': "button",
+        'role': "switch",
+        'id': switchId,
+        'aria-checked': checked,
+        'aria-describedby': mergedDescribedBy,
+        'disabled': disabled,
+        'onClick': () => onChange?.(!checked),
+        'className': "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full outline-none focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-60"
+      }}
     >
-      <span className={trackClassName}>
-        <span aria-hidden="true" className={knobClassName} />
-      </span>
-    </button>
+    </SwitchRenderer>
   );
 
   if (!hasText) return switchButton;

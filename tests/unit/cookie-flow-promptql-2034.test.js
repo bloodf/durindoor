@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { createBetterSqliteAdapter } from "../../src/lib/db/adapters/betterSqliteAdapter.js";
 import { MIGRATIONS } from "../../src/lib/db/migrations/index.js";
@@ -24,15 +27,18 @@ const cookies = (who) => names.map((name, i) => ({ name, value: `synthetic-${who
 const header = (who) => cookies(who).map(({ name, value }) => `${name}=${value}`).join("; ");
 const request = (url, body, headers = {}) => new NextRequest(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 let db;
+const fixtureDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "promptql-import-"));
 beforeEach(() => {
   clearPairings();
   vi.stubEnv("BASE_URL", dashboard);
+  vi.stubEnv("DATA_DIR", fixtureDataDir);
   db = createBetterSqliteAdapter(":memory:");
   db.exec("CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   applyVersionedMigrations(db, MIGRATIONS);
   state.getAdapter.mockResolvedValue(db); state.getAdapterSync.mockReturnValue(db); state.access.mockResolvedValue(true);
 });
 afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterAll(() => { fs.rmSync(fixtureDataDir, { recursive: true, force: true }); });
 async function pairing(target) {
   const response = await pair(request(`${dashboard}/api/providers/cookie-import/pairing`, { provider: "promptql", ...target }, { origin: dashboard, "x-9r-cli-token": "synthetic-operator" }));
   expect(response.status).toBe(201);
@@ -336,8 +342,10 @@ describe("promptql public route dispatch (#2034)", () => {
    * case must stay clear of. The pump therefore yields with a real macrotask
    * until `reachedVendor()` reports the first vendor call, and only then
    * advances the controlled clock. The elapsed time therefore measures the
-   * scheduled delays alone (the synthetic 100 ms body deadlines and the
-   * existing retry waits), which is what the keepalive threshold compares.
+   * clock is advanced in 1 ms steps after the vendor boundary. The fast-path
+   * keepalive contract is observed when dispatch returns its response head;
+   * body consumption is a later phase and must not decide whether that head
+   * was committed before the threshold.
    */
   async function pumpControlledClock(promise, { reachedVendor, stepMs = 1, maxSteps = 8000 } = {}) {
     let settled = false, value, failure;
@@ -361,6 +369,13 @@ describe("promptql public route dispatch (#2034)", () => {
     const jitter = vi.spyOn(Math, "random").mockReturnValue(random);
     try { return await work(); } finally { jitter.mockRestore(); vi.useRealTimers(); }
   }
+  it("advances a real timer past the keepalive boundary without compressing its deadline", async () => {
+    await withControlledClock(0, async () => {
+      const started = Date.now();
+      await pumpControlledClock(new Promise((resolve) => setTimeout(resolve, 2001)), { stepMs: 2001 });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(2001);
+    });
+  });
   /** Parse an SSE body into `{ event, data }` frames. */
   function sseFrames(text) {
     return text.split("\n\n").filter((block) => block.trim()).map((block) => {
@@ -558,15 +573,17 @@ describe("promptql public route dispatch (#2034)", () => {
           const started = Date.now();
           const response = await pumpControlledClock(flow.dispatch({ model: MODEL, anthropic, stream, id: alice.id, headers }), { reachedVendor: () => reachedVendor });
           expect(response.status).toBe(502);
+          // The status head is the observable fast-path boundary. The
+          // scheduled work (three 100 ms body deadlines and two 200 ms retry
+          // waits) stays below 2 s, so this wrapper must not commit a stream.
+          // Measure before reading the body, which is a separate phase.
+          expect(Date.now() - started).toBeLessThan(2000);
           noSuccess(await pumpControlledClock(response.text(), { reachedVendor: () => reachedVendor }));
           // Prework remains retryable on the pinned account, but every body is
           // bounded and cancelled and no message has been submitted anywhere.
           expect(calls).toEqual(Array.from({ length: 3 }, () => happy("alice", "alice")[0]));
           expect(cancelled).toHaveBeenCalledTimes(3);
-          // The scheduled work (three 100 ms body deadlines plus two 200 ms
-          // retry waits) stays below the 2 s keepalive threshold, so the
-          // wrapper never gets the chance to commit a stream for this request.
-          expect(Date.now() - started).toBeLessThan(2000);
+          // Keep complete response-body consumption under the existing cap.
           expect(Date.now() - started).toBeLessThan(10000);
         });
       });

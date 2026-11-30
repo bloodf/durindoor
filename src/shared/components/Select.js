@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import SelectValue from "./SelectValue.jsx";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/utils/cn";
 import { isUndefined } from "@/shared/utils/typeChecks";
@@ -233,12 +234,7 @@ export default function Select({
           selectClassName
         )}
       >
-        {selected ? (
-          <span className="flex min-w-0 items-center gap-2">
-            {selected.icon && <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none text-dd-muted">{selected.icon}</span>}
-            <span className="truncate">{selected.label}</span>
-          </span>
-        ) : <span className="truncate text-dd-subtle">{placeholder}</span>}
+        <SelectValue selected={selected} placeholder={placeholder} iconFallback={selected?.icon} />
         <span aria-hidden="true" className={`material-symbols-outlined shrink-0 text-[18px] leading-none text-dd-muted transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}>expand_more</span>
       </button>
       {listbox}

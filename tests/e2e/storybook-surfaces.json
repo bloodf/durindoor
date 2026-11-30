@@ -56410,12 +56410,12 @@
       "id": "src/shared/components/SegmentedControl.js#SegmentedControl",
       "sourcePath": "src/shared/components/SegmentedControl.js",
       "symbol": "SegmentedControl",
-      "sourceSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+      "sourceSha256": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: SegmentedControl maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-actions-segmentedcontrol--default",
         "production-shared-actions-segmentedcontrol--usage-overview-details",
@@ -56425,15 +56425,7 @@
         "production-shared-actions-segmentedcontrol--ltr-keyboard",
         "production-shared-actions-segmentedcontrol--rtl-keyboard"
       ],
-      "approvedScenarioIds": [
-        "production-shared-actions-segmentedcontrol--default",
-        "production-shared-actions-segmentedcontrol--usage-overview-details",
-        "production-shared-actions-segmentedcontrol--disabled-option",
-        "production-shared-actions-segmentedcontrol--per-option-icon",
-        "production-shared-actions-segmentedcontrol--large-size",
-        "production-shared-actions-segmentedcontrol--ltr-keyboard",
-        "production-shared-actions-segmentedcontrol--rtl-keyboard"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-actions-segmentedcontrol--default",
@@ -56443,7 +56435,7 @@
             "visual"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "Default renders RANGE_OPTIONS with 7d initial value and asserts radio 7D is checked.",
@@ -56458,7 +56450,7 @@
             "visual"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "UsageOverviewDetails renders consumer options Overview and Details with Overview selected.",
@@ -56473,7 +56465,7 @@
             "visual"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "DisabledOption renders RANGE_OPTIONS and asserts 1D checked and 3M disabled.",
@@ -56488,7 +56480,7 @@
             "visual"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "PerOptionIcon renders Grid and List options with Grid selected; icon spans are aria-hidden.",
@@ -56503,7 +56495,7 @@
             "visual"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "LargeSize renders default RANGE_OPTIONS using size lg.",
@@ -56519,7 +56511,7 @@
             "interaction"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "LtrKeyboard renders ltr controls and play traverses enabled radio options, skipping disabled 3M.",
@@ -56535,7 +56527,7 @@
             "interaction"
           ],
           "sourceHashes": {
-            "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+            "src/shared/components/SegmentedControl.js": "19dab798006604d966e756e148560b2bcf9ebab523e8f3dfb8b8f0817c465fbe",
             "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
           },
           "proposedSourceEvidence": "RtlKeyboard renders rtl controls and play uses reversed ArrowLeft and ArrowRight traversal between 1D and 7D.",
@@ -56544,16 +56536,146 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: SegmentedControl maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "proposedSourceReviewNotes": "Current source/CSF audit: SegmentedControl maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-actions-segmentedcontrol--default",
+            "production-shared-actions-segmentedcontrol--usage-overview-details",
+            "production-shared-actions-segmentedcontrol--disabled-option",
+            "production-shared-actions-segmentedcontrol--per-option-icon",
+            "production-shared-actions-segmentedcontrol--large-size",
+            "production-shared-actions-segmentedcontrol--ltr-keyboard",
+            "production-shared-actions-segmentedcontrol--rtl-keyboard"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-actions-segmentedcontrol--default",
+              "storyId": "production-shared-actions-segmentedcontrol--default",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--default",
+              "axes": [
+                "visual"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "Default renders RANGE_OPTIONS with 7d initial value and asserts radio 7D is checked.",
+              "expectedVisibleText": "7D",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--usage-overview-details",
+              "storyId": "production-shared-actions-segmentedcontrol--usage-overview-details",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--usage-overview-details",
+              "axes": [
+                "visual"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "UsageOverviewDetails renders consumer options Overview and Details with Overview selected.",
+              "expectedVisibleText": "Overview",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--disabled-option",
+              "storyId": "production-shared-actions-segmentedcontrol--disabled-option",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--disabled-option",
+              "axes": [
+                "visual"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "DisabledOption renders RANGE_OPTIONS and asserts 1D checked and 3M disabled.",
+              "expectedVisibleText": "3M",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--per-option-icon",
+              "storyId": "production-shared-actions-segmentedcontrol--per-option-icon",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--per-option-icon",
+              "axes": [
+                "visual"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "PerOptionIcon renders Grid and List options with Grid selected; icon spans are aria-hidden.",
+              "expectedVisibleText": "Grid",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--large-size",
+              "storyId": "production-shared-actions-segmentedcontrol--large-size",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--large-size",
+              "axes": [
+                "visual"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "LargeSize renders default RANGE_OPTIONS using size lg.",
+              "expectedVisibleText": "7D",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--ltr-keyboard",
+              "storyId": "production-shared-actions-segmentedcontrol--ltr-keyboard",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--ltr-keyboard",
+              "axes": [
+                "visual",
+                "interaction"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "LtrKeyboard renders ltr controls and play traverses enabled radio options, skipping disabled 3M.",
+              "expectedVisibleText": "All",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            },
+            {
+              "id": "production-shared-actions-segmentedcontrol--rtl-keyboard",
+              "storyId": "production-shared-actions-segmentedcontrol--rtl-keyboard",
+              "runtimeArtifactId": "production-shared-actions-segmentedcontrol--rtl-keyboard",
+              "axes": [
+                "visual",
+                "interaction"
+              ],
+              "sourceHashes": {
+                "src/shared/components/SegmentedControl.js": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7",
+                "src/shared/components/SegmentedControl.stories.jsx": "665b8fdd6a2511c47f4ecdce2c28782b60df1e154836ae85fc87d81af97ce8ec"
+              },
+              "proposedSourceEvidence": "RtlKeyboard renders rtl controls and play uses reversed ArrowLeft and ArrowRight traversal between 1D and 7D.",
+              "expectedVisibleText": "7D",
+              "expectedSha256": "4e9492e5962d8c98ba1142a4a96e629346c3e9e30fc79c45e9fbbf6768c877d7"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: SegmentedControl maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/components/Select.js#Select",
@@ -57742,7 +57864,7 @@
       "id": "src/shared/components/Toggle.js#Toggle",
       "sourcePath": "src/shared/components/Toggle.js",
       "symbol": "Toggle",
-      "sourceSha256": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+      "sourceSha256": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -57768,7 +57890,7 @@
             "sizes"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "States renders labeled and aria-labeled switches in checked, unchecked, disabled, sm, md, and lg states. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57785,7 +57907,7 @@
             "icon-only active switch"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "ConnectionRowActiveSwitch renders checked small switch with ariaLabel Disable connection. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57802,7 +57924,7 @@
             "icon-only live switch"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "TimelineLiveToggle renders checked switch named Live timeline updates. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57819,7 +57941,7 @@
             "controlled transition"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "WorkingState clicks Live timeline updates and asserts component-owned output Live updates on.",
@@ -57833,7 +57955,7 @@
             "RTL geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "RtlKnob renders checked icon-only switch with RTL direction; knob itself is aria-hidden geometry. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -57965,7 +58087,7 @@
       "id": "src/shared/components/Toggle.js#switchButton",
       "sourcePath": "src/shared/components/Toggle.js",
       "symbol": "switchButton",
-      "sourceSha256": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+      "sourceSha256": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -57986,7 +58108,7 @@
             "switch control geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "Toggle's switchButton is rendered for every state; labeled variant wires Enable request logging to button. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -58003,7 +58125,7 @@
             "click"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "WorkingState clicks switchButton by accessible label and changes checked state. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -58020,7 +58142,7 @@
             "RTL geometry"
           ],
           "sourceHashes": {
-            "src/shared/components/Toggle.js": "62b182358f901efe86ebfb34cb218d541465fe8ef88eb72f6c437beb67c1f08d",
+            "src/shared/components/Toggle.js": "5d0ea646df691b5bb2e3ba0db33eab7190c60b55f6980ad5d0d3a7e18998b9fc",
             "src/shared/components/Toggle.stories.jsx": "a516bb4584ae212afff2f19e2c9f13dcd0ee67fdc2698275d484ac39c1a5f242"
           },
           "proposedSourceEvidence": "RtlKnob's only component output is switchButton, named RTL checked toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -64927,10 +65049,50 @@
       "runtimeStatus": "pending"
     },
     {
+      "id": "src/shared/ui/components/SegmentRenderer.jsx#SegmentRenderer",
+      "sourcePath": "src/shared/ui/components/SegmentRenderer.jsx",
+      "symbol": "SegmentRenderer",
+      "sourceSha256": "715f46d2272ed7d8ec2e2962cdaa733231c1b5b95908462b7b2fa4f7f57121d7",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
+      "id": "src/shared/ui/components/SegmentRenderer.jsx#glyph",
+      "sourcePath": "src/shared/ui/components/SegmentRenderer.jsx",
+      "symbol": "glyph",
+      "sourceSha256": "715f46d2272ed7d8ec2e2962cdaa733231c1b5b95908462b7b2fa4f7f57121d7",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/shared/ui/components/SegmentedControl.jsx#SegmentedControl",
       "sourcePath": "src/shared/ui/components/SegmentedControl.jsx",
       "symbol": "SegmentedControl",
-      "sourceSha256": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+      "sourceSha256": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -64953,7 +65115,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+            "src/shared/ui/components/SegmentedControl.jsx": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export default directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -64968,7 +65130,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+            "src/shared/ui/components/SegmentedControl.jsx": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export with icons directly renders visible canvas text 'List', 'Grid', 'Board'.",
@@ -64982,7 +65144,7 @@
             "size"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+            "src/shared/ui/components/SegmentedControl.jsx": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export small directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -64996,7 +65158,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+            "src/shared/ui/components/SegmentedControl.jsx": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled control directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -65010,7 +65172,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/SegmentedControl.jsx": "6f4b7159a91d9c282ee4948f7c34d211fae0bde0fda8a0d7e250af8eb840c3be",
+            "src/shared/ui/components/SegmentedControl.jsx": "03e90d3d7b1e380020a0adaf15faac4234ae609b93bab25e63ad8118f78f350e",
             "src/shared/ui/components/SegmentedControl.stories.jsx": "b17e5c9f97ca20ff186ea88a1ea83178d967002bf539653ebcd52f168f6a6a49"
           },
           "proposedSourceEvidence": "SegmentedControl.stories.jsx export disabled option directly renders visible canvas text 'All', 'Active', 'Archived'.",
@@ -65911,6 +66073,26 @@
       "runtimeStatus": "pending"
     },
     {
+      "id": "src/shared/ui/components/SwitchRenderer.jsx#SwitchRenderer",
+      "sourcePath": "src/shared/ui/components/SwitchRenderer.jsx",
+      "symbol": "SwitchRenderer",
+      "sourceSha256": "b27477bb5a8fd311633e64f0f2159cc24f304034efdcc86aa07aeec444ede56d",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/shared/ui/components/Tabs.jsx#Tabs",
       "sourcePath": "src/shared/ui/components/Tabs.jsx",
       "symbol": "Tabs",
@@ -66186,7 +66368,7 @@
       "id": "src/shared/ui/components/Toggle.jsx#Toggle",
       "sourcePath": "src/shared/ui/components/Toggle.jsx",
       "symbol": "Toggle",
-      "sourceSha256": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+      "sourceSha256": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -66213,7 +66395,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Default resolves to durin-ds-choice-toggle--default; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -66227,7 +66409,7 @@
             "checked"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Off resolves to durin-ds-choice-toggle--off; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -66242,7 +66424,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export On resolves to durin-ds-choice-toggle--on; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -66259,7 +66441,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Sizes resolves to durin-ds-choice-toggle--sizes; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -66278,7 +66460,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export Disabled resolves to durin-ds-choice-toggle--disabled; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -66296,7 +66478,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Toggle.stories.jsx meta title Durin DS/Choice/Toggle export SettingsCard resolves to durin-ds-choice-toggle--settings-card; its actual production component parent reaches src/shared/ui/components/Toggle.jsx#Toggle.",
@@ -66501,7 +66683,7 @@
       "id": "src/shared/ui/components/Toggle.jsx#switchButton",
       "sourcePath": "src/shared/ui/components/Toggle.jsx",
       "symbol": "switchButton",
-      "sourceSha256": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+      "sourceSha256": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -66522,7 +66704,7 @@
             "labeled-parent"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Toggle.jsx": "6624fb50a351ab41862636c22657b52a5d71673d17253d1f792163ee8a40857f",
+            "src/shared/ui/components/Toggle.jsx": "89f8abacd4ebb15ccae5d2ee4829077f6ee6fdc27635906e98637066b63775f0",
             "src/shared/ui/components/Toggle.stories.jsx": "8b554bda9664e7e9396c19e8d0f5ac7637f1fd7371adde6a2669b6ed715e7dc0"
           },
           "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
@@ -107867,9 +108049,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "6000de90a40bdf9d7251b7cfa38437a0e21c8efc2fd793704070f744d897f3e2",
-    "pendingRows": 498,
-    "retainedApprovedRows": 180,
+    "sourceCensusSha256": "54cbe8165cc032e81709b04c3350a86d66f61ab89abdaffdd826533114b6b9c0",
+    "pendingRows": 502,
+    "retainedApprovedRows": 179,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"
   }

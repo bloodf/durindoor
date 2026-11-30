@@ -4,10 +4,12 @@
 // - RPM and TPM are in-memory sliding 60s windows per process, so they are
 //   exact for one instance and per-instance behind a balancer. RPM counts a
 //   request when it is admitted; TPM counts tokens when usage is recorded.
-// - Token, request and cost windows sum usageHistory, which already holds one
-//   row per request with its cost, so it doubles as the per-request cost
-//   ledger. It is written after a response completes, so requests already in
-//   flight can overshoot these limits and TPM.
+// - Token, request and cost windows sum usageHistory plus the compact
+//   allowance ledger. History holds one row per request that retention has
+//   not yet deleted. The ledger holds the day, week, and month counts from
+//   history retention already removed, with no request payload. The two do
+//   not overlap. Usage is written after a response completes, so requests
+//   already in flight can overshoot these limits and TPM.
 // - Day, week (Monday start) and month follow server local time, like usageDaily and the
 //   existing daily token limit.
 //
@@ -77,6 +79,11 @@ if (!state.listening) {
     const scope = apiKeyId || state.aliases.get(apiKey) || resolveKeyIdSync(apiKey) || apiKey;
     state.usage.delete(scope);
     if (tokens > 0) state.tokens.set(scope, [...recentTokens(scope), { at: Date.now(), tokens }]);
+  });
+  // Retention and an explicit history reset can change every key's windows
+  // at once. A missing secret must not do that: usage events always carry one.
+  statsEmitter.on("apiKeyUsageFlush", () => {
+    state.usage.clear();
   });
   state.listening = true;
 }

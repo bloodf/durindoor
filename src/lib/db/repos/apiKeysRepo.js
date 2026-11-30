@@ -4,6 +4,7 @@ import { isApiKeyExpired, normalizeApiKeyExpiresAt } from "@/shared/utils/apiKey
 import { mergeApiKeyPolicy, normalizeApiKeyPolicy } from "../helpers/apiKeyPolicy.js";
 import { apiKeyUsageScope } from "../helpers/apiKeyAttribution.js";
 import { getCommittedTokenCount } from "../helpers/committedTokens.js";
+import { preservedCommittedTokens } from "../helpers/usageWindowLedger.js";
 
 /**
  * API key repository.
@@ -229,7 +230,7 @@ export async function getApiKeyUsageLimitStatus(key, now = new Date(), apiKeyId 
   // scoped association through the secret. The branches are disjoint, so a row
   // is never counted twice.
   const scope = apiKeyUsageScope(db, { apiKeyId: row.id, apiKey: key });
-  const usedTokens = db.all(
+  const historyTokens = db.all(
     `SELECT promptTokens, completionTokens, tokens FROM usageHistory WHERE ${scope.clause} AND timestamp >= ?`,
     [...scope.params, start]
   ).reduce((total, usage) => {
@@ -237,6 +238,9 @@ export async function getApiKeyUsageLimitStatus(key, now = new Date(), apiKeyId 
     try {tokens = usage.tokens ? JSON.parse(usage.tokens) : {};} catch {tokens = {};}
     return total + getCommittedTokenCount(tokens, usage);
   }, 0);
+  // History the retention sweep already deleted still counts for this local
+  // day when the sweep folded it. The two stores do not overlap.
+  const usedTokens = historyTokens + preservedCommittedTokens(db, row.id, start);
   return {
     enforced: true,
     exceeded: usedTokens >= limit,

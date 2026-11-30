@@ -23,6 +23,13 @@ import {
   apiKeyUsageScope, hasStableApiKeyIdColumn, resolveUsageApiKeyIdSync,
   upsertUsageLastSeen, usageHistoryKeyColumnsSql, usageKeyIdentity, usageKeyStatsKey,
 } from "../helpers/apiKeyAttribution.js";
+import { getCommittedTokenCount } from "../helpers/committedTokens.js";
+import {
+  adjustPreservedWindow,
+  clearPreservedLedger,
+  preservePrunedWindowAccounting,
+  sumPreservedWindows,
+} from "../helpers/usageWindowLedger.js";
 import { QUOTA_WRITE_LOCK_SQL, QUOTA_WRITE_LOCK_SQL_PG } from "./quotaSql.js";
 import { normalizeTokenSaverEvent, aggregateTokenSaverEvents, tokenSaverEventColumns } from "open-sse/rtk/index.js";
 import { isNumber, isObject, isString } from "../../../shared/utils/typeChecks.js";
@@ -918,7 +925,18 @@ export async function saveRequestUsage(entry) {
           // History holding the accepted row was pruned or reset; lifetime totals were not.
           const receipt = !accepted && acceptedReceiptSync(db, usageEventId);
           if (receipt) {
-            adjustApiKeyUsageSync(db, receipt.apiKeyId, { tokens: entry.tokens.total_tokens, cost: entry.cost ?? 0, unknownCostRequests: (entry.cost === null ? 1 : 0) - 1 });
+            // Lifetime totals survive a prune on their own. The compact ledger
+            // only changes when this sweep folded the accepted row; a missing
+            // day was removed by an explicit reset and stays removed.
+            const unknownCostRequests = (entry.cost === null ? 1 : 0) - 1;
+            adjustApiKeyUsageSync(db, receipt.apiKeyId, { tokens: entry.tokens.total_tokens, cost: entry.cost ?? 0, unknownCostRequests });
+            adjustPreservedWindow(db, receipt.apiKeyId, receipt.dateKey, {
+              inputTokens: promptTokens,
+              outputTokens: completionTokens,
+              cost: entry.cost ?? 0,
+              unknownCostRequests,
+              committedTokens: getCommittedTokenCount(entry.tokens),
+            });
             setUsageEventReceiptSync(db, usageEventId, "1");
             settled = true;
           }
@@ -1041,6 +1059,10 @@ export async function retractAcceptedUsage({ usageEventId, billingEpoch }) {
       addDayDeltaSync(db, row, { tokens: {}, cost: 0, requests: -1, unknownCostRequests: -1 }, getOrCreateUsageIdentitySalt(db));
       refreshLastSeenSync(db, row);
       db.run(`UPDATE _meta SET value = CAST(CAST(value AS BIGINT) - 1 AS TEXT) WHERE key = 'totalRequestsLifetime'`);
+    } else if (receipt.dateKey) {
+      // The history row was already folded. Decrement that day in place.
+      // Do not insert a row a reset has already removed.
+      adjustPreservedWindow(db, receipt.apiKeyId, receipt.dateKey, { requests: -1, unknownCostRequests: -1 });
     }
     adjustApiKeyUsageSync(db, receipt.apiKeyId, { requests: -1, unknownCostRequests: -1 });
     setUsageEventReceiptSync(db, storageId, "1");
@@ -1053,14 +1075,18 @@ export async function retractAcceptedUsage({ usageEventId, billingEpoch }) {
 }
 
 // Usage totals for one API key: today, optionally this week, and this month
-// (used by per-key limits). One scan from the earliest window start covers all.
-// COALESCE preserves historical NULL provider/status rows; only explicit MCP errors are exempt.
+// (used by per-key limits). One scan from the earliest window start covers the
+// history still stored. A retention sweep moves older rows that can still
+// affect an open allowance into the compact ledger first; those counts are
+// added here. A row is in one store or the other, so the two sums do not
+// overlap. COALESCE preserves historical NULL provider/status rows; only
+// explicit MCP gateway errors are exempt, in both stores.
 //
 // The window belongs to the key, not to its secret. Rows carrying the stable
 // key id are counted directly; legacy rows without one keep their existing
-// scoped association through the stored secret. The two branches are disjoint,
-// so a row is never counted twice, and a later secret change cannot empty a
-// key's window.
+// scoped association through the stored secret. The two history branches are
+// disjoint, so a row is never counted twice, and a later secret change cannot
+// empty a key's window. The ledger is keyed by that same stable id.
 export async function getApiKeyWindowUsageTotals(apiKey, dayStartIso, monthStartIso, apiKeyId = null, weekStartIso = null) {
   const empty = () => ({ inputTokens: 0, outputTokens: 0, requests: 0, cost: 0, unknownCostRequests: 0 });
   const withWeek = Boolean(weekStartIso);
@@ -1105,9 +1131,21 @@ export async function getApiKeyWindowUsageTotals(apiKey, dayStartIso, monthStart
     cost: n(row?.[`cost${cap}`]),
     unknownCostRequests: n(row?.[`unk${cap}`]),
   });
-  const totals = { day: read("Day") };
-  if (withWeek) totals.week = read("Week");
-  totals.month = read("Month");
+  const preserved = sumPreservedWindows(db, resolvedId, windows);
+  const add = (cap, name) => {
+    const history = read(cap);
+    const extra = preserved[name];
+    return {
+      inputTokens: history.inputTokens + extra.inputTokens,
+      outputTokens: history.outputTokens + extra.outputTokens,
+      requests: history.requests + extra.requests,
+      cost: history.cost + extra.cost,
+      unknownCostRequests: history.unknownCostRequests + extra.unknownCostRequests,
+    };
+  };
+  const totals = { day: add("Day", "day") };
+  if (withWeek) totals.week = add("Week", "week");
+  totals.month = add("Month", "month");
   return totals;
 }
 
@@ -1996,12 +2034,23 @@ function rebuildDailyKeyInTx(db, dateKey) {
 /**
  * Delete usage rows, daily rollups and token-saver events recorded before
  * `cutoffMs`, then rebuild the boundary day and the lifetime counter.
+ * Allowance counts that still sit inside an open day, week, or month are
+ * folded into the compact ledger first, in this same transaction.
+ * `nowMs` is the clock those open windows are measured from.
  * Returns the number of usageHistory rows removed.
  */
-function pruneUsageBeforeInTx(db, cutoffMs) {
+function pruneUsageBeforeInTx(db, cutoffMs, nowMs = Date.now()) {
   const cutoffIso = new Date(cutoffMs).toISOString();
   const cutoffDate = new Date(cutoffMs);
   const cutoffKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+  // Lock and fold before the delete, so a concurrent usage insert cannot
+  // land between the read and the removal. Accepted jobs that move into the
+  // ledger keep their local day on the receipt for a later settlement.
+  preservePrunedWindowAccounting(db, cutoffMs, nowMs, (usageEventId, dateKey) => {
+    const receipt = acceptedReceiptSync(db, usageEventId);
+    if (!receipt || receipt.dateKey) return;
+    setUsageEventReceiptSync(db, usageEventId, stringifyJson({ ...receipt, dateKey }));
+  });
   const before = db.get(`SELECT COUNT(*) AS cnt FROM usageHistory WHERE timestamp < ?`, [cutoffIso]);
   backfillUsageEventReceiptsSync(db, cutoffIso);
 
@@ -2037,6 +2086,9 @@ function deleteUsageSinceInTx(db, cutoffMs) {
   const cutoffIso = new Date(cutoffMs).toISOString();
   const cutoffDate = new Date(cutoffMs);
   const cutoffKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+  // An explicit reset clears the allowances it names. Compacted days the
+  // cutoff cannot split are cleared with it.
+  clearPreservedLedger(db, cutoffMs);
   backfillUsageEventReceiptsSync(db, cutoffIso, ">=");
 
   // Delete usageHistory entries within the selected recent window (keep older history)
@@ -2066,17 +2118,29 @@ function deleteUsageSinceInTx(db, cutoffMs) {
   db.run(`INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [String(remaining.cnt)]);
 }
 
-/** Retention sweep entry point: prune everything recorded before `cutoffMs`. */
-export async function pruneUsageOlderThan(cutoffMs) {
+/**
+ * Retention sweep entry point: prune analytics recorded before `cutoffMs`.
+ *
+ * `nowMs` selects which day, week, and month allowances are still open.
+ * It defaults to the wall clock, which is what the hourly sweep uses.
+ * A caller that passes only a historical cutoff still expires allowances
+ * against the real clock. Pass the same clock as the second argument when
+ * the cutoff itself was computed from a chosen instant.
+ * Dashboard history is deleted. Open allowance counts are kept in the
+ * compact ledger. This is not a budget reset.
+ */
+export async function pruneUsageOlderThan(cutoffMs, nowMs = Date.now()) {
   const db = await getAdapter();
   let removed = 0;
   db.transaction(() => {
-    removed = pruneUsageBeforeInTx(db, cutoffMs);
+    removed = pruneUsageBeforeInTx(db, cutoffMs, nowMs);
   });
   if (removed > 0) {
     recentRing.items = recentRing.items.filter((item) => !item?.timestamp || item.timestamp >= new Date(cutoffMs).toISOString());
     statsEmitter.emit("update");
   }
+  // Expiry can change preserved rows even when no history row was deleted.
+  statsEmitter.emit("apiKeyUsageFlush");
   return removed;
 }
 
@@ -2090,7 +2154,8 @@ export async function resetUsageHistory(period) {
   db.transaction(() => {
     if (period === "all") {
       backfillUsageEventReceiptsSync(db);
-      // Delete everything
+      // Delete everything, including allowance counts retained for a sweep.
+      clearPreservedLedger(db, null);
       db.run(`DELETE FROM usageHistory`);
       db.run(`DELETE FROM usageLastSeen`);
       db.run(`DELETE FROM usageDailyRollups`);
@@ -2106,8 +2171,10 @@ export async function resetUsageHistory(period) {
   // Clear in-memory ring buffer
   recentRing.items = [];
 
-  // Emit update so connected clients refresh
+  // Emit update so connected clients refresh. Drop cached window totals too:
+  // a reset is a real allowance clear, and a 10s cache must not keep it.
   statsEmitter.emit("update");
+  statsEmitter.emit("apiKeyUsageFlush");
 }
 
 export async function getRecentLogs(limit = 200) {

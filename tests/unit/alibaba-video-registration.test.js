@@ -3,7 +3,24 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
+import { closeAdapterWithin } from "./helpers/closeAdapterWithin.js";
+
+// Fixture storage isolation: currentDataDir() prefers process.env.DATA_DIR
+// over the mocked DATA_DIR below, so an inherited gate directory is one
+// SQLite file for every fork worker. Claim a private directory before any
+// application import. The per-case m.dir fixture stays. afterAll closes the
+// driver handle before removing this directory and restores DATA_DIR.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  const had = Object.hasOwn(process.env, "DATA_DIR");
+  const previous = process.env.DATA_DIR;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alibaba-video-registration-data-"));
+  process.env.DATA_DIR = dir;
+  return { dir, had, previous };
+});
 
 const m = vi.hoisted(() => ({
   dir: "",
@@ -141,6 +158,16 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { vi.unstubAllGlobals(); fs.rmSync(m.dir, { recursive: true, force: true }); });
+
+afterAll(async () => {
+  try {
+    await closeAdapterWithin(globalThis._dbAdapter, isolated.dir);
+    fs.rmSync(isolated.dir, { recursive: true, force: true });
+  } finally {
+    if (isolated.had) process.env.DATA_DIR = isolated.previous;
+    else delete process.env.DATA_DIR;
+  }
+});
 
 it("shares the canonical adapter and keeps the chat transport and catalog", () => {
   expect(getVideoGenerationAdapter("alibaba")).toBe(adapter);

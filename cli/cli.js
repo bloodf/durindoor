@@ -762,7 +762,13 @@ function startServer(updatePromise, installAccelerator, { foregroundMode = false
       const { ensureTrayRuntime } = require("./hooks/trayRuntime");
       return Promise.resolve(ensureTrayRuntime({ silent: true, asynchronous: true })).then(() => {
         const { initTray } = require("./src/cli/tray/tray");
+        // Some embedded launchers omit the CommonJS filename; autostart can
+        // resolve its package path when it is unavailable.
+        let cliPath;
+        try { cliPath = __filename; } catch {}
         initTray({
+          cliPath,
+          host,
           port,
           // Quit contract: this launcher owns shutdown cleanup. exitAfterCleanup
           // returns false when cleanup is refused (for example, MITM ownership

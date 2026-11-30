@@ -124,10 +124,63 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+// npm package names: lowercase letters, digits, "-", "_" and ".", optionally
+// scoped as "@scope/name". npm forbids a leading "." or "_" and uppercase
+// letters in published packages, so those forms are refused here too.
+const NPM_PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+// SemVer 2.0.0 numeric identifier: "0" or digits without leading zeros.
+const SEMVER_NUMERIC = /^(?:0|[1-9]\d*)$/;
+// SemVer 2.0.0 prerelease identifier: numeric without leading zeros, or
+// alphanumeric (letters, digits, hyphens) holding at least one non-digit.
+const SEMVER_PRERELEASE = /^(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)$/;
+// SemVer 2.0.0 build identifier: alphanumerics and hyphens. Build metadata is
+// never compared, so leading zeros are allowed here.
+const SEMVER_BUILD = /^[0-9a-zA-Z-]+$/;
+
+// A dot-separated identifier list is valid when it is present and every
+// identifier in it is well formed. Empty lists ("1.2.3-", "1.2.3+.",
+// "1.2.3-beta..1") are malformed and rejected.
+function hasValidIdentifiers(list, pattern) {
+  if (list === "") return false;
+  return list.split(".").every((identifier) => pattern.test(identifier));
+}
+
+// Exact SemVer 2.0.0 version: "MAJOR.MINOR.PATCH" with an optional prerelease
+// ("-beta.1") and optional build metadata ("+build.5"). Every component and
+// identifier is validated on its own, so malformed versions ("1.2.03",
+// "1.2.3-beta..1", "1.2.3-.", "1.2.3+.") are refused instead of reaching npm.
+function isExactSemver(version) {
+  const buildSeparator = version.indexOf("+");
+  const build = buildSeparator === -1 ? "" : version.slice(buildSeparator + 1);
+  const beforeBuild = buildSeparator === -1 ? version : version.slice(0, buildSeparator);
+  const prereleaseSeparator = beforeBuild.indexOf("-");
+  const core = prereleaseSeparator === -1 ? beforeBuild : beforeBuild.slice(0, prereleaseSeparator);
+  const prerelease = prereleaseSeparator === -1 ? "" : beforeBuild.slice(prereleaseSeparator + 1);
+
+  const components = core.split(".");
+  if (components.length !== 3) return false;
+  if (!components.every((component) => SEMVER_NUMERIC.test(component))) return false;
+  if (prereleaseSeparator !== -1 && !hasValidIdentifiers(prerelease, SEMVER_PRERELEASE)) return false;
+  if (buildSeparator !== -1 && !hasValidIdentifiers(build, SEMVER_BUILD)) return false;
+  return true;
+}
+
+// Exact-pin invariant: the detached updater may only install a package at one
+// exact, published version. The spec is therefore parsed as exactly
+// "<package-name>@<exact-version>" with nothing before or after it. Ranges
+// ("^1.2.3", "~1.2.3", ">=1.0.0", "1.x", "*"), dist-tags (@latest, @next),
+// paths/URLs ("./pkg", "file:...", "https://..."), whitespace, extra npm
+// arguments and malformed input are all rejected, so npm is never asked to
+// resolve anything that could drift or execute something else. The route
+// builds this exact spec with formatUpdaterPackageSpec() from a normalized
+// semver, so "durindoor@4.11.0" must be accepted.
 function isPinnedInstallSpec(spec) {
-  // Require name@x.y.z (optional prerelease/build). Reject @latest / unversioned.
-  if (!spec || /@latest$/i.test(spec)) return false;
-  return /@.+\d+\.\d+\.\d+/.test(spec);
+  if (!spec || Object.prototype.toString.call(spec) !== "[object String]") return false;
+  const separator = spec.lastIndexOf("@");
+  if (separator <= 0) return false;
+  const name = spec.slice(0, separator);
+  const version = spec.slice(separator + 1);
+  return NPM_PACKAGE_NAME.test(name) && isExactSemver(version);
 }
 
 function runInstall() {

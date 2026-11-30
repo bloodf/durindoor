@@ -15,6 +15,18 @@ const broadcaster = createStatsBroadcaster({ emitter: statsEmitter, compute: (pe
 /**
  * Streams full stats for the requested dashboard period (upstream #3388).
  * Invalid periods are rejected consistently with the REST stats endpoint.
+ *
+ * Lifecycle contract (#2758): releasing what a stream owns and ending the
+ * response body are two separate steps.
+ *   - `dispose()` releases the admission counters, the broadcaster
+ *     subscription and the keepalive timer. It is idempotent, so every exit
+ *     path may call it and the counters drop exactly once.
+ *   - `terminate()` is the server-side termination: it disposes and then
+ *     closes or errors the response controller, so a waiting reader stops
+ *     waiting and EventSource can reconnect instead of hanging forever.
+ * An aborted request or a downstream cancel only disposes, because the
+ * consumer owns that body. An aggregation failure always terminates, because
+ * nobody else would ever end the stream.
  */
 
 export async function GET(request) {
@@ -32,59 +44,110 @@ export async function GET(request) {
   subscribers.set(principal, (subscribers.get(principal) || 0) + 1);
 
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, unsubscribe: null };
+  const state = {
+    disposed: false,
+    finished: false,
+    keepalive: null,
+    unsubscribe: null,
+    abortHandler: null,
+    controller: null,
+  };
 
-  const cleanup = () => {
-    if (state.closed) return;
-    state.closed = true;
+  /** Release everything this stream owns. Idempotent: counters drop once. */
+  const dispose = () => {
+    if (state.disposed) return;
+    state.disposed = true;
     total--;
     const remaining = subscribers.get(principal) - 1;
     if (remaining) subscribers.set(principal, remaining);
     else subscribers.delete(principal);
     state.unsubscribe?.();
-    if (state.keepalive) clearInterval(state.keepalive);
+    state.unsubscribe = null;
+    if (state.keepalive) {
+      clearInterval(state.keepalive);
+      state.keepalive = null;
+    }
+    if (state.abortHandler) request.signal?.removeEventListener?.("abort", state.abortHandler);
   };
 
-  if (request.signal.aborted) cleanup();
-  else request.signal.addEventListener("abort", cleanup, { once: true });
+  /** Mark the response lifecycle as over. Only the first caller wins. */
+  const finish = () => {
+    if (state.finished) return false;
+    state.finished = true;
+    dispose();
+    return true;
+  };
+
+  /** End the response body: error it when the aggregation broke, else close it. */
+  const terminate = (error) => {
+    if (!finish()) return;
+    const controller = state.controller;
+    state.controller = null;
+    if (!controller) return;
+    try {
+      if (error) controller.error(error);
+      else controller.close();
+    } catch {
+      // The consumer already cancelled this body.
+    }
+  };
+
+  /** The consumer is gone (abort or downstream cancel): dispose, leave the body. */
+  const abandon = () => {
+    finish();
+  };
+
+  state.abortHandler = () => abandon();
+  if (request.signal.aborted) abandon();
+  else request.signal.addEventListener("abort", state.abortHandler, { once: true });
 
   const stream = new ReadableStream({
     async start(controller) {
-      if (state.closed) {
-        controller.close();
+      state.controller = controller;
+      if (state.finished) {
+        // The request was aborted before the body started.
+        try {
+          controller.close();
+        } catch {
+          // The body was already closed or cancelled.
+        }
         return;
       }
 
       const push = (stats) => {
-        if (state.closed) return;
+        if (state.disposed) return;
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
         } catch {
-          cleanup();
+          abandon();
         }
       };
-      state.unsubscribe = broadcaster.subscribe(period, { onStats: push, onError: cleanup });
+      state.unsubscribe = broadcaster.subscribe(period, {
+        onStats: push,
+        onError: (error) => terminate(error),
+      });
 
       try {
         const stats = await broadcaster.snapshot(period);
         push(stats);
-      } catch {
-        cleanup();
+      } catch (error) {
+        console.warn(`[usage/stream] stats stream failed for period ${period}: ${error?.message || error}`);
+        terminate(error);
       }
-      if (state.closed) return;
+      if (state.disposed) return;
 
       state.keepalive = setInterval(() => {
-        if (state.closed) { clearInterval(state.keepalive); return; }
+        if (state.disposed) { clearInterval(state.keepalive); return; }
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
         } catch {
-          cleanup();
+          abandon();
         }
       }, 25000);
     },
 
     cancel() {
-      cleanup();
+      abandon();
     },
   });
 

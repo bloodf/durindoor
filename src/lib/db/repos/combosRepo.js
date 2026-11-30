@@ -24,6 +24,20 @@ function normalizeInvariant(data) {
 }
 export class ComboMemberError extends Error {}
 
+/**
+ * Exact-name conflict: another combo already stores this exact name.
+ *
+ * The repository raises it from inside the combo graph write transaction, so
+ * the managed layer can map it onto its own client error shape instead of
+ * letting a raw driver failure escape as a server fault.
+ */
+export class ComboNameConflictError extends Error {
+  constructor(message = "Combo name already exists") {
+    super(message);
+    this.name = "ComboNameConflictError";
+  }
+}
+
 // Serialize graph reads with all combo writers on shared database engines.
 function lockComboGraph(db) {
   if (db.driver === "pg") {
@@ -31,6 +45,36 @@ function lockComboGraph(db) {
   } else if (db.run(QUOTA_WRITE_LOCK_SQL).changes !== 1) {
     throw new Error("Combo storage is not initialized");
   }
+}
+
+/**
+ * Exact-name write invariant of the combo graph.
+ *
+ * A combo name is unique per exact spelling. The check runs inside the
+ * `lockComboGraph` transaction, never outside it: a check that runs before the
+ * lock is a time-of-check/time-of-use race, and two writers (a create/create
+ * pair, or two renames onto the same name) would both pass it and only one
+ * of them would survive the write. Inside the lock the check and the write are
+ * one unit, so the loser is reported as a conflict instead of reaching the
+ * statement.
+ *
+ * The comparison is deliberately case-sensitive. Management keeps exact-name
+ * semantics, `getComboForModel` resolves an exact name first and only then
+ * falls back to a case-insensitive match, and a NOCASE uniqueness rule would
+ * change what a deliberately mixed-case name means. `name = ?` uses the
+ * column's default BINARY collation, so "Fast" and "fast" stay two rows.
+ *
+ * `excludeId` is the row that keeps the name. A rename only conflicts with a
+ * *different* row holding the same exact name. A legacy install can hold two
+ * rows with the same exact name, so the check only runs when the stored name
+ * actually changes: a non-name edit of such a row must not be blocked, and it
+ * must not rewrite or drop the other row.
+ *
+ * @throws {ComboNameConflictError} when another row already stores `name`.
+ */
+function assertExactNameAvailable(db, name, excludeId) {
+  const conflict = db.get(`SELECT id FROM combos WHERE name = ? AND id <> ?`, [name, excludeId]);
+  if (conflict) throw new ComboNameConflictError();
 }
 
 // Resolve names as routing does (exact first, then case-insensitive). Scan the
@@ -215,6 +259,17 @@ export async function getComboForModel(name) {
   return withNoLog(db, row);
 }
 
+/**
+ * Create a combo.
+ *
+ * The exact name is claimed inside the combo graph write transaction, under
+ * the shared graph lock, so a concurrent create of the same exact name cannot
+ * pass the claim and then persist anyway.
+ *
+ * @throws {ComboNameConflictError} when another combo already stores the
+ * exact name.
+ * @throws {ComboMemberError} when the member payload does not match the models.
+ */
 export async function createCombo(data) {
   if (Object.hasOwn(data, "models") && !Array.isArray(data.models)) {
     throw new ComboMemberError("Combo models must be an array");
@@ -241,6 +296,9 @@ export async function createCombo(data) {
   validateComboInvariant({ ...combo, ...(invariant || {}) });
   db.transaction(() => {
     lockComboGraph(db);
+    // Claim the exact name inside the graph lock, before the row is written,
+    // so a concurrent create cannot pass the check and then persist anyway.
+    assertExactNameAvailable(db, combo.name, combo.id);
     validateComboCycles(db, combo);
     db.run(
       `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -251,6 +309,19 @@ export async function createCombo(data) {
   return combo;
 }
 
+/**
+ * Update a combo.
+ *
+ * A new exact name is claimed inside the combo graph write transaction, under
+ * the shared graph lock, before the row is updated and before the name-based
+ * grants follow it. An update that keeps the stored name never re-claims it,
+ * so a non-name edit of a legacy duplicate row is neither blocked nor
+ * rewritten.
+ *
+ * @throws {ComboNameConflictError} when another combo already stores the
+ * exact name the update asks for.
+ * @throws {ComboMemberError} when the member payload does not match the models.
+ */
 export async function updateCombo(id, data) {
   if (Object.hasOwn(data, "models") && !Array.isArray(data.models)) {
     throw new ComboMemberError("Combo models must be an array");
@@ -263,6 +334,17 @@ export async function updateCombo(id, data) {
     if (!row) return;
     // prunedSteps is written only by pruneComboSteps / restorePrunedSteps.
     const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), updatedAt: new Date().toISOString() };
+    // The graph must hold the stored row, not the body. `merged.id` stays on
+    // the stored row so `validateComboCycles` replaces that row instead of
+    // adding a second one with the same name, and `merged.createdAt` stays
+    // on the stored date so the graph keeps the stored order: the graph sorts
+    // by `createdAt ASC, id ASC` and resolves a case-insensitive name to the
+    // first matching row in that order, the rule `getComboForModel` applies
+    // at runtime. A body-supplied date would move the edited row in that
+    // order, so one reference could resolve to a different combo during the
+    // check than it does during routing.
+    merged.id = row.id;
+    merged.createdAt = row.createdAt;
     const priorMembers = rowToCombo(row).members;
     merged.models = Array.isArray(data.models) ? data.models : merged.models;
     merged.members = data.members !== undefined ?
@@ -277,6 +359,13 @@ export async function updateCombo(id, data) {
     const invariant = normalizeInvariant(merged) || merged.invariant || null;
     merged.invariant = invariant;
     merged.allowedConnectionIds = normalizeAllowedConnectionIds(merged.allowedConnectionIds);
+    // A rename claims the exact name inside the graph lock, before the row is
+    // updated and before the grants follow it. The check only runs when the
+    // stored name actually changes, so a non-name edit of a legacy duplicate
+    // is neither blocked nor rewritten.
+    if (merged.name !== row.name && isString(merged.name)) {
+      assertExactNameAvailable(db, merged.name, row.id);
+    }
     validateComboInvariant({ ...merged, ...(invariant || {}) });
     validateComboCycles(db, merged);
     db.run(

@@ -100,17 +100,18 @@ export async function POST(request) {
     settled = true;
     clearMfaPendingCookie(cookieStore);
 
-    const currentPending = pending.passkey === true ? await getMfaPendingSession(pendingToken) : null;
+    const currentPending = await getMfaPendingSession(pendingToken);
     const settings = await getSettings();
-    const passwordSessionEpoch = pending.passkey === true
-      ? pending.passwordSessionEpoch : settings.passwordSessionEpoch ?? "initial";
+    const passwordSessionEpoch = pending.passwordSessionEpoch;
+    if (!currentPending) {
+      return NextResponse.json({ error: "Login state changed, please retry" }, { status: 409, headers: NO_STORE_HEADERS });
+    }
     // Second-factor verification can yield while credentials or policy change.
     // Never turn a revoked passkey into a fresh password session. Copy only
     // server-issued identity fields, not pending scope, JWT times or MFA claims.
     let claims = { mfa: result.method, passwordSessionEpoch };
     if (pending.passkey === true) {
-      if (!currentPending ||
-          !(await loginState(request, settings)).passkeyLoginAllowed || tunnelBlocked(request, settings)) {
+      if (!(await loginState(request, settings)).passkeyLoginAllowed || tunnelBlocked(request, settings)) {
         return NextResponse.json({ error: "Login state changed, please retry" }, { status: 409, headers: NO_STORE_HEADERS });
       }
       claims = { ...claims, passkey: true, passkeyId: pending.passkeyId, passkeyName: pending.passkeyName };

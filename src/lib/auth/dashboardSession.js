@@ -294,7 +294,8 @@ export async function getDashboardAuthSession(token) {
  * session semantics -- its `scope` alone gates it out of every session check.
  */
 export async function createMfaPendingToken(claims = {}) {
-  return new SignJWT({ ...claims, scope: MFA_PENDING_SCOPE })
+  const passwordSessionEpoch = claims.passwordSessionEpoch ?? (await getSettings()).passwordSessionEpoch ?? "initial";
+  return new SignJWT({ ...claims, passwordSessionEpoch, scope: MFA_PENDING_SCOPE })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${MFA_PENDING_MAX_AGE_SEC}s`)
@@ -307,9 +308,11 @@ export async function getMfaPendingSession(token) {
   try {
     const { payload } = await jwtVerify(token, getSecretBytes());
     if (payload.scope !== MFA_PENDING_SCOPE) return null;
+    /** A pending token remains bound to the epoch of its verified first factor. */
+    const settings = await getSettings();
+    if (!isString(payload.passwordSessionEpoch) ||
+        payload.passwordSessionEpoch !== (settings.passwordSessionEpoch ?? "initial")) return null;
     if (payload.passkey === true) {
-      const settings = await getSettings();
-      if (payload.passwordSessionEpoch !== (settings.passwordSessionEpoch ?? "initial")) return null;
       if (!(await (await import("@/lib/db/repos/passkeysRepo")).passkeySessionAllows({ passkeyId: payload.passkeyId,
         sessionEpoch: payload.passwordSessionEpoch,
         issuedAt: Number.isFinite(payload.iat) ? new Date(payload.iat * 1000).toISOString() : null,
@@ -325,6 +328,10 @@ export async function getMfaPendingSession(token) {
 
 export async function setMfaPendingCookie(cookieStore, request, claims = {}) {
   const token = await createMfaPendingToken(claims);
+  if (claims.passwordSessionEpoch !== undefined &&
+      (getSettingsSync().passwordSessionEpoch ?? "initial") !== claims.passwordSessionEpoch) {
+    throw new Error("AUTH_EPOCH_RACE");
+  }
   cookieStore.set(MFA_PENDING_COOKIE, token, {
     httpOnly: true,
     secure: shouldUseSecureCookie(request),

@@ -52,6 +52,13 @@ function longDiff() {
   return lines.join("\n");
 }
 
+function frozenFooDiff() {
+  const lines = ["", "foo.js", "@@ -1,3 +1,200 @@"];
+  for (let i = 0; i < 100; i++) lines.push(`+added line ${i} UNIQUE_PADDING_${i} ${"x".repeat(20)}`);
+  lines.push("  ... (100 additions truncated)", "  +200 -0", "[full diff: rtk git diff --no-compact]");
+  return lines.join("\n");
+}
+
 const chatBody = (toolExtra = {}) => ({
   model: "m",
   stream: false,
@@ -138,10 +145,27 @@ describe("rtk stack engine", () => {
   it("keeps the Cursor exception: an RTK-only stack compresses before translation", async () => {
     const { dispatched, rtk } = await run({ provider: "cursor", ...RTK_ONLY_STACK });
     const blob = JSON.stringify(dispatched.messages);
-    expect(blob).toContain("<tool_result>");
-    expect(blob).toContain("lines truncated");
-    expect(blob).not.toContain("UNIQUE_PADDING_150");
+    const expected = frozenFooDiff();
+    const text = dispatched.messages.map((message) => typeof message.content === "string" ? message.content : "").join("\n");
+    const tool = dispatched.messages.find((message) => message.role === "tool");
+    expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(rtk.hits).toBe(1);
+    expect(blob.split("<tool_result>").length - 1).toBe(1);
+    expect(text.split(`<result>${expected}</result>`).length - 1).toBe(1);
+    expect(blob.split("  ... (100 additions truncated)").length - 1).toBe(1);
+    expect(blob).toContain("<tool_result>");
+    expect(blob).toContain("foo.js");
+    expect(blob).toContain("@@ -1,3 +1,200 @@");
+    expect(blob).toContain("UNIQUE_PADDING_0 ");
+    expect(blob).toContain("UNIQUE_PADDING_99 ");
+    expect(blob).not.toContain("UNIQUE_PADDING_100");
+    expect(blob).not.toContain("UNIQUE_PADDING_150");
+    expect(blob).not.toContain("diff --git a/foo.js b/foo.js");
+    expect(blob).toContain("  +200 -0");
+    expect(blob).toContain("[full diff: rtk git diff --no-compact]");
+    expect(expected.length).toBeLessThan(longDiff().length);
+    expect(tool.content).not.toContain("diff --git");
+    expect(tool.content).not.toContain("UNIQUE_PADDING_0");
   });
 
   it("skips error tool results in the stack path", async () => {

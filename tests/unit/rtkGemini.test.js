@@ -19,6 +19,30 @@ function makeLongDiff() {
   return lines.join("\n");
 }
 
+function frozen180Diff() {
+  const lines = ["", "src/app.js", "@@ -1,3 +1,180 @@"];
+  for (let i = 0; i < 100; i++) lines.push(`+const addedLine_${i} = "DIFF_MARKER_${i}_" + "${"x".repeat(24)}";`);
+  lines.push("  ... (80 additions truncated)", "  +180 -0", "[full diff: rtk git diff --no-compact]");
+  return lines.join("\n");
+}
+
+function expectFrozen180(compressed, raw) {
+  const expected = frozen180Diff();
+  expect(compressed).toBe(expected);
+  expect(compressed.length).toBeLessThan(raw.length);
+  expect(compressed.split("  ... (80 additions truncated)").length - 1).toBe(1);
+  expect(compressed).toContain("src/app.js");
+  expect(compressed).toContain("@@ -1,3 +1,180 @@");
+  expect(compressed).toContain("DIFF_MARKER_0_");
+  expect(compressed).toContain("DIFF_MARKER_99_");
+  expect(compressed).not.toContain("DIFF_MARKER_100_");
+  expect(compressed).not.toContain("DIFF_MARKER_150_");
+  expect(compressed).not.toContain("DIFF_MARKER_179_");
+  expect(compressed).toContain("  +180 -0");
+  expect(compressed).toContain("[full diff: rtk git diff --no-compact]");
+  expect([...compressed.matchAll(/DIFF_MARKER_(\d+)_/g)].map((match) => Number(match[1]))).toEqual(Array.from({ length: 100 }, (_, index) => index));
+}
+
 describe("Gemini & Antigravity format RTK support", () => {
   it("compresses tool results in Gemini/Vertex top-level contents[]", () => {
     const diff = makeLongDiff();
@@ -54,9 +78,7 @@ describe("Gemini & Antigravity format RTK support", () => {
     expect(stats.bytesAfter).toBeLessThan(stats.bytesBefore);
 
     const compressed = geminiBody.contents[2].parts[0].functionResponse.response.result.result;
-    expect(compressed.length).toBeLessThan(diff.length);
-    expect(compressed).toContain("lines truncated");
-    expect(compressed).not.toContain("DIFF_MARKER_150_");
+    expectFrozen180(compressed, diff);
   });
 
   it("compresses tool results in Antigravity/Gemini-CLI envelope (request.contents[])", () => {
@@ -103,8 +125,11 @@ describe("Gemini & Antigravity format RTK support", () => {
     expect(stats).not.toBeNull();
     expect(stats.hits.length).toBe(2);
     expect(stats.hits.map((h) => h.filter)).toEqual(["git-diff", "build-output"]);
-    expect(antigravityBody.request.contents[0].parts[0].functionResponse.response.result.result).toContain("lines truncated");
-    expect(antigravityBody.request.contents[0].parts[1].functionResponse.response.result).toContain("added 42 packages");
+    const diffResult = antigravityBody.request.contents[0].parts[0].functionResponse.response.result.result;
+    const buildResult = antigravityBody.request.contents[0].parts[1].functionResponse.response.result;
+    expectFrozen180(diffResult, diff);
+    expect(buildResult).toContain("added 42 packages");
+    expect(buildResult).not.toContain("  ... (80 additions truncated)");
     expect(stats.bytesAfter).toBeLessThan(stats.bytesBefore);
   });
 

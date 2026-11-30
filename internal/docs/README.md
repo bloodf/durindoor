@@ -191,6 +191,7 @@ Vertex rejects malformed JSON-like credentials before dispatch or dashboard prob
 - [Combo runtime state and planning (#2266)](./combo-runtime-2266.md)
 
 - [2305-dashboard-cleanup.md](./2305-dashboard-cleanup.md)
+- [#2305 original 19: evidence gap packet](./2305-original19-disposition-evidence.md)
 - [circuit-1108-audit.md](./circuit-1108-audit.md)
 - [executor-dispatch-2308.md](./executor-dispatch-2308.md)
 - [issue-1090-acceptance.md](./issue-1090-acceptance.md)

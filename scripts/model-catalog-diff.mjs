@@ -68,11 +68,18 @@ function showFile(ref, path) {
 // Read many committed blobs in one Git process while keeping ref:path semantics.
 function showFiles(ref, paths) {
   if (paths.length === 0) return new Map();
-  const output = execFileSync(
-    "git",
-    ["cat-file", "--batch"],
-    { cwd: ROOT, input: paths.map((p) => `${ref}:${p}\n`).join(""), maxBuffer: 64 * 1024 * 1024 }
-  );
+  let output;
+  try {
+    output = execFileSync(
+      "git",
+      ["cat-file", "--batch"],
+      { cwd: ROOT, input: paths.map((p) => `${ref}:${p}\n`).join(""), maxBuffer: 64 * 1024 * 1024 }
+    );
+  } catch {
+    // Aggregate buffer/Git failures must not discard individually readable blobs.
+    // The old per-file reader preserves committed-ref reads and catch/skip behavior.
+    return new Map(paths.map((path) => [path, showFile(ref, path)]));
+  }
   const files = new Map();
   let offset = 0;
   for (const path of paths) {

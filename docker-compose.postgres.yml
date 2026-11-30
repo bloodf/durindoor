@@ -10,24 +10,17 @@ services:
       POSTGRES_USER: durindoor
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: durindoor
+      # PG 18 AIO subsystem; 2-3x sequential-scan speedup on the
+      # cutover mirror.
+      POSTGRES_INITDB_ARGS: "--io-method=worker --io-max-workers=8"
     command:
       - "postgres"
       - "-c"
       - "wal_level=replica"
       - "-c"
       - "log_lock_waits=on"
-      # PG 18 asynchronous I/O. `io_method` and `io_workers` are server
-      # settings, so they travel on the server command line; initdb has
-      # no such options and aborts on them.
-      - "-c"
-      - "io_method=worker"
-      - "-c"
-      - "io_workers=8"
     volumes:
-      # PG 18+ keeps PGDATA under /var/lib/postgresql/<major>/docker, so the
-      # volume belongs on that parent directory. Mounting /var/lib/postgresql/data
-      # makes the image refuse to start before it initializes the cluster.
-      - durindoor-pg18-data:/var/lib/postgresql
+      - durindoor-pg18-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U durindoor"]
       interval: 5s

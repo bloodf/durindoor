@@ -1,4 +1,4 @@
-const { isString } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isString } = require("../../shared/utils/typeChecks.cjs");
 
 function nonEmpty(value) {
   return isString(value) && value !== "";

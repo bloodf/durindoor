@@ -1,4 +1,4 @@
-const { isFunction } = require("../../../../src/shared/utils/typeChecks.cjs");
+const { isFunction } = require("../../shared/utils/typeChecks.cjs");
 const { selectMenu } = require("./input");
 
 /**

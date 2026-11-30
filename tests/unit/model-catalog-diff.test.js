@@ -1,3 +1,9 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   extractModelIds,
@@ -382,5 +388,151 @@ describe("comparisonReport", () => {
     expect(md).toMatch(/\| model id \| ours \| upstream \| omniroute \|/);
     expect(md).toContain("| `gpt-5.6-sol` | ✓ | — | — |");
     expect(md).not.toContain("not-a-committed-model");
+  }, 30_000);
+});
+
+// These committed fixtures exercise the real report in a private repository.
+// Every provider and extra bucket has a unique positive row, so losing any input
+// fails even when another provider still contains a commonly repeated model id.
+describe("committed catalog reader controls", () => {
+  function fixture({ large = false } = {}) {
+    const root = mkdtempSync(join(tmpdir(), "catalog-reader-"));
+    const repo = fileURLToPath(new URL("../../", import.meta.url));
+    const env = {
+      PATH: process.env.PATH,
+      HOME: root,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "Catalog fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "Catalog fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    };
+    const write = (path, text) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    const git = (...args) => execFileSync("git", args, { cwd: root, env, encoding: "utf8" });
+    for (const path of [
+      "scripts/model-catalog-diff.mjs",
+      "scripts/lib/is-main-module.mjs",
+      "src/shared/utils/typeChecks.js",
+      "open-sse/config/catalogAllowlist.js",
+    ]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      copyFileSync(join(repo, path), join(root, path));
+    }
+    write("package.json", '{"type":"module"}');
+    const count = large ? 76 : 3;
+    for (let i = 0; i < count; i++) {
+      // Multibyte content in the first blob must not shift the following header.
+      let text = `// café 🐉\nexport default { models: [{ id: "fixture-model-${i}" }] };\n`;
+      if (large) text += `/*${"x".repeat(900_000 - Buffer.byteLength(text) - 4)}*/`;
+      write(`open-sse/providers/registry/fixture-${String(i).padStart(2, "0")}.js`, text);
+    }
+    write("open-sse/providers/registry/empty.js", "");
+    write("open-sse/providers/pricing.js", 'export const MODEL_PRICING = {\n  "fixture-price-only": { input: 1 },\n};');
+    write("open-sse/providers/capabilities.js", 'export const CAPABILITIES = {\n  "fixture-capability-only": {},\n};');
+    write("open-sse/providers/thinkingLevels.js", 'export const LEVELS = {\n  "fixture-thinking-only": {},\n};');
+    git("init", "--quiet");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "test: committed catalog fixture");
+    const sha = git("rev-parse", "HEAD").trim();
+
+    // Reference output uses the pre-batch committed per-file reader, including
+    // its per-file catch/null semantics, rather than a second batch decoder.
+    const source = readFileSync(join(root, "scripts/model-catalog-diff.mjs"), "utf8");
+    const start = source.indexOf("function showFiles(");
+    const end = source.indexOf("// ── local audit", start);
+    assert.ok(start >= 0 && end > start);
+    write("scripts/catalog-old-reader.mjs", source.slice(0, start) +
+      "function showFiles(ref, paths) { return new Map(paths.map((path) => [path, showFile(ref, path)])); }\n\n" +
+      source.slice(end));
+    const report = (old = false, reportEnv = env) => execFileSync(process.execPath, [
+      "--input-type=module", "-e",
+      `import { comparisonReport } from "./scripts/${old ? "catalog-old-reader" : "model-catalog-diff"}.mjs"; process.stdout.write(await comparisonReport(null, null));`,
+    ], { cwd: root, env: reportEnv, encoding: "utf8", timeout: 20_000 });
+    const verify = (markdown) => {
+      assert.ok(markdown.includes(`ours (HEAD): \`${sha}\``));
+      for (let i = 0; i < count; i++) {
+        assert.ok(markdown.includes(`## fixture-${String(i).padStart(2, "0")}\n`));
+        assert.ok(markdown.includes(`| \`fixture-model-${i}\` | ✓ | — | — |`));
+      }
+      for (const [bucket, id] of [
+        ["__pricing__", "fixture-price-only"],
+        ["__capabilities__", "fixture-capability-only"],
+        ["__thinking-levels__", "fixture-thinking-only"],
+      ]) {
+        assert.ok(markdown.includes(`## ${bucket}\n`));
+        assert.ok(markdown.includes(`| \`${id}\` | ✓ | — | — |`));
+      }
+      assert.ok(!markdown.includes("## empty\n"));
+    };
+    return { root, env, write, git, report, verify };
+  }
+
+  it("preserves every committed row, Unicode framing and output after a real working-tree edit", () => {
+    const f = fixture();
+    try {
+      const expected = f.report(true);
+      f.verify(expected);
+      assert.equal(f.report(), expected);
+      // Replace an actually present committed row. Reading the working tree
+      // would both lose this positive row and introduce the changed row.
+      f.write("open-sse/providers/registry/fixture-00.js",
+        'export default { models: [{ id: "working-tree-replacement" }] };');
+      f.write("open-sse/providers/pricing.js",
+        'export const MODEL_PRICING = {\n "working-tree-price": {},\n};');
+      assert.match(f.git("diff", "--name-only"), /fixture-00\.js/);
+      assert.equal(f.report(), expected);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("keeps individually readable entries when the real batch exceeds 64 MiB", () => {
+    const f = fixture({ large: true });
+    try {
+      // 76 * 900000 = 68400000 bytes, before Git framing or the extra sources.
+      // This is an aggregate stress fixture, not the ordinary catalog size.
+      assert.throws(() => execFileSync("git", ["cat-file", "--batch"], {
+        cwd: f.root, env: f.env,
+        input: Array.from({ length: 76 }, (_, i) =>
+          `HEAD:open-sse/providers/registry/fixture-${String(i).padStart(2, "0")}.js\n`).join(""),
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 20_000,
+      }), (error) => error.code === "ENOBUFS");
+      const expected = f.report(true);
+      f.verify(expected);
+      assert.equal(f.report(), expected);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("falls back on Git failure and skips an unreadable committed extra source", () => {
+    const f = fixture();
+    try {
+      const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      // Only this fixture's child processes use the fault-injecting Git wrapper.
+      const bin = join(f.root, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "git"), `#!${process.execPath}
+import { spawnSync } from "node:child_process";
+const args = process.argv.slice(2);
+if (args[0] === "cat-file" || (args[0] === "show" && args[1].endsWith(":open-sse/providers/pricing.js"))) process.exit(1);
+const result = spawnSync(${JSON.stringify(realGit)}, args, { stdio: "inherit" });
+process.exit(result.status ?? 1);
+`, { mode: 0o755 });
+      const env = { ...f.env, PATH: `${bin}:${f.env.PATH}` };
+      const expected = f.report(true, env);
+      assert.ok(expected.includes("| `fixture-model-0` | ✓ | — | — |"));
+      assert.ok(expected.includes("| `fixture-capability-only` | ✓ | — | — |"));
+      assert.ok(expected.includes("| `fixture-thinking-only` | ✓ | — | — |"));
+      assert.ok(!expected.includes("fixture-price-only"));
+      assert.equal(f.report(false, env), expected);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
   }, 30_000);
 });

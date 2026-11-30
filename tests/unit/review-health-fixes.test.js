@@ -313,8 +313,11 @@ describe("#2193 proxy-pool relay URL SSRF guard", () => {
     expect(mocks.undiciFetch).not.toHaveBeenCalled();
     expect(mocks.updateProxyPool).toHaveBeenCalledWith("p1", expect.objectContaining({
       testStatus: "error",
-      isActive: false,
     }));
+    // A diagnostic records health metadata only. The administrative active
+    // flag stays an explicit operator action (PUT /api/proxy-pools/[id]), so a
+    // blocked or failing probe must not deactivate the pool.
+    expect(mocks.updateProxyPool.mock.calls[0][1]).not.toHaveProperty("isActive");
   });
 
   it("POST /api/proxy-pools/[id]/test probes public HTTPS relays with guarded dispatcher and redirect:manual", async () => {

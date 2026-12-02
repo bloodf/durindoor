@@ -18,6 +18,7 @@ import {
 } from "@/lib/auth/loginLimiter";
 import { isLocalRequest } from "@/dashboardGuard";
 import { timingSafeCompare } from "@/shared/utils/timingSafeCompare";
+import { isString } from "@/shared/utils/typeChecks";
 
 const RESET_HINT = "Forgot password? Reset to default via DurinDoor CLI → Settings → Reset Password to Default.";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
@@ -51,7 +52,8 @@ export async function POST(request) {
     if (reserved.locked) return lockedResponse(reserved);
     settled = false;
 
-    const { password } = await request.json();
+    // Optional chaining: a literal `null` body is valid JSON without a password.
+    const password = (await request.json())?.password;
     const settings = await getSettings();
 
     // Block login via tunnel/tailscale if dashboard access is disabled
@@ -70,9 +72,11 @@ export async function POST(request) {
       return NextResponse.json({ error: "Password login is disabled. Use OIDC sign in." }, { status: 403 });
     }
 
+    // A missing or non-string password stays invalid and counts as a failed
+    // attempt below; bcrypt.compare would throw on it and skip recordFail (#2807).
     let isValid = false;
     if (storedHash) {
-      isValid = await bcrypt.compare(password, storedHash);
+      isValid = isString(password) && await bcrypt.compare(password, storedHash);
     } else {
       // Use env var or default
       const initialPassword = process.env.INITIAL_PASSWORD || "123456";

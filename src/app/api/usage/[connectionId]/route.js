@@ -44,6 +44,12 @@ const LOCAL_USAGE_COOKIE_PROVIDERS = {
   "v0-vercel-web": "v0 Vercel Web",
 };
 
+// Providers whose imported connections persist authType "access_token" instead
+// of "oauth" (see src/app/api/oauth/[provider]/[action]/route.js). The saved
+// token is already usable for a usage read and there is no refresh path, so
+// these connections are token-only: eligible for usage, never refreshable.
+const USAGE_TOKEN_ONLY_PROVIDERS = ["codex"];
+
 // Detect auth-expired messages returned by usage providers instead of throwing
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
 function isAuthExpiredMessage(usage) {
@@ -58,6 +64,16 @@ async function backfillCursorIdentity(connection) {
 
 /**
  * GET /api/usage/[connectionId] - Get usage data for a specific connection
+ *
+ * Eligible connection forms:
+ *  - `authType: "oauth"` — refreshable OAuth. Credentials are refreshed first
+ *    (admin-scoped) and one forced retry runs after an auth-expired result.
+ *  - `authType: "apikey" | "api_key" | "auth_token"` — API-key providers
+ *    listed in USAGE_APIKEY_PROVIDERS. Never refreshed.
+ *  - `authType: "access_token"` — token-only providers listed in
+ *    USAGE_TOKEN_ONLY_PROVIDERS (Codex). The import stores an already-usable
+ *    token with no refresh path, so the read uses the saved token as-is and
+ *    never refreshes, retries, or rewrites the stored token/authType.
  */
 export async function GET(request, { params }) {
   let connection;
@@ -91,7 +107,16 @@ export async function GET(request, { params }) {
     const isApikeyEligible =
       isApikeyAuth && USAGE_APIKEY_PROVIDERS.includes(connection.provider);
 
-    if (!isOAuth && !isApikeyEligible) {
+    // Token-only: the OAuth import persists a pasted access token as authType
+    // "access_token". That form carries a ready-to-use token with no refresh
+    // path, so it qualifies for a usage read without being classified as
+    // refreshable OAuth. Restricted to the providers that support it, so an
+    // arbitrary access_token provider stays unavailable.
+    const isTokenOnly =
+      connection.authType === "access_token" &&
+      USAGE_TOKEN_ONLY_PROVIDERS.includes(connection.provider);
+
+    if (!isOAuth && !isApikeyEligible && !isTokenOnly) {
       return Response.json({ message: "Usage not available for this connection" });
     }
 
@@ -106,7 +131,9 @@ export async function GET(request, { params }) {
       disableEnvProxy: proxyConfig.disableEnvProxy === true,
     };
 
-    // Refresh credentials only for OAuth connections (apikey has no token refresh)
+    // Refresh credentials only for OAuth connections (apikey has no token
+    // refresh, and token-only connections carry no refresh path at all — even
+    // when they hold a stale refreshToken field).
     if (isOAuth) {
       // A refresh rewrites stored credentials, so it needs the change principal.
       if (await isNonAdminApiKeyCaller(request)) {
@@ -156,6 +183,7 @@ export async function GET(request, { params }) {
     // If provider returned an auth-expired message instead of throwing,
     // force-refresh token and retry once (OAuth only). The retry honors the
     // same force flag so the second call doesn't get masked by a stale cache.
+    // A token-only connection is never refreshable, so it is never replayed.
     if (isOAuth && isAuthExpiredMessage(usage) && connection.refreshToken) {
       try {
         const retryResult = await refreshAndUpdateCredentials(connection, true, proxyOptions);

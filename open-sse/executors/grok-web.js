@@ -185,8 +185,9 @@ async function* extractContent(eventStream, isThinkingModel, signal) {
         yield { error: "Invalid Grok final message", done: true };
         return;
       }
-      if (thinkOpened && isThinkingModel) {
-        if (message) yield { thinking: message };
+      // Completing a thinking result advances upstream state even when reasoning is hidden.
+      if (thinkOpened) {
+        if (isThinkingModel && message) yield { thinking: message };
         thinkOpened = false;
       }
       if (message && !messageIsThinking) yield { fullMessage: message, fingerprint, responseId };

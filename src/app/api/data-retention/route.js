@@ -7,6 +7,7 @@ import {
   normalizeRetentionDays,
   runDataRetention,
 } from "@/lib/dataRetention/runner.js";
+import { isNumber, isRecord } from "@/shared/utils/typeChecks.js";
 
 export const dynamic = "force-dynamic";
 
@@ -20,19 +21,31 @@ export async function GET() {
   });
 }
 
-/** Run the sweep now with the saved retention window, or an explicit `days`. */
+/**
+ * Run the sweep now with the saved retention window, or an explicit `days`.
+ *
+ * The sweep deletes data, so input is never guessed at: the body must be a JSON
+ * object (`{}` selects the saved window), and a present `days` must be a JSON
+ * integer from 1 to 3650. Anything else answers 400 and deletes nothing.
+ */
 export async function POST(request) {
   if (!(await canModifySecurityCriticalSettings(request))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  let body = {};
+  let body;
   try {
     body = await request.json();
   } catch {
-    body = {};
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const settings = await getSettings();
-  const days = normalizeRetentionDays(body?.days ?? settings.dataRetentionDays);
+  if (!isRecord(body)) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+  const explicit = Object.hasOwn(body, "days");
+  if (explicit && !isNumber(body.days)) {
+    return NextResponse.json({ error: "Invalid days" }, { status: 400 });
+  }
+  const days = normalizeRetentionDays(explicit ? body.days : (await getSettings()).dataRetentionDays);
   if (days === null) {
     return NextResponse.json({ error: "Invalid days" }, { status: 400 });
   }

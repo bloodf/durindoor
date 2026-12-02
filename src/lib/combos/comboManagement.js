@@ -62,6 +62,10 @@ function assertValidName(name) {
   }
 }
 
+/**
+ * Early duplicate check for a friendly error before any write. It can race, so
+ * the repository repeats it under the combo graph lock and is authoritative.
+ */
 async function assertNameAvailable(name, excludeId) {
   const existing = await getComboByName(name);
   // The stored id and the caller's id can differ in type (route string vs number).
@@ -141,9 +145,12 @@ export async function updateComboManaged(id, patch) {
     if (Object.prototype.hasOwnProperty.call(body, "allowedConnectionIds")) {
       body.allowedConnectionIds = await parseAllowedConnectionIds(body);
     }
+    // Previous row: tells a rename apart and invalidates rotation state below.
+    const prev = await getComboById(id);
     if (body.name) {
       assertValidName(body.name);
-      await assertNameAvailable(body.name, id);
+      // An unchanged name claims nothing, even if legacy rows already share it.
+      if (body.name !== prev?.name) await assertNameAvailable(body.name, id);
     }
     if (Object.hasOwn(body, "models")) {
       const targets = normalizeTargets(body.models, body.members);
@@ -154,8 +161,6 @@ export async function updateComboManaged(id, patch) {
       body.capabilities = normalizeCapabilities(body.capabilities);
     }
 
-    // Capture previous name to invalidate rotation state on rename
-    const prev = await getComboById(id);
     const combo = await updateCombo(id, body);
     if (!combo) throw new ComboManagementError("Combo not found", 404);
 

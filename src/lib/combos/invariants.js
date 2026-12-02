@@ -2,7 +2,8 @@
 import { isObject, isString } from "../../shared/utils/typeChecks.js";
 //
 // A combo MAY constrain which providers and/or model families its targets are
-// allowed to use. When set, every non-combo-ref target is validated on
+// allowed to use. When set, every non-combo-ref target, including a bare model
+// id without a provider prefix, is validated on
 // create/update; a violating target aborts the write atomically. Constraints
 // live under `combo.invariant` (or top-level `allowedProviders` /
 // `allowedModelFamilies`) so they round-trip through the stored combo JSON.
@@ -33,9 +34,15 @@ function modelFamily(model) {
 /**
  * Throw ComboInvariantError if any target violates the combo's allowed
  * providers / model families. No-op when no constraints are declared.
+ *
+ * A bare string has no provider: a provider restriction rejects it, and a
+ * family restriction judges it by its id. The exception is a bare string naming
+ * a stored combo, which routing expands as a combo reference. This helper does
+ * no lookup, so the caller identifies those names with `isComboName`.
  * @param {Record<string, unknown>} combo
+ * @param {{ isComboName?: (name: string) => boolean }} [options]
  */
-export function validateComboInvariant(combo) {
+export function validateComboInvariant(combo, { isComboName = () => false } = {}) {
   const invariant =
   combo.invariant && isObject(combo.invariant) && !Array.isArray(combo.invariant) ?
   combo.invariant :
@@ -55,8 +62,12 @@ export function validateComboInvariant(combo) {
     let target;
     if (isString(value)) {
       const separator = value.indexOf("/");
-      if (separator < 0) return;
-      target = { provider: value.slice(0, separator), model: value.slice(separator + 1) };
+      if (separator >= 0) {
+        target = { provider: value.slice(0, separator), model: value.slice(separator + 1) };
+      } else {
+        if (isComboName(value)) return;
+        target = { model: value };
+      }
     } else {
       if (!value || !isObject(value) || Array.isArray(value)) return;
       target = value;

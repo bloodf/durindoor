@@ -33,6 +33,26 @@ function lockComboGraph(db) {
   }
 }
 
+/**
+ * Reject an exact name already held by another combo. Call only inside a
+ * transaction after lockComboGraph, so no writer can take the name in between.
+ * Case variants stay distinct. Callers skip unchanged names, so rows that are
+ * already duplicated remain editable and are never merged or removed.
+ */
+function assertComboNameFree(db, name, selfId) {
+  if (db.get(`SELECT id FROM combos WHERE name = ? AND id != ?`, [name, selfId])) {
+    throw new ComboMemberError("Combo name already exists");
+  }
+}
+
+// Apply invariants to the post-write graph: a bare string that routing would
+// resolve to a stored combo is a combo reference, every other one is a model id.
+function validateStoredInvariant(db, combo, invariant) {
+  const names = db.all(`SELECT name FROM combos WHERE id != ?`, [combo.id]).map((row) => row.name).concat(combo.name);
+  const known = new Set(names.filter(isString).map((name) => name.toLowerCase()));
+  validateComboInvariant({ ...combo, ...(invariant || {}) }, { isComboName: (name) => known.has(name.toLowerCase()) });
+}
+
 // Resolve names as routing does (exact first, then case-insensitive). Scan the
 // whole graph because a rename can change resolution in another component.
 function validateComboCycles(db, proposed) {
@@ -237,10 +257,11 @@ export async function createCombo(data) {
     createdAt: now,
     updatedAt: now
   };
-  // Reject a violating combo before the write so nothing is persisted.
-  validateComboInvariant({ ...combo, ...(invariant || {}) });
   db.transaction(() => {
     lockComboGraph(db);
+    assertComboNameFree(db, combo.name, combo.id);
+    // A violation throws before the write, so nothing is persisted.
+    validateStoredInvariant(db, combo, invariant);
     validateComboCycles(db, combo);
     db.run(
       `INSERT INTO combos(id, name, kind, models, members, invariant, capabilities, allowedConnectionIds, customPrompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -261,6 +282,8 @@ export async function updateCombo(id, data) {
     lockComboGraph(db);
     const row = db.get(`SELECT * FROM combos WHERE id = ?`, [id]);
     if (!row) return;
+    // Only an actual rename claims a name.
+    if (Object.hasOwn(data, "name") && data.name !== row.name) assertComboNameFree(db, data.name, id);
     // prunedSteps is written only by pruneComboSteps / restorePrunedSteps.
     const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), updatedAt: new Date().toISOString() };
     const priorMembers = rowToCombo(row).members;
@@ -277,7 +300,7 @@ export async function updateCombo(id, data) {
     const invariant = normalizeInvariant(merged) || merged.invariant || null;
     merged.invariant = invariant;
     merged.allowedConnectionIds = normalizeAllowedConnectionIds(merged.allowedConnectionIds);
-    validateComboInvariant({ ...merged, ...(invariant || {}) });
+    validateStoredInvariant(db, merged, invariant);
     validateComboCycles(db, merged);
     db.run(
       `UPDATE combos SET name = ?, kind = ?, models = ?, members = ?, invariant = ?, capabilities = ?, allowedConnectionIds = ?, customPrompt = ?, updatedAt = ? WHERE id = ?`,
@@ -338,7 +361,7 @@ export async function deleteCombo(id) {
 function persistSteps(db, row, models, members, now) {
   const combo = rowToCombo(row);
   const next = { ...combo, models, members: normalizeComboMembers(models, members), updatedAt: now };
-  validateComboInvariant({ ...next, ...(combo.invariant || {}) });
+  validateStoredInvariant(db, next, combo.invariant);
   validateComboCycles(db, next);
   db.run(`UPDATE combos SET models = ?, members = ?, updatedAt = ? WHERE id = ?`, [stringifyJson(next.models), stringifyJson(next.members), now, row.id]);
   return next;

@@ -9,5 +9,6 @@ allowBuilds:
 
 # GHSA-g3hv-75wg-m249: nodemon uses the retained named minimatch function.
 # Keep this compatibility exception scoped to the reviewed parent, never global.
+# minimatch 11.0.7 still exports that named function, so the floor is safe to raise.
 overrides:
-  'nodemon@3.1.14>minimatch': 11.0.1
+  'nodemon@3.1.14>minimatch': 11.0.7

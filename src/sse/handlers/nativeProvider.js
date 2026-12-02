@@ -11,7 +11,7 @@ import { getModelInfo } from "../services/model.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
 import { findNativeOperation, nativeOrigin } from "./nativeProviderConfig.js";
 import nativeModelSlots from "open-sse/handlers/nativeModelSlots.cjs";
-import { isBoolean, isString } from "../../shared/utils/typeChecks.js";
+import { isBoolean, isObject, isRecord, isString } from "../../shared/utils/typeChecks.js";
 import { createNativeResourceOwner, readNativeResourceOwner } from "../services/nativeResourceOwners.js";
 import { resolveCredentialProxyOptions } from "open-sse/services/oauthCredentialManager.js";
 import { resolveResourceOwner } from "../services/resourceOwnership.js";
@@ -436,10 +436,11 @@ export async function handleNativeProvider(request, provider, path) {
     // Categories other than system_voice hold account-private voices: keep owned entries only.
     let catalog;
     try { catalog = await response.json(); } catch { return fail(HTTP_STATUS.BAD_GATEWAY, "Invalid native voice list"); }
-    if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return fail(HTTP_STATUS.BAD_GATEWAY, "Invalid native voice list");
+    if (!isRecord(catalog)) return fail(HTTP_STATUS.BAD_GATEWAY, "Invalid native voice list");
     const visible = {};
     for (const [key, value] of Object.entries(catalog)) {
-      if (key === "system_voice" || key === "base_resp" || value === null || typeof value !== "object") { visible[key] = value; continue; }
+      // System voices, status and scalars pass; unrecognized nested records are dropped.
+      if (key === "system_voice" || key === "base_resp" || value === null || !isObject(value)) { visible[key] = value; continue; }
       if (!Array.isArray(value)) continue;
       visible[key] = [];
       for (const entry of value) {

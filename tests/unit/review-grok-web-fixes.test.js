@@ -49,3 +49,46 @@ describe("Grok Web issue 2264 fixes", () => {
     expect(proxyFetch).not.toHaveBeenCalled();
   });
 });
+
+describe("Grok Web hidden thinking final recovery (#2789)", () => {
+  for (const model of ["grok-4", "grok-4-thinking"]) {
+    for (const stream of [false, true]) {
+      const label = `${model} ${stream ? "streamed" : "buffered"}`;
+      const readOutput = async (payload) => {
+        proxyFetch.mockResolvedValue(new Response(payload));
+        const { response } = await run(model, stream);
+        expect(response.status).toBe(200);
+        if (!stream) return (await response.json()).choices[0].message;
+        const frames = (await response.text()).split("\n\n")
+          .filter((entry) => entry.startsWith("data: {"))
+          .map((entry) => JSON.parse(entry.slice(6)));
+        return frames.reduce((message, item) => {
+          const delta = item.choices[0].delta;
+          message.content += delta.content || "";
+          message.reasoning_content += delta.reasoning_content || "";
+          return message;
+        }, { content: "", reasoning_content: "" });
+      };
+
+      it(`recovers final content after a marked thinking result: ${label}`, async () => {
+        const output = await readOutput(
+          frame({ isThinking: true, modelResponse: { message: "private pondering" } }) +
+          frame({ isThinking: false, modelResponse: { message: "real final" } })
+        );
+        expect(output.content).toBe("real final");
+        expect(output.content).not.toContain("private pondering");
+        if (model === "grok-4-thinking") {
+          expect(output.reasoning_content).toBe("private pondering");
+        } else {
+          expect(output.reasoning_content || "").toBe("");
+          expect(JSON.stringify(output)).not.toContain("private pondering");
+        }
+      });
+
+      it(`preserves plain tokens and final-only responses: ${label}`, async () => {
+        expect((await readOutput(frame({ token: "plain token" }))).content).toBe("plain token");
+        expect((await readOutput(frame({ modelResponse: { message: "plain final" } }))).content).toBe("plain final");
+      });
+    }
+  }
+});

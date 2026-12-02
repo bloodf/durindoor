@@ -22,13 +22,13 @@ function isPreDispatchError(error) {
 }
 
 /**
- * A reset, a 4xx, or a 2xx naming an explicit non-reset result is definite.
- * 5xx and a 2xx without a parsable result may have spent the grant.
+ * Only a confirmed reset or an HTTP 4xx is definite.
+ * Unrecognized 2xx results (including strings and objects) stay unknown: the
+ * provider may have spent the grant. No other 2xx outcome is confirmed here.
  */
 function classifyResult(result) {
   if (result.ok) return "definite";
   if (result.status >= 400 && result.status < 500) return "definite";
-  if (result.status >= 200 && result.status < 300 && result.result) return "definite";
   return "unknown";
 }
 

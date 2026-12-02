@@ -302,6 +302,36 @@ describe("#2817 Claude reset-grant redemption", () => {
     expect(await storedState(conn.id)).toMatchObject({ state: "unknown", kind: "claude" });
   });
 
+  it.each(["pending", "unexpected", { status: "pending" }])(
+    "unrecognized 2xx result %j persists unknown and a second call sends no redemption",
+    async (result) => {
+      const conn = await claudeConnection();
+      claudeProvider(async () => json({ result }));
+
+      const first = await claudePost(conn.id);
+      expect(first.status).toBe(409);
+      expect(await first.json()).toMatchObject({ code: "limit_reset_outcome_unknown", outcome: "unknown" });
+      expect(claudeResetCalls()).toHaveLength(1);
+      const record = await storedState(conn.id);
+      expect(record).toMatchObject({ state: "unknown", kind: "claude" });
+
+      // Reopen SQLite and forget process-local state: the durable claim fences retries.
+      closeDb();
+      delete globalThis[LOCAL_KEY];
+      vi.resetModules();
+      mocks.proxyAwareFetch.mockClear();
+      claudeProvider(async () => json({ result: "reset" }));
+      const second = await claudePost(conn.id, "grant_2");
+      expect(second.status).toBe(409);
+      expect(await second.json()).toMatchObject({
+        code: "limit_reset_outcome_unknown", outcome: "unknown", attemptId: record.attemptId,
+      });
+      expect(claudeResetCalls()).toHaveLength(0);
+      expect(mocks.proxyAwareFetch).not.toHaveBeenCalled();
+      expect(await storedState(conn.id)).toEqual(record);
+    },
+  );
+
   it("known rejections stay definite; 5xx is unknown; pre-dispatch failures release the claim", async () => {
     const conn = await claudeConnection();
     claudeProvider(async () => json({ result: "no_grant", reason: "no_grant" }, 409));
@@ -310,7 +340,7 @@ describe("#2817 Claude reset-grant redemption", () => {
     expect(await rejected.json()).toMatchObject({ ok: false, result: "no_grant" });
     expect(await storedState(conn.id)).toBeNull();
 
-    claudeProvider(async () => json({ result: "not_eligible", reason: "window" }));
+    claudeProvider(async () => json({ result: "not_eligible", reason: "window" }, 409));
     expect((await claudePost(conn.id)).status).toBe(409);
     expect(await storedState(conn.id)).toBeNull();
 

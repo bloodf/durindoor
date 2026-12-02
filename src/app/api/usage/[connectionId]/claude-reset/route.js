@@ -6,9 +6,36 @@ import { consumeClaudeResetGrant } from "open-sse/services/usage.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { refreshAndUpdateCredentials } from "@/shared/services/providerCredentials";
 import { sanitizeErrorMessage } from "open-sse/utils/error.js";
+import {
+  claimLimitResetRedemption,
+  settleLimitResetRedemption,
+  limitResetConflictResponse,
+  limitResetUnknownResponse,
+} from "@/lib/auth/limitResetRedemption";
+
+// consumeClaudeResetGrant throws these before the reset POST is sent.
+const PRE_DISPATCH_ERRORS = ["No Claude access token", "Invalid reset grant id", "Cannot resolve Claude organization"];
+
+function isPreDispatchError(error) {
+  const message = String(error?.message || "");
+  return PRE_DISPATCH_ERRORS.some((prefix) => message.startsWith(prefix));
+}
+
+/**
+ * A reset, a 4xx, or a 2xx naming an explicit non-reset result is definite.
+ * 5xx and a 2xx without a parsable result may have spent the grant.
+ */
+function classifyResult(result) {
+  if (result.ok) return "definite";
+  if (result.status >= 400 && result.status < 500) return "definite";
+  if (result.status >= 200 && result.status < 300 && result.result) return "definite";
+  return "unknown";
+}
 
 // Spend one free Claude Code "limit reset" grant (irreversible). The
 // dashboard only calls this from an explicit, confirmed user action.
+// One redemption per connection runs at a time; an ambiguous provider outcome
+// blocks later redemptions instead of resending (#2817, see limitResetRedemption).
 export async function POST(request, { params }) {
   let connection;
   try {
@@ -37,7 +64,25 @@ export async function POST(request, { params }) {
     };
 
     ({ connection } = await refreshAndUpdateCredentials(connection, false, proxyOptions));
-    const result = await consumeClaudeResetGrant(connection.accessToken, grantId, proxyOptions);
+
+    const claim = await claimLimitResetRedemption(connection.id, "claude");
+    if (!claim.claimed) return limitResetConflictResponse(claim.record);
+    const { attemptId } = claim;
+    let verdict = "definite";
+    let result;
+    try {
+      result = await consumeClaudeResetGrant(connection.accessToken, grantId, proxyOptions);
+      verdict = classifyResult(result);
+    } catch (consumeError) {
+      if (isPreDispatchError(consumeError)) throw consumeError;
+      // Profile and reset failures are indistinguishable here, so any other
+      // throw is treated as a possibly-sent redemption.
+      verdict = "unknown";
+      console.warn(`[Claude Reset] outcome unknown for ${attemptId}: ${sanitizeErrorMessage(consumeError?.message || consumeError)}`);
+    } finally {
+      await settleLimitResetRedemption(connection.id, attemptId, verdict);
+    }
+    if (verdict === "unknown") return limitResetUnknownResponse(attemptId);
 
     if (result.ok) return Response.json(result);
     const status = result.status >= 400 && result.status < 500 ? result.status : 409;

@@ -5,11 +5,59 @@
 // reached the fetch init: a cancelled client request could not cancel the
 // upstream speech request.
 //
+// The public /v1/audio/speech route also left the request signal out of its
+// credentialed account loop, so a disconnect mid-attempt was treated as an
+// account failure: the account was cooled and the text was replayed on the
+// next account.
+//
 // These regressions drive the real core and the real adapters over an inert
-// transport with dummy credentials. No provider, DNS, endpoint, database or
-// real credential is contacted.
+// transport with dummy credentials. The route block also drives the real
+// handler and the real media account loop; only admission, settings, model
+// lookup, account selection/health and the usage ledger are inert module
+// fixtures. No provider, DNS, endpoint, database or real credential is
+// contacted.
 import { Buffer } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fixtures = vi.hoisted(() => ({
+  getSettings: vi.fn(async () => ({ requireApiKey: false })),
+  resolveClientApiKey: vi.fn(async () => ({ apiKey: null, auth: { ok: true } })),
+  getProviderCredentialsWithQuotaPreflight: vi.fn(),
+  markAccountUnavailable: vi.fn(async () => ({ shouldFallback: true })),
+  recordAcceptedJobUsage: vi.fn(async () => {}),
+  recordApiKeyUsageForResponse: vi.fn(async (_key, response) => response),
+}));
+
+vi.mock("@/lib/localDb", () => ({
+  getSettings: fixtures.getSettings,
+  getApiKeyByKey: vi.fn(async () => null),
+  getComboForModel: vi.fn(async () => null),
+}));
+vi.mock("@/lib/db/repos/usageRepo.js", () => ({ getBillingEpoch: vi.fn(async () => 1) }));
+vi.mock("../../src/sse/services/model.js", () => ({
+  getModelInfo: vi.fn(async (modelStr) => {
+    const [provider, ...rest] = String(modelStr).split("/");
+    return { provider, model: rest.join("/") };
+  }),
+  getComboModels: vi.fn(async () => null),
+  getComboCanonicalName: vi.fn(async () => null),
+}));
+vi.mock("../../src/sse/handlers/modelKind.js", () => ({ modelKindError: vi.fn(async () => null) }));
+vi.mock("../../src/sse/services/auth.js", () => ({
+  getNoAuthProviderCredentials: vi.fn(),
+  getProviderCredentialsWithQuotaPreflight: fixtures.getProviderCredentialsWithQuotaPreflight,
+  markAccountUnavailable: fixtures.markAccountUnavailable,
+  resolveClientApiKey: fixtures.resolveClientApiKey,
+}));
+vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
+  enforceApiKeyModelPolicy: vi.fn(async () => null),
+  recordAcceptedJobUsage: fixtures.recordAcceptedJobUsage,
+  recordApiKeyUsageForResponse: fixtures.recordApiKeyUsageForResponse,
+}));
+vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(),
+}));
 
 import {
   __clearProxyDispatchersForTesting,
@@ -17,6 +65,7 @@ import {
   __setProxyDispatcherForTesting,
 } from "../../open-sse/utils/proxyFetch.js";
 import { handleTtsCore } from "../../open-sse/handlers/ttsCore.js";
+import { handleTts } from "../../src/sse/handlers/tts.js";
 
 const TEXT = "Hello from the gate.";
 const KEY = "sk-dummy-speech-key";
@@ -277,5 +326,120 @@ describe("xAI speech adapter payload contracts", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("language");
     expect(sends).toHaveLength(0);
+  });
+});
+
+// The public route: the real handler, the real account loop, the real core and
+// the real adapters over the same inert transport.
+describe.each(FORMATS)("public speech route abort signal: $label", (format) => {
+  const ACCOUNTS = [
+    { connectionId: "conn-a", connectionName: "a", apiKey: KEY, providerSpecificData: { disableEnvProxy: true } },
+    { connectionId: "conn-b", connectionName: "b", apiKey: `${KEY}-b`, providerSpecificData: { disableEnvProxy: true } },
+  ];
+  const speechRequest = (signal, body = {}) => new Request("http://localhost/v1/audio/speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: `${format.provider}/${format.model}`,
+      input: TEXT,
+      ...(format.language ? { language: format.language } : null),
+      ...body,
+    }),
+    ...(signal ? { signal } : null),
+  });
+
+  beforeEach(() => {
+    for (const fixture of Object.values(fixtures)) fixture.mockClear();
+    // A second healthy account is always available, so a fallback would replay.
+    fixtures.getProviderCredentialsWithQuotaPreflight.mockImplementation(async (_provider, excluded) =>
+      ACCOUNTS.find((account) => !excluded.has(account.connectionId)) ?? null);
+    for (const method of ["debug", "log", "info", "warn", "error"]) vi.spyOn(console, method).mockImplementation(() => {});
+  });
+
+  it("forwards the request signal to the transport and never serializes it", async () => {
+    const controller = new AbortController();
+    const req = speechRequest(controller.signal);
+    serve(audioResponse());
+
+    const response = await handleTts(req);
+
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer()).equals(AUDIO)).toBe(true);
+    expect(sends).toHaveLength(1);
+    expect(sends[0].url).toBe(format.url);
+    // The identical request signal reaches the physical send.
+    expect(sends[0].init.signal).toBe(req.signal);
+    const payload = JSON.parse(sends[0].init.body);
+    expect(payload).toMatchObject(format.payload);
+    expect(Object.keys(payload)).not.toContain("signal");
+    expect(fixtures.recordApiKeyUsageForResponse).toHaveBeenCalledTimes(1);
+    expect(fixtures.markAccountUnavailable).not.toHaveBeenCalled();
+  });
+
+  it("aborts the pending upstream send and ends in 499 without account failure, fallback or replay", async () => {
+    const controller = new AbortController();
+    const req = speechRequest(controller.signal);
+    let aborted = false;
+    serve((_url, init) => new Promise((resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) { resolve(audioResponse()); return; }
+      signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(signal.reason ?? new DOMException("Provider request aborted", "AbortError"));
+      }, { once: true });
+    }), audioResponse());
+
+    const pending = handleTts(req);
+    await settle();
+    expect(sends).toHaveLength(1);
+    expect(sends[0].init.signal).toBe(req.signal);
+
+    controller.abort(new Error("client disconnected"));
+    const response = await pending;
+    await settle();
+
+    expect(aborted).toBe(true);
+    expect(response.status).toBe(499);
+    // No second physical send: the text is never replayed on another account.
+    expect(sends).toHaveLength(1);
+    expect(fixtures.getProviderCredentialsWithQuotaPreflight).toHaveBeenCalledTimes(1);
+    // The disconnect is not an account failure: no cooldown, no billing.
+    expect(fixtures.markAccountUnavailable).not.toHaveBeenCalled();
+    expect(fixtures.recordApiKeyUsageForResponse).not.toHaveBeenCalled();
+    expect(fixtures.recordAcceptedJobUsage).not.toHaveBeenCalled();
+  });
+
+  it("still falls back to the next account on a real upstream failure while connected", async () => {
+    const req = speechRequest(new AbortController().signal);
+    serve(jsonResponse({ error: { message: "rate limited" } }, 429), audioResponse());
+
+    const response = await handleTts(req);
+
+    expect(response.status).toBe(200);
+    expect(sends).toHaveLength(2);
+    expect(sends.every((send) => send.init.signal === req.signal)).toBe(true);
+    expect(fixtures.markAccountUnavailable).toHaveBeenCalledTimes(1);
+    expect(fixtures.markAccountUnavailable.mock.calls[0][0]).toBe("conn-a");
+  });
+
+  it("keeps the connection proxy and payload controls through the route", async () => {
+    const dispatcher = { dispatch: vi.fn() };
+    __setProxyDispatcherForTesting(PROXY_URL, dispatcher);
+    fixtures.getProviderCredentialsWithQuotaPreflight.mockImplementation(async () => ({
+      ...ACCOUNTS[0],
+      providerSpecificData: { connectionProxyEnabled: true, connectionProxyUrl: PROXY_URL },
+    }));
+    const req = speechRequest(new AbortController().signal, { speed: 1.25 });
+    serve(audioResponse());
+
+    const response = await handleTts(req);
+
+    expect(response.status).toBe(200);
+    expect(sends).toHaveLength(1);
+    expect(sends[0].init.dispatcher).toBe(dispatcher);
+    expect(sends[0].init.signal).toBe(req.signal);
+    const payload = JSON.parse(sends[0].init.body);
+    expect(payload).toMatchObject({ ...format.payload, speed: 1.25 });
+    expect(Object.keys(payload)).not.toContain("signal");
   });
 });

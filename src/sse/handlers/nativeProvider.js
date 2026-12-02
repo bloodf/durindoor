@@ -381,6 +381,11 @@ export async function handleNativeProvider(request, provider, path) {
     const systemVoices = await minimaxSystemVoiceIds(origin, headers.get("authorization"), credentials, request.signal);
     if (!systemVoices) return fail(HTTP_STATUS.BAD_GATEWAY, "Native voice catalog unavailable");
     if (unrecordedVoiceIds.some((voiceId) => !systemVoices.has(voiceId))) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");
+    // The catalog read is an external await: re-fence the same admitted epoch
+    // (never a refreshed stamp) so a retirement during it cannot bill a send.
+    if ((operationBillingEpoch ?? null) !== await getBillingEpoch()) {
+      return fail(HTTP_STATUS.FORBIDDEN, "Stale or missing billing epoch");
+    }
   }
   let response;
   try {

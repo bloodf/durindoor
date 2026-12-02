@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The handler and owner resolution are real; ownership storage, credentials and
 // the physical transport are mocked.
 const m = vi.hoisted(() => ({
-  auth: null, owners: new Map(), observed: [], catalog: null,
+  auth: null, owners: new Map(), observed: [], catalog: null, epoch: "epoch-now",
   fetch: vi.fn(), credentials: vi.fn(), readOwner: vi.fn(), createOwner: vi.fn(),
 }));
 vi.mock("@/sse/services/admission.js", () => ({ admit: async () => ({ apiKey: "gateway", auth: m.auth }) }));
@@ -17,7 +17,7 @@ vi.mock("@/sse/services/nativeUsage.js", () => ({
 }));
 vi.mock("@/sse/services/model.js", () => ({ getModelInfo: async (id) => ({ provider: id.split("/")[0], model: id.split("/")[1] }) }));
 vi.mock("@/lib/localDb", () => ({ getApiKeyById: vi.fn(), getSettings: vi.fn() }));
-vi.mock("@/lib/db/repos/usageRepo.js", () => ({ getBillingEpoch: async () => "epoch-now" }));
+vi.mock("@/lib/db/repos/usageRepo.js", () => ({ getBillingEpoch: async () => m.epoch }));
 vi.mock("@/sse/services/nativeResourceOwners.js", () => ({ readNativeResourceOwner: m.readOwner, createNativeResourceOwner: m.createOwner }));
 vi.mock("open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: m.fetch }));
 vi.mock("open-sse/providers/registry/index.js", () => ({ default: [{ id: "minimax", models: [{ id: "speech-02-hd" }] }] }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.owners.clear();
   m.observed.length = 0;
+  m.epoch = "epoch-now";
   own("voice-a", "key-a");
   own("design-a", "key-a");
   own("voice-b", "key-b");
@@ -165,6 +166,38 @@ describe("MiniMax TTS voice ownership", () => {
     m.fetch.mockImplementationOnce(async () => Response.json({ base_resp: { status_code: 1004 } }));
     expect((await speak("English_expressive_narrator")).status).toBe(502);
     expect(upstreamPaths()).toEqual(["/v1/get_voice"]);
+  });
+
+  it("refuses a system voice when the billing epoch is already stale, before the catalog", async () => {
+    m.epoch = "epoch-next";
+    const response = await speak("English_expressive_narrator");
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.message).toBe("Stale or missing billing epoch");
+    expect(m.fetch).not.toHaveBeenCalled();
+    expect(m.createOwner).not.toHaveBeenCalled();
+    expect(m.observed).toEqual([]);
+  });
+
+  it("refuses TTS when the billing epoch retires while the system catalog is pending", async () => {
+    let releaseCatalog;
+    const catalogRequested = new Promise((resolve) => {
+      m.fetch.mockImplementation(async (url) => {
+        if (new URL(url).pathname !== "/v1/get_voice") return Response.json({ data: { audio: "00" }, base_resp: { status_code: 0 } });
+        resolve();
+        await new Promise((release) => { releaseCatalog = release; });
+        return Response.json(m.catalog);
+      });
+    });
+    const pending = speak("English_expressive_narrator", { auth: keyB });
+    await catalogRequested;
+    m.epoch = "epoch-next";
+    releaseCatalog();
+    const response = await pending;
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.message).toBe("Stale or missing billing epoch");
+    expect(upstreamPaths()).toEqual(["/v1/get_voice"]);
+    expect(m.createOwner).not.toHaveBeenCalled();
+    expect(m.observed).toEqual([]);
   });
 
   it("speaks without a voice reference and without owner lookups", async () => {

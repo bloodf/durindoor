@@ -59,7 +59,8 @@ const has9RouterConfig = (config) => {
     if (!config) return false;
     const provider = config.provider;
     if (provider !== "openai") return false;
-    const openaiSection = config["providers.openai"];
+    // confbox parses [providers.openai] as nested providers.openai, matching POST.
+    const openaiSection = config.providers?.openai;
     if (!openaiSection?.base_url) return false;
     return /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(openaiSection.base_url);
 };

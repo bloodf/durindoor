@@ -6,6 +6,7 @@ const dns = require("dns");
 const crypto = require("crypto");
 const forge = require("node-forge");
 const { promisify } = require("util");
+const { isUtf8 } = require("buffer");
 const { log, err, dumpRequest, createResponseDumper, clearDumpDir } = require("./logger");
 const { IS_DEV, MITM_ENTRY_ARG, MITM_NODE_PORT, TARGET_HOSTS, MODEL_SYNONYMS, MODEL_PATTERNS, MODEL_NO_MAP, getToolForHost, isChatRequest } = require("./config");
 const { getCertForDomain } = require("./cert/generate");
@@ -122,12 +123,21 @@ function extractModel(url, body) {
   } catch { return model || null; }
 }
 
-// Detect binary data vs JSON text
+/**
+ * Detect binary data vs JSON text.
+ *
+ * Text boundary: a body that is valid UTF-8 as a whole is text, so its multi-byte
+ * sequences (CJK, emoji, accented letters) are not counted as binary. Bytes above
+ * 0x7E only count as non-printable when the body is NOT valid UTF-8, so malformed
+ * encodings (Latin-1, lone continuation bytes) still fall back to binary. C0 control
+ * bytes (except tab/LF/CR) and DEL always count. >30% of the first 100 bytes = binary.
+ */
 function isBinaryData(buffer) {
   if (!buffer || buffer.length === 0) return false;
   // AWS EventStream signature: first 4 bytes = frame length (big-endian uint32)
   // Check for non-printable chars in first 100 bytes (common in binary protocols)
   const sample = buffer.slice(0, Math.min(100, buffer.length));
+  const utf8Text = isUtf8(buffer);
   let nonPrintable = 0;
   for (let i = 0; i < sample.length; i++) {
     const byte = sample[i];
@@ -135,7 +145,7 @@ function isBinaryData(buffer) {
     if (byte < 0x20 && byte !== 0x09 && byte !== 0x0A && byte !== 0x0D) {
       nonPrintable++;
     }
-    if (byte > 0x7E) nonPrintable++;
+    if (byte === 0x7F || (byte > 0x7F && !utf8Text)) nonPrintable++;
   }
   // If >30% non-printable, treat as binary
   return (nonPrintable / sample.length) > 0.3;

@@ -25,10 +25,6 @@ const parseConfig = (content) => {
 };
 const containsControlCharacters = (value) => /[\x00-\x1F\x7F]/.test(value);
 
-// Default DeepSeek config (reset state)
-const DEFAULT_CONFIG = `provider = "deepseek"
-`;
-
 const checkDeepSeekInstalled = async () => {
     try {
         const isWindows = os.platform() === "win32";
@@ -59,7 +55,8 @@ const has9RouterConfig = (config) => {
     if (!config) return false;
     const provider = config.provider;
     if (provider !== "openai") return false;
-    const openaiSection = config["providers.openai"];
+    // confbox parses [providers.openai] as nested providers.openai, matching POST.
+    const openaiSection = config.providers?.openai;
     if (!openaiSection?.base_url) return false;
     return /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(openaiSection.base_url);
 };
@@ -130,13 +127,18 @@ export async function POST(request) {
 export async function DELETE() {
     try {
         const configPath = getDeepSeekConfigPath();
+        let content;
         try {
-            await fs.access(configPath);
-        } catch {
-            return NextResponse.json({ success: true, message: "No config file to reset" });
+            content = await fs.readFile(configPath, "utf-8");
+        } catch (error) {
+            if (error?.code === "ENOENT") return NextResponse.json({ success: true, message: "No config file to reset" });
+            throw error;
         }
 
-        await writeConfigAtomic(configPath, DEFAULT_CONFIG);
+        // Reset only switches the active provider back to DeepSeek. Nothing records which
+        // providers.openai values DurinDoor owns, so every other key and table is kept as-is.
+        const existing = parseConfig(content);
+        await writeConfigAtomic(configPath, stringifyTOML({ ...existing, provider: "deepseek" }), "utf-8");
         return NextResponse.json({ success: true, message: `${PROVIDER_NAME} config reset to DeepSeek defaults` });
     } catch (error) {
         console.log("Error resetting deepseek-tui settings:", error);

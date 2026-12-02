@@ -43,9 +43,10 @@ export default function DeepSeekTuiToolCard({
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const hasInitializedModel = useRef(false);
 
+  // Status settings retain confbox’s nested [providers.openai] TOML shape.
   const getConfigStatus = () => {
     if (!deepseekStatus?.installed) return null;
-    const openaiSection = deepseekStatus.settings?.["providers.openai"];
+    const openaiSection = deepseekStatus.settings?.providers?.openai;
     if (!openaiSection?.base_url) return "not_configured";
     if (matchKnownEndpoint(openaiSection.base_url, { tunnelPublicUrl, tailscaleUrl })) return "configured";
     return "other";
@@ -70,7 +71,7 @@ export default function DeepSeekTuiToolCard({
   useEffect(() => {
     if (deepseekStatus?.installed && !hasInitializedModel.current) {
       hasInitializedModel.current = true;
-      const openaiSection = deepseekStatus.settings?.["providers.openai"];
+      const openaiSection = deepseekStatus.settings?.providers?.openai;
       if (openaiSection?.model) setSelectedModel(openaiSection.model);
     }
   }, [deepseekStatus]);
@@ -259,12 +260,12 @@ model = "${selectedModel || "provider/model-id"}"
               
                 </div>
 
-                {deepseekStatus?.settings?.["providers.openai"]?.base_url &&
+                {deepseekStatus?.settings?.providers?.openai?.base_url &&
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
                     <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
                     <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
                     <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {deepseekStatus.settings["providers.openai"].base_url}
+                      {deepseekStatus.settings.providers.openai.base_url}
                     </span>
                   </div>
             }

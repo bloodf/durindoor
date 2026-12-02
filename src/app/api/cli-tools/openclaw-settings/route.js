@@ -8,7 +8,8 @@ import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import path from "path";
 import os from "os";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
+import { parse as parseJsoncTree } from "jsonc-parser";
+import { isRecord, isObject, isString } from "../../../../shared/utils/typeChecks.js";
 
 import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
 
@@ -47,19 +48,75 @@ const checkOpenClawInstalled = async () => {
   }
 };
 
-// Read current settings.json
-const readSettings = async () => {
+const KEY_PLACEHOLDER = "your_api_key";
+// A "real" stored key is any non-empty value other than the placeholder; no format checks.
+const isRealKey = (key) => key != null && key !== "" && key !== KEY_PLACEHOLDER;
+
+/**
+ * Read one OpenClaw config file (main `openclaw.json` or a per-agent `models.json`).
+ *
+ * Boundary:
+ * - Only ENOENT permits creation (returns null). Any other read error fails closed.
+ * - Content is parsed with the already-installed `jsonc-parser` (comments and trailing
+ *   commas allowed); any reported parse error, or a non-object root, fails closed. String
+ *   literals are never rewritten. Comments are not preserved on rewrite (JSON.stringify).
+ * - Only containers this route actually reads or mutates are validated: `agents`,
+ *   `agents.defaults(.model/.models)`, `agents.list[]`, `models`, `models.providers` and the
+ *   owned `providers["9router"]` (+ its `models[]`). Foreign providers and any other subtree
+ *   are opaque and pass through parse/stringify unchanged.
+ * Callers preflight every affected file through this before any mkdir or write.
+ */
+const readConfig = async (filePath, agentFile = false) => {
+  let content;
   try {
-    const settingsPath = getOpenClawSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
+    content = await fs.readFile(filePath, "utf-8");
   } catch (error) {
-    return null;
+    if (error?.code === "ENOENT") return null;
+    throw new Error("Existing OpenClaw config is unreadable");
   }
+  const errors = [];
+  const data = parseJsoncTree(content, errors, { allowTrailingComma: true, disallowComments: false });
+  if (errors.length > 0) throw new Error("Existing OpenClaw config is malformed");
+  const record = (value) => {
+    if (!isRecord(value)) throw new Error("Invalid OpenClaw config container");
+  };
+  const optionalRecord = (parent, key) => {
+    if (Object.hasOwn(parent, key)) record(parent[key]);
+  };
+  record(data);
+  if (!agentFile) {
+    optionalRecord(data, "agents");
+    optionalRecord(data, "models");
+    if (data.agents) {
+      optionalRecord(data.agents, "defaults");
+      if (Object.hasOwn(data.agents, "list")) {
+        if (!Array.isArray(data.agents.list)) throw new Error("Invalid OpenClaw agents list");
+        data.agents.list.forEach(record);
+      }
+      if (data.agents.defaults) {
+        optionalRecord(data.agents.defaults, "model");
+        optionalRecord(data.agents.defaults, "models");
+        const primary = data.agents.defaults.model?.primary;
+        if (primary !== undefined && !isString(primary)) throw new Error("Invalid OpenClaw primary model");
+      }
+    }
+  }
+  const models = agentFile ? data : data.models;
+  if (models) {
+    optionalRecord(models, "providers");
+    if (models.providers && Object.hasOwn(models.providers, "9router")) {
+      const owned = models.providers["9router"];
+      record(owned);
+      if (Object.hasOwn(owned, "models")) {
+        if (!Array.isArray(owned.models)) throw new Error("Invalid OpenClaw provider models");
+        owned.models.forEach(record);
+      }
+    }
+  }
+  return data;
 };
+
+const readSettings = () => readConfig(getOpenClawSettingsPath());
 
 // Check if settings has DurinDoor config
 const has9RouterConfig = (settings) => {
@@ -71,12 +128,11 @@ const has9RouterConfig = (settings) => {
 const readAgentModel = async (agentDir) => {
   try {
     const modelsPath = path.join(agentDir, "models.json");
-    const content = await fs.readFile(modelsPath, "utf-8");
-    const data = JSON.parse(content);
+    const data = await readConfig(modelsPath, true);
     const models = data?.providers?.["9router"]?.models;
     return models?.[0]?.id || null;
   } catch {
-    return null;
+    throw new Error("Failed to read OpenClaw agent config");
   }
 };
 
@@ -105,32 +161,33 @@ export async function GET() {
         return { ...agent, model: resolveAgentModel(agent.model), currentModel: agentModel };
       })
     );
+    // Agent records are user-owned and may carry nested secrets (env, apiKey, headers...).
 
     return NextResponse.json({
       installed: true,
       settings: redactSecrets(settings),
-      agents: enrichedAgents,
+      agents: redactSecrets(enrichedAgents),
       has9Router: has9RouterConfig(settings),
       settingsPath: getOpenClawSettingsPath()
     });
   } catch (error) {
-    console.log("Error checking openclaw settings:", error);
+    console.log("Error checking openclaw settings");
     return NextResponse.json({ error: "Failed to check openclaw settings" }, { status: 500 });
   }
 }
 
-// Write per-agent models.json
-const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
+/**
+ * Write per-agent models.json from its preflighted `existing` config.
+ * Key precedence: an explicitly supplied replacement key wins; otherwise the agent's own
+ * existing real key is preserved; otherwise the existing real global key; the placeholder
+ * only when no real key exists anywhere.
+ */
+const writeAgentModels = async (agentDir, model, baseUrl, suppliedKey, globalRealKey, existing) => {
   await fs.mkdir(agentDir, { recursive: true });
   const modelsPath = path.join(agentDir, "models.json");
-  let existing = {};
-  try {
-    const content = await fs.readFile(modelsPath, "utf-8");
-    existing = JSON.parse(content);
-  } catch {/* No existing */}
-
   if (!existing.providers) existing.providers = {};
-  const keyToUse = apiKey || existing.providers["9router"]?.apiKey || "your_api_key";
+  const agentKey = existing.providers["9router"]?.apiKey;
+  const keyToUse = suppliedKey ?? (isRealKey(agentKey) ? agentKey : globalRealKey ?? KEY_PLACEHOLDER);
   existing.providers["9router"] = {
     baseUrl,
     apiKey: keyToUse,
@@ -153,13 +210,15 @@ export async function POST(request) {
     const openclawDir = getOpenClawDir();
     const settingsPath = getOpenClawSettingsPath();
 
+    const settings = await readSettings() ?? {};
+    // Preflight ALL affected files before starting any sibling or main write.
+    const agentConfigs = new Map();
+    for (const agent of settings.agents?.list ?? []) {
+      if (agent.agentDir) {
+        agentConfigs.set(agent.agentDir, await readConfig(path.join(agent.agentDir, "models.json"), true) ?? {});
+      }
+    }
     await fs.mkdir(openclawDir, { recursive: true });
-
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch {/* No existing settings */}
 
     if (!settings.agents) settings.agents = {};
     if (!settings.agents.defaults) settings.agents.defaults = {};
@@ -170,7 +229,12 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const fullModelId = `9router/${model}`;
-    const keyToUse = apiKey || settings.models.providers["9router"]?.apiKey || "your_api_key";
+    // Keep the caller-supplied replacement separate from the computed global fallback so a
+    // synthesized placeholder/global key never overwrites an existing per-agent real key.
+    const suppliedKey = apiKey || null;
+    const existingGlobalKey = settings.models.providers["9router"]?.apiKey;
+    const globalRealKey = isRealKey(existingGlobalKey) ? existingGlobalKey : null;
+    const keyToUse = suppliedKey ?? globalRealKey ?? KEY_PLACEHOLDER;
 
     // Remove all old 9router/* entries from agents.defaults.models
     Object.keys(settings.agents.defaults.models).
@@ -226,7 +290,7 @@ export async function POST(request) {
           if (!agent.agentDir) return;
           const agentModel = agentModels[agent.id];
           const modelToWrite = agentModel || model; // fallback to default
-          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, keyToUse);
+          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, suppliedKey, globalRealKey, agentConfigs.get(agent.agentDir));
         })
       );
     }
@@ -239,7 +303,7 @@ export async function POST(request) {
       settingsPath
     });
   } catch (error) {
-    console.log("Error updating openclaw settings:", error);
+    console.log("Error updating openclaw settings");
     return NextResponse.json({ error: "Failed to update openclaw settings" }, { status: 500 });
   }
 }
@@ -249,19 +313,9 @@ export async function DELETE() {
   try {
     const settingsPath = getOpenClawSettingsPath();
 
-    // Read existing settings
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset"
-        });
-      }
-      throw error;
+    const settings = await readSettings();
+    if (settings === null) {
+      return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
 
     // Remove 9Router from models.providers
@@ -298,7 +352,7 @@ export async function DELETE() {
       message: "DurinDoor settings removed successfully"
     });
   } catch (error) {
-    console.log("Error resetting openclaw settings:", error);
+    console.log("Error resetting openclaw settings");
     return NextResponse.json({ error: "Failed to reset openclaw settings" }, { status: 500 });
   }
 }

@@ -3,12 +3,13 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseTOML } from "confbox";
-import { GET, POST } from "@/app/api/cli-tools/deepseek-tui-settings/route.js";
+import { DELETE, GET, POST } from "@/app/api/cli-tools/deepseek-tui-settings/route.js";
 import DeepSeekTuiToolCard from "@/app/(dashboard)/dashboard/cli-tools/components/DeepSeekTuiToolCard.js";
 
-const boundary = vi.hoisted(() => ({ content: "", exists: true, writes: vi.fn(), exec: vi.fn() }));
+const boundary = vi.hoisted(() => ({ content: "", exists: true, readError: null, writes: vi.fn(), exec: vi.fn() }));
 vi.mock("fs/promises", () => ({ default: {
   readFile: vi.fn(async () => {
+    if (boundary.readError) throw boundary.readError;
     if (!boundary.exists) throw Object.assign(new Error("absent"), { code: "ENOENT" });
     return boundary.content;
   }),
@@ -44,6 +45,7 @@ let root, host;
 beforeEach(() => {
   boundary.content = "";
   boundary.exists = true;
+  boundary.readError = null;
   vi.clearAllMocks();
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Network forbidden"); }));
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -131,5 +133,80 @@ timeout = 42
   it.each([{ baseUrl: "" }, { model: "" }, { apiKey: "bad\nkey" }, { baseUrl: "http://localhost\n" }])("preserves validation and no-write guards: %j", async (body) => {
     expect((await apply(body)).status).toBe(400);
     expect(boundary.writes).not.toHaveBeenCalled();
+  });
+
+  describe("Reset switches only the active provider and preserves all other data", () => {
+    const original = `provider = "openai"
+top_level = "keep-me"
+[ui]
+theme = "dark"
+[ui.nested]
+depth = 2
+[providers.other]
+token = "other-private-token"
+[providers.openai]
+api_key = "original-private-key"
+base_url = "http://127.0.0.1:20128/v1"
+model = "deepseek/custom-model"
+custom_key = "custom-openai-value"
+`;
+    const expected = {
+      provider: "deepseek", top_level: "keep-me", ui: { theme: "dark", nested: { depth: 2 } },
+      providers: {
+        other: { token: "other-private-token" },
+        openai: {
+          api_key: "original-private-key", base_url: "http://127.0.0.1:20128/v1",
+          model: "deepseek/custom-model", custom_key: "custom-openai-value",
+        },
+      },
+    };
+
+    it("keeps unrelated top-level values, nested tables, secrets and providers.openai keys, repeatedly", async () => {
+      boundary.content = original;
+      expect((await (await GET()).json()).has9Router).toBe(true);
+      const first = await DELETE();
+      expect(first.status).toBe(200);
+      expect((await first.json()).success).toBe(true);
+      expect(boundary.writes).toHaveBeenCalledExactlyOnceWith("/inert-deepseek-home/.deepseek/config.toml", boundary.content, "utf-8");
+      expect(parseTOML(boundary.content)).toEqual(expected);
+      expect((await (await GET()).json()).has9Router).toBe(false);
+
+      const afterFirst = boundary.content;
+      expect((await DELETE()).status).toBe(200);
+      expect(boundary.writes).toHaveBeenCalledTimes(2);
+      expect(parseTOML(boundary.content)).toEqual(expected);
+      expect(parseTOML(boundary.content)).toEqual(parseTOML(afterFirst));
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("is an idempotent success without any write when the config is absent", async () => {
+      boundary.exists = false;
+      for (let i = 0; i < 2; i += 1) {
+        const response = await DELETE();
+        expect(response.status).toBe(200);
+        expect((await response.json()).success).toBe(true);
+      }
+      expect(boundary.writes).not.toHaveBeenCalled();
+      expect(boundary.exists).toBe(false);
+    });
+
+    it("fails before any write on malformed TOML", async () => {
+      boundary.content = "provider = = broken\n";
+      const response = await DELETE();
+      expect(response.status).toBe(500);
+      expect((await response.json()).success).toBeUndefined();
+      expect(boundary.content).toBe("provider = = broken\n");
+      expect(boundary.writes).not.toHaveBeenCalled();
+    });
+
+    it.each(["EACCES", "EIO"])("fails before any write on %s instead of treating it as absence", async (code) => {
+      boundary.content = original;
+      boundary.readError = Object.assign(new Error(code), { code });
+      const response = await DELETE();
+      expect(response.status).toBe(500);
+      expect((await response.json()).success).toBeUndefined();
+      expect(boundary.content).toBe(original);
+      expect(boundary.writes).not.toHaveBeenCalled();
+    });
   });
 });

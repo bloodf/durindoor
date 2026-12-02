@@ -387,8 +387,29 @@ export async function spawnCloudflared(tunnelToken) {
 }
 
 /**
+ * Call a URL-change observer without letting its failure reach the child's data
+ * listener or become an unhandled rejection. The observer is invoked in the
+ * current tick and never awaited. The report is a fixed string because the
+ * thrown value may carry URLs or secrets.
+ * @param {(url: string) => unknown} onUrlUpdate
+ * @param {string} tunnelUrl
+ */
+function notifyUrlUpdate(onUrlUpdate, tunnelUrl) {
+  const report = () => console.warn("[Tunnel] URL update callback failed");
+  try {
+    Promise.resolve(onUrlUpdate(tunnelUrl)).catch(report);
+  } catch {
+    report();
+  }
+}
+
+/**
  * Spawn cloudflared quick tunnel (no account needed)
  * Returns the generated trycloudflare.com URL
+ *
+ * `onUrlUpdate` is called when the URL changes after the first one. It may be
+ * synchronous or async; a failure is reported and does not affect the tunnel or
+ * later notifications. A failed URL is not redelivered while it stays current.
  */
 export async function spawnQuickTunnel(localPort, onUrlUpdate) {
   const binaryPath = await ensureCloudflared();
@@ -473,7 +494,7 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
       if (tunnelUrl !== lastUrl) {
         console.log(`[Tunnel] cloudflared URL changed: ${tunnelUrl}`);
         lastUrl = tunnelUrl;
-        if (onUrlUpdate) onUrlUpdate(tunnelUrl);
+        if (onUrlUpdate) notifyUrlUpdate(onUrlUpdate, tunnelUrl);
       }
     };
 

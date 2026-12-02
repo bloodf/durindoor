@@ -81,3 +81,13 @@ Manual Actions remain fallbacks. Release, tag, nightly and publishing stay separ
 ## Agent tooling
 
 Read [the tooling guide](internal/docs/ai-tooling.md) before repository work.
+
+## Owner test and concurrency policy (2026-12-02)
+
+This section supersedes any older text in this file, or in test descriptors, that calls for related-test runs, full-inventory runs, or E2E before the whole implementation process is complete, including Test workflow, PR checklist and Local gate authority above. All other contributor, security and data-loss rules still apply.
+
+The owner policy, verbatim:
+
+> NEW BINDING USER TEST/CONCURRENCY POLICY supersedes prior broad related-test descriptors: E2E ONLY after the WHOLE implementation process is complete. UNIT TESTS ONLY FOR CHANGED FILES; no whole directories, broad related-Vitest/Node fanout or replaying unchanged contracts. Use supported exact-file execution and verify it really limits files (name-only filters that load hundreds of modules are forbidden). Preserve the assertions/security/data-loss checks within affected files; keep necessary lint/typecheck/build where still required, do not silently call them changed-file unit tests. Do not interrupt/delete evidence of an already-running check merely to relabel it; apply next legitimate gate and report current-stage disposition. Maximize actual independent author concurrency through existing ORQ routing/native admission and available machine slots, not more reviewers/test workers. If current phase is blocked, start a genuine disjoint later-phase CODE unit whose real prerequisites/contracts are ready; keep unready dependent work/integration gated, no fake dependencies or premature phase acceptance. Dedicated hosts stay StormDurin/CortexOpenFarm/MacCofre. Do not bypass CPU/memory holds or remove protections to manufacture starts. No new planning/audit/testpack. Persist exact user policy in existing project instructions/config via supported changes and keep code delivery moving. Report if a configured cap, rather than actual resource pressure, is the only barrier to safe parallel authors. Forecast should reflect this reduced test overhead, but do not shorten unimplemented scope arbitrarily.
+
+Scope is unchanged: full v5 still covers all 106 issues, all PRs, and applicable upstream reconciliation through 1056. Optional and P3 items are not excluded.

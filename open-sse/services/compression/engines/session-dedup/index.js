@@ -10,7 +10,10 @@
  *             and minBlockLines. Hash each block. Record the first message that
  *             owns each hash.
  *   Pass 2 — for each non-system message (index i), find blocks whose hash was
- *             first seen in a STRICTLY EARLIER message (index j < i). Replace the
+ *             first seen in a STRICTLY EARLIER message (index j < i). Multipart
+ *             text parts are scanned individually but ordered by their ORIGINAL
+ *             message index; replacements are tracked under a separate
+ *             collision-free entry key (see processMessages). Replace the
  *             LONGEST such block's text with `[dedup:ref sha=<24hex>]`.
  *             First occurrence is always kept intact.
  *
@@ -115,15 +118,23 @@ function dedupeWithinMessage(text, minBlockChars) {
   return { deduped: result, changed };
 }
 
+/**
+ * @param {Array<{ entryKey: string, turnIdx: number, text: string }>} msgTexts
+ *   Text entries in original order. `entryKey` is the collision-free replacement
+ *   identity (one per string message or multipart text part); `turnIdx` is the
+ *   ORIGINAL message index, used only for the strictly-earlier-owner comparison so
+ *   parts of the same turn never own each other and chronology follows message order.
+ * @returns {{ deduped: Map<string, string>, dedupCount: number }} replacements by entryKey
+ */
 function dedupMessageTexts(msgTexts, minBlockChars) {
   const deduped = new Map();
   let dedupCount = 0;
 
   if (msgTexts.length === 1) {
-    const { text, msgIdx } = msgTexts[0];
+    const { text, entryKey } = msgTexts[0];
     const { deduped: dedupedText, changed } = dedupeWithinMessage(text, minBlockChars);
     if (changed) {
-      deduped.set(msgIdx, dedupedText);
+      deduped.set(entryKey, dedupedText);
       dedupCount++;
     }
     return { deduped, dedupCount };
@@ -133,30 +144,35 @@ function dedupMessageTexts(msgTexts, minBlockChars) {
   // linear in message size instead of materializing and hashing every suffix.
   const indexed = msgTexts.map((entry) => ({ ...entry, suffixes: indexSuffixBlocks(entry.text, minBlockChars) }));
   const firstSeen = new Map();
-  for (const { msgIdx, text, suffixes } of indexed) {
+  for (const { turnIdx, text, suffixes } of indexed) {
     for (const { key, offset } of suffixes) {
-      if (!firstSeen.has(key)) firstSeen.set(key, { ownerMsgIdx: msgIdx, text, offset });
+      if (!firstSeen.has(key)) firstSeen.set(key, { ownerTurnIdx: turnIdx, text, offset });
     }
   }
 
-  for (const { msgIdx, text, suffixes } of indexed) {
+  for (const { entryKey, turnIdx, text, suffixes } of indexed) {
     // Suffixes are ordered longest-first; replace the longest block first seen in an
     // earlier message. Comparing the text guards against a key collision.
     const dup = suffixes.find(({ key, offset }) => {
       const owner = firstSeen.get(key);
-      return owner && owner.ownerMsgIdx < msgIdx && owner.text.slice(owner.offset) === text.slice(offset);
+      return owner && owner.ownerTurnIdx < turnIdx && owner.text.slice(owner.offset) === text.slice(offset);
     });
     if (!dup) continue;
 
     const block = text.slice(dup.offset);
     const idx = text.indexOf(block);
     const marker = `[dedup:ref sha=${hashBlock(block)}]`;
-    deduped.set(msgIdx, text.slice(0, idx) + marker + text.slice(idx + block.length));
+    deduped.set(entryKey, text.slice(0, idx) + marker + text.slice(idx + block.length));
     dedupCount++;
   }
 
   return { deduped, dedupCount };
 }
+
+// Replacement identity: a string message is keyed by its index ("3"); a multipart
+// text part by message and part index ("3:1"). The two forms can never collide.
+const stringEntryKey = (msgIdx) => String(msgIdx);
+const partEntryKey = (msgIdx, partIdx) => `${msgIdx}:${partIdx}`;
 
 function processMessages(messages, minBlockChars) {
   const msgTexts = [];
@@ -165,12 +181,12 @@ function processMessages(messages, minBlockChars) {
     const msg = messages[i];
     if (msg.role === "system") continue;
     if (isString(msg.content)) {
-      msgTexts.push({ msgIdx: i, text: msg.content });
+      msgTexts.push({ entryKey: stringEntryKey(i), turnIdx: i, text: msg.content });
     } else if (Array.isArray(msg.content)) {
       for (let p = 0; p < msg.content.length; p++) {
         const part = msg.content[p];
         if (part["type"] === "text" && isString(part["text"])) {
-          msgTexts.push({ msgIdx: i * 100000 + p + 1, text: part["text"] });
+          msgTexts.push({ entryKey: partEntryKey(i, p), turnIdx: i, text: part["text"] });
         }
       }
     }
@@ -190,7 +206,7 @@ function processMessages(messages, minBlockChars) {
     if (msg.role === "system") return { ...msg };
 
     if (isString(msg.content)) {
-      const replacement = deduped.get(i);
+      const replacement = deduped.get(stringEntryKey(i));
       return replacement !== undefined ? { ...msg, content: replacement } : { ...msg };
     }
 
@@ -198,8 +214,7 @@ function processMessages(messages, minBlockChars) {
       let changed = false;
       const newContent = msg.content.map((part, p) => {
         if (part["type"] !== "text" || !isString(part["text"])) return part;
-        const key = i * 100000 + p + 1;
-        const replacement = deduped.get(key);
+        const replacement = deduped.get(partEntryKey(i, p));
         if (replacement !== undefined) {
           changed = true;
           return { ...part, text: replacement };

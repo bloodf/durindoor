@@ -320,7 +320,7 @@ importers:
         version: 14.0.2
       ws:
         specifier: ^8.21.0
-        version: 8.21.3
+        version: 8.23.0
       zustand:
         specifier: ^5.0.14
         version: 5.0.15(immer@11.1.17)(react@19.2.7)(use-sync-external-store@1.6.0(react@19.2.7))
@@ -5397,18 +5397,6 @@ packages:
     resolution: {integrity: sha512-dawhEbhvd5hxivKZSvv/mAQGO3mwZYESyctOvIIZ/H3DvQJzUM2UoFQsij0fg7hIClQ/GEQgg+2259UcFwhpMQ==}
     engines: {node: '>=20.0.0'}
 
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.0:
     resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
@@ -10296,7 +10284,7 @@ snapshots:
       recast: 0.23.21
       semver: 7.8.5
       use-sync-external-store: 1.6.0(react@19.2.7)
-      ws: 8.21.3
+      ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - react
@@ -10733,8 +10721,6 @@ snapshots:
       '@wreq-js/binding-win32-arm64-msvc': 3.2.0
       '@wreq-js/binding-win32-x64-msvc': 3.2.0
     optional: true
-
-  ws@8.21.3: {}
 
   ws@8.23.0: {}
 

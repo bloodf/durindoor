@@ -11,7 +11,8 @@ export const METRICS = {
 // dashboard. The daily total is the older `dailyLimitTokens` column, which is
 // enforced with committed-token accounting by the chat/native admission and by
 // enforceApiKeyLimits (shared admission), so every billable route returns the
-// same 429 once the cap is reached.
+// same 429 once the cap is reached. Usage retention therefore protects it with
+// its own committed-token check (pruneUsageOlderThan), not through `enforce`.
 export const USAGE_LIMITS = [
   { field: "dailyLimitTokens", period: "day", metric: "tokens", label: "Tokens today", always: true, enforce: false },
   { field: "dailyInputTokenLimit", period: "day", metric: "inputTokens", label: "Input tokens today" },

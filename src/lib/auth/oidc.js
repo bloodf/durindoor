@@ -105,9 +105,92 @@ export async function getOidcRuntimeConfig() {
 }
 
 /**
+ * Compare two issuer URLs ignoring trailing slashes.
+ *
+ * This is the canonical comparison for issuer identifiers: a trailing slash
+ * is not significant, so a configured issuer and a declared issuer that differ
+ * only by one still name the same issuer.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function isSameOidcIssuer(a, b) {
+  const left = trimTrailingSlashes(a);
+  return !!left && left === trimTrailingSlashes(b);
+}
+
+/** Sanitized refusal for a discovery document that names another issuer (#2808). */
+const OIDC_ISSUER_MISMATCH_MESSAGE = "OIDC discovery issuer does not match the configured issuer";
+
+/** Error code carried by an issuer-mismatch refusal (#2808). */
+export const OIDC_ISSUER_MISMATCH_CODE = "OIDC_ISSUER_MISMATCH";
+
+/**
+ * Build the sanitized issuer-mismatch refusal (#2808).
+ *
+ * The message names neither the declared issuer nor any other provider
+ * payload, and carries no credential, so it is safe to surface in a redirect
+ * or in a settings response.
+ *
+ * @returns {Error}
+ */
+function oidcIssuerMismatchError() {
+  const error = new Error(OIDC_ISSUER_MISMATCH_MESSAGE);
+  error.code = OIDC_ISSUER_MISMATCH_CODE;
+  return error;
+}
+
+/**
+ * Refuse a declared issuer that is not the configured issuer (#2808).
+ *
+ * The issuer that signs the session must be the issuer the operator
+ * configured; a provider must not be able to choose which issuer the gateway
+ * trusts. The comparison is the canonical one (trailing slashes ignored).
+ *
+ * @param {string} declared Issuer declared by the provider.
+ * @param {string} configuredIssuerUrl Issuer URL from settings.
+ */
+function assertOidcIssuerMatches(declared, configuredIssuerUrl) {
+  if (isSameOidcIssuer(declared, configuredIssuerUrl)) return;
+  throw oidcIssuerMismatchError();
+}
+
+/**
+ * Bind a discovery document to the configured issuer (#2808).
+ *
+ * A document that declares an issuer other than the configured one is
+ * refused. A document without an `issuer` keeps the established fallback to
+ * the configured issuer.
+ *
+ * @param {unknown} discovery Parsed openid-configuration document.
+ * @param {string} configuredIssuerUrl Issuer URL the document belongs to.
+ * @returns {string} Issuer the id_token has to be verified against.
+ */
+export function bindOidcDiscoveryIssuer(discovery, configuredIssuerUrl) {
+  const raw = discovery?.issuer;
+  // No declared issuer: keep the established fallback to the configured one.
+  if (raw === undefined || raw === null) return configuredIssuerUrl;
+  // A non-string issuer is malformed and cannot name the configured issuer.
+  if (!isString(raw)) throw oidcIssuerMismatchError();
+  const declared = raw.trim();
+  // A blank issuer carries no information: keep the established fallback.
+  if (!declared) return configuredIssuerUrl;
+  assertOidcIssuerMatches(declared, configuredIssuerUrl);
+  // Keep the declared spelling: an issuer identifier that differs from the
+  // configured one only by a trailing slash still matches the `iss` claim the
+  // provider signs.
+  return declared;
+}
+
+/**
  * Fetch the OIDC discovery document for an issuer.
  * Rejects non-public targets via the resolving, pinned outbound URL guard
  * (login start, callback, and settings discovery test all share this path).
+ *
+ * The document is also bound to the issuer it was fetched from (#2808): a
+ * document that declares a different issuer is refused here, before any caller
+ * can exchange a code or verify a token against a provider-chosen issuer.
  *
  * @param {string} issuerUrl Absolute issuer URL (no trailing slash required).
  * @returns {Promise<object>} Parsed openid-configuration JSON.
@@ -127,7 +210,9 @@ export async function fetchOidcDiscovery(issuerUrl) {
   if (!res.ok) {
     throw new Error(`Failed to load OIDC discovery document from ${discoveryUrl}`);
   }
-  return await res.json();
+  const discovery = await res.json();
+  bindOidcDiscoveryIssuer(discovery, base);
+  return discovery;
 }
 
 export function createPkcePair() {
@@ -271,10 +356,18 @@ export async function probeOidcClientSecret({
 export async function verifyOidcIdToken({
   idToken,
   issuer,
+  configuredIssuer,
   audience,
   jwksUri,
   nonce,
 }) {
+  // Bind the token to the operator's issuer (#2808): the issuer the provider
+  // declares has to be the configured one, so a session can never be signed
+  // by an issuer the operator did not configure. The check runs before the
+  // JWKS fetch and before any token verification.
+  if (configuredIssuer !== undefined && configuredIssuer !== null) {
+    assertOidcIssuerMatches(issuer, configuredIssuer);
+  }
   const jwksRes = await fetchPublic(jwksUri, { cache: "no-store" });
   if (!jwksRes.ok) throw new Error(`Failed to load OIDC JWKS (${jwksRes.status})`);
   const jwks = createLocalJWKSet(await jwksRes.json());
@@ -343,12 +436,6 @@ export function checkOidcIdentityAllowed(payload = {}, settings = {}) {
     if (domain && domains.includes(domain)) return { allowed: true, reason: null };
   }
   return { allowed: false, reason: "oidc_not_allowed" };
-}
-
-/** Compare two issuer URLs ignoring trailing slashes. */
-export function isSameOidcIssuer(a, b) {
-  const left = trimTrailingSlashes(a);
-  return !!left && left === trimTrailingSlashes(b);
 }
 
 export function __resetOidcWarningForTests() {

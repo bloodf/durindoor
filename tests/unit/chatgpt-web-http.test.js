@@ -352,7 +352,9 @@ test("Image URL base: DURINDOOR_PUBLIC_BASE_URL wins and strips accidental /v1",
   );
 });
 
-test("Image URL base: local NEXT_PUBLIC_BASE_URL does not mask LAN Host header", async () => {
+test("Image URL base: local configured base is kept; LAN Host header cannot replace it", async () => {
+  // Security (#2818): cached image ids are bearer capabilities, so the link
+  // origin must come from operator config, never from caller-supplied Host.
   await withEnv(
     {
       NEXT_PUBLIC_BASE_URL: "http://localhost:20128",
@@ -361,13 +363,13 @@ test("Image URL base: local NEXT_PUBLIC_BASE_URL does not mask LAN Host header",
     async () => {
       assert.equal(
         __derivePublicBaseUrlForTesting({ host: "192.168.107.55:20128" }),
-        "http://192.168.107.55:20128"
+        "http://localhost:20128"
       );
     }
   );
 });
 
-test("Image URL base: forwarded headers override raw Host", async () => {
+test("Image URL base: forwarded headers do not establish origin without config", async () => {
   await withEnv({}, async () => {
     assert.equal(
       __derivePublicBaseUrlForTesting({
@@ -375,9 +377,66 @@ test("Image URL base: forwarded headers override raw Host", async () => {
         "x-forwarded-host": "omni.example.com",
         "x-forwarded-proto": "https",
       }),
-      "https://omni.example.com"
+      "http://localhost:20128"
     );
   });
+});
+
+const HOSTILE_ORIGIN_HEADERS = {
+  Host: "attacker.example:443",
+  "X-Forwarded-Host": "evil.example, other.example",
+  "X-Forwarded-Proto": "https",
+};
+
+test("Image URL base: hostile Host/forwarded headers ignored when no base is configured", async () => {
+  await withEnv({ PORT: "20131" }, async () => {
+    const base = __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS);
+    assert.equal(base, "http://localhost:20131");
+    assert.doesNotMatch(base, /attacker|evil|other/);
+  });
+});
+
+test("Image URL base: hostile headers ignored with loopback configuration", async () => {
+  for (const loopback of [
+    "http://localhost:20128",
+    "http://127.0.0.1:20128/v1",
+    "http://[::1]:20128/",
+    "http://0.0.0.0:20128",
+  ]) {
+    await withEnv({ BASE_URL: loopback }, async () => {
+      const base = __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS);
+      assert.equal(base, loopback.replace(/\/+$/, "").replace(/\/v1$/, ""));
+      assert.doesNotMatch(base, /attacker|evil|other/);
+    });
+    await withEnv({ NEXT_PUBLIC_BASE_URL: loopback }, async () => {
+      const base = __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS);
+      assert.equal(base, loopback.replace(/\/+$/, "").replace(/\/v1$/, ""));
+    });
+  }
+});
+
+test("Image URL base: hostile headers ignored with explicit trusted configuration", async () => {
+  await withEnv({ DURINDOOR_PUBLIC_BASE_URL: "https://gate.example.org/v1/" }, async () => {
+    assert.equal(
+      __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS),
+      "https://gate.example.org"
+    );
+  });
+  await withEnv({ BASE_URL: "https://compat.example.org" }, async () => {
+    assert.equal(
+      __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS),
+      "https://compat.example.org"
+    );
+  });
+  await withEnv(
+    { BASE_URL: "", NEXT_PUBLIC_BASE_URL: "https://next.example.org/" },
+    async () => {
+      assert.equal(
+        __derivePublicBaseUrlForTesting(HOSTILE_ORIGIN_HEADERS),
+        "https://next.example.org"
+      );
+    }
+  );
 });
 
 test("Image URL base: non-local BASE_URL remains a compatibility fallback", async () => {

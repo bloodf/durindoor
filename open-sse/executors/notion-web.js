@@ -108,6 +108,11 @@ function transcript(messages, model, spaceId, userId) {
 
 /**
  * The thread-cache key inside one caller scope, or null when there is no scope.
+ * The scope needs the gateway API key, the connection and a nonempty Notion
+ * principal (the notion_user_id or user_id cookie). When the principal is
+ * unknown, for example a token_v2 + space_id-only cookie, nothing is read from
+ * or written to the cache and every request starts a fresh upstream thread, so
+ * a replaced credential on the same key/connection/space cannot reuse a thread.
  * A caller's thread label wins and continues its thread across histories.
  * Otherwise the SHA-256 of the full message history (every message and field)
  * keys it, so only an identical history reuses a thread and no message text is
@@ -158,7 +163,7 @@ export class NotionWebExecutor extends WebSessionExecutor {
       const clientId = input.clientHeaders?.["x-notion-thread-id"] || body.notion_thread_id || "";
       const apiKeyId = input.apiKeyId;
       const connectionId = input.connectionId || input.credentials?.connectionId;
-      const scope = apiKeyId && connectionId ? JSON.stringify([apiKeyId, connectionId, userId, spaceId]) : null;
+      const scope = apiKeyId && connectionId && userId ? JSON.stringify([apiKeyId, connectionId, userId, spaceId]) : null;
       const key = threadKey(scope, clientId, body.messages);
       const oldId = key ? sessions.get(key) : null;
       const threadId = oldId || randomUUID();

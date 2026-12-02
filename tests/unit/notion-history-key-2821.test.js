@@ -147,3 +147,29 @@ describe.each([["an unlabelled history", undefined], ["an explicit label", "shar
     expectNewThread(await send(history, { label, ...missing }), first);
   });
 });
+
+describe.each([["an unlabelled history", undefined], ["an explicit label", "shared-label"]])("Notion Web unknown principal for %s", (_name, label) => {
+  const history = [user("same question")];
+  const anonymous = (token) => `token_v2=${token}; space_id=space-a`;
+
+  it("accepts a token_v2 + space_id-only cookie but never reuses a thread", async () => {
+    const first = await send(history, { label, cookie: anonymous("synthetic-token") });
+    const second = await send(history, { label, cookie: anonymous("synthetic-token") });
+    expectNewThread(first, { threadId: "none" });
+    expectNewThread(second, first);
+    expect(first.transcript[1].value).toEqual({ spaceId: "space-a", userId: "" });
+  });
+
+  it("never reuses a thread after the cookie is replaced on the same key, connection and space", async () => {
+    const first = await send(history, { label, cookie: anonymous("synthetic-token-old") });
+    const replaced = await send(history, { label, cookie: anonymous("synthetic-token-new") });
+    expectNewThread(replaced, first);
+    expectNewThread(await send(history, { label, cookie: anonymous("synthetic-token-old") }), replaced);
+  });
+
+  it("keeps nothing in the thread cache", async () => {
+    const set = vi.spyOn(Map.prototype, "set");
+    const { threadId } = await send(history, { label, cookie: anonymous("synthetic-token") });
+    expect(set.mock.calls.filter(([, value]) => value === threadId)).toHaveLength(0);
+  });
+});

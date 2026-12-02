@@ -9,7 +9,7 @@ import {
 "../services/auth.js";
 import { getCombos, getComboForModel, getApiKeyByKey, getProviderConnections } from "@/lib/localDb";
 import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
-import { handleFetchCore } from "open-sse/handlers/fetch/index.js";
+import { handleFetchCore, parseContext7LibraryId, CONTEXT7_LIBRARY_REFERENCE_ERROR } from "open-sse/handlers/fetch/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
@@ -73,22 +73,10 @@ async function routeFetch(request, body, { reqUrl, providerInput, targetUrl }, {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: url");
   }
 
-  // Validate URL format
-  try {
-    new URL(targetUrl);
-  } catch {
-    log.warn("FETCH", "Invalid URL", { url: targetUrl });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid URL format");
-  }
-
-  // SSRF guard: reject internal/private/metadata targets, including
-  // hostnames that merely resolve to one (DNS lookup, not just literal checks).
-  try {
-    await assertPublicUrlResolved(targetUrl);
-  } catch (err) {
-    log.warn("FETCH", "Blocked URL", { url: targetUrl });
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
-  }
+  // The target is NOT validated here: what `url` means depends on the concrete
+  // provider, which is only known after alias/default-route/combo resolution.
+  // handleSingleProviderFetch validates it per resolved provider before any
+  // credential selection or dispatch (validateFetchTargetForProvider, #2775).
 
   // Keep the admission epoch unchanged across combo and account fallback attempts.
   const usageContext = { billingEpoch: apiKeyAuth.billingEpoch, usageEventId: `${getRequestId(request)}:${reqUrl.pathname}`, endpoint: reqUrl.pathname, comboId: null, comboName: null };
@@ -182,6 +170,52 @@ export function normalizeFetchProviderInput(providerInput) {
   return providerInput;
 }
 
+/**
+ * Validate the request `url` for the concrete resolved provider (#2775).
+ *
+ * Runs once per resolved provider — direct id, alias, default route, combo
+ * member and fallback member alike — before credential selection or dispatch.
+ * The decision keys off the resolved registry id, never the caller's label or
+ * combo name, so no caller string can opt a request out of the URL rules.
+ *
+ * - context7: `url` is a library reference, not a fetch target. It must parse
+ *   under the shared strict library-id grammar; handleFetchCore then dispatches
+ *   only to the fixed trusted https://context7.com/api/v1 endpoint, so the
+ *   caller never controls the host (no DNS lookup of caller input happens).
+ * - every other provider: unchanged generic contract — an absolute URL that
+ *   passes the resolved-DNS public-host SSRF guard. handleFetchCore still
+ *   applies the shared literal outbound guard on top.
+ *
+ * @param {string} providerId Resolved registry provider id.
+ * @param {string} targetUrl Raw request `url` (already checked to be a non-empty string).
+ * @returns {Promise<Response|null>} Error response, or null when the target is allowed.
+ */
+async function validateFetchTargetForProvider(providerId, targetUrl) {
+  if (providerId === "context7") {
+    if (parseContext7LibraryId(targetUrl)) return null;
+    log.warn("FETCH", "Invalid Context7 library reference", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, CONTEXT7_LIBRARY_REFERENCE_ERROR);
+  }
+
+  // Validate URL format
+  try {
+    new URL(targetUrl);
+  } catch {
+    log.warn("FETCH", "Invalid URL", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid URL format");
+  }
+
+  // SSRF guard: reject internal/private/metadata targets, including
+  // hostnames that merely resolve to one (DNS lookup, not just literal checks).
+  try {
+    await assertPublicUrlResolved(targetUrl);
+  } catch (err) {
+    log.warn("FETCH", "Blocked URL", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
+  }
+  return null;
+}
+
 async function handleSingleProviderFetch(body, providerInput, request, apiKey, apiKeyId, usageContext, settings, comboRouting = null) {
   const targetUrl = body.url;
   const format = body.format;
@@ -193,6 +227,9 @@ async function handleSingleProviderFetch(body, providerInput, request, apiKey, a
     log.warn("FETCH", "Unknown provider", { provider: providerInput });
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `Unknown provider: ${providerInput}`);
   }
+
+  const targetError = await validateFetchTargetForProvider(resolvedProvider.id, targetUrl);
+  if (targetError) return targetError;
 
   const resolvedPolicyError = await enforceApiKeyModelPolicy(request, `${providerId}/fetch`, apiKey);
   if (resolvedPolicyError) return resolvedPolicyError;

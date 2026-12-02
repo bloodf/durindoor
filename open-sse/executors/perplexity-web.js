@@ -116,8 +116,11 @@ function cleanResponse(text, strip = true) {
 // Openers whose partial spelling at the end of a streamed answer could still
 // turn into a marker cleanResponse() removes (or, for <tool>, a region it
 // protects). Mirrors XML_DECL_RE, GROK_TAG_RE/GROK_SELF_RE, RESPONSE_TAG_RE
-// and CODE_SPAN_RE; no other tag grammar is recognised.
-const PARTIAL_OPENERS = ["<?xml", "<grok:", "</grok:", "<response", "</response", "<tool>"];
+// and CODE_SPAN_RE; no other tag grammar is recognised. Each opener keeps the
+// case sensitivity of the regex it mirrors: RESPONSE_TAG_RE is /i, so the
+// response openers are matched case-insensitively; the others are exact.
+const PARTIAL_OPENERS = ["<?xml", "<grok:", "</grok:", "<tool>"];
+const PARTIAL_OPENERS_CI = ["<response", "</response"];
 const GROK_OPEN_RE = /<grok:[^>]*>/g;
 const GROK_CLOSE_RE = /<\/grok:[^>]*>/g;
 
@@ -136,8 +139,12 @@ function stableRawLength(raw) {
   const lt = raw.lastIndexOf("<");
   if (lt !== -1) {
     const tail = raw.slice(lt);
-    const partial = PARTIAL_OPENERS.some((o) => o.startsWith(tail));
-    const unclosed = !tail.includes(">") && PARTIAL_OPENERS.some((o) => tail.startsWith(o));
+    const lower = tail.toLowerCase();
+    const partial = PARTIAL_OPENERS.some((o) => o.startsWith(tail)) ||
+      PARTIAL_OPENERS_CI.some((o) => o.startsWith(lower));
+    const unclosed = !tail.includes(">") && (
+      PARTIAL_OPENERS.some((o) => tail.startsWith(o)) ||
+      PARTIAL_OPENERS_CI.some((o) => lower.startsWith(o)));
     const xmlOpen = tail.startsWith("<?xml") && !tail.includes("?>");
     if (partial || unclosed || xmlOpen) cut = Math.min(cut, lt);
   }

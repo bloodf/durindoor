@@ -23,6 +23,8 @@ const { collectNativeModelSlots } = nativeModelSlots;
 const MAX_ERROR_BYTES = 8192;
 const MAX_RESOURCE_LIST_REQUESTS = 10;
 const RESOURCE_ID_NAMES = ["id", "task_id", "file_id", "voice_id", "request_id"];
+// Same alphabet findNativeOperation accepts for a resource ID in a path.
+const RESOURCE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const FORWARD_HEADERS = new Set(["accept", "content-type", "anthropic-version", "anthropic-beta", "anthropic-workspace-id", "idempotency-key", "openai-beta", "x-client-request-id"]);
 function fail(status, message) {
   return errorResponse(status, message);
@@ -76,6 +78,14 @@ async function forwardError(response, credentials) {
  * dispatched body. Reject ambiguous model paths and non-string form models;
  * reconstructed forms use a fresh transport boundary. Opaque bytes are reserved
  * for file operations.
+ *
+ * An operation's optional previous-resource field (OpenAI Responses
+ * `previous_response_id`) is authorized before dispatch. Omit it to start a new
+ * response. When present, it must be one well-formed string, spelled exactly, in
+ * the JSON body only. It needs an owner recorded on the selected connection in
+ * the current billing epoch, matching the caller (or operator permission) and
+ * the creation model. Unknown records are refused, for the operator too. An
+ * account pin may be needed to select the creating connection.
  */
 export async function handleNativeProvider(request, provider, path) {
   const operation = findNativeOperation(provider, request.method, path);
@@ -246,6 +256,23 @@ export async function handleNativeProvider(request, provider, path) {
     if (!isString(requestedResourceId) || !requestedResourceId || repeats !== 1) return fail(HTTP_STATUS.BAD_REQUEST, "Missing native resource ID");
     const existing = await readNativeResourceOwner(provider, credentials.connectionId, requestedResourceId);
     if (existing?.ownerId && !requestOwner.allowAllOwners && existing.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
+  }
+  if (operation.previousResourceField) {
+    // The reference is only read: billing stays with this request, not its creator.
+    const field = operation.previousResourceField;
+    const matchesField = (name) => String(name).toLowerCase() === field;
+    const repeats = (jsonTree?.children || []).filter((property) => matchesField(property.children?.[0]?.value));
+    if ([...url.searchParams.keys()].some(matchesField) || repeats.length > 1 || (repeats.length && repeats[0].children[0].value !== field)) {
+      return fail(HTTP_STATUS.BAD_REQUEST, "Ambiguous native resource ID");
+    }
+    if (repeats.length) {
+      const previousId = parsed[field];
+      if (!isString(previousId) || !RESOURCE_ID_PATTERN.test(previousId)) return fail(HTTP_STATUS.BAD_REQUEST, "Invalid native resource reference");
+      const previous = await readNativeResourceOwner(provider, credentials.connectionId, previousId);
+      if (!previous?.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");
+      if (!requestOwner.allowAllOwners && previous.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
+      if (previous.model && previous.model !== model) return fail(HTTP_STATUS.BAD_REQUEST, "Native resource model does not match its creation model");
+    }
   }
   const resourceOwner = trackedResource ? await readNativeResourceOwner(provider, credentials.connectionId, pollResourceId) : null;
   if (trackedResource && !resourceOwner?.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");

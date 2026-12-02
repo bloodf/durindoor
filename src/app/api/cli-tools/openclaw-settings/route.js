@@ -8,7 +8,7 @@ import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import path from "path";
 import os from "os";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { parseJsonc } from "@/lib/cliTools/jsonc";
+import { parse as parseJsoncTree } from "jsonc-parser";
 import { isRecord, isObject, isString } from "../../../../shared/utils/typeChecks.js";
 
 import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
@@ -48,10 +48,23 @@ const checkOpenClawInstalled = async () => {
   }
 };
 
+const KEY_PLACEHOLDER = "your_api_key";
+// A "real" stored key is any non-empty value other than the placeholder; no format checks.
+const isRealKey = (key) => key != null && key !== "" && key !== KEY_PLACEHOLDER;
+
 /**
- * Only ENOENT permits creation. Existing unreadable, malformed or invalid containers
- * fail closed before any atomic writer (including its backup) is called.
- * GET and mutations share trailing-comma parsing that preserves string literals.
+ * Read one OpenClaw config file (main `openclaw.json` or a per-agent `models.json`).
+ *
+ * Boundary:
+ * - Only ENOENT permits creation (returns null). Any other read error fails closed.
+ * - Content is parsed with the already-installed `jsonc-parser` (comments and trailing
+ *   commas allowed); any reported parse error, or a non-object root, fails closed. String
+ *   literals are never rewritten. Comments are not preserved on rewrite (JSON.stringify).
+ * - Only containers this route actually reads or mutates are validated: `agents`,
+ *   `agents.defaults(.model/.models)`, `agents.list[]`, `models`, `models.providers` and the
+ *   owned `providers["9router"]` (+ its `models[]`). Foreign providers and any other subtree
+ *   are opaque and pass through parse/stringify unchanged.
+ * Callers preflight every affected file through this before any mkdir or write.
  */
 const readConfig = async (filePath, agentFile = false) => {
   let content;
@@ -61,12 +74,9 @@ const readConfig = async (filePath, agentFile = false) => {
     if (error?.code === "ENOENT") return null;
     throw new Error("Existing OpenClaw config is unreadable");
   }
-  let data;
-  try {
-    data = parseJsonc(content);
-  } catch {
-    throw new Error("Existing OpenClaw config is malformed");
-  }
+  const errors = [];
+  const data = parseJsoncTree(content, errors, { allowTrailingComma: true, disallowComments: false });
+  if (errors.length > 0) throw new Error("Existing OpenClaw config is malformed");
   const record = (value) => {
     if (!isRecord(value)) throw new Error("Invalid OpenClaw config container");
   };
@@ -94,14 +104,13 @@ const readConfig = async (filePath, agentFile = false) => {
   const models = agentFile ? data : data.models;
   if (models) {
     optionalRecord(models, "providers");
-    if (models.providers) {
-      Object.values(models.providers).forEach((provider) => {
-        record(provider);
-        if (Object.hasOwn(provider, "models")) {
-          if (!Array.isArray(provider.models)) throw new Error("Invalid OpenClaw provider models");
-          provider.models.forEach(record);
-        }
-      });
+    if (models.providers && Object.hasOwn(models.providers, "9router")) {
+      const owned = models.providers["9router"];
+      record(owned);
+      if (Object.hasOwn(owned, "models")) {
+        if (!Array.isArray(owned.models)) throw new Error("Invalid OpenClaw provider models");
+        owned.models.forEach(record);
+      }
     }
   }
   return data;
@@ -152,11 +161,12 @@ export async function GET() {
         return { ...agent, model: resolveAgentModel(agent.model), currentModel: agentModel };
       })
     );
+    // Agent records are user-owned and may carry nested secrets (env, apiKey, headers...).
 
     return NextResponse.json({
       installed: true,
       settings: redactSecrets(settings),
-      agents: enrichedAgents,
+      agents: redactSecrets(enrichedAgents),
       has9Router: has9RouterConfig(settings),
       settingsPath: getOpenClawSettingsPath()
     });
@@ -166,12 +176,18 @@ export async function GET() {
   }
 }
 
-// Write per-agent models.json
-const writeAgentModels = async (agentDir, model, baseUrl, apiKey, existing) => {
+/**
+ * Write per-agent models.json from its preflighted `existing` config.
+ * Key precedence: an explicitly supplied replacement key wins; otherwise the agent's own
+ * existing real key is preserved; otherwise the existing real global key; the placeholder
+ * only when no real key exists anywhere.
+ */
+const writeAgentModels = async (agentDir, model, baseUrl, suppliedKey, globalRealKey, existing) => {
   await fs.mkdir(agentDir, { recursive: true });
   const modelsPath = path.join(agentDir, "models.json");
   if (!existing.providers) existing.providers = {};
-  const keyToUse = apiKey || existing.providers["9router"]?.apiKey || "your_api_key";
+  const agentKey = existing.providers["9router"]?.apiKey;
+  const keyToUse = suppliedKey ?? (isRealKey(agentKey) ? agentKey : globalRealKey ?? KEY_PLACEHOLDER);
   existing.providers["9router"] = {
     baseUrl,
     apiKey: keyToUse,
@@ -213,7 +229,12 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const fullModelId = `9router/${model}`;
-    const keyToUse = apiKey || settings.models.providers["9router"]?.apiKey || "your_api_key";
+    // Keep the caller-supplied replacement separate from the computed global fallback so a
+    // synthesized placeholder/global key never overwrites an existing per-agent real key.
+    const suppliedKey = apiKey || null;
+    const existingGlobalKey = settings.models.providers["9router"]?.apiKey;
+    const globalRealKey = isRealKey(existingGlobalKey) ? existingGlobalKey : null;
+    const keyToUse = suppliedKey ?? globalRealKey ?? KEY_PLACEHOLDER;
 
     // Remove all old 9router/* entries from agents.defaults.models
     Object.keys(settings.agents.defaults.models).
@@ -269,7 +290,7 @@ export async function POST(request) {
           if (!agent.agentDir) return;
           const agentModel = agentModels[agent.id];
           const modelToWrite = agentModel || model; // fallback to default
-          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, keyToUse, agentConfigs.get(agent.agentDir));
+          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, suppliedKey, globalRealKey, agentConfigs.get(agent.agentDir));
         })
       );
     }

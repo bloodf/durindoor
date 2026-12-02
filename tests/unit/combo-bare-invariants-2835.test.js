@@ -11,6 +11,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "combo-2835-"));
 process.env.DATA_DIR = dir;
 delete global._dbAdapter;
 const db = await import("../../src/lib/db/index.js");
+const { getAdapter } = await import("../../src/lib/db/driver.js");
+const { ComboManagementError, updateComboManaged } = await import("../../src/lib/combos/comboManagement.js");
 
 beforeAll(async () => { await db.initDb(); });
 afterAll(async () => {
@@ -81,5 +83,31 @@ describe("bare model ids through the repository", () => {
       .resolves.toMatchObject({ models: ["leaf-2835"] });
     await expect(db.createCombo({ name: "forward-2835", models: ["not-yet-created"], invariant: openaiOnly }))
       .rejects.toThrow(ComboInvariantError);
+  });
+});
+
+describe("invariant violations through managed writes", () => {
+  const rejects400 = async (id, patch) => {
+    const before = await db.getComboById(id);
+    const error = await updateComboManaged(id, patch).then(() => null, (reason) => reason);
+    expect(error).toBeInstanceOf(ComboManagementError);
+    expect(error).toMatchObject({ status: 400, message: expect.stringMatching(/violates its invariant/) });
+    expect(await db.getComboById(id)).toEqual(before);
+  };
+
+  it("returns 400 for violating model and invariant patches and stores nothing", async () => {
+    const constrained = await db.createCombo({ name: "managed-models", models: ["openai/gpt-5"], invariant: openaiOnly });
+    const open = await db.createCombo({ name: "managed-invariant", models: ["claude-sonnet-4.6"] });
+
+    await rejects400(constrained.id, { models: ["gpt-5"] });
+    await rejects400(open.id, { invariant: gptOnly });
+  });
+
+  it("keeps enforcing on a stored violating row without rewriting it", async () => {
+    const legacy = await db.createCombo({ name: "managed-legacy", models: ["gpt-5"] });
+    (await getAdapter()).run(`UPDATE combos SET invariant = ? WHERE id = ?`, [JSON.stringify(openaiOnly), legacy.id]);
+
+    await rejects400(legacy.id, { kind: "llm" });
+    expect(await db.getComboById(legacy.id)).toMatchObject({ models: ["gpt-5"], invariant: openaiOnly });
   });
 });

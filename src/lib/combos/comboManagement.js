@@ -11,6 +11,7 @@ import {
 import { resetComboRotation, resetComboScoring } from "open-sse/services/combo.js";
 import { normalizeComboCapabilities } from "open-sse/providers/capabilities.js";
 import { normalizeComboModelId } from "./modelIds.js";
+import { ComboInvariantError } from "./invariants.js";
 
 import { normalizeComboCustomPrompt } from "../db/repos/combosRepo.js";
 
@@ -47,10 +48,10 @@ async function parseAllowedConnectionIds(body) {
   return await validateConnectionIds(body.allowedConnectionIds);
 }
 
-/** Member/allowlist validation errors are caller mistakes, not server faults. */
+/** Member/invariant/allowlist validation errors are caller mistakes, not server faults. */
 function asManagementError(error) {
   if (error instanceof ComboManagementError) return error;
-  if (error instanceof ComboMemberError || error instanceof ConnectionGroupValidationError) {
+  if (error instanceof ComboMemberError || error instanceof ComboInvariantError || error instanceof ConnectionGroupValidationError) {
     return new ComboManagementError(error.message, 400);
   }
   return null;

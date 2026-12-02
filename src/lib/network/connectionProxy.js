@@ -154,6 +154,11 @@ function normalizeLegacyProxy(providerSpecificData = {}) {
  *
  * Outside OAuth metadata, the historical priority remains proxy pool, legacy
  * proxy, then no configured proxy.
+ *
+ * An explicit pool binding whose policy cannot be proven non-strict fails
+ * closed for every credential kind: a missing pool or a failed lookup leaves
+ * the policy unknown, which is not permission to route directly. Only a pool
+ * that exists, is unusable and is not strict falls back.
  */
 export async function resolveConnectionProxyConfig(
 providerSpecificData = {})
@@ -170,6 +175,9 @@ providerSpecificData = {})
     return directProxyConfig();
   }
 
+  // Set once an explicit binding is known, so a failed lookup can fail closed.
+  let boundPoolId = "";
+
   try {
     const strictOAuthPool = oauthMode === "strict-pool";
     const proxyPoolIdRaw = strictOAuthPool ?
@@ -183,6 +191,7 @@ providerSpecificData = {})
     }
 
     const proxyPoolId = proxyPoolIdRaw === "__none__" ? "" : proxyPoolIdRaw;
+    boundPoolId = proxyPoolId;
 
     const legacy = normalizeLegacyProxy(providerSpecificData);
 
@@ -249,7 +258,7 @@ providerSpecificData = {})
         };
       }
 
-      if (strictOAuthPool) {
+      if (strictOAuthPool || !proxyPool || proxyPool.strictProxy === true) {
         return failedStrictProxyConfig(proxyPoolId, "proxy_pool_unavailable");
       }
     }
@@ -295,15 +304,12 @@ providerSpecificData = {})
       disableEnvProxy: false
     };
   } catch {
-    if (oauthMode === "strict-pool") {
-      return failedStrictProxyConfig(
-        normalizeString(oauthProxy?.poolId),
-        "proxy_pool_unavailable"
-      );
+    if (boundPoolId) {
+      return failedStrictProxyConfig(boundPoolId, "proxy_pool_unavailable");
     }
 
     // Do not log database errors with user-controlled proxy URLs or
-    // credentials. Legacy routing remains fail-open for compatibility.
+    // credentials. Unbound routing remains fail-open for compatibility.
     console.error("[resolveConnectionProxyConfig] Failed to resolve proxy config");
 
     return {

@@ -289,8 +289,14 @@ class ChatGptWebBrowserTurnRunner {
       })
       .then((directResponse) => {
         if (!isString(directResponse) || this.settled) return;
+        // Settlement ordering: parse the direct response before marking the turn settled.
+        // A parse failure must reach `fail()` while `settled` is still false; otherwise the
+        // rejection is dropped and the turn strands its result promise and cleanup behind an
+        // already-settled flag, and neither the turn timeout nor the caller abort can rescue
+        // it. `complete()` also computes the result before marking the turn settled.
+        const result = parseChatGptWebDirectConversation(directResponse);
         this.settled = true;
-        this.resolveResult(parseChatGptWebDirectConversation(directResponse));
+        this.resolveResult(result);
       })
       .catch((error) => {
         this.fail(turnError(error, "ChatGPT Web prompt submission failed"));

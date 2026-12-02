@@ -18,6 +18,18 @@
  *     (`resolveConnectionProxyConfig` + `proxyAwareFetch`), so a provider only
  *     reachable through its configured proxy is not falsely reported down.
  *
+ * Strict routing fails closed. Routing is resolved before any provider branch
+ * runs, and an injected `proxyConfig` is held to the same rules:
+ *   - `strictProxy` with no proxy or relay route (a missing, inactive, URL-less
+ *     or unreadable strict binding) returns `blocked` and sends nothing, even
+ *     with an injected fetcher;
+ *   - `strictProxy` with a route sends only through that route, never an ambient
+ *     proxy (a `NO_PROXY` match sends nothing). This includes the OpenCode Server
+ *     catalog probe, which is otherwise direct;
+ *   - signed AWS probes are `blocked` under `strictProxy`, because the SDK
+ *     client cannot be routed.
+ * Unbound, direct and non-strict routing are unaffected by these rules.
+ *
  * Returns a normalized `{ valid, status, blocked?, error? }`. 401/403 are NOT
  * `valid` but the caller classifies them as `degraded` (reachable, bad creds)
  * rather than `down`.
@@ -46,6 +58,13 @@ const PROBE_TIMEOUT_MS = 5000;
 const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const REGISTRY_BY_ID = new Map(REGISTRY.map((e) => [e.id, e]));
 const isRegistryNoAuth = (providerId) => REGISTRY_BY_ID.get(providerId)?.noAuth === true;
+const hasProxyRoute = (proxy) => Boolean(
+  proxy?.vercelRelayUrl ||
+  proxy?.connectionProxyEnabled && proxy?.connectionProxyUrl
+);
+// Fixed messages only: pool ids, proxy URLs and relay secrets never reach callers.
+const blockedRoute = (error = "Required proxy route is unavailable") =>
+  ({ valid: false, status: null, blocked: true, error });
 const usesSignedAwsAuth = (connection) =>
   REGISTRY_BY_ID.get(connection.provider)?.credentialForm === "aws" &&
   detectBedrockCredentialMode(connection) !== BEDROCK_CREDENTIAL_MODE.API_KEY;
@@ -56,17 +75,21 @@ const usesSignedAwsAuth = (connection) =>
  */
 async function proxyAware(url, options, effectiveProxy, fetcher) {
   const opts = { ...options, redirect: "manual" };
-  const hasConfiguredProxy = Boolean(
-    effectiveProxy?.vercelRelayUrl ||
-    effectiveProxy?.connectionProxyEnabled && effectiveProxy?.connectionProxyUrl
-  );
+  const hasConfiguredProxy = hasProxyRoute(effectiveProxy);
+  // A strict binding is the only egress, so a NO_PROXY exclusion must not hand
+  // the request to an ambient proxy.
+  const route = {
+    ...effectiveProxy,
+    strictProxy: true,
+    ...(effectiveProxy?.strictProxy === true ? { disableEnvProxy: true } : null),
+  };
   // Proxy egress resolves the provider host; the direct DNS-pinning dispatcher
   // cannot be combined with it. URL policy still applies before dispatch, and
   // strict proxy routing prevents an unguarded direct fallback.
   if (hasConfiguredProxy && (!fetcher || fetcher === fetch)) {
     const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
     try {
-      return await proxyAwareFetch(url, opts, { ...effectiveProxy, strictProxy: true });
+      return await proxyAwareFetch(url, opts, route);
     } catch (error) {
       if (error instanceof OutboundUrlGuardError) throw error;
       throw new OutboundUrlGuardError("Configured proxy probe failed", {
@@ -79,7 +102,7 @@ async function proxyAware(url, options, effectiveProxy, fetcher) {
   let routedFetcher = fetcher ?? fetch;
   if (hasConfiguredProxy) {
     const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
-    routedFetcher = (target, init) => proxyAwareFetch(target, init, { ...effectiveProxy, strictProxy: true });
+    routedFetcher = (target, init) => proxyAwareFetch(target, init, route);
   }
   return guardedProbeFetch(url, opts, getProviderValidationGuard(), routedFetcher);
 }
@@ -252,8 +275,29 @@ async function probeRegistry(connection, fetcher, effectiveProxy) {
 export async function probeConnectionHealth(connection, opts = {}) {
   const fetcher = opts.fetcher;
   if (!connection) return { valid: false, status: null, error: "no connection" };
+
+  // Routing intent comes first: every branch below can send a credential.
+  let effectiveProxy = opts.proxyConfig;
+  if (effectiveProxy === undefined) {
+    try {
+      effectiveProxy = await resolveConnectionProxyConfig(connection.providerSpecificData || {});
+    } catch {
+      return blockedRoute();
+    }
+  }
+  const strict = effectiveProxy?.strictProxy === true;
+  if (strict && !hasProxyRoute(effectiveProxy)) return blockedRoute();
+  if (strict && usesSignedAwsAuth(connection)) {
+    return blockedRoute("Strict proxy routing is not supported for signed AWS probes");
+  }
+
   if (connection.provider === "opencode-server") {
-    const result = await fetchOpenCodeServerModels(connection, undefined, fetcher);
+    // The catalog client has no proxy option, so a strict route replaces its
+    // transport. The direct DNS-pinning dispatcher cannot cross a proxy.
+    const transport = strict ?
+    (url, { dispatcher: _direct, ...init }) => proxyAware(url, init, effectiveProxy, fetcher) :
+    fetcher;
+    const result = await fetchOpenCodeServerModels(connection, undefined, transport);
     return { valid: !result.error, status: result.status ?? 200, error: result.error ?? null };
   }
 
@@ -271,15 +315,6 @@ export async function probeConnectionHealth(connection, opts = {}) {
   // real credential. Never overwrite an existing apiKey.
   if (!connection.apiKey && connection.accessToken) {
     connection = { ...connection, apiKey: connection.accessToken };
-  }
-
-  let effectiveProxy = opts.proxyConfig;
-  if (effectiveProxy === undefined) {
-    try {
-      effectiveProxy = await resolveConnectionProxyConfig(connection.providerSpecificData || {});
-    } catch {
-      effectiveProxy = null;
-    }
   }
 
   const proxied = !!(effectiveProxy?.connectionProxyEnabled || effectiveProxy?.vercelRelayUrl);

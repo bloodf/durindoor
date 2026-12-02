@@ -17,8 +17,7 @@ import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
  * vendor starts populating it.
  */
 
-import { proxyAwareFetch } from "../../utils/proxyFetch.js";
-import { fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const BALANCE_URL = "https://api.deeprelay.ai/v1/billing/balance";
 const USAGE_URL = "https://api.deeprelay.ai/v1/usage?bucket=day";
@@ -72,20 +71,20 @@ function spendQuota(usageBody) {
 }
 
 async function fetchUsageSpend(apiKey, proxyOptions) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), USAGE_TIMEOUT_MS);
   try {
-    const response = await proxyAwareFetch(
+    // USAGE_TIMEOUT_MS is one absolute deadline over headers and body read, so a
+    // stalled body is cancelled and settles as "no spend row" on time.
+    const { response, body } = await fetchReadWithTimeout(
       USAGE_URL,
-      { method: "GET", redirect: "error", headers: authHeaders(apiKey), signal: controller.signal },
+      { method: "GET", redirect: "error", headers: authHeaders(apiKey) },
+      (r) => (r.ok ? r.json().catch(() => null) : null),
+      USAGE_TIMEOUT_MS,
       proxyOptions,
     );
     if (!response.ok) return null;
-    return spendQuota(await response.json().catch(() => null));
+    return spendQuota(body);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -99,9 +98,12 @@ export async function getDeepRelayUsage(apiKey, proxyOptions = null) {
   }
 
   try {
-    const response = await fetchWithTimeout(
+    // One absolute 10s deadline covers headers and the body read. Only the 403
+    // (scope diagnosis) and OK bodies are read, exactly as before.
+    const { response, body } = await fetchReadWithTimeout(
       BALANCE_URL,
       { method: "GET", redirect: "error", headers: authHeaders(apiKey) },
+      (r) => (r.ok || r.status === 403 ? r.json().catch(() => null) : null),
       10000,
       proxyOptions,
     );
@@ -111,7 +113,6 @@ export async function getDeepRelayUsage(apiKey, proxyOptions = null) {
     }
 
     if (response.status === 403) {
-      const body = await response.json().catch(() => null);
       // Keys are scope-limited; without `billing:read` the wallet is invisible
       // even though the key itself is perfectly usable for chat calls.
       return {
@@ -129,7 +130,7 @@ export async function getDeepRelayUsage(apiKey, proxyOptions = null) {
       };
     }
 
-    const balance = await response.json().catch(() => null);
+    const balance = body;
     if (!balance || !isObject(balance)) {
       return { plan: PLAN, message: "DeepRelay balance response was not JSON." };
     }

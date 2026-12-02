@@ -12,7 +12,7 @@
 
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 import { buildClineHeaders } from "../../shared/clineAuth.js";
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const WINDOW_LABELS = {
   five_hour: "Session (5h)",
@@ -63,9 +63,12 @@ export async function getClinepassUsage(accessToken = null, apiKey = null, proxy
   }
 
   try {
-    const response = await fetchWithTimeout(
+    // One absolute 10s deadline covers headers and the JSON body read; a stalled
+    // body is cancelled and lands in the catch below. Non-OK bodies stay unread.
+    const { response, body } = await fetchReadWithTimeout(
       usageUrl,
       { method: "GET", headers, redirect: "error" },
+      (r) => (r.ok ? r.json().catch(() => null) : null),
       10000,
       proxyOptions,
     );
@@ -84,7 +87,6 @@ export async function getClinepassUsage(accessToken = null, apiKey = null, proxy
       };
     }
 
-    const body = await response.json().catch(() => null);
     if (!body || !isObject(body)) {
       return { message: "ClinePass usage response was not JSON." };
     }

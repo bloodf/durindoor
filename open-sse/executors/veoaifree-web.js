@@ -1,4 +1,5 @@
 import { WebSessionExecutor } from "./webSessionBase.js";
+import { cancelDiscardedResponse } from "./sendRequest.js";
 import { errorJson, jsonResponse, sanitizeErrorMessage } from "./websession-utils.js";
 import { isString } from "../../src/shared/utils/typeChecks.js";
 
@@ -10,6 +11,36 @@ const USER_AGENT =
 const POLL_INTERVAL_MS = 20_000;
 const MAX_POLLS = 30;
 const FETCH_TIMEOUT_MS = 30_000;
+const SETUP_REDIRECT_MESSAGE = "veoaifree.com redirected a setup request; the redirect was refused";
+
+/** Carries a fixed message only: the redirect target is upstream-controlled. */
+class SetupRedirectError extends Error {
+  constructor() {
+    super(SETUP_REDIRECT_MESSAGE);
+    this.name = "SetupRedirectError";
+  }
+}
+
+const originOf = (url) => URL.canParse(url) ? new URL(url).origin : null;
+
+/**
+ * The fixed-origin contract of the uncharged setup requests (nonce page and
+ * result poll): they are sent with redirect "manual" and answered only by
+ * https://veoaifree.com. A 3xx, an already followed redirect or an answer from
+ * another origin is discarded with its body unread. A bound HTTP relay answers
+ * from its own URL, so that origin is accepted too. A response that reports no
+ * URL is judged by its status and redirected flag.
+ */
+async function sendFixedOrigin(transport, url, init, relayUrl) {
+  const res = await transport.send(url, { ...init, redirect: "manual" });
+  const redirected = res.redirected || res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400);
+  const origin = res.url ? originOf(res.url) : BASE_URL;
+  if (redirected || (origin !== BASE_URL && (!origin || origin !== originOf(relayUrl)))) {
+    cancelDiscardedResponse(res);
+    throw new SetupRedirectError();
+  }
+  return res;
+}
 
 function throwIfAborted(signal) {
   if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
@@ -66,7 +97,11 @@ async function handleVideo({ setup, generate }, nonce, prompt, aspectRatio, sign
   if (!sceneData || sceneData === "0" || sceneData.toLowerCase().includes("error")) return errorJson(502, "Video generation failed");
   for (let i = 0; i < MAX_POLLS; i++) {
     await waitForPoll(signal);
-    const pollResult = await postAjax(setup, nonce, { sceneData, actionType: "final-video-results" }, signal).catch(() => "");
+    // Transient poll failures are retried; a refused redirect ends the job.
+    const pollResult = await postAjax(setup, nonce, { sceneData, actionType: "final-video-results" }, signal).catch((err) => {
+      if (err instanceof SetupRedirectError) throw err;
+      return "";
+    });
     const urls = pollResult.trim().split(/[,\n]/).map((u) => u.trim()).filter((u) => u.startsWith("http"));
     if (urls.length > 0) {
       return jsonResponse({ object: "video.generation", data: urls.map((url) => ({ url, type: "video" })), status: "completed" });
@@ -122,6 +157,12 @@ function systemFromBody(body = {}) {
   return isString(systemMsg?.content) ? systemMsg.content : "";
 }
 
+/**
+ * veoaifree.com web session. The nonce page and result poll follow the
+ * fixed-origin contract of sendFixedOrigin(). A refused nonce request fails
+ * before anything is billed. A refused poll comes after the generate was
+ * accepted, so that outcome is unknown and is answered as terminal.
+ */
 export class VeoAIFreeWebExecutor extends WebSessionExecutor {
   constructor() {
     super("veoaifree-web", { id: "veoaifree-web", baseUrl: BASE_URL, noAuth: true, timeoutMs: FETCH_TIMEOUT_MS }, { observePatchedFetch: false });
@@ -138,7 +179,7 @@ export class VeoAIFreeWebExecutor extends WebSessionExecutor {
 
     // The nonce and result polling are not charged; the generation send is quota-bearing.
     const sends = {
-      setup: (url, init) => transport.send(url, { redirect: "follow", ...init }),
+      setup: (url, init) => sendFixedOrigin(transport, url, init, input.proxyOptions?.vercelRelayUrl),
       generate: (url, init) => transport.sendBillable(url, { redirect: "follow", ...init })
     };
 
@@ -156,11 +197,21 @@ export class VeoAIFreeWebExecutor extends WebSessionExecutor {
     }
 
     const aspectRatio = systemText.match(/aspect[_-]?ratio:\s*(\S+)/i)?.[1] || body.aspect_ratio || body.aspectRatio || "VIDEO_ASPECT_RATIO_LANDSCAPE";
-    const response = intent === "image" ?
-    await handleImage(sends, nonce, prompt, String(aspectRatio).replace("VIDEO_", "IMAGE_"), input.signal) :
-    intent === "enhance" ?
-    await handleEnhance(sends, nonce, prompt, input.signal) :
-    await handleVideo(sends, nonce, prompt, aspectRatio, input.signal);
-    return { response, url: AJAX_URL, headers: {}, transformedBody: { intent, model } };
+    const result = { url: AJAX_URL, headers: {}, transformedBody: { intent, model } };
+    try {
+      const response = intent === "image" ?
+      await handleImage(sends, nonce, prompt, String(aspectRatio).replace("VIDEO_", "IMAGE_"), input.signal) :
+      intent === "enhance" ?
+      await handleEnhance(sends, nonce, prompt, input.signal) :
+      await handleVideo(sends, nonce, prompt, aspectRatio, input.signal);
+      return { ...result, response };
+    } catch (err) {
+      if (!(err instanceof SetupRedirectError)) throw err;
+      // The never-replay markers stop account fallback and transient retries
+      // from generating again. The returned response keeps the quota ticket.
+      const response = errorJson(502, err.message);
+      response.upstreamPartialOutput = true;
+      return { ...result, response, claudeRequestScoped: true };
+    }
   }
 }

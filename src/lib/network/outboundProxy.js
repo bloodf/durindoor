@@ -18,69 +18,51 @@ function validateProxyUrl(url) {
   }
 }
 
+// Process-local ownership survives module reloads, but never persists proxy credentials.
+// A shared legacy marker is not evidence that we own any individual variable.
+const OWNERSHIP_KEY = Symbol.for("durindoor.outboundProxy.envOwnership");
+const PROXY_VARIABLES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NINE_ROUTER_PROXY_URL"];
+
+function applyVariable(ownership, name, value) {
+  let record = ownership.get(name);
+  if (record && process.env[name] !== record.managed) record.external = true;
+  if (value === undefined) {
+    if (record && !record.external) {
+      if (record.prior === undefined) delete process.env[name];
+      else process.env[name] = record.prior;
+    }
+    ownership.delete(name);
+    return;
+  }
+  // Once another writer intervenes, leave its value alone until this field is released.
+  if (record?.external) return;
+  if (!record) {
+    record = { prior: process.env[name], managed: value, external: false };
+    ownership.set(name, record);
+  }
+  process.env[name] = value;
+  record.managed = value;
+}
+
 export function applyOutboundProxyEnv(
 { outboundProxyEnabled, outboundProxyUrl, outboundNoProxy } = {})
 {
   if (isUndefined(globalThis.process) || !process.env) return;
+  const ownership = globalThis[OWNERSHIP_KEY] ??= new Map();
   const enabled = Boolean(outboundProxyEnabled);
   const proxyUrl = normalizeString(outboundProxyUrl);
   const noProxy = normalizeString(outboundNoProxy);
+  const validated = enabled && proxyUrl ? validateProxyUrl(proxyUrl) : undefined;
 
-  // If disabled, only clear env vars we previously managed.
-  if (!enabled) {
-    if (process.env.NINE_ROUTER_PROXY_MANAGED === "1") {
-      delete process.env.HTTP_PROXY;
-      delete process.env.HTTPS_PROXY;
-      delete process.env.ALL_PROXY;
-      delete process.env.NO_PROXY;
-      delete process.env.NINE_ROUTER_PROXY_MANAGED;
-      delete process.env.NINE_ROUTER_PROXY_URL;
-      delete process.env.NINE_ROUTER_NO_PROXY;
-    }
-    return;
-  }
-
-  // When enabled:
-  // - If values are provided, write them and mark as managed
-  // - If values are empty, do not touch externally-provided env,
-  //   but do clear values we previously managed.
-  const wasManaged = process.env.NINE_ROUTER_PROXY_MANAGED === "1";
-  let managed = false;
-
-  if (wasManaged) {
-    if (!proxyUrl) {
-      delete process.env.HTTP_PROXY;
-      delete process.env.HTTPS_PROXY;
-      delete process.env.ALL_PROXY;
-      delete process.env.NINE_ROUTER_PROXY_URL;
-    }
-    if (!noProxy) {
-      delete process.env.NO_PROXY;
-      delete process.env.NINE_ROUTER_NO_PROXY;
+  // Invalid nonempty URLs leave existing proxy ownership and values unchanged.
+  if (!enabled || !proxyUrl || validated) {
+    for (const name of PROXY_VARIABLES) {
+      applyVariable(ownership, name, enabled && validated ? validated : undefined);
     }
   }
-
-  if (proxyUrl) {
-    const validated = validateProxyUrl(proxyUrl);
-    if (validated) {
-      process.env.HTTP_PROXY = validated;
-      process.env.HTTPS_PROXY = validated;
-      process.env.ALL_PROXY = validated;
-      process.env.NINE_ROUTER_PROXY_URL = validated;
-      managed = true;
-    }
-  }
-
-  if (noProxy) {
-    process.env.NO_PROXY = noProxy;
-    process.env.NINE_ROUTER_NO_PROXY = noProxy;
-    managed = true;
-  }
-
-  if (managed) {
-    process.env.NINE_ROUTER_PROXY_MANAGED = "1";
-  } else if (wasManaged) {
-    // If we previously managed env but now cleared everything, drop the marker.
-    delete process.env.NINE_ROUTER_PROXY_MANAGED;
-  }
+  applyVariable(ownership, "NO_PROXY", enabled && noProxy ? noProxy : undefined);
+  applyVariable(ownership, "NINE_ROUTER_NO_PROXY", enabled && noProxy ? noProxy : undefined);
+  const hasProxy = PROXY_VARIABLES.some(name => ownership.has(name));
+  applyVariable(ownership, "NINE_ROUTER_PROXY_MANAGED",
+    enabled && (hasProxy || noProxy) ? "1" : undefined);
 }

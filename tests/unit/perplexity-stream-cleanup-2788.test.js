@@ -98,6 +98,16 @@ describe("issue #2788 — perplexity-web streaming cleanup keeps later text", ()
     expect(joined).not.toMatch(/grok|response|hidden|</);
   });
 
+  it("strips an UPPERCASE response wrapper split across chunks", async () => {
+    const { joined } = await expectStreamed(["<RESP", "ONSE>Hello</RESPONSE>", " world"], "Hello world");
+    expect(joined).not.toMatch(/response|</i);
+  });
+
+  it("strips a mixed-case response wrapper split across chunks", async () => {
+    const { joined } = await expectStreamed(["<ReS", "pOnSe>Hello</Resp", "onse>", " world"], "Hello world");
+    expect(joined).not.toMatch(/response|</i);
+  });
+
   it("strips an XML declaration split across chunks", async () => {
     await expectStreamed(["<?x", "ml version=\"1.0\"", "?>Body [1] text"], "Body  text");
   });

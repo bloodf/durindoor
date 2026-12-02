@@ -1,9 +1,15 @@
 const exact = (method, path, options = {}) => ({ method, path, ...options });
 const parameter = (method, path, options = {}) => ({ method, path, parameter: true, ...options });
 
+/**
+ * Native operation table. `voiceReferences` marks MiniMax TTS bodies whose
+ * `voice_id` fields must be a system voice or a voice owned by the caller;
+ * `listsVoices` marks the MiniMax voice catalog whose custom entries are
+ * filtered by recorded owner (system voices pass through).
+ */
 export const NATIVE_OPERATIONS = {
   openai: [
-    exact("POST", "/v1/responses", { kind: "responses", returnsConnection: true, createsResource: true, resourceResponseField: "id" }),
+    exact("POST", "/v1/responses", { kind: "responses", returnsConnection: true, createsResource: true, resourceResponseField: "id", previousResourceField: "previous_response_id" }),
     parameter("GET", "/v1/responses/{id}", { kind: "responses", accountBound: true, completionPoll: true, resourceParam: "id" }),
     parameter("POST", "/v1/responses/{id}/cancel", { kind: "responses", accountBound: true, resourceParam: "id" }),
     parameter("DELETE", "/v1/responses/{id}", { kind: "responses", accountBound: true, resourceParam: "id" }),
@@ -19,16 +25,16 @@ export const NATIVE_OPERATIONS = {
     exact("POST", "/v1/responses", { kind: "responses" }),
     exact("POST", "/v1/text/chatcompletion_v2", { kind: "chat" }),
     exact("POST", "/v1/speech_to_text", { kind: "stt" }),
-    exact("POST", "/v1/t2a_v2", { kind: "tts" }),
+    exact("POST", "/v1/t2a_v2", { kind: "tts", voiceReferences: true }),
     exact("POST", "/v1/image_generation", { kind: "image" }),
     exact("POST", "/v1/music_generation", { kind: "music" }),
     exact("POST", "/v1/lyrics_generation", { kind: "music" }),
     exact("POST", "/v1/music_cover_preprocess", { kind: "music" }),
-    exact("POST", "/v1/t2a_async_v2", { kind: "tts", returnsConnection: true, createsResource: true, resourceResponseField: "task_id" }),
+    exact("POST", "/v1/t2a_async_v2", { kind: "tts", voiceReferences: true, returnsConnection: true, createsResource: true, resourceResponseField: "task_id" }),
     exact("GET", "/v1/query/t2a_async_query_v2", { kind: "tts", accountBound: true, completionPoll: true, resourceQuery: "task_id" }),
     exact("POST", "/v1/voice_design", { kind: "tts", returnsConnection: true, createsResource: true, resourceResponseField: "voice_id" }),
     exact("POST", "/v1/voice_clone", { kind: "tts", returnsConnection: true, createsResource: true, resourceRequestField: "voice_id" }),
-    exact("POST", "/v1/get_voice", { kind: "tts", accountBound: true }),
+    exact("POST", "/v1/get_voice", { kind: "tts", accountBound: true, listsVoices: true }),
     exact("POST", "/v1/delete_voice", { kind: "tts", accountBound: true, resourceBodyField: "voice_id" }),
     exact("POST", "/v1/files/upload", { kind: "file", returnsConnection: true, createsResource: true, resourceResponsePath: ["file", "file_id"] }),
     exact("POST", "/v2/video_generation", { kind: "video", returnsConnection: true, createsResource: true, resourceResponseField: "task_id" }),

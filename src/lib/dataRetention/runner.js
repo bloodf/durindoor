@@ -4,14 +4,21 @@ import { pruneUsageOlderThan } from "@/lib/db/repos/usageRepo.js";
 import { pruneRequestDetailsOlderThan } from "@/lib/db/repos/requestDetailsRepo.js";
 import { pruneTimelineOlderThan } from "@/lib/db/repos/proxyTimelineRepo.js";
 import { pruneProviderQuotaSnapshots } from "@/lib/db/repos/quotaSnapshotsRepo.js";
+import { isNumber, isString } from "@/shared/utils/typeChecks.js";
 
 export const DATA_RETENTION_PRESET_DAYS = Object.freeze([7, 15, 30, 60, 90]);
 export const DATA_RETENTION_MIN_DAYS = 1;
 export const DATA_RETENTION_MAX_DAYS = 3650;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Integer day count within the supported window, or null. */
+/**
+ * Integer day count within the supported window, or null.
+ *
+ * Only numbers and numeric strings (older stored settings) are read. Other types
+ * are rejected before `Number()` can turn `true` or `[7]` into a day count.
+ */
 export function normalizeRetentionDays(value) {
+  if (!isNumber(value) && !isString(value)) return null;
   const days = Number(value);
   if (!Number.isInteger(days)) return null;
   if (days < DATA_RETENTION_MIN_DAYS || days > DATA_RETENTION_MAX_DAYS) return null;

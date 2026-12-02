@@ -7,6 +7,12 @@ import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { refreshAndUpdateCredentials } from "@/shared/services/providerCredentials";
 import { sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { isNonAdminApiKeyCaller } from "@/dashboardGuard";
+import {
+  claimLimitResetRedemption,
+  settleLimitResetRedemption,
+  limitResetConflictResponse,
+  limitResetUnknownResponse,
+} from "@/lib/auth/limitResetRedemption";
 
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
 
@@ -19,6 +25,49 @@ function isAuthExpiredResult(result) {
 
 function isAuthExpiredError(error) {
   return isAuthExpiredResult({ message: error?.message });
+}
+
+// consumeCodexRateLimitResetCredit throws these before it sends anything.
+const PRE_DISPATCH_ERRORS = [
+  "No Codex access token",
+  "A redeem request id is required",
+  "A ChatGPT account ID is required",
+];
+
+/**
+ * Thrown consume errors are ambiguous (lost transport, unreadable body after
+ * the provider may have applied the reset) unless raised before the request.
+ */
+function isPreDispatchError(error) {
+  const message = String(error?.message || "");
+  return PRE_DISPATCH_ERRORS.some((prefix) => message.startsWith(prefix));
+}
+
+/**
+ * Success, no_credit and 4xx rejections are definite. 5xx and a 2xx without a
+ * recognized code may have spent the credit, so they are "unknown".
+ */
+function classifyConsumeResult(result) {
+  if (result.ok || result.noCredit) return "definite";
+  if (result.status >= 400 && result.status < 500) return "definite";
+  return "unknown";
+}
+
+class AmbiguousConsumeError extends Error {}
+
+async function consumeOnce(connection, redeemRequestId, proxyOptions) {
+  try {
+    return await consumeCodexRateLimitResetCredit(
+      connection.accessToken,
+      redeemRequestId,
+      proxyOptions,
+      connection.providerSpecificData,
+      connection.idToken,
+    );
+  } catch (error) {
+    if (isPreDispatchError(error)) throw error;
+    throw new AmbiguousConsumeError(sanitizeErrorMessage(error?.message || error));
+  }
 }
 
 function getResponseForConsumeResult(result, redeemRequestId) {
@@ -142,33 +191,46 @@ export async function POST(request, { params }) {
       connection = refreshed.connection;
     }
 
-    // Server-generated redeem id prevents client-controlled replay
-    const redeemRequestId = crypto.randomUUID();
-    let consumeResult = await consumeCodexRateLimitResetCredit(
-      connection.accessToken,
-      redeemRequestId,
-      proxyOptions,
-      connection.providerSpecificData,
-      connection.idToken,
-    );
+    // One redemption per connection, claimed durably BEFORE any spend (#2817).
+    const claim = await claimLimitResetRedemption(connection.id, "codex");
+    if (!claim.claimed) return limitResetConflictResponse(claim.record);
+    const { attemptId } = claim;
+    // Server-generated redeem id prevents client-controlled replay; the
+    // auth-refresh retry below reuses it as the provider idempotency key.
+    const redeemRequestId = attemptId;
+    let verdict = "definite";
 
-    if (isOAuth && isAuthExpiredResult(consumeResult) && connection.refreshToken) {
-      try {
-        const retryResult = await refreshAndUpdateCredentials(connection, true, proxyOptions);
-        connection = retryResult.connection;
-        consumeResult = await consumeCodexRateLimitResetCredit(
-          connection.accessToken,
-          redeemRequestId,
-          proxyOptions,
-          connection.providerSpecificData,
-          connection.idToken,
-        );
-      } catch (retryError) {
-        console.warn(
-          `[Codex Reset Credits] force refresh failed: ${sanitizeErrorMessage(retryError?.message || retryError)}`,
-        );
+    let consumeResult;
+    try {
+      consumeResult = await consumeOnce(connection, redeemRequestId, proxyOptions);
+
+      if (isOAuth && isAuthExpiredResult(consumeResult) && connection.refreshToken) {
+        let refreshedConnection = null;
+        try {
+          refreshedConnection = (await refreshAndUpdateCredentials(connection, true, proxyOptions)).connection;
+        } catch (retryError) {
+          console.warn(
+            `[Codex Reset Credits] force refresh failed: ${sanitizeErrorMessage(retryError?.message || retryError)}`,
+          );
+        }
+        if (refreshedConnection) {
+          connection = refreshedConnection;
+          consumeResult = await consumeOnce(connection, redeemRequestId, proxyOptions);
+        }
       }
+      verdict = classifyConsumeResult(consumeResult);
+    } catch (error) {
+      if (error instanceof AmbiguousConsumeError) {
+        verdict = "unknown";
+        console.warn(`[Codex Reset Credits] outcome unknown for ${attemptId}: ${error.message}`);
+        return limitResetUnknownResponse(attemptId);
+      }
+      throw error;
+    } finally {
+      await settleLimitResetRedemption(connection.id, attemptId, verdict);
     }
+
+    if (verdict === "unknown") return limitResetUnknownResponse(attemptId);
 
     if (consumeResult.ok) {
       // Upstream usage windows just reset — the local modelLock_* cooldowns

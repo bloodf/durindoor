@@ -51,6 +51,11 @@ export async function GET(request) {
     }
 
     const discovery = await fetchOidcDiscovery(config.issuerUrl);
+    // #2808: the discovery document is bound to the configured issuer. A
+    // document that declares a different issuer was refused above, before any
+    // token exchange. The declared issuer is kept because it may differ from
+    // the configured URL by a trailing slash that the provider also signs
+    // into the `iss` claim.
     const discoveredIssuer = discovery.issuer || config.issuerUrl;
     const redirectUri = `${getPublicOrigin(request)}${request.nextUrl?.basePath || ""}/api/auth/oidc/callback`;
     const tokenData = await exchangeOidcCode({
@@ -69,6 +74,10 @@ export async function GET(request) {
     const payload = await verifyOidcIdToken({
       idToken: tokenData.id_token,
       issuer: discoveredIssuer,
+      // Bind the session to the operator's issuer: refuse a token whose
+      // issuer is not the configured one, even if a discovery document for
+      // another issuer slipped through.
+      configuredIssuer: config.issuerUrl,
       audience: config.clientId,
       jwksUri: discovery.jwks_uri,
       nonce: storedNonce,

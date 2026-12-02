@@ -62,10 +62,16 @@ const mocks = vi.hoisted(() => ({
   getProviderConnectionById: vi.fn(),
   refreshAndUpdateCredentials: vi.fn(),
   consumeClaudeResetGrant: vi.fn(),
+  compareAndSwapProviderSpecificData: vi.fn(),
 }));
 
+const providerData = new Map();
+
 vi.mock("open-sse/index.js", () => ({}));
-vi.mock("@/lib/localDb", () => ({ getProviderConnectionById: mocks.getProviderConnectionById }));
+vi.mock("@/lib/localDb", () => ({
+  getProviderConnectionById: mocks.getProviderConnectionById,
+  compareAndSwapProviderSpecificData: mocks.compareAndSwapProviderSpecificData,
+}));
 vi.mock("@/lib/network/connectionProxy", () => ({
   resolveConnectionProxyConfig: vi.fn().mockResolvedValue({}),
 }));
@@ -87,6 +93,18 @@ function request(body) {
 describe("port-4265: POST /api/usage/[connectionId]/claude-reset", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Same contract as connectionsRepo.compareAndSwapProviderSpecificData. The fixture
+    // row is never mutated, so the route keeps its pre-claim snapshot.
+    providerData.clear();
+    mocks.compareAndSwapProviderSpecificData.mockImplementation(async (id, expected, next) => {
+      const row = await mocks.getProviderConnectionById(id);
+      if (!row) return { applied: false, current: null };
+      const data = providerData.get(id) ?? row.providerSpecificData ?? {};
+      const applied = Object.entries(expected).every(([field, value]) => (data[field] ?? null) === (value ?? null));
+      const stored = applied ? { ...data, ...next } : data;
+      providerData.set(id, stored);
+      return { applied, current: { ...row, providerSpecificData: stored } };
+    });
     mocks.refreshAndUpdateCredentials.mockResolvedValue({
       connection: { id: "conn-1", provider: "claude", authType: "oauth", accessToken: "tok" },
     });

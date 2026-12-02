@@ -11,7 +11,7 @@ import { getModelInfo } from "../services/model.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
 import { findNativeOperation, nativeOrigin } from "./nativeProviderConfig.js";
 import nativeModelSlots from "open-sse/handlers/nativeModelSlots.cjs";
-import { isBoolean, isString } from "../../shared/utils/typeChecks.js";
+import { isBoolean, isObject, isRecord, isString } from "../../shared/utils/typeChecks.js";
 import { createNativeResourceOwner, readNativeResourceOwner } from "../services/nativeResourceOwners.js";
 import { resolveCredentialProxyOptions } from "open-sse/services/oauthCredentialManager.js";
 import { resolveResourceOwner } from "../services/resourceOwnership.js";
@@ -23,6 +23,9 @@ const { collectNativeModelSlots } = nativeModelSlots;
 const MAX_ERROR_BYTES = 8192;
 const MAX_RESOURCE_LIST_REQUESTS = 10;
 const RESOURCE_ID_NAMES = ["id", "task_id", "file_id", "voice_id", "request_id"];
+const MAX_VOICE_REFERENCES = 16;
+// Same alphabet findNativeOperation accepts for a resource ID in a path.
+const RESOURCE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const FORWARD_HEADERS = new Set(["accept", "content-type", "anthropic-version", "anthropic-beta", "anthropic-workspace-id", "idempotency-key", "openai-beta", "x-client-request-id"]);
 function fail(status, message) {
   return errorResponse(status, message);
@@ -50,6 +53,36 @@ const modelPaths = {
 };
 const batchModelPaths = { ...modelPaths, requests: [{ params: modelHolder }] };
 
+// Every `voice_id` property at any depth (case-insensitive, duplicates kept), so
+// voice_setting and timber_weights entries are all authorized. Non-strings → null.
+function collectVoiceIds(node, ids = []) {
+  for (const child of node?.children || []) {
+    if (child.type !== "property") { collectVoiceIds(child, ids); continue; }
+    const [key, value] = child.children || [];
+    if (String(key?.value).toLowerCase() === "voice_id") ids.push(value?.type === "string" ? value.value : null);
+    collectVoiceIds(value, ids);
+  }
+  return ids;
+}
+
+/**
+ * MiniMax system voice IDs for the selected account, read from the same
+ * `get_voice` catalog the dashboard uses. Returns null when the catalog cannot
+ * be read, so callers fail closed.
+ */
+async function minimaxSystemVoiceIds(origin, authorization, credentials, signal) {
+  const headers = new Headers({ authorization, "content-type": "application/json", "accept-encoding": "identity" });
+  let response;
+  try {
+    response = await proxyAwareFetch(new URL("/v1/get_voice", origin), { method: "POST", headers, body: JSON.stringify({ voice_type: "all" }), signal, redirect: "error" }, resolveCredentialProxyOptions(credentials));
+  } catch { return null; }
+  if (!response.ok) { await response.body?.cancel(); return null; }
+  let catalog;
+  try { catalog = await response.json(); } catch { return null; }
+  if ((catalog?.base_resp && catalog.base_resp.status_code !== 0) || !Array.isArray(catalog?.system_voice)) return null;
+  return new Set(catalog.system_voice.map((entry) => entry?.voice_id).filter(isString));
+}
+
 function connectionHeader(response, connectionId) {
   const headers = new Headers(response.headers);
   headers.set("x-9router-connection-id", String(connectionId));
@@ -76,6 +109,20 @@ async function forwardError(response, credentials) {
  * dispatched body. Reject ambiguous model paths and non-string form models;
  * reconstructed forms use a fresh transport boundary. Opaque bytes are reserved
  * for file operations.
+ *
+ * An operation's optional previous-resource field (OpenAI Responses
+ * `previous_response_id`) is authorized before dispatch. Omit it to start a new
+ * response. When present, it must be one well-formed string, spelled exactly, in
+ * the JSON body only. It needs an owner recorded on the selected connection in
+ * the current billing epoch, matching the caller (or operator permission) and
+ * the creation model. Unknown records are refused, for the operator too. An
+ * account pin may be needed to select the creating connection.
+ *
+ * MiniMax custom voices (#2814): `get_voice` keeps system voices and only the
+ * custom entries recorded for the caller on the selected connection (operator:
+ * any recorded owner; unknown entries are hidden from everyone). TTS bodies
+ * naming a `voice_id` need a matching owner record, or an ID in the account's
+ * system catalog; otherwise nothing is sent upstream. Pins never grant owners.
  */
 export async function handleNativeProvider(request, provider, path) {
   const operation = findNativeOperation(provider, request.method, path);
@@ -185,9 +232,20 @@ export async function handleNativeProvider(request, provider, path) {
     !await nativeDirectSessionAllowed(apiKey)) {
     return annotateClientAdmissionFailure(fail(HTTP_STATUS.FORBIDDEN, "Usage-capped API keys cannot mint direct native sessions"), "policy");
   }
+  let voiceIds = [];
+  if (operation.voiceReferences) {
+    // Only the JSON body may name voices; a query or form copy would bypass the scan.
+    if (multipart) return fail(HTTP_STATUS.BAD_REQUEST, "Native operation requires JSON");
+    if ([...url.searchParams.keys()].some((name) => name.toLowerCase() === "voice_id")) return fail(HTTP_STATUS.BAD_REQUEST, "Ambiguous native resource ID");
+    const ids = collectVoiceIds(jsonTree);
+    if (ids.some((id) => !isString(id) || !id)) return fail(HTTP_STATUS.BAD_REQUEST, "Invalid native voice reference");
+    voiceIds = [...new Set(ids)];
+    if (voiceIds.length > MAX_VOICE_REFERENCES) return fail(HTTP_STATUS.BAD_REQUEST, "Too many native voice references");
+  }
   const trackedResource = operation.resourceParam || operation.resourceQuery || operation.resourceBodyField;
-  const requestOwner = operation.createsResource || trackedResource || operation.listsResources ? await resolveResourceOwner(request, auth) : null;
-  if ((operation.createsResource || trackedResource || operation.listsResources) && (!requestOwner?.authorized || !requestOwner.ownerId)) return fail(HTTP_STATUS.FORBIDDEN, "Native resource ownership requires an API key");
+  const ownsResources = operation.createsResource || trackedResource || operation.listsResources || operation.listsVoices || voiceIds.length > 0;
+  const requestOwner = ownsResources ? await resolveResourceOwner(request, auth) : null;
+  if (ownsResources && (!requestOwner?.authorized || !requestOwner.ownerId)) return fail(HTTP_STATUS.FORBIDDEN, "Native resource ownership requires an API key");
   if (multipart) {
     if (parsed?.model) multipart.set("model", parsed.model);
     if (provider === "xai" && model === "stt") multipart.delete("model");
@@ -247,10 +305,34 @@ export async function handleNativeProvider(request, provider, path) {
     const existing = await readNativeResourceOwner(provider, credentials.connectionId, requestedResourceId);
     if (existing?.ownerId && !requestOwner.allowAllOwners && existing.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
   }
+  if (operation.previousResourceField) {
+    // The reference is only read: billing stays with this request, not its creator.
+    const field = operation.previousResourceField;
+    const matchesField = (name) => String(name).toLowerCase() === field;
+    const repeats = (jsonTree?.children || []).filter((property) => matchesField(property.children?.[0]?.value));
+    if ([...url.searchParams.keys()].some(matchesField) || repeats.length > 1 || (repeats.length && repeats[0].children[0].value !== field)) {
+      return fail(HTTP_STATUS.BAD_REQUEST, "Ambiguous native resource ID");
+    }
+    if (repeats.length) {
+      const previousId = parsed[field];
+      if (!isString(previousId) || !RESOURCE_ID_PATTERN.test(previousId)) return fail(HTTP_STATUS.BAD_REQUEST, "Invalid native resource reference");
+      const previous = await readNativeResourceOwner(provider, credentials.connectionId, previousId);
+      if (!previous?.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");
+      if (!requestOwner.allowAllOwners && previous.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
+      if (previous.model && previous.model !== model) return fail(HTTP_STATUS.BAD_REQUEST, "Native resource model does not match its creation model");
+    }
+  }
   const resourceOwner = trackedResource ? await readNativeResourceOwner(provider, credentials.connectionId, pollResourceId) : null;
   if (trackedResource && !resourceOwner?.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");
   if (resourceOwner && !requestOwner.allowAllOwners && resourceOwner.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
   if (resourceOwner?.model && resourceOwner.model !== model) return fail(HTTP_STATUS.BAD_REQUEST, "Native resource model does not match its creation model");
+  // Foreign custom voices fail before any upstream call; unrecorded IDs must be system voices.
+  const unrecordedVoiceIds = [];
+  for (const voiceId of voiceIds) {
+    const owner = await readNativeResourceOwner(provider, credentials.connectionId, voiceId);
+    if (!owner?.ownerId) unrecordedVoiceIds.push(voiceId);
+    else if (!requestOwner.allowAllOwners && owner.ownerId !== requestOwner.ownerId) return fail(HTTP_STATUS.FORBIDDEN, "Forbidden");
+  }
   // Completion must have durable creation identity before any upstream work.
   if (observeCompletion && (!isString(resourceOwner?.usageEventId) || !resourceOwner.usageEventId.trim())) {
     return fail(HTTP_STATUS.FORBIDDEN, "Native resource billing identity is unavailable");
@@ -294,6 +376,16 @@ export async function handleNativeProvider(request, provider, path) {
   const operationBillingEpoch = resourceOwner ? resourceOwner.billingEpoch : billingEpoch;
   if ((operationBillingEpoch ?? null) !== await getBillingEpoch()) {
     return fail(HTTP_STATUS.FORBIDDEN, "Stale or missing billing epoch");
+  }
+  if (unrecordedVoiceIds.length) {
+    const systemVoices = await minimaxSystemVoiceIds(origin, headers.get("authorization"), credentials, request.signal);
+    if (!systemVoices) return fail(HTTP_STATUS.BAD_GATEWAY, "Native voice catalog unavailable");
+    if (unrecordedVoiceIds.some((voiceId) => !systemVoices.has(voiceId))) return fail(HTTP_STATUS.FORBIDDEN, "Unknown native resource owner");
+    // The catalog read is an external await: re-fence the same admitted epoch
+    // (never a refreshed stamp) so a retirement during it cannot bill a send.
+    if ((operationBillingEpoch ?? null) !== await getBillingEpoch()) {
+      return fail(HTTP_STATUS.FORBIDDEN, "Stale or missing billing epoch");
+    }
   }
   let response;
   try {
@@ -344,6 +436,24 @@ export async function handleNativeProvider(request, provider, path) {
         return fail(HTTP_STATUS.BAD_GATEWAY, "Native resource list continuation failed");
       }
     }
+  }
+  if (operation.listsVoices) {
+    // Categories other than system_voice hold account-private voices: keep owned entries only.
+    let catalog;
+    try { catalog = await response.json(); } catch { return fail(HTTP_STATUS.BAD_GATEWAY, "Invalid native voice list"); }
+    if (!isRecord(catalog)) return fail(HTTP_STATUS.BAD_GATEWAY, "Invalid native voice list");
+    const visible = {};
+    for (const [key, value] of Object.entries(catalog)) {
+      // System voices, status and scalars pass; unrecognized nested records are dropped.
+      if (key === "system_voice" || key === "base_resp" || value === null || !isObject(value)) { visible[key] = value; continue; }
+      if (!Array.isArray(value)) continue;
+      visible[key] = [];
+      for (const entry of value) {
+        const owner = isString(entry?.voice_id) && entry.voice_id ? await readNativeResourceOwner(provider, credentials.connectionId, entry.voice_id) : null;
+        if (owner?.ownerId && (requestOwner.allowAllOwners || owner.ownerId === requestOwner.ownerId)) visible[key].push(entry);
+      }
+    }
+    response = Response.json(visible);
   }
   let createdResourceId = null;
   const responseHeaders = new Headers();

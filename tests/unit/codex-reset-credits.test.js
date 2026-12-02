@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   refreshAndUpdateCredentials: vi.fn(),
   getCodexRateLimitResetCredits: vi.fn(),
   consumeCodexRateLimitResetCredit: vi.fn(),
+  compareAndSwapProviderSpecificData: vi.fn(),
 }));
+
+const providerData = new Map();
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: mocks.proxyAwareFetch,
@@ -22,6 +25,7 @@ vi.mock("@/dashboardGuard", () => ({ isNonAdminApiKeyCaller: mocks.isNonAdminApi
 vi.mock("@/lib/localDb", () => ({
   getProviderConnectionById: mocks.getProviderConnectionById,
   updateProviderConnection: mocks.updateProviderConnection,
+  compareAndSwapProviderSpecificData: mocks.compareAndSwapProviderSpecificData,
 }));
 
 vi.mock("@/lib/network/connectionProxy", () => ({
@@ -43,6 +47,18 @@ describe("Codex reset credits", () => {
     vi.clearAllMocks();
     mocks.resolveConnectionProxyConfig.mockResolvedValue({});
     mocks.isNonAdminApiKeyCaller.mockResolvedValue(false);
+    // Same contract as connectionsRepo.compareAndSwapProviderSpecificData. The fixture
+    // row is never mutated, so the route keeps its pre-claim snapshot.
+    providerData.clear();
+    mocks.compareAndSwapProviderSpecificData.mockImplementation(async (id, expected, next) => {
+      const row = await mocks.getProviderConnectionById(id);
+      if (!row) return { applied: false, current: null };
+      const data = providerData.get(id) ?? row.providerSpecificData ?? {};
+      const applied = Object.entries(expected).every(([field, value]) => (data[field] ?? null) === (value ?? null));
+      const stored = applied ? { ...data, ...next } : data;
+      providerData.set(id, stored);
+      return { applied, current: { ...row, providerSpecificData: stored } };
+    });
   });
 
   it("returns normalized reset credit expiry details", async () => {

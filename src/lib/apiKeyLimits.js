@@ -21,40 +21,14 @@ import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { annotateClientAdmissionFailure } from "open-sse/services/operationalMetrics.js";
 
+import { METRICS, USAGE_LIMITS, limitOf, periodBounds } from "./db/helpers/retentionQuotaWindow.js";
+export { USAGE_LIMITS } from "./db/helpers/retentionQuotaWindow.js";
+
 const RPM_WINDOW_MS = 60 * 1000;
 const USAGE_CACHE_TTL_MS = 10 * 1000;
 // Bound on the secret -> id alias table. One entry per key the process has
 // admitted; a rotated secret adds an entry, an idle one is dropped.
 const ALIAS_LIMIT = 512;
-
-const METRICS = {
-  tokens: { label: "tokens", read: (u) => u.inputTokens + u.outputTokens },
-  inputTokens: { label: "input tokens", read: (u) => u.inputTokens },
-  outputTokens: { label: "output tokens", read: (u) => u.outputTokens },
-  requests: { label: "requests", read: (u) => u.requests },
-  cost: { label: "budget", read: (u) => u.cost, money: true },
-};
-
-// `enforce: false` rows are skipped by checkApiKeyLimits and shown on the
-// dashboard. The daily total is the older `dailyLimitTokens` column, which is
-// enforced with committed-token accounting by the chat/native admission and by
-// enforceApiKeyLimits (shared admission), so every billable route returns the
-// same 429 once the cap is reached.
-export const USAGE_LIMITS = [
-  { field: "dailyLimitTokens", period: "day", metric: "tokens", label: "Tokens today", always: true, enforce: false },
-  { field: "dailyInputTokenLimit", period: "day", metric: "inputTokens", label: "Input tokens today" },
-  { field: "dailyOutputTokenLimit", period: "day", metric: "outputTokens", label: "Output tokens today" },
-  { field: "dailyBudget", period: "day", metric: "cost", label: "Cost today", always: true },
-  { field: "weeklyTokenLimit", period: "week", metric: "tokens", label: "Tokens this week" },
-  { field: "weeklyInputTokenLimit", period: "week", metric: "inputTokens", label: "Input tokens this week" },
-  { field: "weeklyOutputTokenLimit", period: "week", metric: "outputTokens", label: "Output tokens this week" },
-  { field: "weeklyBudget", period: "week", metric: "cost", label: "Cost this week", always: true },
-  { field: "monthlyTokenLimit", period: "month", metric: "tokens", label: "Tokens this month" },
-  { field: "monthlyInputTokenLimit", period: "month", metric: "inputTokens", label: "Input tokens this month" },
-  { field: "monthlyOutputTokenLimit", period: "month", metric: "outputTokens", label: "Output tokens this month" },
-  { field: "monthlyRequestLimit", period: "month", metric: "requests", label: "Requests this month" },
-  { field: "monthlyBudget", period: "month", metric: "cost", label: "Cost this month", always: true },
-];
 
 const PERIOD_TEXT = { day: "daily", week: "weekly", month: "monthly" };
 const RESET_TEXT = {
@@ -143,24 +117,6 @@ async function resolveKeyId(apiKey) {
   } catch {
     return null;
   }
-}
-
-function limitOf(record, field) {
-  const value = field === "dailyLimitTokens" ? record?.dailyLimitTokens : record?.policy?.[field];
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
-
-function periodBounds(now = new Date()) {
-  // The week starts on Monday (ISO-8601): Sunday is 6 days in, Monday is 0.
-  const daysIntoWeek = (now.getDay() + 6) % 7;
-  return {
-    day: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
-    nextDay: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
-    week: new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysIntoWeek),
-    nextWeek: new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysIntoWeek + 7),
-    month: new Date(now.getFullYear(), now.getMonth(), 1),
-    nextMonth: new Date(now.getFullYear(), now.getMonth() + 1, 1),
-  };
 }
 
 const resetOf = (period, bounds) => (period === "day" ? bounds.nextDay : period === "week" ? bounds.nextWeek : bounds.nextMonth);

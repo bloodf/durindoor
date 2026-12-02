@@ -3,7 +3,7 @@ const parameter = (method, path, options = {}) => ({ method, path, parameter: tr
 
 export const NATIVE_OPERATIONS = {
   openai: [
-    exact("POST", "/v1/responses", { kind: "responses", returnsConnection: true, createsResource: true, resourceResponseField: "id" }),
+    exact("POST", "/v1/responses", { kind: "responses", returnsConnection: true, createsResource: true, resourceResponseField: "id", previousResourceField: "previous_response_id" }),
     parameter("GET", "/v1/responses/{id}", { kind: "responses", accountBound: true, completionPoll: true, resourceParam: "id" }),
     parameter("POST", "/v1/responses/{id}/cancel", { kind: "responses", accountBound: true, resourceParam: "id" }),
     parameter("DELETE", "/v1/responses/{id}", { kind: "responses", accountBound: true, resourceParam: "id" }),

@@ -207,10 +207,18 @@ const FORCE_RESTART_REASONS = /^(startup|netchange|sleep|sleep\+netchange|online
 
 async function safeRestartTunnel(reason) {
   const svc = getTunnelService();
+  // Same ownership boundary as safeRestartTailscale: capture the cancel token
+  // before the first await. Disable cancels it in place and a newer enable
+  // replaces it. Recheck after settings and checkInternet so a retired attempt
+  // never reaches enableTunnel, which would kill and respawn cloudflared.
+  const attempt = svc.cancelToken;
+  const attemptOwns = () => attempt != null
+    && svc.cancelToken === attempt
+    && attempt.cancelled !== true;
+
   const settings = await getSettings();
+  if (!attemptOwns() || svc.spawnInProgress) return;
   if (!settings.tunnelEnabled) return;
-  if (svc.cancelToken.cancelled) return;
-  if (svc.spawnInProgress) return;
 
   const force = FORCE_RESTART_REASONS.test(reason);
 
@@ -223,6 +231,7 @@ async function safeRestartTunnel(reason) {
     return;
   }
   if (!await checkInternet()) return;
+  if (!attemptOwns() || svc.spawnInProgress) return;
 
   console.log(`[Tunnel] safeRestart (${reason}) — tunnel unreachable${force ? " [force]" : ""}`);
   try {

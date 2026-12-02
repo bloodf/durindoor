@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkInternet } from "@/lib/tunnel/shared/internetCheck.js";
 import { WATCHDOG_INTERVAL_MS } from "@/lib/tunnel/shared/watchdogConfig.js";
+import { killCloudflared, spawnQuickTunnel } from "@/lib/tunnel/cloudflare/cloudflared.js";
+import { workerFetch } from "@/lib/tunnel/cloudflare/workerFetch.js";
 
 // Watchdog funnel recovery must use the same physical queue and generation as
 // enable and disable. A disable during the awaited status probe starts nothing.
@@ -9,7 +11,9 @@ import { WATCHDOG_INTERVAL_MS } from "@/lib/tunnel/shared/watchdogConfig.js";
 // A full enable is a separate yield. The watchdog captures its cancel token
 // before checkInternet. Disable cancels that token. A newer enable replaces
 // it. Either one, landing while the internet check is still pending, retires
-// the attempt so enableTailscale is not called.
+// the attempt so enableTailscale is not called. The Cloudflare watchdog uses
+// the same token boundary, so a retired attempt never calls enableTunnel,
+// which would kill and respawn cloudflared after disable or a newer enable.
 // Filesystem, process, network, DNS, database, relay, MITM, and timer edges
 // below are inert fakes installed before initializeApp and the manager load.
 // The watchdog interval is captured and never armed. Signal listeners are not
@@ -268,6 +272,13 @@ beforeEach(() => {
   startDaemonWithPassword.mockResolvedValue(undefined);
   provisionCert.mockResolvedValue(undefined);
   updateSettings.mockImplementation(async (patch) => { Object.assign(settings, patch); });
+  delete settings.tunnelUrl;
+  killCloudflared.mockImplementation(() => { physical.push("cf-kill"); });
+  spawnQuickTunnel.mockImplementation(async () => {
+    physical.push("cf-spawn");
+    return { tunnelUrl: "https://direct.example" };
+  });
+  workerFetch.mockImplementation(async () => { throw new Error("relay blocked"); });
   getSettings.mockImplementation(async () => ({ ...settings }));
   intervalSpy = vi.spyOn(globalThis, "setInterval").mockImplementation((callback, interval) => {
     const handle = { unref() {} };
@@ -505,5 +516,82 @@ describe("watchdog funnel recovery ownership", () => {
     expect(published[0]).toMatchObject({ tailscaleEnabled: true, tailscaleUrl: FUNNEL_URL });
     expect(logged("daemon not running")).toBe(false);
     expect(manager.getTailscaleService().spawnInProgress).toBe(false);
+  });
+
+  describe("cloudflare watchdog", () => {
+    async function bootTunnel() {
+      const manager = await import("@/lib/tunnel/cloudflare/manager.js");
+      const { initializeApp } = await import("@/shared/services/initializeApp.js");
+      await initializeApp();
+      await vi.dynamicImportSettled();
+      return manager;
+    }
+
+    it("does not restart cloudflared when disable lands while the internet check is pending", async () => {
+      const internet = deferred();
+      checkInternet.mockImplementation(() => internet.promise);
+      const manager = await bootTunnel();
+      settings.tunnelEnabled = true;
+      watchdogTick();
+      await waitUntil("internet check", () => checkInternet.mock.calls.length === 1);
+      expect(physical).toEqual([]);
+
+      await manager.disableTunnel();
+      expect(physical).toEqual(["cf-kill"]);
+      internet.resolve(true);
+      await flush();
+
+      expect(spawnQuickTunnel).not.toHaveBeenCalled();
+      expect(physical).toEqual(["cf-kill"]);
+      expect(logged("tunnel unreachable")).toBe(false);
+      expect(patches().some((patch) => patch.tunnelEnabled === true)).toBe(false);
+      expect(patches().at(-1)).toMatchObject({ tunnelEnabled: false, tunnelUrl: "" });
+      expect(manager.getTunnelService().spawnInProgress).toBe(false);
+    });
+
+    it("does not restart cloudflared when a newer enable lands while the internet check is pending", async () => {
+      const internet = deferred();
+      checkInternet.mockImplementation(() => internet.promise);
+      workerFetch.mockResolvedValue({ ok: true });
+      const manager = await bootTunnel();
+      settings.tunnelEnabled = true;
+      watchdogTick();
+      await waitUntil("internet check", () => checkInternet.mock.calls.length === 1);
+
+      await expect(manager.enableTunnel()).resolves.toMatchObject({
+        success: true,
+        tunnelUrl: "https://direct.example",
+      });
+      expect(physical).toEqual(["cf-kill", "cf-spawn"]);
+
+      internet.resolve(true);
+      await flush();
+
+      // The retired watchdog must not kill the newer cloudflared or respawn it.
+      expect(physical).toEqual(["cf-kill", "cf-spawn"]);
+      expect(logged("tunnel unreachable")).toBe(false);
+      const published = patches().filter((patch) => Object.hasOwn(patch, "tunnelEnabled"));
+      expect(published).toHaveLength(1);
+      expect(published[0]).toMatchObject({ tunnelEnabled: true, tunnelUrl: "https://direct.example" });
+      expect(manager.getTunnelService().spawnInProgress).toBe(false);
+    });
+
+    it("restarts cloudflared on an ordinary watchdog tick", async () => {
+      workerFetch.mockResolvedValue({ ok: true });
+      const manager = await bootTunnel();
+      const svc = manager.getTunnelService();
+      settings.tunnelEnabled = true;
+      watchdogTick();
+      await waitUntil("tunnel restarted", () => svc.lastRestartAt > 0);
+
+      expect(physical).toEqual(["cf-kill", "cf-spawn"]);
+      expect(spawnQuickTunnel.mock.calls[0][0]).toBe(PORT);
+      expect(logged("restart success")).toBe(true);
+      const published = patches().filter((patch) => Object.hasOwn(patch, "tunnelEnabled"));
+      expect(published).toHaveLength(1);
+      expect(published[0]).toMatchObject({ tunnelEnabled: true, tunnelUrl: "https://direct.example" });
+      expect(svc.spawnInProgress).toBe(false);
+      expect(startFunnel).not.toHaveBeenCalled();
+    });
   });
 });

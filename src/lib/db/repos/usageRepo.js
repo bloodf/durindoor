@@ -31,6 +31,8 @@ import { deriveLatencyRates } from "../../../shared/utils/usageFormat.js";
 import { USAGE_COST_FIELDS } from "../../../shared/utils/usageCostAllocation.js";
 import { usageTokenColumns } from "../migrations/usage-token-columns.js";
 import { normalizeLedgerTokens } from "../helpers/ledgerTokens.js";
+import { getCommittedTokenCount } from "../helpers/committedTokens.js";
+import { isApiKeyExpired } from "../../../shared/utils/apiKeyExpiry.js";
 import { TOKEN_SAVER_SUM_COLUMNS, TOKEN_SAVER_DAILY_COLUMNS, TOKEN_SAVER_AGGREGATES, backfillTokenSaverDaily } from "../migrations/token-saver-daily-schema.js";
 
 // Exception messages may contain credentials; keep fallback diagnostics safe.
@@ -2072,7 +2074,12 @@ function deleteUsageSinceInTx(db, cutoffMs) {
  * counted by an enforced open quota window. Operators see errors.usage instead
  * of a purge count; other stores continue. Retry after the window closes or use
  * a longer retention period. Explicit resets/epochs keep their separate semantics.
+ * Windows are measured on the wall clock that admission uses. The daily
+ * `dailyLimitTokens` cap is protected by committed tokens since local midnight,
+ * which a 24-hour cutoff can reach on a 25-hour DST fall-back day.
  */
+const QUOTA_RETENTION_REFUSAL = "Usage retention refused: consumption is protected by an open API-key quota window. Retry after reset or increase retention days.";
+
 export async function pruneUsageOlderThan(cutoffMs) {
   const db = await getAdapter();
   let removed = 0;
@@ -2080,10 +2087,12 @@ export async function pruneUsageOlderThan(cutoffMs) {
     // Serialize with quota/usage writers before reading policies or history.
     if (db.driver === "pg") db.get(QUOTA_WRITE_LOCK_SQL_PG);
     else db.run(QUOTA_WRITE_LOCK_SQL);
-    const bounds = periodBounds();
+    // Admission clock, not a caller-supplied historical reference.
+    const now = new Date();
+    const bounds = periodBounds(now);
     const cutoff = new Date(cutoffMs).toISOString();
     // PG policy updates lock these rows too; SQLite's writer lock covers them.
-    const keys = db.all(`SELECT id, key, dailyLimitTokens, policy FROM apiKeys${db.driver === "pg" ? " FOR UPDATE" : ""}`);
+    const keys = db.all(`SELECT id, key, isActive, expiresAt, dailyLimitTokens, policy FROM apiKeys${db.driver === "pg" ? " FOR UPDATE" : ""}`);
     const consumption = {
       tokens: "(COALESCE(promptTokens, 0) <> 0 OR COALESCE(completionTokens, 0) <> 0)",
       inputTokens: "COALESCE(promptTokens, 0) <> 0",
@@ -2094,6 +2103,21 @@ export async function pruneUsageOlderThan(cutoffMs) {
     for (const row of keys) {
       const record = { ...row, policy: parseJson(row.policy, null) };
       const scope = apiKeyUsageScope(db, { apiKeyId: row.id, apiKey: row.key });
+      // `dailyLimitTokens` is enforced by getApiKeyUsageLimitStatus, not by
+      // checkApiKeyLimits: committed tokens (JSON totals, then column fallback)
+      // of every scoped row since local midnight, for an active unexpired key,
+      // without the MCP-error exemption. Refuse when the deleted rows would
+      // lower that sum.
+      const dayStart = bounds.day.toISOString();
+      if (row.dailyLimitTokens != null && row.dailyLimitTokens !== ""
+        && (row.isActive === 1 || row.isActive === true)
+        && !isApiKeyExpired(row.expiresAt, now.getTime()) && cutoff > dayStart) {
+        const dayRows = db.all(`SELECT promptTokens, completionTokens, tokens FROM usageHistory WHERE ${scope.clause}
+          AND timestamp >= ? AND timestamp < ?`, [...scope.params, dayStart, cutoff]);
+        if (dayRows.some((usage) => getCommittedTokenCount(parseJson(usage.tokens, {}) || {}, usage) > 0)) {
+          throw new Error(QUOTA_RETENTION_REFUSAL);
+        }
+      }
       for (const def of USAGE_LIMITS) {
         if (def.enforce === false || limitOf(record, def.field) == null) continue;
         const start = bounds[def.period].toISOString();
@@ -2101,7 +2125,7 @@ export async function pruneUsageOlderThan(cutoffMs) {
         if (db.get(`SELECT 1 FROM usageHistory WHERE ${scope.clause}
           AND timestamp >= ? AND timestamp < ? AND ${COUNTED_USAGE_SQL}
           AND ${consumption[def.metric]} LIMIT 1`, [...scope.params, start, cutoff])) {
-          throw new Error("Usage retention refused: consumption is protected by an open API-key quota window. Retry after reset or increase retention days.");
+          throw new Error(QUOTA_RETENTION_REFUSAL);
         }
       }
     }

@@ -72,7 +72,9 @@ describe("Z.ai pinned source proof contract", () => {
         expect(call.init.redirect).toBe("manual");
       }
       expect(JSON.parse(calls[1].init.body).captcha_verify_param).toBe(`synthetic-proof-${id}`);
-      expect(new URL(calls[1].url).searchParams.get("token")).toBe(token(id));
+      // #2820: the session token is header-only; neither the query nor the request line carries it.
+      expect(new URL(calls[1].url).searchParams.has("token")).toBe(false);
+      expect(calls[1].url).not.toContain(token(id));
       expect(JSON.stringify(result.transformedBody)).not.toContain(`synthetic-proof-${id}`);
       expect(result.headers.Authorization).toBe("Bearer [REDACTED]");
       expect(result.url).not.toContain(token(id));

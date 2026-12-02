@@ -365,7 +365,9 @@ describe("zai-web extension capture through to the executor", () => {
       expect(call.headers.get("origin")).toBe(ORIGIN);
     }
     const completion = wire[1];
-    expect(completion.target.searchParams.get("token")).toBe(value);
+    // #2820: the session token is header-only; neither the query nor the request line carries it.
+    expect(completion.target.searchParams.has("token")).toBe(false);
+    expect(completion.url).not.toContain(value);
     expect(completion.target.searchParams.get("user_id")).toBe("synthetic-user-capture");
     expect(completion.headers.get("x-signature")).toMatch(/^[0-9a-f]{64}$/);
     expect(completion.body).toMatchObject({ chat_id: "synthetic-chat", model: "glm-5.3", signature_prompt: "synthetic prompt" });
@@ -698,13 +700,16 @@ describe("zai-web stored account consumption", () => {
     const response = await chat();
     expect(response.status).toBe(502);
     const text = await response.text();
-    // Stricter after the proof fix: the executor returns a fixed message, because the thrown text quotes
-    // the token URL. The completion may have reached the provider, so the failure is terminal: no
+    // Stricter after the proof fix: the executor returns a fixed message, because thrown transport text
+    // is unverified. The completion may have reached the provider, so the failure is terminal: no
     // replay, no cooldown and no copy of the thrown text in the account's health state.
     expect(text).toContain("Z.ai request failed; completion was not replayed");
     expect(text).not.toContain("synthetic socket failure");
     expect(text).not.toContain(value);
-    expect(wire.at(-1).url).toContain(value);
+    // #2820: the quoted URL no longer carries the token, which still travels as the bearer header.
+    expect(wire.at(-1).target.searchParams.has("token")).toBe(false);
+    expect(wire.at(-1).url).not.toContain(value);
+    expect(wire.at(-1).headers.get("authorization")).toBe(`Bearer ${value}`);
     expect(wire.filter((call) => call.target.pathname === COMPLETIONS_PATH)).toHaveLength(1);
     expect((await stored(connection.id)).testStatus).not.toBe("unavailable");
     expect(String((await stored(connection.id)).lastError ?? "")).not.toContain("synthetic socket failure");

@@ -42,8 +42,13 @@ function signature(prompt, requestId, timestamp, userId) {
   return createHmac("sha256", key).update(`${sorted}|${Buffer.from(prompt).toString("base64")}|${timestamp}`).digest("hex");
 }
 
-function completionUrl(token, userId, requestId, timestamp) {
-  const params = new URLSearchParams({ timestamp: String(timestamp), requestId, user_id: userId, version: "0.0.1", platform: "web", token, user_agent: USER_AGENT, language: "en-US", languages: "en-US,en", timezone: "UTC", cookie_enabled: "true", screen_width: "1280", screen_height: "800", screen_resolution: "1280x800", viewport_height: "800", viewport_width: "1280", viewport_size: "1280x800", color_depth: "24", pixel_ratio: "1", current_url: `${ORIGIN}/`, pathname: "/", host: "chat.z.ai", hostname: "chat.z.ai", protocol: "https:", title: "Z.ai - Advanced AI Chatbot", timezone_offset: "0", local_time: new Date(timestamp).toISOString(), utc_time: new Date(timestamp).toUTCString(), signature_timestamp: String(timestamp) });
+/**
+ * Completion URL with the browser fingerprint query. The session token is a
+ * header-only credential (`Authorization: Bearer`, see `headers`): URLs reach
+ * access logs and relays, so it must never be a query or path value (#2820).
+ */
+function completionUrl(userId, requestId, timestamp) {
+  const params = new URLSearchParams({ timestamp: String(timestamp), requestId, user_id: userId, version: "0.0.1", platform: "web", user_agent: USER_AGENT, language: "en-US", languages: "en-US,en", timezone: "UTC", cookie_enabled: "true", screen_width: "1280", screen_height: "800", screen_resolution: "1280x800", viewport_height: "800", viewport_width: "1280", viewport_size: "1280x800", color_depth: "24", pixel_ratio: "1", current_url: `${ORIGIN}/`, pathname: "/", host: "chat.z.ai", hostname: "chat.z.ai", protocol: "https:", title: "Z.ai - Advanced AI Chatbot", timezone_offset: "0", local_time: new Date(timestamp).toISOString(), utc_time: new Date(timestamp).toUTCString(), signature_timestamp: String(timestamp) });
   return `${COMPLETIONS}?${params}`;
 }
 
@@ -120,7 +125,7 @@ export class ZaiWebExecutor extends WebSessionExecutor {
       input.signal?.throwIfAborted();
       if (!isString(chatId) || !chatId.trim()) throw Object.assign(new Error("Z.ai chat creation returned no id"), { status: 502 });
       const timestamp = Date.now(); const requestId = randomUUID();
-      const url = completionUrl(token, userId, requestId, timestamp);
+      const url = completionUrl(userId, requestId, timestamp);
       const payload = { captcha_verify_param: proof, stream: true, model, messages, signature_prompt: prompt, params: {}, extra: {}, features: { preview_mode: true, enable_thinking: true }, variables: {}, chat_id: chatId, id: randomUUID(), current_user_message_id: chatMessageId, current_user_message_parent_id: null, background_tasks: { title_generation: true, tags_generation: true } };
       completionStarted = true;
       upstream = await transport.sendBillable(url, { method: "POST", headers: { ...headers(token, "text/event-stream"), "X-FE-Version": FE_VERSION, "X-Signature": signature(prompt, requestId, timestamp, userId) }, body: JSON.stringify(payload), redirect: "manual", signal: input.signal });

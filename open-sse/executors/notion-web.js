@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { WebSessionExecutor } from "./webSessionBase.js";
 import { cancelDiscardedResponse } from "./sendRequest.js";
 import { errorResponse } from "../utils/error.js";
@@ -106,6 +106,25 @@ function transcript(messages, model, spaceId, userId) {
   return [{ type: "config", value: { model: model || "notion-ai" } }, { type: "context", value: { spaceId, userId } }, ...messages.map((message) => ({ type: "step", value: { type: message.role === "assistant" ? "assistant" : message.role === "system" ? "system" : "user", content: isString(message.content) ? message.content : JSON.stringify(message.content) } }))];
 }
 
+/**
+ * The thread-cache key inside one caller scope, or null when there is no scope.
+ * The scope needs the gateway API key, the connection and a nonempty Notion
+ * principal (the notion_user_id or user_id cookie). When the principal is
+ * unknown, for example a token_v2 + space_id-only cookie, nothing is read from
+ * or written to the cache and every request starts a fresh upstream thread, so
+ * a replaced credential on the same key/connection/space cannot reuse a thread.
+ * A caller's thread label wins and continues its thread across histories.
+ * Otherwise the SHA-256 of the full message history (every message and field)
+ * keys it, so only an identical history reuses a thread and no message text is
+ * retained. The `client:` and `history:` prefixes keep a label from naming a
+ * hashed history.
+ */
+function threadKey(scope, clientId, messages) {
+  if (!scope) return null;
+  if (clientId) return `${scope}:client:${clientId}`;
+  return `${scope}:history:${createHash("sha256").update(JSON.stringify(messages)).digest("hex")}`;
+}
+
 export function parseNotionInference(raw) {
   const fragments = [];
   for (const line of String(raw).split(/\r?\n/)) {
@@ -144,8 +163,8 @@ export class NotionWebExecutor extends WebSessionExecutor {
       const clientId = input.clientHeaders?.["x-notion-thread-id"] || body.notion_thread_id || "";
       const apiKeyId = input.apiKeyId;
       const connectionId = input.connectionId || input.credentials?.connectionId;
-      const scope = apiKeyId && connectionId ? JSON.stringify([apiKeyId, connectionId, cookieValue(cookie, "notion_user_id"), spaceId]) : null;
-      const key = scope ? `${scope}:${clientId || body.messages.filter((m) => m.role === "user").map((m) => m.content).join("|").slice(0, 100)}` : null;
+      const scope = apiKeyId && connectionId && userId ? JSON.stringify([apiKeyId, connectionId, userId, spaceId]) : null;
+      const key = threadKey(scope, clientId, body.messages);
       const oldId = key ? sessions.get(key) : null;
       const threadId = oldId || randomUUID();
       const payload = { traceId: randomUUID(), spaceId, threadId, createThread: !oldId, generateTitle: !oldId, asPatchResponse: true, patchResponseVersion: 2, isPartialTranscript: Boolean(oldId), saveAllThreadOperations: true, setUnreadState: !oldId, createdSource: "ai_module", threadType: "workflow", transcript: transcript(body.messages, body.model, spaceId, userId), threadParentPointer: { table: "space", id: spaceId, spaceId }, debugOverrides: { annotationInferences: {}, cachedInferences: {}, emitAgentSearchExtractedResults: true, emitInferences: false } };

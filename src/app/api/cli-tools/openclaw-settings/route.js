@@ -8,7 +8,8 @@ import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import path from "path";
 import os from "os";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
+import { parseJsonc } from "@/lib/cliTools/jsonc";
+import { isRecord, isObject, isString } from "../../../../shared/utils/typeChecks.js";
 
 import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
 
@@ -47,19 +48,66 @@ const checkOpenClawInstalled = async () => {
   }
 };
 
-// Read current settings.json
-const readSettings = async () => {
+/**
+ * Only ENOENT permits creation. Existing unreadable, malformed or invalid containers
+ * fail closed before any atomic writer (including its backup) is called.
+ * GET and mutations share trailing-comma parsing that preserves string literals.
+ */
+const readConfig = async (filePath, agentFile = false) => {
+  let content;
   try {
-    const settingsPath = getOpenClawSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
+    content = await fs.readFile(filePath, "utf-8");
   } catch (error) {
-    return null;
+    if (error?.code === "ENOENT") return null;
+    throw new Error("Existing OpenClaw config is unreadable");
   }
+  let data;
+  try {
+    data = parseJsonc(content);
+  } catch {
+    throw new Error("Existing OpenClaw config is malformed");
+  }
+  const record = (value) => {
+    if (!isRecord(value)) throw new Error("Invalid OpenClaw config container");
+  };
+  const optionalRecord = (parent, key) => {
+    if (Object.hasOwn(parent, key)) record(parent[key]);
+  };
+  record(data);
+  if (!agentFile) {
+    optionalRecord(data, "agents");
+    optionalRecord(data, "models");
+    if (data.agents) {
+      optionalRecord(data.agents, "defaults");
+      if (Object.hasOwn(data.agents, "list")) {
+        if (!Array.isArray(data.agents.list)) throw new Error("Invalid OpenClaw agents list");
+        data.agents.list.forEach(record);
+      }
+      if (data.agents.defaults) {
+        optionalRecord(data.agents.defaults, "model");
+        optionalRecord(data.agents.defaults, "models");
+        const primary = data.agents.defaults.model?.primary;
+        if (primary !== undefined && !isString(primary)) throw new Error("Invalid OpenClaw primary model");
+      }
+    }
+  }
+  const models = agentFile ? data : data.models;
+  if (models) {
+    optionalRecord(models, "providers");
+    if (models.providers) {
+      Object.values(models.providers).forEach((provider) => {
+        record(provider);
+        if (Object.hasOwn(provider, "models")) {
+          if (!Array.isArray(provider.models)) throw new Error("Invalid OpenClaw provider models");
+          provider.models.forEach(record);
+        }
+      });
+    }
+  }
+  return data;
 };
+
+const readSettings = () => readConfig(getOpenClawSettingsPath());
 
 // Check if settings has DurinDoor config
 const has9RouterConfig = (settings) => {
@@ -71,12 +119,11 @@ const has9RouterConfig = (settings) => {
 const readAgentModel = async (agentDir) => {
   try {
     const modelsPath = path.join(agentDir, "models.json");
-    const content = await fs.readFile(modelsPath, "utf-8");
-    const data = JSON.parse(content);
+    const data = await readConfig(modelsPath, true);
     const models = data?.providers?.["9router"]?.models;
     return models?.[0]?.id || null;
   } catch {
-    return null;
+    throw new Error("Failed to read OpenClaw agent config");
   }
 };
 
@@ -114,21 +161,15 @@ export async function GET() {
       settingsPath: getOpenClawSettingsPath()
     });
   } catch (error) {
-    console.log("Error checking openclaw settings:", error);
+    console.log("Error checking openclaw settings");
     return NextResponse.json({ error: "Failed to check openclaw settings" }, { status: 500 });
   }
 }
 
 // Write per-agent models.json
-const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
+const writeAgentModels = async (agentDir, model, baseUrl, apiKey, existing) => {
   await fs.mkdir(agentDir, { recursive: true });
   const modelsPath = path.join(agentDir, "models.json");
-  let existing = {};
-  try {
-    const content = await fs.readFile(modelsPath, "utf-8");
-    existing = JSON.parse(content);
-  } catch {/* No existing */}
-
   if (!existing.providers) existing.providers = {};
   const keyToUse = apiKey || existing.providers["9router"]?.apiKey || "your_api_key";
   existing.providers["9router"] = {
@@ -153,13 +194,15 @@ export async function POST(request) {
     const openclawDir = getOpenClawDir();
     const settingsPath = getOpenClawSettingsPath();
 
+    const settings = await readSettings() ?? {};
+    // Preflight ALL affected files before starting any sibling or main write.
+    const agentConfigs = new Map();
+    for (const agent of settings.agents?.list ?? []) {
+      if (agent.agentDir) {
+        agentConfigs.set(agent.agentDir, await readConfig(path.join(agent.agentDir, "models.json"), true) ?? {});
+      }
+    }
     await fs.mkdir(openclawDir, { recursive: true });
-
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch {/* No existing settings */}
 
     if (!settings.agents) settings.agents = {};
     if (!settings.agents.defaults) settings.agents.defaults = {};
@@ -226,7 +269,7 @@ export async function POST(request) {
           if (!agent.agentDir) return;
           const agentModel = agentModels[agent.id];
           const modelToWrite = agentModel || model; // fallback to default
-          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, keyToUse);
+          await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, keyToUse, agentConfigs.get(agent.agentDir));
         })
       );
     }
@@ -239,7 +282,7 @@ export async function POST(request) {
       settingsPath
     });
   } catch (error) {
-    console.log("Error updating openclaw settings:", error);
+    console.log("Error updating openclaw settings");
     return NextResponse.json({ error: "Failed to update openclaw settings" }, { status: 500 });
   }
 }
@@ -249,19 +292,9 @@ export async function DELETE() {
   try {
     const settingsPath = getOpenClawSettingsPath();
 
-    // Read existing settings
-    let settings = {};
-    try {
-      const existingSettings = await fs.readFile(settingsPath, "utf-8");
-      settings = JSON.parse(existingSettings);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({
-          success: true,
-          message: "No settings file to reset"
-        });
-      }
-      throw error;
+    const settings = await readSettings();
+    if (settings === null) {
+      return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
 
     // Remove 9Router from models.providers
@@ -298,7 +331,7 @@ export async function DELETE() {
       message: "DurinDoor settings removed successfully"
     });
   } catch (error) {
-    console.log("Error resetting openclaw settings:", error);
+    console.log("Error resetting openclaw settings");
     return NextResponse.json({ error: "Failed to reset openclaw settings" }, { status: 500 });
   }
 }

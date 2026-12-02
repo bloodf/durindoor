@@ -53,12 +53,11 @@ describe("scoped security major compatibility", () => {
         ? await import(pathToFileURL(join(dirname(resolved).replace("/commonjs", "/esm"), bundled ? "index.min.js" : "index.js")).href)
         : bundled ? docgenRequire("glob") : docgenRequire(join(dirname(resolved), "index.js"));
       const amplified = "a/**/../b/**/../c/**/../d";
-      if (bundled) {
-        // The bundled 11.0.3 matcher stops splitting; external 11.0.5 throws instead.
-        expect(new Glob(amplified, { braceExpandMax: 1 }).patterns).toHaveLength(1);
-      } else {
-        expect(() => new Glob(amplified, { braceExpandMax: 1 })).toThrow(/too many patterns/);
-      }
+      // glob 14.0.6 bundles minimatch 11.0.5, byte-identical to the raw entry's
+      // external matcher, so every entry point now rejects the amplified globstar
+      // with the same bounded RangeError. The bundle no longer splits it into one
+      // silent pattern.
+      expect(() => new Glob(amplified, { braceExpandMax: 1 })).toThrow(/too many patterns/);
       const dir = fixture();
       mkdirSync(join(dir, "a/b"), { recursive: true });
       writeFileSync(join(dir, "a/b/file.tsx"), "");

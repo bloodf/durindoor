@@ -15,13 +15,17 @@ export default {
     if (model?.includes("/")) [ttsModel, voice] = model.split("/");
     else if (model) voice = model;
 
-    const { language, proxyOptions, model: _model, input: _input, voice: requestedVoice, ...bodyOptions } = options;
+    // The caller's AbortSignal belongs to the fetch init, never to the provider
+    // body: an AbortSignal serializes to `{}`, so a client disconnect reached the
+    // upstream provider as an empty field instead of cancelling the request (#2770).
+    const { language, proxyOptions, model: _model, input: _input, voice: requestedVoice, signal, ...bodyOptions } = options;
     const body = { model: ttsModel, voice: requestedVoice || voice, input: text, ...bodyOptions };
     const baseUrl = (credentials.baseUrl || "https://api.openai.com").replace(/\/+$/, "");
     const res = await proxyAwareFetch(`${baseUrl}/v1/audio/speech`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${credentials.apiKey}` },
       body: JSON.stringify(body),
+      signal,
     }, proxyOptions);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

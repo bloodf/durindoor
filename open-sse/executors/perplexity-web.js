@@ -113,6 +113,90 @@ function cleanResponse(text, strip = true) {
   return t;
 }
 
+// Openers whose partial spelling at the end of a streamed answer could still
+// turn into a marker cleanResponse() removes (or, for <tool>, a region it
+// protects). Mirrors XML_DECL_RE, GROK_TAG_RE/GROK_SELF_RE, RESPONSE_TAG_RE
+// and CODE_SPAN_RE; no other tag grammar is recognised.
+const PARTIAL_OPENERS = ["<?xml", "<grok:", "</grok:", "<response", "</response", "<tool>"];
+const GROK_OPEN_RE = /<grok:[^>]*>/g;
+const GROK_CLOSE_RE = /<\/grok:[^>]*>/g;
+
+// Length of the raw-answer prefix whose cleanup can no longer change when more
+// text arrives. Only a short ambiguous tail is held back (issue #2788): an
+// unfinished citation such as "[1", a partial opener from PARTIAL_OPENERS or
+// one of those openers whose closing ">" has not arrived, an opened
+// <grok:...> element still waiting for its closing tag, and an unmatched
+// backtick on the final line that a later backtick could turn into a
+// protected inline span or fence. Ordinary text is never held.
+function stableRawLength(raw) {
+  let cut = raw.length;
+  const citation = /\[\d*$/.exec(raw);
+  if (citation) cut = Math.min(cut, citation.index);
+
+  const lt = raw.lastIndexOf("<");
+  if (lt !== -1) {
+    const tail = raw.slice(lt);
+    const partial = PARTIAL_OPENERS.some((o) => o.startsWith(tail));
+    const unclosed = !tail.includes(">") && PARTIAL_OPENERS.some((o) => tail.startsWith(o));
+    const xmlOpen = tail.startsWith("<?xml") && !tail.includes("?>");
+    if (partial || unclosed || xmlOpen) cut = Math.min(cut, lt);
+  }
+
+  // Walk grok elements the way GROK_TAG_RE pairs them (first open to first
+  // following close). A self-closing tag without a later close is final.
+  let pos = 0;
+  while (pos < raw.length) {
+    GROK_OPEN_RE.lastIndex = pos;
+    const open = GROK_OPEN_RE.exec(raw);
+    if (!open) break;
+    const afterOpen = open.index + open[0].length;
+    GROK_CLOSE_RE.lastIndex = afterOpen;
+    const close = GROK_CLOSE_RE.exec(raw);
+    if (close) {
+      pos = close.index + close[0].length;
+      continue;
+    }
+    if (!open[0].endsWith("/>")) cut = Math.min(cut, open.index);
+    pos = afterOpen;
+  }
+
+  const lineStart = raw.lastIndexOf("\n") + 1;
+  const tick = raw.lastIndexOf("`");
+  if (tick >= lineStart) {
+    const covered = [...raw.matchAll(CODE_SPAN_RE)].some(
+      (m) => tick >= m.index && tick < m.index + m[0].length
+    );
+    if (!covered) {
+      let start = tick;
+      while (start > lineStart && raw[start - 1] === "`") start--;
+      cut = Math.min(cut, start);
+    }
+  }
+  return cut;
+}
+
+// Streaming cleanup state for issue #2788. Deltas are computed against the
+// cleaned text already emitted, never against the raw prefix length, so
+// removed citations/tags no longer shift the slice and skip later text. The
+// concatenation of every emitted delta equals cleanResponse(rawAnswer, false).
+function createStreamCleaner() {
+  let emitted = "";
+  const advance = (cleaned) => {
+    if (cleaned.length <= emitted.length || !cleaned.startsWith(emitted)) return "";
+    const delta = cleaned.slice(emitted.length);
+    emitted = cleaned;
+    return delta;
+  };
+  return {
+    push(rawAnswer) {
+      return advance(cleanResponse(rawAnswer.slice(0, stableRawLength(rawAnswer)), false));
+    },
+    flush(rawAnswer) {
+      return advance(cleanResponse(rawAnswer, false));
+    }
+  };
+}
+
 async function cancelAndReleaseReader(reader) {
   let timer = null;
   try {
@@ -477,10 +561,19 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
 
         let fullAnswer = "";
         let respBackendUuid = null;
+        const cleaner = createStreamCleaner();
+        const emitContent = (content) => {
+          if (!content) return;
+          controller.enqueue(encoder.encode(sseChunk({
+            id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
+            choices: [{ index: 0, delta: { content }, finish_reason: null, logprobs: null }]
+          })));
+        };
 
         for await (const chunk of extractContent(eventStream, signal)) {
           if (chunk.backendUuid) respBackendUuid = chunk.backendUuid;
           if (chunk.error) {
+            emitContent(cleaner.flush(fullAnswer));
             controller.enqueue(encoder.encode(sseChunk({
               id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
               choices: [{ index: 0, delta: { content: `[Error: ${chunk.error}]` }, finish_reason: null, logprobs: null }]
@@ -494,19 +587,15 @@ function buildStreamingResponse(eventStream, model, cid, created, history, curre
             })));
             continue;
           }
-          if (chunk.done) {fullAnswer = chunk.answer || fullAnswer;break;}
-          let dt = chunk.delta || "";
-          if (dt) {
-            const previousAnswer = fullAnswer;
-            dt = cleanResponse(previousAnswer + dt, false).slice(previousAnswer.length);
-            if (dt) {
-              controller.enqueue(encoder.encode(sseChunk({
-                id: cid, object: "chat.completion.chunk", created, model, system_fingerprint: null,
-                choices: [{ index: 0, delta: { content: dt }, finish_reason: null, logprobs: null }]
-              })));
-            }
+          if (chunk.done) {
+            fullAnswer = chunk.answer || fullAnswer;
+            emitContent(cleaner.flush(fullAnswer));
+            break;
           }
-          if (chunk.answer) fullAnswer = chunk.answer;
+          if (chunk.delta) {
+            fullAnswer = chunk.answer || fullAnswer + chunk.delta;
+            emitContent(cleaner.push(fullAnswer));
+          }
         }
 
         controller.enqueue(encoder.encode(sseChunk({

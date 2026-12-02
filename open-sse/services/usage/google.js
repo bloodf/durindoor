@@ -4,10 +4,16 @@
 
 import { CLIENT_METADATA } from "../../config/appConstants.js";
 import { ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION, ANTIGRAVITY_OAUTH_CLIENT } from "../../providers/shared.js";
-import { U, parseResetTime, normalizeCloudCodeProjectId, fetchWithTimeout } from "./shared.js";
+import { U, parseResetTime, normalizeCloudCodeProjectId, fetchReadWithTimeout } from "./shared.js";
 
 // Antigravity API config (from Quotio) — urls from registry, oauth client + dynamic UA kept here
 import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+
+// Every quota JSON read below goes through fetchReadWithTimeout: its 10s deadline is
+// absolute over headers AND body, so prompt headers followed by a stalled body still
+// abort, cancel the body, and settle. Non-OK bodies are never read, as before.
+const readOkJson = (r) => (r.ok ? r.json() : null);
+
 const ANTIGRAVITY_CONFIG = {
   ...U("antigravity"),
   ...ANTIGRAVITY_OAUTH_CLIENT,
@@ -43,7 +49,7 @@ export async function getGeminiUsage(accessToken, providerSpecificData, proxyOpt
       };
     }
 
-    const response = await fetchWithTimeout(
+    const { response, body: data } = await fetchReadWithTimeout(
       U("gemini-cli").quotaUrl,
       {
         method: "POST",
@@ -53,6 +59,7 @@ export async function getGeminiUsage(accessToken, providerSpecificData, proxyOpt
         },
         body: JSON.stringify({ project: projectId })
       },
+      readOkJson,
       10000,
       proxyOptions
     );
@@ -61,7 +68,6 @@ export async function getGeminiUsage(accessToken, providerSpecificData, proxyOpt
       return { plan, message: `Gemini CLI quota error (${response.status}).` };
     }
 
-    const data = await response.json();
     const quotas = {};
 
     if (Array.isArray(data.buckets)) {
@@ -94,7 +100,7 @@ export async function getGeminiUsage(accessToken, providerSpecificData, proxyOpt
  */
 async function getGeminiSubscriptionInfo(accessToken, proxyOptions = null) {
   try {
-    const response = await fetchWithTimeout(
+    const { response, body } = await fetchReadWithTimeout(
       U("gemini-cli").loadCodeAssistUrl,
       {
         method: "POST",
@@ -104,11 +110,12 @@ async function getGeminiSubscriptionInfo(accessToken, proxyOptions = null) {
         },
         body: JSON.stringify({ metadata: CLIENT_METADATA })
       },
+      readOkJson,
       10000,
       proxyOptions
     );
     if (!response.ok) return null;
-    return await response.json();
+    return body;
   } catch {
     return null;
   }
@@ -171,7 +178,9 @@ async function fetchAntigravityUserQuotaSummaryCached(accessToken, projectId, { 
 
   const promise = (async () => {
     try {
-      const response = await fetchWithTimeout(
+      // A deadline or body failure rejects into the catch, and the finally below
+      // still drops the inflight entry, so the next call retries instead of waiting.
+      const { response, body: data } = await fetchReadWithTimeout(
         WEEKLY_QUOTA_URL,
         {
           method: "POST",
@@ -182,11 +191,11 @@ async function fetchAntigravityUserQuotaSummaryCached(accessToken, projectId, { 
           },
           body: JSON.stringify({ project: projectId })
         },
+        readOkJson,
         10000,
         proxyOptions || null
       );
       if (!response.ok) return null;
-      const data = await response.json();
       _weeklyQuotaCache.set(cacheKey, { data, fetchedAt: Date.now() });
       return data;
     } catch {
@@ -397,8 +406,8 @@ export async function getAntigravityUsage(accessToken, providerSpecificData, pro
         "X-Client-Version": ANTIGRAVITY_IDE_VERSION
       }
     }).then(parseAntigravityWeeklyQuotas);
-    const [response, weeklyQuotas] = await Promise.all([
-    fetchWithTimeout(ANTIGRAVITY_CONFIG.quotaApiUrl, {
+    const [{ response, body: data }, weeklyQuotas] = await Promise.all([
+    fetchReadWithTimeout(ANTIGRAVITY_CONFIG.quotaApiUrl, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${accessToken}`,
@@ -413,7 +422,7 @@ export async function getAntigravityUsage(accessToken, providerSpecificData, pro
         metadata: CLIENT_METADATA,
         mode: 1
       })
-    }, 10000, proxyOptions),
+    }, readOkJson, 10000, proxyOptions),
     weeklyPromise]
     );
 
@@ -435,7 +444,6 @@ export async function getAntigravityUsage(accessToken, providerSpecificData, pro
       throw new Error(`Antigravity API error: ${response.status}`);
     }
 
-    const data = await response.json();
     const quotas = {};
     // Reconciliation needs the original percentage, before the display clamp.
     const rawPercentages = new Map();
@@ -541,7 +549,7 @@ export async function getAntigravityUsage(accessToken, providerSpecificData, pro
  */
 async function getAntigravitySubscriptionInfo(accessToken, proxyOptions = null) {
   try {
-    const response = await fetchWithTimeout(ANTIGRAVITY_CONFIG.loadProjectApiUrl, {
+    const { response, body } = await fetchReadWithTimeout(ANTIGRAVITY_CONFIG.loadProjectApiUrl, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${accessToken}`,
@@ -549,10 +557,10 @@ async function getAntigravitySubscriptionInfo(accessToken, proxyOptions = null) 
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ metadata: CLIENT_METADATA, mode: 1 })
-    }, 10000, proxyOptions);
+    }, readOkJson, 10000, proxyOptions);
 
     if (!response.ok) return null;
-    return await response.json();
+    return body;
   } catch (error) {
     console.error("[Antigravity Subscription] Error:", error.message);
     return null;

@@ -7,7 +7,7 @@
  */
 
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const QUOTAS_URL = U("synthetic").url || "https://api.synthetic.new/v2/quotas";
 
@@ -21,7 +21,9 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
   }
 
   try {
-    const response = await fetchWithTimeout(
+    // One absolute 10s deadline covers headers and the JSON body read; a stalled
+    // body is cancelled and reported through the catch. Non-OK bodies stay unread.
+    const { response, body } = await fetchReadWithTimeout(
       QUOTAS_URL,
       {
         method: "GET",
@@ -31,6 +33,7 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
           Accept: "application/json",
         },
       },
+      (r) => (r.ok ? r.json().catch(() => ({})) : null),
       10000,
       proxyOptions,
     );
@@ -42,7 +45,7 @@ export async function getSyntheticUsage(apiKey = null, proxyOptions = null) {
       return { plan: "Synthetic", message: `Synthetic usage API error (${response.status})` };
     }
 
-    const data = await response.json().catch(() => ({}));
+    const data = body;
     // Search has its own hourly request bucket, independent of the plan.
     const search = data?.search?.hourly;
     const searchTotal = toFiniteNumber(search?.limit, 0);

@@ -323,28 +323,22 @@ describe("promptql public route dispatch (#2034)", () => {
     for (const terminal of ["[DONE]", "message_stop", '"finish_reason":"stop"', "end_turn", "synthetic reply", "partial upstream text"]) expect(text).not.toContain(terminal);
   }
   /**
-   * Deterministic scheduler for the token-exchange deadline cases.
-   *
-   * The real handler, executor, account loop and storage run unchanged; only the
-   * clock and the approved retry-jitter source are controlled, so the outcome
-   * no longer depends on host CPU load.
-   *
-   * The gateway does host-bound work before it reaches the vendor (request
-   * parsing, credential, proxy and account resolution). That work must not be
-   * charged to the clock: on a loaded host it can take longer than the 2 s
-   * keepalive threshold, and charging it would reproduce exactly the race this
-   * case must stay clear of. The pump therefore yields with a real macrotask
-   * until `reachedVendor()` reports the first vendor call, and only then
-   * advances the controlled clock. The elapsed time therefore measures the
-   * scheduled delays alone (the synthetic 100 ms body deadlines and the
-   * existing retry waits), which is what the keepalive threshold compares.
+   * Advance deadline/retry timers while giving real async work a turn first.
+   * The real handler, executor, account loop and storage run unchanged.
+   * Before the first vendor call, host-bound setup spends no fake time.
+   * After that, every tick still needs a real macrotask: advanceTimersByTimeAsync
+   * alone can burn thousands of fake milliseconds while a real async exchange
+   * is pending (confirmed with a synthetic 10 ms wait at the vendor boundary).
+   * Yielding each time prevents that tight loop from outrunning host work.
+   * Pending host work can still span ticks; fake elapsed time is not a pure
+   * sum of scheduled delays or a guarantee against arbitrary host latency.
    */
   async function pumpControlledClock(promise, { reachedVendor, stepMs = 1, maxSteps = 8000 } = {}) {
     let settled = false, value, failure;
     promise.then((v) => { settled = true; value = v; }, (e) => { settled = true; failure = e; });
     for (let step = 0; step < maxSteps && !settled; step++) {
-      if (reachedVendor && !reachedVendor()) await new Promise((resolve) => realSetTimeout(resolve, 1));
-      else await vi.advanceTimersByTimeAsync(stepMs);
+      await new Promise((resolve) => realSetTimeout(resolve, 1));
+      if (!settled && (!reachedVendor || reachedVendor())) await vi.advanceTimersByTimeAsync(stepMs);
     }
     if (failure) throw failure;
     if (!settled) throw new Error("controlled clock did not settle the request inside its scheduled budget");
@@ -550,8 +544,8 @@ describe("promptql public route dispatch (#2034)", () => {
         const calls = vendor(flow, { exchange: () => { reachedVendor = true; return new Response(new ReadableStream({ start() {}, cancel: cancelled })); } });
         // The deadline case runs on a controlled clock. The three synthetic
         // 100 ms body deadlines and the two existing retry waits (the real
-        // 200 ms lower bound each) always complete before the 2 s keepalive
-        // threshold, whatever the host CPU load happens to be. The expected
+        // 200 ms lower bound each) fit before the 2 s keepalive threshold.
+        // The pump yields to host work between ticks. The expected
         // status stays the original 502: the keepalive wrapper must not
         // commit a stream for this request.
         await withControlledClock(0, async () => {

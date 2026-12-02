@@ -256,6 +256,7 @@ export class CopilotWebExecutor extends WebSessionExecutor {
     {
       const response = await send(COPILOT_START_URL, {
         method: "POST",
+        redirect: "error",
         headers,
         body: JSON.stringify({
           timeZone: "America/New_York",

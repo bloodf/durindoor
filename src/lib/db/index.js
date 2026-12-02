@@ -1199,6 +1199,14 @@ export async function importSelectiveDb(bundle, selection) {
     ...providerRows.map((row) => row.id),
     ...db.all(`SELECT id FROM providerConnections`).map((row) => row.id)
   ]);
+  // Names stored after this import: rows it does not replace, plus every selected
+  // row under its final name. A bare target matching one (ignoring case, as
+  // routing does) is a combo reference; `usedNames` also holds replaced names.
+  const postImportNames = new Set([
+    ...db.all(`SELECT id, name FROM combos`).filter((row) => !comboIds.has(row.id)).map((row) => row.name),
+    ...comboNames.values()
+  ].filter(isString).map((name) => name.toLowerCase()));
+  const isComboName = (name) => postImportNames.has(name.toLowerCase());
   const comboWrites = comboRows.map((source) => {
     const combo = remap(source);
     const id = comboIds.get(source.id);
@@ -1216,7 +1224,7 @@ export async function importSelectiveDb(bundle, selection) {
     if (allowedConnectionIds.some((connectionId) => !availableConnectionIds.has(connectionId))) {
       throw new Error(`Combo transfer "${source.name}" references unavailable provider connections`);
     }
-    validateComboInvariant({ ...combo, name, models, members, invariant: combo.invariant });
+    validateComboInvariant({ ...combo, name, models, members, invariant: combo.invariant }, { isComboName });
     const normalizedCapabilities = normalizeComboCapabilities(combo.capabilities);
     if (!normalizedCapabilities.ok) throw new Error(normalizedCapabilities.error);
     const capabilities = Object.hasOwn(combo, "capabilities") ?

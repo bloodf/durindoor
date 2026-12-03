@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Issue 2254: emptyStreamGuard and the stream transform read the same events as sseFrames.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -87,7 +88,7 @@ const textOf = (event) =>
 const texts = (wire) => sharedEvents(wire).map(textOf).filter(Boolean);
 
 const run = (wire, size, options) =>
-  new Response(body(wire, size).pipeThrough(createSSEStream({ model: "m", ...options }))).text();
+  new Response(body(wire, size).pipeThrough(createSSEStream({ runtime: chatCoreRuntime, model: "m", ...options }))).text();
 
 const guard = async (wire, size) => {
   const reexecute = vi.fn();
@@ -146,7 +147,7 @@ describe("stream transform framing", () => {
   ])("delivers a %s event before the upstream closes", async (_name, eol, lines) => {
     let upstream;
     const source = new ReadableStream({ start(controller) { upstream = controller; } });
-    const reader = source.pipeThrough(createSSEStream(passthrough)).getReader();
+    const reader = source.pipeThrough(createSSEStream({ ...(passthrough), runtime: chatCoreRuntime })).getReader();
     const wire = lines(chat("one")).map((line) => `data: ${line}${eol}`).join("") + eol;
     let timer;
     try {

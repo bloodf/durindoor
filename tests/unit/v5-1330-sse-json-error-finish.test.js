@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // #1330 / #1089 (Option A): Chat Completions SSE→JSON with finish_reason "error"
 // must fail like the non-stream coherence gate — 502, no markSuccess — for
 // Claude and Gemini clients. Do not project end_turn / STOP / OTHER as success.
@@ -106,7 +107,7 @@ describe("#1330 SSE→JSON error finish → 502 (Claude + Gemini clients)", () =
     ["Gemini", FORMATS.GEMINI],
   ])("%s client: finish_reason error returns 502 and does not markSuccess", async (_label, sourceFormat) => {
     const opts = baseOpts({ sourceFormat, providerResponse: errorFinishSSE() });
-    const result = await handleForcedSSEToJson(opts);
+    const result = await handleForcedSSEToJson({ ...(opts), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(false);
     expect(result.status).toBe(HTTP_STATUS.BAD_GATEWAY);
@@ -124,7 +125,7 @@ describe("#1330 SSE→JSON error finish → 502 (Claude + Gemini clients)", () =
     ["Gemini", FORMATS.GEMINI],
   ])("%s client: finish_reason stop still succeeds", async (_label, sourceFormat) => {
     const opts = baseOpts({ sourceFormat, providerResponse: stopFinishSSE() });
-    const result = await handleForcedSSEToJson(opts);
+    const result = await handleForcedSSEToJson({ ...(opts), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     expect(result.response.status).toBe(200);

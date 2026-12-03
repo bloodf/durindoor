@@ -132,7 +132,7 @@ vi.mock("@/lib/usageDb.js", async (importOriginal) => ({
 
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { XaiExecutor } from "../../open-sse/executors/xai.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 describe("xAI OAuth grok-4.5 Responses transport", () => {
   const executor = new XaiExecutor();
 

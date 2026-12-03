@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -34,7 +35,7 @@ describe("Claude usage trailers across empty data heartbeats", () => {
         controller.close();
       },
     });
-    const output = await new Response(input.pipeThrough(createSSEStream({
+    const output = await new Response(input.pipeThrough(createSSEStream({ runtime: chatCoreRuntime,
       targetFormat: FORMATS.OPENAI,
       sourceFormat: FORMATS.CLAUDE,
       body: { messages: [{ role: "user", content: "Hello" }] },

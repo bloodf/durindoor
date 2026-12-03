@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * #1331 reachability: Chat→Responses stream `finish_reason: "error"` through
  * the real SSE translate path (`createSSETransformStreamWithLogger`).
@@ -63,7 +64,7 @@ describe("#1331 Chat→Responses stream error via SSE transform", () => {
       { messages: [{ role: "user", content: "hi" }] },
       onComplete,
       "sk-test",
-    );
+     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
 
     const text = await pipeText(transform, [
       `data: ${JSON.stringify({

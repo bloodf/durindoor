@@ -200,7 +200,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
   const failTimeline = (status) => {
-    if (traceId) { try { finishTrace(traceId, { status }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status }, runtime); } catch {} }
   };
   if (!providerResponse?.body) {
     const error = new Error("Upstream returned an empty streaming body");
@@ -316,17 +316,17 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   // make translators swallow or misparse it.
   const keepaliveFrame = emittedFormat === FORMATS.CLAUDE ? ANTHROPIC_PING_FRAME : null;
   const clientTap = emittedFormat && traceId
-    ? attachClientFrameTap(traceId, emittedFormat === FORMATS.OLLAMA ? "ndjson" : "sse-lines")
+    ? attachClientFrameTap(traceId, emittedFormat === FORMATS.OLLAMA ? "ndjson" : "sse-lines", runtime)
     : null;
   const onClientEnd = (batch) => {
     reqLogger?.flushStreams?.();
     clientTap?.onClientEnd(batch);
-    if (traceId) { try { finishTrace(traceId, { status: "ok" }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status: "ok" }, runtime); } catch {} }
   };
   const onClientAbort = (batch) => {
     reqLogger?.flushStreams?.();
     clientTap?.onClientAbort(batch);
-    if (traceId) { try { finishTrace(traceId, { status: "aborted" }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status: "aborted" }, runtime); } catch {} }
   };
   // Disconnect-aware piping owns client cancellation; capture transform state
   // before chatCore's lifecycle callbacks race to close the shared detail row.

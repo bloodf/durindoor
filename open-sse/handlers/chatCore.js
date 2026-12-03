@@ -598,16 +598,16 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     endpoint: clientRawRequest?.endpoint,
     client_format: sourceFormat,
     provider_format: targetFormat,
-  }, { requestId: clientRawRequest?.requestId });
+  }, { requestId: clientRawRequest?.requestId }, runtime);
   const finishTimeline = (status, type, summary) => {
     if (!timelineTraceId) return;
     try {
-      if (type) record(timelineTraceId, { type, direction: "internal", summary: summary || null });
-      finishTrace(timelineTraceId, { status });
+      if (type) record(timelineTraceId, { type, direction: "internal", summary: summary || null }, runtime);
+      finishTrace(timelineTraceId, { status }, runtime);
     } catch {}
   };
   if (timelineTraceId) {
-    try { record(timelineTraceId, { type: "route", direction: "internal", summary: `${sourceFormat} to ${targetFormat}` }); } catch {}
+    try { record(timelineTraceId, { type: "route", direction: "internal", summary: `${sourceFormat} to ${targetFormat}` }, runtime); } catch {}
   }
   // Model lifecycle gate (OmniRoute #8627 port): reject with HTTP 410 when the
   // requested canonical model or its resolved upstream id maps to a shutdown

@@ -7,6 +7,7 @@ import {
 } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
 import { saveRequestDetail } from "@/lib/usageDb.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -26,6 +27,7 @@ function context(onRequestSuccess, terminalProvenance = "upstream") {
     onRequestSuccess,
     getProviderAttemptStartedAt: () => 1234,
     terminalProvenance,
+    runtime: chatCoreRuntime,
   });
   return {
     provider: "openai",
@@ -37,6 +39,7 @@ function context(onRequestSuccess, terminalProvenance = "upstream") {
     requestStartTime: Date.now(),
     connectionId: "conn",
     streamController: createStreamController({ provider: "openai", model: "gpt-test" }),
+    runtime: chatCoreRuntime,
     ...completion,
   };
 }

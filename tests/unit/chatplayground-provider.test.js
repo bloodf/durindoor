@@ -15,7 +15,7 @@ vi.mock("open-sse/utils/proxyFetch.js", async (importOriginal) => ({ ...(await i
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { PROVIDER_MODELS } from "../../open-sse/providers/index.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { ChatPlaygroundExecutor, discoverChatPlaygroundModels, validateChatPlaygroundCookie } from "../../open-sse/executors/chatplayground.js";
 import provider, { chatplaygroundCookieProfile } from "../../open-sse/providers/registry/chatplayground.js";

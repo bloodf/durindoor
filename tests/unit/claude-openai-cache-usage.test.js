@@ -5,12 +5,26 @@
 // (cache_read_input_tokens) are dropped by the OpenAI usage filter. OpenAI-compatible
 // clients (Kilo Code, opencode, ...) therefore saw every Claude request as uncached.
 // Token numbers below come from a real claude-sonnet request logged by 9Router.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { claudeToOpenAIResponse } from "../../open-sse/translator/response/claude-to-openai.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 
 const BUFFER = 2000;
+
+// The stream layer persists its request log only through the injected runtime.
+// This suite mocks no @/lib module, so it supplies a local runtime of spies.
+const runtime = {
+  trackPendingRequest: vi.fn(),
+  finishActiveSession: vi.fn(),
+  appendRequestLog: vi.fn(async () => {}),
+  saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
+  updateProviderConnection: vi.fn(async () => null),
+  getSettings: vi.fn(async () => ({})),
+  resolveConnectionTimeoutMs: vi.fn(() => undefined),
+  formatRequestLine: vi.fn(() => ""),
+};
 
 function claudeEvents({ input = 44, cacheRead = 0, cacheCreation = 0, output = 4, stopReason = "end_turn" } = {}) {
   const startUsage = { input_tokens: input, cache_creation_input_tokens: cacheCreation, cache_read_input_tokens: cacheRead, output_tokens: 1 };
@@ -44,7 +58,8 @@ async function drain(stream) {
 
 async function clientUsage(events) {
   const out = await drain(sse(events).pipeThrough(
-    createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude-sonnet-5-5"),
+    createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude-sonnet-5-5",
+      null, null, null, null, "off", null, null, null, false, false, runtime),
   ));
   const chunks = out.split("\n").filter((l) => l.startsWith("data: ") && l !== "data: [DONE]").map((l) => JSON.parse(l.slice(6)));
   return chunks.filter((c) => c.usage).at(-1)?.usage;

@@ -21,9 +21,9 @@ vi.mock("@/lib/usageDb.js", async () => {
 });
 
 const signals = ["beforeExit", "SIGINT", "SIGTERM", "exit"];
-let directory; let originalEnv; let listeners; let adapter; let saveUsageStats;
+let directory; let originalEnv; let listeners; let adapter; let saveUsageStats; let runtime;
 const save = async (tokens, provider = "fixture", model = "fixture-model") => {
-  saveUsageStats({ provider, model, tokens, apiKey: null, endpoint: "/v1/chat/completions", silent: true });
+  saveUsageStats({ provider, model, tokens, apiKey: null, endpoint: "/v1/chat/completions", silent: true, runtime });
   await Promise.all(writes.splice(0));
   return adapter.all("SELECT * FROM usageHistory ORDER BY id").at(-1);
 };
@@ -60,7 +60,22 @@ beforeEach(async () => {
   vi.resetModules();
   vi.spyOn(console, "error").mockImplementation(() => {});
   adapter = await (await import("@/lib/db/driver.js")).getAdapter();
+  const usageDb = await import("@/lib/usageDb.js");
   ({ saveUsageStats } = await import("../../open-sse/handlers/chatCore/requestDetail.js"));
+  // The chat core persists usage only through the injected runtime. The binding
+  // is resolved per case because this test resets the module registry and
+  // recreates the database adapter before every test.
+  runtime = {
+    trackPendingRequest: usageDb.trackPendingRequest ?? vi.fn(),
+    finishActiveSession: usageDb.finishActiveSession ?? vi.fn(),
+    appendRequestLog: usageDb.appendRequestLog ?? vi.fn(async () => {}),
+    saveRequestDetail: usageDb.saveRequestDetail ?? vi.fn(async () => {}),
+    saveRequestUsage: usageDb.saveRequestUsage,
+    updateProviderConnection: vi.fn(async () => null),
+    getSettings: vi.fn(async () => ({})),
+    resolveConnectionTimeoutMs: vi.fn(() => undefined),
+    formatRequestLine: vi.fn(() => ""),
+  };
 });
 afterEach(async () => {
   vi.restoreAllMocks();

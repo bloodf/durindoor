@@ -11,6 +11,11 @@ import renderhour from "./renderhour.js";
 import vertex, { listVertexTtsVoices } from "../../services/providerParity/native-vertex-tts-stt/speech.js";
 import { kieTtsAdapter } from "../../services/providerParity/native-kie-tts-stt/index.js";
 import { deapiTtsAdapter } from "../../services/providerParity/native-deapi-tts-stt/index.js";
+import { deepgramTtsAdapter } from "../../services/providerParity/native-deepgram-tts/index.js";
+import { fishAudioTtsAdapter } from "../../services/providerParity/native-fishaudio-tts/index.js";
+import { huggingfaceTtsAdapter } from "../../services/providerParity/native-huggingface-tts/index.js";
+import { hyperbolicTtsAdapter } from "../../services/providerParity/native-hyperbolic-tts/index.js";
+import { xiaomiMimoTtsAdapter } from "../../services/providerParity/native-xiaomi-tts/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
 
@@ -32,6 +37,20 @@ export const TTS_ADAPTERS = createMediaRegistry({
   kie: kieTtsAdapter,
   // deAPI speech: one bounded POST on https://oai.deapi.ai, mp3 bytes only.
   deapi: deapiTtsAdapter,
+  // Native bounded adapters (#2034): one POST to the provider's fixed origin,
+  // redirects refused, connection base URLs ignored, uncertain submits recorded
+  // as accepted jobs. They run before the generic ttsConfig format handlers.
+  deepgram: deepgramTtsAdapter,
+  dg: deepgramTtsAdapter,
+  "fish-audio": fishAudioTtsAdapter,
+  fish: fishAudioTtsAdapter,
+  fishaudio: fishAudioTtsAdapter,
+  huggingface: huggingfaceTtsAdapter,
+  hf: huggingfaceTtsAdapter,
+  hyperbolic: hyperbolicTtsAdapter,
+  hyp: hyperbolicTtsAdapter,
+  // API key connections only; a Xiaomi account session is refused before submit.
+  "xiaomi-mimo": xiaomiMimoTtsAdapter,
 });
 
 export function getTtsAdapter(provider) {

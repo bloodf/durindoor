@@ -35,9 +35,9 @@ describe("Fish Audio TTS provider", () => {
     expect(typeof FORMAT_HANDLERS["fish-audio"]).toBe("function");
   });
 
-  it("exposes the four documented models", () => {
+  it("exposes the four documented models and the two legacy rows", () => {
     const ids = (entry.ttsConfig.models || []).map((m) => m.id);
-    expect(ids).toEqual(["s2.1-pro-free", "s2.1-pro", "s2-pro", "s1"]);
+    expect(ids).toEqual(["s2.1-pro-free", "s2.1-pro", "s2-pro", "s1", "speech-1.6", "speech-1.5"]);
   });
 
   it("keeps registry ids and aliases unique", () => {
@@ -115,9 +115,15 @@ describe("Fish Audio TTS request shape", () => {
   });
 });
 
+// handleTtsCore now dispatches fish-audio to the registered native adapter
+// (register-native-06-tts); FORMAT_HANDLERS["fish-audio"] above stays the
+// generic fallback and is no longer reached for this provider.
 describe("Fish Audio TTS core", () => {
+  const MP3 = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(253, 7)]);
+  const mp3Response = () => new Response(MP3, { status: 200, headers: { "content-type": "audio/mpeg" } });
+
   beforeEach(() => {
-    global.fetch = vi.fn(async () => okResponse());
+    global.fetch = vi.fn(async () => mp3Response());
   });
 
   afterEach(() => {
@@ -136,14 +142,14 @@ describe("Fish Audio TTS core", () => {
     expect(result.success).toBe(true);
     expect(global.fetch).toHaveBeenCalledWith(
       "https://api.fish.audio/v1/tts",
-      expect.objectContaining({ headers: expect.objectContaining({ model: "s1" }) }),
+      expect.objectContaining({ headers: expect.objectContaining({ model: "s1", Authorization: "Bearer fish-key" }), redirect: "manual" }),
     );
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
       text: "xin chào",
       format: "mp3",
       reference_id: "voice-abc",
     });
-    await expect(result.response.json()).resolves.toMatchObject({ format: "mp3" });
+    await expect(result.response.json()).resolves.toMatchObject({ format: "mp3", audio: MP3.toString("base64") });
   });
 
   it("treats a catalog model without a slash as the model, not a voice", async () => {
@@ -173,11 +179,9 @@ describe("Fish Audio TTS core", () => {
       },
     });
 
-    expect(result).toMatchObject({
-      success: false,
-      status: 502,
-      error: expect.stringContaining("Proxy required but unavailable"),
-    });
+    expect(result).toMatchObject({ success: false, status: 502, error: expect.stringContaining("could not connect") });
+    // Nothing was sent, so nothing is recorded as possibly billed work.
+    expect(result.acceptedJob).toBeUndefined();
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
@@ -189,16 +193,15 @@ describe("Fish Audio TTS core", () => {
       credentials: {},
     });
 
-    expect(result).toMatchObject({ success: false, status: 502, error: "fish-audio API key required" });
+    expect(result).toMatchObject({ success: false, status: 401, error: expect.stringContaining("Fish Audio") });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("redacts an API key echoed by Fish Audio", async () => {
+  it("never echoes the API key or Fish Audio's own error text", async () => {
     const apiKey = "fish-secret-sentinel";
-    global.fetch = vi.fn(async () => ({
-      ok: false,
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({ message: `Fish rejected ${apiKey}` }), {
       status: 402,
-      text: async () => JSON.stringify({ message: `Fish rejected ${apiKey}` }),
+      headers: { "content-type": "application/json" },
     }));
 
     const result = await handleTtsCore({
@@ -208,8 +211,9 @@ describe("Fish Audio TTS core", () => {
       credentials: { apiKey },
     });
 
-    expect(result.error).toContain("Fish rejected [redacted]");
+    expect(result).toMatchObject({ success: false, status: 402 });
     expect(result.error).not.toContain(apiKey);
+    expect(result.error).not.toContain("Fish rejected");
     await expect(result.response.text()).resolves.not.toContain(apiKey);
   });
 });

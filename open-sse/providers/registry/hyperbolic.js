@@ -1,3 +1,5 @@
+import { HYPERBOLIC_TTS_CONFIG, HYPERBOLIC_TTS_MODELS } from "../../services/providerParity/native-hyperbolic-tts/config.js";
+
 export default {
   id: "hyperbolic",
   priority: 160,
@@ -31,5 +33,15 @@ export default {
     { id: "Qwen/Qwen2.5-72B-Instruct", name: "Qwen 2.5 72B" },
     { id: "Qwen/Qwen2.5-Coder-32B-Instruct", name: "Qwen 2.5 Coder 32B" },
     { id: "NousResearch/Hermes-3-Llama-3.1-70B", name: "Hermes 3 70B" },
+    // Speech through the native adapter in TTS_ADAPTERS (POST /v1/audio/generation).
+    ...HYPERBOLIC_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
   ],
+  serviceKinds: ["llm", "tts"],
+  ttsConfig: {
+    baseUrl: HYPERBOLIC_TTS_CONFIG.baseUrl,
+    authType: HYPERBOLIC_TTS_CONFIG.authType,
+    authHeader: HYPERBOLIC_TTS_CONFIG.authHeader,
+    format: HYPERBOLIC_TTS_CONFIG.format,
+    models: HYPERBOLIC_TTS_MODELS.map(({ id, name }) => ({ id, name })),
+  },
 };

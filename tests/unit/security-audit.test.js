@@ -210,7 +210,13 @@ describe("AUDIT-003: Proxy URL validation", () => {
     const { applyOutboundProxyEnv } = await import("../../src/lib/network/outboundProxy.js");
     applyOutboundProxyEnv({ outboundProxyEnabled: false });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // Close this case's ownership scope through the public API first: the
+    // ownership map is process-wide (Symbol.for on globalThis), so releasing
+    // only after the manual restore would let the module treat restored
+    // operator values as its own, or leave its own values marked as owned.
+    const { applyOutboundProxyEnv } = await import("../../src/lib/network/outboundProxy.js");
+    applyOutboundProxyEnv({ outboundProxyEnabled: false });
     for (const [name, value] of Object.entries(originalProxyEnv)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;

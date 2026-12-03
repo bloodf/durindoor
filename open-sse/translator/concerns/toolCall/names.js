@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeClaudeToolName } from "../../../services/claudeCodeToolRemapper.js";
 import { CLAUDE_BLOCK, ROLE } from "../../schema/index.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 /**
  * Tool-name alias layer.

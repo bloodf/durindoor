@@ -17,7 +17,7 @@
  * a demoted tool_result carries its own cache_control reference over unchanged.
  */
 import { ROLE, CLAUDE_BLOCK } from "../../schema/index.js";
-import { isObject, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../../utils/typeChecks.js";
 import { hasForeignClaudeServerToolId } from "./serverTools.js";
 
 /** Remove nameless assistant calls and their corresponding results in encounter order.

@@ -1,7 +1,7 @@
 /** Owns Responses history pairing and custom-history lowering; preserves unchanged array/item references. */
 import { RESPONSES_ITEM } from "../../schema/index.js";
 import { EMPTY_TOOL_RESULT_TEXT } from "../../concerns/toolCall.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 /**
  * Scan a Responses API `input[]` and collect every `call_id` declared by a

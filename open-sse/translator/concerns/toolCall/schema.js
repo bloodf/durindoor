@@ -1,4 +1,4 @@
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 /**
  * Tool-schema sanitation layer.

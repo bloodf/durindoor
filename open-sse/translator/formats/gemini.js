@@ -1,7 +1,7 @@
 // Gemini translator facade: stable exports and ordered schema orchestration.
 import { safeParseJSON } from "../concerns/json.js";
 import { normalizeToolSchema } from "../concerns/toolSchema.js";
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 import { resolveJsonSchemaRefs, resolveStructuredOutputRefs } from "./gemini/schemaRefs.js";
 import {
   UNSUPPORTED_SCHEMA_CONSTRAINTS, normalizeGeminiParameterRoot,

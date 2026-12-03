@@ -1,5 +1,5 @@
 /** In-place schema passes. The facade owns their order and request-local nullable tracking. */
-import { isBoolean, isNumber, isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "../../../utils/typeChecks.js";
 export const UNSUPPORTED_SCHEMA_CONSTRAINTS = [
 // Basic constraints (not supported by Gemini API)
 "minLength", "maxLength", "exclusiveMinimum", "exclusiveMaximum",

@@ -1,7 +1,7 @@
 /** Owns instruction extraction, request-wide call-ID reservation, output-limit precedence and empty-input continuity. */
 import { ROLE, RESPONSES_ITEM } from "../../schema/index.js";
 import { clampResponsesCallId, MAX_RESPONSES_CALL_ID_LEN } from "../../formats/responsesApi.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { isPlainToolChoiceObject } from "./tools.js";
 
 /**

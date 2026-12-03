@@ -13,7 +13,7 @@
  * Callers: the `claude.js` facade (passthrough) and `./history.js` (content validity).
  */
 import { CLAUDE_BLOCK } from "../../schema/index.js";
-import { isObject, isString, runtimeTypeName } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString, runtimeTypeName } from "../../../utils/typeChecks.js";
 
 const CLAUDE_SERVER_TOOL_USE_ID = /^srvtoolu_[a-zA-Z0-9_]+$/;
 

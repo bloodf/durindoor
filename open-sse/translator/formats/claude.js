@@ -21,7 +21,7 @@ import { PROVIDERS } from "../../providers/index.js";
 import { isClaudeModel } from "../../providers/models/helpers.js";
 import { isLegacyHaikuModel } from "../../providers/capabilities.js";
 import { resolveClaudeCacheTtl } from "../../config/runtimeConfig.js";
-import { isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { applyAssistantPrefillPolicy } from "../concerns/assistantPrefillPolicy.js";
 import { flattenRootCombinators, toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
 import {

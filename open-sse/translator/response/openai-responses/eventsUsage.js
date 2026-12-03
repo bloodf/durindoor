@@ -5,7 +5,7 @@
 import { toResponsesUsage, withResponsesDetailCounters } from "../../concerns/usage.js";
 import { MODEL_FALLBACK } from "../../schema/index.js";
 import { readUpstreamErrorMessage, responsesIncompleteDetailsOrOmit, responsesTerminalFromChatFinish } from "../../concerns/finishReason.js";
-import { isObject } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../../utils/typeChecks.js";
 
 function recordFinalOutputItem(state, eventType, data) {
   if (eventType !== "response.output_item.added" && eventType !== "response.output_item.done") return;

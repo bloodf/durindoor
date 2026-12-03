@@ -11,7 +11,7 @@ import { isInternalReasoningPlaceholder } from "../../../utils/reasoningPlacehol
 import { sanitizeErrorMessage } from "../../../utils/error.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM, OPENAI_FINISH, MODEL_FALLBACK } from "../../schema/index.js";
 import { isUpstreamErrorObject, readUpstreamErrorMessage } from "../../concerns/finishReason.js";
-import { isNumber, isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../../utils/typeChecks.js";
 import { chargeRetained, releaseRetained } from "../../../utils/streamRetainedBudget.js";
 import { declaredChatCustomToolName, flushWrappedCustomToolInputs } from "./toolLifecycle.js";
 

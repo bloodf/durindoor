@@ -1,6 +1,6 @@
 /** Extract client intent without mutating request fields; precedence lives here. */
 import { getCapabilitiesForModel } from "../../../providers/capabilities.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 import { declaresNoReasoningTier } from "./effortTiers.js";
 
 /**

@@ -1,7 +1,7 @@
 /** Owns tool declarations, namespace qualification and the Chat-to-Responses tool-choice allowlist. */
 import { OPENAI_BLOCK } from "../../schema/index.js";
 import { sanitizeToolSchemaParameters } from "../../concerns/toolSchema.js";
-import { isBoolean, isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../../../utils/typeChecks.js";
 
 /** Copy only an explicit boolean strict flag, retaining the function object identity. */
 export function withBooleanStrict(fn, source) {

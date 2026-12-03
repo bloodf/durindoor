@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -13,7 +14,7 @@ const chunk = (delta, finishReason = null) =>
 
 async function run(frames) {
   const completions = [];
-  const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", null, {}, (content) => completions.push(content), null, "openai");
+  const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", null, {}, (content) => completions.push(content), null, "openai", undefined, undefined, undefined, undefined, chatCoreRuntime);
   const upstream = new ReadableStream({
     start(controller) {
       for (const frame of frames) controller.enqueue(new TextEncoder().encode(frame));

@@ -33,7 +33,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   finishActiveSession: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 
 const MODEL = "none-only-2713";

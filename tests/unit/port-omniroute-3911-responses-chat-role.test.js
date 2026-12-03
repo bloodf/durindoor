@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+const runtime = { appendRequestLog: vi.fn().mockResolvedValue(undefined) };
+import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { openaiResponsesToOpenAIResponse } from "../../open-sse/translator/response/openai-responses.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -66,7 +67,7 @@ describe("OmniRoute #3911 Responses to Chat announces the assistant role on the 
       { type: "response.completed", response: { status: "completed" } },
     ].map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
     const upstream = new Response(frames).body;
-    const stream = createSSETransformStreamWithLogger("openai-responses", "openai", "codex", null, null, "m", "c", { messages: [] });
+    const stream = createSSETransformStreamWithLogger("openai-responses", "openai", "codex", null, null, "m", "c", { messages: [] }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, runtime);
 
     const text = await new Response(upstream.pipeThrough(stream)).text();
     const chunks = text.split("\n")

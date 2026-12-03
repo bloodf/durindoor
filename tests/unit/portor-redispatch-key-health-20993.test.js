@@ -98,7 +98,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 vi.mock("../../src/sse/services/auth.js", () => ({
   projectProviderCredentials: vi.fn(),
@@ -167,7 +167,8 @@ describe("OmniRoute #20993 — redispatched stream credential outcome", () => {
 
   it.each([[429, 429], [undefined, 502]])("records status %s against the dispatched credential as %i", async (status, recorded) => {
     const { dispatchAttempt } = await import("../../src/sse/handlers/chat/singleModel/dispatch.js");
-    const core = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+    const core = { handleChatCore };
     const spy = vi.fn(async (options) => {
       await options.onUpstreamEmptyExhausted("retry rejected", undefined, status);
       return { success: false };

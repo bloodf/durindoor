@@ -85,7 +85,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 import { BaseExecutor } from "../../open-sse/executors/base.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { applyVisionBridgeReroute } from "../../open-sse/services/model.js";
 import { isDeterministicPayloadError } from "../../open-sse/services/modelFallback.js";
 import { stripUnsupportedModalities } from "../../open-sse/translator/concerns/modality.js";

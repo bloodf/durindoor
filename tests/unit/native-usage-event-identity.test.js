@@ -372,3 +372,118 @@ describe("native observer logical event identity", () => {
     }));
   });
 });
+
+// The ledger concern (repos/usage/billingLedger.js) behind the usageRepo facade:
+// epochs, durable receipts and the accepted-job lifecycle.
+async function withLedgerDb(run) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "usage-ledger-"));
+  ownerStorage.directory = directory;
+  const names = ["DATA_DIR", "DURINDOOR_DATABASE_ENGINE", "DURINDOOR_PG_URL"];
+  const originalEnv = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const signals = ["beforeExit", "SIGINT", "SIGTERM", "exit"];
+  const listeners = new Map(signals.map((signal) => [signal, new Set(process.listeners(signal))]));
+  const previousAdapter = global._dbAdapter;
+  let adapter;
+  try {
+    process.env.DATA_DIR = directory;
+    process.env.DURINDOOR_DATABASE_ENGINE = "sqlite";
+    delete process.env.DURINDOOR_PG_URL;
+    delete global._dbAdapter;
+    vi.resetModules();
+    adapter = await (await import("@/lib/db/driver.js")).getAdapter();
+    const repo = await vi.importActual("@/lib/db/repos/usageRepo.js");
+    const ledger = await vi.importActual("@/lib/db/repos/usage/billingLedger.js");
+    await run({ adapter, repo, ledger });
+  } finally {
+    await adapter?.close?.();
+    if (previousAdapter === undefined) delete global._dbAdapter;
+    else global._dbAdapter = previousAdapter;
+    for (const [name, value] of Object.entries(originalEnv)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    for (const signal of signals) {
+      for (const listener of process.listeners(signal)) {
+        if (!listeners.get(signal).has(listener)) process.removeListener(signal, listener);
+      }
+    }
+    vi.resetModules();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const ledgerEvent = (usageEventId, extra = {}) => ({
+  provider: "openai", model: "gpt-ledger", connectionId: "conn-ledger", usageEventId,
+  tokens: { prompt_tokens: 3, completion_tokens: 4 }, cost: 0.5, strict: true, ...extra,
+});
+const historyRows = (adapter) => adapter.all("SELECT usageEventId, status, promptTokens, cost FROM usageHistory ORDER BY id");
+const lifetime = (adapter) => Number(adapter.get("SELECT value FROM _meta WHERE key = 'totalRequestsLifetime'")?.value || 0);
+
+describe("usage ledger concern behind the facade", () => {
+  it("wires the facade to the ledger module and charges an event once across retries and resets", async () => {
+    await withLedgerDb(async ({ adapter, repo, ledger }) => {
+      expect(repo.saveRequestUsage).toBe(ledger.saveRequestUsage);
+      expect(repo.retractAcceptedUsage).toBe(ledger.retractAcceptedUsage);
+      expect(repo.backfillUsageEventReceiptsSync).toBe(ledger.backfillUsageEventReceiptsSync);
+      expect(await repo.saveRequestUsage(ledgerEvent("op-1"))).toBe(true);
+      expect(await repo.saveRequestUsage(ledgerEvent("op-1"))).toBe(true);
+      expect(historyRows(adapter)).toEqual([{ usageEventId: "op-1", status: "ok", promptTokens: 3, cost: 0.5 }]);
+      expect(lifetime(adapter)).toBe(1);
+      const receipt = createHash("sha256").update("op-1").digest("hex");
+      expect(adapter.get("SELECT value FROM kv WHERE scope = 'usageEventReceipts' AND key = ?", [receipt])).toEqual({ value: "1" });
+
+      // The durable receipt outlives the dashboard history it protected.
+      await repo.resetUsageHistory("all");
+      expect(historyRows(adapter)).toEqual([]);
+      await repo.saveRequestUsage(ledgerEvent("op-1"));
+      expect(historyRows(adapter)).toEqual([]);
+      await repo.saveRequestUsage(ledgerEvent("op-2"));
+      expect(historyRows(adapter).map((row) => row.usageEventId)).toEqual(["op-2"]);
+      expect(lifetime(adapter)).toBe(1);
+    });
+  });
+
+  it("settles an accepted job once and retracts only an unsettled job", async () => {
+    await withLedgerDb(async ({ adapter, repo }) => {
+      const accepted = (id) => ledgerEvent(id, { status: "accepted", tokens: {}, cost: null });
+      await repo.saveRequestUsage(accepted("job-1"));
+      expect(historyRows(adapter)).toEqual([{ usageEventId: "job-1", status: "accepted", promptTokens: 0, cost: null }]);
+      await repo.saveRequestUsage(ledgerEvent("job-1"));
+      await repo.saveRequestUsage(ledgerEvent("job-1", { cost: 9 }));
+      expect(historyRows(adapter)).toEqual([{ usageEventId: "job-1", status: "ok", promptTokens: 3, cost: 0.5 }]);
+      await repo.retractAcceptedUsage({ usageEventId: "job-1", billingEpoch: null });
+      expect(historyRows(adapter)).toHaveLength(1);
+
+      await repo.saveRequestUsage(accepted("job-2"));
+      expect(lifetime(adapter)).toBe(2);
+      await repo.retractAcceptedUsage({ usageEventId: "job-2", billingEpoch: null });
+      expect(historyRows(adapter).map((row) => row.usageEventId)).toEqual(["job-1"]);
+      expect(lifetime(adapter)).toBe(1);
+      // The claimed receipt keeps a late terminal event from resurrecting the job.
+      await repo.saveRequestUsage(ledgerEvent("job-2"));
+      expect(historyRows(adapter).map((row) => row.usageEventId)).toEqual(["job-1"]);
+      await expect(repo.saveRequestUsage({ ...accepted("job-3"), cost: 1 })).rejects.toThrow("Accepted usage needs an event id");
+    });
+  });
+
+  it("scopes stored identity by billing epoch and fails closed on stale stamps", async () => {
+    await withLedgerDb(async ({ adapter, repo }) => {
+      expect(await repo.getBillingEpoch()).toBeNull();
+      adapter.run("INSERT INTO kv(scope, key, value) VALUES('billing', 'epoch', ?)", [JSON.stringify("cutover-b")]);
+      expect(await repo.getBillingEpoch()).toBe("cutover-b");
+      expect(repo.getBillingEpochSync(adapter)).toBe("cutover-b");
+      for (const billingEpoch of [undefined, null, "stale"]) {
+        await expect(repo.saveRequestUsage(ledgerEvent("op", { billingEpoch }))).rejects.toThrow("Stale or missing billing epoch");
+      }
+      expect(() => adapter.transaction(() => repo.assertBillingEpochSync(adapter, "stale"))).toThrow("Stale or missing billing epoch");
+      await repo.saveRequestUsage(ledgerEvent("op", { billingEpoch: "cutover-b" }));
+      await repo.saveRequestUsage(ledgerEvent("op", { billingEpoch: "cutover-b" }));
+      expect(historyRows(adapter).map((row) => row.usageEventId)).toEqual([JSON.stringify(["billing", "cutover-b", "op"])]);
+      // Non-strict writers keep their fail-soft contract.
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await repo.saveRequestUsage(ledgerEvent("op-soft", { billingEpoch: "stale", strict: false }))).toBe(false);
+      expect(historyRows(adapter)).toHaveLength(1);
+      vi.mocked(console.error).mockRestore();
+    });
+  });
+});

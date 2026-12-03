@@ -42,6 +42,8 @@ export default function ComboUsageReport({ period, customRange, resetNonce }) {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    // Specialized: res.json() rejects empty 204/205 bodies; get() returns null,
+    // which would silently clear this report instead of showing the parse error.
     fetch(`/api/usage/combos?${params}`, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`Combo usage request failed: ${res.status}`);

@@ -3,7 +3,7 @@
 // OpenRouter serves every vendor under one id, and strict upstreams behind it
 // reject unknown part fields, so only `anthropic/*` ever keeps markers.
 // Ported from OmniRoute #19755; every other provider/model is untouched.
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 /** Anthropic allows four explicit breakpoints per request. */
 export const OPENROUTER_CACHE_BREAKPOINT_LIMIT = 4;

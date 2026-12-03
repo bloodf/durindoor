@@ -9,7 +9,7 @@ import { reasoningDelta } from "../concerns/reasoning.js";
 import { toOpenAIFinish } from "../concerns/finishReason.js";
 
 // Create OpenAI chunk helper
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { chargeRetained, releaseRetained, replaceRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 
 // A normal-sized call id is fixed metadata; only an oversized one counts against the budget.

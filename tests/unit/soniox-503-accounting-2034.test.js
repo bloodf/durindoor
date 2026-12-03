@@ -323,7 +323,7 @@ describe("Soniox 503 through the route account loop", () => {
 
     const { TTS_ADAPTERS } = await import("open-sse/handlers/ttsProviders/index.js");
     const { AI_PROVIDERS } = await import("@/shared/constants/providers");
-    expect(TTS_ADAPTERS.soniox).toBeUndefined();
+    expect(TTS_ADAPTERS.soniox?.adapter).toBe(sonioxTtsAdapter);
     expect(AI_PROVIDERS.soniox).toBeUndefined();
     TTS_ADAPTERS.soniox = { adapter: sonioxTtsAdapter };
     AI_PROVIDERS.soniox = { ...SONIOX_PROVIDER_DEFINITION };

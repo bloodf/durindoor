@@ -110,8 +110,33 @@ export default {
     // not send the Grok CLI media headers. Kept inline (not imported from the
     // adapter config) because that config imports this file's CLI version.
     { id: "grok-imagine-video", name: "Grok Imagine Video (OAuth)", kind: "video" },
+    // Grok voice on api.x.ai with the OAuth token and the Grok CLI identity
+    // (native-grok-cli-tts-stt, register-wave2-tts-stt). Kept inline for the
+    // same import-cycle reason as the video row; the module test pins them to
+    // GROK_TTS_MODELS / GROK_STT_MODELS.
+    { id: "grok-tts", name: "Grok Text to Speech (OAuth)", kind: "tts" },
+    { id: "grok-voice-transcribe-2.0", name: "Grok Voice Transcribe 2.0 (OAuth)", kind: "stt" },
   ],
-  serviceKinds: ["llm", "video"],
+  serviceKinds: ["llm", "video", "tts", "stt"],
+  // GROK_CLI_TTS_CONFIG / GROK_CLI_STT_CONFIG, inline (see above). Speech runs
+  // the `grok-cli` adapter in TTS_ADAPTERS; transcription runs the grok-stt
+  // branch in sttCore. Both send the OAuth access token to https://api.x.ai
+  // only, ignore connection base URLs, and the non-openai format keeps
+  // translations off.
+  ttsConfig: {
+    baseUrl: "https://api.x.ai/v1/tts",
+    authType: "oauth",
+    authHeader: "bearer",
+    format: "grok-tts",
+    supportedFormats: ["mp3", "wav", "pcm", "mulaw", "alaw"],
+  },
+  sttConfig: {
+    baseUrl: "https://api.x.ai/v1/stt",
+    authType: "oauth",
+    authHeader: "bearer",
+    format: "grok-stt",
+    translationModels: [],
+  },
   passthroughModels: true,
   oauth: {
     // Same public client_id as the existing xai OAuth client.

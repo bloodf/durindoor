@@ -1,4 +1,5 @@
 import { POLLINATIONS_IMAGE_MODELS } from "../../services/providerParity/native-pollinations-image/config.js";
+import { POLLINATIONS_AUDIO_DEFINITION, POLLINATIONS_STT_MODELS, POLLINATIONS_TTS_MODELS } from "../../services/providerParity/native-pollinations-tts-stt/config.js";
 
 export default {
   id: "pollinations",
@@ -63,8 +64,16 @@ export default {
     // Native image adapter in IMAGE_ADAPTERS (`pollinations`, `pol`), addressed
     // as pollinations/<id>; keyless or with the saved key.
     ...POLLINATIONS_IMAGE_MODELS.map(({ id, name, inputModalities }) => ({ id, name, kind: "image", inputModalities: [...inputModalities] })),
+    // Native speech and transcription (TTS_ADAPTERS `pollinations`/`pol`,
+    // sttCore `pollinations` branch). Audio needs the selected connection's
+    // real API key; keyless chat is unchanged.
+    ...POLLINATIONS_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
+    ...POLLINATIONS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
   ],
   // No imageConfig: its /images/generations URL would open the OpenAI multipart
   // /v1/images/edits passthrough outside the native adapter's bounds.
-  serviceKinds: ["llm", "image"],
+  // No ttsConfig: the speech adapter is in TTS_ADAPTERS. sttConfig marks the
+  // transcription transport; translations stay off.
+  serviceKinds: ["llm", "image", "tts", "stt"],
+  sttConfig: { ...POLLINATIONS_AUDIO_DEFINITION.sttConfig, translationModels: [] },
 };

@@ -346,7 +346,7 @@ describe("chat upstream body lifecycle", () => {
       reqLogger: null,
       streamController: { handleError },
     });
-    expect(finishTrace).toHaveBeenCalledWith("empty-body-trace", { status: "error" });
+    expect(finishTrace).toHaveBeenCalledWith("empty-body-trace", { status: "error" }, chatCoreRuntime);
     finishTrace.mockRestore();
   });
 
@@ -378,7 +378,7 @@ describe("chat upstream body lifecycle", () => {
       reqLogger: null,
       streamController: { handleError },
     });
-    expect(finishTrace).toHaveBeenCalledWith("non-sse-trace", { status: "error" });
+    expect(finishTrace).toHaveBeenCalledWith("non-sse-trace", { status: "error" }, chatCoreRuntime);
 
     const controller = new AbortController();
     controller.abort(new DOMException("Request aborted", "AbortError"));
@@ -392,7 +392,7 @@ describe("chat upstream body lifecycle", () => {
       reqLogger: null,
       streamController: { handleError },
     });
-    expect(finishTrace).toHaveBeenCalledWith("aborted-read-trace", { status: "aborted" });
+    expect(finishTrace).toHaveBeenCalledWith("aborted-read-trace", { status: "aborted" }, chatCoreRuntime);
     finishTrace.mockRestore();
   });
 });

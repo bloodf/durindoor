@@ -14,10 +14,18 @@ const terminal = (usage) => ({
 /** Stream a Responses upstream to `client` and return the usage handed to accounting. */
 async function savedUsage(client, usage) {
   let saved;
-  const stream = createSSETransformStreamWithLogger(
-    FORMATS.OPENAI_RESPONSES, client, "openai", null, null, "m", null, { messages: [] },
-    (_content, reported) => { saved = reported; }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, runtime,
-  );
+  const stream = createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI_RESPONSES,
+    sourceFormat: client,
+    provider: "openai",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "m",
+    connectionId: null,
+    body: { messages: [] },
+    onStreamComplete: (_content, reported) => { saved = reported; },
+    runtime
+  });
   const encoder = new TextEncoder();
   const source = new ReadableStream({
     start(controller) {

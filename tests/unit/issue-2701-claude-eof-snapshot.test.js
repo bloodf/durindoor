@@ -4,9 +4,14 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
-// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+// Map the old positional test-call arguments (index -> name per the former
+// signature) onto the factory's options object; unset ones keep their defaults.
+const POSITIONAL_FIELDS = {
+  13: ["provider", "reqLogger", "toolNameMap", "model", "connectionId", "body", "onStreamComplete", "apiKey", "targetFormat", "onCoherentTerminal", "providerBody", "claudeCloaked", "credentials"],
+  16: ["targetFormat", "sourceFormat", "provider", "reqLogger", "toolNameMap", "model", "connectionId", "body", "onStreamComplete", "apiKey", "claudeClassifierCompat", "onCoherentTerminal", "providerBody", "credentials", "claudeCloaked", "nativeGemini"]
+};
 const withRuntime = (factory, position) => (...args) =>
-  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+  factory({ ...Object.fromEntries(POSITIONAL_FIELDS[position].map((name, index) => [name, args[index]])), runtime: chatCoreRuntime });
 const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 
 vi.mock("@/lib/usageDb.js", () => ({

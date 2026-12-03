@@ -192,14 +192,15 @@ describe("Responses projection for Gemini-family providers (#3589)", () => {
         controller.close();
       }
     });
-    const output = input.pipeThrough(createSSETransformStreamWithLogger(
-      FORMATS.ANTIGRAVITY,
-      FORMATS.OPENAI_RESPONSES,
-      "antigravity",
-      null,
-      null,
-      "gemini-test", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime
-    ));
+    const output = input.pipeThrough(createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.ANTIGRAVITY,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      runtime: chatCoreRuntime
+    }));
     const events = (await new Response(output).text()).split("\n").
     filter((line) => line.startsWith("data: {")).
     map((line) => JSON.parse(line.slice(6)));

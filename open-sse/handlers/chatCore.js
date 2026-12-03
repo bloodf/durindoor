@@ -1,16 +1,13 @@
+import { applyRequestSavers, compressRtkGated } from "./chatCore/requestSavers.js";
+import { normalizeIngressRequest } from "./chatCore/requestNormalization.js";
 import { isolateZaiRequestProof } from "../services/zaiRequestProof.js";
 import { normalizeCompressionEvent } from "../services/compression/telemetry.js";
-import { estimateCompressionTokens } from "../services/compression/stats.js";
 import { assertChatCoreRuntime } from "./chatCore/runtime.js";
 import { admitPendingRequest } from "./chatCore/pendingRequestTracking.js";
-import { finalizeUpstreamFailure } from "./chatCore/upstreamFailure.js";
-import { applyOpenRouterRouting } from "../services/openrouterRouting.js";
 import { normalizeResponsesImageReplay } from "../translator/concerns/responsesImageReplay.js";
-import { validateSearchRoute } from "../translator/concerns/searchRouting.js";
 import { parseModelModifiers } from "../translator/concerns/thinkingSuffix.js";
 import { supportsServiceTier } from "../config/serviceTier.js";
 import { stripClientTierFields } from "./chatCore/clientTierFieldStrip.js";
-import { chatbotRequest as validateNlpCloudRequest } from "../executors/nlpcloud.js";
 import { detectFormat, getTargetFormat, resolveTransport } from "../services/provider.js";
 import { translateRequest } from "../translator/index.js";
 import { parseTimeMs } from "../services/oauthCredentialManager.js";
@@ -19,75 +16,52 @@ import { applyThinking, applyTransportRequestDefaults, catalogEffortIntent, pars
 import { FORMATS } from "../translator/formats.js";
 import { normalizeClaudePassthrough, anchorClaudeCache, dropClaudeCodeIdentitySystem } from "../translator/formats/claude.js";
 import { normalizeClaudeAssistantTail } from "../translator/concerns/claudeAssistantTail.js";
-import { validateInputAudio, validateOutboundPayload, stripInternalKeys, normalizeToolSchemaRoots } from "../translator/validate.js";
+import { normalizeToolSchemaRoots } from "../translator/validate.js";
 import { COLORS } from "../utils/stream.js";
 import { createStreamController } from "../utils/streamHandler.js";
 import { classifyQuotaTerminalReason } from "../utils/quotaTerminalReason.js";
-import { sanitizeIdentity } from "../services/identitySanitizer.js";
-import { createRequestLogger } from "../utils/requestLogger.js";
 import { getProviderModels, getModelTargetFormat, getModelSupportedFormats, getModelForceStream, getModelForceNonStreaming, getModelStrip, getModelUpstreamId, getModelUpstreamThinkingIntent, resolveRequestedModelTier, applyProviderThinkingOverride, getCanonicalModelId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { isOpenCodeZenBaseUrl } from "../providers/shared.js";
-import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError, sanitizeErrorMessage } from "../utils/error.js";
-import { HTTP_STATUS, VALIDATE_OUTBOUND } from "../config/runtimeConfig.js";
-import { applyStatusRestatement, parseRestatedRateLimitEvidence } from "../config/upstreamStatusRestatement.js";
+import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
 import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } from "../utils/tokenSaverBridge.js";
-import { PayloadAdmissionError } from "../services/payloadAdmission.js";
-import { acquireMany, getConcurrencyLimit, ConcurrencyGateTimeoutError } from "../services/concurrencyGate.js";
-import {
-  runWithProviderAttemptContext,
-  settleProviderAttemptDispatch } from
-"../services/providerAttemptContext.js";
-import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
+import { getConcurrencyLimit } from "../services/concurrencyGate.js";
+import { settleProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { applyClaudeResponseModelEcho, applyResponseModelEcho, resolveClaudeEchoModel, resolveResponsesEchoModel } from "../services/responseModelEcho.js";
 import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
-import { raceCallerAbort } from "../executors/base.js";
-import { buildRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
 import { routeProviderResponse } from "./chatCore/responseRouting.js";
+import { dispatchProviderRequest } from "./chatCore/providerDispatch.js";
 import { acceptRequestsStream, resolveStreamFlag } from "./chatCore/streamFlag.js";
 import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
-import { validateExecutorResult } from "./chatCore/executorResultGuard.js";
-import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./chatCore/thinkingSignatureRecovery.js";
 import { wireAdaptiveEffort } from "./chatCore/adaptiveEffortWiring.js";
 import { detectClientTool, isNativePassthrough, isCodexOriginatedHeaders } from "../utils/clientDetector.js";
 import { checkModelLifecycle } from "./chatCore/modelLifecyclePolicy.js";
 import { classifyStreamAbandonReason } from "../utils/streamLifecycle.js";
 import { dedupeTools } from "../utils/toolDeduper.js";
-import { salvageOrphanedToolResults, ensureToolCallIds, fixMissingToolResponses, normalizeOpenAIToolNames, composeToolNameMaps, normalizeOpenRouterToolSchemas, defaultClaudeToolType, shouldDefaultClaudeToolType, rejectsClaudeCustomToolType, stripClaudeCustomToolType } from "../translator/concerns/toolCall.js";
-import { injectCaveman } from "../rtk/caveman.js";
-import { injectPonytail } from "../rtk/ponytail.js";
-import { injectCustomPrompt } from "../rtk/customPrompt.js";
-import { compressMessages, resolveTokenSaverEnabled } from "../rtk/index.js";
-import { compressWithHeadroom, formatHeadroomLog, formatHeadroomSizeLog, isHeadroomPhantomSavings, classifyHeadroomDiagnostic } from "../rtk/headroom.js";
-import { compressWithPxpipe, normalizePxpipeResult } from "../rtk/pxpipe.js";
+import { salvageOrphanedToolResults, fixMissingToolResponses, normalizeOpenAIToolNames, composeToolNameMaps, normalizeOpenRouterToolSchemas, defaultClaudeToolType, shouldDefaultClaudeToolType, rejectsClaudeCustomToolType, stripClaudeCustomToolType } from "../translator/concerns/toolCall.js";
+import { resolveTokenSaverEnabled } from "../rtk/index.js";
+import { compressWithHeadroom, isHeadroomPhantomSavings, classifyHeadroomDiagnostic } from "../rtk/headroom.js";
 import { enforceCursorCapabilities, getCapabilitiesForModel, resolveModelLimits } from "../providers/capabilities.js";
 import { isCursorProvider } from "../providers/cursorProviders.js";
-import { getNodeReportedModalities, hasStripEligibleMedia, withNodeModalities } from "../providers/nodeModalities.js";
 import { getCachedLiveLimits } from "../services/liveModelLimits.js";
 import { getOllamaCatalogModel } from "../services/catalogs/ollamaCatalog.js";
 import { resolveOllamaLocalHost } from "../config/providers.js";
 import { getOpenRouterModelCapabilities } from "../services/catalogs/openrouterCatalog.js";
 import { estimateTokens, countInputTokens } from "./countTokensCore.js";
-import { runCompressionSeam } from "./chatCore/compressionHook.js";
-import { shouldProtectCachedPrefix } from "../config/promptCacheProviders.js";
-import { isOpenRouterAnthropicModel } from "../translator/concerns/openrouterAnthropicCache.js";
 import { runCompressionStage } from "../services/compression/stage.js";
 import { resolveCompressionConfig } from "../../src/shared/utils/compressionConfig.js";
-import { maskRequestContent, normalizeMaskingMode } from "../services/contentMasking.js";
 import { applyResponseMasking } from "../services/responseMasking.js";
-import { stripUnsupportedModalities, hasMediaBlocks } from "../translator/concerns/modality.js";
-import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isOpencodeGoProvider, normalizeOpencodeMimoEffort, restoreOpencodeMimoEffort, stripBooleanReasoning } from "../services/opencodeReasoningSanitizer.js";
 import { startTrace, record, finishTrace } from "./chatCore/proxyTimeline.js";
 
-import { isBoolean, isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
-import { normalizeContextBudgetConfig } from "../services/compression/adaptiveCompression/types.js";
+import { isBoolean, isObject, isString } from "../../src/shared/utils/typeChecks.js";
 
 // A rejected redispatch with one of these says something about the dispatched key.
 const CREDENTIAL_REJECTION_STATUSES = new Set([
@@ -113,16 +87,6 @@ FORMATS.CLAUDE]
 );
 
 const COMPRESSION_HEADER = "X-DurinDoor-Compression";
-
-/**
- * Run RTK in place. With `gate` set (an rtk compression-stack step), a result
- * that fails the fidelity gate is rolled back in place (same object identity)
- * and reports no stats.
- */
-function compressRtkGated(target, enabled, gate, log) {
-  if (!enabled) return null;
-  return runCompressionStage(target, (working) => compressMessages(working, true), { id: "rtk", gate, log });
-}
 
 /**
  * Stamp the X-DurinDoor-Compression response header onto a handler result.
@@ -598,16 +562,16 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     endpoint: clientRawRequest?.endpoint,
     client_format: sourceFormat,
     provider_format: targetFormat,
-  }, { requestId: clientRawRequest?.requestId });
+  }, { requestId: clientRawRequest?.requestId }, runtime);
   const finishTimeline = (status, type, summary) => {
     if (!timelineTraceId) return;
     try {
-      if (type) record(timelineTraceId, { type, direction: "internal", summary: summary || null });
-      finishTrace(timelineTraceId, { status });
+      if (type) record(timelineTraceId, { type, direction: "internal", summary: summary || null }, runtime);
+      finishTrace(timelineTraceId, { status }, runtime);
     } catch {}
   };
   if (timelineTraceId) {
-    try { record(timelineTraceId, { type: "route", direction: "internal", summary: `${sourceFormat} to ${targetFormat}` }); } catch {}
+    try { record(timelineTraceId, { type: "route", direction: "internal", summary: `${sourceFormat} to ${targetFormat}` }, runtime); } catch {}
   }
   // Model lifecycle gate (OmniRoute #8627 port): reject with HTTP 410 when the
   // requested canonical model or its resolved upstream id maps to a shutdown
@@ -667,123 +631,14 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     clientPrefersSSE
   });
 
-  // Opt-in PII / credential masking (#1112) on the source body, before request
-  // logging and any translation, so neither disk logs nor any provider format
-  // see the originals. Logs counts per type only, never the matched values.
-  // Not affected by the token-saver bypass header: it is a data-protection
-  // control, not a saver. Mask mode fails CLOSED: if masking throws, the
-  // request is rejected rather than sent unmasked; warn mode fails open.
-  const maskingMode = normalizeMaskingMode(contentMasking?.mode);
-  if (contentMasking?.mode && !maskingMode) {
-    log?.warn?.("MASKING", "unknown contentMasking.mode; masking is off (use off, warn or mask)");
-  }
-  let clientLogBody = clientRawRequest?.body;
-  if (maskingMode === "warn" || maskingMode === "mask") {
-    try {
-      const maskingConfig = { ...contentMasking, mode: maskingMode };
-      const masked = maskRequestContent(body, maskingConfig);
-      if (masked.total > 0) {
-        body = masked.body;
-        const summary = Object.entries(masked.counts).map(([k, n]) => `${k}:${n}`).join(",");
-        log?.warn?.("MASKING", `${maskingMode === "mask" ? "masked" : "detected"} ${masked.total} (${summary})`);
-      }
-      if (maskingMode === "mask" && clientLogBody && isObject(clientLogBody)) {
-        clientLogBody = maskRequestContent(clientLogBody, maskingConfig).body;
-      }
-    } catch (e) {
-      log?.warn?.("MASKING", `failed: ${sanitizeErrorMessage(e?.message)}`);
-      if (maskingMode === "mask") {
-        finishTimeline("error", "error", "content masking failed");
-        return createErrorResult(500, "Content masking failed; request not sent");
-      }
-    }
-  }
-
-  const reqLogger = await createRequestLogger(sourceFormat, targetFormat, cleanModel);
-  if (clientRawRequest) reqLogger.logClientRawRequest(clientRawRequest.endpoint, clientLogBody, clientRawRequest.headers);
-  reqLogger.logRawRequest(body);
-  log?.debug?.("FORMAT", `${sourceFormat} → ${targetFormat} | stream=${stream}`);
-
-  const searchError = validateSearchRoute(body, sourceFormat, targetFormat, provider);
-  if (searchError) {
-    finishTimeline("error", "error", searchError);
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, searchError);
-  }
-
-  // Validate before generic modality stripping can discard unsupported inputs.
-  if (provider === "nlpcloud" && (hasMediaBlocks(body) || body?.tools?.length || body?.functions?.length)) {
-    finishTimeline("error", "error", "NLP Cloud supports text conversations only");
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, "NLP Cloud supports text conversations only");
-  }
-  if (provider === "nlpcloud" && sourceFormat === FORMATS.OPENAI) {
-    try { validateNlpCloudRequest(body, stream); }
-    catch (error) {
-      finishTimeline("error", "error", error.message);
-      return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
-    }
-  }
-
-  // Reject unsupported original audio before modality stripping replaces it with text.
-  const inputAudioError = validateInputAudio(body, sourceFormat, targetFormat, cleanUpstreamModel);
-  if (inputAudioError) {
-    finishTimeline("error", "error", inputAudioError);
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, inputAudioError);
-  }
-
-  // Expose raw client headers to translators/executors for session-id resolution
-  if (credentials) credentials.rawHeaders = clientRawRequest?.headers || {};
-
-  // Auto-strip media blocks the model can't read (vision/audio/pdf) before translation.
-  if (!passthrough) {
-    let caps = effectiveModelCapabilities;
-    // A user-defined compatible node knows its own models better than the static
-    // name tables: when the request carries media that would be stripped, let
-    // guarded, connection-scoped node discovery turn support back on (#5818).
-    if ((caps.vision === false || caps.audioInput === false || caps.pdf === false) && hasStripEligibleMedia(body)) {
-      const probeProxyOptions = buildChatProxyOptions(credentials);
-      caps = withNodeModalities(caps, await getNodeReportedModalities(provider, cleanModel, credentials, {
-        proxyOptions: probeProxyOptions,
-        signal: abortSignal
-      }));
-    }
-    if (stripUnsupportedModalities(body, sourceFormat, caps)) {
-      log?.debug?.("MODALITY", `stripped unsupported media for ${provider}/${cleanModel}`);
-    }
-    // Convert remote image URLs to base64 for targets that can't fetch URLs.
-    try {
-      const claudeImagesRequireBase64 = PROVIDERS[provider]?.quirks?.claudeImagesRequireBase64 ||
-      provider === "ollama" ||
-      provider === "ollama-local";
-      const imageTargetFormat = claudeImagesRequireBase64 &&
-      targetFormat === FORMATS.CLAUDE ?
-      FORMATS.OLLAMA :
-      targetFormat;
-      const n = await prefetchRemoteImages(body, sourceFormat, imageTargetFormat, { signal: abortSignal });
-      if (n > 0) log?.debug?.("MODALITY", `prefetched ${n} remote image(s) for ${targetFormat}`);
-    } catch (e) {
-      if (e?.name === "AbortError" || abortSignal?.aborted) {
-        finishTimeline("aborted", "abort", "image prefetch aborted");
-        return createErrorResult(499, "Request aborted");
-      }
-      log?.warn?.("MODALITY", `image prefetch failed: ${sanitizeErrorMessage(e?.message)}`);
-    }
-  }
-
-  // Salvage orphaned tool results before translation so the translator never
-  // sees stale call_id references that client-side history truncation left
-  // behind. Salvage folds orphan text into user text (non-lossy) rather than
-  // deleting it, preserving Kiro's orphan-salvage semantics. Runs
-  // unconditionally: salvage understands messages[] and contents[].
-  /**
-   * decolua/9router#3369: resolve missing result IDs before orphan salvage and
-   * response repair; otherwise those passes demote or replace real output.
-   */
-  // targetFormat lets a target that validates its own tool-call arguments
-  // (e.g. CommandCode) keep rejecting malformed JSON instead of having it
-  // silently coerced to "{}" before its own translator ever sees it.
-  ensureToolCallIds(body, targetFormat);
-  salvageOrphanedToolResults(body);
-  fixMissingToolResponses(body);
+  const normalization = await normalizeIngressRequest({
+    body, contentMasking, clientRawRequest, log, finishTimeline, createErrorResult,
+    sourceFormat, targetFormat, cleanModel, stream, provider, cleanUpstreamModel,
+    credentials, passthrough, effectiveModelCapabilities, buildChatProxyOptions, abortSignal
+  });
+  if ("result" in normalization) return normalization.result;
+  body = normalization.body;
+  const { reqLogger } = normalization;
 
   // Low-level callers historically opt into RTK; dispatch supplies the resolved
   // settings default (on) explicitly. Keep that invocation contract separate from
@@ -1054,179 +909,46 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     translatedBody.tools = defaultClaudeToolType(translatedBody.tools);
   }
 
-  // Token-saver summary parts, printed as one "⚙" line at the end (only active ones)
-  const xf = [];
-
-  // RTK: compress tool_result content. Skipped when already compressed
-  // pre-translate above (cursor) so a retry never double-compresses a body.
-  const rtkStats = isCursorProvider(provider) ? preTranslateRtk : compressRtkGated(translatedBody, runRtk, rtkGate, log);
-  if (rtkStats?.hits?.length) {
-    const saved = rtkStats.bytesBefore - rtkStats.bytesAfter;
-    const pct = rtkStats.bytesBefore > 0 ? (saved / rtkStats.bytesBefore * 100).toFixed(0) : "0";
-    xf.push(`RTK −${saved}B(${pct}%)`);
-  }
-
-  if (headroomStats) {
-    const before = headroomStats.tokens_before || 0;
-    const after = headroomStats.tokens_after || 0;
-    const delta = headroomStats.tokens_saved || 0;
-    const pct = before > 0 ? (delta / before * 100).toFixed(1) : "0";
-    xf.push(`HEADROOM −${delta}tok(${pct}%)`);
-    log?.info?.("HEADROOM", formatHeadroomLog(headroomStats));
-    log?.info?.("HEADROOM", formatHeadroomSizeLog(headroomDiagnostics));
-    try {
-      onHeadroomEvent?.({
-        provider,
-        model: cleanModel,
-        applied: true,
-        tokensBefore: before,
-        tokensAfter: after,
-        tokensSaved: delta,
-        bodyBytesBefore: headroomDiagnostics?.before?.bodyBytes || 0,
-        bodyBytesAfter: headroomDiagnostics?.after?.bodyBytes || 0,
-        messageBytesBefore: headroomDiagnostics?.before?.messageBytes || 0,
-        messageBytesAfter: headroomDiagnostics?.after?.messageBytes || 0,
-        durationMs: headroomDurationMs
-      });
-    } catch {/* stats must not break requests */}
-  } else if (tokenSaverEnabled && headroomEnabled) {
-    const hrDiagnostic = classifyHeadroomDiagnostic(headroomDiagnostics, headroomStats, headroomEnabled);
-    log?.warn?.("HEADROOM", `skipped: ${headroomDiagnostics.reason || "compression unavailable"}${headroomDiagnostics.endpoint ? ` (${headroomDiagnostics.endpoint})` : ""}`);
-    try {
-      onHeadroomEvent?.({
-        provider,
-        model: cleanModel,
-        applied: false,
-        reason: hrDiagnostic,
-        durationMs: headroomDurationMs
-      });
-    } catch {/* stats must not break requests */}
-  }
-
-  // Compression engine stack (F-1b): runs AFTER rtk/headroom, BEFORE salvage/caveman/pxpipe.
-  // Single execution path: runCompressionSeam owns plan derivation + per-engine
-  // fail-open and reports which engines actually compressed plus overall savings
-  // as a response-header value. Catastrophic seam failure restores the pre-stack
-  // snapshot and emits no header. Fail-open throughout.
-  let compressionHeaderValue = null;
-  let compressionStats = null;
-  if (tokenSaverEnabled && compressionEnabled) {
-    const adaptiveBudget = normalizeContextBudgetConfig(compressionAdaptive);
-    const preStackSnapshot = structuredClone(translatedBody);
-    try {
-      const estimatedTokens = estimateTokens(translatedBody);
-      const { body: compressedBody, headerValue } = await runCompressionSeam(translatedBody, undefined, {
-        enabled: true,
-        engines: compressionEngines ?? {},
-        // The resolved outgoing format disambiguates minimal Claude and OpenAI bodies.
-        applyOpts: {
-          ...adaptiveBudget, rtkApplied: runRtk, headroomApplied: runHeadroom, format: finalFormat, sourceFormat,
-          cachedPrefix: shouldProtectCachedPrefix({
-            provider, format: finalFormat, estimatedTokens,
-            contextWindow: effectiveModelCapabilities.contextWindow
-          })
-        },
-        fidelityGate: { textInvariants: compressionFidelityGate === true },
-        protectCachedPrefix: isOpenRouterAnthropicModel(provider, cleanModel),
-        adaptive: {
-          ...adaptiveBudget,
-          estimatedTokens,
-          // Unknown (null) limit -> resolver skips adaptive; it never claims fit.
-          modelContextLimit: effectiveModelCapabilities.contextWindow,
-          // Output reserve of the RESOLVED model: the request's own cap clamped to
-          // the model maxOutput, else the operator/documented default; 0 falls
-          // back to adaptiveBudget.outputReserve inside computeTarget.
-          requestMaxTokens: executor.resolveEffectiveOutputReservation?.(translatedBody, {
-            ...requestContext, modelCapabilities: effectiveModelCapabilities
-          }) || null
-        },
-        log
-      });
-      translatedBody = compressedBody;
-      if (headerValue) {
-        compressionHeaderValue = headerValue;
-        const tokensBefore = estimateCompressionTokens(preStackSnapshot);
-        const tokensAfter = estimateCompressionTokens(compressedBody);
-        compressionStats = { tokensBefore, tokensAfter, tokensSaved: Math.max(0, tokensBefore - tokensAfter) };
-        xf.push(`COMPRESS:${headerValue}`);
-      }
-    } catch (err) {
-      translatedBody = preStackSnapshot;
-      log?.warn?.("COMPRESS", `stack failed, passthrough: ${err?.message || err}`);
-    }
-  }
-
-  // Re-run salvage + fixMissing after RTK/Headroom compression — both
-  // compressors can remove assistant turns containing tool_calls, which would
-  // otherwise leave dangling tool results that strict providers reject with 400.
-  // Salvage first (fold orphan text), then fixMissing (re-insert empty results
-  // for any call that lost its response) to restore the tool-pairing invariant.
-  salvageOrphanedToolResults(translatedBody);
-  fixMissingToolResponses(translatedBody);
-  if (finalFormat === FORMATS.CLAUDE) translatedBody = normalizeClaudeAssistantTail(translatedBody);
-
-  // Behavioral style prompts are skipped when the request carries media: on
-  // susceptible models a terse/style system prompt measurably degrades multimodal
-  // grounding, and the saving is not worth a wrong answer about an image. Text-only
-  // requests keep the full token-saver behavior.
-  const carriesMedia = hasMediaBlocks(translatedBody);
-
-  // Caveman: inject terse-style system prompt
-  if (tokenSaverEnabled && cavemanEnabled && cavemanLevel && !carriesMedia) {
-    const applied = runCompressionStage(translatedBody, (working) => {
-      injectCaveman(working, finalFormat, cavemanLevel);
-      return true;
-    }, { id: "caveman-prompt", gate: { additive: true }, log });
-    if (applied) xf.push(`CAVEMAN-PROMPT:${cavemanLevel}`);
-  }
-
-  // Ponytail: inject lazy-senior-dev system prompt
-  if (tokenSaverEnabled && ponytailEnabled && ponytailLevel && !carriesMedia) {
-    const applied = runCompressionStage(translatedBody, (working) => {
-      injectPonytail(working, finalFormat, ponytailLevel);
-      return true;
-    }, { id: "ponytail-prompt", gate: { additive: true }, log });
-    if (applied) xf.push(`PONYTAIL:${ponytailLevel}`);
-  }
-
-  // Kiro stores instructions as a prefix in user content. Inject the global
-  // and combo instructions together there to retain outer-to-inner order.
-  const globalPrompt = tokenSaverEnabled && customPromptEnabled && isString(customPrompt) && customPrompt.trim() ? customPrompt : "";
-  const kiroCombined = (finalFormat === FORMATS.KIRO || isString(translatedBody.conversationState?.currentMessage?.userInputMessage?.content)) && globalPrompt && comboPrompts.length;
-  if (globalPrompt && !kiroCombined && runCompressionStage(translatedBody, (working) => injectCustomPrompt(working, finalFormat, globalPrompt), { id: "custom-prompt", gate: { additive: true }, log })) {
-    xf.push(`CUSTOMPROMPT:${globalPrompt.trim().length}c`);
-  }
-  // Configured combo instructions are routing policy, independent of savers.
-  if (comboPrompts.length) {
-    runCompressionStage(translatedBody, (working) => injectCustomPrompt(working, finalFormat, [...(kiroCombined ? [globalPrompt] : []), ...comboPrompts].join("\n\n")), { id: "combo-prompt", gate: { additive: true }, log });
-  }
-
-  // PXPIPE: image bulky context (Claude-format bodies only), last saver before dispatch
-  let pxpipeSummary = null;
-  if (tokenSaverEnabled && pxpipeEnabled) {
-    const pxpipeDiagnostics = {};
-    const pxpipeResult = normalizePxpipeResult(await runCompressionStage(translatedBody, (working) => compressWithPxpipe(working, {
-      enabled: true, format: finalFormat, model: cleanUpstreamModel,
-      minChars: pxpipeMinChars, timeoutMs: pxpipeTimeoutMs, transform: pxpipeTransform,
-      diagnostics: pxpipeDiagnostics, allowedModels: pxpipeAllowedModels
-    }), { id: "pxpipe", gate: { textInvariants: compressionFidelityGate === true }, log, resultBody: (result, working) => result.body ?? working }), pxpipeDiagnostics);
-    pxpipeSummary = pxpipeResult.summary;
-    if (pxpipeSummary?.applied) xf.push(`PXPIPE:${pxpipeSummary.imageCount}img`);
-    try {onPxpipeEvent?.({ provider, model: cleanModel, ...pxpipeSummary });} catch {/* stats must not break requests */}
-  }
-
-  // Re-salvage + re-fix after PXPIPE in case compression removed assistant/tool turns.
-  salvageOrphanedToolResults(translatedBody);
-  fixMissingToolResponses(translatedBody);
-
-  // Opt-in (DURINDOOR_SANITIZE_IDENTITY=1): neutralise harness names in system text and tool descriptions.
-  {
-    const sanitized = sanitizeIdentity(translatedBody);
-    if (sanitized !== translatedBody) {
-      translatedBody = sanitized;
-      xf.push("IDENTITY");
-    }
-  }
+  const { translatedBody: savedBody, xf, rtkStats, compressionHeaderValue, compressionStats, pxpipeSummary } = await applyRequestSavers({
+    translatedBody,
+    provider,
+    preTranslateRtk,
+    runRtk,
+    rtkGate,
+    log,
+    headroomStats,
+    headroomDiagnostics,
+    onHeadroomEvent,
+    cleanModel,
+    headroomDurationMs,
+    tokenSaverEnabled,
+    headroomEnabled,
+    compressionEnabled,
+    compressionAdaptive,
+    compressionEngines,
+    runHeadroom,
+    finalFormat,
+    sourceFormat,
+    effectiveModelCapabilities,
+    compressionFidelityGate,
+    executor,
+    requestContext,
+    cavemanEnabled,
+    cavemanLevel,
+    ponytailEnabled,
+    ponytailLevel,
+    customPromptEnabled,
+    customPrompt,
+    comboPrompts,
+    pxpipeEnabled,
+    cleanUpstreamModel,
+    pxpipeMinChars,
+    pxpipeTimeoutMs,
+    pxpipeTransform,
+    pxpipeAllowedModels,
+    onPxpipeEvent,
+  });
+  translatedBody = savedBody;
 
   // Pin cache breakpoints to the final Claude body after all request savers.
   if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody, provider, { messageCacheTtl: claudeCacheTtl });
@@ -1413,6 +1135,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   let selectedAccepted = false;
   let cookieCompleted = false;
   let cookieUnknownPromise = null;
+  // Bound by the provider-dispatch stage as soon as it defines the recorder.
+  let recordMinimaxUnknown = null;
   // Only server-observed accepted work or executor-authored uncertainty calls this.
   // Request/body/header markers never enter this accounting decision.
   const recordCookieUnknown = () => {
@@ -1475,490 +1199,35 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // `type: null` root straight to an OpenAI-compatible upstream that 400s it.
   normalizeToolSchemaRoots(translatedBody, { provider, transportFormat });
 
-  // Outbound validation gate. Run format-specific shape checks (which also
-  // catch leftover internal keys) FIRST so the gate can return 400 with a
-  // precise error. After the gate passes, strip any remaining underscore
-  // keys defensively — this is the passthrough safety net.
-  if (VALIDATE_OUTBOUND) {
-    const validation = validateOutboundPayload(finalFormat, translatedBody);
-    if (!validation.ok) {
-      const summary = validation.errors.
-      map((e) => `${e.path}: ${e.message}`).
-      join("; ");
-      const errMsg = `Outbound validation failed for ${finalFormat}: ${summary}`;
-      log?.warn?.("VALIDATE", errMsg);
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
-      runtime.saveRequestDetail(buildRequestDetail({
-        comboNoLog,
-          provider, model: cleanModel, connectionId,
-        latency: { ttft: 0, total: Date.now() - requestStartTime },
-          tokens: { prompt_tokens: 0, completion_tokens: 0 },
-        request: extractRequestConfig(body, stream),
-        providerRequest: translatedBody || null,
-        response: { error: errMsg, status: HTTP_STATUS.BAD_REQUEST, thinking: null },
-        status: "error"
-      })).catch(() => { });
-      finishTimeline("error", "error", "outbound validation failed");
-      return createErrorResult(HTTP_STATUS.BAD_REQUEST, errMsg);
-    }
-  }
-  if (provider === "openrouter") {
-    try {
-      const routingBody = { ...translatedBody };
-      if (body.provider !== undefined) routingBody.provider = body.provider;
-      if (body.models !== undefined) routingBody.models = body.models;
-      translatedBody = applyOpenRouterRouting(routingBody, routingPolicy, "completion");
-    } catch (error) {
-      finishActiveDashboardSession("error");
-      finishTimeline("error", "error", "OpenRouter routing policy conflict");
-      return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
-    }
-  }
-  // Defensive strip AFTER the gate.
-  stripInternalKeys(translatedBody);
-
-  // Execute request
-  let providerResponse, providerUrl, providerHeaders, finalBody;
-  let terminalProvenance = null;
-  // Most executors return their registry format. Cursor AgentService is an
-  // exception: it is decoded by the executor into OpenAI-compatible output.
-  let providerResponseFormat = targetFormat;
-  const captureExecutorToolNameMap = (body) => {
-    if (!(body?._toolNameMap instanceof Map)) return;
-    toolNameMap = new Map([...(toolNameMap || new Map()), ...body._toolNameMap]);
-    delete body._toolNameMap;
-  };
-
-  let latestProviderAttemptStartedAt = null;
-  const beginProviderAttempt = () => {
-    const allocated = isFunction(onProviderAttempt) ? onProviderAttempt() : Date.now();
-    if (Number.isSafeInteger(allocated) && allocated > 0) latestProviderAttemptStartedAt = allocated;
-    return latestProviderAttemptStartedAt;
-  };
-  const executeProvider = async ({ canChangeAccount = true } = {}) => {
-    if (providerSignal?.aborted) throw requestAbortError(providerSignal.reason);
-    const initialAttempt = beginProviderAttempt();
-    try {
-      const rawResult = await runWithProviderAttemptContext(beginProviderAttempt, () => executor.execute({
-        model: cleanUpstreamModel,
-        body: translatedBody,
-        stream,
-        credentials,
-        connectionId,
-        apiKeyId,
-        providerSessionId: sessionSeed,
-        clientTool,
-        signal: providerSignal,
-        log,
-        proxyOptions,
-        requestContext,
-        attemptStartedAt: initialAttempt,
-        onProviderAttempt: beginProviderAttempt,
-        accountFailoverAvailable: canChangeAccount && accountFailoverAvailable,
-        // Executors that rotate a stored credential mid-request (chatgpt-web's
-        // session cookie) report it here; the caller decides what to persist.
-        onCredentialsRefreshed
-      }), {
-        beginQuotaDispatch: quotaReservationActive ?
-        () => quotaReservation.beginDispatch() :
-        null
-      });
-      const result = validateExecutorResult(rawResult);
-      if (
-      Number.isSafeInteger(result?.attemptStartedAt) &&
-      result.attemptStartedAt > (latestProviderAttemptStartedAt || 0))
-      {
-        latestProviderAttemptStartedAt = result.attemptStartedAt;
-      }
-      return result;
-    } catch (error) {
-      if (
-      Number.isSafeInteger(error?.providerAttemptStartedAt) &&
-      error.providerAttemptStartedAt > (latestProviderAttemptStartedAt || 0))
-      {
-        latestProviderAttemptStartedAt = error.providerAttemptStartedAt;
-      }
-      throw error;
-    }
-  };
-
-  // --- Hierarchical concurrency gate: global -> per-provider ---
-  // Acquire slots before sending the upstream request. This proactively
-  // limits concurrent in-flight requests, preventing 429s before they happen.
-  // Admission is all-or-nothing across tiers (see acquireMany): a saturated
-  // provider tier never leaves the global tier's slot held hostage. If a slot
-  // can't be acquired within the timeout, return 503.
-  const globalLimit = Number.isFinite(globalConcurrentRequests) && globalConcurrentRequests > 0 ?
-  Math.floor(globalConcurrentRequests) :
-  0;
-  {
-    try {
-      const releaseConcurrencySlots = await acquireMany(
-        [
-        { key: "__global__", limit: globalLimit },
-        { key: provider, limit: concurrencyLimit }],
-
-        undefined,
-        providerSignal,
-        { body, stream, apiKeyId }
-      );
-      pendingRequest.setReleaseConcurrencySlots(releaseConcurrencySlots);
-      // A disconnect may finish the request while acquireMany is returning its lease.
-      if (pendingRequest.isProviderRequestFinished()) releaseConcurrencySlots();
-      log?.debug?.("CONCURRENCY", `${provider} | slots acquired (global=${globalLimit || "off"}, provider=${concurrencyLimit || "off"})`);
-    } catch (e) {
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      if (e instanceof PayloadAdmissionError) {
-        finishTimeline("error", "error", "payload admission rejected");
-        await settleQuota(false, "admission_rejected");
-        return {
-          ...createErrorResult(e.status, e.message, undefined, { error: { message: e.message, type: "admission_error", code: e.reason } }),
-          localAdmissionRejected: true,
-        };
-      }
-      if (e instanceof ConcurrencyGateTimeoutError) {
-        log?.warn?.("CONCURRENCY", `${provider} | ${e.message}`);
-        finishTimeline("error", "error", "concurrency gate timeout");
-        return {
-          ...createErrorResult(HTTP_STATUS.SERVICE_UNAVAILABLE, e.message),
-          localAdmissionRejected: true,
-        };
-      }
-      if (e?.name === "AbortError") {
-        finishTimeline("aborted", "abort", "concurrency gate aborted");
-        return createErrorResult(499, "Request aborted");
-      }
-      throw e;
-    }
-  }
-
-  // Unknown POST outcomes are billable uncertainty, never successful usage.
-  // Tencent/MaxAI reuse the MiniMax row contract without adding a quota receipt.
-  // Numeric token placeholders satisfy the frozen row shape; metadata says unmeasured.
-  // A ledger failure is logged, never turned into a second request or a lost error answer.
-  const recordMinimaxUnknown = async () => {
-    try {
-      await runtime.saveRequestUsage({
-        provider, model: cleanModel, modality: "chat", connectionId,
-        // The admitted key id attributes the row. The raw secret stays off a selected-provider receipt.
-        apiKey: selectedCookieOutcome ? null : apiKey, apiKeyId, billingEpoch, usageEventId: activeSessionRequestId,
-        endpoint: clientRawRequest?.endpoint || null,
-        comboId, comboName, usageAttribution: clientRawRequest?.usageAttribution,
-        tokens: { prompt_tokens: 0, completion_tokens: 0 },
-        cost: null, costStatus: "unknown", costSource: cookieUnknownProvider || selectedCookieOutcome ? `${provider}-unknown-outcome` : "minimax-unknown-outcome",
-        status: "error", meta: { outcome: "unknown", tokenStatus: "unknown" },
-      });
-    } catch (error) {
-      log?.warn?.("USAGE", `${provider} unknown-outcome receipt not recorded: ${error?.name || "Error"}`);
-    }
-  };
-
-  let claudeRequestScoped = false;
-  let claudeFast = false;
-  try {
-    const result = await executeProvider();
-    providerResponse = result.response;
-    cookieAccepted = cookieUnknownProvider && providerResponse.ok;
-    selectedAccepted = selectedCookieOutcome && providerResponse.ok === true;
-    // The executor sets this after a send it cannot prove. Setup, auth and
-    // proven-unsent results leave it false and write no receipt.
-    if (selectedCookieOutcome && result.claudeRequestScoped === true && !providerResponse.ok) await recordCookieUnknown();
-    if (provider === "maxai" && providerResponse[Symbol.for("durindoor.maxaiOutcomeUnknown")] === true) await recordCookieUnknown();
-    if (cookieAccepted && stream && providerResponse.body) {
-      const reader = providerResponse.body.getReader();
-      // Transport exceptions can contain credentials or opaque socket text. Preserve
-      // bytes and cancellation, but give downstream consumers only a fixed failure.
-      providerResponse = new Response(new ReadableStream({
-        async pull(controller) {
-          try {
-            const { value, done } = await reader.read();
-            if (done) controller.close();
-            else controller.enqueue(value);
-          } catch {
-            controller.error(new Error("Provider response interrupted"));
-          }
-        },
-        cancel(reason) { return reader.cancel(reason); },
-      }), { status: providerResponse.status, headers: providerResponse.headers });
-    }
-    providerUrl = result.url;
-    providerHeaders = result.headers;
-    finalBody = result.transformedBody;
-    claudeRequestScoped = result.claudeRequestScoped === true;
-    claudeFast = result.claudeFast === true;
-    captureExecutorToolNameMap(finalBody);
-    terminalProvenance = result.terminalProvenance || null;
-    providerResponseFormat = result.responseFormat || targetFormat;
-    reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
-  } catch (error) {
-    if (isQuotaDispatchUnavailable(error)) {
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      finishTimeline("error", "error", "quota capacity unavailable");
-      return { ...quotaUnavailable(error.reason), attemptStartedAt: latestProviderAttemptStartedAt };
-    }
-    if (error?.localSchemaError === true && error?.statusCode === HTTP_STATUS.BAD_REQUEST) {
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      await settleQuota(false, "pre_dispatch");
-      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
-      finishTimeline("error", "error", error.message);
-      const result = createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
-      result.localSchemaError = true;
-      result.response[Symbol.for("durindoor.localSchemaError")] = true;
-      return { ...result, attemptStartedAt: latestProviderAttemptStartedAt };
-    }
-    if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) await recordMinimaxUnknown();
-    if (selectedCookieOutcome && error?.claudeRequestScoped === true) await recordCookieUnknown();
-    finishProviderRequest();
-    finishActiveDashboardSession("error");
-    const terminalReason = classifyQuotaTerminalReason(error, { providerSignal, fallback: "transport_error" });
-    const wasClientAbort = terminalReason === "abort";
-    // The fork's own transport classification (set in open-sse/executors/base.js)
-    // is provenance the fork creates itself: "connect_timeout" and "network"
-    // both mean no usable HTTP response was received. Carry it to the
-    // account layer so a relay/hop failure can be told apart from a provider
-    // application that answered 502/503/504 itself.
-    const transportFailure = error?.errorKind === "connect_timeout" || error?.errorKind === "network" ?
-    error.errorKind :
-    null;
-    // The `agy` alias carries the same private marker; an unmarked 504 is never promoted.
-    const antigravityPreResponseTimeout = (provider === "antigravity" || provider === "agy") && error?.antigravityPreResponseTimeout === true;
-    const failureStatus = antigravityPreResponseTimeout || (provider === "codex" && transportFailure === "connect_timeout") ? HTTP_STATUS.GATEWAY_TIMEOUT : HTTP_STATUS.BAD_GATEWAY;
-    await settleQuota(false, terminalReason);
-    runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${wasClientAbort ? 499 : failureStatus}` }).catch(() => {});
-    runtime.saveRequestDetail(buildRequestDetail({
-        comboNoLog,
-      provider, model: cleanModel, connectionId,
-      latency: { ttft: 0, total: Date.now() - requestStartTime },
-      tokens: { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(body, stream),
-      providerRequest: translatedBody || null,
-      response: { error: sanitizeErrorMessage(error.message || String(error)), status: wasClientAbort ? 499 : failureStatus, thinking: null },
-      pxpipe: pxpipeSummary,
-      status: "error"
-    }, { endpoint: clientRawRequest?.endpoint || null })).catch(() => { });
-    if (wasClientAbort) {
-      finishTimeline("aborted", "abort", "request aborted");
-      streamController.handleError(error);
-      const aborted = createErrorResult(499, "Request aborted");
-      if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) aborted.response.upstreamPartialOutput = true;
-      return { ...aborted, attemptStartedAt: latestProviderAttemptStartedAt };
-    }
-    const errMsg = formatProviderError(error, provider, requestedModel, failureStatus);
-
-    if (log?.errorLine) {
-      log.errorLine(reqTag, "✗", `ERROR ${failureStatus} · ${provider}/${cleanModel} · ${Date.now() - requestStartTime}ms\n    ${errMsg}`);
-    }
-    finishTimeline("error", "error", errMsg);
-    return { ...createErrorResult(failureStatus, errMsg), antigravityPreResponseTimeout, transportFailure, localProgrammingError: error?.localProgrammingError === true && !transportFailure, claudeRequestScoped: error?.claudeRequestScoped === true, attemptStartedAt: latestProviderAttemptStartedAt };
-  }
-
-  const parseAndRestateError = async (response) => {
-    let upstreamError;
-    try {
-      upstreamError = await parseUpstreamError(response, executor, { signal: providerSignal, credentials, proxyOptions, claudeRequestScoped });
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      upstreamError = { statusCode: response.status || 502, message: "Upstream provider error", resetsAtMs: null, rateLimitEvidence: null };
-    }
-    if (cookieUnknownProvider && upstreamError.errorBody?.error?.code === "upstream_outcome_unknown") {
-      await recordCookieUnknown();
-      return upstreamError;
-    }
-    if (provider === "minimax-code" && ["upstream_outcome_unknown", "gateway_timeout"].includes(upstreamError.errorBody?.error?.code)) {
-      await recordMinimaxUnknown();
-      return upstreamError;
-    }
-    const retryAfterMs = Number.isFinite(upstreamError.resetsAtMs) ?
-    Math.max(0, upstreamError.resetsAtMs - Date.now()) :
-    null;
-    const restatement = applyStatusRestatement({
-      provider,
-      status: upstreamError.statusCode,
-      message: upstreamError.message,
-      body: upstreamError.errorBody,
-      retryAfterMs
-    });
-    if (restatement.ruleId) {
-      const now = Date.now();
-      const rateLimitEvidence = parseRestatedRateLimitEvidence({
-        status: restatement.status,
-        headers: response.headers,
-        body: upstreamError.errorBody ?? upstreamError.message,
-        now
-      });
-      upstreamError.statusCode = restatement.status;
-      upstreamError.resetsAtMs = rateLimitEvidence?.resetAtMs ?? now + restatement.retryAfterMs;
-      upstreamError.rateLimitEvidence = rateLimitEvidence;
-      log?.info?.("STATUS_RESTATE", `${provider} ${restatement.fromStatus}→${restatement.status} (${restatement.ruleId})`);
-    }
-    return upstreamError;
-  };
-
-  let parsedError = null;
-  if (!providerResponse.ok) {
-    try {
-      parsedError = await parseAndRestateError(providerResponse);
-    } catch (error) {
-      if (error?.name !== "AbortError") throw error;
-      streamController.handleError(error);
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      finishTimeline("aborted", "abort", "error-body parse aborted");
-      return { ...createErrorResult(499, "Request aborted"), attemptStartedAt: latestProviderAttemptStartedAt };
-    }
-  }
-
-  // Handle 401/403 - try token refresh (skip for noAuth providers).
-  // A provider may decline the refresh when the upstream refusal cannot be
-  // answered by a fresh credential: a key minted from the same account carries
-  // the same scope, so refreshing would only repeat the refusal with a
-  // substituted credential. The refusal then surfaces as it arrived, with no
-  // second attempt.
-  const authFailure = parsedError?.statusCode === HTTP_STATUS.UNAUTHORIZED ||
-  parsedError?.statusCode === HTTP_STATUS.FORBIDDEN;
-  const refreshAfterAuthFailure = !claudeRequestScoped && authFailure && !executor.noAuth &&
-  (isFunction(executor.shouldRefreshAfterAuthFailure)
-    ? executor.shouldRefreshAfterAuthFailure(parsedError, providerResponse) !== false
-    : true);
-  if (refreshAfterAuthFailure) {
-    try {
-      await settleProviderAttemptDispatch(providerResponse, { success: false, reason: "fallback" });
-      // Some custom executors wrap the mapped transport response. Release any
-      // remaining ticket directly from the request coordinator before refresh;
-      // unlike settleQuota(), this does not close the request terminal and a
-      // refreshed physical dispatch may acquire a new ticket.
-      if (quotaReservationActive) {
-        await quotaReservation.settle({ success: false, reason: "fallback" });
-      }
-      await cancelResponseBody(providerResponse);
-      if (providerSignal?.aborted) throw requestAbortError(providerSignal.reason);
-      // Refresh and retry must use the same immutable route as the failed
-      // request. The application injects its CAS-backed coordinator; standalone
-      // open-sse callers retain one legacy refresh attempt without persistence.
-      // In particular, strict-pool may never fall back to direct.
-      // Only the caller wait races against `providerSignal` so an already-started
-      // refresh and any persistence callback still finish if the caller detaches.
-      const refreshOperation = isFunction(refreshCredentials)
-        ? refreshCredentials({ signal: providerSignal, force: true })
-        : (async () => {
-          const refreshed = await executor.refreshCredentials(credentials, log, proxyOptions);
-          if (refreshed?.accessToken || refreshed?.copilotToken) {
-            if (!providerSignal?.aborted) Object.assign(credentials, refreshed);
-            if (onCredentialsRefreshed) {
-              try { await onCredentialsRefreshed(refreshed); } catch (e) { log?.warn?.("TOKEN", `onCredentialsRefreshed failed: ${e.message}`); }
-            }
-          }
-          return refreshed;
-        })();
-      const newCredentials = await raceCallerAbort(refreshOperation, providerSignal);
-      if (providerSignal?.aborted) throw requestAbortError(providerSignal.reason);
-      if (newCredentials?.accessToken || newCredentials?.copilotToken) {
-        if (log?.line) log.line(reqTag, "🔑", `TOKEN REFRESHED · ${provider}/${cleanModel}`);
-        Object.assign(credentials, newCredentials);
-        try {
-          const retryResult = await executeProvider();
-          providerResponse = retryResult.response;
-          providerUrl = retryResult.url;
-          providerHeaders = retryResult.headers;
-          finalBody = retryResult.transformedBody;
-          claudeRequestScoped = retryResult.claudeRequestScoped === true;
-          claudeFast = retryResult.claudeFast === true;
-          captureExecutorToolNameMap(finalBody);
-          terminalProvenance = retryResult.terminalProvenance || null;
-          providerResponseFormat = retryResult.responseFormat || targetFormat;
-          if (!providerResponse.ok) parsedError = await parseAndRestateError(providerResponse);
-        } catch (error) {
-          if (isQuotaDispatchUnavailable(error)) {
-            finishProviderRequest();
-            finishActiveDashboardSession("error");
-            finishTimeline("error", "error", "quota capacity unavailable after refresh");
-            return { ...quotaUnavailable(error.reason), attemptStartedAt: latestProviderAttemptStartedAt };
-          }
-          if (error?.name === "AbortError") throw error;
-          log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`);
-        }
-      } else {
-        log?.warn?.("TOKEN", `${provider.toUpperCase()} | refresh failed`);
-      }
-    } catch (error) {
-      if (isQuotaDispatchUnavailable(error)) {
-        finishProviderRequest();
-        finishActiveDashboardSession("error");
-        finishTimeline("error", "error", "quota capacity unavailable after refresh");
-        return { ...quotaUnavailable(error.reason), attemptStartedAt: latestProviderAttemptStartedAt };
-      }
-      if (error?.name === "AbortError" || providerSignal?.aborted) {
-        const abortError = error?.name === "AbortError" ? error : requestAbortError(providerSignal?.reason);
-        streamController.handleError(abortError);
-        finishTimeline("aborted", "abort", "token refresh aborted");
-        return { ...createErrorResult(499, "Request aborted"), attemptStartedAt: latestProviderAttemptStartedAt };
-      }
-      log?.warn?.("TOKEN", `${provider.toUpperCase()} | refresh failed`);
-    }
-  }
-
-  // Provider returned error
-  if (!providerResponse.ok) {
-    // Anthropic thinking-signature recovery, before any cooldown/fallback
-    // accounting. On the exact `400 Invalid signature in thinking block`:
-    // first retry with historical thinking omitted and the active tool-use cycle
-    // preserved (OmniRoute #7906); if that same error remains, or nothing
-    // historical could be stripped, retry once more with all thinking removed and
-    // extended thinking off (OmniRoute #20063). Any other failure flows through.
-    const recoveryBase = translatedBody;
-    for (const stripThinking of [stripHistoricalThinkingForSignatureRecovery, stripAllThinkingForSignatureRecovery]) {
-      if (
-      !providerResponse.ok && !claudeRequestScoped && !providerSignal?.aborted &&
-      isAnthropicThinkingSignatureError({ provider, status: parsedError.statusCode, message: parsedError.message }))
-      {
-        const recoveryBody = stripThinking(recoveryBase);
-        if (recoveryBody === recoveryBase) continue;
-        translatedBody = recoveryBody;
-        if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody, provider, { messageCacheTtl: claudeCacheTtl });
-        try {
-          const retry = await executeProvider();
-          providerResponse = retry.response;
-          providerUrl = retry.url;
-          providerHeaders = retry.headers;
-          finalBody = retry.transformedBody;
-          claudeRequestScoped = retry.claudeRequestScoped === true;
-          claudeFast = retry.claudeFast === true;
-          captureExecutorToolNameMap(finalBody);
-          reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
-          if (providerResponse.ok) {
-            log?.info?.("THINKING_SIGNATURE", `Recovered ${provider}/${cleanModel} after a thinking-signature retry`);
-          } else {
-            parsedError = await parseAndRestateError(providerResponse);
-          }
-        } catch (error) {
-          if (error?.name === "AbortError") {
-            streamController.handleError(error);
-            finishProviderRequest();
-            finishActiveDashboardSession("error");
-            finishTimeline("aborted", "abort", "thinking-signature retry aborted");
-            return { ...createErrorResult(499, "Request aborted"), attemptStartedAt: latestProviderAttemptStartedAt };
-          }
-          // Retry itself errored non-abort: fall through with the original error.
-        }
-      }
-    }
-
-    // Recovery succeeded: the OK path below handles the streamed response and
-    // releases the slot only once it has been delivered.
-    if (!providerResponse.ok) {
-      return await finalizeUpstreamFailure({
-        runtime, log, reqTag, provider, connectionId, cleanModel, requestedModel, credentials, proxyOptions,
-        parsedError, providerResponse, providerUrl, claudeRequestScoped, comboNoLog, requestStartTime,
-        body, stream, finalBody, translatedBody, pxpipeSummary, latestProviderAttemptStartedAt,
-        finishProviderRequest, finishActiveDashboardSession, settleQuota, finishTimeline, createErrorResult,
-      });
-    }
-  }
+  // Provider-dispatch stage: outbound validation gate, provider execution behind
+  // the concurrency gate, 401/403 refresh, thinking-signature recovery and
+  // upstream-failure classification. The cookie accounting flags and the tool
+  // name map are written through accessors because the stream callbacks above
+  // read them live; the unknown-outcome recorder is bound back as soon as the
+  // stage defines it.
+  const dispatch = await dispatchProviderRequest({
+    runtime, log, reqTag, routingPolicy, body, stream, finalFormat, targetFormat, translatedBody,
+    provider, connectionId, cleanModel, cleanUpstreamModel, requestedModel, credentials,
+    apiKey, apiKeyId, billingEpoch, comboId, comboName, comboNoLog, clientRawRequest, clientTool,
+    passthrough, claudeCacheTtl, sessionSeed, executor, proxyOptions, requestContext, requestStartTime,
+    accountFailoverAvailable, onProviderAttempt, onCredentialsRefreshed, refreshCredentials,
+    quotaReservation, quotaReservationActive, globalConcurrentRequests, concurrencyLimit, pendingRequest,
+    activeSessionRequestId, providerSignal, streamController, reqLogger, pxpipeSummary,
+    cookieUnknownProvider, selectedCookieOutcome,
+    finishProviderRequest, finishActiveDashboardSession, finishTimeline, settleQuota,
+    createErrorResult, quotaUnavailable, recordCookieUnknown, requestAbortError, cancelResponseBody,
+    getToolNameMap: () => toolNameMap,
+    setToolNameMap: (value) => { toolNameMap = value; },
+    getCookieAccepted: () => cookieAccepted,
+    setCookieAccepted: (value) => { cookieAccepted = value; },
+    setSelectedAccepted: (value) => { selectedAccepted = value; },
+    bindRecordMinimaxUnknown: (record) => { recordMinimaxUnknown = record; },
+  });
+  if (dispatch.returned) return dispatch.result;
+  translatedBody = dispatch.translatedBody;
+  let { providerResponse } = dispatch;
+  const { finalBody, terminalProvenance, providerResponseFormat, claudeFast, executeProvider } = dispatch;
+  const { getLatestProviderAttemptStartedAt } = dispatch;
 
   // Antigravity/AGY empty-stream guard — oh-my-pi parity: bytes (thinking included)
   // stream to the client live; emptiness is judged per upstream attempt and an
@@ -2043,11 +1312,11 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       finishActiveDashboardSession("done");
       return onRequestSuccess?.({
         ...context,
-        attemptStartedAt: context.attemptStartedAt || latestProviderAttemptStartedAt
+        attemptStartedAt: context.attemptStartedAt || getLatestProviderAttemptStartedAt()
       });
     },
     onEmptyStream: claudeFast ? undefined : onEmptyStream,
-    getProviderAttemptStartedAt: () => latestProviderAttemptStartedAt,
+    getProviderAttemptStartedAt: getLatestProviderAttemptStartedAt,
     pxpipe: pxpipeSummary,
     reqTag,
     log,

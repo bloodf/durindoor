@@ -95,14 +95,15 @@ describe("Kiro nested tool_call wrapper — upstream #2681", () => {
       }),
       createMockFrame("messageStopEvent", {}),
     ]);
-    const translated = providerStream.pipeThrough(createSSETransformStreamWithLogger(
-      FORMATS.KIRO,
-      FORMATS.CLAUDE,
-      "kiro",
-      null,
-      null,
-      "claude-test",
-    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    const translated = providerStream.pipeThrough(createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.KIRO,
+      sourceFormat: FORMATS.CLAUDE,
+      provider: "kiro",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-test",
+      runtime: chatCoreRuntime
+    }));
 
     const output = await readAll(translated);
 

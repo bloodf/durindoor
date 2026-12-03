@@ -22,21 +22,22 @@ async function translateOpenAIStream(body, providerBody, payloads) {
     },
   });
 
-  const output = stream.pipeThrough(createSSETransformStreamWithLogger(
-    FORMATS.OPENAI,
-    FORMATS.OPENAI_RESPONSES,
-    "test",
-    null,
-    null,
-    "test-model",
-    null,
+  const output = stream.pipeThrough(createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI,
+    sourceFormat: FORMATS.OPENAI_RESPONSES,
+    provider: "test",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "test-model",
+    connectionId: null,
     body,
-    null,
-    null,
-    "off",
-    null,
-    providerBody, undefined, undefined, undefined, chatCoreRuntime,
-  ));
+    onStreamComplete: null,
+    apiKey: null,
+    claudeClassifierCompat: "off",
+    onCoherentTerminal: null,
+    providerBody,
+    runtime: chatCoreRuntime
+  }));
   const reader = output.getReader();
   let text = "";
   while (true) {
@@ -247,15 +248,15 @@ describe("Responses stream tool identity", () => {
   });
 
   it("does not classify non-Responses translation through the Responses identity path", () => {
-    const stream = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI,
-      FORMATS.CLAUDE,
-      "test",
-      null,
-      null,
-      "test-model",
-      null,
-      {
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI,
+      sourceFormat: FORMATS.CLAUDE,
+      provider: "test",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "test-model",
+      connectionId: null,
+      body: {
         tools: [
           { type: "custom", name: "apply_patch" },
           {
@@ -265,17 +266,18 @@ describe("Responses stream tool identity", () => {
           },
         ],
       },
-      null,
-      null,
-      "off",
-      null,
-      {
+      onStreamComplete: null,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: {
         tools: [
           { type: "function", function: { name: "apply_patch" } },
           { type: "function", function: { name: "computer.click" } },
         ],
-      }, undefined, undefined, undefined, chatCoreRuntime,
-    );
+      },
+      runtime: chatCoreRuntime
+    });
 
     expect(stream).toBeInstanceOf(TransformStream);
   });

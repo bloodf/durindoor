@@ -1,4 +1,5 @@
 import { CLAUDE_API_HEADERS } from "../shared.js";
+import { XIAOMI_MIMO_TTS_CONFIG, XIAOMI_MIMO_TTS_MODELS } from "../../services/providerParity/native-xiaomi-tts/config.js";
 
 // Dual auth:
 //   - API key (sk-...)      -> cloud API on api.xiaomimimo.com
@@ -72,7 +73,19 @@ export default {
     { id: "mimo-v2.5", name: "MiMo V2.5" },
     { id: "mimo-v2-omni", name: "MiMo V2 Omni" },
     { id: "mimo-v2-flash", name: "MiMo V2 Flash" },
+    // Speech (API key connections only) through the native adapter in TTS_ADAPTERS.
+    ...XIAOMI_MIMO_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
   ],
+  serviceKinds: ["llm", "tts"],
+  ttsConfig: {
+    baseUrl: XIAOMI_MIMO_TTS_CONFIG.baseUrl,
+    authType: XIAOMI_MIMO_TTS_CONFIG.authType,
+    authHeader: XIAOMI_MIMO_TTS_CONFIG.authHeader,
+    format: XIAOMI_MIMO_TTS_CONFIG.format,
+    supportedFormats: [...XIAOMI_MIMO_TTS_CONFIG.supportedFormats],
+    defaultVoice: XIAOMI_MIMO_TTS_CONFIG.defaultVoice,
+    models: XIAOMI_MIMO_TTS_MODELS.map(({ id, name }) => ({ id, name })),
+  },
   features: {
     usage: true,
     usageApikey: true,

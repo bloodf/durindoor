@@ -1,4 +1,4 @@
-// OpenRouter native transcription (STT) adapter, staged and unregistered
+// OpenRouter native transcription (STT) adapter, registered
 // (#2034). Closed mocks only: every request goes to an injected transport, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (openrouterTranscription.ts
@@ -74,11 +74,14 @@ function form(entries, file = new File([WAV], "clip.wav", { type: "audio/wav" })
 const run = (adapter, extra = {}) => adapter.transcribe({ model: MODEL, formData: form([]), credentials: CRED_A, ...extra });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("OpenRouter stt staging state (promote at registration)", () => {
-  it("is not registered: the openrouter registry entry has no stt kind or sttConfig", () => {
-    expect(openrouterRegistry.serviceKinds).not.toContain("stt");
-    expect(openrouterRegistry.sttConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+describe("OpenRouter stt canonical registration", () => {
+  it("is registered: the openrouter registry entry carries the stt kind, sttConfig and model rows", () => {
+    expect(openrouterRegistry.serviceKinds).toContain("stt");
+    expect(openrouterRegistry.serviceKinds).toEqual(expect.arrayContaining(["llm", "embedding", "tts", "imageToText", "rerank", "systemone"]));
+    expect(openrouterRegistry.sttConfig).toEqual({ ...staged.OPENROUTER_STT_CONFIG, supportedFormats: [...staged.OPENROUTER_STT_CONFIG.supportedFormats], translationModels: [] });
+    expect(supportsSttTranslation(openrouterRegistry.sttConfig, staged.OPENROUTER_STT_MODELS[0].id)).toBe(false);
+    expect(openrouterRegistry.models).toEqual(expect.arrayContaining(staged.OPENROUTER_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" }))));
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 

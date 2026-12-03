@@ -1,5 +1,5 @@
-// Rev AI native asynchronous transcription (STT) adapter, staged and
-// unregistered (#2034). Closed mocks only: every request goes to an injected
+// Rev AI native asynchronous transcription (STT) adapter, registered
+// (#2034). Closed mocks only: every request goes to an injected
 // transport, an unexpected request fails the test, and every key is synthetic.
 // Wire shapes follow OmniRoute c71f0065 (audioTranscription.ts
 // handleRevAiTranscription, audioMultipart.ts buildMultipartBody,
@@ -18,6 +18,7 @@ import {
   revaiUploadFileName,
 } from "../../open-sse/services/providerParity/native-revai-stt/index.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
+import entry from "../../open-sse/providers/registry/rev-ai.js";
 import { supportsSttTranslation } from "../../open-sse/handlers/sttCore.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -87,12 +88,18 @@ const transcribe = (adapter, { model = "machine", entries = [], credentials = CR
   adapter.transcribe({ model, formData: form(entries, file), credentials, kind: "transcription", signal });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Rev AI stt staging state (promote at registration)", () => {
-  it("is not registered: no registry entry under rev-ai or revai", () => {
-    expect(REGISTRY.some((entry) => entry.id === "rev-ai" || entry.alias === "revai" || entry.alias === "rev-ai"
-      || entry.aliases?.includes("revai") || entry.aliases?.includes("rev-ai"))).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(REGISTRATION.provider.existingRegistryEntry).toBeNull();
+describe("Rev AI stt canonical registration", () => {
+  it("is registered: open-sse/providers/registry/rev-ai.js carries the staged definition and stt models", () => {
+    expect(entry).toMatchObject({ id: REVAI_PROVIDER_DEFINITION.id, alias: REVAI_PROVIDER_DEFINITION.alias, category: "apikey", authType: "apikey", serviceKinds: ["stt"] });
+    expect(entry.aliases ?? []).toEqual([...(REVAI_PROVIDER_DEFINITION.aliases ?? [])]);
+    expect(entry.sttConfig).toEqual({ ...REVAI_PROVIDER_DEFINITION.sttConfig, translationModels: [] });
+    expect(supportsSttTranslation(entry.sttConfig, REVAI_STT_MODELS[0].id)).toBe(false);
+    expect(entry.models).toEqual(REVAI_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+    // The generated index (written after every registration unit) may or may
+    // not list it yet; either way no other entry claims its id or aliases.
+    const names = ["rev-ai", "revai"];
+    expect(REGISTRY.some((other) => other.id !== entry.id && names.some((name) => other.id === name || other.alias === name || other.aliases?.includes(name)))).toBe(false);
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 

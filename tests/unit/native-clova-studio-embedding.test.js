@@ -1,4 +1,4 @@
-// Naver CLOVA Studio native embeddings adapter, staged and unregistered (#2034).
+// Naver CLOVA Studio native embeddings adapter, registered by register-native-08-embedding (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (embeddingRegistry.ts `clova-studio`, handlers/embeddings.ts
@@ -76,21 +76,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no clova-studio embedding adapter is reachable", () => {
-    expect(getEmbeddingAdapter("clova-studio")).toBeNull();
+// Isolated registration block: the positive registry identity checks. Every
+// other block works staged or registered.
+describe("canonical registration (isolated)", () => {
+  it("registers the clova-studio embedding adapter on the existing provider id only", () => {
+    expect(getEmbeddingAdapter("clova-studio")).toBe(clovaEmbeddingAdapter);
+    expect(Object.keys(EMBEDDING_ADAPTERS)).toContain("clova-studio");
+    // lookupMediaAdapter does no alias resolution; the route resolves clova/ first.
     expect(getEmbeddingAdapter("clova")).toBeNull();
-    expect(Object.keys(EMBEDDING_ADAPTERS)).not.toContain("clova-studio");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-08-embedding");
   });
 
-  it("leaves the existing chat-only clova-studio registry entry untouched", () => {
-    expect(clovaRegistry.serviceKinds).toEqual(["llm"]);
-    expect(clovaRegistry.models.some((m) => m.kind === "embedding" || m.id === MODEL)).toBe(false);
+  it("adds the embedding kind and rows and keeps the chat entry", () => {
+    expect(clovaRegistry.serviceKinds).toEqual([...REGISTRATION.provider.existingServiceKinds, "embedding"]);
+    expect(clovaRegistry.models.filter((m) => m.kind === "embedding")).toEqual(CLOVA_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })));
+    expect(clovaRegistry.models.filter((m) => !m.kind).map((m) => m.id)).toEqual(["HCX-007", "HCX-005", "HCX-DASH-002"]);
+    expect(clovaRegistry.transport).toEqual({ baseUrl: "https://clovastudio.stream.ntruss.com/v1/openai/chat/completions", format: "openai" });
     expect(clovaRegistry.media?.embeddingConfig).toBeUndefined();
-    expect(REGISTRATION.provider.existingServiceKinds).toEqual(clovaRegistry.serviceKinds);
+    expect(clovaRegistry.embeddingConfig).toBeUndefined();
   });
 });
 

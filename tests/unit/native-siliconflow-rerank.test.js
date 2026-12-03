@@ -333,6 +333,22 @@ describe("SiliconFlow model discovery (independent of registration)", () => {
   });
 });
 
+describe("strict proxy refusal", () => {
+  it.each([
+    "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+    "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+  ])("treats %s as provably unsent: no accepted-work accounting", async (message) => {
+    const result = await rank({ fetchImpl: async () => { throw new Error(message); } });
+    expect(result.status).toBe(502);
+    expect(result.acceptedJob).toBeUndefined();
+  });
+  it("still records an interrupted send after the request left as possibly billed", async () => {
+    const result = await rank({ fetchImpl: async () => { throw new Error("socket hang up"); } });
+    expect(result.status).toBe(502);
+    expect(result.acceptedJob).toBeDefined();
+  });
+});
+
 describe("existing local dispatch equivalence evidence", () => {
   it("generic rerankCore derives the same wire endpoint from the existing SiliconFlow transport", async () => {
     const { deriveRerankUrl } = await import("../../open-sse/handlers/rerankCore.js");
@@ -350,15 +366,15 @@ describe("existing local dispatch equivalence evidence", () => {
   });
 });
 
-// ISOLATED STAGING BLOCK: registration can replace only these assertions.
-describe("private staging registration", () => {
-  it("remains unregistered: SiliconFlow has no rerank model, serviceKind or rerankConfig yet", async () => {
+// ISOLATED REGISTRATION BLOCK: the positive registry identity checks.
+describe("registration", () => {
+  it("registers SiliconFlow rerank on the existing entry with the pinned catalog and rerankConfig", async () => {
     const { default: siliconflow } = await import("../../open-sse/providers/registry/siliconflow.js");
-    expect(siliconflow.serviceKinds ?? []).not.toContain("rerank");
-    expect(siliconflow.models.some((m) => m.kind === "rerank" || rerankModels.some((r) => r.id === m.id))).toBe(false);
-    expect(siliconflow.rerankConfig).toBeUndefined();
+    expect(siliconflow.serviceKinds).toEqual(["llm", "rerank"]);
+    expect(siliconflow.models.filter((m) => m.kind === "rerank")).toEqual(rerankModels.map((m) => ({ ...m, kind: "rerank" })));
+    expect(siliconflow.rerankConfig).toEqual({ ...rerankConfig, models: rerankModels });
     const metadata = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-siliconflow-rerank/registration.json", import.meta.url), "utf8"));
-    expect(metadata).toMatchObject({ registered: false, canonicalId: "siliconflow", aliases: ["siliconflow"], serviceKinds: ["rerank"], models: { rerank: rerankModels.map((m) => m.id) } });
+    expect(metadata).toMatchObject({ registered: true, status: "registered", registeredBy: "register-native-09-rerank", canonicalId: "siliconflow", aliases: ["siliconflow"], serviceKinds: ["rerank"], models: { rerank: rerankModels.map((m) => m.id) } });
     expect(metadata.endpoints).toEqual({ rerank: "https://api.siliconflow.com/v1/rerank", discovery: "https://api.siliconflow.com/v1/models" });
   });
 });

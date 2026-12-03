@@ -20,6 +20,8 @@ const EXPECTED = {
 };
 // Leonardo now has native image and video adapters; its video rows are the only addition.
 const VIDEO_ROWS = { leonardo: ["motion-2.0", "motion-2.0-fast"] };
+// Providers whose image kind now runs a native adapter.
+const NATIVE_ADAPTER = new Set(["leonardo", "ideogram"]);
 const entry = (id) => REGISTRY.find((e) => e.id === id);
 
 describe("registry rows for existing Leonardo and Ideogram models", () => {
@@ -86,12 +88,18 @@ describe("chat selection classification", () => {
 describe("image operation and media errors are preserved", () => {
   it("keeps both providers hidden from image provider pickers without an adapter", () => {
     // Leonardo has a native image adapter now and is listed for image and video.
+    // Ideogram has one too (register-native-10-image) and is listed for image.
+    expect(AI_PROVIDERS.ideogram.hiddenKinds).toBeUndefined();
+    expect(AI_PROVIDERS.ideogram.serviceKinds).toEqual(["image"]);
+    expect(getProvidersByKind("image").map((p) => p.id)).toContain("ideogram");
+    expect(isImageProvider("ideogram")).toBe(true);
+    expect(getImageAdapter("ideogram")).not.toBeNull();
     expect(AI_PROVIDERS.leonardo.hiddenKinds).toBeUndefined();
     expect(AI_PROVIDERS.leonardo.serviceKinds).toEqual(["image", "video"]);
     expect(getProvidersByKind("image").map((p) => p.id)).toContain("leonardo");
     expect(isImageProvider("leonardo")).toBe(true);
     expect(getImageAdapter("leonardo")).not.toBeNull();
-    for (const id of Object.keys(EXPECTED).filter((id) => id !== "leonardo")) {
+    for (const id of Object.keys(EXPECTED).filter((id) => !NATIVE_ADAPTER.has(id))) {
       expect(AI_PROVIDERS[id].hiddenKinds).toEqual(["image"]);
       expect(AI_PROVIDERS[id].serviceKinds).toEqual([]);
       expect(getProvidersByKind("image").map((p) => p.id)).not.toContain(id);
@@ -110,7 +118,15 @@ describe("image operation and media errors are preserved", () => {
     expect(leonardo.success).toBe(false);
     expect(leonardo.status).toBe(400);
     expect(leonardo.error).toBe("Leonardo image generation does not support style");
-    for (const [id, { models }] of Object.entries(EXPECTED).filter(([id]) => id !== "leonardo")) {
+    // Ideogram reaches its native adapter, which refuses an unsupported size before any network call.
+    const ideogram = await handleImageGenerationCore({
+      body: { prompt: "a gate in a forest", size: "1024x1024" },
+      modelInfo: { provider: "ideogram", model: "V_3" },
+      credentials: { apiKey: "not-a-real-key" },
+    });
+    expect(ideogram.success).toBe(false);
+    expect(ideogram.status).toBe(400);
+    for (const [id, { models }] of Object.entries(EXPECTED).filter(([id]) => !NATIVE_ADAPTER.has(id))) {
       const result = await handleImageGenerationCore({
         body: { prompt: "a gate in a forest" },
         modelInfo: { provider: id, model: models[0] },

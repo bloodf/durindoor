@@ -28,3 +28,12 @@ Choose **Browser (loopback 56122)**. DurinDoor builds a PKCE authorization URL f
 Only the selected account is stored. Other refresh tokens in the file are dropped. Leaving the selection empty returns `Select a Grok account` and writes nothing. A preview lists account keys and does not return tokens.
 
 Send `gb/<model>`. Requests use that account's bearer. A mocked sign-in does not prove live subscription access.
+
+## Video
+
+`POST /v1/video/generations` with `gb/grok-imagine-video` (or `grok-cli/grok-imagine-video`) creates one Grok Imagine job on `https://cli-chat-proxy.grok.com/v1/videos/generations`, polls `GET /v1/videos/{request_id}` and answers `{ created, data: [{ url, format: "mp4" }] }` with the public result URL. The video is not downloaded.
+
+The request uses the selected connection's OAuth access token, refreshed before dispatch, with the Grok CLI media headers. An API key is never used, an expired token is refused with 401 before anything is sent, and only the fixed CLI proxy host receives the token. Optional fields: a start image, reference images, `duration`, `aspect_ratio` and `resolution`. `timeout_ms` (up to 30 minutes; default 5 minutes), `poll_interval_ms` and `max_polls` bound the gateway's own wait and are not forwarded. Edits, extensions and `/v1/videos` job polling are not available for Grok CLI.
+
+Usage records one video per success, with unknown cost. Spending limits return 402 and mark only the selected connection. A job whose outcome is unknown after the submit is recorded once and is never retried on another account, model or combo member.
+

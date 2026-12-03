@@ -208,7 +208,7 @@ describe("port(omniroute): #10392 - normalize Claude tool call names to PascalCa
 
 describe("claude→claude passthrough decloak when toolNameMap is lost or misses (upstream #4342)", () => {
   async function run(toolNameMap, name, claudeCloaked = true) {
-    const stream = createPassthroughStreamWithLogger("claude", null, toolNameMap, "claude-opus-4", "conn-1", {}, null, "sk-ant-oat-test", null, null, null, claudeCloaked, null, runtime);
+    const stream = createPassthroughStreamWithLogger({ provider: "claude", reqLogger: null, toolNameMap, model: "claude-opus-4", connectionId: "conn-1", body: {}, onStreamComplete: null, apiKey: "sk-ant-oat-test", targetFormat: null, onCoherentTerminal: null, providerBody: null, claudeCloaked, credentials: null, runtime });
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
     const frame = `data: ${JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_01", name, input: {} } })}\n\n`;

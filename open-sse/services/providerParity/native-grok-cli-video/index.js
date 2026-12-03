@@ -1,6 +1,6 @@
-// Staged, unregistered Grok CLI (Grok Build) native video adapter (#2034).
-// Nothing in production imports this module yet; ./registration.json describes
-// the serial registration step. Source attribution is in ./config.js.
+// Grok CLI (Grok Build) native video adapter (#2034), registered in
+// open-sse/handlers/videoProviders/index.js by register-native-11-video; see
+// ./registration.json. Source attribution is in ./config.js.
 import { createGrokCliVideoAdapter } from "./adapter.js";
 
 export * from "./config.js";

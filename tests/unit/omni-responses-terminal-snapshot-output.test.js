@@ -10,10 +10,21 @@ const message = (text) => ({ type: "message", role: "assistant", content: [{ typ
 async function run(events) {
   const { createPassthroughStreamWithLogger } = await import("../../open-sse/utils/stream.js");
   let completion, verdict;
-  const transform = createPassthroughStreamWithLogger("openai", null, null, "fixture", null, {}, (content, usage) => {
+  const transform = createPassthroughStreamWithLogger({
+    provider: "openai",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "fixture",
+    connectionId: null,
+    body: {},
+    onStreamComplete: (content, usage) => {
     completion = { content, usage };
     verdict = !content.upstreamError && !content.content?.trim() && !content.thinking?.trim() && !content.hadToolCalls && !content.hasSnapshotOutput && !usage?.completion_tokens;
-  }, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  },
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI_RESPONSES,
+    runtime: chatCoreRuntime
+  });
   const input = events.map(frame).join("");
   const source = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(input)); controller.close(); } });
   const output = await new Response(source.pipeThrough(transform).pipeThrough(createEmptyTerminalGuard(FORMATS.OPENAI_RESPONSES, () => verdict, () => transform.getEmptyStreamSnapshot()))).text();

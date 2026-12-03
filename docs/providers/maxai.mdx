@@ -25,6 +25,14 @@ When the access token's own `exp` claim is less than an hour away, DurinDoor ren
 
 All catalog models are account and plan dependent; the included model list is a catalog snapshot and can become stale. MaxAI controls access, pricing, rate limits, and service availability.
 
+## Images
+
+The same MaxAI session serves image generation on `POST /v1/images/generations` with `maxai/gpt-image-1`, `maxai/dall-e-3`, `maxai/flux-1-schnell`, `maxai/flux-1-dev`, `maxai/flux-1-pro` and `maxai/sd3-medium` (the `mx/` prefix works too). The request is signed with the connection's access token, device ID and user ID and sent only to `https://api.maxai.me/gpt/get_image_generate_response`, through the connection's proxy. A connection without all three values is refused before anything is sent. The signing constants are read from the public `www.maxai.co` web app; the chat executor's `maxaiSigningConstants` field on the connection is honored when present.
+
+`size` must be one the model accepts (`gpt-image-1`: `1024x1024`, `1024x1536`, `1536x1024` or `auto`; `dall-e-3`: `1024x1024`, `1024x1792` or `1792x1024`; FLUX and SD3: `WxH` with sides from 256 to 2048), `n` is 1 to 4, `style` defaults to `vivid`, and `response_format` is `url` (the default). `b64_json`, masks, input images, `quality` and streaming are refused before anything is sent. One request waits up to 2 minutes for the submit and 3 minutes in total. MaxAI returns public result URLs, which are passed through and never downloaded.
+
+Usage is recorded once per success on the selected connection, counted in images with unknown cost. A request whose outcome is unknown (server error, timeout or cancellation after sending, unusable success) is recorded once and never retried on another account, fallback model or combo member. A rejected session (401, 403 or 418) fails the request; reconnect if that happens.
+
 ## Limits
 
 MaxAI's web endpoint is not a stable public API contract. Tool calling, vision, reasoning, and usage reporting can differ by model; usage is not currently reported by the web stream. Live acceptance of the renewal request, the signature and the token lifetimes has not been verified. Requests can still be blocked by browser or TLS checks, and **Test Connection** never renews a session.

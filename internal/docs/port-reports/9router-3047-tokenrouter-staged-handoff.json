@@ -1,5 +1,6 @@
 {
-  "status": "staged; not publicly wired",
+  "status": "registered",
+  "registeredBy": "register-tokenrouter-management-key",
   "source": "https://github.com/decolua/9router/pull/3047",
   "sourceCommit": "c088ba7e1175b425f30e14227781aa80c750d719",
   "adapter": "open-sse/services/usage/tokenrouterQuotaAdapter.js",
@@ -17,10 +18,10 @@
     "Coordinate usage-handler wiring and quota presentation for unlimited keys, expiry and currency; pass the owner-required gate and independent review before activation."
   ],
   "limitations": [
-    "No public handler or registry activation; no live provider validation.",
+    "No live provider validation.",
     "Only the first 100 keys are requested; wallet failures are reported as partial results.",
     "Relay routing is refused because it forwards authorization headers; selected proxies must not fall back to direct transport.",
     "Source treats wallet balances as USD and key quotas as reported numeric values; no inference readiness or allowance is inferred."
   ],
-  "qualification": "Standalone adapter is staged and unadvertised; registration owners receive the final gated/reviewed head separately. No full source-PR parity or live-provider claim."
+  "qualification": "Registered through the encrypted top-level managementApiKey channel, the registry usage flags, the usage dispatcher and the quota-row parser. No full source-PR parity or live-provider claim."
 }

@@ -61,7 +61,7 @@ describe("openai→Responses — tool_call fragments without an id", () => {
 
     const out = await feed(
       upstream,
-      createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, "openai", null, null, "gpt-x", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
+      createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI_RESPONSES, provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-x", runtime: chatCoreRuntime })
     );
 
     const added = responsesEvents(out, "response.output_item.added")

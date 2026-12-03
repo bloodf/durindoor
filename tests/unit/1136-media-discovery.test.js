@@ -230,7 +230,7 @@ describe("discovery against the transport", () => {
 describe("endpoint-specific model selection", () => {
   beforeEach(() => {
     mocks.buildModelsList.mockResolvedValue([
-      entry("xai/grok-imagine-video", { kind: "video" }),
+      entry("minimax-cn/MiniMax-Hailuo-02", { kind: "video" }),
       entry("veoaifree-web/veo", { kind: "video" })
     ]);
   });
@@ -242,17 +242,17 @@ describe("endpoint-specific model selection", () => {
 
   it("runs only the models the async video endpoint can run", async () => {
     const route = await describeMediaRoute("video", { settings: {}, endpoint: "/v1/videos" });
-    expect(route.models).toEqual(["xai/grok-imagine-video"]);
+    expect(route.models).toEqual(["minimax-cn/MiniMax-Hailuo-02"]);
   });
 
   it("keeps the saved order inside the endpoint it can run on", async () => {
-    const settings = { mediaRoutes: { video: ["veoaifree-web/veo", "xai/grok-imagine-video"] } };
+    const settings = { mediaRoutes: { video: ["veoaifree-web/veo", "minimax-cn/MiniMax-Hailuo-02"] } };
     const route = await describeMediaRoute("video", { settings, endpoint: "/v1/videos" });
-    expect(route.models).toEqual(["xai/grok-imagine-video"]);
+    expect(route.models).toEqual(["minimax-cn/MiniMax-Hailuo-02"]);
   });
 
   it("answers with the endpoint's own rule when no route model fits", () => {
-    const sync = mediaEndpointSupport("video", "/v1/video/generations", "xai", "grok-imagine-video");
+    const sync = mediaEndpointSupport("video", "/v1/video/generations", "minimax-cn", "MiniMax-Hailuo-02");
     expect(sync.supported).toBe(false);
     expect(sync.reason).toContain("does not support synchronous video generation on /v1/video/generations");
     expect(sync.reason).toContain("/v1/videos");
@@ -262,17 +262,22 @@ describe("endpoint-specific model selection", () => {
     expect(jobs.reason).toContain("does not support asynchronous video jobs on /v1/videos");
     expect(jobs.reason).toContain("/v1/video/generations");
 
-    expect(mediaEndpointSupport("video", "/v1/videos", "xai", "grok-imagine-video").supported).toBe(true);
+    expect(mediaEndpointSupport("video", "/v1/videos", "minimax-cn", "MiniMax-Hailuo-02").supported).toBe(true);
     expect(mediaEndpointSupport("video", "/v1/video/generations", "veoaifree-web", "veo").supported).toBe(true);
+    // MiniMax and xAI serve both: the job proxy and a synchronous adapter.
+    for (const provider of ["minimax", "xai"]) {
+      expect(mediaEndpointSupport("video", "/v1/videos", provider).supported).toBe(true);
+      expect(mediaEndpointSupport("video", "/v1/video/generations", provider).supported).toBe(true);
+    }
   });
 });
 
 describe("truthful rejections at the video endpoints", () => {
   it("names the endpoint a job-only provider does not serve", async () => {
-    const res = await handleVideoGeneration(post("/v1/video/generations", { model: "xai/grok-imagine-video", prompt: "waves" }));
+    const res = await handleVideoGeneration(post("/v1/video/generations", { model: "minimax-cn/MiniMax-Hailuo-02", prompt: "waves" }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error.message).toContain("Provider 'xai' does not support synchronous video generation on /v1/video/generations");
+    expect(body.error.message).toContain("Provider 'minimax-cn' does not support synchronous video generation on /v1/video/generations");
     expect(body.error.message).toContain("Use /v1/videos for asynchronous video jobs.");
     expect(mocks.handleVideoGenerationCore).not.toHaveBeenCalled();
   });

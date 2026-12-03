@@ -12,6 +12,13 @@ const KIND = "search";
 const MAX_DEADLINE_MS = 15_000; // local search GLOBAL_TIMEOUT_MS
 const QUOTA_CODES = /^(?:exceeded_current_quota_error|insufficient_quota|quota_exceeded|insufficient_balance|insufficient_credits|credit_limit)$/;
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a relay that
+// cannot carry the request) before anything is sent: never a billable submit.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || PRE_SEND_PROXY_ERRORS.has(error?.message);
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const connectionOf = (credentials) => credentials?.id ?? credentials?.connectionId ?? null;
 
@@ -82,7 +89,7 @@ async function submit({ payload, credentials, signal, timeoutMs, fetchImpl }) {
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "Kimi Search request aborted" : abort.signal.aborted ? "Kimi Search deadline exceeded" : "Kimi Search request interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code)
+    return sent && !provenUnsent(error)
       ? accepted(failed, credentials, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);

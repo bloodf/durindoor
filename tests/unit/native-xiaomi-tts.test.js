@@ -1,4 +1,4 @@
-// Xiaomi MiMo native speech (TTS) adapter, staged and unregistered (#2034).
+// Xiaomi MiMo native speech (TTS) adapter, registered (#2034).
 // Closed mocks only: every request goes to an injected transport, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (audioSpeech.ts handleXiaomiMimoSpeech,
@@ -76,15 +76,20 @@ const expectNoLeak = (result) => {
 };
 const synth = (adapter, options = {}, model = "mimo-v2.5-tts", cred = CRED_A) => adapter.synthesize("Hello there.", model, cred, "mp3", options);
 
-// ── Staging block: the only assertions about registration state ──────────
-describe("Xiaomi MiMo tts staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter, no ttsConfig, no tts kind or model row, no format handler", () => {
-    for (const key of ["xiaomi-mimo", "mimo", "mimo-desktop", "xmd"]) expect(Object.hasOwn(TTS_ADAPTERS, key), key).toBe(false);
-    expect(xiaomiRegistry.ttsConfig).toBeUndefined();
-    expect(xiaomiRegistry.serviceKinds ?? []).not.toContain("tts");
-    expect(xiaomiRegistry.models.some((m) => /-tts/.test(m.id))).toBe(false);
+// ── Registration block: the only assertions about registration state ─────
+describe("Xiaomi MiMo tts registration state", () => {
+  it("is registered: the adapter under xiaomi-mimo, ttsConfig, tts kind and model rows; still no format handler", () => {
+    expect(TTS_ADAPTERS["xiaomi-mimo"].adapter).toBe(xiaomiMimoTtsAdapter);
+    // Aliases resolve to xiaomi-mimo before dispatch; they are not separate adapter keys.
+    for (const key of ["mimo", "mimo-desktop", "xmd"]) expect(Object.hasOwn(TTS_ADAPTERS, key), key).toBe(false);
+    const { models: _models, supportedFormats, ...stagedConfig } = XIAOMI_MIMO_TTS_CONFIG;
+    expect(xiaomiRegistry.ttsConfig).toMatchObject(stagedConfig);
+    expect(xiaomiRegistry.ttsConfig.supportedFormats).toEqual([...supportedFormats]);
+    expect(xiaomiRegistry.serviceKinds).toEqual(["llm", "tts"]);
+    expect(xiaomiRegistry.models.filter((m) => m.kind === "tts")).toEqual(XIAOMI_MIMO_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })));
     expect(Object.hasOwn(FORMAT_HANDLERS, "xiaomi-mimo-tts")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");
   });
 
   it("xiaomi-tokenplan's tts model rows are dormant: the speech core refuses them without a network call", async () => {

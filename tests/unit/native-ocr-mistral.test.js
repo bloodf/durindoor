@@ -1,4 +1,4 @@
-// Mistral native OCR adapter, staged and unregistered (#2034). Closed mocks
+// Mistral native OCR adapter, registered by register-native-13-ocr (#2034). Closed mocks
 // only: every request goes to an injected transport that fails the test on
 // anything unexpected, and every key is synthetic. Wire shapes follow the
 // vendor OpenAPI operation ocr_v1_ocr_post (OCRRequest / OCRResponse) and the
@@ -510,11 +510,24 @@ describe("Mistral OCR errors, quota, abort and deadline", () => {
   });
 });
 
-// Staging block: these are the only assertions that depend on the adapter
-// being unregistered. Registration promotes them to positive identity checks.
-describe("staging: native-ocr-mistral is not registered", () => {
-  it("declares a staged, unregistered adapter sourced from OmniRoute c71f0065 and the vendor contract", () => {
-    expect(REGISTRATION).toMatchObject({ issue: "#2034", status: "staged-unregistered", kind: "ocr-adapter", module: `${MODULE_DIR}/index.js` });
+/** Tracked or new files under open-sse, src and cli that mention `needle`. */
+function consumersOf(needle) {
+  let listed = "";
+  try {
+    listed = execFileSync("git", ["grep", "-l", "--untracked", "-e", needle, "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
+  } catch (error) {
+    if (error.status !== 1) throw error; // 1: no match
+  }
+  return listed.trim().split("\n").filter(Boolean).filter((file) => !file.startsWith(`${MODULE_DIR}/`)).sort();
+}
+
+// Registration block (register-native-13-ocr): the positive identity checks
+// that replaced the staging-only negatives.
+describe("registration: native-ocr-mistral is registered on mistral", () => {
+  it("declares a registered adapter sourced from OmniRoute c71f0065 and the vendor contract", () => {
+    expect(REGISTRATION).toMatchObject({
+      issue: "#2034", status: "registered", registeredBy: "register-native-13-ocr", kind: "ocr-adapter", module: `${MODULE_DIR}/index.js`,
+    });
     expect(REGISTRATION.source).toMatchObject({
       repository: "OmniRoute",
       commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -529,16 +542,11 @@ describe("staging: native-ocr-mistral is not registered", () => {
     expect(Object.keys(REGISTRATION.exports).sort()).toEqual(Object.keys(mistralOcr).sort());
   });
 
-  it("is imported by nothing in production and leaves the provider registry untouched", () => {
-    let listed = "";
-    try {
-      listed = execFileSync("git", ["grep", "-l", "native-ocr-mistral", "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
-    } catch (error) {
-      if (error.status !== 1) throw error; // 1: no match
-    }
-    const hits = listed.trim().split("\n").filter(Boolean);
-    expect(hits.every((file) => file.startsWith(`${MODULE_DIR}/`))).toBe(true);
-    const registry = readFileSync(new URL("open-sse/providers/registry/mistral.js", ROOT), "utf8");
-    expect(registry).not.toMatch(/mistral-ocr|"ocr"|ocrConfig/);
+  it("is imported only by the OCR core and the mistral registry entry, which adds the ocr kind and rows", async () => {
+    expect(consumersOf("native-ocr-mistral")).toEqual(["open-sse/handlers/ocrCore.js", "open-sse/providers/registry/mistral.js"]);
+    const { default: registry } = await import("../../open-sse/providers/registry/mistral.js");
+    expect(registry.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt", "ocr"]);
+    expect(registry.models.filter((row) => row.kind === "ocr")).toEqual(mistralOcr.MISTRAL_OCR_MODELS.map(({ id, name }) => ({ id, name, kind: "ocr" })));
+    expect(registry.ocrConfig).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-// A 503 on the billable job submit of the staged, unregistered Gladia
+// A 503 on the billable job submit of the registered Gladia
 // transcription adapter is uncertain accepted work (#2034). Nothing proves a
 // 503 was refused before Gladia took the job, so it keeps status 503 and a
 // bounded Retry-After but carries an unknown-cost accepted job, and the

@@ -356,16 +356,16 @@ describe("Codex web search native protocol (independent of registration)", () =>
   });
 });
 
-// --- Staging block: the only assertions that depend on unregistered state. ---
-// Serial registration may promote this block to strict positive identity assertions.
-describe("Codex web search staging state (unregistered)", () => {
+// --- Registration block: positive identity assertions (register-native-12-search). ---
+describe("Codex web search registration", () => {
   const root = new URL("../../", import.meta.url).pathname;
   const dir = "open-sse/services/providerParity/native-codex-search-search";
 
-  it("declares itself unregistered with the exact canonical id, aliases and endpoints", () => {
+  it("declares itself registered with the exact canonical id, aliases and endpoints", () => {
     const reg = JSON.parse(readFileSync(join(root, dir, "registration.json"), "utf8"));
     expect(reg).toMatchObject({
-      registered: false, canonicalId: "codex-search", aliases: ["codex_search"], sourceAliases: ["codex_search"],
+      registered: true, status: "registered", registeredBy: "register-native-12-search",
+      canonicalId: "codex-search", aliases: ["codex_search"], sourceAliases: ["codex_search"],
       credentialProviders: ["codex"], serviceKinds: ["webSearch"], searchTypes: ["web", "news"],
       endpoints: { search: `POST ${URL_}`, discovery: null },
       auth: { authType: "apikey", authHeader: "bearer", credentialPrecedence: ["apiKey", "accessToken"] },
@@ -374,17 +374,22 @@ describe("Codex web search staging state (unregistered)", () => {
     expect(Object.keys(reg.exports)).toEqual(["config.js", "adapter.js", "service.js", "index.js"]);
   });
 
-  it("is not imported by production code and no production registry has a codex-search entry", () => {
+  it("has its own search-only registry entry and leaves the codex chat provider unchanged", async () => {
+    const { default: entry } = await import("../../open-sse/providers/registry/codex-search.js");
+    expect(entry).toMatchObject({ id: "codex-search", alias: "codex_search", category: "apikey", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: URL_, credentialProviders: ["codex"], fallbackOnly: true, timeoutMs: 60_000, maxMaxResults: 10 });
+    expect(codex.searchConfig).toBeUndefined();
+    expect(codex.serviceKinds).not.toContain("webSearch");
     const hits = [];
     const walk = (d) => {
       for (const name of readdirSync(d)) {
         const p = join(d, name);
         if (name === "node_modules" || p.includes("providerParity/native-codex-search-search")) continue;
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-codex-search-search|["']codex-search["']/.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
+        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-codex-search-search/.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
       }
     };
     walk(join(root, "open-sse")); walk(join(root, "src"));
-    expect(hits).toEqual([]);
+    expect(hits.sort()).toEqual(["open-sse/handlers/search/native.js", "open-sse/providers/registry/codex-search.js"]);
   });
 });

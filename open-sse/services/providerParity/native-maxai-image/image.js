@@ -232,6 +232,8 @@ export function createMaxaiImageAdapter(options = {}) {
       try {
         response = await boundedFetch(fetchImpl, MAXAI_IMAGE_URL, {
           method: "POST", headers, body: JSON.stringify(request), redirect: "manual", proxyOptions,
+          // Billable submit: proxyAwareFetch must not resend it directly after a proxy-leg failure.
+          noTransportReplay: true,
         }, { signal, timeoutMs: budget });
       } catch (error) {
         const unsent = provenUnsent(error);

@@ -1,6 +1,6 @@
-// Staged, unregistered OpenRouter native video adapter (#2034). Nothing in
-// production imports this module yet; ./registration.json describes the serial
-// registration step. Source attribution is in ./config.js.
+// OpenRouter native video adapter (#2034), registered in
+// open-sse/handlers/videoProviders/index.js by register-native-11-video; see
+// ./registration.json. Source attribution is in ./config.js.
 import { createOpenrouterVideoAdapter } from "./video.js";
 
 export * from "./config.js";

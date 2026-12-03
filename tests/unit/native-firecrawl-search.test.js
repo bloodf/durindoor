@@ -206,18 +206,19 @@ describe("Firecrawl native search protocol (independent of registration)", () =>
   });
 });
 
-describe("Firecrawl search staging state (isolated; promoted at serial registration)", () => {
-  it("records the unregistered staging contract", () => {
+describe("Firecrawl search registration (register-native-12-search)", () => {
+  it("records the registered contract", () => {
     const reg = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-firecrawl-search/registration.json", import.meta.url), "utf8"));
-    expect(reg).toMatchObject({ registered: false, canonicalId: "firecrawl", aliases: ["firecrawl"], serviceKinds: ["webSearch"],
+    expect(reg).toMatchObject({ registered: true, status: "registered", registeredBy: "register-native-12-search",
+      canonicalId: "firecrawl", aliases: ["firecrawl"], serviceKinds: ["webSearch"],
       source: { repository: "OmniRoute", commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" },
       endpoints: { search: URL_ }, auth: { authType: "apikey", authHeader: "bearer" } });
   });
 
-  it("is not yet wired into the shared firecrawl provider definition", async () => {
+  it("adds search to the shared firecrawl provider definition and keeps fetch", async () => {
     const { default: firecrawl } = await import("../../open-sse/providers/registry/firecrawl.js");
-    expect(firecrawl.searchConfig).toBeUndefined();
-    expect(firecrawl.serviceKinds).toEqual(["webFetch"]);
+    expect(firecrawl.searchConfig).toMatchObject({ baseUrl: URL_, authHeader: "bearer", searchTypes: ["web", "news"], maxMaxResults: 100, timeoutMs: 30_000 });
+    expect(firecrawl.serviceKinds).toEqual(["webFetch", "webSearch"]);
     expect(firecrawl.fetchConfig.baseUrl).toBe("https://api.firecrawl.dev/v2/scrape");
   });
 });

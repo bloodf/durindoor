@@ -1,4 +1,4 @@
-// Hyperbolic native image adapter, staged and unregistered (#2034).
+// Hyperbolic native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (handlers/imageGeneration/providers/hyperbolic.ts,
@@ -71,14 +71,17 @@ beforeEach(() => {
   fetchImpl.mockClear();
 });
 
-// --- Isolated staging-state block: registration flips only these checks. ---
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing hyperbolic chat entry unchanged", () => {
-    expect(getImageAdapter("hyperbolic")).toBeNull();
-    expect(getImageAdapter("hyp")).toBeNull();
-    expect(hyperbolicRegistry.serviceKinds).toBeUndefined();
-    expect(hyperbolicRegistry.imageConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Registration identity (register-native-10-image).
+describe("registration state", () => {
+  it("is registered under hyperbolic and hyp and keeps the chat and speech entry", () => {
+    expect(getImageAdapter("hyperbolic")).toBe(staged.hyperbolicImageAdapter);
+    expect(getImageAdapter("hyp")).toBe(staged.hyperbolicImageAdapter);
+    expect(hyperbolicRegistry.serviceKinds).toEqual(["llm", "tts", "image"]);
+    expect(hyperbolicRegistry.imageConfig).toEqual({ baseUrl: URL_IMAGE, supportedSizes: ["1024x1024"] });
+    expect(hyperbolicRegistry.models.filter((m) => m.kind === "image")).toEqual([{ id: "SDXL1.0-base", name: "SDXL 1.0 Base (Hyperbolic)", kind: "image" }]);
+    expect(hyperbolicRegistry.transport.baseUrl).toBe("https://api.hyperbolic.xyz/v1/chat/completions");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

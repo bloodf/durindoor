@@ -1,3 +1,5 @@
+import { rerankModels, rerankConfig } from "../../services/providerParity/native-siliconflow-rerank/config.js";
+
 export default {
   id: "siliconflow",
   priority: 250,
@@ -90,7 +92,13 @@ export default {
     { id: "inclusionAI/Ring-flash-2.0", name: "Ring Flash 2.0" },
     { id: "google/gemma-4-26B-A4B-it", name: "Gemma 4 26B" },
     { id: "ByteDance-Seed/Seed-OSS-36B-Instruct", name: "Seed OSS 36B" },
+    // Pinned native rerank catalog; the chat fetcher never feeds these rows.
+    ...rerankModels.map(({ id, name }) => ({ id, name, kind: "rerank" })),
   ],
+  // Rerank: the bounded native service, dispatched in rerankCore before the
+  // generic passthrough (same URL and Bearer key; validated, rebuilt output).
+  serviceKinds: ["llm", "rerank"],
+  rerankConfig: { ...rerankConfig, models: rerankModels.map((row) => ({ ...row })) },
   modelsFetcher: { url: "https://api.siliconflow.com/v1/models", type: "openai" },
   passthroughModels: true,
 };

@@ -12,7 +12,7 @@ const usage = (id) => ({ id, choices: [], usage: { prompt_tokens: 12, completion
 async function run(format, parts) {
   const complete = vi.fn();
   const input = new ReadableStream({ start(controller) { for (const part of parts) controller.enqueue(new TextEncoder().encode(part)); controller.close(); } });
-  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, format, "openai", null, null, "test", "connection", { messages: [] }, complete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI, sourceFormat: format, provider: "openai", reqLogger: null, toolNameMap: null, model: "test", connectionId: "connection", body: { messages: [] }, onStreamComplete: complete, runtime: chatCoreRuntime });
   const output = await new Response(input.pipeThrough(transform)).text();
   return { output, complete };
 }

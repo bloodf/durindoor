@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
   "canonicalId": "xquik-search",
   "aliases": ["xquik", "xquik_search"],
   "sourceAliases": ["xquik", "xquik_search"],
@@ -54,7 +56,7 @@
     "catalog": "docs/providers/catalog.mdx, public/providers icon and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "search_type 'x' only ('web' canonicalized to 'x' as the source route does; 'news' refused)",
     "country, language, offset, domain_filter, content_options, cursor, stream and unknown fields or provider_options keys are refused before submission (the source silently ignores them)",
     "provider_options.queryType must be 'Latest' or 'Top' (the source silently maps anything else to Latest); time_range one of hour/day/week/month/year",

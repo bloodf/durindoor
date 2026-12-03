@@ -20,10 +20,18 @@ async function passthrough(input, body = {}) {
       controller.close();
     }
   });
-  const transform = createPassthroughStreamWithLogger(
-    "openai", null, null, "gpt-test", "connection-test", body,
-    null, null, FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime
-  );
+  const transform = createPassthroughStreamWithLogger({
+    provider: "openai",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-test",
+    connectionId: "connection-test",
+    body,
+    onStreamComplete: null,
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI,
+    runtime: chatCoreRuntime
+  });
   return new Response(source.pipeThrough(transform)).text();
 }
 

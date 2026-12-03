@@ -55,8 +55,12 @@ function parseLine(line) {
  * The terminated lines of a streamed body. Each read waits at most `idleMs`,
  * then fails with a 504 NotrackBodyError; the signal stops a pending read at
  * once. A body that ends or fails early is cancelled without waiting on the
- * provider. A final line the upstream never terminated is dropped, and a line
- * longer than MAX_PROVIDER_BODY_BYTES is refused.
+ * provider. One incremental decoder serves the whole body, so a codepoint or
+ * line split across reads is joined before parsing. At EOF the decoder is
+ * flushed and a final line without a newline is still yielded; the caller runs
+ * it through parseLine like any other, so a complete event is kept while a
+ * truncated or malformed tail is refused. A line longer than
+ * MAX_PROVIDER_BODY_BYTES is refused.
  */
 async function* bodyLines(body, signal, idleMs = PROVIDER_BODY_TIMEOUT_MS) {
   const reader = body.getReader();
@@ -86,6 +90,9 @@ async function* bodyLines(body, signal, idleMs = PROVIDER_BODY_TIMEOUT_MS) {
       if (pending.length > MAX_PROVIDER_BODY_BYTES) throw new NotrackBodyError(502, UNUSABLE);
       yield* lines;
     }
+    pending += decoder.decode();
+    if (pending.length > MAX_PROVIDER_BODY_BYTES) throw new NotrackBodyError(502, UNUSABLE);
+    if (pending) yield pending;
     finished = true;
   } finally {
     if (finished) reader.releaseLock();
@@ -171,8 +178,10 @@ export class NotrackWebExecutor extends WebSessionExecutor {
   /**
    * The text of a buffered reply, read within PROVIDER_BODY_TIMEOUT_MS and
    * MAX_PROVIDER_BODY_BYTES. `delta` chunks are joined; a `message` frame is
-   * used only when no delta arrived. A body without any text frame, or with an
-   * unusable or error frame, throws a NotrackBodyError.
+   * used only when no delta arrived. A final line without a newline is parsed
+   * like the others: a complete event counts, a truncated or malformed one
+   * refuses the body. A body without any text frame, or with an unusable or
+   * error frame, throws a NotrackBodyError.
    */
   async collect(upstream, signal) {
     let raw;
@@ -183,7 +192,6 @@ export class NotrackWebExecutor extends WebSessionExecutor {
       throw e?.name === "BodyReadTimeoutError" ? new NotrackBodyError(504, TIMEOUT) : new NotrackBodyError(502, UNUSABLE);
     }
     const lines = raw.split(/\r?\n/);
-    lines.pop(); // The upstream never terminated this line.
     let text = "", output = false;
     for (const line of lines) {
       const event = parseLine(line);

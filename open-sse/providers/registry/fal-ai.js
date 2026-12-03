@@ -1,6 +1,7 @@
 import { FAL_VIDEO_MODELS } from "../../services/providerParity/native-fal-ai-video/config.js";
 import { FAL_MUSIC_MODELS } from "../../services/providerParity/native-fal-ai-music/config.js";
 import { FAL_HTTP_WEBSOCKET_PROVIDER_METADATA } from "../../services/providerParity/native-fal-http-websocket/config.js";
+import { FAL_REALTIME_PROVIDER_METADATA } from "../../services/providerParity/native-fal-realtime/config.js";
 
 export default {
   id: "fal-ai",
@@ -35,9 +36,11 @@ export default {
     { id: "fal-ai/ideogram/v2", name: "Ideogram V2", params: ["n","size","style"], kind: "image" },
     { id: "fal-ai/stable-diffusion-v35-large", name: "SD 3.5 Large", params: ["n","size"], kind: "image" },
   ],
-  serviceKinds: ["image", "video", "music"],
+  serviceKinds: ["image", "video", "music", "realtime"],
   musicConfig: { baseUrl: "https://queue.fal.run" },
   imageConfig: { baseUrl: "https://queue.fal.run" },
   // fal HTTP over WebSockets, served by POST /v1/fal/run (+ /v1/fal/jobs/{id}).
   httpWebsocketConfig: FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.httpWebsocketConfig,
+  // fal native realtime (MessagePack over wss://fal.run), served by POST /v1/fal/realtime.
+  realtimeConfig: FAL_REALTIME_PROVIDER_METADATA.realtimeConfig,
 };

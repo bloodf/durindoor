@@ -92,7 +92,74 @@ billable and is never retried or replayed. An `error` event that carries an
 
 ## Not covered
 
-The fal realtime (MessagePack) transport is not served by this route. There
-is no artifact store yet, so binary bodies come back as data URIs. The
+The fal realtime (MessagePack) transport is not served by `/v1/fal/run`; it
+has its own route, described below. There is no artifact store yet, so binary bodies come back as data URIs. The
 upstream source's prompt-injection guard and `Idempotency-Key` refusal are not
 ported.
+
+# fal.ai native realtime
+
+`POST /v1/fal/realtime` serves fal's native realtime transport on the same
+`fal-ai` connection. One request opens one session to
+`wss://fal.run/{endpoint_id}{path}`, sends one MessagePack-encoded input, and
+streams each output back as `text/event-stream` with `Cache-Control: no-store`
+and an `X-Fal-Session-Id` header. This is fal's own realtime protocol: it is
+not OpenAI Realtime (`/v1/realtime`) and not a chat bridge.
+
+The key, the `x-connection-id` pin and the client key authentication work as
+for `/v1/fal/run`. The connection proxy is resolved for `https://fal.run`; an
+HTTP or HTTPS proxy is used, and a relay, a SOCKS proxy, or a strict proxy
+setting with no usable proxy is refused with 409 before anything is sent.
+Redirects are refused.
+
+## Request
+
+```json
+{
+  "transport": "realtime",
+  "endpoint_id": "fal-ai/fast-lcm-diffusion",
+  "input": { "prompt": "a stone gate in a forest" }
+}
+```
+
+- `transport` is optional and defaults to `realtime`. Other transports are
+  refused with 400.
+- `endpoint_id` is a full `owner/app[/subpath]` id, at most 300 characters,
+  with no `.` or `..` segments. Short legacy ids are not mapped.
+- `openapi` is optional: the endpoint's OpenAPI document. Its
+  `x-fal-realtime.path` selects the socket path. The path must match
+  `^/[a-zA-Z0-9_/-]+$` and must not contain `//`. Its
+  `x-fal-realtime.input_schema` validates every input. Without an override,
+  only `fal-ai/fast-lcm-diffusion` is served, on `/realtime` with the bundled
+  schema. A path-only override, or an endpoint with no realtime path, is
+  refused with 400 before a key is used or a socket is opened.
+- `input` is one message object, validated without defaults or coercion. Its
+  encoded frame is at most 8 MiB.
+
+The API key model policy applies to `fal-ai/<endpoint_id>`.
+
+## Response
+
+- One `data: { artifacts, output }` event per output frame. Binary file
+  content (`content` bytes with `content_type`) is listed in `artifacts` as a
+  data URI; other binary values appear as `{ binary_base64 }`.
+- A transport, protocol or idle failure produces `event: error` with
+  `{ error, status }`, where `status` is `FAILED`, `IDLE_TIMEOUT` or
+  `SUBMISSION_UNKNOWN`, and the stream ends.
+
+Follow-up inputs use `POST /v1/fal/jobs/{session id}` with
+`{ "input": { ... } }` (`202`). They are validated by the session and their
+outputs arrive on the original event stream. `DELETE /v1/fal/jobs/{session id}`
+closes the session. Closing the `/v1/fal/realtime` request also closes the
+socket. The same ownership, 64-session cap and 410 rules apply as for
+`/v1/fal/run`.
+
+## Limits and usage
+
+Handshake 15 s, frame 32 MiB, send buffer 1 MiB (429 beyond), input 8 MiB
+(413 beyond), queued output 64 MiB, idle session 120 s. There is no reconnect
+and no replay.
+
+One dispatched realtime session is recorded after the first input is sent,
+with unknown cost. An input with no output when the session ends is reported
+as `SUBMISSION_UNKNOWN`: it is billable and never retried.

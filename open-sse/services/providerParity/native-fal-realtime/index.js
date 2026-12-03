@@ -1,5 +1,5 @@
-// Staged fal.ai native realtime parity bundle. Not imported by production
-// code; see ./registration.json for how the registration change wires it in.
+// fal.ai native realtime bundle, registered by register-wave3-fal-realtime:
+// served by POST /v1/fal/realtime (see ./registration.json).
 export * from "./config.js";
 export { connectFalRealtime, falRealtimeFrameEvent, falRealtimeToken, normalizeFalRealtimeOutput } from "./realtime.js";
 export {

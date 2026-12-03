@@ -1,6 +1,6 @@
 // fal.ai native realtime WebSocket: provider metadata and limits for the
-// staged, unregistered transport in ./realtime.js. Production code imports
-// nothing here yet; see ./registration.json for the serial registration change.
+// registered transport in ./realtime.js, served by POST /v1/fal/realtime and
+// wired into open-sse/providers/registry/fal-ai.js (see ./registration.json).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/config/falEndpoint.ts (DOCUMENTED_REALTIME, falRealtimePath,

@@ -1,4 +1,4 @@
-// fal.ai HTTP over WebSockets, staged and unregistered. Synthetic sockets
+// fal.ai HTTP over WebSockets, registered behind /v1/fal/run. Synthetic sockets
 // only: no socket ever leaves the process, every credential is synthetic, and
 // passing here says nothing about the live service.
 import { EventEmitter } from "node:events";
@@ -671,7 +671,7 @@ describe("no credential in URL, output or errors", () => {
   });
 });
 
-describe("staging metadata (pre-registration only)", () => {
+describe("registered metadata (register-wave3-fal-http-websocket)", () => {
   const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-fal-http-websocket/registration.json", import.meta.url), "utf8"));
 
   it("declares the fixed origin, the transport and the source pin", () => {
@@ -679,13 +679,16 @@ describe("staging metadata (pre-registration only)", () => {
     expect(FAL_HTTP_WEBSOCKET_TRANSPORT).toBe("http-websocket");
     expect(FAL_HTTP_WEBSOCKET_PROVIDER_ID).toBe("fal-ai");
     expect(FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.httpWebsocketConfig).toEqual({ baseUrl: "wss://ws.fal.run" });
-    expect(registration).toMatchObject({ issue: "#2034", status: "staged-unregistered", source: { repository: "OmniRoute", commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" }, transport: { name: "http-websocket", url: "wss://ws.fal.run/{endpoint_id}" } });
+    expect(registration).toMatchObject({ issue: "#2034", status: "registered", registeredBy: "register-wave3-fal-http-websocket", source: { repository: "OmniRoute", commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" }, transport: { name: "http-websocket", url: "wss://ws.fal.run/{endpoint_id}" } });
     expect(Object.keys(registration.exports)).toEqual(expect.arrayContaining(["module", "connect", "aliases", "realtimeAliases"]));
   });
 
-  it("the fal-ai registry entry is unchanged by this bundle", () => {
+  it("the fal-ai registry entry carries the module's httpWebsocketConfig and keeps its identity", () => {
     const entry = falRegistry.default ?? falRegistry;
-    expect(JSON.stringify(entry)).not.toContain("ws.fal.run");
-    expect(JSON.stringify(entry)).not.toContain("httpWebsocketConfig");
+    expect(entry.id).toBe(FAL_HTTP_WEBSOCKET_PROVIDER_ID);
+    expect(entry.aliases).toEqual([...FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.aliases]);
+    expect(entry.authType).toBe(FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.authType);
+    expect(entry.httpWebsocketConfig).toBe(FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.httpWebsocketConfig);
+    expect(entry.httpWebsocketConfig).toEqual({ baseUrl: "wss://ws.fal.run" });
   });
 });

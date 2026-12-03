@@ -38,7 +38,7 @@ The PostgreSQL engine moves storage out of the volume, but it does not coordinat
 
 2. Optional: for a fresh install on PostgreSQL, add `DURINDOOR_PG_URL` to the same Secret before the first start. Existing SQLite installs should leave it unset and follow [Postgres](../operations/postgres.mdx) cutover instead.
 
-3. Pin the image. In `deploy/kubernetes/kustomization.yaml`, replace `newTag: latest` with a verified numbered tag such as `X.Y.Z`, or with a digest. The example sets `imagePullPolicy: Always` because `latest` moves; after pinning you can switch to `IfNotPresent`.
+3. Pin the image. The shipped example already pins a numbered tag: `deploy/kubernetes/kustomization.yaml` sets `newTag: 4.9.2`, and that tag applies to the whole overlay, so `deployment.yaml` runs the same `ghcr.io/bloodf/durindoor:4.9.2` image with `imagePullPolicy: IfNotPresent`, which reuses the copy a node already has. Verify that this version is published and is the one you want, then replace it with your own verified numbered tag such as `X.Y.Z`, or with a digest. A numbered tag can be republished; a digest is the immutable reference.
 
 4. Check the storage size in `pvc.yaml`, and set a `storageClassName` if your cluster has no default.
 

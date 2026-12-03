@@ -46,7 +46,8 @@ import {
   isStorableRefreshSecret,
   persistReauthRequiredState,
   positiveRefreshLifetimeSeconds,
-  providerReauthorizationError } from
+  providerReauthorizationError,
+  providerConnectionNotFoundError } from
 "../../shared/services/credentialRefreshPersistence.js";
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
@@ -295,15 +296,15 @@ export async function updateProviderCredentials(connectionId, newCredentials, { 
 const PROACTIVE_REFRESH_KIND = "proactive";
 
 /**
- * Whether the stored row carries credentials newer than the ones this caller
- * presented, i.e. another flight published a rotation while this caller waited.
- * A caller that presented no access token (a forced re-mint) only counts a
- * refresh-token change, so it never adopts the access token it meant to replace.
+ * Whether the stored credential epoch or issuer context replaced the one this
+ * caller presented while it waited. A forced re-mint ignores access-token-only
+ * changes, so it never adopts the access token it meant to replace.
  */
 function storedCredentialsSuperseded(stored, presented) {
-  if (!stored) return false;
-  if ((stored.refreshToken ?? null) !== (presented.refreshToken ?? null)) return true;
-  return Boolean(presented.accessToken) && (stored.accessToken ?? null) !== presented.accessToken;
+  const sending = presented._connection ? { ...presented._connection, ...presented } : presented;
+  // Forced re-mints still ignore only the access token they deliberately omitted.
+  const current = presented.accessToken ? stored : { ...stored, accessToken: sending.accessToken };
+  return !isDeepStrictEqual(providerRefreshContext(current), providerRefreshContext(sending));
 }
 
 // A rejected refresh must return the stored winner with the same Copilot fields as auth.
@@ -340,12 +341,12 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
   if (provider === "ghe-copilot" && !proxyOptions) {
     proxyOptions = await resolveConnectionProxyConfig(creds._connection?.providerSpecificData || creds.providerSpecificData || {});
   }
-  const effectiveProxyOptions = _resolveCredentialProxyOptions(creds, proxyOptions);
+  let effectiveProxyOptions = _resolveCredentialProxyOptions(creds, proxyOptions);
   const force = options?.force === true;
   // CAS fingerprint of the credentials we are about to present. Matches the
   // request-path guard in refreshAndUpdateCredentials so a concurrent winner
   // that already rotated is not overwritten with reauth_required.
-  const expectedRefreshContext = providerRefreshContext(
+  let expectedRefreshContext = providerRefreshContext(
     provider === "codex" && credentials._connection ? { ...credentials._connection, ...credentials } : credentials
   );
 
@@ -410,7 +411,7 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
         // Copilot refresh also carries routing metadata. Compare the durable
         // sending row under the writer lock rather than only the refresh token.
         const guardedCopilot = provider === "github" || provider === "ghe-copilot";
-        const snapshot = structuredClone(credentials._connection || credentials);
+        const snapshot = structuredClone(creds._connection || creds);
         const shouldCommitConnection = (stored) => Boolean(stored) &&
           isDeepStrictEqual(providerRefreshContext(stored), providerRefreshContext(snapshot)) &&
           isDeepStrictEqual(stored.providerSpecificData || {}, snapshot.providerSpecificData || {}) &&
@@ -460,11 +461,25 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
       start: runRefresh,
       reevaluate: async () => {
         const stored = await getProviderConnectionById(creds.connectionId);
-        if (!stored || stored.provider && stored.provider !== provider ||
-            !storedCredentialsSuperseded(stored, creds)) return undefined;
+        if (!stored || stored.provider !== provider) throw providerConnectionNotFoundError();
+        const superseded = storedCredentialsSuperseded(stored, creds);
+        // A wait invalidates the sending snapshot, including saved routing even
+        // when no token rotated. Never retry with the pre-wait issuer or route.
+        const routeChanged = !isDeepStrictEqual(
+          _resolveCredentialProxyOptions(stored), _resolveCredentialProxyOptions(creds));
         const winner = storedWinnerCredentials(creds, stored);
         if (winner._connection) winner._connection = stored;
-        return { done: false, creds: winner };
+        if (routeChanged) {
+          proxyOptions = await resolveConnectionProxyConfig(stored.providerSpecificData || {});
+        }
+        effectiveProxyOptions = _resolveCredentialProxyOptions(winner, proxyOptions);
+        if (superseded) return { done: false, creds: winner };
+        // Preserve a forced re-mint's omitted access token while refreshing all
+        // other sending fields and the persistence/session guards from storage.
+        if (!creds.accessToken) winner.accessToken = creds.accessToken;
+        creds = winner;
+        expectedRefreshContext = providerRefreshContext(creds);
+        return undefined;
       }
     });
     const outcome = Object.hasOwn(claim, "value") ? claim.value : await claim.flight.operation;

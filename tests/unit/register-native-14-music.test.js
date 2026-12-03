@@ -114,6 +114,7 @@ import { PROVIDER_MODELS_CONFIG } from "../../src/app/api/providers/[id]/models/
 import * as auth from "../../src/sse/services/auth.js";
 import { ACCEPTED_JOB_HEADER } from "../../open-sse/services/combo.js";
 import { ELEVENLABS_MUSIC_CONFIG } from "../../open-sse/services/providerParity/native-elevenlabs-music/config.js";
+import { ELEVENLABS_STT_MODELS } from "../../open-sse/services/providerParity/native-elevenlabs-stt/config.js";
 import { GEMINI_MUSIC_CONFIG } from "../../open-sse/services/providerParity/native-google-music/config.js";
 
 const UNIT = "register-native-14-music";
@@ -212,7 +213,8 @@ describe("registry entries", () => {
     expect(elevenlabs.ttsConfig.format).toBe("elevenlabs");
     expect(elevenlabs.sttConfig.format).toBe("elevenlabs-stt");
     // registration.json keeps the pinned music rows in musicConfig; the
-    // ElevenLabs catalog rows stay the transcription ones.
+    // ElevenLabs catalog rows are the transcription ones followed by the same
+    // music rows, so discovery lists them.
     expect(elevenlabs.musicConfig).toEqual({
       baseUrl: "https://api.elevenlabs.io/v1/music",
       authType: "apikey",
@@ -224,7 +226,16 @@ describe("registry entries", () => {
         { id: "music_v2_5", name: "Eleven Music V2.5" },
       ],
     });
-    expect(elevenlabs.models.every((row) => row.kind === "stt")).toBe(true);
+    expect(ELEVENLABS_STT_MODELS.length).toBeGreaterThan(0);
+    expect(elevenlabs.models).toEqual([
+      ...ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
+      { id: "music_v1", name: "Eleven Music V1", kind: "music" },
+      { id: "music_v2", name: "Eleven Music V2", kind: "music" },
+      { id: "music_v2_5", name: "Eleven Music V2.5", kind: "music" },
+    ]);
+    expect(elevenlabs.models.filter((row) => row.kind === "music").map(({ id, name }) => ({ id, name })))
+      .toEqual(elevenlabs.musicConfig.models);
+    expect(new Set(elevenlabs.models.map((row) => row.kind))).toEqual(new Set(["stt", "music"]));
   });
 
   it("adds music to Gemini without dropping any kind, config or model", () => {

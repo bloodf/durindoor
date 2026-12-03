@@ -105,7 +105,13 @@ export default {
     { id: "grok-4.6-high", name: "Grok 4.6 (High)", upstreamModelId: "grok-4.6", contextLength: 500000 },
     { id: "grok-4.6-medium", name: "Grok 4.6 (Medium)", upstreamModelId: "grok-4.6", contextLength: 500000 },
     { id: "grok-4.6-low", name: "Grok 4.6 (Low)", upstreamModelId: "grok-4.6", contextLength: 500000 },
+    // Grok Imagine video on the CLI proxy: synchronous /v1/video/generations
+    // only (native-grok-cli-video). No videoConfig: the /v1/videos proxy does
+    // not send the Grok CLI media headers. Kept inline (not imported from the
+    // adapter config) because that config imports this file's CLI version.
+    { id: "grok-imagine-video", name: "Grok Imagine Video (OAuth)", kind: "video" },
   ],
+  serviceKinds: ["llm", "video"],
   passthroughModels: true,
   oauth: {
     // Same public client_id as the existing xai OAuth client.

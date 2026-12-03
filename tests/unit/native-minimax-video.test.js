@@ -87,13 +87,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing minimax entry unchanged", () => {
-    expect(getVideoGenerationAdapter("minimax")).toBeNull();
-    expect(minimaxRegistry.models.some((m) => m.id === "T2V-01-Director")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Registration identity (register-native-11-video): the default adapter is
+// the minimax entry of VIDEO_GENERATION_ADAPTERS and the registry adds only
+// the T2V-01-Director row; the async /v1/videos videoConfig stays as it was.
+describe("registration state", () => {
+  it("registers the default adapter and the T2V-01-Director row on the existing minimax entry", () => {
+    expect(getVideoGenerationAdapter("minimax")).toBe(minimaxVideoAdapter);
+    expect(minimaxRegistry.models.find((m) => m.id === "T2V-01-Director")).toEqual({
+      id: "T2V-01-Director", name: "MiniMax T2V 01 Director", params: ["duration", "resolution"], kind: "video",
+    });
+    expect(minimaxRegistry.videoConfig.format).toBe("minimax-multi");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-11-video");
   });
 });
 

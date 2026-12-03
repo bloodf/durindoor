@@ -19,6 +19,11 @@ import { deepinfraVideoAdapter } from "../../services/providerParity/native-deep
 import segmindVideo from "../../services/providerParity/native-segmind-video/adapter.js";
 import { deapiVideoAdapter } from "../../services/providerParity/native-deapi-video-image/index.js";
 import { novitaVideoAdapter } from "../../services/providerParity/native-novita-video/index.js";
+import { minimaxVideoAdapter } from "../../services/providerParity/native-minimax-video/index.js";
+import { openrouterVideoAdapter } from "../../services/providerParity/native-openrouter-video/index.js";
+import { xaiVideoAdapter } from "../../services/providerParity/native-xai-video/index.js";
+import { grokCliVideoAdapter } from "../../services/providerParity/native-grok-cli-video/index.js";
+import { googleFlowVideoAdapter } from "../../services/providerParity/native-googleflow-video/index.js";
 
 export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   "fal-ai": falVideo,
@@ -55,6 +60,20 @@ export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   deapi: deapiVideoAdapter,
   // Novita /v3/async task on the existing novita connection; result URLs only.
   novita: novitaVideoAdapter,
+  // MiniMax v1 create, poll and file retrieve on api.minimax.io; result URLs
+  // only. The async /v1/videos proxy (videoConfig minimax-multi) is unchanged.
+  minimax: minimaxVideoAdapter,
+  // OpenRouter /api/v1/videos job; the same-origin content read as b64_json.
+  openrouter: openrouterVideoAdapter,
+  // xAI Grok Imagine generations with a bounded status poll; result URLs only.
+  // The async /v1/videos proxy (videoConfig) is unchanged.
+  xai: xaiVideoAdapter,
+  // Grok Imagine on the Grok CLI proxy with the OAuth token and CLI media headers.
+  "grok-cli": grokCliVideoAdapter,
+  // Google Flow is source-disabled: a fail-fast 501 with the documented reason,
+  // never a network call. `unsupported` keeps it out of supportsVideoGeneration.
+  googleflow: googleFlowVideoAdapter,
+  flow: googleFlowVideoAdapter,
 });
 
 /** The adapter for `provider`, or null when it has none. */

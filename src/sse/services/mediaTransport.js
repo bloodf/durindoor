@@ -71,8 +71,12 @@ export function mediaTransportSupport(kind, providerId) {
   return kinds.includes(kind) ? "unsupported" : "unknown";
 }
 
-/** /v1/videos runs async job APIs; veoaifree-web's videoConfig is the sync generator. */
-export const supportsVideoJobs = (providerId) => !!getVideoConfig(providerId) && !supportsVideoGeneration(providerId);
+/**
+ * /v1/videos runs async job APIs (a registry videoConfig). veoaifree-web's
+ * videoConfig is its sync generator, not a job API. MiniMax and xAI serve
+ * both endpoints: the job proxy and a synchronous adapter.
+ */
+export const supportsVideoJobs = (providerId) => !!getVideoConfig(providerId) && providerId !== "veoaifree-web";
 export const supportsTranslation = (providerId, model) => supportsSttTranslation(AI_PROVIDERS[providerId]?.sttConfig, model);
 
 /**

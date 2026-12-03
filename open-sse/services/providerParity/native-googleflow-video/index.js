@@ -1,5 +1,5 @@
-// Staged Google Flow video parity bundle (fail-fast, source-disabled). Not
-// imported by production code; see ./registration.json.
+// Google Flow video parity bundle (fail-fast, source-disabled), registered
+// fail-fast by register-native-11-video; see ./registration.json.
 export {
   default as googleFlowVideoAdapter,
   createGoogleFlowVideoAdapter,

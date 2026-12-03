@@ -121,16 +121,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the four existing provider entries unchanged", () => {
-    for (const id of IDS) expect(getImageAdapter(id), id).toBeNull();
-    expect(alibabaRegistry.serviceKinds).toEqual(["llm", "video"]);
-    expect(qwenCloudRegistry.serviceKinds).toEqual(["llm"]);
-    expect(qwenCloudTokenPlanRegistry.serviceKinds ?? []).not.toContain("image");
-    expect(bailianRegistry.serviceKinds ?? []).not.toContain("image");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Registration positives. The public-route registration proof lives in
+// tests/unit/register-wave2-dashscope-media.test.js; every other block here
+// works staged or registered.
+describe("registration state", () => {
+  it("serves the four existing provider entries and leaves their other kinds unchanged", () => {
+    for (const id of IDS) {
+      const adapter = getImageAdapter(id);
+      expect(adapter, id).toBe(staged.dashscopeRegionalImageAdapters[id]);
+      expect(adapter.provider).toBe(id);
+      expect(adapter.regions).toEqual(["global-sg", "china-beijing"]);
+    }
+    expect(alibabaRegistry.serviceKinds).toEqual(["llm", "video", "image"]);
+    expect(qwenCloudRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
+    expect(qwenCloudTokenPlanRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
+    expect(bailianRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
+    for (const [registry, id] of [[alibabaRegistry, "alibaba"], [qwenCloudRegistry, "qwen-cloud"], [qwenCloudTokenPlanRegistry, "qwen-cloud-token-plan"], [bailianRegistry, "bailian-coding-plan"]]) {
+      // Each identity keeps its own rows only, and its image rows sit behind the
+      // entry's existing rows, so a bare id inside the entry keeps its precedence.
+      const rows = registry.models.filter((row) => row.kind === "image");
+      expect(rows.map((row) => row.id), id).toEqual(EXPECTED[id].models);
+      expect(rows.map((row) => row.name), id).toEqual(DASHSCOPE_IMAGE_IDENTITIES[id].models.map((model) => model.name));
+      const kinds = registry.models.map((row) => row.kind);
+      expect(kinds.indexOf("image"), id).toBeGreaterThan(kinds.lastIndexOf(undefined));
+      if (id === "alibaba") expect(kinds.indexOf("image"), id).toBeGreaterThan(kinds.lastIndexOf("video"));
+      expect(new Set(registry.models.map((row) => row.id)).size, id).toBe(registry.models.length);
+    }
+    // Sibling identities are not served here, and the module owns no chat kind.
+    expect(getImageAdapter("alibaba-cn")).toBeNull();
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-wave2-dashscope-media" });
   });
 });
 

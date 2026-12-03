@@ -23,6 +23,7 @@ import { minimaxVideoAdapter } from "../../services/providerParity/native-minima
 import { openrouterVideoAdapter } from "../../services/providerParity/native-openrouter-video/index.js";
 import { xaiVideoAdapter } from "../../services/providerParity/native-xai-video/index.js";
 import { grokCliVideoAdapter } from "../../services/providerParity/native-grok-cli-video/index.js";
+import { dashscopeRegionalVideoAdapters } from "../../services/providerParity/native-dashscope-video/index.js";
 
 export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   "fal-ai": falVideo,
@@ -69,6 +70,16 @@ export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   xai: xaiVideoAdapter,
   // Grok Imagine on the Grok CLI proxy with the OAuth token and CLI media headers.
   "grok-cli": grokCliVideoAdapter,
+  // DashScope video-synthesis for the three identities that are not `alibaba`:
+  // each one submits and polls on its own fixed regional origin with its own
+  // selected key and its own model list. `alibaba`/`ali` above keep the
+  // integrated client, its two origins and its own model list.
+  "qwen-cloud": dashscopeRegionalVideoAdapters["qwen-cloud"],
+  qwc: dashscopeRegionalVideoAdapters["qwen-cloud"],
+  "qwen-cloud-token-plan": dashscopeRegionalVideoAdapters["qwen-cloud-token-plan"],
+  qct: dashscopeRegionalVideoAdapters["qwen-cloud-token-plan"],
+  "bailian-coding-plan": dashscopeRegionalVideoAdapters["bailian-coding-plan"],
+  bcp: dashscopeRegionalVideoAdapters["bailian-coding-plan"],
 });
 
 /** The adapter for `provider`, or null when it has none. */

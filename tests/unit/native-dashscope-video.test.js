@@ -18,6 +18,8 @@ import {
   qwenCloudVideoAdapter,
 } from "../../open-sse/services/providerParity/native-dashscope-video/index.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import alibabaVideoAdapter from "../../open-sse/handlers/videoProviders/alibaba.js";
+import alibabaRegistry from "../../open-sse/providers/registry/alibaba.js";
 import qwenCloudRegistry from "../../open-sse/providers/registry/qwen-cloud.js";
 import qwenCloudTokenPlanRegistry from "../../open-sse/providers/registry/qwen-cloud-token-plan.js";
 import bailianCodingPlanRegistry from "../../open-sse/providers/registry/bailian-coding-plan.js";
@@ -117,19 +119,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no video adapter, video models or video kind for the three identities", () => {
+// Registration positives. The public-route registration proof lives in
+// tests/unit/register-wave2-dashscope-media.test.js; every other block here
+// works staged or registered.
+describe("registration state", () => {
+  it("serves the three identities and leaves the integrated alibaba client alone", () => {
     for (const id of IDS) {
-      expect(getVideoGenerationAdapter(id)).toBeNull();
-      expect(getVideoGenerationAdapter(ALIASES[id])).toBeNull();
+      const adapter = staged.dashscopeRegionalVideoAdapters[id];
+      expect(getVideoGenerationAdapter(id)).toBe(adapter);
+      expect(getVideoGenerationAdapter(ALIASES[id])).toBe(adapter);
       const registry = REGISTRIES[id];
-      expect(registry.serviceKinds ?? []).not.toContain("video");
+      expect(registry.serviceKinds).toEqual(["llm", "image", "video"]);
+      // No async job API: these identities serve /v1/video/generations only.
       expect(registry.videoConfig).toBeUndefined();
-      expect((registry.models ?? []).some((m) => m.kind === "video")).toBe(false);
+      const rows = registry.models.filter((model) => model.kind === "video");
+      expect(rows.map((row) => row.id)).toEqual(MODELS[id]);
+      expect(rows.map((row) => row.name)).toEqual(DASHSCOPE_VIDEO_IDENTITIES[id].models.map((model) => model.name));
+      // New rows stay behind the existing chat rows and repeat no id of the entry.
+      expect(registry.models.slice(-rows.length)).toEqual(rows);
+      expect(new Set(registry.models.map((row) => row.id)).size).toBe(registry.models.length);
     }
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    // `alibaba`/`ali` keep the integrated client, its origins and its own rows:
+    // the undated qwen-cloud ids never leak into it.
+    expect(getVideoGenerationAdapter("alibaba")).toBe(alibabaVideoAdapter);
+    expect(getVideoGenerationAdapter("ali")).toBe(alibabaVideoAdapter);
+    expect(alibabaRegistry.serviceKinds).toEqual(["llm", "video", "image"]);
+    expect(alibabaRegistry.models.filter((row) => row.kind === "video").map((row) => row.id)).not.toContain("wan2.7-t2v");
+    expect(Object.keys(staged.dashscopeRegionalVideoAdapters)).toEqual(IDS);
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-wave2-dashscope-media" });
   });
 });
 

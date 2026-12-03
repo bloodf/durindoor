@@ -51,6 +51,91 @@ afterEach(async () => {
 });
 
 describe("shared HTTP client (#2305)", () => {
+  const invoke = (verb, options) => ["post", "put", "patch"].includes(verb)
+    ? api[verb]("/api/direct", { value: 1 }, options)
+    : api[verb]("/api/direct", options);
+
+  it.each(["get", "post", "put", "patch", "del"])("keeps defaults and strips opt-ins across %s", async (verb) => {
+    const parseError = new SyntaxError("malformed");
+    const json = vi.fn().mockRejectedValue(parseError);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(invoke(verb, {})).resolves.toBeNull();
+    await expect(invoke(verb, { strictJson: true })).rejects.toBe(parseError);
+    await expect(invoke(verb, { strictSuccessJson: true })).rejects.toBe(parseError);
+    for (const headers of [{ "x-test": "value" }, new Headers({ "x-test": "value" }), [["x-test", "value"]]]) {
+      json.mockResolvedValueOnce({ valid: true });
+      await expect(invoke(verb, { strictSuccessJson: true, parseEmptyJson: true, defaultHeaders: false, headers }))
+        .resolves.toEqual({ valid: true });
+      const init = fetchMock.mock.calls.at(-1)[1];
+      expect(init).not.toHaveProperty("strictSuccessJson");
+      expect(init).not.toHaveProperty("parseEmptyJson");
+      expect(init).not.toHaveProperty("strictJson");
+      expect(init).not.toHaveProperty("defaultHeaders");
+      expect(new Headers(init.headers).get("x-test")).toBe("value");
+      expect(new Headers(init.headers).has("content-type")).toBe(false);
+      expect(init.method).toBe(verb === "get" ? undefined : verb === "del" ? "DELETE" : verb.toUpperCase());
+      expect(init.body).toBe(["post", "put", "patch"].includes(verb) ? '{"value":1}' : undefined);
+    }
+    json.mockResolvedValueOnce(null);
+    await expect(invoke(verb, { strictSuccessJson: true })).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it.each([401, 404, 500])("keeps HTTP metadata and strictJson precedence for %s", async (status) => {
+    const parseError = new SyntaxError("bad error body");
+    const json = vi.fn().mockResolvedValue({ error: "server detail" });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status, statusText: "", json });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(api.get("/error", { strictSuccessJson: true })).rejects.toMatchObject({
+      message: "server detail", status, statusText: "", body: { error: "server detail" },
+    });
+    json.mockRejectedValue(parseError);
+    await expect(api.get("/error", { strictSuccessJson: true })).rejects.toMatchObject({
+      message: `Request failed (${status})`, status, statusText: "", body: null,
+    });
+    await expect(api.get("/error", { strictJson: true, strictSuccessJson: true })).rejects.toBe(parseError);
+    await expect(api.get("/error", { jsonParseFallback: { error: "fallback" }, strictSuccessJson: true }))
+      .rejects.toMatchObject({ message: "fallback", body: { error: "fallback" } });
+    json.mockClear();
+    await expect(api.get("/error", { skipErrorBody: true, strictJson: true, strictSuccessJson: true, parseEmptyJson: true }))
+      .rejects.toMatchObject({ status, body: null });
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it.each([204, 205])("parses empty status %s only by opt-in, independently of strictness", async (status) => {
+    const parseError = new SyntaxError("empty");
+    const json = vi.fn().mockRejectedValue(parseError);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status, json }));
+    for (const options of [{}, { strictJson: true }, { strictSuccessJson: true }]) {
+      await expect(api.get("/empty", options)).resolves.toBeNull();
+    }
+    expect(json).not.toHaveBeenCalled();
+    await expect(api.get("/empty", { parseEmptyJson: true, jsonParseFallback: "fallback" })).resolves.toBe("fallback");
+    await expect(api.get("/empty", { parseEmptyJson: true, strictSuccessJson: true })).rejects.toBe(parseError);
+    await expect(api.get("/empty", { parseEmptyJson: true, strictJson: true })).rejects.toBe(parseError);
+    json.mockResolvedValueOnce(null);
+    await expect(api.get("/empty", { parseEmptyJson: true, jsonParseFallback: "fallback" })).resolves.toBeNull();
+    json.mockResolvedValueOnce({ parsed: true });
+    await expect(api.get("/empty", { parseEmptyJson: true })).resolves.toEqual({ parsed: true });
+    expect(json).toHaveBeenCalledTimes(5);
+  });
+
+  it("preserves GET fallback and abort precedence during tolerant error-body rejection", async () => {
+    const controller = new AbortController();
+    const reason = new DOMException("cancelled", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => {
+      controller.abort(reason);
+      throw new SyntaxError("bad body");
+    } }));
+    await expect(api.get("/abort", { signal: controller.signal, strictSuccessJson: true, jsonParseFallback: {} })).rejects.toBe(reason);
+    const json = vi.fn().mockRejectedValue(new SyntaxError("bad"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json }));
+    await expect(api.get("/fallback", { jsonParseFallback: [], strictSuccessJson: false })).resolves.toEqual([]);
+    json.mockResolvedValueOnce(null);
+    await expect(api.get("/null", { jsonParseFallback: [] })).resolves.toBeNull();
+  });
+
   it("returns parsed JSON across request helpers and preserves single content-type header", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ items: [1] }) })

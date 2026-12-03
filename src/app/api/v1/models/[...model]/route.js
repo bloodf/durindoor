@@ -27,6 +27,7 @@ const KIND_SLUG_MAP = {
   "live": ["live"],
   "systemone": ["systemone"],
   "document-parsing": ["documentParsing"],
+  "ocr": ["ocr"],
 };
 
 const CORS_HEADERS = { ...corsHeaders(["GET", "HEAD", "OPTIONS"]) };

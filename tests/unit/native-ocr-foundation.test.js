@@ -1,4 +1,4 @@
-// Native OCR dispatch foundation, staged and unregistered (#2034). Closed
+// Native OCR dispatch foundation, registered by register-native-13-ocr (#2034). Closed
 // mocks only: every request goes to an injected transport that fails the test
 // on anything unexpected, and every key is synthetic. The two adapters below
 // are synthetic fixtures shaped like a synchronous Mistral-style OCR API and an
@@ -572,11 +572,24 @@ describe("OCR result normalization", () => {
   });
 });
 
-// Staging block: everything below asserts the unregistered state and is the
-// only part registration may promote to strict positive identity assertions.
-describe("staging: native-ocr-foundation is not registered", () => {
-  it("declares a staged, unregistered foundation sourced from OmniRoute c71f0065", () => {
-    expect(REGISTRATION).toMatchObject({ issue: "#2034", status: "staged-unregistered", kind: "foundation", module: `${MODULE_DIR}/index.js` });
+/** Tracked or new files under open-sse, src and cli that mention `needle`. */
+function consumersOf(needle) {
+  let listed = "";
+  try {
+    listed = execFileSync("git", ["grep", "-l", "--untracked", "-e", needle, "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
+  } catch (error) {
+    if (error.status !== 1) throw error; // 1: no match
+  }
+  return listed.trim().split("\n").filter(Boolean).filter((file) => !file.startsWith(`${MODULE_DIR}/`)).sort();
+}
+
+// Registration block (register-native-13-ocr): the positive identity checks
+// that replaced the staging-only negatives.
+describe("registration: native-ocr-foundation serves POST /v1/ocr", () => {
+  it("declares a registered foundation sourced from OmniRoute c71f0065", () => {
+    expect(REGISTRATION).toMatchObject({
+      issue: "#2034", status: "registered", registeredBy: "register-native-13-ocr", kind: "foundation", module: `${MODULE_DIR}/index.js`,
+    });
     expect(REGISTRATION.source).toMatchObject({
       repository: "OmniRoute",
       commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -599,38 +612,16 @@ describe("staging: native-ocr-foundation is not registered", () => {
     }
   });
 
-  it("is reachable only through enumerated private OCR siblings, never production", () => {
-    const siblingDir = "open-sse/services/providerParity/native-ocr-vertex-deepseek-ocr";
-    const mistralDir = "open-sse/services/providerParity/native-ocr-mistral";
-    const permittedFoundationConsumers = new Set([
-      `${siblingDir}/adapter.js`,
-      `${siblingDir}/ocr.js`,
-      `${siblingDir}/registration.json`,
-      `${mistralDir}/adapter.js`,
-      `${mistralDir}/config.js`,
-      `${mistralDir}/registration.json`,
+  it("is reached in production only through the OCR core, the /v1/ocr handler and its provider adapters", () => {
+    expect(consumersOf("native-ocr-foundation")).toEqual([
+      "open-sse/handlers/ocrCore.js",
+      "open-sse/services/providerParity/native-ocr-mistral/adapter.js",
+      "open-sse/services/providerParity/native-ocr-mistral/config.js",
+      "open-sse/services/providerParity/native-ocr-mistral/registration.json",
+      "open-sse/services/providerParity/native-ocr-vertex-deepseek-ocr/adapter.js",
+      "open-sse/services/providerParity/native-ocr-vertex-deepseek-ocr/ocr.js",
+      "open-sse/services/providerParity/native-ocr-vertex-deepseek-ocr/registration.json",
+      "src/sse/handlers/ocr.js",
     ]);
-    let listed = "";
-    try {
-      listed = execFileSync("git", ["grep", "-l", "-e", "native-ocr-foundation", "-e", "native-ocr-vertex-deepseek-ocr", "-e", "native-ocr-mistral", "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
-    } catch (error) {
-      if (error.status !== 1) throw error; // 1: no match
-    }
-    const hits = listed.trim().split("\n").filter(Boolean);
-    const productionConsumers = [];
-    for (const file of hits) {
-      if (file.startsWith(`${MODULE_DIR}/`)) continue;
-      const text = readFileSync(new URL(file, ROOT), "utf8");
-      if (text.includes("native-ocr-foundation")) {
-        if (!permittedFoundationConsumers.has(file)) productionConsumers.push(file);
-      }
-      if (text.includes("native-ocr-mistral")) {
-        if (!file.startsWith(`${mistralDir}/`)) productionConsumers.push(file);
-      }
-      if (text.includes("native-ocr-vertex-deepseek-ocr")) {
-        if (!file.startsWith(`${siblingDir}/`)) productionConsumers.push(file);
-      }
-    }
-    expect(productionConsumers).toEqual([]);
   });
 });

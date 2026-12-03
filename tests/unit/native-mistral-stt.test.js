@@ -88,7 +88,7 @@ const run = (adapter, extra = {}) => adapter.transcribe({ model: MODEL, formData
 // ── Staging block: the only assertions about registration state ──────────
 describe("Mistral stt canonical registration", () => {
   it("is registered: the mistral registry entry carries the stt kind, sttConfig and stt models", () => {
-    expect(mistralRegistry.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt"]);
+    expect(mistralRegistry.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt", "ocr"]);
     expect(mistralRegistry.sttConfig).toEqual({ ...staged.MISTRAL_STT_CONFIG, translationModels: [] });
     expect(supportsSttTranslation(mistralRegistry.sttConfig, staged.MISTRAL_STT_MODELS[0].id)).toBe(false);
     expect(mistralRegistry.models.filter((m) => m.kind === "stt")).toEqual(staged.MISTRAL_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));

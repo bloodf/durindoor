@@ -361,7 +361,7 @@ describe("registry entries", () => {
     expect(elevenlabs.sttConfig).toEqual({ ...ELEVENLABS_STT_CONFIG, translationModels: [] });
     expect(elevenlabs.sttConfig.yieldToBareIds).toBe(true);
 
-    expect(mistral.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt"]);
+    expect(mistral.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt", "ocr"]);
     expect(mistral.embeddingConfig).toBeTruthy();
     expect(mistral.transport.baseUrl).toBe("https://api.mistral.ai/v1/chat/completions");
     expect(mistral.sttConfig).toEqual({ ...MISTRAL_STT_CONFIG, translationModels: [] });

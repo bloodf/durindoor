@@ -1,6 +1,6 @@
 // Batch 11 public registration: native synchronous video for MiniMax,
-// OpenRouter, xAI and Grok CLI, and the source-disabled Google Flow provider
-// registered fail-fast. Real public routes and the registered adapters over a
+// OpenRouter, xAI and Grok CLI. The source-disabled Google Flow provider stays
+// closed, as register-native-02-original-contract requires. Real public routes and the registered adapters over a
 // closed network: every request is answered below, an unexpected one fails the
 // test, and every credential is synthetic. Passing here says nothing about the
 // live services.
@@ -91,15 +91,6 @@ vi.mock("@/lib/enabledModelsDb", () => ({ getEnabledModels: vi.fn(async () => ({
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
 vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: vi.fn(async () => ({})) }));
 
-// Google Flow is a NEW provider. The generated registry index is written by
-// a later unit, so its entry is injected here exactly as that unit will add it.
-vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
-  const actual = await original();
-  const { default: googleflow } = await import("../../open-sse/providers/registry/googleflow.js");
-  const list = actual.default.some((entry) => entry.id === "googleflow") ? actual.default : [...actual.default, googleflow];
-  return { ...actual, default: list };
-});
-
 // The registered default instances, rebuilt with short real deadlines and no
 // poll wait. Nothing else about the adapters changes.
 const BOUNDS = vi.hoisted(() => ({ timeoutMs: 300, submitTimeoutMs: 300, requestTimeoutMs: 300, pollIntervalMs: 1, wait: async () => {} }));
@@ -133,16 +124,11 @@ import minimax from "../../open-sse/providers/registry/minimax.js";
 import openrouter from "../../open-sse/providers/registry/openrouter.js";
 import xai from "../../open-sse/providers/registry/xai.js";
 import grokCli from "../../open-sse/providers/registry/grok-cli.js";
-import googleflow from "../../open-sse/providers/registry/googleflow.js";
 import { MINIMAX_VIDEO_MODELS } from "../../open-sse/services/providerParity/native-minimax-video/index.js";
 import { OPENROUTER_VIDEO_MODELS } from "../../open-sse/services/providerParity/native-openrouter-video/index.js";
 import { XAI_VIDEO_MODELS } from "../../open-sse/services/providerParity/native-xai-video/index.js";
 import { GROK_CLI_VIDEO_MODELS } from "../../open-sse/services/providerParity/native-grok-cli-video/index.js";
-import {
-  GOOGLE_FLOW_UNSUPPORTED_REASON,
-  GOOGLE_FLOW_VIDEO_MODELS,
-  googleFlowVideoAdapter,
-} from "../../open-sse/services/providerParity/native-googleflow-video/index.js";
+import { googleFlowVideoAdapter } from "../../open-sse/services/providerParity/native-googleflow-video/index.js";
 import * as auth from "../../src/sse/services/auth.js";
 import { checkAndRefreshToken } from "../../src/sse/services/tokenRefresh.js";
 
@@ -155,7 +141,8 @@ const XOUT = "https://vidgen.x.ai/out/a.mp4?sig=1";
 const MP4 = Buffer.from([0, 0, 0, 32, 102, 116, 121, 112, 105, 115, 111, 109]);
 const PROMPT = "a lantern drifting over a misty forest";
 const UNIT = "register-native-11-video";
-const MODULES = ["minimax", "openrouter", "xai", "grok-cli", "googleflow"];
+const MODULES = ["minimax", "openrouter", "xai", "grok-cli"];
+const CLOSED = "tests/unit/register-native-02-original-contract.test.js";
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
 const leaky = (status, secret) => json({ error: { message: `upstream echo ${secret} ${PROMPT}` }, base_resp: { status_code: 1004, status_msg: `echo ${secret}` } }, status);
@@ -352,16 +339,20 @@ describe("batch identity and registry", () => {
     expect(getVideoConfig("grok-cli")).toBeNull();
   });
 
-  it("registers Google Flow hidden and fail-fast, never as a working generator", () => {
-    expect(getVideoGenerationAdapter("googleflow")).toBe(googleFlowVideoAdapter);
-    expect(getVideoGenerationAdapter("flow")).toBe(googleFlowVideoAdapter);
-    expect(googleflow).toMatchObject({ id: "googleflow", alias: "flow", category: "oauth", transport: null, hidden: true, unsupported: true, serviceKinds: ["video"] });
-    expect(googleflow.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video", routingUnavailableReason: GOOGLE_FLOW_UNSUPPORTED_REASON })));
-    // The catalog states why the rows cannot be routed (1136 media discovery contract).
-    expect(googleflow.videoConfig).toBeUndefined();
-    expect(PROVIDERS.googleflow).toBeUndefined();
-    expect(supportsVideoGeneration("googleflow")).toBe(false);
-    expect(mediaTransportSupport("video", "googleflow")).toBe("unsupported");
+  it("keeps Google Flow closed: staged only, no adapter, registry row, alias or working route", () => {
+    const record = registration("googleflow");
+    expect(record.status).toBe("staged-unregistered; source-disabled (fail-fast only)");
+    expect(record.registeredBy).toBeUndefined();
+    expect(record.keptClosedBy).toBe(CLOSED);
+    expect(typeof googleFlowVideoAdapter.generate).toBe("function");
+    for (const id of ["googleflow", "flow"]) {
+      expect(getVideoGenerationAdapter(id), id).toBeNull();
+      expect(PROVIDERS[id], id).toBeUndefined();
+      expect(supportsVideoGeneration(id), id).toBe(false);
+      expect(mediaTransportSupport("video", id), id).not.toBe("supported");
+    }
+    expect(REGISTRY.find((entry) => entry.id === "googleflow" || entry.alias === "flow" || entry.aliases?.includes("flow"))).toBeUndefined();
+    expect(fs.existsSync(new URL("../../open-sse/providers/registry/googleflow.js", import.meta.url))).toBe(false);
   });
 
   it("serves each working provider on the endpoints it can run", () => {
@@ -455,31 +446,33 @@ describe("cancellation", () => {
   });
 });
 
-describe("Google Flow fail-fast", () => {
-  it.each(["googleflow/veo-3.1-generate", "flow/veo-3.1-fast-generate"])("answers %s with 501 and the documented reason before any credential lookup", async (model) => {
+describe("Google Flow stays closed", () => {
+  it.each(["googleflow/veo-3.1-generate", "flow/veo-3.1-fast-generate"])("refuses %s with a 4xx before any credential lookup", async (model) => {
     const response = await videos(request({ model, prompt: PROMPT, aspect_ratio: "16:9" }));
-    expect(response.status).toBe(501);
-    expect((await response.json()).error.message).toBe(GOOGLE_FLOW_UNSUPPORTED_REASON);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBeLessThan(500);
     expect(m.credentials).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
     expect(usage()).toHaveLength(0);
     expect(auth.markAccountUnavailable).not.toHaveBeenCalled();
   });
 
-  it("answers every request the same way, as the source handler did, even an unlisted model", async () => {
+  it("refuses an unlisted model the same way, with no credential lookup or usage", async () => {
     const response = await videos(request({ model: "googleflow/veo-9", prompt: PROMPT, response_format: "b64_json" }));
-    expect(response.status).toBe(501);
-    expect((await response.json()).error.message).toBe(GOOGLE_FLOW_UNSUPPORTED_REASON);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBeLessThan(500);
     expect(m.credentials).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
+    expect(usage()).toHaveLength(0);
   });
 
-  it("keeps the core's own body checks ahead of the diagnostic", async () => {
-    const missing = await handleVideoGenerationCore({ provider: "googleflow", model: "veo-3.1-generate", body: {} });
-    expect(missing.status).toBe(400);
-    const accepted = await handleVideoGenerationCore({ provider: "flow", model: "veo-3.1-generate", body: { prompt: PROMPT } });
-    expect(accepted.status).toBe(501);
-    expect(accepted.acceptedJob).toBeUndefined();
+  it("has no core dispatch: the core refuses googleflow and flow without a network call", async () => {
+    for (const provider of ["googleflow", "flow"]) {
+      const result = await handleVideoGenerationCore({ provider, model: "veo-3.1-generate", body: { prompt: PROMPT } });
+      expect(result.success, provider).toBe(false);
+      expect(result.status, provider).toBeGreaterThanOrEqual(400);
+      expect(result.acceptedJob, provider).toBeUndefined();
+    }
     expect(calls).toHaveLength(0);
   });
 });

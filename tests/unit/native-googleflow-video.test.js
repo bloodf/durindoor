@@ -86,7 +86,8 @@ describe("registration state (fail-fast)", () => {
     expect(PROVIDERS.googleflow).toBeUndefined();
     expect(googleflowRegistry).toMatchObject({ id: "googleflow", alias: "flow", transport: null, hidden: true, serviceKinds: ["video"] });
     expect(googleflowRegistry.videoConfig).toBeUndefined();
-    expect(googleflowRegistry.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
+    expect(googleflowRegistry.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video", routingUnavailableReason: GOOGLE_FLOW_UNSUPPORTED_REASON })));
+    // The catalog states why the rows cannot be routed (1136 media discovery contract).
     expect(registration.status).toBe("registered");
     expect(registration.registeredBy).toBe("register-native-11-video");
   });

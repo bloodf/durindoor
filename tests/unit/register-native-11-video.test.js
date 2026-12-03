@@ -356,7 +356,8 @@ describe("batch identity and registry", () => {
     expect(getVideoGenerationAdapter("googleflow")).toBe(googleFlowVideoAdapter);
     expect(getVideoGenerationAdapter("flow")).toBe(googleFlowVideoAdapter);
     expect(googleflow).toMatchObject({ id: "googleflow", alias: "flow", category: "oauth", transport: null, hidden: true, unsupported: true, serviceKinds: ["video"] });
-    expect(googleflow.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
+    expect(googleflow.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video", routingUnavailableReason: GOOGLE_FLOW_UNSUPPORTED_REASON })));
+    // The catalog states why the rows cannot be routed (1136 media discovery contract).
     expect(googleflow.videoConfig).toBeUndefined();
     expect(PROVIDERS.googleflow).toBeUndefined();
     expect(supportsVideoGeneration("googleflow")).toBe(false);

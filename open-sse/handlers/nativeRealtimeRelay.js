@@ -2,7 +2,7 @@
 
 const { WebSocket } = require("ws");
 const { collectNativeModelSlots } = require("./nativeModelSlots.cjs");
-const { isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
 const { applyEdits, findNodeAtLocation, parseTree } = require("jsonc-parser");
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 const MAX_CLIENT_FRAMES = 32;
@@ -33,8 +33,8 @@ function relayCloseCode(code) {
  * arrival order, bounded by count and bytes.
  */
 async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, queryAuthParameter = null, proxy = null, connectTimeoutMs = 10_000, webSocketFactory = null, agentFactory = null, authorizeModel = null, binaryAudio = false, geminiLive = false, pinnedModel = null, onProviderEvent = null, onProviderClose = null, signal = null, authorizeClientFrame = null, requireClientFrameAuthorization = false }) {
-  if (requireClientFrameAuthorization && typeof authorizeClientFrame !== "function") throw new Error("missing native realtime frame authorization");
-  if (authorizeClientFrame !== null && typeof authorizeClientFrame !== "function") throw new Error("invalid native realtime frame authorization");
+  if (requireClientFrameAuthorization && !isFunction(authorizeClientFrame)) throw new Error("missing native realtime frame authorization");
+  if (authorizeClientFrame !== null && !isFunction(authorizeClientFrame)) throw new Error("invalid native realtime frame authorization");
   if (!isString(wsUrl) || !wsUrl.startsWith("wss://")) throw new Error("invalid native realtime endpoint");
   const queryAuthorization = queryAuthParameter && new URL(wsUrl).searchParams.getAll(queryAuthParameter);
   if (queryAuthorization && (queryAuthorization.length !== 1 || !queryAuthorization[0])) throw new Error("missing native realtime authorization");

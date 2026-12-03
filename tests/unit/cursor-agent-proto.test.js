@@ -321,6 +321,22 @@ describe("Cursor AgentService codec (cursorProtobuf.js)", () => {
       expectDecodeRejection(() => decodeMessage(bytes));
     });
 
+    it("rejects missing, overlong and unsafe length varints in the corrected decoder", () => {
+      const malformed = [
+        [TAG_LEN_FIELD_1],
+        [TAG_LEN_FIELD_1, ...Array(10).fill(0x80), 0x00],
+        [TAG_LEN_FIELD_1, ...Array(7).fill(0x80), 0x10], // 2^53
+        [TAG_LEN_FIELD_1, ...Array(9).fill(0xff), 0x02], // exceeds uint64
+        [TAG_LEN_FIELD_1, 0x80, 0x80, 0x80, 0x80, 0x08, 0x41, 0x42],
+      ];
+      for (const input of malformed) {
+        const bytes = Buffer.from(input);
+        expectDecodeRejection(() => decodeField(bytes, 0));
+        expectDecodeRejection(() => decodeMessage(bytes));
+      }
+      expect(decodeMessage(Buffer.alloc(0)).size).toBe(0);
+    });
+
     it("rejects an unterminated scalar varint", () => {
       const bytes = Buffer.from([TAG_VARINT_FIELD_1, 0x80]);
       const error = expectDecodeRejection(() => decodeField(bytes, 0));

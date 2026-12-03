@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Guards handleNonStreamingResponse's synthetic SSE fallback (forced non-streaming
 // providers whose client asked for streaming). Previously always emitted raw OpenAI
 // chat.completion.chunk frames regardless of client format, breaking non-OpenAI
@@ -67,11 +68,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   };
 
   it("emits OpenAI chat.completion.chunk SSE frames for an OpenAI client", async () => {
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(openaiCompletion),
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     expect(text).toContain("data: ");
@@ -81,11 +82,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   });
 
   it("emits Claude-format SSE events (not raw OpenAI chunks) for a Claude client", async () => {
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(openaiCompletion),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     // Claude SSE frames are named events, never raw chat.completion.chunk objects.
@@ -96,11 +97,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   });
 
   it("preserves OpenAI usage in synthesized Claude message_delta", async () => {
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(openaiCompletion),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     const messageDelta = text.split("\n\n")
@@ -113,11 +114,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   });
 
   it("omits OpenAI-style [DONE] sentinel for Claude clients", async () => {
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(openaiCompletion),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     expect(text).toContain("event: message_stop");
@@ -127,11 +128,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   it("omits OpenAI-style [DONE] sentinel for Gemini-family clients", async () => {
     const geminiFamily = [FORMATS.GEMINI, FORMATS.ANTIGRAVITY, FORMATS.GEMINI_CLI, FORMATS.VERTEX];
     for (const sourceFormat of geminiFamily) {
-      const result = await handleNonStreamingResponse(baseOptions({
+      const result = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse(openaiCompletion),
         sourceFormat,
         targetFormat: FORMATS.OPENAI,
-      }));
+      })), runtime: chatCoreRuntime });
       const text = await result.response.text();
       expect(text, `${sourceFormat} should not emit OpenAI [DONE]`).not.toContain("data: [DONE]");
     }
@@ -152,11 +153,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 },
     };
     for (const sourceFormat of [FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.VERTEX]) {
-      const result = await handleNonStreamingResponse(baseOptions({
+      const result = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse(native),
         sourceFormat,
         targetFormat: sourceFormat,
-      }));
+      })), runtime: chatCoreRuntime });
       const text = await result.response.text();
       expect(text).toContain("native answer");
       expect(text).toContain("inlineData");
@@ -167,11 +168,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
     }
 
     const wrapped = { response: native };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(wrapped),
       sourceFormat: FORMATS.ANTIGRAVITY,
       targetFormat: FORMATS.ANTIGRAVITY,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
     expect(text).toContain("native answer");
     expect(text).toContain("inlineData");
@@ -192,11 +193,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       }],
       usage: { prompt_tokens: 4, completion_tokens: 6, total_tokens: 10 },
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(reasoningCompletion),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     expect(text).toContain("event: content_block_start");
@@ -216,13 +217,13 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       }],
     };
     const request = async (headers = {}) => {
-      const result = await handleNonStreamingResponse(baseOptions({
+      const result = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse(completion),
         sourceFormat: FORMATS.OPENAI,
         targetFormat: FORMATS.OPENAI,
         streamToClient: false,
         clientRawRequest: { endpoint: "/v1/chat/completions", headers },
-      }));
+      })), runtime: chatCoreRuntime });
       return (await result.response.json()).choices[0].message;
     };
 
@@ -242,7 +243,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         finish_reason: "stop",
       }],
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(thinkCompletion),
       provider: "minimax-cn",
       model: "MiniMax-M3",
@@ -250,7 +251,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     const body = await result.response.json();
     const msg = body.choices[0].message;
     expect(msg.reasoning_content).toBe("planning step");
@@ -275,7 +276,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         prompt_tokens_details: { cached_tokens: 3 },
       },
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(thinkCompletion),
       provider: "minimax-cn",
       model: ROUTED_MODEL,
@@ -283,7 +284,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     const body = await result.response.json();
     expect(body).toMatchObject({
       id: "msg_combo-response",
@@ -313,12 +314,12 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       stop_reason: CLAUDE_STOP.END_TURN,
       usage: { input_tokens: 2, output_tokens: 3 },
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(claudeMessage),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.CLAUDE,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     const response = await result.response.json();
 
     expect(response.id).toBe(claudeMessage.id);
@@ -337,7 +338,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       streamToClient: false,
     });
 
-    const result = await handleNonStreamingResponse(options);
+    const result = await handleNonStreamingResponse({ ...(options), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(false);
     expect(result.status).toBe(502);
@@ -348,20 +349,20 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
   it("validates before running the SenseNova response normalizer", async () => {
     const normalizeResponse = vi.spyOn(PROVIDERS.sensenova, "normalizeResponse");
     try {
-      const malformed = await handleNonStreamingResponse(baseOptions({
+      const malformed = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse({}),
         provider: "sensenova",
         sourceFormat: FORMATS.OPENAI,
         targetFormat: FORMATS.OPENAI,
         streamToClient: false,
-      }));
+      })), runtime: chatCoreRuntime });
 
       expect(malformed.success).toBe(false);
       expect(malformed.status).toBe(502);
       expect(malformed.error).toBe(INCOHERENT_NON_STREAMING_RESPONSE_MESSAGE);
       expect(normalizeResponse).not.toHaveBeenCalled();
 
-      const valid = await handleNonStreamingResponse(baseOptions({
+      const valid = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse({
           choices: [{ message: { role: "assistant", content: "", reasoning: "why" }, finish_reason: "stop" }],
         }),
@@ -369,7 +370,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         sourceFormat: FORMATS.OPENAI,
         targetFormat: FORMATS.OPENAI,
         streamToClient: false,
-      }));
+      })), runtime: chatCoreRuntime });
 
       expect(valid.success).toBe(true);
       expect(normalizeResponse).toHaveBeenCalledOnce();
@@ -401,7 +402,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         finish_reason: "stop",
       }],
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(thinkCompletion),
       provider: "minimax",
       model: "MiniMax-M3",
@@ -409,7 +410,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
       streamToClient: true,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
     expect(text.match(/once only/g)).toHaveLength(1);
     expect(text).toContain('"reasoning_content":"once only"');
@@ -434,7 +435,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         },
       ],
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(multiChoice),
       provider: "minimax",
       model: "MiniMax-M3",
@@ -442,7 +443,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
       streamToClient: true,
-    }));
+    })), runtime: chatCoreRuntime });
     const objects = (await result.response.text()).split("\n")
       .filter(line => line.startsWith("data:") && line.slice(5).trim() !== "[DONE]")
       .map(line => JSON.parse(line.slice(5).trim()));
@@ -472,12 +473,12 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         finish_reason: "stop",
       }],
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(literalCompletion),
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     const message = (await result.response.json()).choices[0].message;
     expect(message.content).toBe("<think>visible literal</think>answer");
     expect(message.reasoning_content).toBeUndefined();
@@ -493,7 +494,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         finish_reason: "stop",
       }],
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(nativeCompletion),
       provider: "minimax",
       model: "MiniMax-M3",
@@ -501,7 +502,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     const message = (await result.response.json()).choices[0].message;
     expect(message).toEqual({ role: "assistant", content: "visible answer", reasoning_content: "native reasoning" });
   });
@@ -510,11 +511,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       { text: "wrapped caption" },
       { inlineData: { mimeType: "image/png", data: "d3JhcHBlZA==" } },
     ] }, finishReason: "STOP" }] } };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(responseBody),
       sourceFormat: FORMATS.ANTIGRAVITY,
       targetFormat: FORMATS.ANTIGRAVITY,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
     expect(text).toContain("wrapped caption");
     expect(text).toContain("d3JhcHBlZA==");
@@ -526,12 +527,12 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
     // OpenAI-normalized intermediate for SSE synthesis didn't leak into the
     // ordinary non-streaming Claude-client path (which must still return the
     // translated Claude message shape, not the OpenAI intermediate).
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(openaiCompletion),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
       streamToClient: false,
-    }));
+    })), runtime: chatCoreRuntime });
     expect(result.response.headers.get("Content-Type")).toBe("application/json");
     const body = await result.response.json();
     expect(body.type).toBe("message");
@@ -573,7 +574,7 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       },
     ];
     const raw = `${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}`).join("\n\n")}\n\ndata: [DONE]\n\n`;
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(raw, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI,
@@ -626,12 +627,12 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
         modelVersion: GEMINI_MODELS[targetFormat],
         responseId: "combo-response",
       };
-      const result = await handleNonStreamingResponse(baseOptions({
+      const result = await handleNonStreamingResponse({ ...(baseOptions({
         providerResponse: makeProviderResponse(providerBody),
         sourceFormat: FORMATS.CLAUDE,
         targetFormat,
         streamToClient: false,
-      }));
+      })), runtime: chatCoreRuntime });
 
       const responseBody = await result.response.json();
       expect(responseBody.type).toBe("message");
@@ -656,11 +657,11 @@ describe("handleNonStreamingResponse: synthetic SSE respects client format", () 
       stop_reason: "tool_use",
       usage: { input_tokens: 5, output_tokens: 7 },
     };
-    const result = await handleNonStreamingResponse(baseOptions({
+    const result = await handleNonStreamingResponse({ ...(baseOptions({
       providerResponse: makeProviderResponse(claudeCompletion),
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.CLAUDE,
-    }));
+    })), runtime: chatCoreRuntime });
     const text = await result.response.text();
 
     expect(text).toContain("considering");

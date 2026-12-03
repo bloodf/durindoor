@@ -37,7 +37,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   finishActiveSession: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { applyThinking, extractThinking } = await import("../../open-sse/translator/concerns/thinkingUnified.js");
 const { translateRequest } = await import("../../open-sse/translator/index.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");

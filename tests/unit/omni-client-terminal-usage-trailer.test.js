@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -11,7 +12,7 @@ const usage = (id) => ({ id, choices: [], usage: { prompt_tokens: 12, completion
 async function run(format, parts) {
   const complete = vi.fn();
   const input = new ReadableStream({ start(controller) { for (const part of parts) controller.enqueue(new TextEncoder().encode(part)); controller.close(); } });
-  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, format, "openai", null, null, "test", "connection", { messages: [] }, complete);
+  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, format, "openai", null, null, "test", "connection", { messages: [] }, complete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const output = await new Response(input.pipeThrough(transform)).text();
   return { output, complete };
 }

@@ -1,6 +1,9 @@
 # Bedrock discovery prerequisite research
 
-Status: **RESEARCH COMPLETE; no activation or completed CODE claim.** This report
+Status: **public seam wired on 2026-12-03; see "Public integration" at the end.**
+The sections before that one are the earlier research record and describe the
+tree before the wiring. Its status then was: **RESEARCH COMPLETE; no activation
+or completed CODE claim.** This report
 describes the immutable input `0d4536d3fc125ba8eccd02d62d60fcc0b1e9fe06` as
 present in this worktree (the checkout itself is `dafa780c7fcef0b616ad89af9ea0d42c173a46ce`).
 The private SigV4 discovery implementation is already in that input. The open
@@ -139,3 +142,44 @@ native14 owner ACKs its active path and the public compatibility contract.
 If that owner confirms an existing equivalent is already wired, the successor
 write set is empty. Until then the private code is a prerequisite candidate,
 not public functionality. No code or tests are changed by this research task.
+
+## Public integration (2026-12-03)
+
+The owner acknowledged the paths for one integration unit. The "auth native14"
+label named a legacy prerequisite, resolved by the existing helper and a real
+caller seam; there is no active native14 owner.
+
+Wired:
+
+- `fetchConnectionModels` has a `bedrock` branch that calls
+  `discoverBedrockModels` with the selected connection, its resolved proxy
+  configuration and the caller's signal. `GET /api/providers/[id]/models` serves
+  it as `{ provider, connectionId, models, source, warning? }`; failures are
+  `{ error, code }` with the helper's status. `region` and `mode` are not
+  published.
+- `canDiscoverModels` has a `bedrock` branch that reuses the credential helper
+  and, for profiles, the proxy route resolution. It makes no request, database
+  read or profile resolution, so a pool-bound profile outside the `direct` and
+  `legacy` modes reports `false` even where a non-strict unusable pool would
+  fall back to a direct route.
+
+Compatibility and unchanged state:
+
+- No auth helper, credential schema, executor, registry entry, alias, service
+  kind or embedding allowlist changed. Discovered IDs are not registered.
+- Model auto-sync shares `fetchConnectionModels`, but its eligibility gate does
+  not include Bedrock, so nothing syncs or prunes a Bedrock catalog.
+- Connections with a `true` flag are now queried by the dashboard playground.
+- `native-bedrock-discovery/manifest.json` and the helper's header comment were
+  outside this unit's write set and are unchanged. Their private/unregistered
+  wording records the private port and no longer describes its imports.
+
+Evidence: `tests/unit/bedrock-model-discovery-integration.test.js` runs the real
+dispatcher, route handlers, proxy resolution and SDK signing with a mocked
+database, network transport and `fromIni`.
+
+Still unverified: the upstream and AWS limits above. No request was sent to AWS,
+and live IAM permissions, region visibility, an independent SigV4 oracle, real
+SSO/profile resolution and real proxy or relay transport are not proven. The
+`c71f...` versus `3a17f...` embedding lineage conflict is unchanged and does not
+affect the discovery pin.

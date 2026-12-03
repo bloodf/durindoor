@@ -12,6 +12,13 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { transcribeVertex } from "../services/providerParity/native-vertex-tts-stt/transcription.js";
 import { kieSttAdapter } from "../services/providerParity/native-kie-tts-stt/index.js";
 import { deapiSttAdapter } from "../services/providerParity/native-deapi-tts-stt/index.js";
+import { elevenLabsSttAdapter } from "../services/providerParity/native-elevenlabs-stt/index.js";
+import { gladiaSttAdapter } from "../services/providerParity/native-gladia-stt/index.js";
+import { GEMINI_LIVE_STT_MODEL_ID, geminiLiveConvertingSttAdapter } from "../services/providerParity/native-google-stt/index.js";
+import { mistralSttAdapter } from "../services/providerParity/native-mistral-stt/index.js";
+import { openrouterSttAdapter } from "../services/providerParity/native-openrouter-stt/index.js";
+import { revaiSttAdapter } from "../services/providerParity/native-revai-stt/index.js";
+import { speechmaticsSttAdapter } from "../services/providerParity/native-speechmatics-stt/index.js";
 
 // OpenAI-compatible transcription path appended to a user-supplied origin. The
 // resolver deliberately returns only the origin, so the route stays fixed and a
@@ -454,6 +461,20 @@ export function supportsSttTranslation(cfg, model = null) {
   return cfg?.format === "openai" && TRANSCRIPTION_SUFFIX_RE.test(cfg.baseUrl || "") && (!Array.isArray(cfg.translationModels) || cfg.translationModels.includes(model));
 }
 
+/** The registered native STT adapter for this provider and model, or null. */
+function nativeSttAdapter(provider, model, cfg) {
+  switch (provider) {
+    case "elevenlabs": return cfg.format === "elevenlabs-stt" ? elevenLabsSttAdapter : null;
+    case "gladia": return cfg.format === "gladia" ? gladiaSttAdapter : null;
+    case "gemini": return model === GEMINI_LIVE_STT_MODEL_ID ? geminiLiveConvertingSttAdapter : null;
+    case "mistral": return cfg.format === "mistral-stt" ? mistralSttAdapter : null;
+    case "openrouter": return cfg.format === "openrouter-stt" ? openrouterSttAdapter : null;
+    case "rev-ai": return cfg.format === "rev-ai" ? revaiSttAdapter : null;
+    case "speechmatics": return cfg.format === "speechmatics" ? speechmaticsSttAdapter : null;
+    default: return null;
+  }
+}
+
 /**
  * STT core handler — dispatch by sttConfig.format.
  * `kind: "translation"` targets the OpenAI-style `/audio/translations` route;
@@ -484,6 +505,15 @@ export async function handleSttCore({ provider, model, formData, credentials, st
   // adapter checks every field, refuses translations and marks billable outcomes.
   if (provider === "deapi") {
     return deapiSttAdapter.transcribe({ model, formData, credentials, kind, signal, log });
+  }
+
+  // Native transcription adapters (#2034, register-native-07-stt). Each one
+  // sends the selected key to its fixed vendor origin only, checks every field,
+  // refuses translations, bounds the upload, deadline and answer, honors the
+  // client's cancellation and marks billable outcomes as accepted jobs.
+  const nativeAdapter = nativeSttAdapter(provider, model, cfg);
+  if (nativeAdapter) {
+    return nativeAdapter.transcribe({ model, formData, credentials, kind, signal, log });
   }
 
   const translate = kind === "translation";

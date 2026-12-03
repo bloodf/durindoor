@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import registry from "../../open-sse/providers/registry/elevenlabs.js";
 import { KIE_STT_MODELS } from "../../open-sse/services/providerParity/native-kie-tts-stt/config.js";
-import { createElevenLabsSttAdapter } from "../../open-sse/services/providerParity/native-elevenlabs-stt/index.js";
+import { ELEVENLABS_STT_CONFIG, ELEVENLABS_STT_MODELS, createElevenLabsSttAdapter } from "../../open-sse/services/providerParity/native-elevenlabs-stt/index.js";
 
 function form(format = "json") {
   const body = new FormData();
@@ -78,14 +78,21 @@ describe("failure and connection boundaries", () => {
   });
 });
 
-// Isolated staging guard: registration replaces this block with public routing proof.
-describe("staged registration boundary", () => {
-  it("leaves the existing provider and KIE bare identifier untouched", () => {
-    expect(registry.sttConfig).toBeUndefined();
-    expect(registry.serviceKinds).not.toContain("stt");
+// Registration block (register-native-07-stt); public routing proof, including
+// the KIE bare identifier, lives in register-native-07-stt.test.js.
+describe("registration boundary", () => {
+  it("adds stt to the existing provider, keeps TTS and leaves the KIE bare identifier on KIE", () => {
+    expect(registry.sttConfig).toEqual({ ...ELEVENLABS_STT_CONFIG, translationModels: [] });
+    expect(registry.sttConfig.yieldToBareIds).toBe(true);
+    expect(registry.serviceKinds).toEqual(["tts", "stt"]);
+    expect(registry.ttsConfig.format).toBe("elevenlabs");
+    expect(registry.models).toEqual(ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
     expect(KIE_STT_MODELS.some((row) => row.id === "elevenlabs/speech-to-text")).toBe(true);
+    expect(registry.models.some((row) => row.id === "speech-to-text")).toBe(false);
     const core = readFileSync(new URL("../../open-sse/handlers/sttCore.js", import.meta.url), "utf8");
-    expect(core).not.toContain("native-elevenlabs-stt");
+    expect(core).toContain("native-elevenlabs-stt");
+    const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-elevenlabs-stt/registration.json", import.meta.url), "utf8"));
+    expect(registration).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
   it("bounds a stalled response body and retains accepted work", async () => {
     const fetchImpl = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"text":')); } }), { headers: { "content-type": "application/json" } });

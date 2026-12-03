@@ -1,3 +1,5 @@
+import { ELEVENLABS_STT_CONFIG, ELEVENLABS_STT_MODELS } from "../../services/providerParity/native-elevenlabs-stt/config.js";
+
 export default {
   id: "elevenlabs",
   alias: "el",
@@ -14,8 +16,13 @@ export default {
   category: "apikey",
   authType: "apikey",
   serviceKinds: [
-    "tts"
+    "tts",
+    "stt"
   ],
+  // Scribe transcription runs the native adapter (sttCore); TTS is unchanged.
+  // yieldToBareIds stays set: the bare KIE id elevenlabs/speech-to-text is KIE's.
+  models: ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
+  sttConfig: { ...ELEVENLABS_STT_CONFIG, translationModels: [] },
   ttsConfig: {
     baseUrl: "https://api.elevenlabs.io/v1/text-to-speech",
     authType: "apikey",

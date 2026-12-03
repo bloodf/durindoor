@@ -200,6 +200,22 @@ describe("snapshotEntraPolicy", () => {
   });
 });
 
+describe("database identifier safety", () => {
+  // NUL is stripped at the bind boundary, so these would address "entra:x" or "conn-1".
+  const unsafe = ["en\0tra:x", "conn-1\0", "\0", "a\nb", "a\tb", "a\u007fb", "a\u0085b"];
+
+  it.each(unsafe)("refuses %j as a template id, scope id or combo name", (value) => {
+    expect(() => selectEntraTemplateId([groupA], [{ groupId: groupA, apiKeyId: value }])).toThrow(denial("ENTRA_MAPPING_INVALID"));
+    expect(() => selectEntraTemplateId([groupA], [...mappings, { groupId: unrelated, apiKeyId: value }])).toThrow(denial("ENTRA_MAPPING_INVALID"));
+    expect(() => snapshot({}, ["conn-2", value])).toThrow(denial("ENTRA_TEMPLATE_POLICY_INVALID"));
+    expect(() => snapshot({ allowedCombos: JSON.stringify(["fast", value]) })).toThrow(denial("ENTRA_TEMPLATE_POLICY_INVALID"));
+  });
+
+  it("preserves policy fields instead of stripping them", () => {
+    expect(withPolicy({ futureNote: "line1\nline2\0" }).policy.futureNote).toBe("line1\nline2\0");
+  });
+});
+
 describe("sameEntraPolicyFingerprint", () => {
   it("never matches missing, malformed or differently versioned values", () => {
     const { fingerprint } = snapshot();

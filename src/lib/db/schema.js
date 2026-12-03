@@ -8,7 +8,8 @@ import { USAGE_DAILY_ROLLUP_TABLE } from "./helpers/usageDailyRollups.js";
 // `pg-cutover-log` migration, and check-postgres-migrations.mjs requires a
 // shared version to carry the same name in both migration sets.
 // 40 is the passkey credential table. It follows combo custom-prompt 39.
-export const SCHEMA_VERSION = 40;
+// 41 is the Entra principal binding table.
+export const SCHEMA_VERSION = 41;
 
 export const PRAGMA_SQL = `
 PRAGMA busy_timeout = 5000;
@@ -464,6 +465,25 @@ export const TABLES = {
       sessionEpoch: "TEXT NOT NULL",
       revokedAt: "TEXT NOT NULL",
     },
+  },
+  // Durable Entra principal binding (migration 041). One row per (tid, oid)
+  // pins the shadow apiKeys row that carries the principal's usage. There is
+  // deliberately no foreign key: deleting the shadow key leaves this row as a
+  // tombstone, so the principal is denied instead of silently re-provisioned
+  // with fresh counters. `lastGroups` is the sorted signed groups claim (JSON)
+  // and `fingerprint` the template authority that was cloned.
+  entraPrincipals: {
+    columns: {
+      tid: "TEXT NOT NULL",
+      oid: "TEXT NOT NULL",
+      shadowApiKeyId: "TEXT UNIQUE NOT NULL",
+      templateApiKeyId: "TEXT NOT NULL",
+      fingerprint: "TEXT NOT NULL",
+      lastGroups: "TEXT NOT NULL",
+      createdAt: "TEXT NOT NULL",
+      updatedAt: "TEXT NOT NULL",
+    },
+    primaryKey: "PRIMARY KEY (tid, oid)",
   },
   // ─── Opt-in PostgreSQL engine: cutover event log ──────────────────
   // Records every `cutover` / `rollback` / `test` event. The PG side

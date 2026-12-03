@@ -1,4 +1,5 @@
 import { NANOGPT_EMBEDDING_MODELS } from "../../services/providerParity/native-nanogpt-embedding/config.js";
+import { NANOGPT_IMAGE_MODELS } from "../../services/providerParity/native-nanogpt-image/config.js";
 
 export default {
   id: "nanogpt",
@@ -58,8 +59,12 @@ export default {
     // Native /v1/embeddings (embeddingProviders `nanogpt`). Addressed as
     // nanogpt/<id>; bare ids keep resolving to openai.
     ...NANOGPT_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
+    // Native text-to-image (imageProviders `nanogpt`), addressed as nanogpt/<id>.
+    ...NANOGPT_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" })),
   ],
   modelsFetcher: { url: "https://nano-gpt.com/api/v1/models", type: "openai" },
   passthroughModels: true,
-  serviceKinds: ["llm", "embedding"],
+  // No imageConfig: its /images/generations URL would open the OpenAI multipart
+  // /v1/images/edits passthrough, which the native adapter refuses (no input images).
+  serviceKinds: ["llm", "embedding", "image"],
 };

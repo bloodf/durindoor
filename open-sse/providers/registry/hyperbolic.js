@@ -1,4 +1,5 @@
 import { HYPERBOLIC_TTS_CONFIG, HYPERBOLIC_TTS_MODELS } from "../../services/providerParity/native-hyperbolic-tts/config.js";
+import { HYPERBOLIC_IMAGE_MODELS, HYPERBOLIC_IMAGE_SIZES, HYPERBOLIC_IMAGE_URL } from "../../services/providerParity/native-hyperbolic-image/config.js";
 
 export default {
   id: "hyperbolic",
@@ -35,13 +36,20 @@ export default {
     { id: "NousResearch/Hermes-3-Llama-3.1-70B", name: "Hermes 3 70B" },
     // Speech through the native adapter in TTS_ADAPTERS (POST /v1/audio/generation).
     ...HYPERBOLIC_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
+    // Images through the native adapter in IMAGE_ADAPTERS (POST /v1/image/generation).
+    ...HYPERBOLIC_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" })),
   ],
-  serviceKinds: ["llm", "tts"],
+  serviceKinds: ["llm", "tts", "image"],
   ttsConfig: {
     baseUrl: HYPERBOLIC_TTS_CONFIG.baseUrl,
     authType: HYPERBOLIC_TTS_CONFIG.authType,
     authHeader: HYPERBOLIC_TTS_CONFIG.authHeader,
     format: HYPERBOLIC_TTS_CONFIG.format,
     models: HYPERBOLIC_TTS_MODELS.map(({ id, name }) => ({ id, name })),
+  },
+  // Singular /image/generation: the OpenAI /images/edits passthrough never derives from it.
+  imageConfig: {
+    baseUrl: HYPERBOLIC_IMAGE_URL,
+    supportedSizes: [...HYPERBOLIC_IMAGE_SIZES],
   },
 };

@@ -11,7 +11,14 @@ export const discard = (response) => void response?.body?.cancel?.().catch(() =>
 const timeoutError = () => Object.assign(new Error("request timed out"), { name: "TimeoutError" });
 
 /** Whether a failed send provably never reached the upstream. */
-export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a
+// relay that cannot carry the request) before anything is sent.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code)
+  || PRE_SEND_PROXY_ERRORS.has(error?.message);
 
 /** A SenseNova model id of safe syntax: one path segment, no traversal, spaces, query or scheme. */
 export const isSafeSensenovaModelId = (id) => isString(id) && MODEL_ID_RE.test(id) && id !== "." && id !== "..";

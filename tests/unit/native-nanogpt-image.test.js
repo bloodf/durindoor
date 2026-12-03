@@ -1,4 +1,4 @@
-// NanoGPT native image adapter, staged and unregistered (#2034).
+// NanoGPT native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (config/imageRegistryData.ts `nanogpt`,
@@ -78,17 +78,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing nanogpt chat entry unchanged", () => {
-    expect(getImageAdapter("nanogpt")).toBeNull();
-    // register-native-08-embedding added the embedding kind; image stays off.
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding"]);
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under nanogpt and keeps the chat entry", () => {
+    expect(getImageAdapter("nanogpt")).toBe(staged.nanoGptImageAdapter);
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image"]);
+    // No imageConfig: an /images/generations URL would open the /v1/images/edits passthrough.
     expect(nanogptRegistry.imageConfig).toBeUndefined();
+    expect(nanogptRegistry.models.filter((m) => m.kind === "image").map((m) => m.id)).toEqual(["qwen-image", "z-image-turbo", "chroma", "hidream"]);
     expect(nanogptRegistry.authType).toBe("apikey");
     expect(nanogptRegistry.transport.baseUrl).toBe("https://nano-gpt.com/api/v1/chat/completions");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

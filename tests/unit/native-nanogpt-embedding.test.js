@@ -89,7 +89,8 @@ describe("canonical registration (isolated)", () => {
   it("adds the embedding kind and rows and keeps the chat entry", () => {
     expect(nanogptRegistry.id).toBe("nanogpt");
     expect(nanogptRegistry.authType).toBe("apikey");
-    expect(nanogptRegistry.serviceKinds).toEqual([...REGISTRATION.provider.existingServiceKinds, "embedding"]);
+    // register-native-10-image added the image kind after embedding.
+    expect(nanogptRegistry.serviceKinds).toEqual([...REGISTRATION.provider.existingServiceKinds, "embedding", "image"]);
     expect(nanogptRegistry.transport.baseUrl).toBe("https://nano-gpt.com/api/v1/chat/completions");
     expect(nanogptRegistry.modelsFetcher).toEqual({ url: "https://nano-gpt.com/api/v1/models", type: "openai" });
     expect(nanogptRegistry.passthroughModels).toBe(true);

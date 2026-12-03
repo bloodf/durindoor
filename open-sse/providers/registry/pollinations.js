@@ -1,3 +1,5 @@
+import { POLLINATIONS_IMAGE_MODELS } from "../../services/providerParity/native-pollinations-image/config.js";
+
 export default {
   id: "pollinations",
   priority: 60,
@@ -58,5 +60,11 @@ export default {
     { id: "qwen-large", name: "Qwen Large (Pollinations)" },
     { id: "qwen-vision", name: "Qwen Vision (Pollinations)" },
     { id: "qwen-safety", name: "Qwen Safety (Pollinations)" },
+    // Native image adapter in IMAGE_ADAPTERS (`pollinations`, `pol`), addressed
+    // as pollinations/<id>; keyless or with the saved key.
+    ...POLLINATIONS_IMAGE_MODELS.map(({ id, name, inputModalities }) => ({ id, name, kind: "image", inputModalities: [...inputModalities] })),
   ],
+  // No imageConfig: its /images/generations URL would open the OpenAI multipart
+  // /v1/images/edits passthrough outside the native adapter's bounds.
+  serviceKinds: ["llm", "image"],
 };

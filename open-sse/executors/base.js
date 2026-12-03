@@ -131,6 +131,32 @@ export function raceCallerAbort(pending, signal = null) {
 }
 
 /**
+ * Typed deadline reasons a caller can compose into its own signal.
+ *
+ * `AbortSignal.timeout()` aborts with a `TimeoutError`, and a body deadline
+ * arrives as a `BodyTimeoutError` (undici's `UND_ERR_BODY_TIMEOUT`). Both are
+ * deadlines, not generic aborts, so the executor boundary keeps their identity
+ * instead of collapsing them into a caller abort.
+ */
+export function isTypedDeadlineReason(reason) {
+  const name = reason?.name;
+  return name === "TimeoutError" || name === "BodyTimeoutError";
+}
+
+/**
+ * The executor boundary for a caller abort.
+ *
+ * A typed deadline keeps its own reason (name and code) so the caller can tell
+ * a deadline from a plain abort. Every other reason is normalized to the
+ * generic caller abort, which also redacts an arbitrary reason message: a
+ * secret carried by the reason never reaches the error surface.
+ */
+export function callerAbortBoundaryError(reason) {
+  if (isTypedDeadlineReason(reason)) return reason;
+  return requestAbortError(reason);
+}
+
+/**
  * BaseExecutor - Base class for provider executors
  */
 export class BaseExecutor {
@@ -318,7 +344,10 @@ export class BaseExecutor {
   }
 
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null, requestContext = null, attemptStartedAt = null, onProviderAttempt = null, requestPolicy = null, directFetch = null, accountFailoverAvailable = false }) {
-    if (signal?.aborted) throw requestAbortError(signal.reason);
+    // A pre-aborted caller never dispatches. The reason keeps its identity when
+    // it is a typed deadline, so a caller that already timed out sees that
+    // deadline instead of a generic abort.
+    if (signal?.aborted) throw callerAbortBoundaryError(signal.reason);
     // Callers (direct execute() calls, tests) may omit requestContext entirely.
     // Allocate a fresh per-call object so executor request-scoped metadata
     // (Grok session/req/turn ids, etc.) is always threaded, never dropped.
@@ -455,7 +484,7 @@ export class BaseExecutor {
     };
 
     for (let urlIndex = 0; urlIndex < fallbackCount; urlIndex++) {
-      if (signal?.aborted) throw requestAbortError(signal.reason);
+      if (signal?.aborted) throw callerAbortBoundaryError(signal.reason);
       // Request context carries internal, request-scoped routing metadata without
       // placing private markers on provider credentials or outbound JSON bodies.
       // Fork contract: buildHeaders(credentials, stream, requestContext, model).
@@ -712,6 +741,15 @@ export class BaseExecutor {
         dbg("FETCH", `${this.provider.toUpperCase()} ✖ ${error?.name}: ${error?.message}${isConnectTimeout ? " (connect timeout)" : ""}`);
         // A caller-initiated abort (signal aborted but NOT our connect timer) must propagate.
         if (!isConnectTimeout && (error?.name === "AbortError" || signal?.aborted)) {
+          // A typed deadline the caller composed into its own signal (an
+          // AbortSignal.timeout, a body deadline) keeps its reason identity:
+          // it is a deadline, not a generic caller abort, so it must not be
+          // relabeled with errorKind "aborted".
+          const deadlineReason = signal?.aborted ? signal.reason : null;
+          if (isTypedDeadlineReason(deadlineReason)) {
+            deadlineReason.providerAttemptStartedAt ??= sender.attemptStartedAt;
+            throw deadlineReason;
+          }
           const abortError = error?.name === "AbortError" ? error : requestAbortError(signal?.reason);
           abortError.errorKind = "aborted";
           abortError.providerAttemptStartedAt = sender.attemptStartedAt;

@@ -710,22 +710,114 @@ export function generateToolResultBody(toolResult) {
 
 // ==================== PRIMITIVE DECODING ====================
 
+// A protobuf varint carries at most a 64-bit payload, so 10 bytes is the ceiling.
+const MAX_VARINT_BYTES = 10;
+
+/**
+ * Raised when a protobuf frame cannot be decoded deterministically.
+ *
+ * Malformed input is rejected instead of being silently truncated, reinterpreted
+ * or allowed to rewind the decode position.
+ */
+export class CursorProtobufDecodeError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CursorProtobufDecodeError";
+  }
+}
+
+/**
+ * Read the varint at `offset`.
+ *
+ * The returned value keeps the historical 32-bit accumulator semantics so
+ * signed / 64-bit scalar fields keep decoding exactly as they did before. Only
+ * malformed input changes: a varint that has no bytes to read, runs off the end
+ * of the buffer (unterminated continuation bit) or is longer than 10 bytes
+ * (overflow) now throws instead of returning a partial value.
+ *
+ * @param {Uint8Array|Buffer} buffer Bytes to read from.
+ * @param {number} offset Offset of the first varint byte.
+ * @returns {[number, number]} `[value, nextOffset]`
+ */
 export function decodeVarint(buffer, offset) {
+  if (!(offset >= 0 && offset < buffer.length)) {
+    throw new CursorProtobufDecodeError(`varint at offset ${offset} has no bytes to read`);
+  }
+
   let result = 0;
   let shift = 0;
   let pos = offset;
+  let terminated = false;
 
   while (pos < buffer.length) {
+    if (pos - offset >= MAX_VARINT_BYTES) {
+      throw new CursorProtobufDecodeError(`varint at offset ${offset} exceeds ${MAX_VARINT_BYTES} bytes`);
+    }
     const b = buffer[pos];
     result |= (b & 0x7F) << shift;
     pos++;
-    if (!(b & 0x80)) break;
+    if (!(b & 0x80)) {
+      terminated = true;
+      break;
+    }
     shift += 7;
+  }
+
+  if (!terminated) {
+    throw new CursorProtobufDecodeError(`unterminated varint at offset ${offset}`);
   }
 
   return [result, pos];
 }
 
+/**
+ * Read the length prefix of a LEN (wire type 2) field.
+ *
+ * Lengths are unsigned, so the exact value is accumulated instead of reusing
+ * the 32-bit signed accumulator: a 5-byte length varint used to be
+ * reinterpreted as a negative int32, which made the field decoder rewind the
+ * cursor. Unterminated, overlong (> 10 bytes) and overflowing
+ * (> Number.MAX_SAFE_INTEGER) length varints are rejected.
+ *
+ * @param {Uint8Array|Buffer} buffer Bytes to read from.
+ * @param {number} offset Offset of the first length byte.
+ * @returns {[number, number]} `[length, nextOffset]`
+ */
+function decodeLength(buffer, offset) {
+  let value = 0n;
+  let shift = 0n;
+  let pos = offset;
+
+  while (pos < buffer.length) {
+    if (pos - offset >= MAX_VARINT_BYTES) {
+      throw new CursorProtobufDecodeError(`length varint at offset ${offset} exceeds ${MAX_VARINT_BYTES} bytes`);
+    }
+    const b = buffer[pos];
+    value |= BigInt(b & 0x7F) << shift;
+    pos++;
+    if (!(b & 0x80)) {
+      if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new CursorProtobufDecodeError(`length varint at offset ${offset} exceeds Number.MAX_SAFE_INTEGER`);
+      }
+      return [Number(value), pos];
+    }
+    shift += 7n;
+  }
+
+  throw new CursorProtobufDecodeError(`unterminated length varint at offset ${offset}`);
+}
+
+/**
+ * Read one protobuf field at `offset`.
+ *
+ * Every branch either consumes bytes or throws, so the caller always makes
+ * forward progress. Fixed-width fields must be fully present, and a LEN field
+ * must fit inside the bytes that are left.
+ *
+ * @param {Uint8Array|Buffer} buffer Bytes to read from.
+ * @param {number} offset Offset of the field tag.
+ * @returns {[number|null, number|null, *, number]} `[fieldNum, wireType, value, nextOffset]`
+ */
 export function decodeField(buffer, offset) {
   if (offset >= buffer.length) return [null, null, null, offset];
 
@@ -739,22 +831,44 @@ export function decodeField(buffer, offset) {
   if (wireType === WIRE_TYPE.VARINT) {
     [value, pos] = decodeVarint(buffer, pos);
   } else if (wireType === WIRE_TYPE.LEN) {
-    const [length, pos2] = decodeVarint(buffer, pos);
+    const [length, pos2] = decodeLength(buffer, pos);
+    const remaining = buffer.length - pos2;
+    if (length > remaining) {
+      throw new CursorProtobufDecodeError(
+        `field ${fieldNum} length ${length} exceeds the ${remaining} remaining bytes`
+      );
+    }
     value = buffer.slice(pos2, pos2 + length);
     pos = pos2 + length;
   } else if (wireType === WIRE_TYPE.FIXED64) {
+    if (pos + 8 > buffer.length) {
+      throw new CursorProtobufDecodeError(`field ${fieldNum} fixed64 is truncated`);
+    }
     value = buffer.slice(pos, pos + 8);
     pos += 8;
   } else if (wireType === WIRE_TYPE.FIXED32) {
+    if (pos + 4 > buffer.length) {
+      throw new CursorProtobufDecodeError(`field ${fieldNum} fixed32 is truncated`);
+    }
     value = buffer.slice(pos, pos + 4);
     pos += 4;
   } else {
-    value = null;
+    throw new CursorProtobufDecodeError(`field ${fieldNum} uses unsupported wire type ${wireType}`);
   }
 
   return [fieldNum, wireType, value, pos];
 }
 
+/**
+ * Decode a protobuf message into a map of field number to decoded fields.
+ *
+ * Malformed frames are rejected with a {@link CursorProtobufDecodeError}
+ * instead of being partially decoded, so a bad length can never rewind the
+ * cursor and leave the caller spinning on the same bytes.
+ *
+ * @param {Uint8Array|Buffer} data Complete message bytes.
+ * @returns {Map<number, Array<{wireType: number, value: *}>>}
+ */
 export function decodeMessage(data) {
   const fields = new Map();
   let pos = 0;
@@ -762,6 +876,14 @@ export function decodeMessage(data) {
   while (pos < data.length) {
     const [fieldNum, wireType, value, newPos] = decodeField(data, pos);
     if (fieldNum === null) break;
+
+    // A field must move the cursor forward and stay inside the buffer. Checked
+    // before the field is appended so a rejected frame never lands in the map.
+    if (!(newPos > pos && newPos <= data.length)) {
+      throw new CursorProtobufDecodeError(
+        `field ${fieldNum} did not advance the decode position (${pos} -> ${newPos})`
+      );
+    }
 
     if (!fields.has(fieldNum)) fields.set(fieldNum, []);
     fields.get(fieldNum).push({ wireType, value });
@@ -777,7 +899,9 @@ export function parseConnectRPCFrame(buffer) {
   if (buffer.length < 5) return null;
 
   const flags = buffer[0];
-  const length = buffer[1] << 24 | buffer[2] << 16 | buffer[3] << 8 | buffer[4];
+  // Unsigned 32-bit read: a signed shift turned a frame length above 2^31 into
+  // a negative number, which shortened `consumed` and let a caller rewind.
+  const length = ((buffer[1] << 24) | (buffer[2] << 16) | (buffer[3] << 8) | buffer[4]) >>> 0;
 
   if (buffer.length < 5 + length) return null;
 
@@ -1149,6 +1273,7 @@ export default {
   buildChatRequest,
   wrapConnectRPCFrame,
   generateCursorBody,
+  CursorProtobufDecodeError,
   decodeVarint,
   decodeField,
   decodeMessage,

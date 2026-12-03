@@ -13,6 +13,11 @@ const parseObject = (raw) => {
   return value;
 };
 
+// Ordinary write-stage I/O codes tolerated for bestEffort entries only.
+const OPTIONAL_WRITE_STAGE_CODES = new Set([
+  "EACCES", "EPERM", "EROFS", "ENOSPC", "EDQUOT", "EIO", "EBUSY", "ENOENT", "ENOTDIR", "EISDIR",
+]);
+
 /**
  * Shared file adapter for multi-file CLI settings routes (#2287).
  * GET/POST/DELETE responses, redaction and config mutations remain caller-owned.
@@ -21,6 +26,11 @@ const parseObject = (raw) => {
  * before directory creation or ordered atomic writes. This is not a transaction:
  * a required write failure may leave earlier writes applied; its original error
  * is propagated. No config values or error payloads are logged here.
+ * A bestEffort entry is optional at the write stage only: after every entry passes
+ * read/parse/ownership/serialization preflight, its mkdir/atomic write may fail with
+ * an ordinary I/O code (including late ENOENT/ENOTDIR/EISDIR, such as a dangling
+ * symlink to a missing folder) and later entries continue. Preflight failures,
+ * ELOOP, ownership/parse refusals and required-entry errors always propagate.
  *
  * @param {{files: Object<string, {resolvePath: Function, createParent?: boolean}>}} options
  * @returns {{readFile: (key: string) => Promise<object|null>, writeFiles: (entries: Array<{key: string, value: object, bestEffort?: boolean}>) => Promise<void>}}
@@ -87,9 +97,12 @@ export function createMultiFileSettingsRoute({ files }) {
           }
           await writeConfigAtomic(entry.filePath, entry.content);
         } catch (error) {
-          // Only ordinary write-stage OS failures are optional. Refusals,
-          // missing paths and unexpected errors retain their original identity.
-          if (!entry.bestEffort || !["EACCES", "EPERM", "EROFS", "ENOSPC", "EDQUOT", "EIO", "EBUSY"].includes(error?.code)) {
+          // Only ordinary OS failures raised by this mkdir/write stage are optional.
+          // ENOENT/ENOTDIR/EISDIR here mean the path vanished or changed shape after
+          // preflight (for example a dangling symlink whose target folder is missing).
+          // ELOOP, ownership/parse refusals, unexpected errors and every preflight or
+          // required-entry failure retain their original identity.
+          if (!entry.bestEffort || !OPTIONAL_WRITE_STAGE_CODES.has(error?.code)) {
             throw error;
           }
         }

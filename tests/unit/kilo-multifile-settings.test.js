@@ -101,6 +101,79 @@ describe("Kilo multi-file settings", () => {
     expect(fs.rename.mock.calls.some(([, target]) => target === authPath)).toBe(true);
   });
 
+  it("POST tolerates a dangling VS Code settings symlink whose target folder is missing after auth is written", async () => {
+    const missingTarget = "/private/kilo-missing/settings.json";
+    files.delete(vscodePath);
+    fs.realpath.mockImplementation(async (file) => {
+      if (file === vscodePath || file === missingTarget) throw failure("ENOENT");
+      return file;
+    });
+    fs.readlink.mockImplementation(async (file) => {
+      if (file === vscodePath) return missingTarget;
+      throw failure("ENOENT");
+    });
+    fs.writeFile.mockImplementation(async (file, content) => {
+      if (path.dirname(file) === path.dirname(missingTarget)) throw failure("ENOENT");
+      files.set(file, content);
+    });
+    const response = await apply();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, message: "Kilo Code settings applied successfully!", authPath });
+    expect(json(authPath)["openai-compatible"].apiKey).toBe(body.apiKey);
+    expect(json(authPath).other).toEqual({ apiKey: "kept-secret", text: "a,}" });
+    expect(fs.writeFile.mock.calls.some(([file]) => path.dirname(file) === path.dirname(missingTarget))).toBe(true);
+    expect(files.has(vscodePath) || files.has(missingTarget)).toBe(false);
+    expect(fs.mkdir.mock.calls).toEqual([[path.dirname(authPath), { recursive: true }]]);
+  });
+
+  it.each([["POST", "ENOENT"], ["POST", "ENOTDIR"], ["POST", "EISDIR"], ["DELETE", "ENOENT"], ["DELETE", "ENOTDIR"], ["DELETE", "EISDIR"]])(
+    "%s keeps late optional VS Code write %s best effort", async (method, code) => {
+      fs.rename.mockImplementation(async (from, to) => {
+        if (to === vscodePath) throw failure(code);
+        files.set(to, files.get(from)); files.delete(from);
+      });
+      expect((await (method === "POST" ? apply() : DELETE())).status).toBe(200);
+      expect(fs.rename.mock.calls.some(([, target]) => target === authPath)).toBe(true);
+      expect(files.get(vscodePath)).toBe('{"unrelated":{"token":"stored-secret","text":"a,}"},}');
+    });
+
+  it.each(["ENOENT", "ENOTDIR", "EISDIR"])("POST fails when the primary auth write raises %s", async (code) => {
+    fs.writeFile.mockImplementation(async (file, content) => {
+      if (path.dirname(file) === path.dirname(authPath)) throw failure(code);
+      files.set(file, content);
+    });
+    expect((await apply()).status).toBe(500);
+    expect(files.get(authPath)).toBe('{"other":{"apiKey":"kept-secret","text":"a,}"},"9router":{"baseURL":"http://9router"},}');
+    expect(fs.rename).not.toHaveBeenCalled();
+    expect(files.get(vscodePath)).toBe('{"unrelated":{"token":"stored-secret","text":"a,}"},}');
+  });
+
+  it.each(["POST", "DELETE"])("%s refuses optional preflight ENOTDIR before mutations", async (method) => {
+    fs.readFile.mockImplementation(async (file) => {
+      if (file === vscodePath) throw failure("ENOTDIR");
+      if (!files.has(file)) throw failure("ENOENT");
+      return files.get(file);
+    });
+    expect((await (method === "POST" ? apply() : DELETE())).status).toBe(500);
+    untouched();
+    expect(files.get(authPath)).toContain("kept-secret");
+  });
+
+  it.each([["POST", "ELOOP", 500], ["DELETE", "ELOOP", 500], ["POST", "foreign", 409], ["DELETE", "foreign", 409]])(
+    "%s retains optional write-stage %s refusal after preflight", async (method, kind, status) => {
+      let realpathCalls = 0, lstatCalls = 0;
+      fs.realpath.mockImplementation(async (file) => {
+        if (file === vscodePath && kind === "ELOOP" && ++realpathCalls > 1) throw failure("ELOOP");
+        return file;
+      });
+      fs.lstat.mockImplementation(async (file) => ({
+        uid: file === vscodePath && kind === "foreign" && ++lstatCalls > 2 ? process.geteuid() + 1 : process.geteuid(),
+      }));
+      expect((await (method === "POST" ? apply() : DELETE())).status).toBe(status);
+      expect(fs.rename.mock.calls.some(([, target]) => target === authPath)).toBe(true);
+      expect(fs.rename.mock.calls.some(([, target]) => target === vscodePath)).toBe(false);
+    });
+
   it.each(["POST", "DELETE"])("%s retains optional security write refusals", async (method) => {
     fs.writeFile.mockImplementation(async (file, content) => {
       if (path.dirname(file) === path.dirname(vscodePath)) throw failure("CLI_CONFIG_FOREIGN_OWNER");

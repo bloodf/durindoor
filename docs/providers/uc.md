@@ -1,5 +1,5 @@
 ---
-title: UC (uncensored.com) consumer sign-in
+title: UC (uncensored.com) consumer sign-in, chat and speech
 description: Opt-in email-code sign-in and cookie import for a consumer uncensored.com session, behind dashboard authentication. Off by default and verified with mocks only.
 status: experimental
 ---
@@ -10,7 +10,7 @@ status: experimental
 
 ## What is implemented
 
-- One provider id `uc` (alias `ucn`), category `webCookie`. Chat registers the `llm` kind and 19 persona models through one shared attachment-enabled executor. Speech remains staged.
+- One provider id `uc` (alias `ucn`), category `webCookie`. Chat registers the `llm` kind and 19 persona models through one shared attachment-enabled executor. Speech registers the `tts` kind and one voice model, `jade`, behind them.
 - An email-code sign-in: the dashboard starts a sign-in for an email address, the operator types the six-digit code, and the server harvests the durable Clerk cookie, the session id, the user id and the cookie jar.
 - A cookie import: the operator signs in to uncensored.com in their own browser and pastes the same values, which the server proves with one session-token mint before saving.
 - Both write one connection per account, identified by the user id. A second account gets its own connection; a new sign-in of a known account replaces that connection's credential.
@@ -71,6 +71,7 @@ Every failure answers a fixed message with a fixed status; no upstream body is e
 - Captcha, bot detection, device checks and multi-factor prompts are not bypassed: they end the flow as `needs_operator`.
 - A session token is minted per use and cached per account for at most two minutes; the cached token is never written to disk.
 - Chat uses the pinned persona model catalog; live model availability is unverified.
+- Speech follows the pinned socket protocol; live voice availability and quota behavior are unverified.
 
 ## Consumer persona chat
 
@@ -93,3 +94,38 @@ retries or replays a turn. Once output has streamed, failure ends SSE with
 `finish_reason: "error"`. Quota frames return 429, socket authentication failures
 return 401 and drop the cached JWT, and an interactive sign-in challenge returns
 403 `uc_auth_challenge`. Verification uses synthetic fetch and sockets only.
+
+## Consumer speech
+
+`POST /v1/audio/speech` with `uc/jade` or `ucn/jade` runs the UC speech adapter.
+It requires the same `DURINDOOR_UC_CONSUMER_SIGNIN=1` opt-in; by default it
+answers HTTP 403 `UC speech is not enabled` before it reads the credential,
+mints a token or opens a socket. The credential is the connection's
+`ucClientCookie`, `ucSid`, `ucUid` and optional `ucCookies` (also read as
+`clientCookie`/`__client`, `sid`, `uid`, `cookies`); API keys and OAuth tokens
+are never read, and the connection base URL is ignored.
+
+| Field | Supported |
+| --- | --- |
+| `model` | `jade` only |
+| `input` | 1 to 4096 characters |
+| `voice` | optional, 1-64 letters, digits, `-` or `_`; defaults to `jade` |
+| `response_format` | `mp3` only; any other named container answers 400 before the mint |
+| `speed`, `instructions`, streaming | refused with 400 |
+
+Each call mints a Clerk session token (POST to `clerk.uncensored.com`, 15-second
+deadline, 16 KiB answer cap, redirects refused), then opens one socket to
+`wss://tts-stream.chatuncensored.ai/{uid}?token=...` with only an Origin header
+and sends one `start` frame. The token is never cached across calls. The whole
+call has a 120-second deadline, the handshake 15 seconds and the idle gap 30
+seconds; frames are capped at 4 MiB and audio at 50 MiB. Only complete MP3 audio
+is returned; partial or non-MP3 audio is an error.
+
+Failures before the start frame are plain errors (401 for a refused credential,
+429 with Retry-After when rate limited, 502/504 otherwise). After the start frame
+was sent, errors carry an accepted job with unknown cost, are recorded once on
+that connection and are never replayed on another account or combo member. An
+empty answer at 100% usage answers 429. Usage records input characters; the
+`usage_update` percentage is kept as provider quota metadata. Cookies and tokens
+are redacted from every error. Verification uses a mocked fetch and a synthetic
+socket only.

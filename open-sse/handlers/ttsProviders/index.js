@@ -21,6 +21,7 @@ import { nanogptDocumentedTtsAdapter } from "../../services/providerParity/nativ
 import { pollinationsTtsAdapter } from "../../services/providerParity/native-pollinations-tts-stt/index.js";
 import { sonioxTtsAdapter } from "../../services/providerParity/native-soniox-tts-stt/index.js";
 import { dashscopeRegionalTtsAdapter } from "../../services/providerParity/native-dashscope-tts/index.js";
+import { ucTtsAdapter } from "../../services/providerParity/native-uc-tts/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
 
@@ -68,6 +69,12 @@ export const TTS_ADAPTERS = createMediaRegistry({
   // Soniox real-time speech on https://tts-rt.soniox.com only.
   soniox: sonioxTtsAdapter,
   "qwen-cloud-token-plan": dashscopeRegionalTtsAdapter,
+  // register-wave3-uc-tts. UC consumer speech: a Clerk session token minted
+  // per call from the connection's cookie, one socket to
+  // wss://tts-stream.chatuncensored.ai, mp3 only. 403 unless
+  // DURINDOOR_UC_CONSUMER_SIGNIN=1; lookups do not resolve aliases.
+  uc: ucTtsAdapter,
+  ucn: ucTtsAdapter,
 });
 
 export function getTtsAdapter(provider) {

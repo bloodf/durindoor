@@ -40,7 +40,9 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour", "grok-cli"]);
 // json or the model's own container, Xiaomi MiMo mp3/wav/json.
 // register-wave2-tts-stt: NanoGPT, Pollinations and Soniox resolve the named
 // container against their documented list and refuse the rest before submit.
-const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan"]);
+// register-wave3-uc-tts: UC answers mp3 only and refuses another named
+// container before the session-token mint.
+const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "uc", "ucn"]);
 
 async function handleTtsHandler(request) {
   await captureRequestBillingEpoch(request);

@@ -49,9 +49,10 @@ describe("register-wave3-uc-chat", () => {
     expect(result.response.status).toBe(403);
     expect((await result.response.json()).error.code).toBe("uc_disabled");
     expect(fetch).not.toHaveBeenCalled();
-    expect(uc.models).toEqual(UC_CHAT_REGISTRY_MODELS);
-    expect(uc.models).toHaveLength(19);
-    expect(uc.serviceKinds).toEqual(["llm"]);
+    // register-wave3-uc-tts appends its tts row and kind behind the chat ones.
+    expect(uc.models.slice(0, UC_CHAT_REGISTRY_MODELS.length)).toEqual(UC_CHAT_REGISTRY_MODELS);
+    expect(uc.models.filter((m) => m.kind !== "tts")).toHaveLength(19);
+    expect(uc.serviceKinds).toEqual(["llm", "tts"]);
     expect(uc.transport.executor).toBe("uc");
   });
 

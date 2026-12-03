@@ -1,3 +1,5 @@
+import { NANOGPT_EMBEDDING_MODELS } from "../../services/providerParity/native-nanogpt-embedding/config.js";
+
 export default {
   id: "nanogpt",
   alias: "nanogpt",
@@ -53,8 +55,11 @@ export default {
     { id: "longcat-2.0", name: "LongCat 2.0" },
     { id: "typesafe/jev-1.13", name: "Jev 1.13" },
     { id: "fireworks/ember-1", name: "Ember 1" },
+    // Native /v1/embeddings (embeddingProviders `nanogpt`). Addressed as
+    // nanogpt/<id>; bare ids keep resolving to openai.
+    ...NANOGPT_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
   ],
   modelsFetcher: { url: "https://nano-gpt.com/api/v1/models", type: "openai" },
   passthroughModels: true,
-  serviceKinds: ["llm"],
+  serviceKinds: ["llm", "embedding"],
 };

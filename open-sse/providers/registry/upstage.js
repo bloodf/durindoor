@@ -1,3 +1,5 @@
+import { UPSTAGE_EMBEDDING_MODELS } from "../../services/providerParity/native-upstage-embedding/config.js";
+
 export default {
   id: "upstage",
   alias: "upstage",
@@ -15,5 +17,8 @@ export default {
   models: [
     { id: "solar-pro3", name: "solar-pro3" },
     { id: "solar-mini", name: "solar-mini" },
+    // Native /v1/embeddings (embeddingProviders `upstage`).
+    ...UPSTAGE_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
   ],
+  serviceKinds: ["llm", "embedding"],
 };

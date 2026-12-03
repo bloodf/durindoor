@@ -1,7 +1,8 @@
 {
   "issue": "#2034",
   "owner": "register-native14",
-  "status": "staged-unimported-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-08-embedding",
   "source": {
     "project": "cheaper-inference/OmniRoute",
     "pullRequest": 20103,

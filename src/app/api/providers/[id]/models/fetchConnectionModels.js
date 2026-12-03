@@ -67,6 +67,20 @@ function discoverySignal(signal) {
   return signal ? AbortSignal.any([signal, deadline]) : deadline;
 }
 
+// Resolved options override stored fields, so they must carry only what resolution decided.
+// A legacy or no-pool result has empty relay, strict and env-proxy defaults: omit them to
+// keep the stored restrictions. A selected HTTP pool has no relay field: clear it so a
+// stored relay cannot replace the pool. Direct and failed bindings pass through unchanged.
+function bedrockProxyOptions(resolved) {
+  if (resolved.source === "pool") return { ...resolved, vercelRelayUrl: "" };
+  if (resolved.source !== "none" && resolved.source !== "legacy") return resolved;
+  const options = { ...resolved };
+  delete options.vercelRelayUrl;
+  delete options.strictProxy;
+  delete options.disableEnvProxy;
+  return options;
+}
+
 async function fetchCompatibleModels(connection, headersFor, proxyOptions) {
   const baseUrl = connection.providerSpecificData?.baseUrl;
   if (!baseUrl) return { error: "Missing custom base URL", status: 400 };
@@ -259,7 +273,7 @@ export async function fetchConnectionModels(connection, { requestUrl = null, sig
   // account can see: nothing is invoked, registered or retried on another account.
   if (connection.provider === "bedrock") {
     try {
-      const { models, warnings } = await discoverBedrockModels({ credentials: connection, proxyOptions, signal });
+      const { models, warnings } = await discoverBedrockModels({ credentials: connection, proxyOptions: bedrockProxyOptions(proxyOptions), signal });
       const result = { provider: connection.provider, connectionId: connection.id, models, source: "provider_api" };
       if (warnings.length > 0) result.warning = warnings.join("; ");
       return result;

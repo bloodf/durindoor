@@ -60,6 +60,70 @@ describe("monitoring widgets", () => {
     expect(host.querySelector('[role="alert"]').textContent).toContain("Invalid monitoring snapshot");
   });
 
+  it.each([204, 205])("surfaces the original JSON parser error for an empty %i response", async (status) => {
+    const parseError = new SyntaxError(`Unexpected end of JSON input (${status})`);
+    const json = vi.fn(async () => { throw parseError; });
+    const fetch = vi.fn().mockResolvedValueOnce({ ok: true, status, statusText: "", json }).mockResolvedValue({ ok: true, status: 200, json: async () => payload });
+    vi.stubGlobal("fetch", fetch);
+    await mount();
+    expect(json).toHaveBeenCalledTimes(1);
+    const alert = host.querySelector('[role="alert"]').textContent;
+    expect(alert).toContain(parseError.message);
+    expect(alert).not.toContain("Invalid monitoring snapshot");
+    expect(alert).not.toContain("HTTP");
+    expect(host.textContent).not.toContain("Online");
+    await click("Refresh");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain("Online");
+  });
+
+  it("treats a JSON null body as an invalid snapshot", async () => {
+    const json = vi.fn(async () => null);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json }));
+    await mount();
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Invalid monitoring snapshot");
+    expect(host.textContent).toContain("No measurements received.");
+  });
+
+  it("keeps the HTTP status, last snapshot and bare request options across refreshes", async () => {
+    const errorJson = vi.fn();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => payload })
+      .mockResolvedValueOnce({ ok: false, status: 500, statusText: "Server Error", json: errorJson });
+    vi.stubGlobal("fetch", fetch);
+    await mount();
+    await click("Refresh");
+    const alert = host.querySelector('[role="alert"]').textContent;
+    expect(alert).toContain("HTTP 500");
+    expect(alert).not.toContain("Server Error");
+    expect(alert).toContain("Last received measurements remain visible and may be stale.");
+    expect(host.textContent).toContain("openai · gpt-5 · Primary");
+    expect(errorJson).not.toHaveBeenCalled();
+    const [first, second] = fetch.mock.calls;
+    expect(second).toEqual(["/api/monitoring", { cache: "no-store", signal: expect.any(AbortSignal) }]);
+    expect(Object.keys(second[1]).sort()).toEqual(["cache", "signal"]);
+    expect(first[1].signal.aborted).toBe(true);
+    expect(second[1].signal).not.toBe(first[1].signal);
+    expect(second[1].signal.aborted).toBe(false);
+  });
+
+  it("does not surface an error when an empty response's parse is aborted by unmount", async () => {
+    let rejectJson;
+    const json = vi.fn(() => new Promise((_, reject) => { rejectJson = reject; }));
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204, json });
+    vi.stubGlobal("fetch", fetch);
+    await mount();
+    expect(json).toHaveBeenCalledTimes(1);
+    const { signal } = fetch.mock.calls[0][1];
+    await act(async () => root.unmount()); root = null;
+    expect(signal.aborted).toBe(true);
+    await act(async () => rejectJson(new SyntaxError("Unexpected end of JSON input")));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toBe("");
+  });
+
   it("ignores a late response after navigation", async () => {
     let resolve;
     const pending = new Promise((done) => { resolve = done; });

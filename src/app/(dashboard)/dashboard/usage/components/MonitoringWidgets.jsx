@@ -23,9 +23,11 @@ export default function MonitoringWidgets() {
   const load = useCallback(async (signal) => {
     setLoading(true);
     try {
-      // Parse successful JSON strictly; HTTP errors retain their status without reading the body.
+      // Matches the former bare fetch: HTTP errors keep their status without reading the body
+      // (skipErrorBody), and every OK body, including 204/205 (parseEmptyJson), goes through
+      // json() strictly so its original parse error surfaces instead of an invalid-snapshot error.
       const json = await api.get("/api/monitoring", {
-        cache: "no-store", signal, defaultHeaders: false, strictJson: true, skipErrorBody: true,
+        cache: "no-store", signal, defaultHeaders: false, strictJson: true, skipErrorBody: true, parseEmptyJson: true,
       });
       if (!json?.runtime || !json?.activity) throw new Error("Invalid monitoring snapshot");
       if (signal.aborted) return;

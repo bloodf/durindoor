@@ -7,6 +7,7 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { headerOnlyCancel, mediaAccounting, returnedImageUnits } from "./mediaAccounting.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";
 import { leonardoImageEditAdapter } from "../services/providerParity/native-leonardo-image-edits/index.js";
+import { syntxImageAdapter } from "../services/providerParity/native-syntx-media/index.js";
 
 // Native edit adapters, consulted before any edit config so the OpenAI
 // multipart passthrough never sees these providers. Each one takes the parsed
@@ -16,7 +17,33 @@ export const IMAGE_EDIT_ADAPTERS = createMediaRegistry({
   // Init-image ticket, token-free pinned storage upload, then a polled generation.
   leonardo: leonardoImageEditAdapter,
   leo: leonardoImageEditAdapter,
+  // Unofficial SYNTX web session, not live qualified (OmniRoute c71f0065, MIT):
+  // references are uploaded, then sent as one never-replayed design/generate.
+  syntx: { edit: editWithSyntx },
+  stx: { edit: editWithSyntx },
 });
+
+// The SYNTX adapter reads string references only and has no mask input. The
+// route also accepts `{ url }` and `{ file_id }` sources and a `mask`, which
+// the adapter would drop and still submit a billable edit. Unwrap `{ url }`;
+// refuse the rest before any network call.
+async function editWithSyntx(options) {
+  const { formData, jsonBody } = options;
+  const refuse = (message) => ({ ...createErrorResult(HTTP_STATUS.BAD_REQUEST, message), phase: "request" });
+  if (jsonBody?.mask != null || formData?.has("mask") || formData?.has("mask[]")) return refuse("SYNTX image edits do not support masks");
+  if (!jsonBody) return syntxImageAdapter.edit(options);
+
+  const body = { ...jsonBody };
+  for (const field of ["image", "images", "image_url", "image_urls"]) {
+    if (body[field] == null) continue;
+    const sources = [body[field]].flat();
+    if (!sources.every((source) => isImageSource(source) && (isString(source) || isString(source.url)))) {
+      return refuse("SYNTX image edit sources must be URL or data URI strings, or { url } objects");
+    }
+    body[field] = sources.map((source) => toImageSource(source).url);
+  }
+  return syntxImageAdapter.edit({ ...options, jsonBody: body });
+}
 
 export function getImageEditAdapter(provider) {
   return lookupMediaAdapter(IMAGE_EDIT_ADAPTERS, provider);

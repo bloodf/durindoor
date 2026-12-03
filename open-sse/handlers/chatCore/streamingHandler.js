@@ -173,14 +173,14 @@ export function buildTransformStream({ provider, sourceFormat, targetFormat, use
   if (needsCodexTranslation) {
     const codexTarget = CODEX_SOURCE_TO_TARGET[sourceFormat] || FORMATS.OPENAI;
     return {
-      stream: createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, false, runtime),
+      stream: createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI_RESPONSES, sourceFormat: codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini: false, runtime }),
       emittedFormat: codexTarget
     };
   }
 
   if (needsTranslation(targetFormat, sourceFormat) || targetFormat === FORMATS.OPENAI && isDeepSeekFamilyModel(providerBody?.model || model, provider)) {
     return {
-      stream: createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini, runtime),
+      stream: createSSETransformStreamWithLogger({ targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini, runtime }),
       emittedFormat: nativeGemini ? FORMATS.GEMINI : sourceFormat
     };
   }
@@ -188,7 +188,7 @@ export function buildTransformStream({ provider, sourceFormat, targetFormat, use
   // Passthrough: ordinary frames are forwarded as-is; recognized error envelopes
   // are sanitized and re-serialized before they reach the client.
   return {
-    stream: createPassthroughStreamWithLogger(provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, targetFormat, onCoherentTerminal, providerBody, claudeCloaked, credentials, runtime),
+    stream: createPassthroughStreamWithLogger({ provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, targetFormat, onCoherentTerminal, providerBody, claudeCloaked, credentials, runtime }),
     emittedFormat: targetFormat
   };
 }

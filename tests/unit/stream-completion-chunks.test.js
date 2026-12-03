@@ -29,17 +29,18 @@ describe("SSE completion chunk accumulation", () => {
     vi.setSystemTime(new Date("2026-09-01T12:00:00.000Z"));
     const ttftAt = Date.now();
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai",
-      null,
-      null,
-      "gpt-test",
-      "connection-1",
-      { messages: [{ role: "user", content: "hello" }] },
-      onComplete,
-      null,
-      FORMATS.OPENAI,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.OPENAI,
+      runtime: chatCoreRuntime
+    });
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const frames = Array.from({ length: 128 }, (_, index) => ({
@@ -84,9 +85,16 @@ describe("SSE completion chunk accumulation", () => {
 
   it("preserves ordered Gemini text and thinking at immediate completion and flush", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "gemini", null, null, "gemini-test", "connection-1", {}, onComplete,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      runtime: chatCoreRuntime
+    });
     const frames = [
       { candidates: [{ content: { parts: [{ text: "think-1", thought: true }, { text: "answer-1" }] } }] },
       { candidates: [{ content: { parts: [{ text: "think-2", thought: true }, { text: "answer-2" }] }, finishReason: "STOP" }] },
@@ -116,9 +124,16 @@ describe("SSE completion chunk accumulation", () => {
 
   it("completes once with an unterminated OpenAI flush tail", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai", null, null, "gpt-test", "connection-1", {}, onComplete,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      runtime: chatCoreRuntime
+    });
     const frame = {
       id: "chatcmpl-tail",
       object: "chat.completion.chunk",

@@ -82,45 +82,45 @@ async function readStream(transform, payloads) {
 
 /** Chat client ← Claude provider (formats differ → translate stream). */
 async function streamClaudeToChat(requestBody, toolNameMap, payloads) {
-  return readStream(createSSETransformStreamWithLogger(
-    FORMATS.CLAUDE,
-    FORMATS.OPENAI,
-    "test",
-    null,
+  return readStream(createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.CLAUDE,
+    sourceFormat: FORMATS.OPENAI,
+    provider: "test",
+    reqLogger: null,
     toolNameMap,
-    "m",
-    null,
-    requestBody,
-    null,
-    null,
-    "off",
-    null,
-    requestBody,
-    null,
-    false,
-    false,
-    chatCoreRuntime,
-  ), payloads);
+    model: "m",
+    connectionId: null,
+    body: requestBody,
+    onStreamComplete: null,
+    apiKey: null,
+    claudeClassifierCompat: "off",
+    onCoherentTerminal: null,
+    providerBody: requestBody,
+    credentials: null,
+    claudeCloaked: false,
+    nativeGemini: false,
+    runtime: chatCoreRuntime
+  }), payloads);
 }
 
 /** Chat client ← OpenAI provider (same-format → passthrough stream). */
 async function streamChatPassthrough(requestBody, toolNameMap, payloads) {
-  return readStream(createPassthroughStreamWithLogger(
-    "test",
-    null,
+  return readStream(createPassthroughStreamWithLogger({
+    provider: "test",
+    reqLogger: null,
     toolNameMap,
-    "m",
-    null,
-    requestBody,
-    null,
-    null,
-    FORMATS.OPENAI,
-    null,
-    requestBody,
-    false,
-    null,
-    chatCoreRuntime,
-  ), payloads);
+    model: "m",
+    connectionId: null,
+    body: requestBody,
+    onStreamComplete: null,
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI,
+    onCoherentTerminal: null,
+    providerBody: requestBody,
+    claudeCloaked: false,
+    credentials: null,
+    runtime: chatCoreRuntime
+  }), payloads);
 }
 
 afterEach(() => vi.restoreAllMocks());

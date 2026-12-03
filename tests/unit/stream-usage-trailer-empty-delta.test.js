@@ -15,8 +15,16 @@ async function run(lines) {
     },
   });
   let final = null;
-  const out = input.pipeThrough(createPassthroughStreamWithLogger("nan", null, null, "glm5.3-flash", null,
-    { messages: [{ role: "user", content: "hi" }] }, (_content, usage) => { final = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+  const out = input.pipeThrough(createPassthroughStreamWithLogger({
+    provider: "nan",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "glm5.3-flash",
+    connectionId: null,
+    body: { messages: [{ role: "user", content: "hi" }] },
+    onStreamComplete: (_content, usage) => { final = usage; },
+    runtime: chatCoreRuntime
+  }));
   const text = await new Response(out).text();
   return { text, final };
 }

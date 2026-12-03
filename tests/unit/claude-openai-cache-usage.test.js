@@ -58,8 +58,25 @@ async function drain(stream) {
 
 async function clientUsage(events) {
   const out = await drain(sse(events).pipeThrough(
-    createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude-sonnet-5-5",
-      null, null, null, null, "off", null, null, null, false, false, runtime),
+    createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.CLAUDE,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "claude",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-sonnet-5-5",
+      connectionId: null,
+      body: null,
+      onStreamComplete: null,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime
+    }),
   ));
   const chunks = out.split("\n").filter((l) => l.startsWith("data: ") && l !== "data: [DONE]").map((l) => JSON.parse(l.slice(6)));
   return chunks.filter((c) => c.usage).at(-1)?.usage;

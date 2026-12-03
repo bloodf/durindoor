@@ -1097,11 +1097,28 @@ export function createSSEStream(options = {}) {
   return transformStream;
 }
 
+function assertFactoryOptions(options, factoryName) {
+  // Only a non-null plain object passes: primitives, arrays and class instances
+  // (an old positional call's first argument) all carry another prototype.
+  const proto = options === null || options === undefined ? undefined : Object.getPrototypeOf(options);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new TypeError(`${factoryName} expects one options object`);
+  }
+}
+
 /**
- * Translate-mode wrapper around {@link createSSEStream}. Arguments are positional;
- * `runtime` is the last one and is required (see `options.runtime`).
+ * Translate-mode wrapper around {@link createSSEStream}. Takes one options
+ * object: `{ targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model,
+ * connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat,
+ * onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini,
+ * runtime }`. `runtime` is required (see `options.runtime`). The factory sets
+ * `mode`; a caller-supplied `mode` is ignored. A non-object argument throws a
+ * TypeError.
+ * @param {object} options
  */
-export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, claudeClassifierCompat = "off", onCoherentTerminal = null, providerBody = null, credentials = null, claudeCloaked = false, nativeGemini = false, runtime) {
+export function createSSETransformStreamWithLogger(options) {
+  assertFactoryOptions(options, "createSSETransformStreamWithLogger");
+  const { targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, claudeClassifierCompat = "off", onCoherentTerminal = null, providerBody = null, credentials = null, claudeCloaked = false, nativeGemini = false, runtime } = options;
   return createSSEStream({
     mode: STREAM_MODE.TRANSLATE,
     targetFormat,
@@ -1125,10 +1142,17 @@ export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, p
 }
 
 /**
- * Passthrough-mode wrapper around {@link createSSEStream}. Arguments are positional;
- * `runtime` is the last one and is required (see `options.runtime`).
+ * Passthrough-mode wrapper around {@link createSSEStream}. Takes one options
+ * object: `{ provider, reqLogger, toolNameMap, model, connectionId, body,
+ * onStreamComplete, apiKey, targetFormat, onCoherentTerminal, providerBody,
+ * claudeCloaked, credentials, runtime }`. `runtime` is required (see
+ * `options.runtime`). The factory sets `mode`; a caller-supplied `mode` is
+ * ignored. A non-object argument throws a TypeError.
+ * @param {object} options
  */
-export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, targetFormat = null, onCoherentTerminal = null, providerBody = null, claudeCloaked = false, credentials = null, runtime) {
+export function createPassthroughStreamWithLogger(options) {
+  assertFactoryOptions(options, "createPassthroughStreamWithLogger");
+  const { provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, targetFormat = null, onCoherentTerminal = null, providerBody = null, claudeCloaked = false, credentials = null, runtime } = options;
   return createSSEStream({
     mode: STREAM_MODE.PASSTHROUGH,
     targetFormat,

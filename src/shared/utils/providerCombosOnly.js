@@ -1,4 +1,4 @@
-import { isString } from "./typeChecks.js";
+import { isBoolean, isRecord, isString } from "./typeChecks.js";
 import { getProviderByAlias, resolveProviderId } from "../constants/providers.js";
 
 /** Canonical provider/node identity; node prefixes are caller-supplied, never guessed. */
@@ -49,10 +49,10 @@ const MAX_PROVIDER_ID_LENGTH = 256;
  *   not a plain object, extra keys, empty/oversized provider, or non-boolean enabled.
  */
 export function parseCombosOnlyProviderChange(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!isRecord(value)) return null;
   const keys = Object.keys(value);
   if (keys.length !== 2 || !keys.includes("provider") || !keys.includes("enabled")) return null;
-  if (!isString(value.provider) || typeof value.enabled !== "boolean") return null;
+  if (!isString(value.provider) || !isBoolean(value.enabled)) return null;
   const provider = value.provider.trim();
   if (!provider || provider.length > MAX_PROVIDER_ID_LENGTH) return null;
   return { provider, enabled: value.enabled };

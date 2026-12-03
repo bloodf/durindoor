@@ -14,7 +14,7 @@ import { effortToBudget } from "../concerns/thinking.js";
 
 // Empty prefix matches real Claude Code behavior (no tool name prefix).
 // Previously "proxy_" was used but this is a detectable fingerprint difference.
-import { isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
 const CLAUDE_OAUTH_TOOL_PREFIX = "";
 

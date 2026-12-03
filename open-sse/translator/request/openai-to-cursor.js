@@ -10,7 +10,7 @@ import { register } from "../registry.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 /**
  * Cursor's current protobuf encoder carries text and tool results, not images.

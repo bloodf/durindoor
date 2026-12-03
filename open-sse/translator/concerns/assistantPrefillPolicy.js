@@ -1,4 +1,4 @@
-import { isFunction, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 import { CLAUDE_BLOCK, ROLE } from "../schema/index.js";
 
 const ASSISTANT_CONTINUATION_PROMPT = "Continue from the assistant response above without repeating it.";

@@ -10,7 +10,7 @@
 // force-stream-config suite replaces formats/claude.js with a closed mock and
 // must keep working.
 import { CLAUDE_BLOCK } from "../schema/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /**
  * Hoist every `tool_addition` definition into `tools[]` (deduplicated by

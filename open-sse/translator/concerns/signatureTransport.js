@@ -12,7 +12,7 @@
 // constraint (^[a-zA-Z0-9_-]+$). Decoding is strictly opt-in via the prefix:
 // ids that were never encoded pass through unchanged.
 
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const SIGNATURE_ID_PREFIX = "agsig1_";
 

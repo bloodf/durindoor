@@ -40,7 +40,7 @@ import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 
 /** Stringify a tool_use input as a readable line. */
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 function toolUseToText(name, input) {
   let argStr;
   try {

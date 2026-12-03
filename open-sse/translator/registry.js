@@ -1,5 +1,5 @@
 import { FORMATS } from "./formats.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { mergeHistoricalToolIdentities } from "./response/openai-responses/historyToolIdentity.js";
 
 export const requestRegistry = new Map();

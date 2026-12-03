@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { createDsmlStreamState, isDeepSeekFamilyModel, parseDsmlToolCalls } from "../../utils/dsmlToolCalls.js";
 import { fallbackToolCallId } from "./toolCall.js";
 import { CLAUDE_STOP, OPENAI_FINISH } from "../schema/finishReasons.js";

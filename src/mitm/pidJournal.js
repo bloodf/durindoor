@@ -32,7 +32,7 @@
  */
 "use strict";
 
-const { isString } = require("../shared/utils/typeChecks.cjs");
+const { isFunction, isString } = require("../shared/utils/typeChecks.cjs");
 
 function parsePidRecord(raw) {
   const value = String(raw || "").trim();
@@ -86,7 +86,7 @@ function pidRecordsMatch(actual, expected) {
 }
 
 function resolveValue(value) {
-  return typeof value === "function" ? value() : value;
+  return isFunction(value) ? value() : value;
 }
 
 function createPidJournal(options = {}) {
@@ -116,7 +116,7 @@ function createPidJournal(options = {}) {
   };
   const snapshotApi = (name) => {
     const fn = opts[name];
-    if (typeof fn === "function") return fn;
+    if (isFunction(fn)) return fn;
     return require("./startLock")[name];
   };
   const isWindows = () => getPlatform() === "win32";

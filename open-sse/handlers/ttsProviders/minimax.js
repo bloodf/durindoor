@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 
 function hexToBase64(audioHex) {
@@ -85,8 +85,23 @@ function streamingResult(res, signal) {
   return { success: true, response: new Response(body, { headers: { "Content-Type": res.headers.get("content-type") || "text/event-stream", "Access-Control-Allow-Origin": "*" } }), accountingCompletion };
 }
 
+/**
+ * Internal, in-process dispatch guard for MiniMax speech (#2814).
+ *
+ * A trusted app route (`src/sse/handlers/tts.js`) may attach an async callback
+ * under this unregistered Symbol. Request JSON cannot carry a Symbol key, so a
+ * client body can neither supply nor replace it. The adapter removes it from the
+ * options before building the upstream body, then calls it with the exact
+ * serialized JSON payload, after the voice, model, default voice, voice_setting
+ * and timber_weights normalization and immediately before the billable fetch.
+ * A rejection stops the request before anything is sent. The callback itself
+ * never reaches the provider: it is not in the body, headers or fetch init.
+ */
+export const MINIMAX_DISPATCH_GUARD = Symbol("durindoor.minimaxDispatchGuard");
+
 // MiniMax T2A HTTP returns hex audio synchronously and SSE when stream=true.
-export default async function minimaxTts({ baseUrl, apiKey, text, modelId, voiceId, proxyOptions, ...options }) {
+export default async function minimaxTts({ baseUrl, apiKey, text, modelId, voiceId, proxyOptions, [MINIMAX_DISPATCH_GUARD]: dispatchGuard, ...options }) {
+  if (dispatchGuard !== undefined && !isFunction(dispatchGuard)) throw Object.assign(new Error("MiniMax TTS dispatch guard misconfigured"), { status: 500 });
   const { language, model: _model, input: _input, voice, response_format, responseFormat: _responseFormat, speed, signal, ...requested } = options;
   const voiceSetting = { voice_id: voice || voiceId || "English_expressive_narrator", speed: speed ?? 1, vol: 1, pitch: 0, ...(requested.voice_setting || {}) };
   const audioSetting = { sample_rate: 32000, bitrate: 128000, format: response_format || "mp3", channel: 1, ...(requested.audio_setting || {}) };
@@ -94,8 +109,11 @@ export default async function minimaxTts({ baseUrl, apiKey, text, modelId, voice
     model: modelId || "speech-2.8-hd", text, stream: false, language_boost: language || "auto", output_format: "hex",
     ...requested, voice_setting: voiceSetting, audio_setting: audioSetting,
   };
+  // Serialize once: the guard checks the same bytes the provider receives.
+  const payload = JSON.stringify(body);
+  if (dispatchGuard) await dispatchGuard(payload);
   const res = await proxyAwareFetch(baseUrl, {
-    method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` }, body: JSON.stringify(body), signal,
+    method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` }, body: payload, signal,
   }, proxyOptions);
   if (body.stream) {
     if (!res.ok) throw new Error(await res.text() || `MiniMax TTS error (${res.status})`);

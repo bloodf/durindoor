@@ -14,6 +14,13 @@ const MAX_SUCCESS_BYTES = 1024 * 1024;
 const MAX_ERROR_BYTES = 16 * 1024;
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a relay that
+// cannot carry the request) before anything is sent: never a billable submit.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || PRE_SEND_PROXY_ERRORS.has(error?.message);
 const connectionOf = (credentials) => credentials?.connectionId ?? credentials?.id ?? null;
 
 function baseAccounting(credentials) {
@@ -106,7 +113,7 @@ export async function handleDuckDuckGoFreeSearchNative({
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "DuckDuckGo search aborted" : abort.signal.aborted ? "DuckDuckGo deadline exceeded" : "DuckDuckGo search interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code) ? uncertain(failed, response?.ok ? "completed-unread" : "submit-unknown") : failed;
+    return sent && !provenUnsent(error) ? uncertain(failed, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);
     combined.removeEventListener("abort", onAbort);

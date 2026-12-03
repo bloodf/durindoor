@@ -261,16 +261,18 @@ describe("DuckDuckGo lite parser safety (source-derived + local hardening)", () 
   });
 });
 
-describe("staging state (isolated; registration promotes this block)", () => {
+describe("canonical registration (isolated)", () => {
   const root = new URL("../../", import.meta.url);
-  it("is unregistered and not imported by production registries/handlers", () => {
+  it("is registered as the keyless duckduckgo-free search provider with the native dispatch", async () => {
     const registration = JSON.parse(readFileSync(new URL("open-sse/services/providerParity/native-duckduckgo-search-search/registration.json", root), "utf8"));
-    expect(registration).toMatchObject({ registered: false, canonicalId: "duckduckgo-free", aliases: ["duckduckgo"], serviceKinds: ["webSearch"] });
+    expect(registration).toMatchObject({ registered: true, status: "registered", registeredBy: "register-native-12-search", canonicalId: "duckduckgo-free", aliases: ["duckduckgo"], serviceKinds: ["webSearch"] });
     expect(registration.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
-    for (const file of ["open-sse/providers/registry/index.js", "open-sse/handlers/search/index.js", "open-sse/handlers/search/callers.js"]) {
-      const text = readFileSync(new URL(file, root), "utf8");
-      expect(text).not.toContain("native-duckduckgo-search-search");
-      expect(text).not.toContain("duckduckgo-free");
-    }
+    const { default: entry } = await import("../../open-sse/providers/registry/duckduckgo-free.js");
+    expect(entry).toMatchObject({ id: "duckduckgo-free", alias: "duckduckgo", noAuth: true, authType: "none", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: "https://lite.duckduckgo.com/lite/", authType: "none", searchTypes: ["web"], maxMaxResults: 25 });
+    const { getNativeSearchHandler } = await import("../../open-sse/handlers/search/native.js");
+    expect(getNativeSearchHandler("duckduckgo-free")).toBeTypeOf("function");
+    // The generic JSON builder still has no HTML path for this id.
+    expect(readFileSync(new URL("open-sse/handlers/search/callers.js", root), "utf8")).not.toContain("duckduckgo-free");
   });
 });

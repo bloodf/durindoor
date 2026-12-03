@@ -255,33 +255,39 @@ describe("Kimi Search cancellation, deadlines and no replay", () => {
   });
 });
 
-// --- Staging block: the only assertions that depend on unregistered state. ---
-// Serial registration may promote this block to strict positive identity assertions.
-describe("Kimi Search staging state (unregistered)", () => {
+// --- Registration block: positive identity assertions (register-native-12-search). ---
+describe("Kimi Search registration", () => {
   const root = new URL("../../", import.meta.url).pathname;
   const dir = "open-sse/services/providerParity/native-kimi-search-search";
 
-  it("declares itself unregistered with the exact canonical id, aliases and endpoints", () => {
+  it("declares itself registered with the exact canonical id, aliases and endpoints", () => {
     const reg = JSON.parse(readFileSync(join(root, dir, "registration.json"), "utf8"));
     expect(reg).toMatchObject({
-      registered: false, canonicalId: "kimi-search", aliases: ["moonshot"], sourceAliases: ["kimi", "moonshot"],
+      registered: true, status: "registered", registeredBy: "register-native-12-search",
+      canonicalId: "kimi-search", aliases: ["moonshot"], sourceAliases: ["kimi", "moonshot"],
       serviceKinds: ["webSearch"], endpoints: { search: `POST ${URL_}`, discovery: null },
       source: { repository: "OmniRoute", commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" },
     });
     expect(Object.keys(reg.exports)).toEqual(["config.js", "adapter.js", "service.js", "index.js"]);
   });
 
-  it("is not imported by production code and no production registry has a kimi-search entry", () => {
+  it("has its own registry entry; kimi keeps its id, alias and chat-wrapped search", async () => {
+    const { default: entry } = await import("../../open-sse/providers/registry/kimi-search.js");
+    const { default: kimi } = await import("../../open-sse/providers/registry/kimi.js");
+    expect(entry).toMatchObject({ id: "kimi-search", alias: "kimi-search", aliases: ["moonshot"], category: "apikey", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: URL_, authHeader: "bearer", searchTypes: ["web"], maxMaxResults: 20 });
+    expect(kimi.alias).toBe("kimi");
+    expect(kimi.searchViaChat).toBeDefined();
     const hits = [];
     const walk = (d) => {
       for (const name of readdirSync(d)) {
         const p = join(d, name);
         if (name === "node_modules" || p.includes("providerParity/native-kimi-search-search")) continue;
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-kimi-search-search|["']kimi-search["']/.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
+        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-kimi-search-search/.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
       }
     };
     walk(join(root, "open-sse")); walk(join(root, "src"));
-    expect(hits).toEqual([]);
+    expect(hits.sort()).toEqual(["open-sse/handlers/search/native.js", "open-sse/providers/registry/kimi-search.js"]);
   });
 });

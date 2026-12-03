@@ -1,3 +1,5 @@
+import { MISTRAL_STT_CONFIG, MISTRAL_STT_MODELS } from "../../services/providerParity/native-mistral-stt/config.js";
+
 export default {
   id: "mistral",
   priority: 80,
@@ -30,7 +32,10 @@ export default {
     { id: "codestral-latest", name: "Codestral" },
     { id: "mistral-medium-latest", name: "Mistral Medium 3.5" },
     { id: "mistral-embed", name: "Mistral Embed", kind: "embedding" },
+    ...MISTRAL_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
   ],
-  serviceKinds: ["llm","imageToText","embedding"],
+  serviceKinds: ["llm","imageToText","embedding","stt"],
+  // Voxtral transcription runs the native adapter (sttCore); no translations.
+  sttConfig: { ...MISTRAL_STT_CONFIG, translationModels: [] },
   embeddingConfig: { baseUrl: "https://api.mistral.ai/v1/embeddings", authType: "apikey", authHeader: "bearer" },
 };

@@ -1,4 +1,5 @@
 import { keepAbortChain } from "@/shared/utils/abortChain.js";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { credentialDispatchSnapshot } from "@/shared/utils/credentialFingerprint.js";
 import { modelKindError } from "./modelKind.js";
 import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from "../utils/requestCorrelation.js";
@@ -13,6 +14,7 @@ import { handleSttCore } from "open-sse/handlers/sttCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
+import REGISTRY from "open-sse/providers/registry/index.js";
 import * as log from "../utils/logger.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import { nativeUsageFromValue } from "../services/nativeUsage.js";
@@ -97,7 +99,27 @@ async function handleAdmittedStt(request, formData, kind, modelStr, { settings, 
   return handleSingleModelStt(formData, modelStr, kind, request, apiKey, apiKeyAuth.apiKeyId, billingEpoch);
 }
 
+/**
+ * Exact bare STT model IDs win over provider-prefix parsing when the prefix
+ * provider opts in with sttConfig.yieldToBareIds: KIE's bare
+ * "elevenlabs/speech-to-text" stays on KIE, while el/scribe_v1 and
+ * elevenlabs/scribe_v1 (ElevenLabs' own rows) stay native ElevenLabs.
+ */
+function yieldBareSttModel(modelStr) {
+  if (!isString(modelStr)) return modelStr;
+  const slash = modelStr.indexOf("/");
+  if (slash < 1) return modelStr;
+  const prefix = modelStr.slice(0, slash);
+  const owner = REGISTRY.find((entry) => entry.id === prefix);
+  if (!owner?.sttConfig?.yieldToBareIds) return modelStr;
+  const rest = modelStr.slice(slash + 1);
+  if ((owner.models || []).some((row) => row.id === rest && row.kind === "stt")) return modelStr;
+  const bare = REGISTRY.find((entry) => entry.id !== prefix && entry.sttConfig && (entry.models || []).some((row) => row.id === modelStr && row.kind === "stt"));
+  return bare ? `${bare.id}/${modelStr}` : modelStr;
+}
+
 async function handleSingleModelStt(formData, modelStr, kind, request, apiKey, apiKeyId, billingEpoch) {
+  modelStr = yieldBareSttModel(modelStr);
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
   const { provider, model } = modelInfo;

@@ -1,4 +1,4 @@
-// Mistral native transcription (STT) adapter, staged and unregistered
+// Mistral native transcription (STT) adapter, registered
 // (#2034). Closed mocks only: every request goes to an injected transport, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (audioRegistry.ts `mistral` transcription row,
@@ -86,12 +86,13 @@ function form(entries, file = new File([WAV], "clip.wav", { type: "audio/wav" })
 const run = (adapter, extra = {}) => adapter.transcribe({ model: MODEL, formData: form([]), credentials: CRED_A, ...extra });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Mistral stt staging state (promote at registration)", () => {
-  it("is not registered: the mistral registry entry has no stt kind, sttConfig or stt models", () => {
-    expect(mistralRegistry.serviceKinds).not.toContain("stt");
-    expect(mistralRegistry.sttConfig).toBeUndefined();
-    expect(mistralRegistry.models.some((m) => m.kind === "stt")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+describe("Mistral stt canonical registration", () => {
+  it("is registered: the mistral registry entry carries the stt kind, sttConfig and stt models", () => {
+    expect(mistralRegistry.serviceKinds).toEqual(["llm", "imageToText", "embedding", "stt"]);
+    expect(mistralRegistry.sttConfig).toEqual({ ...staged.MISTRAL_STT_CONFIG, translationModels: [] });
+    expect(supportsSttTranslation(mistralRegistry.sttConfig, staged.MISTRAL_STT_MODELS[0].id)).toBe(false);
+    expect(mistralRegistry.models.filter((m) => m.kind === "stt")).toEqual(staged.MISTRAL_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 

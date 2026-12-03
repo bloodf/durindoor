@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
-import { assertWriterOwnsTarget, readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { createMultiFileSettingsRoute } from "@/lib/cliTools/multiFileSettingsRoute";
 import path from "path";
 import os from "os";
 
@@ -33,9 +33,23 @@ const checkInstalled = async () => {
   }
 };
 
-const readJson = (filePath) => readExistingConfig(filePath, (content) =>
-  JSON.parse(content.replace(/,(\s*[}\]])/g, "$1"))
-);
+// The shared adapter owns JSONC validation, ownership preflight and ordered atomic
+// writes. Route responses and the Kilo-owned keys remain local; VS Code is optional
+// and its directories must never be created for a CLI-only installation.
+const settings = createMultiFileSettingsRoute({ files: {
+  auth: { resolvePath: getAuthPath },
+  vscode: { resolvePath: getVscodeSettingsPath, createParent: false },
+} });
+
+const hasVscodeParent = async () => {
+  try {
+    await fs.access(path.dirname(getVscodeSettingsPath()));
+    return true;
+  } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+};
 
 const has9RouterConfig = (auth) => {
   if (!auth) return false;
@@ -51,7 +65,7 @@ export async function GET() {
     if (!installed) {
       return NextResponse.json({ installed: false, settings: null, message: "Kilo Code CLI is not installed" });
     }
-    const auth = await readJson(getAuthPath());
+    const auth = await settings.readFile("auth");
     return NextResponse.json({
       installed: true,
       settings: { auth: auth ? Object.keys(auth) : [] },
@@ -71,29 +85,21 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
     }
 
-    await fs.mkdir(getDataDir(), { recursive: true });
-
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
-    const auth = (await readJson(getAuthPath())) || {};
+    const auth = (await settings.readFile("auth")) || {};
     auth["openai-compatible"] = {
       type: "api-key",
       apiKey,
       baseUrl: normalizedBaseUrl,
       model,
     };
-    await readJson(getVscodeSettingsPath());
-    // Refuse a foreign target before changing either settings file.
-    await Promise.all([getAuthPath(), getVscodeSettingsPath()].map(assertWriterOwnsTarget));
-    await writeConfigAtomic(getAuthPath(), JSON.stringify(auth, null, 2));
-
-    // Best-effort: update VS Code extension settings
-    try {
-      const vscode = (await readJson(getVscodeSettingsPath())) || {};
-      vscode["kilocode.customProvider"] = { name: "DurinDoor", baseURL: normalizedBaseUrl, apiKey };
-      vscode["kilocode.defaultModel"] = model;
-      await writeConfigAtomic(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
-    } catch (error) { if (error?.code === "CLI_CONFIG_PARSE_ERROR") throw error; /* VS Code settings not writable */ }
+    const vscode = (await settings.readFile("vscode")) || {};
+    vscode["kilocode.customProvider"] = { name: "DurinDoor", baseURL: normalizedBaseUrl, apiKey };
+    vscode["kilocode.defaultModel"] = model;
+    const entries = [{ key: "auth", value: auth }];
+    if (await hasVscodeParent()) entries.push({ key: "vscode", value: vscode, bestEffort: true });
+    await settings.writeFiles(entries);
 
     return NextResponse.json({ success: true, message: "Kilo Code settings applied successfully!", authPath: getAuthPath() });
   } catch (error) {
@@ -104,25 +110,20 @@ export async function POST(request) {
 
 export async function DELETE() {
   try {
-    const auth = await readJson(getAuthPath());
+    const auth = await settings.readFile("auth");
     if (!auth) {
       return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
     delete auth["openai-compatible"];
     delete auth["9router"];
-    await readJson(getVscodeSettingsPath());
-    // Refuse a foreign target before changing either settings file.
-    await Promise.all([getAuthPath(), getVscodeSettingsPath()].map(assertWriterOwnsTarget));
-    await writeConfigAtomic(getAuthPath(), JSON.stringify(auth, null, 2));
-
-    try {
-      const vscode = await readJson(getVscodeSettingsPath());
-      if (vscode) {
-        delete vscode["kilocode.customProvider"];
-        delete vscode["kilocode.defaultModel"];
-        await writeConfigAtomic(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
-      }
-    } catch (error) { if (error?.code === "CLI_CONFIG_PARSE_ERROR") throw error; /* ignore */ }
+    const vscode = await settings.readFile("vscode");
+    const entries = [{ key: "auth", value: auth }];
+    if (vscode) {
+      delete vscode["kilocode.customProvider"];
+      delete vscode["kilocode.defaultModel"];
+      entries.push({ key: "vscode", value: vscode, bestEffort: true });
+    }
+    await settings.writeFiles(entries);
 
     return NextResponse.json({ success: true, message: "DurinDoor settings removed from Kilo Code" });
   } catch (error) {

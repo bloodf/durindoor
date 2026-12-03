@@ -57,6 +57,26 @@ export function installLifecycleHarness({
   redirectRemovalError = null,
   dnsRemovalError = null,
 }) {
+  const helperCalls = {};
+  for (const [file, factory] of [
+    ["pidJournal", "createPidJournal"],
+    ["redirectJournal", "createRedirectJournalStore"],
+    ["healthProbe", "createHealthProbe"],
+    ["settingsAdapter", "createSettingsAdapter"],
+    ["trustRotation", "createTrustRotation"],
+  ]) {
+    const modulePath = `../../src/mitm/${file}.js`;
+    const actual = require(modulePath);
+    cacheModule(modulePath, {
+      ...actual,
+      [factory]: (options) => {
+        const operations = actual[factory](options);
+        helperCalls[file] = Object.fromEntries(Object.entries(operations).map(([name, operation]) =>
+          [name, vi.fn(operation)]));
+        return helperCalls[file];
+      },
+    }, restorers);
+  }
   const dataDir = path.join(tmpDir, "data");
   const mitmDir = path.join(dataDir, "mitm");
   const commands = [];
@@ -308,6 +328,7 @@ export function installLifecycleHarness({
 
   return {
     child,
+    helperCalls,
     setHealthNonce(value) { healthServerNonce = value; },
     setPublicHealthFailure(value) { publicHealthFailure = value; },
     commands,

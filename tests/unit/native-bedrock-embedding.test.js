@@ -8,14 +8,19 @@ const vector = (width = 1024) => Array(width).fill(0.25);
 const json = (body, status = 200, headers) => new Response(JSON.stringify(body), { status, headers });
 const success = () => json({ embedding: vector(), inputTextTokenCount: 4 });
 const call = (fetch, { model = MODEL, body = {}, credentials = { apiKey: "key-a" }, signal, timeoutMs } = {}) => createBedrockEmbeddingAdapter({ fetch, timeoutMs }).embed({ model, body: { input: "hello", ...body }, credentials, signal });
-// Staging-only assertions; registration may replace ONLY this block.
-describe("isolated staging state", () => {
-  it("has no production registration and preserves chat aliases/auth", () => {
-    expect(getEmbeddingAdapter("bedrock")).toBeNull();
-    expect(getEmbeddingAdapter("br")).toBeNull();
+// Registration block: the positive registry identity checks.
+describe("canonical registration", () => {
+  it("registers bedrock and br embeddings and preserves chat aliases/auth", () => {
+    const adapter = getEmbeddingAdapter("bedrock");
+    expect(adapter).toBeTruthy();
+    expect(adapter.provider).toBe("bedrock");
+    expect(getEmbeddingAdapter("br")).toBe(adapter);
     expect(registry.aliases).toContain("br");
     expect(registry.credentialForm).toBe("aws");
     expect(registry.apiKeyOptionalWith).toBe("profile");
+    expect(registry.serviceKinds).toEqual(["llm", "embedding"]);
+    expect(registry.models.filter((m) => m.kind === "embedding")).toEqual(BEDROCK_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })));
+    expect(registry.models.filter((m) => !m.kind).length).toBeGreaterThan(0);
   });
 });
 describe("native embedding wire contracts", () => {

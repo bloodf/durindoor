@@ -1,4 +1,4 @@
-// Mixedbread native embeddings adapter, staged and unregistered (#2034).
+// Mixedbread native embeddings adapter, registered by register-native-08-embedding (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (embeddingRegistry.ts `mixedbread`, handlers/embeddings.ts,
@@ -18,8 +18,8 @@ import {
 } from "../../open-sse/services/providerParity/native-mixedbread-embedding/index.js";
 import { EMBEDDING_ADAPTERS, getEmbeddingAdapter } from "../../open-sse/handlers/embeddingProviders/index.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
-import registryEntries from "../../open-sse/providers/registry/index.js";
-import { PROVIDERS, PROVIDER_MEDIA, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
+import mixedbreadRegistry from "../../open-sse/providers/registry/mixedbread.js";
+import { PROVIDERS } from "../../open-sse/providers/index.js";
 
 const ORIGIN = "https://api.mixedbread.com";
 const URL_ = `${ORIGIN}/v1/embeddings`;
@@ -80,24 +80,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no mixedbread embedding adapter is reachable", () => {
-    expect(getEmbeddingAdapter("mixedbread")).toBeNull();
-    expect(Object.keys(EMBEDDING_ADAPTERS)).not.toContain("mixedbread");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Isolated registration block: the positive registry identity checks. Every
+// other block works staged or registered. The generated registry index is
+// written by a later unit, so the new entry is imported directly here.
+describe("canonical registration (isolated)", () => {
+  it("registers the mixedbread embedding adapter under its canonical id only", () => {
+    expect(getEmbeddingAdapter("mixedbread")).toBe(mixedbreadEmbeddingAdapter);
+    expect(Object.keys(EMBEDDING_ADAPTERS)).toContain("mixedbread");
+    // mxbai stays a UI alias; no new embeddings prefix is claimed.
+    expect(getEmbeddingAdapter("mxbai")).toBeNull();
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-08-embedding");
   });
 
-  it("adds no mixedbread or mxbai provider, model or media entry yet", () => {
-    for (const id of ["mixedbread", "mxbai"]) {
-      expect(getEmbeddingAdapter(id)).toBeNull();
-      expect(PROVIDERS[id]).toBeUndefined();
-      expect(PROVIDER_MODELS[id]).toBeUndefined();
-      expect(PROVIDER_MEDIA[id]).toBeUndefined();
-    }
-    expect(registryEntries.find((e) => e.id === "mixedbread" || e.alias === "mxbai" || e.uiAlias === "mxbai")).toBeUndefined();
-    expect(REGISTRATION.provider.existingRegistryEntry).toBeNull();
+  it("adds a new embeddings-only provider entry built from the staged definition", () => {
+    const def = staged.MIXEDBREAD_PROVIDER_DEFINITION;
+    expect(mixedbreadRegistry).toEqual({
+      ...def,
+      display: { ...def.display },
+      models: def.models.map((m) => ({ ...m })),
+      serviceKinds: ["embedding"],
+      embeddingConfig: { ...def.embeddingConfig },
+    });
+    expect(Object.isFrozen(mixedbreadRegistry)).toBe(false);
+    expect(mixedbreadRegistry.transport).toBeNull();
+    // No chat transport: the chat provider table never lists it.
+    for (const id of ["mixedbread", "mxbai"]) expect(PROVIDERS[id]).toBeUndefined();
   });
 });
 

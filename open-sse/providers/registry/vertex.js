@@ -12,6 +12,11 @@ const VIDEO_MODELS = [
   { id: "veo-3.1-generate-001", name: "Veo 3.1 (Vertex)", kind: "video", params: ["duration", "aspect_ratio", "negative_prompt"] },
   { id: "veo-3.1-fast-generate-001", name: "Veo 3.1 Fast (Vertex)", kind: "video", params: ["duration", "aspect_ratio", "negative_prompt"] },
 ];
+import { VERTEX_EMBEDDING_MODELS } from "../../services/providerParity/native-vertex-embedding/config.js";
+
+// Native predict embeddings (embeddingProviders `vertex`): explicit
+// service-account JSON only. No price is inferred.
+const EMBEDDING_MODELS = VERTEX_EMBEDDING_MODELS.map(({ id, dimensions }) => ({ id, name: `${id} (Vertex)`, kind: "embedding", dimensions }));
 const MUSIC_MODELS = [
   { id: "lyria-002", name: "Lyria 2 (Vertex)", kind: "music", params: ["negative_prompt", "seed", "sample_count"] },
 ];
@@ -55,8 +60,9 @@ export default {
     { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
     ...VIDEO_MODELS,
     ...MUSIC_MODELS,
+    ...EMBEDDING_MODELS,
   ],
-  serviceKinds: ["llm", "imageToText", "video", "tts", "stt", "music"],
+  serviceKinds: ["llm", "imageToText", "video", "tts", "stt", "music", "embedding"],
   // Gemini speech through generateContent; WAV, PCM or JSON only.
   ttsConfig: {
     baseUrl: SOURCE_BASE_URL,

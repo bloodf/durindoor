@@ -83,7 +83,8 @@ afterEach(() => {
 describe("staging state (isolated)", () => {
   it("stays unregistered and leaves the existing nanogpt chat entry unchanged", () => {
     expect(getImageAdapter("nanogpt")).toBeNull();
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm"]);
+    // register-native-08-embedding added the embedding kind; image stays off.
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding"]);
     expect(nanogptRegistry.imageConfig).toBeUndefined();
     expect(nanogptRegistry.authType).toBe("apikey");
     expect(nanogptRegistry.transport.baseUrl).toBe("https://nano-gpt.com/api/v1/chat/completions");

@@ -341,7 +341,7 @@ describe("registration identity", () => {
     expect(agnesRegistry.videoConfig).toBeUndefined();
 
     expect(vertexRegistry).toMatchObject({ id: "vertex", alias: "vertex", aliases: ["vx"], transport: { baseUrl: "https://aiplatform.googleapis.com", format: "vertex" } });
-    expect(vertexRegistry.serviceKinds).toEqual(["llm", "imageToText", "video", "tts", "stt", "music"]);
+    expect(vertexRegistry.serviceKinds).toEqual(["llm", "imageToText", "video", "tts", "stt", "music", "embedding"]);
     expect(vertexRegistry.models.filter((row) => !row.kind).map((row) => row.id)).toEqual(["gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-2.5-flash"]);
     expect(vertexRegistry.ttsConfig).toMatchObject({ format: VERTEX_TTS_CONFIG.format, defaultModel: VERTEX_TTS_CONFIG.defaultModel, defaultVoice: "Kore", models: VERTEX_TTS_CONFIG.models.map(({ id, name }) => ({ id, name })) });
     expect(vertexRegistry.sttConfig).toMatchObject({ format: VERTEX_STT_CONFIG.format, models: VERTEX_STT_CONFIG.models.map(({ id, name }) => ({ id, name })) });

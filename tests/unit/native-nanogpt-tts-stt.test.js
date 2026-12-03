@@ -96,11 +96,12 @@ async function sentForm(call) {
 describe("NanoGPT tts/stt staging state (promote at registration)", () => {
   it("is not registered: no TTS adapter, the existing entry serves chat only", () => {
     expect(Object.hasOwn(TTS_ADAPTERS, "nanogpt")).toBe(false);
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm"]);
+    // register-native-08-embedding added the embedding kind; tts/stt stay off.
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding"]);
     expect(nanogptRegistry.ttsConfig).toBeUndefined();
     expect(nanogptRegistry.sttConfig).toBeUndefined();
     expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(REGISTRATION.provider.existingServiceKinds).toEqual(nanogptRegistry.serviceKinds);
+    expect([...REGISTRATION.provider.existingServiceKinds, "embedding"]).toEqual(nanogptRegistry.serviceKinds);
   });
 });
 

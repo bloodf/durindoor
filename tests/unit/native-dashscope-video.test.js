@@ -129,14 +129,14 @@ describe("registration state", () => {
       expect(getVideoGenerationAdapter(id)).toBe(adapter);
       expect(getVideoGenerationAdapter(ALIASES[id])).toBe(adapter);
       const registry = REGISTRIES[id];
-      expect(registry.serviceKinds).toEqual(["llm", "image", "video"]);
+      expect(registry.serviceKinds).toEqual(id === "qwen-cloud-token-plan" ? ["llm", "image", "video", "tts"] : ["llm", "image", "video"]);
       // No async job API: these identities serve /v1/video/generations only.
       expect(registry.videoConfig).toBeUndefined();
       const rows = registry.models.filter((model) => model.kind === "video");
       expect(rows.map((row) => row.id)).toEqual(MODELS[id]);
       expect(rows.map((row) => row.name)).toEqual(DASHSCOPE_VIDEO_IDENTITIES[id].models.map((model) => model.name));
       // New rows stay behind the existing chat rows and repeat no id of the entry.
-      expect(registry.models.slice(-rows.length)).toEqual(rows);
+      expect(registry.models.filter((model) => model.kind !== "tts").slice(-rows.length)).toEqual(rows);
       expect(new Set(registry.models.map((row) => row.id)).size).toBe(registry.models.length);
     }
     // `alibaba`/`ali` keep the integrated client, its origins and its own rows:

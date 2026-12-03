@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Runtime evidence for #2034. Network and persistence are synthetic; selection,
 // classification, quota parsing, retry and refresh coordination are production code.
 import "../translator/registerAll.js";
@@ -492,12 +493,12 @@ describe("streaming handler work-evidence tap", () => {
     const onEmptyStream = vi.fn();
     const ctx = { provider, model: MODEL, connectionId: "account-a", requestStartTime: Date.now(), body: { messages: [] },
       stream: true, clientRawRequest: { endpoint: "/v1/chat/completions" }, reqTag: "T", log: null, onEmptyStream };
-    const callbacks = buildOnStreamComplete(ctx);
+    const callbacks = buildOnStreamComplete({ ...(ctx), runtime: chatCoreRuntime });
     const providerResponse = new Response(new ReadableStream({ start(controller) {
       for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
       controller.close();
     } }), { headers: { "content-type": "text/event-stream" } });
-    const result = await handleStreamingResponse({ ...ctx, providerResponse, sourceFormat: "openai", targetFormat: "openai",
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime, ...ctx, providerResponse, sourceFormat: "openai", targetFormat: "openai",
       streamController: createStreamController({ provider, model: MODEL }), onStreamComplete: callbacks.onStreamComplete,
       onStreamAbandoned: callbacks.onStreamAbandoned, streamDetailId: callbacks.streamDetailId });
     const text = await result.response.text();

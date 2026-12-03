@@ -41,7 +41,7 @@ import { POST as testConnection } from "@/app/api/providers/[id]/test/route.js";
 import { canDiscoverModels } from "@/app/api/providers/route.js";
 import { GET as listModels } from "@/app/api/providers/[id]/models/route.js";
 import { getExecutor } from "open-sse/executors/index.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { parseModel } from "open-sse/services/model.js";
 import { initTranslators } from "open-sse/translator/index.js";
 import { __setOriginalFetchForTesting } from "open-sse/utils/proxyFetch.js";

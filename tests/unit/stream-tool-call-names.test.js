@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -35,9 +36,9 @@ const toolDelta = (call) => line({ choices: [{ index: 0, delta: { tool_calls: [c
 const FINISH = line({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] });
 
 const passthrough = (onStreamComplete) =>
-  createPassthroughStreamWithLogger("deepseek", null, null, "m", null, { messages: [] }, onStreamComplete, null, FORMATS.OPENAI);
+  createPassthroughStreamWithLogger("deepseek", null, null, "m", null, { messages: [] }, onStreamComplete, null, FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime);
 const translate = (onStreamComplete) =>
-  createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "openai", null, null, "m", null, { messages: [] }, onStreamComplete);
+  createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "openai", null, null, "m", null, { messages: [] }, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
 
 describe("tool call names reach onStreamComplete", () => {
   it("passthrough: captures a single OpenAI-shaped tool call name", async () => {
@@ -83,7 +84,7 @@ describe("tool call names reach onStreamComplete", () => {
       "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"search\"}}\n\n",
       "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n",
       "data: {\"type\":\"message_stop\"}\n\n",
-    ], (cb) => createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "claude", null, null, "m", null, { messages: [] }, cb));
+    ], (cb) => createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "claude", null, null, "m", null, { messages: [] }, cb, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
     expect(captured.toolCallNames).toEqual(["search"]);
   });
 });

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import https from "node:https";
@@ -83,7 +84,7 @@ async function consume(finiteChunks) {
   const onRequestSuccess = vi.fn();
   const onTransportComplete = vi.fn();
   const onTransportError = vi.fn();
-  const completion = buildOnStreamComplete({
+  const completion = buildOnStreamComplete({ runtime: chatCoreRuntime,
     provider: "openai", model: "gpt-test", connectionId: "fixture-e06",
     requestStartTime: Date.now(), body, stream: true,
     apiKey: "client-usage-e06", onRequestSuccess,
@@ -109,7 +110,7 @@ async function consume(finiteChunks) {
       timer = setTimeout(() => reject(new Error("E-06 final Response EOF deadline exceeded")), 1000);
     });
     const drain = async () => {
-      const result = await handleStreamingResponse({
+      const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
         ...completion, providerResponse, provider: "openai", model: "gpt-test",
         sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI,
         body, stream: true, requestStartTime: Date.now(), connectionId: "fixture-e06",

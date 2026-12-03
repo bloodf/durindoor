@@ -43,7 +43,7 @@ vi.mock("../../open-sse/handlers/chatCore/compressionHook.js", async (importOrig
   runCompressionSeam: runCompressionSeamMock,
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const {
   resolveTokenSaverEnabled,
   TOKEN_SAVER_PRIMARY_HEADER,

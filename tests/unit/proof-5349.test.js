@@ -1,3 +1,4 @@
+const runtime = { appendRequestLog: vi.fn().mockResolvedValue(undefined) };
 // Offline proof for the frozen upstream 9router #5349 head
 // (b106700c2ee78c18c0eeac09072a7ef10f9f2e07, base 1fe586bb1cf35e1ed0cb2150a8ef7d1db040b21d).
 //
@@ -22,7 +23,7 @@
 // keeps a Map of index -> id and back-fills that id onto every continuation
 // fragment. The fork's contract is asserted as implemented (continuations carry
 // no id of their own); see internal/docs/port-reports/qual-5349.md.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { ensureStreamToolCallIds } from "../../open-sse/utils/streamHelpers.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
@@ -52,7 +53,7 @@ async function runStream(options, chunks, splitBytes) {
   const bytes = new TextEncoder().encode(
     chunks.map(c => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n",
   );
-  const stream = createSSEStream(options);
+  const stream = createSSEStream({ ...options, runtime: runtime });
   const read = new Response(stream.readable).text();
   const writer = stream.writable.getWriter();
   const stride = splitBytes ? 7 : bytes.length;
@@ -84,7 +85,7 @@ async function runClaudeStream(options, chunks, splitBytes) {
   const bytes = new TextEncoder().encode(
     chunks.map(c => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n",
   );
-  const stream = createSSEStream(options);
+  const stream = createSSEStream({ ...options, runtime: runtime });
   const read = new Response(stream.readable).text();
   const writer = stream.writable.getWriter();
   const stride = splitBytes ? 7 : bytes.length;

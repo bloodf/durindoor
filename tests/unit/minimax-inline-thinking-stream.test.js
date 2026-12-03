@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -31,7 +32,7 @@ async function runPassthrough({ provider, model, frames }) {
     null,
     null,
     FORMATS.OPENAI,
-  ));
+  undefined, undefined, undefined, undefined, chatCoreRuntime));
   return new Response(transformed).text();
 }
 
@@ -64,7 +65,7 @@ describe("MiniMax passthrough streaming inline thinking", () => {
       null,
       null,
       FORMATS.OPENAI,
-    );
+    undefined, undefined, undefined, undefined, chatCoreRuntime);
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const writeAndRead = async (frame) => {
@@ -122,7 +123,7 @@ describe("MiniMax passthrough streaming inline thinking", () => {
       handleError: vi.fn(),
       abort: vi.fn(),
     };
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(sse, { headers: { "content-type": "text/event-stream" } }),
       provider: "minimax",
       model: "MiniMax-M3",

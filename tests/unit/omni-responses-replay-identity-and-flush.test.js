@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { it, expect, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -15,7 +16,7 @@ it("drops an unterminated replay after completion", async () => {
   ];
   const input = payloads.map(p => "data: " + JSON.stringify(p)).join("\n\n");
   const stream = createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "codex",
-    null, null, "gpt-test", null, {});
+    null, null, "gpt-test", null, {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
   const wire = output.match(/"content":"hello"/g)?.length;
   expect(wire).toBe(1);
@@ -34,7 +35,7 @@ it("does not treat a fresh response's deltas as old after a late completion repl
   ];
   const input = payloads.map(p => "data: " + JSON.stringify(p)).join("\n\n") + "\n\ndata: [DONE]\n\n";
   const {createPassthroughStreamWithLogger} = await import("../../open-sse/utils/stream.js");
-  const stream = createPassthroughStreamWithLogger("codex", null, null, "gpt-test", null, {}, null, null, FORMATS.OPENAI_RESPONSES);
+  const stream = createPassthroughStreamWithLogger("codex", null, null, "gpt-test", null, {}, null, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
   const deltas = [...output.matchAll(/"delta":"([^"]+)"/g)].map(m => m[1]);
   expect(deltas).toEqual(["first", "second", "lost"]);
@@ -48,7 +49,7 @@ it("drops an unterminated replay when the upstream disconnects before completion
   ];
   const input = payloads.map(p => "data: " + JSON.stringify(p)).join("\n\n");
   const stream = createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "codex",
-    null, null, "gpt-test", null, {});
+    null, null, "gpt-test", null, {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
   const wire = output.match(/"content":"hello"/g)?.length;
   expect(wire).toBe(1);
@@ -86,7 +87,7 @@ const replayHistory = [
 async function passthroughDeltas(payloads, tail = "") {
   const { createPassthroughStreamWithLogger } = await import("../../open-sse/utils/stream.js");
   const input = payloads.map(p => "data: " + JSON.stringify(p)).join("\n\n") + tail;
-  const stream = createPassthroughStreamWithLogger("codex", null, null, "gpt-test", null, {}, null, null, FORMATS.OPENAI_RESPONSES);
+  const stream = createPassthroughStreamWithLogger("codex", null, null, "gpt-test", null, {}, null, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
   return [...output.matchAll(/"delta":"([^"]+)"/g)].map(m => m[1]);
 }

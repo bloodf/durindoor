@@ -47,7 +47,7 @@ beforeAll(async () => {
     });
   });
   ({ GET: comboUsageGET } = await import("@/app/api/usage/combos/route.js"));
-  ({ handleChatCore } = await import("../../open-sse/handlers/chatCore.js"));
+  ({ handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js"));
 });
 
 afterAll(async () => {

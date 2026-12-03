@@ -133,7 +133,7 @@ afterAll(() => {
 });
 
 const { handleChat } = await import("../../src/sse/handlers/chat.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const {
   applyClaudeResponseModelEcho,
   applyResponseModelEcho,

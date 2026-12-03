@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -26,7 +27,7 @@ describe("Ollama terminal stream chunks", () => {
 
   it("records terminal native Ollama content for request logging", async () => {
     const onStreamComplete = vi.fn();
-    const stream = createSSEStream({
+    const stream = createSSEStream({ runtime: chatCoreRuntime,
       targetFormat: FORMATS.OLLAMA,
       sourceFormat: FORMATS.OPENAI,
       provider: "ollama",

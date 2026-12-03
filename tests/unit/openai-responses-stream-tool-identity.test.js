@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, expect, it } from "vitest";
 
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -33,7 +35,7 @@ async function translateOpenAIStream(body, providerBody, payloads) {
     null,
     "off",
     null,
-    providerBody,
+    providerBody, undefined, undefined, undefined, chatCoreRuntime,
   ));
   const reader = output.getReader();
   let text = "";
@@ -272,7 +274,7 @@ describe("Responses stream tool identity", () => {
           { type: "function", function: { name: "apply_patch" } },
           { type: "function", function: { name: "computer.click" } },
         ],
-      },
+      }, undefined, undefined, undefined, chatCoreRuntime,
     );
 
     expect(stream).toBeInstanceOf(TransformStream);

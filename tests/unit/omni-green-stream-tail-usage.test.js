@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { createPassthroughStreamWithLogger, createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -12,8 +13,8 @@ describe("ordinary stream tail accounting", () => {
     const complete = vi.fn();
     const body = { messages: [{ role: "user", content: "hello" }] };
     const transform = mode === "passthrough"
-      ? createPassthroughStreamWithLogger("openai", null, null, "test", "connection", body, complete)
-      : createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", body, complete);
+      ? createPassthroughStreamWithLogger("openai", null, null, "test", "connection", body, complete, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
+      : createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", body, complete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
     const input = frame({ choices: [{ index: 0, delta: { content: "answer" }, finish_reason: null }] })
       + frame({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })
       + frame({ choices: [], usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 } })

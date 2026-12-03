@@ -39,7 +39,7 @@ vi.mock("@/lib/network/outboundProxy", () => ({ applyOutboundProxyEnv: vi.fn() }
 vi.mock("@/dashboardGuard", () => ({ hasValidCliToken: async () => false, isOperatorRequest: async () => true }));
 vi.mock("@/lib/settings/settingsPatchAuth", async (original) => ({ ...(await original()), canModifySecurityCriticalSettings: mocks.canModify }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { mergeSettingsPatch, updateSettings, updateSettingsWithPasswordEpoch } = await import("../../src/lib/db/repos/settingsRepo.js");
 const { PATCH } = await import("../../src/app/api/settings/route.js");
 

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 
@@ -8,7 +9,7 @@ import { createSSEStream } from "../../open-sse/utils/stream.js";
 
 const sse = (events) => events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
 async function translateStream(events, sourceFormat) {
-  return new Response(new Response(sse(events)).body.pipeThrough(createSSEStream({
+  return new Response(new Response(sse(events)).body.pipeThrough(createSSEStream({ runtime: chatCoreRuntime,
     targetFormat: "openai-responses", sourceFormat, provider: "openai", model: "m", body: { messages: [] },
   }))).text();
 }

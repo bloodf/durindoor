@@ -86,7 +86,7 @@ const {
   resolveLiveOpenAIModels,
   warmLiveModelLimits,
 } = await import("../../open-sse/services/liveModelLimits.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const PROVIDER = "test";
 const MODEL = "gpt-5-test";

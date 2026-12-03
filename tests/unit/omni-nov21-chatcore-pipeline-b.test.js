@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 // OmniRoute chat pipeline and executor bundles, part B (#20194, #20201, #20199), offline fixtures only.
 // Components DurinDoor lacks (request dedup, skills, pooled sessions, CLI fingerprint, Qoder CLI,
 // in-pipeline account rotation) are recorded as not applicable in the port reports, not pinned here.
@@ -102,7 +104,7 @@ describe("#20199 Android user agents are not Droid CLI", () => {
   // A Gemini-format client of a Responses provider is translated to the Antigravity wire by the
   // Codex branch only; a Droid/codex-cli client skips that branch and keeps its own format.
   const build = (userAgent) =>
-    buildTransformStream({
+    buildTransformStream({ runtime: chatCoreRuntime,
       provider: "codex",
       sourceFormat: FORMATS.GEMINI,
       targetFormat: FORMATS.OPENAI_RESPONSES,

@@ -4,6 +4,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { __clearProxyDispatchersForTesting, __setOriginalFetchForTesting, __setProxyDispatcherForTesting, evictResponseDispatcher, proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { createEmptyRetryStream } from "../../open-sse/handlers/chatCore/emptyStreamGuard.js";
 import { AntigravityExecutor } from "../../open-sse/executors/antigravity.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(), saveRequestDetail: vi.fn(), saveRequestUsage: vi.fn(),
@@ -18,6 +19,7 @@ describe("Antigravity in-band errors", () => {
       targetFormat: FORMATS.ANTIGRAVITY, body: { messages: [] }, stream: false,
       requestStartTime: Date.now(), onRequestSuccess, trackDone: vi.fn(), appendLog: vi.fn(),
       reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
+      runtime: chatCoreRuntime,
     });
     expect(result.success).toBe(false);
     expect(result.status).toBe(status);
@@ -97,6 +99,7 @@ describe("Antigravity transport retirement", () => {
         providerResponse: response, provider: "antigravity", model: "gemini-test", sourceFormat: FORMATS.OPENAI,
         targetFormat: FORMATS.ANTIGRAVITY, body: { messages: [] }, stream: false, requestStartTime: Date.now(),
         trackDone: vi.fn(), appendLog: vi.fn(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
+        runtime: chatCoreRuntime,
       });
       expect(result.status).toBe(401);
       expect(pool.close).toHaveBeenCalledOnce();

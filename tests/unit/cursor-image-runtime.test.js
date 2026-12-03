@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import "../translator/registerAll.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";

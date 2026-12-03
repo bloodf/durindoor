@@ -50,6 +50,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 const { buildOnStreamComplete, buildTransformStream } = await import("../../open-sse/handlers/chatCore/streamingHandler.js");
 const { saveRequestUsage } = await import("@/lib/usageDb.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { extractUsage, mergeUsage, isProvisionalOutput, refreshProvisionalOutput, resolveProvisionalOutput } = await import("../../open-sse/utils/usageTracking.js");
 
 // A real Anthropic Messages stream: `message_start` carries the input/cache
@@ -100,7 +101,7 @@ beforeEach(() => {
  * row the persistence callback received.
  */
 async function persistedTokens(targetFormat, events) {
-  const { onStreamComplete } = buildOnStreamComplete(CONTEXT);
+  const { onStreamComplete } = buildOnStreamComplete({ ...CONTEXT, runtime: chatCoreRuntime });
   const { stream, emittedFormat } = buildTransformStream({
     provider: "anthropic",
     sourceFormat: targetFormat,
@@ -110,6 +111,7 @@ async function persistedTokens(targetFormat, events) {
     connectionId: CONTEXT.connectionId,
     body: CONTEXT.body,
     onStreamComplete,
+    runtime: chatCoreRuntime,
   });
   expect(emittedFormat).toBe(targetFormat);
   const payload = events.map(frame).join("");
@@ -178,6 +180,7 @@ describe("Claude stream: message_start output placeholder (#2702)", () => {
         connectionId: CONTEXT.connectionId,
         body: CONTEXT.body,
         onStreamComplete: vi.fn(),
+        runtime: chatCoreRuntime,
       });
       const payload = [START, BLOCK_START, TEXT, BLOCK_STOP].map(frame).join("");
       const input = new ReadableStream({
@@ -254,10 +257,11 @@ describe.each([FORMATS.CLAUDE, FORMATS.OPENAI])("#2702 final accounting: %s clie
   });
 
   it.each([0, 1, 5])("snapshot does not consume provisional status before final receipt %i", async (count) => {
-    const { onStreamComplete } = buildOnStreamComplete(CONTEXT);
+    const { onStreamComplete } = buildOnStreamComplete({ ...CONTEXT, runtime: chatCoreRuntime });
     const { stream } = buildTransformStream({
       provider: "anthropic", sourceFormat: format, targetFormat: FORMATS.CLAUDE,
       model: CONTEXT.model, connectionId: CONTEXT.connectionId, body: CONTEXT.body, onStreamComplete,
+      runtime: chatCoreRuntime,
     });
     const writer = stream.writable.getWriter();
     const output = new Response(stream.readable).text();
@@ -280,10 +284,11 @@ describe.each([FORMATS.CLAUDE, FORMATS.OPENAI])("#2702 final accounting: %s clie
   });
 
   it("persists an interrupted snapshot once through the real abandonment finalizer", async () => {
-    const { onStreamComplete, onStreamAbandoned } = buildOnStreamComplete(CONTEXT);
+    const { onStreamComplete, onStreamAbandoned } = buildOnStreamComplete({ ...CONTEXT, runtime: chatCoreRuntime });
     const { stream } = buildTransformStream({
       provider: "anthropic", sourceFormat: format, targetFormat: FORMATS.CLAUDE,
       model: CONTEXT.model, connectionId: CONTEXT.connectionId, body: CONTEXT.body, onStreamComplete,
+      runtime: chatCoreRuntime,
     });
     const writer = stream.writable.getWriter();
     const output = new Response(stream.readable).text().catch(() => {});

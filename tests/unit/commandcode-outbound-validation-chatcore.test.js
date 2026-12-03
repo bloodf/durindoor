@@ -96,7 +96,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   finishActiveSession: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { validateOutboundPayload } = await import("../../open-sse/translator/validate.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { HTTP_STATUS } = await import("../../open-sse/config/runtimeConfig.js");

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -88,7 +89,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
         controller.close();
       },
     });
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(upstreamBody, { headers: { "content-type": "text/event-stream" } }),
       provider: "claude",
       model: "claude-opus-5.5",
@@ -120,7 +121,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
       choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }],
     };
 
-    const jsonResult = await handleNonStreamingResponse({
+    const jsonResult = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(JSON.stringify(completion), { headers: { "content-type": "application/json" } }),
       provider: "cx",
       model: "gpt-6.2-sol",
@@ -143,7 +144,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
     assertNoUpstreamBrandOrSecrets(jsonResult.response, [credentials.connectionId, credentials.accountName, credentials.apiKey]);
     expect(await jsonResult.response.json()).toEqual(completion);
 
-    const sseResult = await handleNonStreamingResponse({
+    const sseResult = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(JSON.stringify(completion), { headers: { "content-type": "application/json" } }),
       provider: "cx",
       model: "gpt-6.2-sol",
@@ -168,7 +169,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
   });
 
   it("does not emit resolved headers on non-streaming error responses", async () => {
-    const errResult = await handleNonStreamingResponse({
+    const errResult = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response("not-json", { status: 200, headers: { "content-type": "application/json" } }),
       provider: "cx",
       model: "gpt-6.2-sol",
@@ -197,7 +198,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
       "",
     ].join("\n");
 
-    const chatResult = await handleForcedSSEToJson({
+    const chatResult = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(chatSse, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,
@@ -227,7 +228,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
     ];
     const responsesSse = responsesEvents.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
 
-    const responsesResult = await handleForcedSSEToJson({
+    const responsesResult = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(responsesSse, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.OPENAI_RESPONSES,
       targetFormat: FORMATS.OPENAI_RESPONSES,
@@ -250,7 +251,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
     expect(respJson.status).toBe("completed");
     expect(respJson.output[0].content[0].text).toBe("done");
 
-    const projectedResult = await handleForcedSSEToJson({
+    const projectedResult = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(responsesSse, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI_RESPONSES,
@@ -278,7 +279,7 @@ describe("port 9router #5802: handler and combo response headers", () => {
       .fn()
       .mockResolvedValueOnce(Response.json({ error: { message: "rate limited" } }, { status: 429 }))
       .mockImplementationOnce(async () => {
-        const res = await handleNonStreamingResponse({
+        const res = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
           providerResponse: new Response(JSON.stringify({
             id: "chatcmpl-win",
             object: "chat.completion",

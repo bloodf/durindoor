@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -55,7 +56,7 @@ function openPartialResponse({ includeUsage = true } = {}) {
 
 async function startPartialStream({ fail = false } = {}) {
   const ctx = { ...context, usageEventId: "usage-partial" };
-  const callbacks = buildOnStreamComplete(ctx);
+  const callbacks = buildOnStreamComplete({ ...(ctx), runtime: chatCoreRuntime });
   const upstream = openPartialResponse({ includeUsage: !fail });
   const streamController = createStreamController({
     provider: ctx.provider,
@@ -63,7 +64,7 @@ async function startPartialStream({ fail = false } = {}) {
     onDisconnect: () => callbacks.onStreamAbandoned("client_disconnected"),
     onError: () => callbacks.onStreamAbandoned("stream_error"),
   });
-  const result = await handleStreamingResponse({
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     ...ctx,
     providerResponse: upstream.response,
     sourceFormat: "openai",
@@ -102,7 +103,7 @@ describe("interrupted streaming request detail", () => {
   });
 
   it("replaces an abandoned stream placeholder with one cancelled detail", () => {
-    const { onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ ...context });
+    const { onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ runtime: chatCoreRuntime, ...context });
 
     onStreamAbandoned("client_disconnected");
     onStreamAbandoned("stream_error");
@@ -155,7 +156,7 @@ describe("interrupted streaming request detail", () => {
   });
 
   it("keeps one successful detail when completion precedes abandonment", () => {
-    const { onStreamComplete, onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ ...context });
+    const { onStreamComplete, onStreamAbandoned, streamDetailId } = buildOnStreamComplete({ runtime: chatCoreRuntime, ...context });
 
     onStreamComplete({ content: "done" }, { prompt_tokens: 5, completion_tokens: 7 }, Date.now());
     onStreamAbandoned("client_disconnected");

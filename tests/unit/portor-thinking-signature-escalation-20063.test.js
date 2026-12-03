@@ -1,6 +1,6 @@
 import "../translator/registerAll.js";
 import { describe, expect, it, vi } from "vitest";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { stripAllThinkingForSignatureRecovery } from "../../open-sse/handlers/chatCore/thinkingSignatureRecovery.js";
 
 vi.mock("@/lib/usageDb.js", () => ({

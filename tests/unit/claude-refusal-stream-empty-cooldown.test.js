@@ -6,6 +6,7 @@
 // EMPTY_CONTENT_COOLDOWN_MS even though the turn finished cleanly.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildOnStreamComplete } from "../../open-sse/handlers/chatCore/streamingHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
@@ -25,6 +26,7 @@ function build(onEmptyStream) {
     stream: true,
     onEmptyStream,
     log: { line: vi.fn(), warn: vi.fn() },
+    runtime: chatCoreRuntime,
   });
 }
 

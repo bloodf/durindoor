@@ -32,7 +32,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()), saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { _resetGates, acquireSlot, getGateStats, releaseSlot } = await import("../../open-sse/services/concurrencyGate.js");
 
 afterEach(() => {

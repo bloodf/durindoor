@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -16,7 +17,7 @@ const itemDone = { type: "response.output_item.done", output_index: 0, item: { .
 const completed = (output) => ({ type: "response.completed", response: { id: "resp_1", status: "completed", output } });
 
 async function forward(events) {
-  const transform = createPassthroughStreamWithLogger("codex", null, null, "gpt-5.5", null, {}, null, null, FORMATS.OPENAI_RESPONSES);
+  const transform = createPassthroughStreamWithLogger("codex", null, null, "gpt-5.5", null, {}, null, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const sse = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
   const text = await new Response(new Response(sse).body.pipeThrough(transform)).text();
   const frames = text.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));

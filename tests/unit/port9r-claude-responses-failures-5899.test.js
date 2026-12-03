@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -35,7 +36,7 @@ describe("9router #5899 Claude upstream Responses failure surfacing", () => {
       },
     })}\n\n`;
 
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(raw, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI_RESPONSES,
@@ -83,7 +84,7 @@ describe("9router #5899 Claude upstream Responses failure surfacing", () => {
       },
     });
     const streamController = createStreamController({ onComplete: vi.fn(), onError: vi.fn() });
-    const res = await handleStreamingResponse({
+    const res = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(upstream, { headers: { "content-type": "text/event-stream" } }),
       provider: "codex",
       model: "gpt-5.4",

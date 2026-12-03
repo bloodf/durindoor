@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { extractUsageFromResponse } from "../../open-sse/handlers/chatCore/requestDetail.js";
 import { handleNonStreamingResponse, translateNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
@@ -47,7 +48,7 @@ describe("DeepSeek nonstream cache reads", () => {
   it("dispatches a JSON response through nonstream usage extraction", async () => {
     const body = { id: "chatcmpl-test", object: "chat.completion", model: "deepseek", choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }], usage: { ...usage, prompt_cache_hit_tokens: 40 } };
     const appendLog = vi.fn();
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }),
       provider: "deepseek", model: "deepseek", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI,
       body: { messages: [] }, stream: false, requestStartTime: Date.now(),

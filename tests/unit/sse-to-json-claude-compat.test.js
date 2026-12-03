@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Seam-B (#2254): handleForcedSSEToJson threads claudeClassifierCompat into
 // Claude-shaped projections so the classifier's allow/deny decision is the only
 // visible content. Verifies shouldEnableClaudeCompat gating (off/auto/always)
@@ -64,7 +65,7 @@ function baseOpts(overrides = {}) {
 }
 
 async function project(opts) {
-  const result = await handleForcedSSEToJson(opts);
+  const result = await handleForcedSSEToJson({ ...(opts), runtime: chatCoreRuntime });
   expect(result).not.toBeNull();
   const json = JSON.parse(await result.response.text());
   return json;

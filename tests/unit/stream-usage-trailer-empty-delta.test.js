@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 import { describe, expect, it } from "vitest";
 
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -15,7 +16,7 @@ async function run(lines) {
   });
   let final = null;
   const out = input.pipeThrough(createPassthroughStreamWithLogger("nan", null, null, "glm5.3-flash", null,
-    { messages: [{ role: "user", content: "hi" }] }, (_content, usage) => { final = usage; }));
+    { messages: [{ role: "user", content: "hi" }] }, (_content, usage) => { final = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
   const text = await new Response(out).text();
   return { text, final };
 }

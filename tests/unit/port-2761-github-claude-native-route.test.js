@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import "../translator/registerAll.js";
-import { handleChatCore, resolveRequestTransport } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
+import { resolveRequestTransport } from "../../open-sse/handlers/chatCore.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { GithubExecutor } from "../../open-sse/executors/github.js";

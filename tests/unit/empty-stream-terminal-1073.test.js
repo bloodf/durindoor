@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmptyTerminalGuard } from "../../open-sse/utils/emptyStreamTerminal.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
+import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
+
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+const passthroughStream = withRuntime(createPassthroughStreamWithLogger, 13);
 
 const encoder = new TextEncoder();
 async function run(frames, { format = FORMATS.OPENAI, verdict = true, snapshot = {} } = {}) {
@@ -53,10 +60,9 @@ describe("empty terminal ordering", () => {
 vi.mock("@/lib/usageDb.js", () => ({ appendRequestLog: vi.fn(() => Promise.resolve()), trackPendingRequest: vi.fn() }));
 
 it("uses actual transform completion and preserves trailing usage", async () => {
-  const { createPassthroughStreamWithLogger } = await import("../../open-sse/utils/stream.js");
   const complete = vi.fn();
   let verdict = null;
-  const transform = createPassthroughStreamWithLogger("openai", null, null, "fixture", null, {}, (content, usage) => {
+  const transform = passthroughStream("openai", null, null, "fixture", null, {}, (content, usage) => {
     complete(content, usage);
     verdict = !content.content && !content.thinking && !content.hadToolCalls && !usage?.completion_tokens;
   }, null, FORMATS.OPENAI);
@@ -70,10 +76,9 @@ it("uses actual transform completion and preserves trailing usage", async () => 
 });
 
 it("reports an empty actual transform once without forwarding success", async () => {
-  const { createPassthroughStreamWithLogger } = await import("../../open-sse/utils/stream.js");
   const complete = vi.fn();
   let verdict = null;
-  const transform = createPassthroughStreamWithLogger("openai", null, null, "fixture", null, {}, (content, usage) => {
+  const transform = passthroughStream("openai", null, null, "fixture", null, {}, (content, usage) => {
     complete(content, usage);
     verdict = !content.content && !content.thinking && !content.hadToolCalls && !usage?.completion_tokens;
   }, null, FORMATS.OPENAI);

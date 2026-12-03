@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, expect, it, vi } from "vitest";
 import { advancePendingSseLineBytes, MAX_PENDING_SSE_LINE_BYTES } from "../../open-sse/utils/pendingSseLine.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
@@ -28,7 +30,7 @@ describe("pending SSE line limit", () => {
       handleError: (err) => { connected = false; error(err); },
       handleDisconnect: vi.fn(),
     };
-    const transform = createSSEStream({ mode: "passthrough", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, onStreamComplete: complete });
+    const transform = createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, onStreamComplete: complete });
     const output = createDisconnectAwareStream(transform, lifecycle, null, createTerminalTracker(FORMATS.OPENAI));
     const writer = transform.writable.getWriter();
     const input = new Uint8Array(MAX_PENDING_SSE_LINE_BYTES + 1).fill(97);

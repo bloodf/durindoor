@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -96,7 +97,7 @@ async function runStream(sourceFormat, chunks) {
     apiKey: "opaque-e06-selected",
     providerSpecificData: { sessionToken: "opaque-e06-session" },
   };
-  const completion = buildOnStreamComplete({
+  const completion = buildOnStreamComplete({ runtime: chatCoreRuntime,
     ...common,
     credentials,
     onRequestSuccess,
@@ -138,7 +139,7 @@ async function runStream(sourceFormat, chunks) {
   try {
     return await Promise.race([
       (async () => {
-        const result = await handleStreamingResponse({
+        const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
           ...common,
           ...completion,
           onStreamComplete,

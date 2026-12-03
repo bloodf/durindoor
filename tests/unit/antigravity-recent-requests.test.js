@@ -5,6 +5,7 @@ import {
   createPassthroughStreamWithLogger,
   createSSETransformStreamWithLogger,
 } from "../../open-sse/utils/stream.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(),
@@ -42,6 +43,8 @@ describe("Antigravity Recent Requests usage", () => {
       { request: { contents: [{ role: "user", parts: [{ text: "draw" }] }] } },
       null,
       null,
+      null, null, null, false, null,
+      chatCoreRuntime,
     );
 
     const event = {
@@ -76,6 +79,8 @@ describe("Antigravity Recent Requests usage", () => {
         completed = { content, usage };
       },
       null,
+      null, null, null, false, null,
+      chatCoreRuntime,
     );
 
     const writer = stream.writable.getWriter();
@@ -128,6 +133,8 @@ describe("Antigravity Recent Requests usage", () => {
         completed = { content, usage };
       },
       null,
+      "off", null, null, null, false, false,
+      chatCoreRuntime,
     );
 
     const writer = stream.writable.getWriter();
@@ -178,6 +185,8 @@ describe("Antigravity Recent Requests usage", () => {
         completed = { content, usage };
       },
       null,
+      null, null, null, false, null,
+      chatCoreRuntime,
     );
 
     const event = {
@@ -215,6 +224,8 @@ describe("Antigravity Recent Requests usage", () => {
         completed = { content, usage };
       },
       null,
+      "off", null, null, null, false, false,
+      chatCoreRuntime,
     );
 
     const event = {
@@ -250,6 +261,8 @@ describe("passthrough terminal events", () => {
       { stream_options: { include_usage: true } },
       (content, usage) => { completed = { content, usage }; },
       null,
+      null, null, null, false, null,
+      chatCoreRuntime,
     );
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
@@ -283,6 +296,8 @@ describe("passthrough terminal events", () => {
       { stream: true, stream_options: { include_usage: true } },
       (content, usage) => { completed = { content, usage }; },
       null,
+      "off", null, null, null, false, false,
+      chatCoreRuntime,
     );
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
@@ -311,6 +326,8 @@ describe("Gemini raw thought passthrough", () => {
     const stream = createPassthroughStreamWithLogger(
       "antigravity", null, null, "model", "conn-1", {},
       (content) => { completed = content; }, null,
+      null, null, null, false, null,
+      chatCoreRuntime,
     );
     await writeAndCollect(stream, [`data: ${JSON.stringify({ response: {
       candidates: [{ content: { parts: [

@@ -5,6 +5,7 @@ import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJso
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 import { createSseFrameReader } from "../../open-sse/utils/sseFrames.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -72,6 +73,7 @@ const forcedJson = async (providerResponse) => handleForcedSSEToJson({
   appendLog: vi.fn(),
   onRequestSuccess: vi.fn(async () => {}),
   terminalProvenance: "upstream",
+  runtime: chatCoreRuntime,
 });
 
 describe("9router #5902 review finding: CodeBuddy usage-only frame", () => {
@@ -119,6 +121,7 @@ describe("9router #5902 review finding: CodeBuddy usage-only frame", () => {
       model: "glm-5.2",
       body: { model: "glm-5.2", messages: [{ role: "user", content: "hi" }] },
       onCoherentTerminal,
+      runtime: chatCoreRuntime,
     }))).text();
     const chunks = frames(output);
     expect(chunks[0].choices[0].delta.content).toBe("hello");

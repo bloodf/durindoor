@@ -414,7 +414,7 @@ describe("forceStream provider config", () => {
   it.each([undefined, false])(
     "keeps forced-stream providers streaming for JSON clients when body.stream is %s",
     async (bodyStream) => {
-      const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+      const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
       await handleChatCore(makeOptions(bodyStream));
 
@@ -425,7 +425,7 @@ describe("forceStream provider config", () => {
   );
 
   it("forces a non-streaming Kimi Code subscription request to SSE upstream", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeKimiOptions("kimi-coding", "oauth"));
 
@@ -440,7 +440,7 @@ describe("forceStream provider config", () => {
   });
 
   it("keeps Kimi Platform Messages transport non-forced", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeKimiOptions("kimi", "apikey", "kimi-k3"));
 
@@ -452,7 +452,7 @@ describe("forceStream provider config", () => {
   });
 
   it("syncs negotiated streaming into native Codex passthrough bodies", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     isNativePassthroughMock.mockReturnValue(true);
 
     await handleChatCore(makeNativeCodexOptions());
@@ -463,7 +463,7 @@ describe("forceStream provider config", () => {
   });
 
   it("syncs negotiated streaming into native Claude passthrough bodies", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     isNativePassthroughMock.mockReturnValue(true);
 
     await handleChatCore(makeNativeClaudeOptions());
@@ -475,7 +475,7 @@ describe("forceStream provider config", () => {
   });
 
   it("threads raw request headers through native Claude normalization", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeNativeClaudeOptions();
     options.clientRawRequest.headers["x-9router-assistant-prefill"] = "preserve";
     detectClientToolMock.mockReturnValue("claude");
@@ -500,7 +500,7 @@ describe("forceStream provider config", () => {
     ["minimax-cn", "null", null],
     ["minimax-cn", "empty", ""],
   ])("defaults a %s gateway's %s Claude tool type to custom", async (provider, _label, type) => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeNativeClaudeOptions(provider, "MiniMax-M3");
     const tool = { name: "lookup", input_schema: { type: "object" } };
     if (type !== undefined) tool.type = type;
@@ -516,7 +516,7 @@ describe("forceStream provider config", () => {
   });
 
   it.each(["claude", "deepseek"])("preserves typeless Claude tools for undeclared %s gateways", async (provider) => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeNativeClaudeOptions(provider, provider === "deepseek" ? "deepseek-chat" : "claude-sonnet-4.5");
     options.body.tools = [
       { name: "missing", input_schema: { type: "object" } },
@@ -539,7 +539,7 @@ describe("forceStream provider config", () => {
     ["minimax", "MiniMax-M3"],
     ["deepseek", "deepseek-chat"],
   ])("preserves explicit Claude tool types for %s", async (provider, model) => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeNativeClaudeOptions(provider, model);
     options.body.tools = [{ name: "computer", type: "computer_20250124", display_width: 1024 }];
     options.clientRawRequest.body = options.body;
@@ -553,7 +553,7 @@ describe("forceStream provider config", () => {
   });
 
   it("does not inject stream into native Gemini CLI passthrough bodies", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     isNativePassthroughMock.mockReturnValue(true);
 
     await handleChatCore(makeGeminiOptions("gemini-cli", "gemini-cli"));
@@ -564,7 +564,7 @@ describe("forceStream provider config", () => {
   });
 
   it("does not inject stream into same-format Gemini bodies", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeGeminiOptions("gemini", "gemini"));
 
@@ -574,7 +574,7 @@ describe("forceStream provider config", () => {
   });
 
   it("syncs negotiated streaming into same-format OpenAI bodies", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeOptions(false));
 
@@ -588,7 +588,7 @@ describe("forceStream provider config", () => {
     ["Gemini", "gemini", "gemini-2.5-flash", "contents"],
     ["Kiro", "kiro", "claude-sonnet-4.5", "conversationState"],
   ])("does not inject stream into cross-format %s bodies", async (_name, provider, model, shapeKey) => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeCrossFormatOptions(provider, model));
 
@@ -598,7 +598,7 @@ describe("forceStream provider config", () => {
   });
 
   it("does not write stream when same-format body already matches negotiation", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     let writes = 0;
     translateRequestMock.mockImplementationOnce((_source, _target, _model, body, stream) => {
       const translated = { ...body };
@@ -620,7 +620,7 @@ describe("forceStream provider config", () => {
   });
 
   it("forwards the detected client and catalog model to tool deduplication", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeOptions(false);
     options.body.model = "gpt-4.1(max)";
     options.modelInfo.model = "gpt-4.1(max)";
@@ -640,7 +640,7 @@ describe("forceStream provider config", () => {
   });
 
   it("normalizes malformed OpenRouter tool regexes only at final dispatch", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const body = {
       model: "openai/gpt-4o-mini",
       messages: [{ role: "user", content: "find files" }],
@@ -682,7 +682,7 @@ describe("forceStream provider config", () => {
   });
 
   it("does not add a tools key to a body without tools", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeOptions(false));
 
@@ -690,7 +690,7 @@ describe("forceStream provider config", () => {
   });
 
   it("leaves malformed tool regexes unchanged for non-OpenRouter dispatch", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const options = makeOptions(false);
     options.body.tools = [schemaTool()];
     options.clientRawRequest.body = options.body;
@@ -701,7 +701,7 @@ describe("forceStream provider config", () => {
   });
 
   it.each(["Claude", "Gemini"])("normalizes translated %s tools at the OpenRouter dispatch boundary", async (format) => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const openaiTool = schemaTool();
     const body = format === "Claude" ? {
       model: "openai/gpt-4o-mini",
@@ -735,7 +735,7 @@ describe("forceStream provider config", () => {
     expect(normalizeOpenRouterToolSchemas("openrouter", nonArray)).toBe(nonArray);
   });
   it("synthesizes SSE for streaming clients when Galadriel is forced non-streaming upstream", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     executeMock.mockResolvedValueOnce({
       response: new Response(JSON.stringify({
         id: "chatcmpl-test",
@@ -770,7 +770,7 @@ describe("forceStream provider config", () => {
   });
 
   it("forces agy image generation through non-streaming Google generateContent", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
     await handleChatCore(makeAgyImageOptions());
 

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import "../translator/registerAll.js";
@@ -118,7 +119,7 @@ async function terminalCount(sseText, format) {
   const terminal = vi.fn();
   const transform = createPassthroughStreamWithLogger(
     "test-provider", null, null, "test-model", "conn", {}, null, null, format, terminal,
-  );
+   undefined, undefined, undefined, chatCoreRuntime);
   await new Response(new Response(sseText).body.pipeThrough(transform)).text();
   return terminal.mock.calls.length;
 }

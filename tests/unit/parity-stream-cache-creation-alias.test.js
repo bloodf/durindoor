@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -18,7 +19,7 @@ const body = { messages: [{ role: "user", content: "Hello" }] };
 const encoder = new TextEncoder();
 
 function makeStream(onStreamComplete) {
-  return createSSEStream({
+  return createSSEStream({ runtime: chatCoreRuntime,
     targetFormat: FORMATS.OPENAI,
     sourceFormat: FORMATS.CLAUDE,
     body,

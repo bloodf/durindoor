@@ -8,6 +8,7 @@
 // guard.
 import { describe, expect, it, vi } from "vitest";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -50,6 +51,7 @@ function baseOptions(overrides = {}) {
     log: { warn: vi.fn(), line: vi.fn() },
     usageEventId: "evt-14243",
     claudeClassifierCompat: "off",
+    runtime: chatCoreRuntime,
     ...overrides,
   };
 }

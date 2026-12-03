@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -39,6 +40,7 @@ function options(providerResponse, { sourceFormat, targetFormat }) {
     toolNameMap: null,
     trackDone: vi.fn(),
     appendLog: vi.fn(),
+    runtime: chatCoreRuntime,
   };
 }
 

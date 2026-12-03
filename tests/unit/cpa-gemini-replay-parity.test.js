@@ -28,7 +28,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 vi.mock("@/sse/handlers/chat.js", () => ({ handleChat: mocks.handleChat }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { POST } = await import("../../src/app/api/v1beta/models/[...path]/route.js");
 const { groupGeminiFunctionResponses, buildGeminiToolParameters } = await import("../../open-sse/translator/formats/gemini.js");
 const { googleRpcErrorBody } = await import("../../open-sse/handlers/chatCore/antigravityGeminiNative.js");

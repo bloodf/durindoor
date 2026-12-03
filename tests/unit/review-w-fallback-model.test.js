@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { applyErrorState, checkFallbackError } from "../../open-sse/services/accountFallback.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { handleComboChat, resetComboRotation } from "../../open-sse/services/combo.js";
 import { runWithModelFallback } from "../../open-sse/services/modelFallback.js";
 import { markAccountUnavailable } from "@/sse/services/auth/accountErrors.js";

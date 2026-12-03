@@ -5,6 +5,7 @@ import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJso
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import * as proxyTimeline from "../../open-sse/handlers/chatCore/proxyTimeline.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -45,6 +46,7 @@ function common(trackDone, onRequestSuccess = vi.fn()) {
     usageEventId: "usage-event",
     claudeClassifierCompat: "off",
     terminalProvenance: "upstream",
+    runtime: chatCoreRuntime,
   };
 }
 

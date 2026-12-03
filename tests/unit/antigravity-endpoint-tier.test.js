@@ -97,7 +97,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { AntigravityExecutor } = await import("../../open-sse/executors/antigravity.js");
 const { default: antigravityRegistry } = await import("../../open-sse/providers/registry/antigravity.js");
 const { default: agyRegistry } = await import("../../open-sse/providers/registry/agy.js");

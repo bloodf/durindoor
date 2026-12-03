@@ -59,7 +59,7 @@ import { ensureToolCallIds } from "../../open-sse/translator/concerns/toolCall.j
 import { openaiToGeminiRequest } from "../../open-sse/translator/request/openai-to-gemini.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 function assistantCall(...ids) {
   return {

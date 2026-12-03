@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { ANTHROPIC_PING_FRAME } from "../../open-sse/utils/earlyStreamKeepalive.js";
@@ -42,7 +43,7 @@ async function settledRead(readPromise) {
 
 async function streamingResult(sourceFormat, targetFormat) {
   const upstream = hangingBody();
-  const result = await handleStreamingResponse({
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(upstream.body, { headers: { "content-type": "text/event-stream" } }),
     provider: "test-provider",
     model: "test-model",

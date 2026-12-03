@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -161,7 +162,7 @@ describe("measured low-output diagnostic", () => {
 
   function complete(toolCount, usage) {
     return warningsFrom(() => {
-      buildOnStreamComplete({ ...ctx, body: { tools: toolList(toolCount) } })
+      buildOnStreamComplete({ runtime: chatCoreRuntime, ...ctx, body: { tools: toolList(toolCount) } })
         .onStreamComplete({ content: "short" }, usage, null, {});
     });
   }
@@ -183,7 +184,7 @@ describe("measured low-output diagnostic", () => {
 
   it("does not warn when the stream is cancelled, even with a low measured snapshot", () => {
     const warnings = warningsFrom(() => {
-      const built = buildOnStreamComplete({ ...ctx, body: { tools: toolList(5) } });
+      const built = buildOnStreamComplete({ runtime: chatCoreRuntime, ...ctx, body: { tools: toolList(5) } });
       built.onStreamAbandoned("client_disconnected", {
         usage: { completion_tokens: 12 },
         content: "partial",
@@ -194,7 +195,7 @@ describe("measured low-output diagnostic", () => {
 
   it("warns once when completion wins the race with cancellation", () => {
     const warnings = warningsFrom(() => {
-      const built = buildOnStreamComplete({ ...ctx, body: { tools: toolList(5) } });
+      const built = buildOnStreamComplete({ runtime: chatCoreRuntime, ...ctx, body: { tools: toolList(5) } });
       built.onStreamComplete({ content: "short" }, { completion_tokens: 12 }, null, {});
       built.onStreamAbandoned("client_disconnected", { usage: { completion_tokens: 12 } });
     });

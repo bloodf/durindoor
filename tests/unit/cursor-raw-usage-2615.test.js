@@ -8,6 +8,11 @@ const { encodeField, wrapConnectRPCFrame } = await import("../../open-sse/utils/
 const { estimateUsage } = await import("../../open-sse/utils/usageTracking.js");
 const { createPassthroughStreamWithLogger } = await import("../../open-sse/utils/stream.js");
 const { handleNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+const passthroughStream = withRuntime(createPassthroughStreamWithLogger, 13);
 const body = { messages: [{ role: "user", content: "A Cursor request" }] };
 const frame = Buffer.from(wrapConnectRPCFrame(encodeField(2, 2, encodeField(1, 2, "Hello Cursor"))));
 const raw = () => estimateUsage(body, "Hello Cursor".length, "openai", { buffer: false });
@@ -21,6 +26,7 @@ it("records the Cursor buffered estimate raw and adds one client margin", async 
     providerResponse, provider: "cursor", model: "model", sourceFormat: "openai", targetFormat: "openai", body,
     requestStartTime: Date.now(), connectionId: "c", clientRawRequest: {}, trackDone: vi.fn(), appendLog: vi.fn(),
     reqLogger: { logProviderResponse() {}, logConvertedResponse() {} },
+    runtime: chatCoreRuntime,
   });
   expect(db.saveRequestUsage.mock.calls[0][0].tokens).toMatchObject(raw());
   const client = (await result.response.json()).usage;
@@ -31,7 +37,7 @@ it("records the Cursor buffered estimate raw and adds one client margin", async 
 it("records the Cursor stream estimate raw and adds one client margin", async () => {
   const response = new CursorExecutor().transformProtobufToSSE(frame, "model", body);
   let recorded;
-  const text = await new Response(response.body.pipeThrough(createPassthroughStreamWithLogger(
+  const text = await new Response(response.body.pipeThrough(passthroughStream(
     "cursor", null, null, "model", "c", body, (_content, usage) => { recorded = usage; },
   ))).text();
   const client = text.split("\n").filter((line) => line.startsWith("data: {"))

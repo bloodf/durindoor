@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
@@ -21,7 +22,7 @@ async function passthrough(input, body = {}) {
   });
   const transform = createPassthroughStreamWithLogger(
     "openai", null, null, "gpt-test", "connection-test", body,
-    null, null, FORMATS.OPENAI
+    null, null, FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime
   );
   return new Response(source.pipeThrough(transform)).text();
 }
@@ -170,47 +171,47 @@ describe("OpenAI passthrough terminal normalization (upstream #3611)", () => {
 
 describe("masked HTTP-200 gateway errors (upstream #3611)", () => {
   it("rejects a non-streaming native gateway error with empty content", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions({
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions({
       choices: [{
         index: 0,
         message: { role: "assistant", content: "" },
         finish_reason: "stop",
         native_finish_reason: "network_error"
       }]
-    }));
+    })), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({ success: false, status: 502, error: "Upstream provider error: network_error" });
   });
 
   it("keeps a non-streaming tool call successful despite a native error reason", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions({
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions({
       choices: [{
         index: 0,
         message: { role: "assistant", content: null, tool_calls: toolCalls },
         finish_reason: "tool_calls",
         native_finish_reason: "network_error"
       }]
-    }));
+    })), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.tool_calls).toHaveLength(1);
   });
 
   it("rejects a forced SSE-to-JSON native gateway error with empty content", async () => {
-    const result = await handleForcedSSEToJson(forcedOptions(sse(
+    const result = await handleForcedSSEToJson({ ...(forcedOptions(sse(
       { choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "timeout" }] },
       "[DONE]"
-    )));
+    ))), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({ success: false, status: 502, error: "Upstream provider error: timeout" });
   });
 
   it("keeps a forced SSE-to-JSON tool call successful despite a native error reason", async () => {
-    const result = await handleForcedSSEToJson(forcedOptions(sse(
+    const result = await handleForcedSSEToJson({ ...(forcedOptions(sse(
       { choices: [{ index: 0, delta: { tool_calls: toolCalls }, finish_reason: null }] },
       { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls", native_finish_reason: "network_error" }] },
       "[DONE]"
-    )));
+    ))), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.tool_calls).toHaveLength(1);

@@ -16,7 +16,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 import { POST } from "@/app/api/oauth/[provider]/[action]/route.js";
 import { clearOAuthFlowsForTests } from "@/lib/oauth/flowStore.js";
 import { initTranslators } from "open-sse/translator/index.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { PROVIDERS } from "open-sse/providers/index.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { resolveProviderAlias } from "open-sse/services/model.js";

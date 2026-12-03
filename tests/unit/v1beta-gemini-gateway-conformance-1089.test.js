@@ -26,7 +26,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 vi.mock("@/sse/handlers/chat.js", () => ({ handleChat: mocks.handleChat }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { POST } = await import("../../src/app/api/v1beta/models/[...path]/route.js");
 
 const NAME = /^[a-zA-Z0-9_-]{1,64}$/;

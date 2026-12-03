@@ -7,6 +7,7 @@ import { isLocalStreamLifecycleError, isRequestScopedStreamError } from "open-ss
 import { peekStreamForContent } from "open-sse/utils/streamContentPeek.js";
 import { HTTP_STATUS, STREAM_EARLY_EOF_PEEK_MS } from "open-sse/config/runtimeConfig.js";
 import { isRequestReplayBufferError } from "open-sse/services/accountFallback.js";
+import { errorResponse } from "open-sse/utils/error.js";
 import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
 import * as log from "../../../utils/logger.js";
 import { requestAborted } from "../shared.js";
@@ -73,9 +74,12 @@ function isMinimaxCodeOutcomeUnknown(result) {
  * (runWithTransientBackendRetry). The held response is a 200 stream, so an
  * early EOF never multiplies into whole-request retries.
  *
+ * `outcome` is the peek verdict ("timeout" means no content yet and the body
+ * continues the live stream); it is absent when the peek was skipped.
+ *
  * @param {Response} response
  * @param {number} [peekMs] peek window; 0 disables the hold
- * @returns {Promise<{response: Response, failed: boolean}>}
+ * @returns {Promise<{response: Response, failed: boolean, outcome?: string}>}
  */
 export async function holdForEarlyEof(response, peekMs = STREAM_EARLY_EOF_PEEK_MS) {
   if (peekMs <= 0) return { response, failed: false };
@@ -88,7 +92,77 @@ export async function holdForEarlyEof(response, peekMs = STREAM_EARLY_EOF_PEEK_M
   });
   const failed = (peek.outcome === "empty" || peek.outcome === "error") &&
   !isRequestScopedStreamError(peek.streamError);
-  return { response: preserveRouteResponse(response, replay), failed };
+  return { response: preserveRouteResponse(response, replay), failed, outcome: peek.outcome };
+}
+
+/**
+ * Pre-commit TTFT boundary. After the early-EOF peek window passes without
+ * content, keep the client response uncommitted until the streaming pipe
+ * reports its first raw upstream byte ("byte"), its STREAM_FIRST_CHUNK_TIMEOUT_MS
+ * watchdog fires with no bytes ("ttft"), or the pipe ends first ("ended").
+ * The watchdog stays the single deadline owner: this only listens to it, so
+ * the first-byte semantics and limits are unchanged. Translated output, local
+ * keepalives and preludes never settle the wait. A caller abort returns
+ * "aborted". Returns null when the attempt has no pipe gate (non-SSE paths).
+ */
+async function awaitUpstreamStart(ctx, result) {
+  const gate = result.upstreamStart;
+  if (!gate) return null;
+  if (gate.outcome) return gate.outcome;
+  const signals = [ctx.requestSignal, ctx.request?.signal].filter(Boolean);
+  if (signals.some((signal) => signal.aborted)) return "aborted";
+  let onAbort;
+  const aborted = new Promise((resolve) => {
+    onAbort = () => resolve("aborted");
+    for (const signal of signals) signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([gate.settled, aborted]);
+  } finally {
+    for (const signal of signals) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Drop an uncommitted held attempt so its pipe, watchdogs and slots release. */
+function discardHeld(response) {
+  response.body?.cancel().catch(() => {});
+}
+
+/**
+ * chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
+ * accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
+ * from a trusted executor failure frame while the peek reads it, so check after the
+ * peek. Both are in-process properties, never read from a client request, body or header.
+ */
+function acceptedUpstreamWork(provider, result) {
+  return (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
+  (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true)) ||
+  result.upstreamWorkEvidence?.partialOutput === true;
+}
+
+/**
+ * The held attempt reached its TTFT deadline with no raw upstream bytes. The
+ * watchdog already aborted that upstream request, and its synthesized error
+ * terminal is dropped unseen, so one sibling account can start without overlap.
+ * Accepted or unknown upstream work never replays. The account is excluded for
+ * this request only: no cooldown is written, matching the early-EOF sibling path.
+ */
+function ttftOutcome(ctx, state, attempt, result, held, headerOptions) {
+  const { provider, model } = ctx;
+  if (acceptedUpstreamWork(provider, result)) {
+    const response = preserveRouteResponse(held, withRouteResponseHeaders(held, headerOptions));
+    response.upstreamPartialOutput = true;
+    return terminal(response);
+  }
+  discardHeld(held);
+  const timeout = errorResponse(HTTP_STATUS.REQUEST_TIMEOUT, `[${provider}/${model}] upstream sent no bytes before the first-byte timeout`);
+  // A sibling that already replaced a failed first attempt is not replaced again.
+  if (state.earlyEofOriginal) return terminal(timeout);
+  log.warn("STREAM", `[${provider}/${model}] ACC:${attempt.credentials.connectionId.slice(0, 8)} no upstream bytes before TTFT; trying one sibling`);
+  // Returned by the account loop when no sibling can be selected.
+  state.earlyEofOriginal = timeout;
+  state.excludeConnectionIds.add(attempt.credentials.connectionId);
+  return RETRY;
 }
 
 async function handleSuccess(ctx, state, attempt, result) {
@@ -100,17 +174,21 @@ async function handleSuccess(ctx, state, attempt, result) {
     response.claudeFast = true;
     return terminal(response);
   }
-  if (state.earlyEofOriginal || preferredConnectionId) return terminal(preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions)));
+  if (preferredConnectionId) return terminal(preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions)));
+  // The sibling after an early-EOF or TTFT failover is held too, so a header-only
+  // sibling never commits a 200, but it is never replaced by a further account.
+  const sibling = Boolean(state.earlyEofOriginal);
   const held = await holdForEarlyEof(result.response);
-  if (!held.failed || requestAborted(request, requestSignal)) return terminal(preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, { provider, model, attempts: Math.max(1, state.accountAttempts) })));
-  // chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
-  // accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
-  // from a trusted executor failure frame while the peek reads it, so check after the
-  // peek. Both are in-process properties, never read from a client request, body or header.
-  const acceptedWork = (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
-  (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true)) ||
-  result.upstreamWorkEvidence?.partialOutput === true;
-  if (acceptedWork) {
+  const start = held.outcome === "timeout" ? await awaitUpstreamStart(ctx, result) : null;
+  // Nothing has reached the client: a caller abort is a local 499, with no
+  // sibling and no account cooldown (OmniRoute #7907/#7908).
+  if (start === "aborted" || requestAborted(request, requestSignal)) {
+    discardHeld(held.response);
+    return terminal(errorResponse(499, "Request aborted"));
+  }
+  if (start === "ttft") return ttftOutcome(ctx, state, attempt, result, held.response, headerOptions);
+  if (!held.failed || sibling) return terminal(preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, headerOptions)));
+  if (acceptedUpstreamWork(provider, result)) {
     // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
     // account replays it, and the flag stops the outer transient and combo retries.
     // A genuine success above keeps its ordinary unflagged response.

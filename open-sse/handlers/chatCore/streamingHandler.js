@@ -4,7 +4,7 @@ import { isDeepSeekFamilyModel } from "../../utils/dsmlToolCalls.js";
 import { needsTranslation } from "../../translator/index.js";
 import { createSSETransformStreamWithLogger, createPassthroughStreamWithLogger } from "../../utils/stream.js";
 import { createSseFrameReader } from "../../utils/sseFrames.js";
-import { pipeWithDisconnect } from "../../utils/streamHandler.js";
+import { createUpstreamStartGate, pipeWithDisconnect } from "../../utils/streamHandler.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, SSE_KEEPALIVE_MS, STREAM_STALL_TIMEOUT_MS } from "../../config/runtimeConfig.js";
 import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
@@ -337,9 +337,13 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     reason || "client_disconnected";
     onStreamAbandoned?.(normalizedReason, transformStream.getStreamSnapshot?.() || null);
   });
+  // Server-side first-raw-byte state, so the account loop can keep the client
+  // response uncommitted until upstream bytes or the TTFT deadline.
+  const upstreamStart = createUpstreamStartGate();
   const transformedBody = pipeWithDisconnect(
     upstreamWorkEvidence ? { body: tapExecutorOutcomeFrames(providerResponse.body, upstreamWorkEvidence) } : providerResponse, transformStream, streamController, onAbortTerminal, stallTimeoutMs, terminalTracker,
     clientTap?.onClientBytes || null, onClientEnd, onClientAbort, keepaliveFrame, SSE_KEEPALIVE_MS, undefined, emptyTerminalGuard, !!clientTap,
+    upstreamStart.observe,
   );
 
   trackStreamTokenLimit(transformedBody, transformStream.hasTokenLimitTerminal);
@@ -366,6 +370,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     response: new Response(transformedBody, {
       headers: responseHeaders
     }),
+    upstreamStart,
     ...(upstreamWorkEvidence ? { upstreamWorkEvidence } : null)
   };
 }

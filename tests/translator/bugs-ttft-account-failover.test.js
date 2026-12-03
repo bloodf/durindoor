@@ -81,6 +81,7 @@ beforeEach(() => {
           if (mode === "first-byte" || mode === "complete") c.enqueue(encoder.encode(frame));
           if (mode === "complete") { c.enqueue(encoder.encode(done)); c.close(); }
           if (mode === "eof") c.close();
+          if (mode === "raw-byte") c.enqueue(encoder.encode(": upstream-comment\n\n"));
         },
         cancel() { cancellations.push(account); },
       });
@@ -113,7 +114,7 @@ afterAll(async () => {
 });
 
 describe("pre-client TTFT account fallback", () => {
-  it.fails("returns one initial error when both accounts reach TTFT without bytes", async () => {
+  it("returns one initial error when both accounts reach TTFT without bytes", async () => {
     mode = "both-silent";
     const abort = new AbortController();
     const pending = request(abort.signal);
@@ -134,8 +135,8 @@ describe("pre-client TTFT account fallback", () => {
     } finally { abort.abort(); await flush(); }
   });
 
-  // This control pins exact replay and successful cleanup independently of the
-  // pending precommit repair. No timeout may abort an already completed A.
+  // This control pins exact replay and successful cleanup. No timeout may
+  // abort an already completed A.
   it("keeps a completed first account and clears its watchdogs", async () => {
     mode = "complete";
     const pending = request();
@@ -153,9 +154,8 @@ describe("pre-client TTFT account fallback", () => {
     expect(cancellations).toEqual([]);
   });
 
-  // Keep the missing precommit behavior explicit until the isolated runtime
-  // gate can execute the repair. An expected failure is not acceptance evidence.
-  it.fails("returns a local abort before committing headers and never selects B", async () => {
+  // The caller aborts after the early-EOF window, while the TTFT hold is pending.
+  it("returns a local abort before committing headers and never selects B", async () => {
     const abort = new AbortController();
     const pending = request(abort.signal);
     await firstCall;
@@ -174,7 +174,7 @@ describe("pre-client TTFT account fallback", () => {
     expect(response.status).toBe(499);
   });
 
-  it.fails("holds a header-only account until TTFT, then retries B before exposing bytes", async () => {
+  it("holds a header-only account until TTFT, then retries B before exposing bytes", async () => {
     const abort = new AbortController();
     let settled = false;
     const pending = request(abort.signal).then((response) => { settled = true; return response; });
@@ -195,24 +195,72 @@ describe("pre-client TTFT account fallback", () => {
     } finally { abort.abort(); await flush(); }
   });
 
-  it("observes the exposed header-only stream through the TTFT deadline", async () => {
-    const pending = request();
+  // Formerly pinned the bug: A's header-only 200 was exposed and the client got
+  // A's error/DONE at the deadline. Now nothing from A is ever committed.
+  it("keeps a header-only account uncommitted through TTFT and drops its terminal", async () => {
+    let settled = false;
+    const pending = request().then((response) => { settled = true; return response; });
+    await firstCall;
+    await flush();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(39);
+    expect(settled).toBe(false);
+    expect(calls).toEqual(["fixture-A"]);
+    expect(aborts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect(aborts).toEqual(["fixture-A"]);
+    expect(calls).toEqual(["fixture-A", "fixture-B"]);
+    const received = await response.text();
+    expect(received).not.toContain("stream_error");
+    expect(received.match(/\[DONE\]/g)).toHaveLength(1);
+    const events = received.trim().split("\n\n");
+    expect(events).toHaveLength(2);
+    expect(JSON.parse(events[0].slice(6)).choices[0].delta.content).toBe("account B");
+    expect(events[1]).toBe("data: [DONE]");
+    // A TTFT failover only excludes A for this request; it writes no cooldown.
+    for (const id of ["A", "B"]) {
+      const stored = await db.getProviderConnectionById(id);
+      expect(stored["modelLock_gpt-4o-mini"]).toBeFalsy();
+      expect(stored.modelLock___all).toBeFalsy();
+    }
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls).toEqual(["fixture-A", "fixture-B"]);
+    expect(aborts).toEqual(["fixture-A"]);
+  });
+
+  // A raw non-content byte is upstream activity: it disarms TTFT for good, the
+  // held response commits after the early-EOF window, and no sibling starts.
+  it("commits after a raw non-content byte and never fails over at TTFT", async () => {
+    mode = "raw-byte";
+    let settled = false;
+    const pending = request().then((response) => { settled = true; return response; });
     await firstCall;
     await flush();
     await vi.advanceTimersByTimeAsync(10);
     const response = await pending;
+    expect(settled).toBe(true);
     expect(response.status).toBe(200);
     const reader = response.body.getReader();
-    const read = reader.read();
-    await vi.advanceTimersByTimeAsync(40);
-    const result = await read;
-    expect(result.done).toBe(false);
-    expect(new TextDecoder().decode(result.value)).toBe(
-      'data: {"error":{"type":"stream_error","message":"upstream_stream_incomplete","code":"stream_disconnected"}}\n\ndata: [DONE]\n\n',
-    );
-    expect((await reader.read()).done).toBe(true);
+    // The consumed raw byte is replayed to the client unchanged and in order.
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe(": upstream-comment\n\n");
+    let readSettled = false;
+    const read = reader.read().finally(() => { readSettled = true; });
+    await vi.advanceTimersByTimeAsync(100);
+    await flush();
+    // No TTFT error terminal: the stall watchdog owns the stream after the byte.
+    expect(readSettled).toBe(false);
     expect(calls).toEqual(["fixture-A"]);
+    expect(aborts).toEqual([]);
+    await reader.cancel();
+    await read.catch(() => {});
+    await flush();
+    // Client cancel releases the upstream request; no sibling starts.
     expect(aborts).toEqual(["fixture-A"]);
+    expect(calls).toEqual(["fixture-A"]);
   });
 
   it("does not retry a stream after its first content byte", async () => {
@@ -245,19 +293,25 @@ describe("pre-client TTFT account fallback", () => {
     expect(calls).toEqual(["fixture-A", "fixture-B"]);
   });
 
-  it("releases the pending upstream stream when the client cancels before TTFT", async () => {
+  // Formerly cancelled an already committed 200. A caller abort inside the
+  // early-EOF window now ends the request locally before any commit.
+  it("returns 499 for a caller abort inside the early-EOF window and never selects B", async () => {
     const abort = new AbortController();
     const pending = request(abort.signal);
     await firstCall;
     await flush();
-    await vi.advanceTimersByTimeAsync(10);
-    const response = await pending;
-    expect(response.status).toBe(200);
+    await vi.advanceTimersByTimeAsync(5);
     abort.abort();
-    await response.body.cancel().catch(() => {});
+    const response = await pending;
+    expect(response.status).toBe(499);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toHaveProperty("error");
     await flush();
     await vi.advanceTimersByTimeAsync(100);
     expect(calls).toEqual(["fixture-A"]);
     expect(aborts).toEqual(["fixture-A"]);
+    const stored = await db.getProviderConnectionById("A");
+    expect(stored["modelLock_gpt-4o-mini"]).toBeFalsy();
+    expect(stored.modelLock___all).toBeFalsy();
   });
 });

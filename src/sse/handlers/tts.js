@@ -42,7 +42,9 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour", "grok-cli"]);
 // container against their documented list and refuse the rest before submit.
 // register-wave3-uc-tts: UC answers mp3 only and refuses another named
 // container before the session-token mint.
-const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "uc", "ucn"]);
+// SYNTX speech is mp3 only: its adapter accepts mp3 or no named format and
+// refuses any other (json included) before chat creation or the billable job.
+const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "syntx", "uc", "ucn"]);
 
 async function handleTtsHandler(request) {
   await captureRequestBillingEpoch(request);

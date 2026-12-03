@@ -6,19 +6,8 @@ import { getVideoConfig } from "./videoCore.js";
 import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
 import { getVideoGenerationAdapter, VIDEO_GENERATION_RESPONSE_FORMATS } from "./videoProviders/index.js";
 
-/**
- * Providers /v1/video/generations can run (async job APIs use /v1/videos). A
- * fail-fast adapter (`unsupported: true`, Google Flow) is not a working
- * generator: it only answers its diagnostic, so discovery and routes skip it.
- */
-export const supportsVideoGeneration = (provider) => {
-  if (provider === "veoaifree-web") return true;
-  const adapter = getVideoGenerationAdapter(provider);
-  return adapter !== null && adapter.unsupported !== true;
-};
-
-/** A registered fail-fast adapter: every request answers its error without a network call. */
-export const isFailFastVideoProvider = (provider) => getVideoGenerationAdapter(provider)?.unsupported === true;
+/** Providers /v1/video/generations can run (async job APIs use /v1/videos). */
+export const supportsVideoGeneration = (provider) => provider === "veoaifree-web" || getVideoGenerationAdapter(provider) !== null;
 
 /**
  * Run a job adapter (videoProviders/index.js). An unsupported response format

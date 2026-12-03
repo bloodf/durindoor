@@ -23,7 +23,6 @@ import { minimaxVideoAdapter } from "../../services/providerParity/native-minima
 import { openrouterVideoAdapter } from "../../services/providerParity/native-openrouter-video/index.js";
 import { xaiVideoAdapter } from "../../services/providerParity/native-xai-video/index.js";
 import { grokCliVideoAdapter } from "../../services/providerParity/native-grok-cli-video/index.js";
-import { googleFlowVideoAdapter } from "../../services/providerParity/native-googleflow-video/index.js";
 
 export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   "fal-ai": falVideo,
@@ -70,10 +69,6 @@ export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   xai: xaiVideoAdapter,
   // Grok Imagine on the Grok CLI proxy with the OAuth token and CLI media headers.
   "grok-cli": grokCliVideoAdapter,
-  // Google Flow is source-disabled: a fail-fast 501 with the documented reason,
-  // never a network call. `unsupported` keeps it out of supportsVideoGeneration.
-  googleflow: googleFlowVideoAdapter,
-  flow: googleFlowVideoAdapter,
 });
 
 /** The adapter for `provider`, or null when it has none. */

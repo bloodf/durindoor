@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
-import { assertWriterOwnsTarget, readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { createMultiFileSettingsRoute } from "@/lib/cliTools/multiFileSettingsRoute";
 import path from "path";
 import os from "os";
 
@@ -33,9 +33,13 @@ const checkInstalled = async () => {
   }
 };
 
-const readJson = (filePath) => readExistingConfig(filePath, (content) =>
-  JSON.parse(content.replace(/,(\s*[}\]])/g, "$1"))
-);
+// The shared boundary reads JSONC and preflights every target before any mkdir/write.
+// Cline owns response compatibility and field merges; writes remain state then secrets,
+// preserving unrelated subtrees and credentials. Ordered atomic writes are not a transaction.
+const settings = createMultiFileSettingsRoute({ files: {
+  globalState: { resolvePath: getGlobalStatePath },
+  secrets: { resolvePath: getSecretsPath },
+} });
 
 const has9RouterConfig = (globalState) => {
   if (!globalState) return false;
@@ -51,7 +55,7 @@ export async function GET() {
     if (!installed) {
       return NextResponse.json({ installed: false, settings: null, message: "Cline CLI is not installed" });
     }
-    const globalState = await readJson(getGlobalStatePath());
+    const globalState = await settings.readFile("globalState");
     return NextResponse.json({
       installed: true,
       settings: {
@@ -76,25 +80,21 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
     }
 
-    await fs.mkdir(getDataDir(), { recursive: true });
-
     // Cline expects base WITHOUT /v1
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl.slice(0, -3) : baseUrl;
 
-    const globalState = (await readJson(getGlobalStatePath())) || {};
+    const globalState = (await settings.readFile("globalState")) || {};
+    const secrets = (await settings.readFile("secrets")) || {};
     globalState.actModeApiProvider = "openai";
     globalState.planModeApiProvider = "openai";
     globalState.openAiBaseUrl = normalizedBaseUrl;
     globalState.openAiModelId = model;
     globalState.planModeOpenAiModelId = model;
-    await readJson(getSecretsPath());
-    // Refuse a foreign target before changing either settings file.
-    await Promise.all([getGlobalStatePath(), getSecretsPath()].map(assertWriterOwnsTarget));
-    await writeConfigAtomic(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
-
-    const secrets = (await readJson(getSecretsPath())) || {};
     secrets.openAiApiKey = apiKey;
-    await writeConfigAtomic(getSecretsPath(), JSON.stringify(secrets, null, 2));
+    await settings.writeFiles([
+      { key: "globalState", value: globalState },
+      { key: "secrets", value: secrets },
+    ]);
 
     return NextResponse.json({ success: true, message: "Cline settings applied successfully!", globalStatePath: getGlobalStatePath() });
   } catch (error) {
@@ -105,11 +105,12 @@ export async function POST(request) {
 
 export async function DELETE() {
   try {
-    const globalState = await readJson(getGlobalStatePath());
+    const globalState = await settings.readFile("globalState");
     if (!globalState) {
       return NextResponse.json({ success: true, message: "No settings file to reset" });
     }
 
+    const secrets = (await settings.readFile("secrets")) || {};
     if (globalState.actModeApiProvider === "openai") {
       delete globalState.openAiBaseUrl;
       delete globalState.openAiModelId;
@@ -117,14 +118,11 @@ export async function DELETE() {
       globalState.actModeApiProvider = "cline";
       globalState.planModeApiProvider = "cline";
     }
-    await readJson(getSecretsPath());
-    // Refuse a foreign target before changing either settings file.
-    await Promise.all([getGlobalStatePath(), getSecretsPath()].map(assertWriterOwnsTarget));
-    await writeConfigAtomic(getGlobalStatePath(), JSON.stringify(globalState, null, 2));
-
-    const secrets = (await readJson(getSecretsPath())) || {};
     delete secrets.openAiApiKey;
-    await writeConfigAtomic(getSecretsPath(), JSON.stringify(secrets, null, 2));
+    await settings.writeFiles([
+      { key: "globalState", value: globalState },
+      { key: "secrets", value: secrets },
+    ]);
 
     return NextResponse.json({ success: true, message: "DurinDoor settings removed from Cline" });
   } catch (error) {

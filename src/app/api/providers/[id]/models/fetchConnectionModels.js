@@ -26,6 +26,7 @@ import { credentialFetch } from "open-sse/utils/credentialFetch.js";
 import { classifyUpstreamError, sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { discoverZedHostedModels } from "open-sse/shared/zedHostedAuth.js";
 import { discoverTtokenModels } from "open-sse/services/providerParity/native-ttoken/index.js";
+import { BedrockDiscoveryError, discoverBedrockModels } from "open-sse/services/providerParity/native-bedrock-discovery/index.js";
 import { updateProviderConnection } from "@/lib/localDb";
 import { PROVIDER_MEDIA_CATALOGS, resolveProviderMediaCatalog } from "@/shared/models/modelCatalogSources.js";
 import { isFunction, isString } from "../../../../../shared/utils/typeChecks.js";
@@ -250,6 +251,21 @@ export async function fetchConnectionModels(connection, { requestUrl = null, sig
         source: reused.source,
         routeFingerprint: reused.routeFingerprint
       };
+    }
+  }
+
+  // Bedrock lists models through the AWS control plane. The helper owns the origin,
+  // credential mode, deadline, bounds and redaction. Rows only describe what the
+  // account can see: nothing is invoked, registered or retried on another account.
+  if (connection.provider === "bedrock") {
+    try {
+      const { models, warnings } = await discoverBedrockModels({ credentials: connection, proxyOptions, signal });
+      const result = { provider: connection.provider, connectionId: connection.id, models, source: "provider_api" };
+      if (warnings.length > 0) result.warning = warnings.join("; ");
+      return result;
+    } catch (error) {
+      if (error instanceof BedrockDiscoveryError) return { error: error.message, status: error.status, code: error.code };
+      return { error: "Bedrock model discovery failed", status: 502 };
     }
   }
 

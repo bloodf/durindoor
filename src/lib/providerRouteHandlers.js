@@ -21,7 +21,10 @@ import { PROVIDER_MODELS_CONFIG } from "@/app/api/providers/[id]/models/modelsCo
 import { resolveOpenCodeServer } from "open-sse/services/opencodeServer.js";
 import { isOperatorRequest } from "@/dashboardGuard";
 import { sanitizeConnectionProxyUrl } from "@/shared/utils/proxyUrlRedaction.js";
-import { checkBedrockProfileInput } from "open-sse/shared/awsCredentials.js";
+import { buildBedrockClientAuth, checkBedrockProfileInput, detectBedrockCredentialMode } from "open-sse/shared/awsCredentials.js";
+import { BEDROCK_CREDENTIAL_MODE, resolveBedrockRegion } from "open-sse/config/bedrock.js";
+import { resolveCredentialProxyOptions } from "open-sse/services/oauthCredentialManager.js";
+import { resolveProxyForRequest } from "open-sse/utils/proxyFetch.js";
 import { registryAllowsKeylessCredential } from "@/lib/providers/validation/registryCredentials.js";
 import { MAXAI_PROVIDER, isMaxaiSessionInput, maxaiSessionCredential } from "@/lib/providers/maxaiSessionCredential.js";
 import {
@@ -126,12 +129,55 @@ export function sanitizeProviderConnection(connection) {
   return result;
 }
 
+/**
+ * Whether stored fields alone prove a direct route, which AWS profile discovery requires.
+ * A bound proxy pool is only known after a database read, so it reports false.
+ */
+function hasDirectBedrockRoute(connection) {
+  const data = connection.providerSpecificData || {};
+  const { oauthProxy } = data;
+  if (oauthProxy && isObject(oauthProxy) && Object.hasOwn(oauthProxy, "mode")) {
+    // An unknown mode fails closed in resolveConnectionProxyConfig.
+    if (!["legacy", "direct", "strict-pool"].includes(String(oauthProxy.mode ?? "").trim())) return false;
+  } else {
+    const poolId = String(data.proxyPoolId ?? "").trim();
+    if (poolId && poolId !== "__none__") return false;
+  }
+  const route = resolveProxyForRequest(
+    `https://bedrock.${resolveBedrockRegion(data)}.amazonaws.com`,
+    resolveCredentialProxyOptions(connection, {
+      connectionProxyEnabled: data.connectionProxyEnabled === true,
+      connectionProxyUrl: data.connectionProxyUrl || "",
+      connectionNoProxy: data.connectionNoProxy || "",
+      vercelRelayUrl: "",
+      strictProxy: false,
+      disableEnvProxy: false
+    })
+  );
+  return route.source === "direct" && !route.strict;
+}
+
+/** What discoverBedrockModels accepts, without a request or a profile resolution. */
+function canDiscoverBedrockModels(connection) {
+  try {
+    const mode = detectBedrockCredentialMode(connection);
+    // A session token without an access key id is refused: the API key is not an AWS secret.
+    if (mode === BEDROCK_CREDENTIAL_MODE.API_KEY && isString(connection.sessionToken) && connection.sessionToken.trim()) return false;
+    // Throws on incomplete or malformed credentials. A profile resolver is built, never called.
+    buildBedrockClientAuth(connection);
+    return mode !== BEDROCK_CREDENTIAL_MODE.PROFILE || hasDirectBedrockRoute(connection);
+  } catch {
+    return false;
+  }
+}
+
 // Mirrors src/app/api/providers/[id]/models/route.js branch-for-branch plus
 // the per-resolver contracts in open-sse/services/*Models.js so this flag is
 // never more permissive than what each resolver actually consumes.
 export function canDiscoverModels(connection) {
   const provider = connection.provider;
   if (provider === FIREFLY_WEB) return true;
+  if (provider === "bedrock") return canDiscoverBedrockModels(connection);
   if (provider === "cerebrium") return Boolean(cerebriumBaseUrl(connection.providerSpecificData?.baseUrl) && connection.apiKey);
   if (LOCAL_CATALOG_WEB_PROVIDERS.has(provider)) return true; // Curated local catalog.
   if (provider === "reka") return true; // Curated local catalog (OmniRoute #1956).

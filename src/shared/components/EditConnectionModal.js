@@ -55,6 +55,10 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [aiCreditLimit, setAiCreditLimit] = useState("");
+  // The stored Management Key is never sent to the browser, so this starts blank
+  // and only a touched field writes: blank-but-touched clears the stored key.
+  const [managementApiKey, setManagementApiKey] = useState("");
+  const [managementKeyTouched, setManagementKeyTouched] = useState(false);
 
   const [loadedConnection, setLoadedConnection] = useState(null);
   /** Reset a replaced connection before committing fields from the previous account. */
@@ -113,6 +117,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       setTestResult(null);
       setTestError(null);
       setValidationResult(null);
+      setManagementApiKey("");
+      setManagementKeyTouched(false);
     }
   }
 
@@ -123,6 +129,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const requiresAccountId = requiresProviderAccountId(connection?.provider);
   const accountIdProviderLabel = connection?.provider === "snowflake" ? "Snowflake Cortex" : "Cloudflare Workers AI";
   const isGooglePse = isGooglePseProvider(connection?.provider);
+  const isTokenRouter = connection?.provider === "tokenrouter";
   const isCodexOAuth = connection?.provider === "codex" && isOAuth;
   const isGithub = connection?.provider === "github";
   const invalidCreditLimit = isGithub && aiCreditLimit !== "" &&
@@ -319,6 +326,10 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         if (sessionToken !== undefined) updates.sessionToken = sessionToken;
       }
 
+      // Omitted unless the operator touched the field, so an unrelated edit never
+      // rewrites or clears the stored Management Key.
+      if (isTokenRouter && managementKeyTouched) updates.managementApiKey = managementApiKey.trim();
+
       await onSave(updates);
     } catch {
       // Callers reject failed saves; retain the draft and never render raw provider errors.
@@ -351,6 +362,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           {validationResult ? <Badge tone={validationResult === "success" ? "success" : validationResult === "skipped" || validationResult === "unavailable" ? "neutral" : "danger"}>{validationResult === "success" ? "Valid" : validationResult === "skipped" ? "Skipped — unverified" : validationResult === "unavailable" ? "Unavailable" : "Invalid"}</Badge> : null}
           {validationResult === "skipped" ? <p role="status" className="text-xs text-dd-muted">You can save this credential without verification.</p> : null}
         </> : null}
+        {isTokenRouter ? <Input label="Management Key (optional)" type="password" autoComplete="off" value={managementApiKey} onChange={(e) => { setManagementApiKey(e.target.value); setManagementKeyTouched(true); }} placeholder="Enter new Management Key" hint="Reads per-key quotas and the USD wallet on the usage page. Stored encrypted, separate from the API key, and never shown again: leave it untouched to keep the current one, or clear it to remove it." /> : null}
         {isGooglePse ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">Google Programmable Search</h3><Input label="Search Engine ID (cx)" value={googlePseData.cx} onChange={(e) => setGooglePseData({ cx: e.target.value })} placeholder="012345678901234567890:abcdefg" hint="Required for Google Programmable Search requests." /></section> : null}
         {isAzure ? <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} /> : null}
         {isCodexOAuth ? <Field label="OAuth fingerprint mode">{v5 ? <V5NativeSelect aria-label="OAuth fingerprint mode" value={codexFingerprintMode} onChange={(event) => setCodexFingerprintMode(event.target.value)}><option value="off">Off — preserve client identity</option><option value="device">Device — stable installation</option><option value="session">Session — stable account session (recommended)</option><option value="full">Full — stable account thread</option></V5NativeSelect> : <Select value={codexFingerprintMode} onChange={setCodexFingerprintMode} options={[{ value: "off", label: "Off — preserve client identity" }, { value: "device", label: "Device — stable installation" }, { value: "session", label: "Session — stable account session (recommended)" }, { value: "full", label: "Full — stable account thread" }]} aria-label="OAuth fingerprint mode" />}</Field> : null}

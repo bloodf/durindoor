@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // decolua/9router#5636: an openai→Responses stream whose tool_call fragments carry no id
 // must still announce and complete the function_call item (stable minted call id).
 import { describe, it, expect, vi } from "vitest";
@@ -60,7 +61,7 @@ describe("openai→Responses — tool_call fragments without an id", () => {
 
     const out = await feed(
       upstream,
-      createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, "openai", null, null, "gpt-x")
+      createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, "openai", null, null, "gpt-x", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
     );
 
     const added = responsesEvents(out, "response.output_item.added")

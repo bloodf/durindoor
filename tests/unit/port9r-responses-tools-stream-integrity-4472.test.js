@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -23,7 +24,7 @@ const chatChunk = (delta, finishReason = null) => ({
 
 async function translateStream(upstreamFormat, clientFormat, payloads) {
   const input = payloads.map((payload) => `${payload.type ? `event: ${payload.type}\n` : ""}data: ${JSON.stringify(payload)}\n\n`).join("");
-  const transform = createSSETransformStreamWithLogger(upstreamFormat, clientFormat, "test-provider", null, null, "m");
+  const transform = createSSETransformStreamWithLogger(upstreamFormat, clientFormat, "test-provider", null, null, "m", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const wire = await new Response(new Response(input).body.pipeThrough(transform)).text();
   return wire.split("\n")
     .filter((line) => line.startsWith("data: {"))

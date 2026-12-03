@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}), saveRequestDetail: runtimeVi.fn(async () => {}), saveRequestUsage: runtimeVi.fn(async () => {}), trackPendingRequest: runtimeVi.fn(), finishActiveSession: runtimeVi.fn(), updateProviderConnection: runtimeVi.fn(), getSettings: runtimeVi.fn(), resolveConnectionTimeoutMs: runtimeVi.fn(), formatRequestLine: runtimeVi.fn() };
 // Port of upstream 9router 95c9d03e (#4992): a streamed OpenAI tool-call
 // fragment that opens a new index without an `id` aborts strict
 // OpenAI-compatible clients (@ai-sdk/openai-compatible: "Expected 'id' to be a
@@ -16,7 +18,7 @@ const chunk = (toolCalls, choiceIndex = 0) => ({
 });
 
 async function runPassthrough(chunks) {
-  const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI);
+  const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const decoder = new TextDecoder();

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -29,7 +30,7 @@ async function runPassthrough(input) {
     "cline", null, null, "m", null, null,
     (result, _usage, _ttft, detail) => { completion = result; summary = detail; },
     null, FORMATS.OPENAI,
-  );
+    undefined, undefined, undefined, undefined, chatCoreRuntime);
   const text = await new Response(new Response(input).body.pipeThrough(transform)).text();
   const deltas = text
     .split("\n")

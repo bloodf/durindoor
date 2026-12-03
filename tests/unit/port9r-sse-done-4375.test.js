@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}), saveRequestDetail: runtimeVi.fn(async () => {}), saveRequestUsage: runtimeVi.fn(async () => {}), trackPendingRequest: runtimeVi.fn(), finishActiveSession: runtimeVi.fn(), updateProviderConnection: runtimeVi.fn(), getSettings: runtimeVi.fn(), resolveConnectionTimeoutMs: runtimeVi.fn(), formatRequestLine: runtimeVi.fn() };
 // decolua/9router#4375: a translated stream whose client format is OpenAI chat
 // must end with exactly one `data: [DONE]` even if the upstream never sent one
 // (Gemini streams end with the connection closing, not a sentinel).
@@ -14,7 +16,7 @@ async function run(chunks, source, target, provider, model) {
       controller.close();
     },
   });
-  const reader = input.pipeThrough(createSSETransformStreamWithLogger(target, source, provider, null, null, model)).getReader();
+  const reader = input.pipeThrough(createSSETransformStreamWithLogger(target, source, provider, null, null, model, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)).getReader();
   const decoder = new TextDecoder();
   let text = "";
   for (;;) {

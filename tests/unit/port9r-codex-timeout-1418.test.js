@@ -50,7 +50,7 @@ vi.mock("@/lib/usageDb.js", async (importOriginal) => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { CodexExecutor } = await import("../../open-sse/executors/codex.js");
 function executor() {
   const instance = new CodexExecutor();

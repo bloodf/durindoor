@@ -31,6 +31,8 @@ import {
   shouldRefreshCredentials as _shouldRefreshCredentials } from
 "open-sse/services/oauthCredentialManager.js";
 import { refreshCapabilities } from "open-sse/services/tokenRefresh/capabilities.js";
+import { observeRefreshLane } from "open-sse/services/refreshSerializer.js";
+import { claimRefreshFlight, refreshFlightIdentity } from "open-sse/services/refreshCoordinator.js";
 import { hasCodexIdentityClaims } from "open-sse/services/usage/codexCredentialBinding.js";
 import { providerRefreshContext } from "../../shared/utils/providerCredentialContext.js";
 import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
@@ -290,6 +292,20 @@ export async function updateProviderCredentials(connectionId, newCredentials, { 
 
 // ─── Local-specific: proactive token refresh ─────────────────────────────────
 
+const PROACTIVE_REFRESH_KIND = "proactive";
+
+/**
+ * Whether the stored row carries credentials newer than the ones this caller
+ * presented, i.e. another flight published a rotation while this caller waited.
+ * A caller that presented no access token (a forced re-mint) only counts a
+ * refresh-token change, so it never adopts the access token it meant to replace.
+ */
+function storedCredentialsSuperseded(stored, presented) {
+  if (!stored) return false;
+  if ((stored.refreshToken ?? null) !== (presented.refreshToken ?? null)) return true;
+  return Boolean(presented.accessToken) && (stored.accessToken ?? null) !== presented.accessToken;
+}
+
 // A rejected refresh must return the stored winner with the same Copilot fields as auth.
 function storedWinnerCredentials(creds, stored) {
   return {
@@ -346,81 +362,114 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
       lastRefreshAt: creds.lastRefreshAt || null
     });
 
-    const presentedRefreshToken = creds.refreshToken;
-    const presentedAccessToken = creds.accessToken;
-    const newCreds = await _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions);
+    // One flight per stored connection, shared with the request path (#2313).
+    // Results are never shared: this flight's validation, guarded publication
+    // and stored-winner fallback stay its own. A caller that finds another
+    // flight on the connection waits for its publication, reloads the row and
+    // adopts a newer published credential instead of presenting the same
+    // refresh token again; otherwise it refreshes with its own policy.
+    const runRefresh = async (onLaneAcquired) => {
+      const presentedRefreshToken = creds.refreshToken;
+      const presentedAccessToken = creds.accessToken;
+      // Observe (never take) the rotation lane that refreshProviderCredentials
+      // serializes on, so request callers waiting on this flight arm their
+      // deadline from lane acquisition, not from queue entry.
+      const newCreds = await observeRefreshLane(onLaneAcquired, () =>
+      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions));
 
-    // Background force-refresh used to drop unrecoverable results silently,
-    // leaving the row "active" after refresh_token_reused / invalid_grant
-    // (durindoor#2280). Pin the same durable reauth_required state the request
-    // path writes, then surface the error (the tick swallows it).
-    if (isUnrecoverableRefreshError(newCreds)) {
-      if (creds.connectionId) {
-        // Shared durable marker: same patch, same CAS fingerprint and same
-        // best-effort contract as the request path; only the failure report is
-        // local, because this path has a logger the request path does not.
-        await persistReauthRequiredState(creds.connectionId, expectedRefreshContext, {
-          onPersistError: (persistErr) => {
-            log.warn("TOKEN_REFRESH", "Failed to pin reauth_required after unrecoverable refresh", {
-              connectionId: creds.connectionId,
-              error: persistErr?.message ?? String(persistErr)
-            });
-          }
-        });
-      }
-      throw providerReauthorizationError();
-    }
-
-    if (newCreds && !isValidRefreshResult(newCreds)) {
-      log.warn("TOKEN_REFRESH", "Rejected malformed refresh result", { provider, connectionId: creds.connectionId });
-    } else if (newCreds) {
-      const mergedCreds = {
-        ...newCreds,
-        // Persist saved configuration, not proxy values resolved for this request.
-        existingProviderSpecificData: creds._connection?.providerSpecificData || creds.providerSpecificData
-      };
-
-      // Copilot refresh also carries routing metadata. Compare the durable
-      // sending row under the writer lock rather than only the refresh token.
-      const guardedCopilot = provider === "github" || provider === "ghe-copilot";
-      const snapshot = structuredClone(credentials._connection || credentials);
-      const shouldCommitConnection = (stored) => Boolean(stored) &&
-        isDeepStrictEqual(providerRefreshContext(stored), providerRefreshContext(snapshot)) &&
-        isDeepStrictEqual(stored.providerSpecificData || {}, snapshot.providerSpecificData || {}) &&
-        (!snapshot.updatedAt || stored.updatedAt === snapshot.updatedAt);
-      const guardedCodex = provider === "codex" && expectedRefreshContext.provider === "codex";
-      const applied = newCreds.rotationCommitted === true ? true : await updateProviderCredentials(creds.connectionId, mergedCreds,
-        guardedCopilot ? { shouldCommitConnection, presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt } :
-        guardedCodex ? { expectedRefreshContext } : { presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt });
-      // A rejected write must dispatch the stored winner, including a Copilot snapshot miss.
-      if (!applied) return storedWinnerCredentials(creds, await getProviderConnectionById(creds.connectionId));
-
-      creds = {
-        ...creds,
-        ...newCreds,
-        expiresAt: expiryFromLifetime(newCreds.expiresIn) ||
-        toIsoTime(newCreds.expiresAt) || creds.expiresAt,
-        providerSpecificData: newCreds.providerSpecificData ?
-        { ...creds.providerSpecificData, ...newCreds.providerSpecificData } :
-        creds.providerSpecificData
-      };
-
-      if (guardedCopilot && creds.connectionId) {
-        const committed = await getProviderConnectionById(creds.connectionId);
-        const expected = { ...snapshot, ...newCreds,
-          providerSpecificData: { ...(snapshot.providerSpecificData || {}), ...(newCreds.providerSpecificData || {}) } };
-        if (!committed || !isDeepStrictEqual(providerRefreshContext(committed), providerRefreshContext(expected))) return creds;
-        // Use the post-commit revision for the secondary session exchange.
-        creds._connection = committed;
-        creds.updatedAt = committed.updatedAt;
+      // Background force-refresh used to drop unrecoverable results silently,
+      // leaving the row "active" after refresh_token_reused / invalid_grant
+      // (durindoor#2280). Pin the same durable reauth_required state the request
+      // path writes, then surface the error (the tick swallows it).
+      if (isUnrecoverableRefreshError(newCreds)) {
+        if (creds.connectionId) {
+          // Shared durable marker: same patch, same CAS fingerprint and same
+          // best-effort contract as the request path; only the failure report is
+          // local, because this path has a logger the request path does not.
+          await persistReauthRequiredState(creds.connectionId, expectedRefreshContext, {
+            onPersistError: (persistErr) => {
+              log.warn("TOKEN_REFRESH", "Failed to pin reauth_required after unrecoverable refresh", {
+                connectionId: creds.connectionId,
+                error: persistErr?.message ?? String(persistErr)
+              });
+            }
+          });
+        }
+        throw providerReauthorizationError();
       }
 
-      // Non-blocking: discover only when this connection has no stored project ID.
-      if (!creds.projectId && (provider !== "antigravity" && provider !== "agy" ||
-          creds.isActive !== false && creds._connection?.isActive !== false)) {
-        _refreshProjectId(provider, creds.connectionId, creds.accessToken, effectiveProxyOptions);
+      if (newCreds && !isValidRefreshResult(newCreds)) {
+        log.warn("TOKEN_REFRESH", "Rejected malformed refresh result", { provider, connectionId: creds.connectionId });
+      } else if (newCreds) {
+        const mergedCreds = {
+          ...newCreds,
+          // Persist saved configuration, not proxy values resolved for this request.
+          existingProviderSpecificData: creds._connection?.providerSpecificData || creds.providerSpecificData
+        };
+
+        // Copilot refresh also carries routing metadata. Compare the durable
+        // sending row under the writer lock rather than only the refresh token.
+        const guardedCopilot = provider === "github" || provider === "ghe-copilot";
+        const snapshot = structuredClone(credentials._connection || credentials);
+        const shouldCommitConnection = (stored) => Boolean(stored) &&
+          isDeepStrictEqual(providerRefreshContext(stored), providerRefreshContext(snapshot)) &&
+          isDeepStrictEqual(stored.providerSpecificData || {}, snapshot.providerSpecificData || {}) &&
+          (!snapshot.updatedAt || stored.updatedAt === snapshot.updatedAt);
+        const guardedCodex = provider === "codex" && expectedRefreshContext.provider === "codex";
+        const applied = newCreds.rotationCommitted === true ? true : await updateProviderCredentials(creds.connectionId, mergedCreds,
+          guardedCopilot ? { shouldCommitConnection, presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt } :
+          guardedCodex ? { expectedRefreshContext } : { presentedRefreshToken, presentedAccessToken, presentedLastRefreshAt: creds.lastRefreshAt });
+        // A rejected write must dispatch the stored winner, including a Copilot snapshot miss.
+        if (!applied) return { done: true, creds: storedWinnerCredentials(creds, await getProviderConnectionById(creds.connectionId)) };
+
+        creds = {
+          ...creds,
+          ...newCreds,
+          expiresAt: expiryFromLifetime(newCreds.expiresIn) ||
+          toIsoTime(newCreds.expiresAt) || creds.expiresAt,
+          providerSpecificData: newCreds.providerSpecificData ?
+          { ...creds.providerSpecificData, ...newCreds.providerSpecificData } :
+          creds.providerSpecificData
+        };
+
+        if (guardedCopilot && creds.connectionId) {
+          const committed = await getProviderConnectionById(creds.connectionId);
+          const expected = { ...snapshot, ...newCreds,
+            providerSpecificData: { ...(snapshot.providerSpecificData || {}), ...(newCreds.providerSpecificData || {}) } };
+          if (!committed || !isDeepStrictEqual(providerRefreshContext(committed), providerRefreshContext(expected))) return { done: true, creds };
+          // Use the post-commit revision for the secondary session exchange.
+          creds._connection = committed;
+          creds.updatedAt = committed.updatedAt;
+        }
+
+        // Non-blocking: discover only when this connection has no stored project ID.
+        if (!creds.projectId && (provider !== "antigravity" && provider !== "agy" ||
+            creds.isActive !== false && creds._connection?.isActive !== false)) {
+          _refreshProjectId(provider, creds.connectionId, creds.accessToken, effectiveProxyOptions);
+        }
       }
-    }
+      return { done: false, creds };
+    };
+    const claim = await claimRefreshFlight(creds.connectionId ? refreshFlightIdentity({
+      provider,
+      connectionId: creds.connectionId,
+      refreshContext: expectedRefreshContext,
+      proxyOptions: effectiveProxyOptions
+    }) : null, {
+      kind: PROACTIVE_REFRESH_KIND,
+      start: runRefresh,
+      reevaluate: async () => {
+        const stored = await getProviderConnectionById(creds.connectionId);
+        if (!stored || stored.provider && stored.provider !== provider ||
+            !storedCredentialsSuperseded(stored, creds)) return undefined;
+        const winner = storedWinnerCredentials(creds, stored);
+        if (winner._connection) winner._connection = stored;
+        return { done: false, creds: winner };
+      }
+    });
+    const outcome = Object.hasOwn(claim, "value") ? claim.value : await claim.flight.operation;
+    if (outcome.done) return outcome.creds;
+    creds = outcome.creds;
   }
 
   // ── 2. GitHub Copilot token expiry ────────────────────────────────────────

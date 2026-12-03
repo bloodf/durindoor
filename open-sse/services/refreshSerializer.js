@@ -97,6 +97,28 @@ const groupTail = new Map();
 // never for a sibling running in a separate, merely-concurrent chain.
 const laneContext = new AsyncLocalStorage();
 
+// Lane-acquisition observer for an outer owner that cannot pass
+// `onLaneAcquired` through an API it does not control (#2313: the proactive
+// refresh reaches serializeRefresh inside oauthCredentialManager). Observation
+// only: it never takes or holds a lane, so it cannot change queueing, spacing
+// or reentrancy.
+const laneObserverContext = new AsyncLocalStorage();
+
+/**
+ * Run `fn` so that every serializeRefresh call nested inside it reports lane
+ * acquisition (or the immediate pass-through of an unserialized provider or a
+ * reentrant call) to `onLaneAcquired`. The callback may fire more than once and
+ * must be idempotent.
+ *
+ * @template T
+ * @param {() => void} onLaneAcquired
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function observeRefreshLane(onLaneAcquired, fn) {
+  return laneObserverContext.run(onLaneAcquired, fn);
+}
+
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Returns the serialization group for a provider, or null when it is not a rotating provider. */
@@ -112,17 +134,22 @@ export function rotationGroupFor(provider) {
  * default 2000ms, CODEX_REFRESH_SPACING_MS='0' opts out) before release; a
  * lone refresh releases immediately.
  *
- * `onLaneAcquired` fires once, immediately before `fn` runs, so a caller can
+ * `onLaneAcquired` (and any observeRefreshLane observer) fires once, immediately before `fn` runs, so a caller can
  * distinguish "still queued behind siblings" from "my refresh is in flight".
  * Callers budget their own timeout against the refresh itself; without this
  * signal a third sibling burns its entire budget waiting its turn and reports
  * a timeout having never issued a request.
  */
-export async function serializeRefresh(provider, fn, { onLaneAcquired = null } = {}) {
+export async function serializeRefresh(provider, fn, { onLaneAcquired: onCallerLaneAcquired = null } = {}) {
+  const observer = laneObserverContext.getStore();
+  const onLaneAcquired = () => {
+    onCallerLaneAcquired?.();
+    observer?.();
+  };
   const group = rotationGroupFor(provider);
   const heldGroups = laneContext.getStore();
   if (!group || heldGroups?.has(group)) {
-    onLaneAcquired?.();
+    onLaneAcquired();
     return fn();
   }
 
@@ -139,7 +166,7 @@ export async function serializeRefresh(provider, fn, { onLaneAcquired = null } =
   await prevTail.catch(() => {});
 
   try {
-    onLaneAcquired?.();
+    onLaneAcquired();
     const nextHeld = new Set(heldGroups);
     nextHeld.add(group);
     return await laneContext.run(nextHeld, () => fn());

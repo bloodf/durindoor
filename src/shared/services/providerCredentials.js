@@ -3,7 +3,9 @@ import { getProviderConnectionById, updateProviderConnection } from "@/lib/local
 import { isAntigravityProvider, openAntigravityLease } from "@/lib/antigravity/refreshProtocol";
 import { antigravityClientBindingBlocks, antigravityClientBindingError } from "open-sse/services/antigravityClientBinding.js";
 import { getExecutor } from "open-sse/executors/index.js";
-import { serializeRefresh, trackRefreshPersistence } from "open-sse/services/refreshSerializer.js";
+import { serializeRefresh } from "open-sse/services/refreshSerializer.js";
+import { claimRefreshFlight, findJoinableRefreshFlight, refreshFlightIdentity } from "open-sse/services/refreshCoordinator.js";
+import { resolveCredentialProxyOptions } from "open-sse/services/oauthCredentialManager.js";
 import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";
 import {
   providerRefreshContext,
@@ -49,12 +51,12 @@ const REFRESH_LOG_CATEGORIES = new Set(["AUTH", "KIRO", "TOKEN", "TOKEN_REFRESH"
 const MAX_REFRESH_METADATA_LENGTH = 2048;
 const DEFAULT_REFRESH_CALLER_TIMEOUT_MS = 15_000;
 
-const credentialRefreshInflight = new Map();
+// Stored-connection flights (join, wait-for-publication, shutdown tracking)
+// are owned by open-sse/services/refreshCoordinator.js and shared with the
+// proactive checkAndRefreshToken path (#2313).
+const REQUEST_REFRESH_KIND = "request";
 // Antigravity must reload under the same flight that owns the eventual write.
 const antigravityRefreshInflight = new Map();
-// Lane-acquisition signal per in-flight refresh operation, so callers that
-// join an existing refresh inherit its deferred timeout start.
-const laneSignals = new WeakMap();
 
 function assertRefreshActive(signal, shouldCommit) {
   if (signal?.aborted) throw new DOMException("Provider credential refresh aborted", "AbortError");
@@ -329,12 +331,19 @@ proxyOptions = null,
   // Capture the exact issuer and credential context before invoking provider
   // code. Executors receive an isolated clone and cannot rewrite the CAS input.
   const expectedRefreshContext = providerRefreshContext(connection);
-  const key = refreshKey(connection);
-  const shared = credentialRefreshInflight.get(key);
+  // One flight per stored connection across request and proactive refresh.
+  // Only an identical credential epoch and effective proxy route may share a
+  // request-path result; anything else waits for publication and re-evaluates.
+  const flightIdentity = refreshFlightIdentity({
+    provider: connection.provider,
+    connectionId: connection.id,
+    refreshContext: expectedRefreshContext,
+    proxyOptions: resolveCredentialProxyOptions(connection, proxyOptions)
+  });
+  const shared = findJoinableRefreshFlight(flightIdentity, REQUEST_REFRESH_KIND);
   // A joiner inherits the in-flight refresh's lane signal, so it is not
   // charged for queue time the original caller already spent.
-  if (shared) return callerWait(shared, signal, shouldCommit, callerTimeoutMs, laneSignals.get(shared) ?? null);
-
+  if (shared) return callerWait(shared.operation, signal, shouldCommit, callerTimeoutMs, shared.laneAcquired);
 
   const executor = getExecutorImpl(connection.provider);
   const providerSpecificData = connection.providerSpecificData && isObject(connection.providerSpecificData) ?
@@ -367,14 +376,11 @@ proxyOptions = null,
   // Once the provider request begins, its result must outlive an individual
   // quota subscriber. OAuth providers can rotate a refresh token even when the
   // caller disconnects; dropping that replacement would brick the connection.
-  // Resolves when the rotation lane is acquired and the network refresh is
-  // about to run. The caller budget arms from that moment, so queue time
-  // behind sibling connections is not charged against it.
-  let signalLaneAcquired;
-  const laneAcquired = new Promise((resolve) => {
-    signalLaneAcquired = resolve;
-  });
-  const operation = (async () => {
+  // `signalLaneAcquired` resolves the flight's lane signal when the rotation
+  // lane is acquired and the network refresh is about to run. The caller
+  // budget arms from that moment, so queue time behind sibling connections is
+  // not charged against it.
+  const runRefresh = async (signalLaneAcquired) => {
     // Front 1 (OmniRoute 697946381d): serialize the network refresh across
     // every connection in the same rotation group (Codex + openai share one
     // Auth0 client_id) so two sibling accounts never POST to /oauth/token
@@ -575,15 +581,28 @@ proxyOptions = null,
       connection: structured.connection || fallback,
       refreshed: structured.applied !== false
     };
-  })();
-  credentialRefreshInflight.set(key, operation);
-  laneSignals.set(operation, laneAcquired);
-  // The store write runs inside `operation`; shutdown drains it (CLIProxyAPI 32c0c459).
-  trackRefreshPersistence(operation);
-  operation.catch(() => {}).finally(() => {
-    if (credentialRefreshInflight.get(key) === operation) credentialRefreshInflight.delete(key);
+  };
+  // The coordinator registers the flight and keeps it shutdown-tracked until
+  // the guarded write above settles (CLIProxyAPI 32c0c459). A different
+  // epoch/proxy or a proactive flight on this connection is waited out under
+  // this caller's abort and lane-started deadline, then the stored row is
+  // reloaded: a newer published credential is returned instead of presenting
+  // the same refresh token again.
+  const claim = await claimRefreshFlight(flightIdentity, {
+    kind: REQUEST_REFRESH_KIND,
+    shareResults: true,
+    start: runRefresh,
+    waitFor: (flight) => callerWait(flight.settled, signal, shouldCommit, callerTimeoutMs, flight.laneAcquired),
+    reevaluate: async () => {
+      const latest = await getProviderConnectionByIdImpl(connection.id);
+      if (!latest || latest.provider !== connection.provider) throw providerConnectionNotFoundError();
+      if (!providerRefreshContextMatches(latest, expectedRefreshContext)) return { connection: latest, refreshed: false };
+      assertRefreshActive(signal, shouldCommit);
+      return undefined;
+    }
   });
-  return callerWait(operation, signal, shouldCommit, callerTimeoutMs, laneAcquired);
+  if (Object.hasOwn(claim, "value")) return claim.value;
+  return callerWait(claim.flight.operation, signal, shouldCommit, callerTimeoutMs, claim.flight.laneAcquired);
 }
 
 /**

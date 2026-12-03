@@ -10,9 +10,10 @@
 // drift from it.
 //
 // The existing `uc-direct` entry (api.uncensored.com, metered REST, `uai_` API
-// key) is a different backend and is unchanged. This entry registers no service
-// kind, transport or model row: the staged UC speech and chat modules stay
-// unregistered, and each adds its own kind and rows in its own change.
+// key) is a different backend and is unchanged. Chat adds its own kind and
+// model rows; speech remains staged.
+import { UC_CHAT_PROVIDER_DEFINITION } from "../../services/providerParity/native-uc-chat/config.js";
+import { UC_CHAT_REGISTRY_MODELS } from "../../services/providerParity/native-uc-chat/catalog.js";
 import { UC_PROVIDER_DEFINITION } from "../../services/providerParity/native-uc-tts/config.js";
 
 export default {
@@ -31,6 +32,7 @@ export default {
   // definition this entry reads.
   authType: "cookie",
   authHint: "Sign in with an email code in the dashboard, or paste the __client cookie, session id, user id and cookie jar of a session you signed in to yourself.",
-  transport: null,
-  models: [],
+  serviceKinds: [...UC_CHAT_PROVIDER_DEFINITION.serviceKinds],
+  transport: { baseUrl: UC_CHAT_PROVIDER_DEFINITION.executor.baseUrl, format: "openai", executor: "uc", authType: "cookie" },
+  models: [...UC_CHAT_REGISTRY_MODELS],
 };

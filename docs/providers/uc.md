@@ -10,7 +10,7 @@ status: experimental
 
 ## What is implemented
 
-- One provider id `uc` (alias `ucn`), category `webCookie`. No service kind, transport or model row is registered yet, so a signed-in connection serves nothing until a later change adds one.
+- One provider id `uc` (alias `ucn`), category `webCookie`. Chat registers the `llm` kind and 19 persona models through one shared attachment-enabled executor. Speech remains staged.
 - An email-code sign-in: the dashboard starts a sign-in for an email address, the operator types the six-digit code, and the server harvests the durable Clerk cookie, the session id, the user id and the cookie jar.
 - A cookie import: the operator signs in to uncensored.com in their own browser and pastes the same values, which the server proves with one session-token mint before saving.
 - Both write one connection per account, identified by the user id. A second account gets its own connection; a new sign-in of a known account replaces that connection's credential.
@@ -70,4 +70,26 @@ Every failure answers a fixed message with a fixed status; no upstream body is e
 - No live sign-in, cookie import, session mint or token refresh was performed. The wire shapes follow the pinned source; whether the live service still accepts them is unknown.
 - Captcha, bot detection, device checks and multi-factor prompts are not bypassed: they end the flow as `needs_operator`.
 - A session token is minted per use and cached per account for at most two minutes; the cached token is never written to disk.
-- The registered connection serves no model until a service kind is added for it.
+- Chat uses the pinned persona model catalog; live model availability is unverified.
+
+## Consumer persona chat
+
+`uc/<model>` and `ucn/<model>` use the same executor. Chat requires the same
+`DURINDOOR_UC_CONSUMER_SIGNIN=1` opt-in and dashboard sign-in metadata; by default
+it returns HTTP 403 `uc_disabled` before any network call. API keys do not qualify.
+The 19 model ids and capability rows come from `native-uc-chat/catalog.js`.
+
+Each turn mints a scoped session token and opens one persona WebSocket, with only
+an Origin header. Tokens and cookies are redacted from errors. One inline image
+or document is supported through bounded, fail-closed attachment uploads.
+The total deadline is 120 seconds, the handshake deadline 15 seconds, and the
+idle deadline 60 seconds; frames are capped at 4 MiB and turns at 16 MiB.
+Cancellation closes the turn. Redirects are refused during credential requests
+and uploads; credentials are never forwarded to a redirect target.
+
+Failures before sending are plain HTTP errors. After sending, errors carry
+`acceptedTurn` (`accepted` or `uncertain` plus the outcome); this executor never
+retries or replays a turn. Once output has streamed, failure ends SSE with
+`finish_reason: "error"`. Quota frames return 429, socket authentication failures
+return 401 and drop the cached JWT, and an interactive sign-in challenge returns
+403 `uc_auth_challenge`. Verification uses synthetic fetch and sockets only.

@@ -213,6 +213,27 @@ describe("operator webhook audit (#2697, real private SQLite)", () => {
     expect(await auditRows()).toEqual([]);
   });
 
+  it("audits a re-enable that only resets the failure streak, once, by field name only", async () => {
+    const hook = { id: "h1", name: NAME_CANARY, url: URL_CANARY, secret: "streak-secret-canary", events: ["test.ping"], enabled: true, consecutiveFailures: 2, history: [] };
+    await realUpdateSettings({ operatorWebhooks: [hook] });
+
+    expect((await itemRoute.PATCH(patchReq({ enabled: true }), params("h1"))).status).toBe(200);
+    expect((await realGetSettings()).operatorWebhooks[0]).toMatchObject({ enabled: true, consecutiveFailures: 0 });
+
+    // Repeating the same request once the streak is already 0 is a true no-op.
+    expect((await itemRoute.PATCH(patchReq({ enabled: true }), params("h1"))).status).toBe(200);
+
+    await closeDriver();
+    const records = await auditRecords();
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ action: "webhook.update", webhookId: "h1", actor: "authenticated-operator", changedFields: ["consecutiveFailures"] });
+    expect(Object.keys(records[0]).sort()).toEqual(["action", "actor", "at", "changedFields", "id", "webhookId"]);
+    const raw = JSON.stringify(await auditRows());
+    for (const leak of ["streak-secret-canary", URL_CANARY, "hooks.example.com", NAME_CANARY, "test.ping"]) expect(raw).not.toContain(leak);
+    // The streak counter appears only as a field name, never as a key with a value.
+    expect((await auditRows()).map((r) => r.value).join("\n")).not.toMatch(/"consecutiveFailures"\s*:|"enabled"/);
+  });
+
   it("rolls back each mutation when the audit INSERT fails and answers a generic error", async () => {
     const hook = { id: "h1", name: "keep", url: URL_CANARY, secret: "s", events: ["test.ping"], enabled: true, consecutiveFailures: 0, history: [] };
     await realUpdateSettings({ operatorWebhooks: [hook] });

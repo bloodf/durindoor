@@ -25,7 +25,7 @@ import {
   guardedProbeFetch
 } from "open-sse/utils/outboundUrlGuard.js";
 import { isBoolean, isNumber, isObject, isString } from "@/shared/utils/typeChecks.js";
-import { OPERATOR_WEBHOOK_AUDIT_ACTIONS, appendOperatorWebhookAudit } from "./operatorAudit.js";
+import { OPERATOR_WEBHOOK_AUDIT_ACTIONS, OPERATOR_WEBHOOK_AUDITABLE_FIELDS, appendOperatorWebhookAudit } from "./operatorAudit.js";
 
 export const WEBHOOK_EVENTS = Object.freeze([
 "account.cooldown",
@@ -180,17 +180,26 @@ async function mutateWebhook(id, fn, onMutated) {
   return result;
 }
 
-/** Operator-supplied field names whose stored value actually changes. Names only. */
-function changedFieldNames(before, patch) {
-  return Object.keys(patch).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(patch[k]));
+/**
+ * Names of auditable fields whose stored value actually differs between the
+ * stored row before and after an operator update. Comparing real rows (not the
+ * request patch) captures derived changes such as the failure-streak reset on
+ * re-enable while reporting `enabled` only when it really changed. Names only.
+ */
+function changedFieldNames(before, after) {
+  return OPERATOR_WEBHOOK_AUDITABLE_FIELDS.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
 }
 
-/** See createWebhook for `auditActor`. A no-op patch (nothing changes) is not audited. */
+/**
+ * See createWebhook for `auditActor`. Audited only when the stored row really
+ * changes (including a derived `consecutiveFailures` reset); a true no-op,
+ * e.g. repeating `{enabled:true}` once the streak is already 0, is not audited.
+ */
 export async function updateWebhook(id, input, { auditActor } = {}) {
   const patch = validateWebhookInput(input, { partial: true });
   const db = await auditAdapter(auditActor);
-  const onMutated = db ? (before) => {
-    const changedFields = changedFieldNames(before, patch);
+  const onMutated = db ? (before, after) => {
+    const changedFields = changedFieldNames(before, after);
     if (changedFields.length === 0) return;
     appendOperatorWebhookAudit(db, { action: OPERATOR_WEBHOOK_AUDIT_ACTIONS.update, webhookId: id, actor: auditActor, changedFields });
   } : undefined;

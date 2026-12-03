@@ -37,7 +37,13 @@ export const OPERATOR_WEBHOOK_AUDIT_ACTIONS = Object.freeze({
   delete: "webhook.delete"
 });
 
-const AUDITABLE_FIELDS = new Set(["url", "events", "name", "enabled"]);
+/**
+ * Fields whose NAMES an update record may list. `consecutiveFailures` covers
+ * the derived streak reset when an operator re-enables a destination; its
+ * value is never recorded.
+ */
+export const OPERATOR_WEBHOOK_AUDITABLE_FIELDS = Object.freeze(["url", "events", "name", "enabled", "consecutiveFailures"]);
+const AUDITABLE_FIELDS = new Set(OPERATOR_WEBHOOK_AUDITABLE_FIELDS);
 const ACTIONS = new Set(Object.values(OPERATOR_WEBHOOK_AUDIT_ACTIONS));
 
 /**

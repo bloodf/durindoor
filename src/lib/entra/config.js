@@ -28,29 +28,33 @@ SOFTWARE.
  * Design reference: MIT OmniRoute PR14665, d221a73cb335e4c68899b842837ab41cc737ec85.
  * SPDX-License-Identifier: MIT
  */
+import { isBoolean, isRecord, isString } from "../../shared/utils/typeChecks.js";
+
 export const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 2048 && v.trim() === v;
+const text = (v) => isString(v) && v.length > 0 && v.length <= 2048 && v.trim() === v;
 
 /** Parse raw settings to disabled/invalid/enabled; never consult template rows. */
 export function parseEntraConfig(raw) {
   if (raw === undefined || raw === null) return { state: "disabled" };
   const errors = [];
-  if (!object(raw)) return { state: "invalid", errors: ["configuration"] };
+  if (!isRecord(raw)) return { state: "invalid", errors: ["configuration"] };
   const allowed = ["enabled", "tenantId", "audience", "requiredScope", "allowedClientIds", "groupMappings"];
   if (Object.keys(raw).some((k) => !allowed.includes(k))) errors.push("configuration");
-  if (raw.enabled !== undefined && typeof raw.enabled !== "boolean") errors.push("enabled");
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) errors.push("enabled");
   const enabled = raw.enabled === true;
-  if ((enabled || raw.tenantId !== undefined) && (typeof raw.tenantId !== "string" || !GUID.test(raw.tenantId))) errors.push("tenantId");
+  if ((enabled || raw.tenantId !== undefined) && (!isString(raw.tenantId) || !GUID.test(raw.tenantId))) errors.push("tenantId");
   if ((enabled || raw.audience !== undefined) && (!text(raw.audience) || /\s/.test(raw.audience))) errors.push("audience");
   if ((enabled || raw.requiredScope !== undefined) && (!text(raw.requiredScope) || /\s/.test(raw.requiredScope))) errors.push("requiredScope");
-  if (raw.allowedClientIds !== undefined && (!Array.isArray(raw.allowedClientIds) || raw.allowedClientIds.length > 256 || !raw.allowedClientIds.every((id) => typeof id === "string" && GUID.test(id)))) errors.push("allowedClientIds");
-  if ((enabled || raw.groupMappings !== undefined) && (!Array.isArray(raw.groupMappings) || !raw.groupMappings.length || raw.groupMappings.length > 256 || !raw.groupMappings.every((m) => object(m) && Object.keys(m).length === 2 && typeof m.groupId === "string" && GUID.test(m.groupId) && text(m.apiKeyId)))) errors.push("groupMappings");
+  if (raw.allowedClientIds !== undefined && (!Array.isArray(raw.allowedClientIds) || raw.allowedClientIds.length > 256 || !raw.allowedClientIds.every((id) => isString(id) && GUID.test(id)))) errors.push("allowedClientIds");
+  if ((enabled || raw.groupMappings !== undefined) && (!Array.isArray(raw.groupMappings) || !raw.groupMappings.length || raw.groupMappings.length > 256 || !raw.groupMappings.every((m) => isRecord(m) && Object.keys(m).length === 2 && isString(m.groupId) && GUID.test(m.groupId) && text(m.apiKeyId)))) errors.push("groupMappings");
   if (errors.length) return { state: "invalid", errors };
   if (!enabled) return { state: "disabled" };
-  return { state: "enabled", config: {
+  const config = {
     tenantId: raw.tenantId.toLowerCase(), audience: raw.audience, requiredScope: raw.requiredScope,
-    ...(raw.allowedClientIds === undefined ? {} : { allowedClientIds: [...new Set(raw.allowedClientIds.map((id) => id.toLowerCase()))] }),
     groupMappings: raw.groupMappings.map((m) => ({ groupId: m.groupId.toLowerCase(), apiKeyId: m.apiKeyId })),
-  } };
+  };
+  if (raw.allowedClientIds !== undefined) {
+    config.allowedClientIds = [...new Set(raw.allowedClientIds.map((id) => id.toLowerCase()))];
+  }
+  return { state: "enabled", config };
 }

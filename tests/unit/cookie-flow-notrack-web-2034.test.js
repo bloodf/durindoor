@@ -419,3 +419,107 @@ describe("NoTrack imported accounts through public routes", () => {
   });
 
 });
+
+// Closed synthetic transport through the public executor: byte splits inside
+// CJK and emoji codepoints, and a final event with no trailing newline.
+describe("NoTrack body decoding at chunk boundaries and EOF", () => {
+  const enc = new TextEncoder();
+  const credentials = { provider: "notrack-web", authType: "cookie", apiKey: header };
+  const chunked = (parts) => new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(p); c.close(); } }), { headers: { "content-type": "text/event-stream" } });
+  /** Split the encoded body at every given byte offset. */
+  const split = (text, cuts) => { const bytes = enc.encode(text); const at = [0, ...cuts, bytes.length]; return at.slice(1).map((end, i) => bytes.slice(at[i], end)); };
+  const run = async (parts, stream) => {
+    const fetcher = vi.fn(async () => chunked(parts));
+    const out = await new NotrackWebExecutor(fetcher).execute({ body: { messages: [{ role: "user", content: "hello" }] }, credentials, model: "notrack-c", stream });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    return out;
+  };
+  const streamed = async (response) => {
+    let text = "", failed = false; const reader = response.body.getReader(); const dec = new TextDecoder();
+    try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += dec.decode(value, { stream: true }); } } catch { failed = true; }
+    return { text, failed };
+  };
+  const content = (text) => text.split("\n").filter((l) => l.startsWith("data: {")).map((l) => JSON.parse(l.slice(6)).choices[0].delta.content ?? "").join("");
+  const cjk = "\u4f60\u597d\u4e16\u754c", emoji = "\u{1F600}\u{1F44D}";
+  const frames = `data: {"type":"delta","chunk":"${cjk}"}\n\ndata: {"type":"delta","chunk":"${emoji}"}\n\n`;
+  // Offsets inside the second byte of a CJK char, the third byte of an emoji, and mid-line.
+  const cutsFor = (text) => { const b = enc.encode(text); const first = b.indexOf(0xe4); const em = b.indexOf(0xf0); return [first + 1, first + 2, em + 1, em + 3, em + 6, b.length - 3]; };
+
+  it.each([false, true])("joins codepoints split across reads like the unsplit body stream=%s", async (stream) => {
+    const whole = await run([enc.encode(frames)], stream);
+    const parts = await run(split(frames, cutsFor(frames)), stream);
+    expect(whole.response.status).toBe(200); expect(parts.response.status).toBe(200);
+    if (stream) {
+      const [a, b] = [await streamed(whole.response), await streamed(parts.response)];
+      expect(a.failed).toBe(false); expect(b.failed).toBe(false);
+      expect(content(a.text)).toBe(cjk + emoji); expect(content(b.text)).toBe(cjk + emoji);
+      expect(b.text).not.toContain("\uFFFD");
+      expect(b.text).toContain("[DONE]");
+    } else {
+      const [a, b] = [await whole.response.json(), await parts.response.json()];
+      expect(a.choices[0].message.content).toBe(cjk + emoji);
+      expect(b.choices[0].message.content).toBe(cjk + emoji);
+      expect(b.choices[0].finish_reason).toBe("stop");
+    }
+  });
+
+  it.each([false, true])("keeps a valid final event without a trailing newline, split inside a codepoint stream=%s", async (stream) => {
+    const body = `data: {"type":"delta","chunk":"${cjk}"}\n\ndata: {"type":"delta","chunk":"${emoji}"}`;
+    for (const parts of [[enc.encode(body)], split(body, cutsFor(body))]) {
+      const out = await run(parts, stream);
+      expect(out.response.status).toBe(200);
+      if (stream) {
+        const { text, failed } = await streamed(out.response);
+        expect(failed).toBe(false);
+        expect(content(text)).toBe(cjk + emoji);
+        expect(text).toContain('"finish_reason":"stop"'); expect(text).toContain("[DONE]");
+      } else {
+        const json = await out.response.json();
+        expect(json.choices[0].message.content).toBe(cjk + emoji);
+      }
+    }
+  });
+
+  it.each([false, true])("answers with a single unterminated valid event stream=%s", async (stream) => {
+    const out = await run([enc.encode(`data: {"type":"message","content":"${cjk}`), enc.encode(`"}`)], stream);
+    expect(out.response.status).toBe(200);
+    if (stream) expect(content((await streamed(out.response)).text)).toBe(cjk);
+    else expect((await out.response.json()).choices[0].message.content).toBe(cjk);
+  });
+
+  const tails = [
+    ["truncated JSON", 'data: {"type":"delta","chunk":"cut'],
+    ["truncated inside a codepoint", null],
+    ["non-JSON data", "data: {broken"],
+    ["error frame", 'data: {"type":"error","message":"synthetic quota refusal"}'],
+    ["HTML", "<html>sign in</html>"],
+  ];
+  const tailBytes = (tail) => tail === null ? enc.encode(`data: {"type":"delta","chunk":"${emoji}"}`).slice(0, -4) : enc.encode(tail);
+  it.each(tails.flatMap(([label, tail]) => [false, true].map((stream) => [label, stream, tail])))("refuses an invalid final %s without newline and never reports success stream=%s", async (_label, stream, tail) => {
+    const lead = enc.encode(`data: {"type":"delta","chunk":"${cjk}"}\n\n`);
+    for (const parts of [[tailBytes(tail)], [lead, tailBytes(tail)]]) {
+      const out = await run(parts, stream);
+      expect(out.claudeRequestScoped === true || out.response.status === 200).toBe(true);
+      if (out.response.status === 200) {
+        // Only a stream that already sent text may start with 200; it must end in an error.
+        expect(stream).toBe(true); expect(parts).toHaveLength(2);
+        const { text, failed } = await streamed(out.response);
+        expect(failed).toBe(true); expect(content(text)).toBe(cjk);
+        for (const marker of ["[DONE]", '"finish_reason":"stop"', "synthetic quota refusal"]) expect(text).not.toContain(marker);
+      } else {
+        expect(out.response.status).toBe(502);
+        expect(out.response.upstreamPartialOutput).toBe(true);
+        const text = await out.response.text();
+        expect(text).toMatch(/Notrack (returned an unusable response|reported a generation failure)/);
+        for (const marker of ["[DONE]", '"finish_reason":"stop"', "synthetic quota refusal", "choices"]) expect(text).not.toContain(marker);
+      }
+    }
+  });
+
+  it.each([false, true])("still treats terminated benign controls as non-output stream=%s", async (stream) => {
+    const out = await run([enc.encode(': keepalive\nevent: chat_meta\ndata: {"type":"chat_meta"}\n\ndata: [DONE]')], stream);
+    expect(out.response.status).toBe(502);
+    expect(out.claudeRequestScoped).toBe(true);
+    expect(await out.response.text()).not.toContain("[DONE]");
+  });
+});

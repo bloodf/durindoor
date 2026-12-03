@@ -124,3 +124,126 @@ it("keeps empty 204/205 report responses as parse failures in specialized caller
     expect(console.error).toHaveBeenCalledWith("Failed to fetch chart data:", expect.any(SyntaxError));
   }
 });
+
+// The cases below use real Response objects so empty bodies and parsing behave as in a browser.
+const jsonText = (text, status = 200) => new Response(text, { status });
+const emptyResponse = (status) => new Response(null, { status });
+const deferredFetch = () => {
+  const pending = [];
+  fetchMock.mockImplementation((url) => url === "/api/providers"
+    ? Promise.resolve(response({ connections: [] }))
+    : new Promise((resolve, reject) => pending.push({ resolve, reject })));
+  return pending;
+};
+const comboFetch = (result) => fetchMock.mockImplementation(async (url) => url === "/api/providers" ? response({ connections: [] }) : result());
+const reportCalls = () => fetchMock.mock.calls.filter(([url]) => url !== "/api/providers");
+const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+
+it("clears the combo report on literal JSON null without raising an error", async () => {
+  comboFetch(() => jsonText(JSON.stringify(combo("Loaded boundary"))));
+  await render(ComboUsageReport, { period: "7d" });
+  expect(host.textContent).toContain("Loaded boundary");
+  comboFetch(() => jsonText("null"));
+  await render(ComboUsageReport, { period: "7d", resetNonce: 1 });
+  expect(host.textContent).not.toContain("Loaded boundary");
+  expect(host.textContent).toContain("Loading attribution boundary…");
+  expect(host.textContent).toContain("No attributed combo usage in this range");
+  expect(alertText()).toBeUndefined();
+});
+
+it("keeps the combo report through empty, status and network failures without retrying", async () => {
+  comboFetch(() => jsonText(JSON.stringify(combo("Kept boundary"))));
+  await render(ComboUsageReport, { period: "7d" });
+  const failures = [
+    [() => emptyResponse(204), /JSON/],
+    [() => emptyResponse(205), /JSON/],
+    [() => jsonText("<html>", 404), /^Combo usage request failed: 404$/],
+    [() => jsonText('{"error":"private detail"}', 500), /^Combo usage request failed: 500$/],
+    [() => { throw new TypeError("Network down"); }, /^Network down$/],
+  ];
+  for (const [index, [result, message]] of failures.entries()) {
+    comboFetch(result);
+    await render(ComboUsageReport, { period: "7d", resetNonce: index + 1 });
+    expect(alertText()).toMatch(message);
+    expect(host.textContent).toContain("Kept boundary");
+    expect(reportCalls()).toHaveLength(1 + index + 1);
+  }
+});
+
+it("ignores late combo failures from aborted requests and after unmount", async () => {
+  const pending = deferredFetch();
+  await render(ComboUsageReport, { period: "7d" });
+  await render(ComboUsageReport, { period: "30d" });
+  await render(ComboUsageReport, { period: "24h" });
+  await settle(() => pending[2].resolve(response(combo("Latest boundary"))));
+  await settle(() => pending[0].resolve(jsonText("{}", 503)));
+  await settle(() => pending[1].reject(new DOMException("Aborted", "AbortError")));
+  expect(host.textContent).toContain("Latest boundary");
+  expect(alertText()).toBeUndefined();
+  await render(ComboUsageReport, { period: "all" });
+  const signal = reportCalls().at(-1)[1].signal;
+  await act(async () => root.render(null));
+  expect(signal.aborted).toBe(true);
+  await settle(() => pending[3].resolve(response(combo("Unmounted boundary"))));
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+it("keeps legacy chart data through status and empty responses with a bare single request", async () => {
+  mode.v5 = false;
+  fetchMock.mockResolvedValue(jsonText(JSON.stringify(series("Legacy interval"))));
+  await render(UsageChart, { period: "a b" });
+  expect(fetchMock.mock.calls[0][0]).toContain("/api/usage/chart?period=a%20b&tz=");
+  expect(Object.keys(fetchMock.mock.calls[0][1])).toEqual(["signal"]);
+  expect(host.textContent).toContain("Legacy interval");
+  fetchMock.mockResolvedValue(jsonText("<html>", 500));
+  await render(UsageChart, { period: "a b", refreshKey: 1 });
+  expect(console.error).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Legacy interval");
+  expect(host.textContent).not.toContain("Loading…");
+  for (const [index, status] of [204, 205].entries()) {
+    fetchMock.mockResolvedValue(emptyResponse(status));
+    await render(UsageChart, { period: "a b", refreshKey: index + 2 });
+    expect(console.error).toHaveBeenLastCalledWith("Failed to fetch chart data:", expect.objectContaining({ name: "SyntaxError" }));
+    expect(host.textContent).toContain("Legacy interval");
+  }
+  const offline = new TypeError("Network down");
+  fetchMock.mockRejectedValue(offline);
+  await render(UsageChart, { period: "a b", refreshKey: 4 });
+  expect(console.error).toHaveBeenLastCalledWith("Failed to fetch chart data:", offline);
+  expect(host.textContent).toContain("Legacy interval");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+});
+
+// Pins prior behavior: legacy never validated the shape, so a literal null reaches render.
+it("passes literal JSON null into legacy chart state unchanged", async () => {
+  mode.v5 = false;
+  const caught = vi.fn();
+  class Boundary extends React.Component {
+    state = { failed: false };
+    static getDerivedStateFromError() { return { failed: true }; }
+    componentDidCatch(error) { caught(error); }
+    render() { return this.state.failed ? "Chart crashed" : this.props.children; }
+  }
+  fetchMock.mockResolvedValue(jsonText("null"));
+  await act(async () => root.render(React.createElement(Boundary, null, React.createElement(UsageChart))));
+  expect(host.textContent).toBe("Chart crashed");
+  expect(caught).toHaveBeenCalledWith(expect.any(TypeError));
+});
+
+it("ignores late legacy chart results and failures from superseded requests", async () => {
+  mode.v5 = false;
+  const pending = deferredFetch();
+  await render(UsageChart, { period: "24h" });
+  await render(UsageChart, { period: "7d" });
+  await render(UsageChart, { period: "30d" });
+  await render(UsageChart, { period: "60d" });
+  expect(reportCalls().map(([, options]) => options.signal.aborted)).toEqual([true, true, true, false]);
+  await settle(() => pending[3].resolve(response(series("Current interval"))));
+  await settle(() => pending[0].resolve(response(series("Superseded interval"))));
+  await settle(() => pending[1].resolve(emptyResponse(204)));
+  await settle(() => pending[2].reject(new TypeError("Superseded failure")));
+  expect(host.textContent).toContain("Current interval");
+  expect(host.textContent).not.toContain("Superseded interval");
+  expect(console.error).not.toHaveBeenCalled();
+});

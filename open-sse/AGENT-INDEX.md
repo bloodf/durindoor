@@ -135,6 +135,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `aws-polly` |  | apikey | `` |
 | `azure` |  | apikey | `` |
 | `azure-ai` |  | apikey | `https://example-resource.services.ai.azure.com/openai/v1/chat/completions` |
+| `azure-document-intelligence` |  | apikey | `` |
 | `azure-openai` |  | apikey | `https://example-resource.openai.azure.com` |
 | `bai` |  | apikey | `https://api.b.ai/v1/chat/completions` |
 | `baichuan` |  | apikey | `https://api.baichuan-ai.com/v1/chat/completions` |
@@ -183,6 +184,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `codex` | openai-responses | oauth | `https://chatgpt.com/backend-api/codex/responses` |
 | `codex-app-server` | openai | free | `codex-app-server://cli/websocket` |
 | `codex-cloud` |  | apikey | `` |
+| `codex-search` |  | apikey | `` |
 | `cohere` |  | apikey | `https://api.cohere.ai/compatibility/v1/chat/completions` |
 | `comfyui` |  | apikey | `` |
 | `command-code` | commandcode | apikey | `https://api.commandcode.ai/alpha/generate` |
@@ -221,6 +223,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `dothoosh` |  | apikey | `https://gateway.dothoosh.com/v1/chat/completions` |
 | `doubao` |  | apikey | `https://ark.cn-beijing.volces.com/api/v3/chat/completions` |
 | `doubao-web` | openai | webCookie | `https://www.dola.com/chat/completion` |
+| `duckduckgo-free` |  | freeTier | `` |
 | `duckduckgo-web` | openai | free | `https://duckduckgo.com/duckchat/v1/chat` |
 | `dxnt` |  | apikey | `https://www.dxnt.com/v1/chat/completions` |
 | `edge-tts` |  | freeTier | `` |
@@ -265,12 +268,14 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `gitlab-duo` | openai | oauth | `https://gitlab.com/api/v4/code_suggestions/completions` |
 | `gitlawb` |  | apikey | `https://opengateway.gitlawb.com/v1/xiaomi-mimo/chat/completions` |
 | `gitlawb-gmi` |  | apikey | `https://opengateway.gitlawb.com/v1/gmi-cloud/chat/completions` |
+| `gladia` |  | apikey | `https://api.gladia.io/v2/pre-recorded` |
 | `glhf` |  | apikey | `https://glhf.chat/api/openai/v1/chat/completions` |
 | `glm` | claude | apikey | `https://api.z.ai/api/anthropic/v1/messages` |
 | `glm-cn` |  | apikey | `https://open.bigmodel.cn/api/coding/paas/v4/chat/completions` |
 | `glmt` |  | apikey | `https://api.z.ai/api/coding/paas/v4/chat/completions` |
 | `google-pse` |  | apikey | `` |
 | `google-tts` |  | freeTier | `` |
+| `googleflow` |  | oauth | `` |
 | `greenpt` |  | apikey | `https://api.greenpt.ai/v1/chat/completions` |
 | `grok-cli` | openai-responses | oauth | `https://cli-chat-proxy.grok.com/v1/responses` |
 | `grok-web` | openai | webCookie | `https://grok.com/rest/app-chat/conversations/new` |
@@ -299,6 +304,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `jembatanai` |  | apikey | `https://freeai.jembatanai.com/v1/chat/completions` |
 | `jina-ai` |  | apikey | `` |
 | `jina-reader` |  | apikey | `` |
+| `jina-search` |  | apikey | `` |
 | `keenable` |  | freeTier | `` |
 | `kenari` |  | apikey | `https://kenari.id/v1/chat/completions` |
 | `kie` |  | apikey | `https://api.kie.ai/v1/chat/completions` |
@@ -309,6 +315,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `kimi-ai` | openai | oauth | `https://api.kimi.ai/coding/v1/chat/completions` |
 | `kimi-coding` | claude | oauth | `https://api.kimi.com/coding/v1/messages` |
 | `kimi-coding-apikey` | claude | apikey | `https://api.kimi.com/coding/v1/messages` |
+| `kimi-search` |  | apikey | `` |
 | `kimi-web` | openai | webCookie | `https://www.kimi.com/apiv2/kimi.gateway.chat.v1.ChatService/Chat` |
 | `kiro` | kiro | free | `https://runtime.us-east-1.kiro.dev/generateAssistantResponse` |
 | `lambda-ai` |  | apikey | `https://api.lambda.ai/v1/chat/completions` |
@@ -345,6 +352,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `minimax-cn` | claude | apikey | `https://api.minimax.cn/anthropic/v1/messages` |
 | `minimax-code` | claude | oauth | `https://agent.minimax.io/mavis/api/v1/llm/v1/messages` |
 | `mistral` |  | apikey | `https://api.mistral.ai/v1/chat/completions` |
+| `mixedbread` |  | apikey | `` |
 | `mixlayer` |  | apikey | `https://models.mixlayer.ai/v1/chat/completions` |
 | `mlx` | openai | apikey | `http://127.0.0.1:8080/v1` |
 | `mmf` |  | apikey | `https://api.xiaomimimo.com/api/free-ai/openai/chat` |
@@ -424,6 +432,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `renderhour` |  | apikey | `` |
 | `replicate` | openai | apikey | `https://api.replicate.com/v1` |
 | `requesty` |  | freeTier | `https://router.requesty.ai/v1/chat/completions` |
+| `rev-ai` |  | apikey | `https://api.rev.ai/speechtotext/v1` |
 | `routeway` |  | apikey | `https://api.routeway.ai/v1/chat/completions` |
 | `runcrate` |  | apikey | `https://api.runcrate.ai/v1/chat/completions` |
 | `runwayml` |  | apikey | `` |
@@ -442,6 +451,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `siliconflow` |  | apikey | `https://api.siliconflow.com/v1/chat/completions` |
 | `snowflake` |  | apikey | `https://{accountId}.snowflakecomputing.com/api/v2/cortex/v1/chat/completions` |
 | `sparkdesk` |  | freeTier | `https://spark-api.xf-yun.com/v3.1/chat/completions` |
+| `speechmatics` |  | apikey | `https://asr.api.speechmatics.com/v2/jobs` |
 | `speka` |  | apikey | `https://speka.me/v1/chat/completions` |
 | `stability-ai` |  | apikey | `` |
 | `stepfun` |  | freeTier | `https://api.stepfun.com/v1/chat/completions` |
@@ -488,6 +498,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `veoaifree-web` | openai | free | `https://veoaifree.com/wp-admin/admin-ajax.php` |
 | `vercel-ai-gateway` |  | apikey | `https://ai-gateway.vercel.sh/v1/chat/completions` |
 | `vertex` | vertex | freeTier | `https://aiplatform.googleapis.com` |
+| `vertex-deepseek-ocr` |  | apikey | `` |
 | `vertex-partner` |  | apikey | `https://aiplatform.googleapis.com` |
 | `vllm` | openai | apikey | `http://localhost:8000/v1` |
 | `void-ai` |  | apikey | `https://api.voidai.app/v1/chat/completions` |
@@ -509,12 +520,14 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `xiaomi-tokenplan` |  | apikey | `https://token-plan-sgp.xiaomimimo.com/v1/chat/completions` |
 | `xinference` | openai | apikey | `http://localhost:9997/v1` |
 | `xkiro` |  | apikey | `https://api.xkiro.com/v1/chat/completions` |
+| `xquik-search` |  | apikey | `` |
 | `y-api` |  | apikey | `https://api.y-api.bestvirtualgoods.com/v1/chat/completions` |
 | `yi` |  | apikey | `https://api.lingyiwanwu.com/v1/chat/completions` |
 | `yolo-auto` |  | apikey | `https://yolo-auto.com/v1/chat/completions` |
 | `youcom` |  | apikey | `` |
 | `yuanbao-web` | openai | webCookie | `https://yuanbao.tencent.com/api/chat` |
 | `zai` | claude | apikey | `https://api.z.ai/api/anthropic/v1/messages` |
+| `zai-search` |  | apikey | `` |
 | `zai-web` | openai | webCookie | `https://chat.z.ai/api/v2/chat/completions` |
 | `zcode` | openai | free | `zcode://app-server/stdio` |
 | `zed` |  | oauth | `` |

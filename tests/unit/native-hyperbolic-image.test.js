@@ -76,7 +76,8 @@ describe("staging state (isolated)", () => {
   it("stays unregistered and leaves the existing hyperbolic chat entry unchanged", () => {
     expect(getImageAdapter("hyperbolic")).toBeNull();
     expect(getImageAdapter("hyp")).toBeNull();
-    expect(hyperbolicRegistry.serviceKinds).toBeUndefined();
+    // Speech (register-native-06-tts) adds tts; the image kind stays unregistered.
+    expect(hyperbolicRegistry.serviceKinds ?? []).not.toContain("image");
     expect(hyperbolicRegistry.imageConfig).toBeUndefined();
     expect(REGISTRATION.status).toBe("staged-unregistered");
   });

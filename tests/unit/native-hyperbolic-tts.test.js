@@ -1,4 +1,4 @@
-// Hyperbolic native speech (TTS) adapter, staged and unregistered (#2034).
+// Hyperbolic native speech (TTS) adapter, registered (#2034).
 // Closed mocks only: every request goes to an injected transport (or a stubbed
 // global fetch for the dormant local handler), an unexpected request fails the
 // test, and every key is synthetic. Wire shapes follow OmniRoute c71f0065
@@ -72,15 +72,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// ── Staging block: the only assertions about registration state ──────────
-describe("Hyperbolic tts staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter under hyperbolic or hyp, no ttsConfig on the registry entry", () => {
-    expect(Object.hasOwn(TTS_ADAPTERS, "hyperbolic")).toBe(false);
-    expect(Object.hasOwn(TTS_ADAPTERS, "hyp")).toBe(false);
-    expect(hyperbolicRegistry.ttsConfig).toBeUndefined();
-    expect(hyperbolicRegistry.serviceKinds ?? []).not.toContain("tts");
-    expect(hyperbolicRegistry.models.some((m) => m.id === "melo-tts")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// ── Registration block: the only assertions about registration state ─────
+describe("Hyperbolic tts registration state", () => {
+  it("is registered: the adapter under hyperbolic and hyp, ttsConfig, tts kind and melo-tts row on the registry entry", () => {
+    expect(TTS_ADAPTERS.hyperbolic.adapter).toBe(hyperbolicTtsAdapter);
+    expect(TTS_ADAPTERS.hyp.adapter).toBe(hyperbolicTtsAdapter);
+    const { models: _models, ...stagedConfig } = HYPERBOLIC_TTS_CONFIG;
+    expect(hyperbolicRegistry.ttsConfig).toMatchObject(stagedConfig);
+    expect(hyperbolicRegistry.serviceKinds).toEqual(["llm", "tts"]);
+    expect(hyperbolicRegistry.models.find((m) => m.id === "melo-tts")).toEqual({ id: "melo-tts", name: "Melo TTS", kind: "tts" });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");
   });
 
   it("documents the dormant local format handler as the same wire envelope", async () => {

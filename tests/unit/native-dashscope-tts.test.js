@@ -1,5 +1,5 @@
 // Qwen Cloud Token Plan (DashScope SpeechSynthesizer) native speech adapter,
-// staged and unregistered (#2034). Closed mocks only: every request goes to an
+// registered (#2034). Closed mocks only: every request goes to an
 // injected transport, an unexpected request fails the test, and every key is
 // synthetic. Wire shapes follow OmniRoute c71f0065 (executors/dashscopeTts.ts
 // handleDashscopeTtsSpeech, audioRegistry.ts `qwen-cloud-token-plan` speech
@@ -83,15 +83,17 @@ const adapterWith = (api = transport(), download = transport(), options = {}) =>
   createDashscopeTtsAdapter({ fetchImpl: api.fetchImpl, downloadFetchImpl: download.fetchImpl, ...options });
 const synth = (adapter, options = {}, model = MODEL, cred = CRED_A, text = "Hello there.") => adapter.synthesize(text, model, cred, "mp3", options);
 
-// ── Staging block: the only assertions about registration state ──────────
-describe("DashScope tts staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter, no ttsConfig, no tts kind or model row, no format handler", () => {
-    for (const key of ["qwen-cloud-token-plan", "qct"]) expect(Object.hasOwn(TTS_ADAPTERS, key), key).toBe(false);
-    expect(qctRegistry.ttsConfig).toBeUndefined();
-    expect(qctRegistry.serviceKinds).toEqual(["llm"]);
-    expect(qctRegistry.models.some((m) => m.id === MODEL || m.kind === "tts")).toBe(false);
+describe("DashScope tts registration", () => {
+  it("registers the regional adapter, config, kind and model without a generic handler", () => {
+    expect(TTS_ADAPTERS["qwen-cloud-token-plan"].adapter).toBe(staged.dashscopeRegionalTtsAdapter);
+    // Aliases resolve through the provider registry before adapter dispatch.
+    expect(Object.hasOwn(TTS_ADAPTERS, "qct")).toBe(false);
+    expect(qctRegistry.ttsConfig).toEqual(DASHSCOPE_TTS_CONFIG);
+    expect(qctRegistry.serviceKinds).toEqual(["llm", "image", "video", "tts"]);
+    expect(qctRegistry.models.some((m) => m.id === MODEL && m.kind === "tts")).toBe(true);
     expect(Object.hasOwn(FORMAT_HANDLERS, "dashscope-tts")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-dashscope-tts");
   });
 });
 

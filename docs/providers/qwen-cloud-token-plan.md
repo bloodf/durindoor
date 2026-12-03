@@ -1,10 +1,10 @@
-# Qwen Cloud Token Plan native image and video
+# Qwen Cloud Token Plan native image, video and speech
 
 The existing Qwen Cloud Token Plan API-key connection (`qwen-cloud-token-plan`,
 public alias `qct`) also serves native DashScope image generation and native
-DashScope video generation. There is no new sign-in or connection type: add one
+DashScope video generation and speech synthesis. There is no new sign-in or connection type: add one
 Token Plan key in the dashboard and the same selected connection is used for
-chat, image and video. Chat keeps its OpenAI-compatible transport, connection
+chat, image, video and speech. Chat keeps its OpenAI-compatible transport, connection
 test and model list.
 
 ## Endpoints and models
@@ -13,8 +13,9 @@ test and model list.
 | --- | --- | --- |
 | Image | `POST /v1/images/generations` | `wan2.7-image`, `wan2.7-image-pro` |
 | Video | `POST /v1/video/generations` | `happyhorse-1.1-i2v`, `happyhorse-1.1-t2v`, `happyhorse-1.1-r2v` |
+| Speech | `POST /v1/audio/speech` | `qwen-audio-3.0-tts-plus` |
 
-Both model lists are this identity's own. `qwen-cloud` and `bailian-coding-plan`
+These model lists are this identity's own. `qwen-cloud` and `bailian-coding-plan`
 list some of the same ids, so the identity comes from the request's own provider
 prefix (`qwen-cloud-token-plan/` or `qct/`), never from a bare model id. A model
 outside this list, or one prefixed with another identity, is refused before any
@@ -96,3 +97,21 @@ never followed. Connection proxy settings apply.
 
 Verification uses closed mocks with synthetic keys; no live account calls are
 made, and this page does not establish that any account can reach these models.
+
+## Speech
+
+`POST /v1/audio/speech` accepts `qct/qwen-audio-3.0-tts-plus` (or the
+canonical provider prefix), `input` text and an optional `voice`. The default
+voice is `longanlingxin`; voice suffixes on model ids are refused. Only MP3
+and the `response_format: "json"` base64 wrapper are supported; other formats
+are refused before any network call. The upstream always receives MP3 at
+24000 Hz through `/api/v1/services/audio/tts/SpeechSynthesizer` on the selected
+region's origin listed above. Speech requires the selected connection's API key.
+
+Speech submits once, with a 120-second deadline and a 256 KiB request cap.
+Inline base64 audio takes priority; otherwise public HTTPS audio is downloaded
+without credentials, redirects or retries, with a 60-second deadline and a
+50 MiB cap. Cancellation, uncertain outcomes and credential redaction retain
+the native adapter controls. Successful accounting uses reported tokens and
+`usage.characters`, records the served region and keeps cost unknown. A JSON
+vendor error code is a failure even under HTTP 200. No transcription is offered.

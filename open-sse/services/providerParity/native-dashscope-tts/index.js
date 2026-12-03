@@ -1,6 +1,4 @@
-// Staged, unregistered Qwen Cloud Token Plan (DashScope SpeechSynthesizer)
-// native speech (TTS) adapter (#2034). Nothing in production imports this
-// module yet; ./registration.json describes the serial registration step.
+// Registered Qwen Cloud Token Plan native speech adapter (#2034).
 // Source attribution is in ./config.js.
 import { createDashscopeTtsAdapter } from "./tts.js";
 
@@ -17,6 +15,6 @@ export const dashscopeTtsAdapter = createDashscopeTtsAdapter();
 /**
  * Region-parity instance (#2034): the connection's source region (global-sg or
  * china-beijing) selects this identity's fixed SpeechSynthesizer host. This is
- * what the serial registration step wires into TTS_ADAPTERS.
+ * the instance registered in TTS_ADAPTERS.
  */
 export const dashscopeRegionalTtsAdapter = createDashscopeTtsAdapter({ regional: true });

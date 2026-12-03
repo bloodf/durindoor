@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { invalidClassifierVerdict } from "../../open-sse/handlers/chatCore/classifierVerdict.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -32,7 +33,7 @@ const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore
 it.each([["<block>yes</block>", 200], ["garbage", 502]])("validates forced SSE verdict %s", async (text, status) => {
   const chunk = { id: "chatcmpl-test", model: "gpt", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] };
   const providerResponse = new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
-  const result = await handleForcedSSEToJson({ providerResponse, sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.OPENAI, provider: "openai", model: "gpt", body, stream: false, requestStartTime: Date.now(), trackDone: vi.fn(), appendLog: vi.fn(), clientRawRequest: { endpoint: "/v1/messages" } });
+  const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime, providerResponse, sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.OPENAI, provider: "openai", model: "gpt", body, stream: false, requestStartTime: Date.now(), trackDone: vi.fn(), appendLog: vi.fn(), clientRawRequest: { endpoint: "/v1/messages" } });
   expect(result.response.status).toBe(status);
   if (status === 200) expect((await result.response.json()).content).toEqual([{ type: "text", text }]);
 });
@@ -40,7 +41,7 @@ it.each([["<block>yes</block>", 200], ["garbage", 502]])("validates forced SSE v
 const { handleNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
 it.each([["<block>no</block>", 200], ["allow", 502]])("validates JSON verdict %s", async (text, status) => {
   const completion = { id: "chatcmpl-test", model: "gpt", choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
-  const result = await handleNonStreamingResponse({ providerResponse: new Response(JSON.stringify(completion), { headers: { "content-type": "application/json" } }), provider: "openai", model: "gpt", body, sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.OPENAI, stream: false, requestStartTime: Date.now(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, trackDone: vi.fn(), appendLog: vi.fn() });
+  const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime, providerResponse: new Response(JSON.stringify(completion), { headers: { "content-type": "application/json" } }), provider: "openai", model: "gpt", body, sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.OPENAI, stream: false, requestStartTime: Date.now(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, trackDone: vi.fn(), appendLog: vi.fn() });
   expect(result.response.status).toBe(status);
   if (status === 200) expect((await result.response.json()).content).toEqual([{ type: "text", text }]);
 });

@@ -60,7 +60,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: async () => {}, saveRequestDetail: async () => {},
 }));
 
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { POST } from "../../src/app/api/translator/translate/route.js";
 
 beforeEach(() => {

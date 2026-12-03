@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
@@ -10,7 +11,7 @@ async function render(parts, format = FORMATS.OPENAI) {
     for (const part of parts) controller.enqueue(encoder.encode(part));
     controller.close();
   } });
-  return new Response(input.pipeThrough(createSSEStream({ mode: "passthrough", targetFormat: format }))).text();
+  return new Response(input.pipeThrough(createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", targetFormat: format }))).text();
 }
 
 const chunk = JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "run", arguments: "{}" } }] }, finish_reason: null }] });

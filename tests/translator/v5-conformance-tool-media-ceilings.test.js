@@ -20,7 +20,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
 vi.mock("../../open-sse/utils/kimchiUserAgent.js", () => ({
   getKimchiUserAgent: () => "kimchi/offline-test", updateKimchiUserAgent: async () => "kimchi/offline-test",
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.execute.mockImplementation(async ({ body }) => ({

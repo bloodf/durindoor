@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -70,7 +71,7 @@ it.each(["end", "abort", "error"])("flushes counters on stream %s", async (endin
     },
   });
   const logger = { appendProviderChunk: vi.fn(), appendConvertedChunk: vi.fn(), flushStreams: vi.fn() };
-  const result = await handleStreamingResponse({
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(body, { headers: { "content-type": "text/event-stream" } }),
     provider: "test-provider", model: "model", sourceFormat: "openai", targetFormat: "openai",
     body: {}, stream: true, requestStartTime: Date.now(), reqLogger: logger,

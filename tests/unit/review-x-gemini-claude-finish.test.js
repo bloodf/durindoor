@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -11,7 +12,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 async function run(frames) {
   const onStreamComplete = vi.fn();
   const input = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("");
-  const output = await new Response(new Response(input).body.pipeThrough(createSSEStream({
+  const output = await new Response(new Response(input).body.pipeThrough(createSSEStream({ runtime: chatCoreRuntime,
     targetFormat: FORMATS.GEMINI, sourceFormat: FORMATS.CLAUDE, provider: "gemini",
     model: "gemini-fixture", body: { messages: [] }, onStreamComplete,
   }))).text();

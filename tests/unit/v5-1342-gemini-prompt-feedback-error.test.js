@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // #1342: a Gemini promptFeedback frame with a nested error is an error terminal,
 // not a content filter, and the persisted upstreamError copy is redacted.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,7 +91,7 @@ describe("#1342 persisted stream upstreamError is redacted", () => {
 
   it("redacts credential-like and selected credential text before saving request details", () => {
     const upstreamError = { type: "server_error", code: "fixture_1342", message: `boom ${SENTINEL} ${SELECTED}` };
-    buildOnStreamComplete({
+    buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "gemini",
       model: "gemini-fixture",
       connectionId: "connection",
@@ -124,7 +125,7 @@ describe("#1342 Gemini nested error through the real translated stream", () => {
   });
 
   async function run(sourceFormat, frame) {
-    const { onStreamComplete } = buildOnStreamComplete({
+    const { onStreamComplete } = buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "gemini",
       model: "gemini-fixture",
       connectionId: "connection",
@@ -143,7 +144,7 @@ describe("#1342 Gemini nested error through the real translated stream", () => {
     const output = input.pipeThrough(createSSETransformStreamWithLogger(
       FORMATS.GEMINI, sourceFormat, "gemini", null, null, "gemini-fixture", "connection", null, onStreamComplete,
       null, "off", null, null, credentials,
-    ));
+     undefined, undefined, chatCoreRuntime));
     return new Response(output).text();
   }
 

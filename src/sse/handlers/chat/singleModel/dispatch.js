@@ -7,7 +7,7 @@ import { getSettings, updateProviderConnection } from "@/lib/localDb";
 import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendHeadroomEvent } from "@/lib/headroom/events.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore } from "../../../services/chatCoreRuntime.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { CURSOR_MODEL_UNAVAILABLE_MESSAGE, EMPTY_CONTENT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
@@ -264,7 +264,7 @@ export async function dispatchAttempt(ctx, state, attempt) {
   let result;
   try {
     result = await runWithConnectionRecovery(
-      handleChatCore,
+      handleAppChatCore,
       buildChatCoreOptions(ctx, state, attempt, { chatSettings, providerThinking, pxpipeTransform, quotaReservation, cookieRefreshContext }),
       activeConnection,
       model,

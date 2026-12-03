@@ -29,7 +29,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import provider from "../../open-sse/providers/registry/cloudflare-playground.js";
 import { cloudflareErrorStatus, hasCloudflareUnsupportedImage, toCloudflareMessages } from "../../open-sse/executors/cloudflare-playground.js";

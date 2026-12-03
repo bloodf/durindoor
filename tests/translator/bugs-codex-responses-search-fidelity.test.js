@@ -10,7 +10,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", async (importOriginal) => ({
   ...await importOriginal(),
   proxyAwareFetch: (...args) => network.fetch(...args),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 afterEach(() => network.fetch.mockReset());
 
 async function route(source, tool) {

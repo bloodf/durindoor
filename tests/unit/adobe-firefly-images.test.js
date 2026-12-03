@@ -28,7 +28,7 @@ import { handleImageGenerationCore } from "../../open-sse/handlers/imageGenerati
 import { handleImageEditCore } from "../../open-sse/handlers/imageEditCore.js";
 import { getVideoConfig } from "../../open-sse/handlers/videoCore.js";
 import { handleVideoGenerationCore } from "../../open-sse/handlers/videoGenerationCore.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 const { POST: createProvider } = await import("@/app/api/providers/route.js");
 

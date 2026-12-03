@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -66,8 +67,8 @@ function options(format, providerResponse) {
 
 async function stream(format, wire, sourceFormat = format) {
   const context = { ...options(format, sse(wire)), sourceFormat, stream: true, streamToClient: true };
-  const completion = buildOnStreamComplete(context);
-  const result = await handleStreamingResponse({
+  const completion = buildOnStreamComplete({ ...(context), runtime: chatCoreRuntime });
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     ...context, ...completion,
     streamController: createStreamController({ provider: context.provider, model })
   });
@@ -82,7 +83,7 @@ describe("token-limit completions with empty visible output", () => {
       [FORMATS.CLAUDE, claudeCompletion("max_tokens", count)]
     ]) {
       const context = options(format, Response.json(payload));
-      const result = await handleNonStreamingResponse(context);
+      const result = await handleNonStreamingResponse({ ...(context), runtime: chatCoreRuntime });
       expect(result.success).toBe(true);
       expect(result.response.status).toBe(200);
       const usage = format === FORMATS.OPENAI ?
@@ -129,7 +130,7 @@ describe("token-limit completions with empty visible output", () => {
     expect(onEmptyStream).not.toHaveBeenCalled();
 
     const context = { ...options(FORMATS.CLAUDE, sse(wire)), stream: true };
-    const result = await handleForcedSSEToJson(context);
+    const result = await handleForcedSSEToJson({ ...(context), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect(await result.response.json()).toMatchObject({
       ...claudeCompletion("max_tokens", 0), content: [{ type: "text", text: "" }]
@@ -164,7 +165,7 @@ describe("token-limit completions with empty visible output", () => {
     [FORMATS.CLAUDE, claudeCompletion("MAX_TOKENS", 4)]
   ])("keeps an empty or malformed %s JSON completion retryable", async (format, payload) => {
     const context = options(format, Response.json(payload));
-    expect(await handleNonStreamingResponse(context)).toMatchObject({ success: false, status: 502 });
+    expect(await handleNonStreamingResponse({ ...(context), runtime: chatCoreRuntime })).toMatchObject({ success: false, status: 502 });
     expect(context.onRequestSuccess).not.toHaveBeenCalled();
   });
 

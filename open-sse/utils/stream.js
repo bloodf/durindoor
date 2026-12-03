@@ -4,7 +4,6 @@ import { hasResponsesSnapshotOutput } from "./emptyStreamTerminal.js";
 import { translateResponse, initState } from "../translator/index.js";
 import { formatClaudeSseError, parseSseFrame } from "./sseFrames.js";
 import { FORMATS, GEMINI_FAMILY_FORMATS } from "../translator/formats.js";
-import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, refreshProvisionalOutput, resolveProvisionalOutput, hasValidUsage, estimateInputTokens, estimateOutputTokens, formatUsage, logUsage, addBufferToUsage, filterUsageForFormat, enrichUsageCost, COLORS } from "./usageTracking.js";
 import { attachTokensPerSecond } from "./generationThroughput.js";
 import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
@@ -36,7 +35,7 @@ import {
 "./minimaxThinkingStream.js";
 
 import { SSE_COMMENT_KEEPALIVE, SSE_DONE, SSE_HEADERS, SSE_HEADERS_NO_BUFFER } from "./sseConstants.js";
-import { isBoolean, isNumber, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isNumber, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 import { extractStreamErrorPayload } from "./streamLifecycle.js";
 import { claudeResponsesError, credentialErrorSecrets, getResponsesEventError, sanitizeErrorMessageWithSecrets, sanitizeStructuredErrorBody } from "./error.js";
 
@@ -214,6 +213,9 @@ function formatTranslatedStreamError(error, sourceFormat, secrets = [], targetFo
  * @param {object} options.body - Request body (for input token estimation)
  * @param {function} options.onStreamComplete - Callback when stream completes (content, usage)
  * @param {string} options.apiKey - API key for usage tracking
+ * @param {{appendRequestLog: function(object): Promise<void>}} options.runtime - Required host
+ *   bindings; `appendRequestLog` receives the terminal request-log status lines
+ * @throws {TypeError} When `options.runtime.appendRequestLog` is not a function
  */
 export function createSSEStream(options = {}) {
   const {
@@ -233,8 +235,12 @@ export function createSSEStream(options = {}) {
     apiKey = null,
     claudeClassifierCompat = "off",
     credentials = null,
-    nativeGemini = false
+    nativeGemini = false,
+    runtime
   } = options;
+  if (!isFunction(runtime?.appendRequestLog)) {
+    throw new TypeError("stream runtime is missing: appendRequestLog");
+  }
 
   // Selected/refreshed credential values redacted from the PUBLIC translated error only.
   const errorSecrets = credentialErrorSecrets(credentials);
@@ -907,7 +913,7 @@ export function createSSEStream(options = {}) {
     if (hasValidUsage(accountingUsage)) {
       logUsage(state.provider || targetFormat, accountingUsage, model, connectionId, apiKey);
     } else {
-      appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
+      runtime.appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
     }
     if (onStreamComplete && !onStreamCompleteFired) {
       onStreamCompleteFired = true;
@@ -1925,7 +1931,7 @@ export function createSSEStream(options = {}) {
           if (hasValidUsage(usage)) {
             logUsage(provider, usage, model, connectionId, apiKey);
           } else {
-            appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
+            runtime.appendRequestLog({ model, provider, connectionId, tokens: null, status: "200 OK" }).catch(() => {});
           }
 
           // IMPORTANT: In passthrough mode we still must terminate the SSE stream.
@@ -2023,7 +2029,7 @@ export function createSSEStream(options = {}) {
 
         const finalizeFailedStream = () => {
           state.usage = projectClaudeOutput(state?.usage, true);
-          appendRequestLog({ model, provider, connectionId, tokens: null, status: "FAILED STREAM_ERROR" }).catch(() => {});
+          runtime.appendRequestLog({ model, provider, connectionId, tokens: null, status: "FAILED STREAM_ERROR" }).catch(() => {});
           // Close the request-detail row as an error; without this call it kept
           // the "[Streaming in progress...]" placeholder with status "success".
           if (onStreamComplete && !onStreamCompleteFired) {
@@ -2192,7 +2198,11 @@ export function createSSEStream(options = {}) {
   return transformStream;
 }
 
-export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, claudeClassifierCompat = "off", onCoherentTerminal = null, providerBody = null, credentials = null, claudeCloaked = false, nativeGemini = false) {
+/**
+ * Translate-mode wrapper around {@link createSSEStream}. Arguments are positional;
+ * `runtime` is the last one and is required (see `options.runtime`).
+ */
+export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, claudeClassifierCompat = "off", onCoherentTerminal = null, providerBody = null, credentials = null, claudeCloaked = false, nativeGemini = false, runtime) {
   return createSSEStream({
     mode: STREAM_MODE.TRANSLATE,
     targetFormat,
@@ -2210,11 +2220,16 @@ export function createSSETransformStreamWithLogger(targetFormat, sourceFormat, p
     claudeClassifierCompat,
     credentials,
     claudeCloaked,
-    nativeGemini
+    nativeGemini,
+    runtime
   });
 }
 
-export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, targetFormat = null, onCoherentTerminal = null, providerBody = null, claudeCloaked = false, credentials = null) {
+/**
+ * Passthrough-mode wrapper around {@link createSSEStream}. Arguments are positional;
+ * `runtime` is the last one and is required (see `options.runtime`).
+ */
+export function createPassthroughStreamWithLogger(provider = null, reqLogger = null, toolNameMap = null, model = null, connectionId = null, body = null, onStreamComplete = null, apiKey = null, targetFormat = null, onCoherentTerminal = null, providerBody = null, claudeCloaked = false, credentials = null, runtime) {
   return createSSEStream({
     mode: STREAM_MODE.PASSTHROUGH,
     targetFormat,
@@ -2230,6 +2245,7 @@ export function createPassthroughStreamWithLogger(provider = null, reqLogger = n
     apiKey,
     claudeCloaked,
     // Selected/refreshed credential values redacted from the PUBLIC error envelope.
-    credentials
+    credentials,
+    runtime
   });
 }

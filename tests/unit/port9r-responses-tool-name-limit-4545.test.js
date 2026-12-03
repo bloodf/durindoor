@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 
@@ -107,19 +108,19 @@ const pipe = (transform) => new Response(new Response(SSE).body.pipeThrough(tran
 
 describe("port(upstream) #4545: clients get their own tool names back", () => {
   it("restores a native Responses stream", async () => {
-    const text = await pipe(createPassthroughStreamWithLogger("opencode", null, MAP, "muse", "c", { tools: [] }, null, null, FORMATS.OPENAI_RESPONSES));
+    const text = await pipe(createPassthroughStreamWithLogger("opencode", null, MAP, "muse", "c", { tools: [] }, null, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime));
     expect(text).toContain(LONG_A);
     expect(text).not.toContain(`"${ALIAS}"`);
   });
 
   it("restores a Chat stream translated from Responses", async () => {
-    const text = await pipe(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "opencode", null, MAP, "muse", "c", { tools: [] }));
+    const text = await pipe(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "opencode", null, MAP, "muse", "c", { tools: [] }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
     expect(text).toContain(LONG_A);
     expect(text).not.toContain(`"${ALIAS}"`);
   });
 
   it.each([FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI])("restores a collapsed forced stream for a %s client", async (sourceFormat) => {
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(SSE, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat, targetFormat: FORMATS.OPENAI_RESPONSES, provider: "opencode", model: "muse",
       body: { tools: [] }, stream: false, requestStartTime: Date.now(), connectionId: "c",

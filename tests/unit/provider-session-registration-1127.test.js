@@ -58,7 +58,7 @@ import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/f
 import { PROVIDER_MODELS_CONFIG } from "../../src/app/api/providers/[id]/models/modelsConfig.js";
 import { probeRegistryProvider } from "../../src/lib/providerProbe.js";
 import { isConversationProbeProvider } from "../../src/lib/providers/conversationProbe.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 

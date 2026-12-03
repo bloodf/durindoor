@@ -14,7 +14,7 @@ let handleChatCore;
 beforeAll(async () => {
   process.chdir(temp);
   process.env.ENABLE_REQUEST_LOGS = "true";
-  ({ handleChatCore } = await import("../../open-sse/handlers/chatCore.js"));
+  ({ handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js"));
 });
 
 afterAll(() => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { decloakToolName } from "../../open-sse/utils/claudeCloaking.js";
 import "./registerAll.js";
@@ -6,6 +6,11 @@ import { normalizeClaudeToolName } from "../../open-sse/services/claudeCodeToolR
 import { restoreOpenAIToolNames } from "../../open-sse/translator/concerns/toolCall.js";
 import { openaiToClaudeResponse } from "../../open-sse/translator/response/openai-to-claude.js";
 import { geminiToClaudeResponse } from "../../open-sse/translator/response/gemini-to-claude.js";
+
+// The stream factory persists its request-log line through the injected
+// runtime; this fixture exercises no host persistence, so a local sink keeps
+// it hermetic.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
 
 beforeAll(() => {
   // ensure translator registry populated
@@ -203,7 +208,7 @@ describe("port(omniroute): #10392 - normalize Claude tool call names to PascalCa
 
 describe("claude→claude passthrough decloak when toolNameMap is lost or misses (upstream #4342)", () => {
   async function run(toolNameMap, name, claudeCloaked = true) {
-    const stream = createPassthroughStreamWithLogger("claude", null, toolNameMap, "claude-opus-4", "conn-1", {}, null, "sk-ant-oat-test", null, null, null, claudeCloaked);
+    const stream = createPassthroughStreamWithLogger("claude", null, toolNameMap, "claude-opus-4", "conn-1", {}, null, "sk-ant-oat-test", null, null, null, claudeCloaked, null, runtime);
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
     const frame = `data: ${JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_01", name, input: {} } })}\n\n`;

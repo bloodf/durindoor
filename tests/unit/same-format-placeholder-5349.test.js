@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 import "../translator/registerAll.js";
 import { describe, expect, it } from "vitest";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
@@ -47,7 +48,7 @@ describe("same-format OpenAI placeholder filtering (#5349)", () => {
       chunk({ tool_calls: [{ index: 0, id: "call_real", type: "function", function: { name: "read", arguments: "{" } }] }),
       chunk({ tool_calls: [structuredClone(placeholder), { index: 0, function: { arguments: "}" } }] }),
       { ...chunk({}, "tool_calls"), usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } }];
-    const { stream, emittedFormat } = buildTransformStream({ provider: "deepseek", model: "deepseek-chat",
+    const { stream, emittedFormat } = buildTransformStream({ runtime: chatCoreRuntime, provider: "deepseek", model: "deepseek-chat",
       targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI });
     expect(emittedFormat).toBe(FORMATS.OPENAI);
     const output = new Response(stream.readable).text();

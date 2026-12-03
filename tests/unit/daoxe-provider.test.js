@@ -13,7 +13,7 @@ import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
 import { APIKEY_PROVIDERS, isRoutableProvider } from "../../src/shared/constants/providers.js";
 import { parseModel } from "../../open-sse/services/model.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { POST as validate } from "../../src/app/api/providers/validate/route.js";
 

@@ -37,7 +37,7 @@ vi.mock("@/lib/db/repos/proxyTimelineRepo.js", () => ({
 
 // These imports register the actual direct Claude/Kiro and OpenAI pivot routes.
 await import("../../open-sse/translator/index.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { compressWithHeadroom, resetHeadroomCircuit } = await import("../../open-sse/rtk/headroom.js");
 
 const MODEL = "claude-sonnet-4-6";

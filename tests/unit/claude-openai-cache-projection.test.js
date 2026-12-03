@@ -4,6 +4,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { translateNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { addBufferToUsage, filterUsageForFormat } from "../../open-sse/utils/usageTracking.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(),
@@ -30,7 +31,8 @@ describe("Claude cache accounting in OpenAI client responses", () => {
       controller.close();
     } });
     const response = await new Response(upstream.pipeThrough(createSSETransformStreamWithLogger(
-      FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude"
+      FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude",
+      null, null, null, null, "off", null, null, null, false, false, chatCoreRuntime
     ))).text();
     const usage = response.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6)).usage).filter(Boolean).at(-1);
     expect(usage.prompt_tokens).toBeGreaterThanOrEqual(5400);

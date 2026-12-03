@@ -37,7 +37,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(async () => {}),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 import { parseSuffix } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { CodexExecutor } from "../../open-sse/executors/codex.js";

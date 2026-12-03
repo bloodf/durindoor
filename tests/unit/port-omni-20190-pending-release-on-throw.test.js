@@ -1,18 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 
-const { trackPendingRequest, finishActiveSession } = vi.hoisted(() => ({
+const db = vi.hoisted(() => ({
   trackPendingRequest: vi.fn(() => "request-1"),
   finishActiveSession: vi.fn(),
-}));
-
-vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest,
-  finishActiveSession,
   appendRequestLog: vi.fn(async () => {}),
   saveRequestDetail: vi.fn(async () => {}),
   saveRequestUsage: vi.fn(async () => {}),
 }));
+
+vi.mock("@/lib/usageDb.js", () => db);
+
+import { getSettings, updateProviderConnection } from "@/lib/localDb.js";
+import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
+import { formatRequestLine } from "../../src/sse/utils/logger.js";
+
+// chatCore persists, reads settings and formats its request line only through
+// the injected runtime; the usageDb members stay the mocked ones.
+const runtime = {
+  trackPendingRequest: db.trackPendingRequest,
+  finishActiveSession: db.finishActiveSession,
+  appendRequestLog: db.appendRequestLog,
+  saveRequestDetail: db.saveRequestDetail,
+  saveRequestUsage: db.saveRequestUsage,
+  updateProviderConnection,
+  getSettings,
+  resolveConnectionTimeoutMs,
+  formatRequestLine,
+};
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
@@ -32,19 +47,28 @@ const request = () => ({
   },
   connectionId: "conn-1",
   clientRawRequest: { endpoint: "/v1/chat/completions", body: {}, headers: {} },
+  runtime,
 });
 
 describe("OmniRoute #20190 - pending request row after an unexpected throw", () => {
   beforeEach(() => {
-    trackPendingRequest.mockClear();
-    finishActiveSession.mockClear();
+    db.trackPendingRequest.mockClear();
+    db.finishActiveSession.mockClear();
   });
 
   it("releases the pending row and rethrows the same error", async () => {
     await expect(handleChatCore(request())).rejects.toBe(failure);
 
-    const states = trackPendingRequest.mock.calls.map((call) => call[3]);
+    const states = db.trackPendingRequest.mock.calls.map((call) => call[3]);
     expect(states).toEqual([true, false]);
-    expect(finishActiveSession).toHaveBeenCalledWith({ requestId: "request-1", status: "error" });
+    expect(db.finishActiveSession).toHaveBeenCalledWith({ requestId: "request-1", status: "error" });
+  });
+
+  it("rejects a call without an injected runtime before any side effect", async () => {
+    const { runtime: _runtime, ...withoutRuntime } = request();
+
+    await expect(handleChatCore(withoutRuntime)).rejects.toThrow(TypeError);
+    expect(db.trackPendingRequest).not.toHaveBeenCalled();
+    expect(db.finishActiveSession).not.toHaveBeenCalled();
   });
 });

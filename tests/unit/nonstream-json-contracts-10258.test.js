@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -42,7 +43,7 @@ describe("handleNonStreamingResponse JSON contracts", () => {
     ["array", "[]", "galadriel"],
     ["ClinePass envelope array", '{"success":true,"data":[]}', "clinepass"],
   ])("rejects parsed %s JSON before response handling", async (_kind, text, provider) => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(text), provider));
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(text), provider)), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({
       success: false,
@@ -52,14 +53,14 @@ describe("handleNonStreamingResponse JSON contracts", () => {
   });
 
   it("continues valid JSON records through the production response path", async () => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(JSON.stringify({
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(JSON.stringify({
       id: "chatcmpl-valid",
       object: "chat.completion",
       created: 123,
       model: "galadriel-latest",
       choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    }))));
+    })))), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     await expect(result.response.json()).resolves.toMatchObject({

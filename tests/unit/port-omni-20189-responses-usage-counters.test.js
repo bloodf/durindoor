@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
@@ -18,7 +19,7 @@ async function responsesClientUsage(usage) {
     output: [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "OK", annotations: [] }] }],
     usage,
   };
-  const result = await handleNonStreamingResponse({
+  const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(JSON.stringify(upstream), { headers: { "content-type": "application/json" } }),
     provider: "openai",
     model: "gpt-5.5",
@@ -89,7 +90,7 @@ describe("OmniRoute #20189 - required counters in final Responses usage", () => 
         usage: { input_tokens: 20, output_tokens: 3, total_tokens: 23, input_tokens_details: { cache_creation_tokens: 12 } },
       },
     };
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(`event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`, {
         headers: { "content-type": "text/event-stream" },
       }),

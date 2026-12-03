@@ -50,7 +50,7 @@ vi.stubEnv("CLAUDE_CACHE_TTL", "1h");
 vi.stubEnv("DATA_DIR", mkdtempSync(join(tmpdir(), "durindoor-cinf-ttl-")));
 
 await import("../translator/registerAll.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { isNativePassthrough } = await import("../../open-sse/utils/clientDetector.js");
 const { getSettings, updateSettings } = await import("../../src/lib/db/repos/settingsRepo.js");
 

@@ -16,12 +16,17 @@
 // (text flows via reasoning_content), and openai-responses.js closes the
 // reasoning section on the reasoning_content → content state transition —
 // satisfying #454 without literal markers on the wire.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import "./registerAll.js";
 import { translateResponse, initState } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 import { hasValuableContent } from "../../open-sse/utils/streamHelpers.js";
+
+// The stream factory persists its request-log line through the injected
+// runtime; this fixture exercises no host persistence, so a local sink keeps
+// it hermetic.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
 
 function runStream(targetFormat, sourceFormat, events, route = {}) {
   const state = { ...initState(sourceFormat), ...route };
@@ -47,6 +52,7 @@ async function runSSE(options, chunks) {
   const stream = createSSEStream({
     ...options,
     body: {},
+    runtime,
     onStreamComplete(result) {
       completion = result;
     },

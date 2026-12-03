@@ -34,7 +34,7 @@ vi.mock("@/lib/routing/connectionRecovery.js", () => ({
   runWithConnectionRecovery: (fn, options) => fn(options),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { dispatchAttempt } = await import("../../src/sse/handlers/chat/singleModel/dispatch.js");
 const { catalogEffortIntent, extractThinking } = await import("../../open-sse/translator/concerns/thinkingUnified.js");
 const { applyProviderThinkingOverride } = await import("../../open-sse/config/providerModels.js");

@@ -19,7 +19,7 @@ vi.mock("../../open-sse/handlers/chatCore/nonStreamingHandler.js", () => ({ hand
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(), appendRequestLog: vi.fn(() => Promise.resolve()), saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const KEY = "sk-ant-api03-" + "A".repeat(40);
 const CARD = "4111 1111 1111 1111"; // Luhn-valid test number

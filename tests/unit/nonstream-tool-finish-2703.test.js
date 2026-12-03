@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
@@ -15,7 +16,7 @@ async function run(finishReason, streamToClient, withTool = true) {
   const message = { role: ROLE.ASSISTANT, content: withTool ? null : "finished" };
   if (withTool) message.tool_calls = [{ id: "call_1", type: "function", function: { name: "lookup", arguments: finishReason === OPENAI_FINISH.LENGTH ? '{"query":' : '{"query":"ok"}' } }];
   const payload = { id: "chatcmpl-test", model: "test", choices: [{ index: 0, message, finish_reason: finishReason }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
-  const result = await handleNonStreamingResponse({
+  const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: Response.json(payload), provider: "galadriel", model: "test",
     sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI,
     body: { messages: [] }, stream: false, streamToClient, requestStartTime: Date.now(),

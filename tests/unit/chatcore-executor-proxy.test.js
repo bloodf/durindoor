@@ -37,6 +37,7 @@ vi.mock("../../open-sse/executors/index.js", () => {
 const { resolveExecutorWithProxy } = await import("../../open-sse/handlers/chatCore/executorProxy.js");
 const { clearUpstreamProxyConfigCache } = await import("../../open-sse/handlers/chatCore/comboContextCache.js");
 const { getExecutor } = await import("../../open-sse/executors/index.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 beforeEach(() => {
   settings.upstreamProxyConfig = {};
@@ -48,7 +49,7 @@ beforeEach(() => {
 
 describe("chatCore upstream proxy resolver", () => {
   it("uses the native executor when no upstream proxy config exists", async () => {
-    const executor = await resolveExecutorWithProxy("openai");
+    const executor = await resolveExecutorWithProxy("openai", undefined, null, chatCoreRuntime);
     expect(executor).toBe(getExecutor("openai"));
   });
 
@@ -56,7 +57,7 @@ describe("chatCore upstream proxy resolver", () => {
     const executor = await resolveExecutorWithProxy("openai", undefined, {
       cliproxyapiMode: "claude-native",
       cliproxyapiModelMapping: { "gpt-4.1": "claude-sonnet-4.6" },
-    });
+    }, chatCoreRuntime);
     expect(executor.provider).toBe("cliproxyapi");
     expect(executor.noAuth).toBe(false);
 
@@ -76,7 +77,7 @@ describe("chatCore upstream proxy resolver", () => {
     calls.length = 0;
     clearUpstreamProxyConfigCache();
 
-    const executor = await resolveExecutorWithProxy("openai");
+    const executor = await resolveExecutorWithProxy("openai", undefined, null, chatCoreRuntime);
     await executor.execute({
       model: "gpt-4.1",
       body: { model: "gpt-4.1", messages: [] },
@@ -102,7 +103,7 @@ describe("chatCore upstream proxy resolver", () => {
       transformedBody: {},
     }));
 
-    const executor = await resolveExecutorWithProxy("openai");
+    const executor = await resolveExecutorWithProxy("openai", undefined, null, chatCoreRuntime);
     await executor.execute({
       model: "gpt-4.1",
       body: { model: "gpt-4.1" },
@@ -123,7 +124,7 @@ describe("chatCore upstream proxy resolver", () => {
 
     const executor = await resolveExecutorWithProxy("openai", undefined, {
       cliproxyapiMode: "claude-native",
-    });
+    }, chatCoreRuntime);
     expect(executor.noAuth).toBe(false);
     expect(typeof executor.refreshCredentials).toBe("function");
     await expect(executor.refreshCredentials({ refreshToken: "rt" })).resolves.toEqual({
@@ -146,7 +147,7 @@ describe("chatCore upstream proxy resolver", () => {
       transformedBody: {},
     }));
 
-    const executor = await resolveExecutorWithProxy("openai");
+    const executor = await resolveExecutorWithProxy("openai", undefined, null, chatCoreRuntime);
     await executor.execute({
       model: "gpt-4.1",
       body: { model: "gpt-4.1" },

@@ -65,6 +65,8 @@ export {
 } from "./services/oauthCredentialManager.js";
 
 // Handlers
+// `handleChatCore` requires `options.runtime` (see handlers/chatCore/runtime.js);
+// the app binds it in src/sse/services/chatCoreRuntime.js.
 export { handleChatCore, isTokenExpiringSoon } from "./handlers/chatCore.js";
 export { createStreamController, pipeWithDisconnect, createDisconnectAwareStream } from "./utils/streamHandler.js";
 

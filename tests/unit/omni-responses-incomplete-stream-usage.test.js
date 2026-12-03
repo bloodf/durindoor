@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { buildTransformStream } from "../../open-sse/handlers/chatCore/streamingHandler.js";
@@ -6,7 +7,7 @@ vi.mock("@/lib/usageDb.js", () => ({ appendRequestLog: vi.fn(async () => {}), tr
 
 async function runStream(userAgent, terminal, usage) {
   const onStreamComplete = vi.fn();
-  const { stream } = buildTransformStream({ targetFormat: FORMATS.OPENAI_RESPONSES,
+  const { stream } = buildTransformStream({ runtime: chatCoreRuntime, targetFormat: FORMATS.OPENAI_RESPONSES,
     sourceFormat: FORMATS.OPENAI_RESPONSES, provider: "codex", userAgent, onStreamComplete });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();

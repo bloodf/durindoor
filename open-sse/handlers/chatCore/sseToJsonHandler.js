@@ -39,7 +39,6 @@ import { CLAUDE_BLOCK, CLAUDE_STOP } from "../../translator/schema/index.js";
 // Responses-API providers (e.g. codex) may emit SSE without content-type + use Responses output shape
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPONSES;
-import { saveRequestDetail, appendRequestLog } from "@/lib/usageDb.js";
 
 // Claude Code classifier compat: detect classifier-shaped requests by the
 // security-monitor system prompt or the "</block>" stop sequence, gated by the
@@ -490,7 +489,7 @@ function withNativeClaudeFields(projected, message, claudeCompat) {
  * Handle case: provider forced streaming but client wants JSON.
  * Supports both Codex/Responses API SSE and standard Chat Completions SSE.
  */
-export async function handleForcedSSEToJson({ providerResponse, sourceFormat, targetFormat, provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, comboId = null, comboName = null, comboNoLog = false, apiKey, apiKeyId = null, billingEpoch, clientRawRequest, onRequestSuccess, trackDone, appendLog, toolNameMap, customToolNames, reqTag, log, usageEventId, claudeClassifierCompat, terminalProvenance = null, signal = null, responseBodyTimeoutMs = RESPONSE_BODY_TIMEOUT_MS, credentials = null, onEmptyStream = null }) {
+export async function handleForcedSSEToJson({ providerResponse, sourceFormat, targetFormat, provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, comboId = null, comboName = null, comboNoLog = false, apiKey, apiKeyId = null, billingEpoch, clientRawRequest, onRequestSuccess, trackDone, appendLog, toolNameMap, customToolNames, reqTag, log, usageEventId, claudeClassifierCompat, terminalProvenance = null, signal = null, responseBodyTimeoutMs = RESPONSE_BODY_TIMEOUT_MS, credentials = null, onEmptyStream = null, runtime }) {
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
   const contentType = providerResponse.headers.get("content-type") || "";
@@ -598,7 +597,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         // Written after the refusal gate: a refused reply is one failed row.
         const recordUsage = (failure = null) => {
           appendLog({ tokens: usage, status: failure || "200 OK" });
-          saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: { total: Date.now() - requestStartTime, ttft: 0 }, silent: true, ...(failure ? { status: "error" } : null) });
+          saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: { total: Date.now() - requestStartTime, ttft: 0 }, silent: true, ...(failure ? { status: "error" } : null), runtime });
         };
         if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime }, provider, model, sessionId }));
 
@@ -613,7 +612,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
           logToolSemantics(log, { source: sourceFormat, target: targetFormat, mode: "sse-json-responses", requestBody: body, translatedBody, providerBody: jsonResponse, clientBody: jsonResponse });
 
           const totalLatency = Date.now() - requestStartTime;
-          saveRequestDetail(buildRequestDetail({
+          runtime.saveRequestDetail(buildRequestDetail({
             comboNoLog,
             ...ctx,
             latency: { ttft: 0, total: totalLatency },
@@ -651,7 +650,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         logToolSemantics(log, { source: sourceFormat, target: targetFormat, mode: "sse-json-responses", requestBody: body, translatedBody, providerBody: jsonResponse, clientBody: finalResp });
 
         const totalLatency = Date.now() - requestStartTime;
-        saveRequestDetail(buildRequestDetail({
+        runtime.saveRequestDetail(buildRequestDetail({
           comboNoLog,
           ...ctx,
           latency: { ttft: 0, total: totalLatency },
@@ -798,12 +797,12 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       // Written after the refusal gate: a refused reply is one failed row.
       const recordUsage = (failure = null) => {
         appendLog({ tokens: usage, status: failure || "200 OK" });
-        saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: billedUsage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: { total: Date.now() - requestStartTime, ttft: 0 }, silent: true, ...(failure ? { status: "error" } : null) });
+        saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: billedUsage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: { total: Date.now() - requestStartTime, ttft: 0 }, silent: true, ...(failure ? { status: "error" } : null), runtime });
       };
       if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime }, provider, model, sessionId }));
 
       const totalLatency = Date.now() - requestStartTime;
-      saveRequestDetail(buildRequestDetail({
+      runtime.saveRequestDetail(buildRequestDetail({
         comboNoLog,
         ...ctx,
         latency: { ttft: 0, total: totalLatency },

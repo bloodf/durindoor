@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // MNN AI (https://mnnai.ru) exposes one documented OpenAI-compatible chat API.
 //
 // Every HTTP call in this file is a local mock: no MNN AI account, API key,
@@ -349,7 +350,7 @@ describe("MNN AI streaming accounting", () => {
       "data: [DONE]",
     ];
     const providerResponse = sseResponse(events);
-    const completion = buildOnStreamComplete({
+    const completion = buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "mnn-ai",
       model: DOCUMENTED_MODEL,
       connectionId: "mnn-ai-connection-a",
@@ -359,7 +360,7 @@ describe("MNN AI streaming accounting", () => {
       onRequestSuccess: vi.fn(),
       getProviderAttemptStartedAt: () => 1234,
     });
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       provider: "mnn-ai",
       model: DOCUMENTED_MODEL,
       sourceFormat: FORMATS.OPENAI,

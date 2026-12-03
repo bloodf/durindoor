@@ -5,6 +5,7 @@ import { saveRequestUsage } from "@/lib/usageDb.js";
 import { normalizeLedgerTokens } from "../../src/lib/db/helpers/ledgerTokens.js";
 import { getCommittedTokenCount } from "../../src/lib/db/helpers/committedTokens.js";
 import { calculateCostBreakdown, getPricingForModel } from "../../open-sse/providers/pricing.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: vi.fn(async () => {}), appendRequestLog: vi.fn(), saveRequestDetail: vi.fn(),
@@ -29,7 +30,7 @@ describe.each(locations)("inclusive write validation at %s", (_name, alias) => {
     expect(priced.cost_usd).toBeCloseTo(0.000366, 12);
     expect(priced.cost_details).toMatchObject({ status: "estimated", source: "builtin", basis: "response_token_counts", rates: { input: 3, cached: 0.3, cache_creation: 3.75, output: 15 } });
     saveRequestUsage.mockClear();
-    saveUsageStats({ provider: "claude", model: "claude-sonnet-4-6", tokens: extracted, silent: true });
+    saveUsageStats({ provider: "claude", model: "claude-sonnet-4-6", tokens: extracted, silent: true, runtime: chatCoreRuntime });
     const ledger = normalizeLedgerTokens(saveRequestUsage.mock.calls[0][0].tokens);
     expect(ledger).toEqual({ ...expected, reasoning_tokens: 0 });
     expect(getCommittedTokenCount(ledger)).toBe(108);

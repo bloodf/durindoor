@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { INLINE_THINKING_FORMATS } from "../../open-sse/providers/schema.js";
@@ -190,7 +191,7 @@ describe("forced SSE accumulation", () => {
       headers: new Map([["content-type", "text/event-stream"]]),
       text: vi.fn(async () => raw),
     };
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse,
       sourceFormat: FORMATS.OPENAI,
       targetFormat: FORMATS.OPENAI,

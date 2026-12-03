@@ -18,7 +18,7 @@ vi.mock("../../open-sse/utils/bypassHandler.js", () => ({ handleBypassRequest: v
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(), finishActiveSession: vi.fn(), saveRequestUsage: vi.fn(() => Promise.resolve()), appendRequestLog: vi.fn(() => Promise.resolve()), saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const KEY = "sk-ant-api03-" + "A".repeat(40);
 const ARGS = JSON.stringify({ to: "ops@example.com", token: KEY });

@@ -16,6 +16,14 @@
  * operator call `reprovisionEntraPrincipal` changes an existing shadow, and
  * only in place.
  *
+ * Expiry is bound twice. The binding keeps the template's full fingerprint,
+ * canonical expiry included, plus that expiry as a baseline, so any change to
+ * the template's expiry is drift. It also keeps a monotonic shadow-expiry
+ * ceiling: an operator may shorten the shadow's expiry, each shortening seen
+ * at admission lowers the ceiling in the same transaction, and a later
+ * extension or removal past the ceiling is denied. Both expiry columns hold
+ * JSON (`null` means no expiry); a missing or malformed value denies.
+ *
  * Every error is an `EntraPolicyError` carrying a code and a status. Messages
  * never quote tokens, group ids, key ids, keys, or stored policy text, and
  * nothing is logged.
@@ -52,6 +60,38 @@ const isGuid = (value) => isString(value) && !CONTROL.test(value) && GUID.test(v
 const isRowId = (value) => isString(value) && value.trim() !== "" && !CONTROL.test(value);
 const isTrue = (value) => value === 1 || value === true;
 const isFalse = (value) => value === 0 || value === false;
+const bindingInvalid = () => deny("ENTRA_BINDING_INVALID");
+
+/** Canonical expiry or null; anything that is not already canonical throws. */
+function readCanonicalExpiry(value, onInvalid) {
+  if (value === null) return null;
+  if (!isString(value)) throw onInvalid();
+  let canonical;
+  try {
+    canonical = canonicalizeApiKeyExpiresAt(value);
+  } catch {
+    throw onInvalid();
+  }
+  if (canonical !== value) throw onInvalid();
+  return canonical;
+}
+
+/** A JSON expiry column of the binding: `null` (no expiry) or a canonical timestamp. */
+function readExpiryColumn(raw) {
+  if (!isString(raw)) throw bindingInvalid();
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw bindingInvalid();
+  }
+  return readCanonicalExpiry(value, bindingInvalid);
+}
+
+const encodeExpiry = (value) => JSON.stringify(value);
+/** True when `a` ends later than `b`; null is no expiry, so later than any time. */
+const endsLater = (a, b) => b !== null && (a === null || Date.parse(a) > Date.parse(b));
+const earliest = (...values) => values.reduce((best, value) => (endsLater(best, value) ? value : best), null);
 
 function readNow(now) {
   if (!isNumber(now) || !Number.isFinite(now)) throw deny("ENTRA_CLOCK_INVALID");
@@ -87,9 +127,13 @@ function readBinding(row, tid, oid) {
   // sameEntraPolicyFingerprint(x, x) is true only for a well-formed v1 value.
   if (!isRecord(row) || row.tid !== tid || row.oid !== oid || !isRowId(row.shadowApiKeyId) ||
     !isRowId(row.templateApiKeyId) || !sameEntraPolicyFingerprint(row.fingerprint, row.fingerprint) ||
-    !isString(row.lastGroups)) {
-    throw deny("ENTRA_BINDING_INVALID");
+    !sameEntraPolicyFingerprint(row.templateFingerprint, row.templateFingerprint) || !isString(row.lastGroups)) {
+    throw bindingInvalid();
   }
+  const templateExpiresAt = readExpiryColumn(row.templateExpiresAt);
+  const shadowExpiresAtCeiling = readExpiryColumn(row.shadowExpiresAtCeiling);
+  // The ceiling starts at the template expiry and only ever moves earlier.
+  if (endsLater(shadowExpiresAtCeiling, templateExpiresAt)) throw bindingInvalid();
   let lastGroups;
   try {
     lastGroups = JSON.parse(row.lastGroups);
@@ -99,7 +143,7 @@ function readBinding(row, tid, oid) {
   if (!Array.isArray(lastGroups) || lastGroups.length > MAX_GROUPS || !Array.from(lastGroups).every(isGuid)) {
     throw deny("ENTRA_BINDING_INVALID");
   }
-  return { ...row, lastGroups };
+  return { ...row, lastGroups, templateExpiresAt, shadowExpiresAtCeiling };
 }
 
 function scopeOf(db, apiKeyId) {
@@ -108,8 +152,9 @@ function scopeOf(db, apiKeyId) {
 }
 
 /**
- * Authority fingerprint shared by template and shadow. Expiry is excluded: it
- * is checked live on both rows, and an operator may shorten the shadow's.
+ * Authority fingerprint shared by template and shadow. Expiry is excluded
+ * here only because an operator may shorten the shadow's; the template's
+ * expiry is bound by its full fingerprint and the shadow's by the ceiling.
  */
 function authorityOf(db, row) {
   const snapshot = snapshotEntraPolicy({
@@ -138,8 +183,8 @@ function loadTemplate(db, templateId, now) {
   if (!isTrue(row.isActive)) throw deny("ENTRA_TEMPLATE_INVALID");
   if (isApiKeyExpired(row.expiresAt, now)) throw deny("ENTRA_TEMPLATE_EXPIRED");
   // Validates every authority column, including the stored expiry text.
-  const { expiresAt } = snapshotEntraPolicy(row, scopeOf(db, row.id));
-  return { row, expiresAt, ...authorityOf(db, row) };
+  const full = snapshotEntraPolicy(row, scopeOf(db, row.id));
+  return { row, expiresAt: full.expiresAt, templateFingerprint: full.fingerprint, ...authorityOf(db, row) };
 }
 
 function loadShadow(db, binding) {
@@ -151,15 +196,33 @@ function loadShadow(db, binding) {
   return row;
 }
 
+/** The shadow's RAW stored expiry; malformed or non-canonical text denies. */
+const readShadowExpiry = (shadow) => readCanonicalExpiry(shadow.expiresAt, () => deny("ENTRA_SHADOW_INVALID"));
+
 function admit(db, binding, templateId, now) {
   if (binding.templateApiKeyId !== templateId) throw deny("ENTRA_POLICY_DRIFT");
   const shadow = loadShadow(db, binding);
+  const shadowExpiry = readShadowExpiry(shadow);
+  // Extension or removal past the ceiling is drift, even below the original.
+  if (endsLater(shadowExpiry, binding.shadowExpiresAtCeiling)) throw deny("ENTRA_POLICY_DRIFT");
+  if (shadowExpiry !== binding.shadowExpiresAtCeiling) {
+    // A shortening is remembered before any later check can deny, and the
+    // caller's transaction commits it even when admission is then denied.
+    const lowered = db.run(
+      "UPDATE entraPrincipals SET shadowExpiresAtCeiling = ?, updatedAt = ? WHERE tid = ? AND oid = ? AND shadowExpiresAtCeiling = ?",
+      [encodeExpiry(shadowExpiry), new Date(now).toISOString(), binding.tid, binding.oid,
+        encodeExpiry(binding.shadowExpiresAtCeiling)]
+    );
+    if ((lowered?.changes ?? 0) !== 1) throw bindingInvalid();
+  }
   if (isFalse(shadow.isActive)) throw deny("ENTRA_SHADOW_DISABLED");
   if (!isTrue(shadow.isActive)) throw deny("ENTRA_SHADOW_INVALID");
-  if (isApiKeyExpired(shadow.expiresAt, now)) throw deny("ENTRA_SHADOW_EXPIRED");
+  if (isApiKeyExpired(shadowExpiry, now)) throw deny("ENTRA_SHADOW_EXPIRED");
   const template = loadTemplate(db, templateId, now);
   const shadowAuthority = authorityOf(db, shadow);
-  if (!sameEntraPolicyFingerprint(template.fingerprint, binding.fingerprint) ||
+  if (!sameEntraPolicyFingerprint(template.templateFingerprint, binding.templateFingerprint) ||
+    template.expiresAt !== binding.templateExpiresAt ||
+    !sameEntraPolicyFingerprint(template.fingerprint, binding.fingerprint) ||
     !sameEntraPolicyFingerprint(shadowAuthority.fingerprint, binding.fingerprint)) {
     throw deny("ENTRA_POLICY_DRIFT");
   }
@@ -167,7 +230,7 @@ function admit(db, binding, templateId, now) {
 }
 
 function provision(db, { tid, oid }, groups, templateId, now) {
-  const { row, snapshot, expiresAt, fingerprint } = loadTemplate(db, templateId, now);
+  const { row, snapshot, expiresAt, fingerprint, templateFingerprint } = loadTemplate(db, templateId, now);
   const at = new Date(now).toISOString();
   const shadow = { apiKeyId: randomUUID(), key: `${ENTRA_SHADOW_KEY_PREFIX}${randomUUID()}` };
   db.run(
@@ -179,8 +242,9 @@ function provision(db, { tid, oid }, groups, templateId, now) {
     db.run("INSERT INTO apiKeyProviderConnections(apiKeyId, connectionId) VALUES(?, ?)", [shadow.apiKeyId, connectionId]);
   }
   db.run(
-    "INSERT INTO entraPrincipals(tid, oid, shadowApiKeyId, templateApiKeyId, fingerprint, lastGroups, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
-    [tid, oid, shadow.apiKeyId, templateId, fingerprint, JSON.stringify(groups), at, at]
+    "INSERT INTO entraPrincipals(tid, oid, shadowApiKeyId, templateApiKeyId, fingerprint, templateFingerprint, templateExpiresAt, shadowExpiresAtCeiling, lastGroups, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [tid, oid, shadow.apiKeyId, templateId, fingerprint, templateFingerprint, encodeExpiry(expiresAt),
+      encodeExpiry(expiresAt), JSON.stringify(groups), at, at]
   );
   return shadow;
 }
@@ -214,8 +278,10 @@ export async function resolveEntraPrincipal(principal, { config, now = Date.now(
         return;
       }
       const binding = readBinding(stored, identity.tid, identity.oid);
-      // The latest signed groups are kept even when admission is denied, so
-      // an operator re-provision follows the principal's current membership.
+      // Once the signed groups select exactly one template (unmapped and
+      // ambiguous groups were denied above, before this transaction), they
+      // are kept even when admission is then denied, so an operator
+      // re-provision follows the principal's current membership.
       if (JSON.stringify(binding.lastGroups) !== JSON.stringify(groups)) {
         db.run("UPDATE entraPrincipals SET lastGroups = ?, updatedAt = ? WHERE tid = ? AND oid = ?",
           [JSON.stringify(groups), new Date(at).toISOString(), identity.tid, identity.oid]);
@@ -237,8 +303,10 @@ export async function resolveEntraPrincipal(principal, { config, now = Date.now(
  * Operator service: refresh an existing shadow from the live template that
  * its last signed groups select under the current mapping. In place only: the
  * shadow id, key, usage, history, counters and disabled state are untouched,
- * its expiry only ever becomes earlier, and a missing binding or shadow is
- * denied rather than created.
+ * and a missing binding or shadow is denied rather than created. The new
+ * expiry is the earliest of the stored ceiling, the shadow's current expiry
+ * and the new template's, and it becomes the new ceiling: an expiry only ever
+ * moves earlier, so an already expired shadow stays expired.
  *
  * @param {{tid: string, oid: string}} principal
  * @param {{config: object, now?: number}} options
@@ -257,15 +325,8 @@ export async function reprovisionEntraPrincipal(principal, { config, now = Date.
       const binding = readBinding(stored, identity.tid, identity.oid);
       const shadow = loadShadow(db, binding);
       const templateId = selectEntraTemplateId(binding.lastGroups, settings.groupMappings);
-      const { row, snapshot, expiresAt: templateExpiry, fingerprint } = loadTemplate(db, templateId, at);
-      let shadowExpiry;
-      try {
-        shadowExpiry = canonicalizeApiKeyExpiresAt(shadow.expiresAt);
-      } catch {
-        throw deny("ENTRA_SHADOW_INVALID");
-      }
-      const expiresAt = [shadowExpiry, templateExpiry].filter((value) => value !== null)
-        .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+      const { row, snapshot, expiresAt: templateExpiry, fingerprint, templateFingerprint } = loadTemplate(db, templateId, at);
+      const expiresAt = earliest(binding.shadowExpiresAtCeiling, readShadowExpiry(shadow), templateExpiry);
       const updated = db.run(
         "UPDATE apiKeys SET allowedCombos = ?, dailyLimitTokens = ?, policy = ?, expiresAt = ?, isAdmin = 0 WHERE id = ? AND key = ?",
         [row.allowedCombos, row.dailyLimitTokens, row.policy, expiresAt, shadow.id, shadow.key]
@@ -276,8 +337,9 @@ export async function reprovisionEntraPrincipal(principal, { config, now = Date.
         db.run("INSERT INTO apiKeyProviderConnections(apiKeyId, connectionId) VALUES(?, ?)", [shadow.id, connectionId]);
       }
       db.run(
-        "UPDATE entraPrincipals SET templateApiKeyId = ?, fingerprint = ?, updatedAt = ? WHERE tid = ? AND oid = ?",
-        [templateId, fingerprint, new Date(at).toISOString(), identity.tid, identity.oid]
+        "UPDATE entraPrincipals SET templateApiKeyId = ?, fingerprint = ?, templateFingerprint = ?, templateExpiresAt = ?, shadowExpiresAtCeiling = ?, updatedAt = ? WHERE tid = ? AND oid = ?",
+        [templateId, fingerprint, templateFingerprint, encodeExpiry(templateExpiry), encodeExpiry(expiresAt),
+          new Date(at).toISOString(), identity.tid, identity.oid]
       );
       result = { apiKeyId: shadow.id, key: shadow.key };
     });

@@ -363,6 +363,183 @@ describe("operator re-provision", () => {
   });
 });
 
+describe("expiry binding", () => {
+  const ORIGINAL = "2027-01-01T00:00:00.000Z";
+  const json = (value) => JSON.stringify(value);
+  const setBinding = (column, value) => state.db.prepare(`UPDATE entraPrincipals SET ${column} = ?`).run(value);
+  const usage = (id) => ({
+    totals: state.db.prepare("SELECT * FROM apiKeyUsageTotals WHERE apiKeyId = ?").get(id),
+    history: state.db.prepare("SELECT * FROM usageHistory WHERE apiKeyId = ?").all(id),
+  });
+  async function withUsage() {
+    const shadow = await resolve();
+    state.db.prepare("INSERT INTO apiKeyUsageTotals(apiKeyId, totalTokens, totalCost, totalRequests, unknownCostRequests, updatedAt) VALUES(?, 1234, 5.5, 7, 1, 'then')").run(shadow.apiKeyId);
+    state.db.prepare("INSERT INTO usageHistory(timestamp, apiKeyId, promptTokens, completionTokens) VALUES('2026-05-31T00:00:00.000Z', ?, 10, 20)").run(shadow.apiKeyId);
+    return shadow;
+  }
+
+  it("records the full template fingerprint, expiry baseline and ceiling on provision", async () => {
+    await resolve();
+    const binding = bindingRow();
+    expect(binding).toMatchObject({ templateExpiresAt: json(ORIGINAL), shadowExpiresAtCeiling: json(ORIGINAL) });
+    expect(binding.templateFingerprint).toMatch(/^v1:[0-9a-f]{64}$/);
+    expect(binding.templateFingerprint).not.toBe(binding.fingerprint);
+
+    insertKey("tpl-open", { policy: null, allowedCombos: null, dailyLimitTokens: null, expiresAt: null });
+    const open = config([{ groupId: groupB, apiKeyId: "tpl-open" }]);
+    const other = { tid, oid: "55555555-eeee-4eee-8eee-555555555555", groups: [groupB] };
+    await resolveEntraPrincipal(other, { config: open, now: NOW });
+    expect(state.db.prepare("SELECT templateExpiresAt, shadowExpiresAtCeiling FROM entraPrincipals WHERE oid = ?").get(other.oid))
+      .toEqual({ templateExpiresAt: "null", shadowExpiresAtCeiling: "null" });
+  });
+
+  it.each([
+    ["extended", "2028-01-01T00:00:00.000Z"],
+    ["shortened", "2026-12-01T00:00:00.000Z"],
+    ["removed", null],
+  ])("denies template expiry drift when it is %s", async (_label, value) => {
+    const shadow = await resolve();
+    setKey("tpl-a", "expiresAt", value);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(keyRow(shadow.apiKeyId).expiresAt).toBe(ORIGINAL);
+    expect(bindingRow()).toMatchObject({ templateExpiresAt: json(ORIGINAL), shadowExpiresAtCeiling: json(ORIGINAL) });
+  });
+
+  it.each([
+    ["extended", "2028-01-01T00:00:00.000Z"],
+    ["removed", null],
+  ])("denies a shadow expiry %s past the ceiling", async (_label, value) => {
+    const shadow = await resolve();
+    setKey(shadow.apiKeyId, "expiresAt", value);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json(ORIGINAL));
+  });
+
+  it("persists a shortening, then denies a later extension even below the original", async () => {
+    const shadow = await resolve();
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await resolve()).toEqual(shadow);
+    expect(bindingRow()).toMatchObject({ shadowExpiresAtCeiling: json("2026-09-01T00:00:00.000Z"), templateExpiresAt: json(ORIGINAL) });
+
+    setKey(shadow.apiKeyId, "expiresAt", "2026-10-01T00:00:00.000Z");
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    setKey(shadow.apiKeyId, "expiresAt", null);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    // Equality with the ceiling is accepted; one millisecond later is not.
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.001Z");
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await resolve()).toEqual(shadow);
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-09-01T00:00:00.000Z"));
+  });
+
+  it("persists a shortening even when admission is then denied", async () => {
+    const shadow = await resolve();
+    setKey(shadow.apiKeyId, "expiresAt", "2026-08-01T00:00:00.000Z");
+    setKey("tpl-a", "dailyLimitTokens", 6000);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-08-01T00:00:00.000Z"));
+
+    setKey(shadow.apiKeyId, "expiresAt", "2026-05-01T00:00:00.000Z");
+    setKey(shadow.apiKeyId, "isActive", 0);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_SHADOW_DISABLED"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-05-01T00:00:00.000Z"));
+    setKey(shadow.apiKeyId, "isActive", 1);
+    setKey("tpl-a", "dailyLimitTokens", 5000);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_SHADOW_EXPIRED"));
+    setKey(shadow.apiKeyId, "expiresAt", ORIGINAL);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+  });
+
+  it.each([
+    ["malformed shadow expiry", (id) => setKey(id, "expiresAt", "someday"), "ENTRA_SHADOW_INVALID"],
+    ["non-canonical shadow expiry", (id) => setKey(id, "expiresAt", "2026-09-01T00:00:00Z"), "ENTRA_SHADOW_INVALID"],
+    ["numeric shadow expiry", (id) => setKey(id, "expiresAt", 1798761600000), "ENTRA_SHADOW_INVALID"],
+    ["malformed template fingerprint", () => setBinding("templateFingerprint", "v2:x"), "ENTRA_BINDING_INVALID"],
+    ["malformed baseline JSON", () => setBinding("templateExpiresAt", "{"), "ENTRA_BINDING_INVALID"],
+    ["empty baseline", () => setBinding("templateExpiresAt", ""), "ENTRA_BINDING_INVALID"],
+    ["malformed ceiling", () => setBinding("shadowExpiresAtCeiling", json("someday")), "ENTRA_BINDING_INVALID"],
+    ["non-canonical ceiling", () => setBinding("shadowExpiresAtCeiling", json("2027-01-01T00:00:00Z")), "ENTRA_BINDING_INVALID"],
+    ["raw ceiling text", () => setBinding("shadowExpiresAtCeiling", ORIGINAL), "ENTRA_BINDING_INVALID"],
+    ["unlimited ceiling over a dated baseline", () => setBinding("shadowExpiresAtCeiling", "null"), "ENTRA_BINDING_INVALID"],
+    ["ceiling later than baseline", () => setBinding("shadowExpiresAtCeiling", json("2028-01-01T00:00:00.000Z")), "ENTRA_BINDING_INVALID"],
+  ])("fails closed on a %s", async (_label, mutate, code) => {
+    const shadow = await resolve();
+    const before = keyRow(shadow.apiKeyId);
+    mutate(shadow.apiKeyId);
+    await expect(resolve()).rejects.toThrow(denied(code));
+    await expect(reprovision()).rejects.toThrow(denied(code));
+    expect(keyRow(shadow.apiKeyId)).toMatchObject({ isActive: before.isActive, policy: before.policy, key: shadow.key });
+  });
+
+  it("denies a binding stored without expiry columns instead of reading it as unlimited", async () => {
+    const shadow = await resolve();
+    const legacy = { ...TABLES.entraPrincipals, columns: { ...TABLES.entraPrincipals.columns } };
+    for (const column of ["templateFingerprint", "templateExpiresAt", "shadowExpiresAtCeiling"]) delete legacy.columns[column];
+    const row = bindingRow();
+    state.db.exec("DROP TABLE entraPrincipals");
+    state.db.exec(buildCreateTableSql("entraPrincipals", legacy));
+    state.db.prepare("INSERT INTO entraPrincipals(tid, oid, shadowApiKeyId, templateApiKeyId, fingerprint, lastGroups, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(row.tid, row.oid, row.shadowApiKeyId, row.templateApiKeyId, row.fingerprint, row.lastGroups, row.createdAt, row.updatedAt);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_BINDING_INVALID"));
+    await expect(reprovision()).rejects.toThrow(denied("ENTRA_BINDING_INVALID"));
+    expect(keyRow(shadow.apiKeyId).expiresAt).toBe(ORIGINAL);
+    const fresh = await resolve(principal({ oid: "66666666-ffff-4fff-8fff-666666666666" })).catch((e) => e);
+    expect(fresh).toEqual(denied("ENTRA_PRINCIPAL_UNAVAILABLE", 503));
+    expect(shadowCount()).toBe(1);
+  });
+
+  it("re-provisions in place keeping a shortened ceiling and every counter", async () => {
+    const shadow = await withUsage();
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await resolve()).toEqual(shadow);
+    setKey(shadow.apiKeyId, "expiresAt", "2026-12-01T00:00:00.000Z");
+    setKey("tpl-a", "expiresAt", "2028-01-01T00:00:00.000Z");
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    const before = { row: keyRow(shadow.apiKeyId), usage: usage(shadow.apiKeyId) };
+
+    expect(await reprovision()).toEqual(shadow);
+    expect(keyRow(shadow.apiKeyId)).toEqual({ ...before.row, expiresAt: "2026-09-01T00:00:00.000Z" });
+    expect(usage(shadow.apiKeyId)).toEqual(before.usage);
+    expect(bindingRow()).toMatchObject({
+      shadowApiKeyId: shadow.apiKeyId,
+      templateExpiresAt: json("2028-01-01T00:00:00.000Z"),
+      shadowExpiresAtCeiling: json("2026-09-01T00:00:00.000Z"),
+    });
+    expect(await resolve()).toEqual(shadow);
+
+    setKey("tpl-a", "expiresAt", "2026-08-01T00:00:00.000Z");
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(await reprovision()).toEqual(shadow);
+    expect(keyRow(shadow.apiKeyId).expiresAt).toBe("2026-08-01T00:00:00.000Z");
+    expect(bindingRow()).toMatchObject({
+      templateExpiresAt: json("2026-08-01T00:00:00.000Z"),
+      shadowExpiresAtCeiling: json("2026-08-01T00:00:00.000Z"),
+    });
+    expect(await resolve()).toEqual(shadow);
+    expect(shadowCount()).toBe(1);
+  });
+
+  it("keeps a shadow whose ceiling already expired expired after re-provision", async () => {
+    const shadow = await withUsage();
+    setKey(shadow.apiKeyId, "expiresAt", "2026-05-01T00:00:00.000Z");
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_SHADOW_EXPIRED"));
+    setKey(shadow.apiKeyId, "expiresAt", ORIGINAL);
+    setKey(shadow.apiKeyId, "isActive", 0);
+    const before = { usage: usage(shadow.apiKeyId) };
+
+    expect(await reprovision()).toEqual(shadow);
+    expect(keyRow(shadow.apiKeyId)).toMatchObject({ isActive: 0, key: shadow.key, expiresAt: "2026-05-01T00:00:00.000Z" });
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-05-01T00:00:00.000Z"));
+    expect(usage(shadow.apiKeyId)).toEqual(before.usage);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_SHADOW_DISABLED"));
+    setKey(shadow.apiKeyId, "isActive", 1);
+    await expect(resolve()).rejects.toThrow(denied("ENTRA_SHADOW_EXPIRED"));
+    expect(shadowCount()).toBe(1);
+  });
+});
+
 describe("apiKeysRepo shadow guard", () => {
   it("never validates the sentinel, including a NUL-obfuscated alias", async () => {
     const shadow = await resolve();

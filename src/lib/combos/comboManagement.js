@@ -15,7 +15,7 @@ import { ComboInvariantError } from "./invariants.js";
 
 import { normalizeComboCustomPrompt } from "../db/repos/combosRepo.js";
 
-import { isBoolean } from "@/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 
 const MAX_ALLOWLIST_IDS = 500;
 
@@ -57,8 +57,13 @@ function asManagementError(error) {
   return null;
 }
 
+/**
+ * Reject any name that is not a nonempty string in the allowed grammar. The
+ * string check comes first so `RegExp#test` cannot coerce null, numbers or
+ * objects into a passing name.
+ */
 function assertValidName(name) {
-  if (!VALID_NAME_REGEX.test(name)) {
+  if (!isString(name) || !VALID_NAME_REGEX.test(name)) {
     throw new ComboManagementError("Name can only contain letters, numbers, -, _ and .");
   }
 }
@@ -148,7 +153,9 @@ export async function updateComboManaged(id, patch) {
     }
     // Previous row: tells a rename apart and invalidates rotation state below.
     const prev = await getComboById(id);
-    if (body.name) {
+    // An explicitly supplied name must be valid, including "" and null;
+    // only an omitted name keeps the stored one.
+    if (Object.hasOwn(body, "name")) {
       assertValidName(body.name);
       // An unchanged name claims nothing, even if legacy rows already share it.
       if (body.name !== prev?.name) await assertNameAvailable(body.name, id);

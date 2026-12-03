@@ -12,7 +12,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { buildKiroOidcEndpoint, KIRO_DEFAULT_REGION } from "../../config/kiroRegions.js";
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
-import { sanitizeErrorMessage } from "../../utils/error.js";
+import { readBoundedResponseText, sanitizeErrorMessage } from "../../utils/error.js";
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 import { getClineAccessToken } from "../../shared/clineAuth.js";
 import { digestMemoryKey } from "../../utils/memoryKey.js";
@@ -730,16 +730,32 @@ export async function refreshIflowToken(refreshToken, log, proxyOptions = null) 
       })
     }, proxyOptions);
 
+    // iFlow refresh bodies share the handshake's 1 MiB and 30 second limits.
+    let bodyText;
+    try {
+      bodyText = await readBoundedResponseText(response, {
+        maxBytes: 1024 * 1024, timeoutMs: 30_000, throwOnTimeout: true
+      });
+    } catch {
+      log?.error?.("TOKEN_REFRESH", "Failed to read iFlow refresh response");
+      return null;
+    }
     if (!response.ok) {
-      const errorText = await response.text();
       log?.error?.("TOKEN_REFRESH", "Failed to refresh iFlow token", {
         status: response.status,
-        error: safeRefreshError(errorText)
+        error: safeRefreshError(bodyText)
       });
       return null;
     }
 
-    const tokens = await response.json();
+    let tokens;
+    try {
+      tokens = JSON.parse(bodyText);
+    } catch {
+      log?.error?.("TOKEN_REFRESH", "Invalid iFlow refresh response");
+      return null;
+    }
+    if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) return null;
 
     log?.info?.("TOKEN_REFRESH", "Successfully refreshed iFlow token", {
       hasNewAccessToken: !!tokens.access_token,

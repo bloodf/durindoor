@@ -4,17 +4,13 @@
 // profile bodies through readBoundedResponseText since commit 1d2e541c33:
 // a 1 MiB cap, a 30 s read deadline, and a stream that is disposed instead
 // of being buffered. The refresh leg of the same flow lives in
-// open-sse/services/tokenRefresh/providers.js and still calls
-// `response.json()`, which buffers the whole upstream body with no byte cap
-// and no disposal.
-//
-// KNOWN BUG = it.fails (open-sse/services/tokenRefresh/providers.js:725).
+// open-sse/services/tokenRefresh/providers.js uses the same body limits.
 //
 // Only the iFlow refresh path is exercised here: the real exported
 // refreshIflowToken, the real dedupRefresh wrapper and the real
 // proxyAwareFetch transport, with the network seam mocked.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshIflowToken } from "../../open-sse/services/tokenRefresh/providers.js";
 import { __clearRefreshDedupCacheForTesting } from "../../open-sse/services/tokenRefresh/dedup.js";
 import { __setOriginalFetchForTesting } from "../../open-sse/utils/proxyFetch.js";
@@ -32,6 +28,7 @@ beforeEach(() => {
   // The dedup cache is process-wide; clear it so no route/token combination
   // from another row can satisfy a refresh here.
   __clearRefreshDedupCacheForTesting();
+  vi.restoreAllMocks();
 });
 
 afterEach(() => {
@@ -176,7 +173,7 @@ describe("iFlow refresh response bodies", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it.fails("rejects a refresh body that exceeds the iFlow OAuth size bound and disposes the stream", async () => {
+  it("rejects a refresh body that exceeds the iFlow OAuth size bound and disposes the stream", async () => {
     const payload = JSON.stringify({
       access_token: "fake-access-2034",
       refresh_token: "fake-rotated-2034",
@@ -200,5 +197,52 @@ describe("iFlow refresh response bodies", () => {
       usableCredentials: Boolean(outcome.value?.accessToken),
       disposed: body.wasCancelled()
     }).toEqual({ usableCredentials: false, disposed: true });
+  });
+
+  it("shares concurrent refreshes on the same route", async () => {
+    const requests = installTransport(() => Response.json({ access_token: "shared-access" }));
+    const results = await Promise.all([
+      refreshIflowToken("refresh-shared-2034"),
+      refreshIflowToken("refresh-shared-2034")
+    ]);
+    expect(results).toEqual([
+      { accessToken: "shared-access", refreshToken: "refresh-shared-2034", expiresIn: undefined },
+      { accessToken: "shared-access", refreshToken: "refresh-shared-2034", expiresIn: undefined }
+    ]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("rejects malformed success bodies without logging their contents", async () => {
+    const log = recordingLog();
+    installTransport(() => new Response('{"secret":"sensitive-body-2034"'));
+    expect(await refreshIflowToken("refresh-malformed-2034", log)).toBeNull();
+    expect(JSON.stringify(log.entries)).not.toContain("sensitive-body-2034");
+  });
+
+  it("disposes oversized error bodies without logging their contents", async () => {
+    const body = openBody(new TextEncoder().encode("sensitive-body-2034" + "x".repeat(MAX_BODY_BYTES)));
+    const log = recordingLog();
+    installTransport(() => new Response(body.response.body, { status: 400 }));
+    expect(await refreshIflowToken("refresh-large-error-2034", log)).toBeNull();
+    expect(body.wasCancelled()).toBe(true);
+    expect(JSON.stringify(log.entries)).not.toContain("sensitive-body-2034");
+  });
+
+  it.each([200, 400])("disposes a stalled %i body at the read deadline", async (status) => {
+    const realSetTimeout = globalThis.setTimeout;
+    const deadlines = [];
+    vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => {
+      if (delay === 30_000) {
+        deadlines.push(delay);
+        return realSetTimeout(callback, 10, ...args);
+      }
+      return realSetTimeout(callback, delay, ...args);
+    });
+    let cancelled = false;
+    const stream = new ReadableStream({ cancel() { cancelled = true; } });
+    installTransport(() => new Response(stream, { status }));
+    expect(await refreshIflowToken(`refresh-stalled-${status}-2034`)).toBeNull();
+    expect(deadlines).toContain(30_000);
+    expect(cancelled).toBe(true);
   });
 });

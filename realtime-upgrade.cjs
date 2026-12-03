@@ -19,6 +19,7 @@ const { consumeNativeRealtimeHandoff } = require("./open-sse/handlers/nativeReal
 const { MAX_REALTIME_FRAME_BYTES, MAX_REALTIME_PREAUTH_BYTES, MAX_REALTIME_PREAUTH_FRAMES } = require("./src/shared/utils/realtimeConfig");
 
 const REALTIME_DISPATCHER = Symbol.for("durindoor.realtimeDispatcher");
+const MINIMAX_NATIVE_PATH = /^\/v1\/native\/minimax(?:-cn)?\//;
 const realtimeWss = new WebSocketServer({ noServer: true, maxPayload: MAX_REALTIME_FRAME_BYTES, handleProtocols: selectProtocol });
 
 /**
@@ -304,7 +305,12 @@ function handleRealtimeUpgrade(req, socket, head, { port, relayFactory = createN
           });
           if (checked.status !== 204) throw new Error("Native realtime model access denied");
         };
-        rt = await relayFactory({ client: ws, wsUrl: native.wsUrl, authorization: native.authorization, queryAuthParameter: native.queryAuthParameter, proxy: native.proxy, authorizeModel, binaryAudio: native.binaryAudio, geminiLive: native.geminiLive, pinnedModel: native.pinnedModel, onProviderEvent: native.onProviderEvent, onProviderClose: native.onProviderClose, signal: setupAbort.signal });
+        // MiniMax voice ownership (#2814): the app-side frame callback travels
+        // in-process with the handoff. A MiniMax native path always requires
+        // it, so a handoff missing the callback fails closed in the relay. The
+        // relay hands the callback its live cancellation signal.
+        const requireClientFrameAuthorization = native.requireClientFrameAuthorization === true || MINIMAX_NATIVE_PATH.test(nativePath);
+        rt = await relayFactory({ client: ws, wsUrl: native.wsUrl, authorization: native.authorization, queryAuthParameter: native.queryAuthParameter, proxy: native.proxy, authorizeModel, binaryAudio: native.binaryAudio, geminiLive: native.geminiLive, pinnedModel: native.pinnedModel, onProviderEvent: native.onProviderEvent, onProviderClose: native.onProviderClose, signal: setupAbort.signal, authorizeClientFrame: native.authorizeClientFrame || null, requireClientFrameAuthorization });
         rt.opened.catch(() => {});
         if (closed) {
           rt.dispose();

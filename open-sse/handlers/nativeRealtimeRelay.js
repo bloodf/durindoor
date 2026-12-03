@@ -5,12 +5,36 @@ const { collectNativeModelSlots } = require("./nativeModelSlots.cjs");
 const { isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
 const { applyEdits, findNodeAtLocation, parseTree } = require("jsonc-parser");
 const MAX_BUFFERED_BYTES = 1024 * 1024;
+const MAX_CLIENT_FRAMES = 32;
+
+// App-side frame authorization failures carry an HTTP-like `.status`; map it to
+// a close code without importing the app policy (no upward imports).
+function frameDenialClose(error) {
+  if (error?.status === 400) return [1007, "invalid native realtime event"];
+  if (error?.status === 502) return [1011, "native realtime voice catalog unavailable"];
+  return [4001, "native realtime voice access denied"];
+}
 
 function relayCloseCode(code) {
   return Number.isInteger(code) && code >= 1000 && code <= 4999 && code !== 1004 && code !== 1005 && code !== 1006 ? code : 1011;
 }
 
-async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, queryAuthParameter = null, proxy = null, connectTimeoutMs = 10_000, webSocketFactory = null, agentFactory = null, authorizeModel = null, binaryAudio = false, geminiLive = false, pinnedModel = null, onProviderEvent = null, onProviderClose = null, signal = null }) {
+/**
+ * Relay one client WebSocket to a native provider WebSocket.
+ *
+ * `authorizeClientFrame(rawText, { signal })` is an optional app-side guard
+ * (MiniMax voice ownership, #2814). It receives the exact outgoing text of
+ * every client frame, unchanged by the relay, after model authorization and
+ * immediately before the provider send; `signal` is the relay's live
+ * cancellation signal (client close, dispose or failure), never an HTTP
+ * request signal. A rejection closes the client without forwarding. With
+ * `requireClientFrameAuthorization`, a missing callback fails closed and
+ * binary frames are refused. Client frames are processed one at a time in
+ * arrival order, bounded by count and bytes.
+ */
+async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, queryAuthParameter = null, proxy = null, connectTimeoutMs = 10_000, webSocketFactory = null, agentFactory = null, authorizeModel = null, binaryAudio = false, geminiLive = false, pinnedModel = null, onProviderEvent = null, onProviderClose = null, signal = null, authorizeClientFrame = null, requireClientFrameAuthorization = false }) {
+  if (requireClientFrameAuthorization && typeof authorizeClientFrame !== "function") throw new Error("missing native realtime frame authorization");
+  if (authorizeClientFrame !== null && typeof authorizeClientFrame !== "function") throw new Error("invalid native realtime frame authorization");
   if (!isString(wsUrl) || !wsUrl.startsWith("wss://")) throw new Error("invalid native realtime endpoint");
   const queryAuthorization = queryAuthParameter && new URL(wsUrl).searchParams.getAll(queryAuthParameter);
   if (queryAuthorization && (queryAuthorization.length !== 1 || !queryAuthorization[0])) throw new Error("missing native realtime authorization");
@@ -35,6 +59,15 @@ async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, 
     if (signal?.aborted || client.readyState !== client.OPEN) throw new Error("native realtime client disconnected");
   }
 
+  const lifecycle = new AbortController();
+  const frameSignal = signal ? AbortSignal.any([signal, lifecycle.signal]) : lifecycle.signal;
+  const clientFrames = [];
+  let clientFrameBytes = 0;
+  let drainingClientFrames = false;
+  const releaseClientFrames = () => {
+    for (const frame of clientFrames.splice(0)) frame.resolve();
+    clientFrameBytes = 0;
+  };
   let openedSettled = false;
   let rejectOpened;
   let disposed = false;
@@ -47,6 +80,8 @@ async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, 
     if (disposed) return;
     disposed = true;
     clearTimeout(timeout);
+    lifecycle.abort();
+    releaseClientFrames();
     if (!openedSettled) {
       openedSettled = true;
       rejectOpened?.(new Error("native realtime relay disposed"));
@@ -123,6 +158,70 @@ async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, 
   upstream.on("error", () => closeUpstream(1011));
   upstream.on("close", closeUpstream);
 
+  // One client frame at a time: async model/voice authorization must never let
+  // a later frame overtake an earlier one on the provider socket.
+  const processClientFrame = async (data, isBinary) => {
+    if (disposed || disposing || upstream.readyState !== upstream.OPEN) return;
+    if (authorizeModel && (!isBinary || !binaryAudio)) {
+      let event;
+      const text = data.toString();
+      try { event = JSON.parse(text); } catch { failClient(1007, "invalid native realtime event"); return; }
+      if (geminiLive) {
+        const keys = Object.keys(event);
+        const setup = event.setup;
+        if (!geminiSetupSeen) {
+          if (keys.length !== 1 || keys[0] !== "setup" || !setup || !isObject(setup) || Array.isArray(setup) || !isString(setup.model) || !setup.model.startsWith("models/")) {
+            failClient(1007, "invalid Gemini Live setup"); return;
+          }
+          const tree = parseTree(text);
+          const setupFields = tree?.children?.filter((property) => property.children?.[0]?.value === "setup") || [];
+          const fields = setupFields.length === 1 ? findNodeAtLocation(tree, ["setup"])?.children?.filter((property) => property.children?.[0]?.value === "model") || [] : [];
+          if (setupFields.length !== 1 || fields.length !== 1 || setup.model.slice(7) !== pinnedModel) { failClient(4001, "native realtime model access denied"); return; }
+          try { await authorizeModel(`gemini/${pinnedModel}`); } catch { failClient(4001, "native realtime model access denied"); return; }
+          geminiSetupSeen = true;
+        } else if (keys.length !== 1 || !["clientContent", "realtimeInput", "toolResponse"].includes(keys[0])) {
+          failClient(4001, "native realtime model access denied"); return;
+        }
+      } else {
+        let slots;
+        try { slots = collectNativeModelSlots(event); } catch { failClient(1007, "invalid native realtime event"); return; }
+        const tree = slots.length ? parseTree(text) : null;
+        const edits = [];
+        for (const slot of slots) {
+          const value = slot.holder[slot.key];
+          try { await authorizeModel(value); } catch { failClient(4001, "native realtime model access denied"); return; }
+          if (value.includes("/")) {
+            const node = findNodeAtLocation(tree, slot.path);
+            edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(value.slice(value.indexOf("/") + 1)) });
+          }
+        }
+        if (edits.length) data = applyEdits(text, edits);
+      }
+    }
+    if (authorizeClientFrame) {
+      if (isBinary) { failClient(1007, "invalid native realtime event"); return; }
+      if (disposed || disposing) return;
+      try { await authorizeClientFrame(isString(data) ? data : data.toString(), { signal: frameSignal }); } catch (error) {
+        const [code, reason] = frameDenialClose(error);
+        failClient(code, reason);
+        return;
+      }
+    }
+    if (!disposed && !disposing && client.readyState === client.OPEN && upstream.readyState === upstream.OPEN) upstream.send(data, { binary: isBinary });
+  };
+  const drainClientFrames = async () => {
+    drainingClientFrames = true;
+    while (!disposed && !disposing && clientFrames.length) {
+      const frame = clientFrames.shift();
+      try { await processClientFrame(frame.data, frame.isBinary); } catch { failClient(1011, "native realtime client event failed"); } finally {
+        clientFrameBytes = Math.max(0, clientFrameBytes - frame.bytes);
+        frame.resolve();
+      }
+    }
+    drainingClientFrames = false;
+    if (disposed || disposing) releaseClientFrames();
+  };
+
   return {
     opened,
     settleUsage,
@@ -130,6 +229,8 @@ async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, 
       if (disposed || disposing) return;
       disposing = true;
       clearTimeout(timeout);
+      lifecycle.abort();
+      releaseClientFrames();
       if (!openedSettled) {
         openedSettled = true;
         rejectOpened?.(new Error("native realtime relay disposed"));
@@ -145,46 +246,19 @@ async function createNativeRealtimeRelay({ client, wsUrl, authorization = null, 
       providerFrameBytes = 0;
       try {upstream.close();} catch {/* already closed */}
     },
-    async handleClientEvent(data, isBinary) {
-      if (disposed || disposing || upstream.readyState !== upstream.OPEN) return;
-      if (upstream.bufferedAmount > MAX_BUFFERED_BYTES) { failClient(1013, "native realtime backpressure"); return; }
-      if (authorizeModel && (!isBinary || !binaryAudio)) {
-        let event;
-        const text = data.toString();
-        try { event = JSON.parse(text); } catch { failClient(1007, "invalid native realtime event"); return; }
-        if (geminiLive) {
-          const keys = Object.keys(event);
-          const setup = event.setup;
-          if (!geminiSetupSeen) {
-            if (keys.length !== 1 || keys[0] !== "setup" || !setup || !isObject(setup) || Array.isArray(setup) || !isString(setup.model) || !setup.model.startsWith("models/")) {
-              failClient(1007, "invalid Gemini Live setup"); return;
-            }
-            const tree = parseTree(text);
-            const setupFields = tree?.children?.filter((property) => property.children?.[0]?.value === "setup") || [];
-            const fields = setupFields.length === 1 ? findNodeAtLocation(tree, ["setup"])?.children?.filter((property) => property.children?.[0]?.value === "model") || [] : [];
-            if (setupFields.length !== 1 || fields.length !== 1 || setup.model.slice(7) !== pinnedModel) { failClient(4001, "native realtime model access denied"); return; }
-            try { await authorizeModel(`gemini/${pinnedModel}`); } catch { failClient(4001, "native realtime model access denied"); return; }
-            geminiSetupSeen = true;
-          } else if (keys.length !== 1 || !["clientContent", "realtimeInput", "toolResponse"].includes(keys[0])) {
-            failClient(4001, "native realtime model access denied"); return;
-          }
-        } else {
-          let slots;
-          try { slots = collectNativeModelSlots(event); } catch { failClient(1007, "invalid native realtime event"); return; }
-          const tree = slots.length ? parseTree(text) : null;
-          const edits = [];
-          for (const slot of slots) {
-            const value = slot.holder[slot.key];
-            try { await authorizeModel(value); } catch { failClient(4001, "native realtime model access denied"); return; }
-            if (value.includes("/")) {
-              const node = findNodeAtLocation(tree, slot.path);
-              edits.push({ offset: node.offset, length: node.length, content: JSON.stringify(value.slice(value.indexOf("/") + 1)) });
-            }
-          }
-          if (edits.length) data = applyEdits(text, edits);
-        }
+    handleClientEvent(data, isBinary) {
+      if (disposed || disposing || upstream.readyState !== upstream.OPEN) return Promise.resolve();
+      if (upstream.bufferedAmount > MAX_BUFFERED_BYTES) { failClient(1013, "native realtime backpressure"); return Promise.resolve(); }
+      const bytes = Buffer.isBuffer(data) ? data.length : Buffer.byteLength(data);
+      if (clientFrames.length + (drainingClientFrames ? 1 : 0) >= MAX_CLIENT_FRAMES || clientFrameBytes + bytes > MAX_BUFFERED_BYTES) {
+        failClient(1013, "native realtime client buffer exceeded");
+        return Promise.resolve();
       }
-      if (!disposed && !disposing && client.readyState === client.OPEN && upstream.readyState === upstream.OPEN) upstream.send(data, { binary: isBinary });
+      return new Promise((resolve) => {
+        clientFrameBytes += bytes;
+        clientFrames.push({ data, isBinary, bytes, resolve });
+        if (!drainingClientFrames) void drainClientFrames();
+      });
     }
   };
 }

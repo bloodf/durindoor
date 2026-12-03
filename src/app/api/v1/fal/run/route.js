@@ -16,6 +16,7 @@ import { corsHeaders } from "@/lib/http/cors.js";
 import { createFalSessionAccounting } from "@/lib/fal/accounting.js";
 import { falSessionCapacity, registerFalSession, removeFalSession } from "@/lib/fal/sessions.js";
 import { admit } from "@/sse/services/admission.js";
+import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage } from "@/sse/services/apiKeyPolicy.js";
 import { getProviderCredentialsWithQuotaPreflight } from "@/sse/services/auth.js";
 import { readBoundedRequest } from "@/sse/utils/readBoundedRequest.js";
@@ -66,6 +67,8 @@ function falProxy(credentials) {
 async function POSTHandler(request) {
   const { apiKey, auth, error: admissionError } = await admit(request, { kind: "fal" });
   if (admissionError) return admissionError;
+  const ownership = await resolveResourceOwner(request, auth);
+  if (!ownership.authorized) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
 
   const bounded = await readBoundedRequest(request, FAL_RUN_MAX_REQUEST_BYTES);
   if (!bounded) return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `fal run request body exceeds ${FAL_RUN_MAX_REQUEST_BYTES} bytes`);
@@ -140,15 +143,19 @@ async function POSTHandler(request) {
   } catch (error) {
     return falError(error);
   }
-  sessionId = registerFalSession({ connection, ownerKeyId: auth.apiKeyId });
+  sessionId = registerFalSession({ connection, ownerId: ownership.ownerId });
   if (!sessionId) {
     connection.close();
     return errorResponse(HTTP_STATUS.RATE_LIMITED, "Too many open fal sessions");
   }
+  // onClose may have run before registration (sessionId was still null), so
+  // no exit path may leave a closed connection holding a session slot.
+  if (connection.closed) removeFalSession(sessionId);
   try {
     connection.send(body.input);
   } catch (error) {
     connection.close();
+    removeFalSession(sessionId);
     return falError(error);
   }
   await accounting.dispatched();

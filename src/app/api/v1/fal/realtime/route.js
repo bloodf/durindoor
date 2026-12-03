@@ -18,6 +18,7 @@ import { corsHeaders } from "@/lib/http/cors.js";
 import { createFalSessionAccounting } from "@/lib/fal/accounting.js";
 import { falSessionCapacity, registerFalSession, removeFalSession } from "@/lib/fal/sessions.js";
 import { admit } from "@/sse/services/admission.js";
+import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage } from "@/sse/services/apiKeyPolicy.js";
 import { getProviderCredentialsWithQuotaPreflight } from "@/sse/services/auth.js";
 import { readBoundedRequest } from "@/sse/utils/readBoundedRequest.js";
@@ -32,10 +33,9 @@ import {
   FAL_REALTIME_PROXY_ORIGIN,
   FAL_REALTIME_TRANSPORT,
   FalRealtimeError,
-  canonicalFalRealtimeEndpoint,
   compileFalRealtimeInput,
-  connectFalRealtime,
 } from "open-sse/services/providerParity/native-fal-realtime/index.js";
+import { canonicalFalEndpoint, connectFalRealtimeCanonical } from "open-sse/services/providerParity/native-fal-http-websocket/index.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { resolveProxyForRequest } from "open-sse/utils/proxyFetch.js";
 
@@ -68,6 +68,8 @@ function falProxy(credentials) {
 async function POSTHandler(request) {
   const { apiKey, auth, error: admissionError } = await admit(request, { kind: "fal" });
   if (admissionError) return admissionError;
+  const ownership = await resolveResourceOwner(request, auth);
+  if (!ownership.authorized) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
 
   const bounded = await readBoundedRequest(request, FAL_REALTIME_MAX_REQUEST_BYTES);
   if (!bounded) return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, `fal realtime request body exceeds ${FAL_REALTIME_MAX_REQUEST_BYTES} bytes`);
@@ -84,10 +86,11 @@ async function POSTHandler(request) {
   if (!isRecord(body.input)) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid fal input: a realtime message must be an object");
 
   // Endpoint id, realtime path, schema and first input are checked before any key use or socket.
+  // Legacy aliases (`flux-2-pro`, `flux/dev`) resolve to the same canonical id as /v1/fal/run.
   let endpoint;
   let definition;
   try {
-    endpoint = canonicalFalRealtimeEndpoint(body.endpoint_id);
+    endpoint = canonicalFalEndpoint(body.endpoint_id);
     definition = { endpoint_id: endpoint, openapi: body.openapi ?? {} };
     compileFalRealtimeInput(definition)(body.input);
   } catch (error) {
@@ -129,7 +132,7 @@ async function POSTHandler(request) {
   let sessionId = null;
   let connection;
   try {
-    connection = await connectFalRealtime({
+    connection = await connectFalRealtimeCanonical({
       definition,
       credentials: { apiKey: credentials.apiKey, accessToken: credentials.accessToken },
       signal: request.signal,
@@ -149,7 +152,7 @@ async function POSTHandler(request) {
     close: () => connection.close(),
     get closed() { return connection.closed; },
   };
-  sessionId = registerFalSession({ connection: session, ownerKeyId: auth.apiKeyId });
+  sessionId = registerFalSession({ connection: session, ownerId: ownership.ownerId });
   if (!sessionId) {
     connection.close();
     return errorResponse(HTTP_STATUS.RATE_LIMITED, "Too many open fal sessions");
@@ -159,6 +162,7 @@ async function POSTHandler(request) {
     connection.send(body.input);
   } catch (error) {
     connection.close();
+    removeFalSession(sessionId);
     return falError(error);
   }
   await accounting.dispatched();

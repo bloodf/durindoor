@@ -1,5 +1,4 @@
-// UC (uncensored.com) native persona WebSocket chat, staged and not
-// registered (#1241, #2034).
+// UC (uncensored.com) opt-in native persona WebSocket chat (#1241, #2034).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/executors/uc.ts (UcExecutor: credential check, scoped JWT, tool
@@ -83,9 +82,9 @@ export const UC_CHAT_MESSAGES = Object.freeze({
 });
 
 /**
- * Provider definition for the serial registration step: the staged TTS
+ * Registered chat provider definition: the staged TTS
  * definition (shared id, alias, display and credential fields) with the
- * source `llm` kind added. Not imported by any registry here.
+ * source `llm` kind added. The registry reads the catalog without loading executors.
  */
 export const UC_CHAT_PROVIDER_DEFINITION = Object.freeze({
   ...UC_PROVIDER_DEFINITION,

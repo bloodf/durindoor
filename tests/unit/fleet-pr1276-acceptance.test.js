@@ -3,6 +3,7 @@ import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -56,6 +57,7 @@ async function consume(sourceFormat, wire, targetFormat = FORMATS.OPENAI) {
       sourceFormat, targetFormat, credentials, streamController,
       body: { messages: [{ role: "user", content: "hello" }] },
       stream: true, requestStartTime: Date.now(), onStreamComplete, onCoherentTerminal,
+      runtime: chatCoreRuntime,
     });
     expect(result.success).toBe(true);
     expect(result.response.status).toBe(200);

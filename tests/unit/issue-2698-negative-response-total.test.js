@@ -4,6 +4,9 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 
 const credentials = { apiKey: "fixture-private-api-key", accessToken: "fixture-private-access-token" };
+// The stream boundary needs the injected request-log sink; this fixture has no
+// @/lib mocks, so it supplies a local one.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
 const receipt = (total) => ({
   type: "response.completed",
   response: {
@@ -24,7 +27,7 @@ async function run(total, native = false) {
     mode: native ? "passthrough" : "translate",
     targetFormat: FORMATS.OPENAI_RESPONSES,
     sourceFormat: native ? FORMATS.OPENAI_RESPONSES : FORMATS.OPENAI,
-    model: "fixture-model", credentials, onStreamComplete,
+    model: "fixture-model", credentials, onStreamComplete, runtime,
   });
   const wire = await new Response(new Response(input).body.pipeThrough(stream)).text();
   const chunks = wire.split("\n").filter((line) => line.startsWith("data: ") && line !== "data: [DONE]")

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * #1345 — Responses→Chat direct route must clamp tool names to 64 chars and
  * restore the client's original name on the response path (stream + non-stream).
@@ -62,7 +63,7 @@ async function streamChatToResponses(requestBody, toolNameMap, payloads) {
     null,
     "off",
     null,
-    requestBody,
+    requestBody, undefined, undefined, undefined, chatCoreRuntime,
   ));
   const reader = output.getReader();
   let text = "";

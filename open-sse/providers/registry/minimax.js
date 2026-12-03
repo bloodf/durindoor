@@ -94,6 +94,9 @@ export default {
     { id: "MiniMax-Hailuo-2.3", name: "MiniMax Hailuo 2.3", params: ["duration","resolution"], kind: "video" },
     { id: "MiniMax-Hailuo-2.3-Fast", name: "MiniMax Hailuo 2.3 Fast", params: ["duration","resolution"], kind: "video" },
     { id: "MiniMax-Hailuo-02", name: "MiniMax Hailuo 02", params: ["duration","resolution"], kind: "video" },
+    // Synchronous /v1/video/generations only (native-minimax-video); the async
+    // /v1/videos job proxy keeps its own model list in videoConfig.
+    { id: "T2V-01-Director", name: "MiniMax T2V 01 Director", params: ["duration","resolution"], kind: "video" },
     { id: "speech-2.8-hd", name: "Speech 2.8 HD", kind: "tts" },
     { id: "speech-2.8-turbo", name: "Speech 2.8 Turbo", kind: "tts" },
     { id: "speech-2.6-hd", name: "Speech 2.6 HD", kind: "tts" },

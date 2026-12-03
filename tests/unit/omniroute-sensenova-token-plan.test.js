@@ -35,6 +35,8 @@ describe("OmniRoute #6330 — SenseNova Token Plan support", () => {
       "sensenova-6.7-flash-lite",
       "deepseek-v4-flash",
       "glm-5.2",
+      // Native image row (register-native-10-image), kind "image", not a chat model.
+      "sensenova-u1-fast",
     ]);
   });
 

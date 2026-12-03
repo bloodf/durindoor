@@ -8,7 +8,7 @@ import { positiveProviderBody } from "./positive-provider-body.js";
 import { describe, it, expect } from "vitest";
 import { getProviderCredentials } from "../../../src/sse/services/auth.js";
 import { checkAndRefreshToken } from "../../../src/sse/services/tokenRefresh.js";
-import { handleChatCore } from "../../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../../src/sse/services/chatCoreRuntime.js";
 import { getModelsByProviderId } from "../../../open-sse/config/providerModels.js";
 
 const RUN_REAL = process.env.RUN_REAL === "1";

@@ -1,10 +1,12 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, expect, it } from "vitest";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 async function runPassthrough(toolNameMap, chunk) {
   const stream = createPassthroughStreamWithLogger(
-    "openai", null, toolNameMap, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI
+    "openai", null, toolNameMap, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime
   );
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();

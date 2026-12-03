@@ -11,6 +11,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const RAW = "*** Begin Patch\n*** End Patch";
 
@@ -46,6 +47,7 @@ async function run(sourceFormat, tools, { raw = responsesSse(), toolNameMap = nu
     usageEventId: "event-test",
     terminalProvenance: "upstream",
     toolNameMap,
+    runtime: chatCoreRuntime,
   });
   return result.response.json();
 }

@@ -106,7 +106,8 @@ const SERVICE_KIND_CAPABILITIES = {
   moderation: { ...MEDIA_CAPABILITIES },
   embedding: { ...MEDIA_CAPABILITIES },
   systemone: { ...MEDIA_CAPABILITIES },
-  documentParsing: { ...MEDIA_CAPABILITIES, vision: true }
+  documentParsing: { ...MEDIA_CAPABILITIES, vision: true },
+  ocr: { ...MEDIA_CAPABILITIES, vision: true }
 };
 
 export function capabilitiesFromServiceKind(kind) {

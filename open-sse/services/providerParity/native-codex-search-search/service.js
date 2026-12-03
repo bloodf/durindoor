@@ -14,6 +14,13 @@ export const MAX_TIMEOUT_MS = searchConfig.timeoutMs; // source: min(registry 60
 const ERROR_BYTES = 16 * 1024;
 const QUOTA_CODES = /usage_limit|insufficient_quota|quota_exceeded|rate_limit_exceeded/i;
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a relay that
+// cannot carry the request) before anything is sent: never a billable submit.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || PRE_SEND_PROXY_ERRORS.has(error?.message);
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const connectionOf = (credentials) => credentials?.id ?? credentials?.connectionId ?? null;
 
@@ -94,7 +101,7 @@ async function submit({ payload, credentials, signal, timeoutMs, fetchImpl }) {
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "Codex web search aborted" : abort.signal.aborted ? "Codex web search deadline exceeded" : "Codex web search interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code)
+    return sent && !provenUnsent(error)
       ? accepted(failed, credentials, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);

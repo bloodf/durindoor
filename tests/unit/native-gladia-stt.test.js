@@ -1,5 +1,5 @@
-// Gladia native asynchronous transcription (STT) adapter, staged and
-// unregistered (#2034). Closed mocks only: every request goes to an injected
+// Gladia native asynchronous transcription (STT) adapter, registered
+// (#2034). Closed mocks only: every request goes to an injected
 // transport, an unexpected request fails the test, and every key is
 // synthetic. Wire shapes follow OmniRoute c71f0065 (audioTranscription.ts
 // handleGladiaTranscription / pollGladiaResultOnce, registryUtils.ts
@@ -19,6 +19,7 @@ import {
   gladiaUploadFileName,
 } from "../../open-sse/services/providerParity/native-gladia-stt/index.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
+import entry from "../../open-sse/providers/registry/gladia.js";
 import { supportsSttTranslation } from "../../open-sse/handlers/sttCore.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -90,11 +91,18 @@ const transcribe = (adapter, { model = "solaria-1", entries = [], credentials = 
   adapter.transcribe({ model, formData: form(entries, file), credentials, kind: "transcription", signal });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Gladia stt staging state (promote at registration)", () => {
-  it("is not registered: no registry entry", () => {
-    expect(REGISTRY.some((entry) => entry.id === "gladia" || entry.alias === "gladia" || entry.aliases?.includes("gladia"))).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(REGISTRATION.provider.existingRegistryEntry).toBeNull();
+describe("Gladia stt canonical registration", () => {
+  it("is registered: open-sse/providers/registry/gladia.js carries the staged definition and stt models", () => {
+    expect(entry).toMatchObject({ id: GLADIA_PROVIDER_DEFINITION.id, alias: GLADIA_PROVIDER_DEFINITION.alias, category: "apikey", authType: "apikey", serviceKinds: ["stt"] });
+    expect(entry.aliases ?? []).toEqual([...(GLADIA_PROVIDER_DEFINITION.aliases ?? [])]);
+    expect(entry.sttConfig).toEqual({ ...GLADIA_PROVIDER_DEFINITION.sttConfig, translationModels: [] });
+    expect(supportsSttTranslation(entry.sttConfig, GLADIA_STT_MODELS[0].id)).toBe(false);
+    expect(entry.models).toEqual(GLADIA_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+    // The generated index (written after every registration unit) may or may
+    // not list it yet; either way no other entry claims its id or aliases.
+    const names = ["gladia"];
+    expect(REGISTRY.some((other) => other.id !== entry.id && names.some((name) => other.id === name || other.alias === name || other.aliases?.includes(name)))).toBe(false);
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 

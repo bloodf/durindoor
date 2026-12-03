@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const usageDb = vi.hoisted(() => ({
@@ -16,7 +17,7 @@ describe("OmniRoute #20233: a refused non-streaming reply is not a success", () 
   it("records one failed row with the billed tokens and no 200 log", async () => {
     const appendLog = vi.fn();
     const onRequestSuccess = vi.fn();
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: Response.json({
         choices: [{ message: { role: "assistant", content: null }, finish_reason: "stop" }],
         usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 }

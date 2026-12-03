@@ -2,7 +2,7 @@
 // open-sse/config/rerankRegistry.ts `siliconflow` entry and
 // src/app/api/providers/[id]/models/discovery/providerSets.ts (`siliconflow` in
 // NAMED_OPENAI_STYLE_PROVIDERS: live `<baseUrl>/models` discovery).
-// Private staging metadata; no production registry imports this directory.
+// Registered metadata: registry/siliconflow.js reads the catalog and rerankConfig.
 export const SILICONFLOW_ID = "siliconflow";
 export const SILICONFLOW_ALIASES = Object.freeze(["siliconflow"]);
 export const SILICONFLOW_ORIGIN = "https://api.siliconflow.com";

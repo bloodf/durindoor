@@ -10,13 +10,14 @@ import { getCombos, getComboForModel, getApiKeyByKey } from "@/lib/localDb";
 import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
 import { handleSearchCore } from "open-sse/handlers/search/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
+import { ACCEPTED_JOB_HEADER } from "open-sse/services/combo.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
 import { getAutoComboCatalog, filterDisabledComboModels } from "../services/model.js";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
 import { filterPaidModels } from "open-sse/providers/pricing.js";
-import { enforceApiKeyModelPolicy, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
+import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 
@@ -145,7 +146,7 @@ async function routeSearch(request, body, { url, providerInput, query }, { setti
 
 async function handleSingleProviderSearch(body, providerInput, request, apiKey, apiKeyId, usageContext, settings, comboRouting = null) {
   const query = body.query;
-  const providerId = resolveProviderId(providerInput);
+  const providerId = resolveSearchProviderId(providerInput);
   const resolvedProvider = AI_PROVIDERS[providerId];
 
   if (!resolvedProvider) {
@@ -210,6 +211,25 @@ async function handleSingleProviderSearch(body, providerInput, request, apiKey, 
     });
   };
 
+  /** Work a native adapter may already have billed: recorded once on the
+   * sending connection with unknown cost, marked so no account, fallback
+   * model or combo member replays it. */
+  const recordAccepted = async (result, credentials) => {
+    await recordAcceptedJobUsage(apiKey, {
+      ...result.acceptedJob,
+      ...usageContext,
+      provider: providerId,
+      model: "search",
+      connectionId: credentials.connectionId || null,
+      modality: "webSearch",
+      apiKeyId,
+    });
+    const response = result.response || errorResponse(result.status, result.error);
+    const headers = new Headers(response.headers);
+    headers.set(ACCEPTED_JOB_HEADER, "1");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  };
+
   // No-auth execution still resolves provider-account scope first.
   if (resolvedProvider.noAuth) {
     const credentials = await getNoAuthProviderCredentials(providerId, null, {
@@ -232,68 +252,115 @@ async function handleSingleProviderSearch(body, providerInput, request, apiKey, 
       provider: resolvedProvider,
       providerConfig,
       credentials: credentials.connectionId ? credentials : null,
-      log
+      log,
+      signal: request.signal
     });
     if (result.success) return recordSuccess(result, credentials);
+    if (result.acceptedJob) return recordAccepted(result, credentials);
     return result.response;
   }
 
-  // A failed search must not lock the same connection's chat traffic.
-  // Read, write, and clear the same search-only model lock.
-  const searchLockKey = `websearch:${providerId}`;
+  // Connections may come from the provider itself, then from the providers
+  // its searchConfig names (codex-search borrows codex accounts). Each owner
+  // is tried only when the previous one has no connection at all.
+  const owners = [providerId, ...(providerConfig?.credentialProviders || []).filter((owner) => owner !== providerId)];
+  for (const [index, owner] of owners.entries()) {
+    const response = await runSearchAccounts(owner, index === owners.length - 1);
+    if (response !== NO_ACCOUNTS) return response;
+  }
+  return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${providerId}`);
 
-  return runMediaAccounts({
-    provider: providerId,
-    model: searchLockKey,
-    signal: request.signal,
-    selectionOptions: {
-      apiKeyId,
-      allowedConnectionIds: comboRouting?.allowedConnectionIds || null,
-      restrictionApplied: comboRouting?.restrictionApplied === true,
-      webSearch: true
-    },
-    selectCredentials: (excluded, lockKey, options) => getProviderCredentialsWithQuotaPreflight(providerId, excluded, lockKey, options),
-    buildExhaustedResponse(credentials, { lastError, lastStatus, attempted }) {
-      if (credentials?.providerDisabled) {
-        log.warn("SEARCH", `[${providerId}] free no-auth provider disabled by settings`);
-        return errorResponse(HTTP_STATUS.FORBIDDEN, `Provider '${providerId}' is disabled. Enable it in Settings > Providers.`);
-      }
-      if (credentials?.allRateLimited) {
-        const errorMsg = lastError || credentials.lastError || "Unavailable";
-        const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
-        log.warn("SEARCH", `[${providerId}] ${errorMsg} (${credentials.retryAfterHuman})`);
-        return unavailableResponse(status, `[${providerId}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman);
-      }
-      if (attempted === 0) {
-        log.error("AUTH", `No credentials for provider: ${providerId}`);
-        return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${providerId}`);
-      }
-      log.warn("SEARCH", "No more accounts available", { provider: providerId });
-      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable");
-    },
-    async runAttempt(credentials) {
-      log.info("AUTH", `\x1b[32mUsing ${providerId} account: ${credentials.connectionName}\x1b[0m`);
+  function runSearchAccounts(owner, last) {
+    // A failed search must not lock the same connection's chat traffic.
+    // Read, write, and clear the same search-only model lock.
+    const searchLockKey = `websearch:${owner}`;
 
-      const { refreshed, persist } = await refreshMediaCredentials(providerId, credentials);
-      const dispatch = credentialDispatchSnapshot(refreshed);
-
-      const result = await handleSearchCore({
-        body: coreBody,
-        provider: resolvedProvider,
-        providerConfig,
-        credentials: refreshed,
-        log,
-        onCredentialsRefreshed: persist,
-        onRequestSuccess: async () => {
-          await clearAccountError(credentials.connectionId, credentials, searchLockKey, { provider: providerId, webSearch: true, ...dispatch });
+    return runMediaAccounts({
+      provider: owner,
+      model: searchLockKey,
+      signal: request.signal,
+      selectionOptions: {
+        apiKeyId,
+        allowedConnectionIds: comboRouting?.allowedConnectionIds || null,
+        restrictionApplied: comboRouting?.restrictionApplied === true,
+        webSearch: true
+      },
+      selectCredentials: (excluded, lockKey, options) => getProviderCredentialsWithQuotaPreflight(owner, excluded, lockKey, options),
+      buildExhaustedResponse(credentials, { lastError, lastStatus, attempted }) {
+        if (!last && !credentials && attempted === 0) return NO_ACCOUNTS;
+        if (credentials?.providerDisabled) {
+          log.warn("SEARCH", `[${providerId}] free no-auth provider disabled by settings`);
+          return errorResponse(HTTP_STATUS.FORBIDDEN, `Provider '${providerId}' is disabled. Enable it in Settings > Providers.`);
         }
-      });
+        if (credentials?.allRateLimited) {
+          const errorMsg = lastError || credentials.lastError || "Unavailable";
+          const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
+          log.warn("SEARCH", `[${providerId}] ${errorMsg} (${credentials.retryAfterHuman})`);
+          return unavailableResponse(status, `[${providerId}] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman);
+        }
+        if (attempted === 0) {
+          log.error("AUTH", `No credentials for provider: ${providerId}`);
+          return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${providerId}`);
+        }
+        log.warn("SEARCH", "No more accounts available", { provider: providerId });
+        return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable");
+      },
+      async runAttempt(credentials) {
+        log.info("AUTH", `\x1b[32mUsing ${providerId} account: ${credentials.connectionName}\x1b[0m`);
 
-      if (result.success) return { response: await recordSuccess(result, credentials) };
-      return { result, dispatch, failureContext: { usedCredential: credentials.accessToken || credentials.apiKey || null, webSearch: true } };
-    },
-    onFallback: (result, credentials) => log.warn("AUTH", `Account ${credentials.connectionName} unavailable (${result.status}), trying fallback`)
-  });
+        const { refreshed, persist } = await refreshMediaCredentials(owner, credentials);
+        const dispatch = credentialDispatchSnapshot(refreshed);
+
+        const result = await handleSearchCore({
+          body: coreBody,
+          provider: resolvedProvider,
+          providerConfig,
+          credentials: refreshed,
+          log,
+          signal: request.signal,
+          onCredentialsRefreshed: persist,
+          onRequestSuccess: async () => {
+            await clearAccountError(credentials.connectionId, credentials, searchLockKey, { provider: owner, webSearch: true, ...dispatch });
+          }
+        });
+
+        if (result.success) return { response: await recordSuccess(result, credentials) };
+        if (request.signal?.aborted && result.acceptedJob) return { response: await recordAccepted(result, credentials) };
+        return {
+          result, dispatch, resetAt: result.resetsAtMs ?? null,
+          failureContext: {
+            usedCredential: credentials.accessToken || credentials.apiKey || null,
+            webSearch: true,
+            ...(result.rateLimitEvidence ? { rateLimitEvidence: result.rateLimitEvidence } : null),
+            ...(result.quotaExhausted === true ? { quotaExhausted: true } : null),
+          }
+        };
+      },
+      onAttemptResult(result, credentials) {
+        if (result.status !== 499) return null;
+        return result.acceptedJob ? recordAccepted(result, credentials) : result.response;
+      },
+      onAccountFailure: (result, credentials) => (result.acceptedJob ? recordAccepted(result, credentials) : null),
+      onFallback: (result, credentials) => log.warn("AUTH", `Account ${credentials.connectionName} unavailable (${result.status}), trying fallback`)
+    });
+  }
+}
+
+/** Returned by an owner without any connection, so the next owner is tried. */
+const NO_ACCOUNTS = Symbol("no search accounts");
+
+/**
+ * Resolve a /v1/search provider. A searchConfig may name request-only
+ * aliases (jina-search answers `jina` and `jina-ai`); they apply only when
+ * the normal resolution names a provider without web search, so they never
+ * change routing anywhere else.
+ */
+export function resolveSearchProviderId(providerInput) {
+  const providerId = resolveProviderId(providerInput);
+  const provider = AI_PROVIDERS[providerId];
+  if (provider?.searchConfig || provider?.searchViaChat) return providerId;
+  const requestOnly = Object.values(AI_PROVIDERS).find((entry) => entry?.searchConfig?.requestAliases?.includes(providerInput));
+  return requestOnly?.id || providerId;
 }
 
 /** Normalize advertised `<alias>/search` model IDs to their provider alias. */

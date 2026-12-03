@@ -2,6 +2,12 @@ import "../translator/registerAll.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSEStream, createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
+
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 
 const credentials = { apiKey: "fixture-private-api-key", accessToken: "fixture-private-access-token" };
 vi.mock("@/lib/usageDb.js", () => ({
@@ -32,8 +38,8 @@ async function run(total = 109, native = false, ending = "\n\ndata: [DONE]\n\n",
     mode: "passthrough",
     targetFormat: FORMATS.OPENAI_RESPONSES,
     sourceFormat: native ? FORMATS.OPENAI_RESPONSES : FORMATS.OPENAI,
-    model: "fixture-model", credentials, onStreamComplete, reqLogger,
-  }) : createSSETransformStreamWithLogger(
+    model: "fixture-model", credentials, onStreamComplete, reqLogger, runtime: chatCoreRuntime,
+  }) : translateStream(
     FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, null, reqLogger, null,
     "fixture-model", null, null, onStreamComplete, null, "off", null, null, credentials,
   );
@@ -94,7 +100,7 @@ describe("issue #2699 Responses EOF projection at the stream boundary", () => {
   it("does not turn partial JSON into success", async () => {
     const onStreamComplete = vi.fn();
     const stream = createSSEStream({ mode: "translate", targetFormat: FORMATS.OPENAI_RESPONSES,
-      sourceFormat: FORMATS.OPENAI, model: "fixture-model", onStreamComplete });
+      sourceFormat: FORMATS.OPENAI, model: "fixture-model", onStreamComplete, runtime: chatCoreRuntime });
     const wire = await new Response(new Response('data: {"type":"response.completed","response":').body.pipeThrough(stream)).text();
     expect(wire).toContain("incomplete_upstream_stream");
     expect(wire).not.toContain('"finish_reason":"stop"');

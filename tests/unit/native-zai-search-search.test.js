@@ -328,17 +328,20 @@ describe("Z.AI cancellation and deadlines", () => {
   });
 });
 
-// ── Staging state (registration promotes this block only) ──────────────
-describe("staging registration state", () => {
+// ── Registration (register-native-12-search) ──────────────
+describe("registration state", () => {
   const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-zai-search-search/registration.json", import.meta.url), "utf8"));
 
-  it("is unregistered and describes the existing glm equivalent", () => {
-    expect(registration.registered).toBe(false);
+  it("is registered as zai-search and keeps the existing glm equivalent", async () => {
+    expect(registration).toMatchObject({ registered: true, status: "registered", registeredBy: "register-native-12-search" });
     expect(registration.canonicalId).toBe("zai-search");
     expect(registration.aliases).toEqual(["zai-search"]);
     expect(registration.credentialProviders).toEqual(["glm", "zai"]);
     expect(registration.localEquivalent.providerId).toBe("glm");
     expect(registration.endpoints.search).toBe(ZAI_SEARCH_MCP_URL);
     expect(glm.serviceKinds).toContain("webSearch");
+    const { default: entry } = await import("../../open-sse/providers/registry/zai-search.js");
+    expect(entry).toMatchObject({ id: "zai-search", alias: "zai-search", category: "apikey", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: ZAI_SEARCH_MCP_URL, authHeader: "bearer", credentialProviders: ["glm", "zai"], maxMaxResults: 50 });
   });
 });

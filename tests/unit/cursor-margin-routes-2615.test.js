@@ -8,6 +8,11 @@ const { encodeField, wrapConnectRPCFrame } = await import("../../open-sse/utils/
 const { estimateUsage } = await import("../../open-sse/utils/usageTracking.js");
 const { createSSETransformStreamWithLogger } = await import("../../open-sse/utils/stream.js");
 const { handleNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 const body = { messages: [{ role: "user", content: "A Cursor request" }] };
 const frame = Buffer.from(wrapConnectRPCFrame(encodeField(2, 2, encodeField(1, 2, "Hello Cursor"))));
 const raw = () => estimateUsage(body, "Hello Cursor".length, "openai", { buffer: false });
@@ -21,6 +26,7 @@ async function nonStream(sourceFormat) {
     providerResponse, provider: "cursor", model: "model", sourceFormat, targetFormat: "openai", body,
     requestStartTime: Date.now(), connectionId: "c", clientRawRequest: {}, trackDone: vi.fn(), appendLog: vi.fn(),
     reqLogger: { logProviderResponse() {}, logConvertedResponse() {} },
+    runtime: chatCoreRuntime,
   });
   return { recorded: db.saveRequestUsage.mock.calls[0]?.[0]?.tokens, client: (await result.response.json()).usage };
 }
@@ -28,7 +34,7 @@ async function nonStream(sourceFormat) {
 async function stream(sourceFormat) {
   const response = new CursorExecutor().transformProtobufToSSE(frame, "model", body);
   let recorded;
-  const text = await new Response(response.body.pipeThrough(createSSETransformStreamWithLogger(
+  const text = await new Response(response.body.pipeThrough(translateStream(
     "openai", sourceFormat, "cursor", null, null, "model", "c", body, (_content, usage) => { recorded = usage; },
   ))).text();
   const events = text.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));
@@ -68,12 +74,13 @@ it("Claude non-streaming leaves provider-reported usage unpadded", async () => {
     providerResponse: chatJson(), provider: "openai", model: "m", sourceFormat: "claude", targetFormat: "openai", body,
     requestStartTime: Date.now(), connectionId: "c", clientRawRequest: {}, trackDone: vi.fn(), appendLog: vi.fn(),
     reqLogger: { logProviderResponse() {}, logConvertedResponse() {} },
+    runtime: chatCoreRuntime,
   });
   expect((await result.response.json()).usage.input_tokens).toBe(15);
 });
 
 it("Responses streaming leaves provider-reported usage unpadded", async () => {
-  const text = await new Response(chatSse().body.pipeThrough(createSSETransformStreamWithLogger(
+  const text = await new Response(chatSse().body.pipeThrough(translateStream(
     "openai", "openai-responses", "openai", null, null, "m", "c", body, () => {},
   ))).text();
   const usage = text.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)))

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createTimelineFrameObserver } from "../../open-sse/handlers/chatCore/timelineFrameObserver.js";
@@ -31,7 +32,7 @@ it.each(["end", "abort"])("forwards the decoder tail through streamingHandler's 
     else controller.error(new Error("socket hang up"));
   } });
   const streamController = { isConnected: () => true, handleComplete: vi.fn(), handleError: vi.fn() };
-  const result = await handleStreamingResponse({
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(source, { headers: { "content-type": "application/x-ndjson" } }),
     provider: "ollama", model: "test", sourceFormat: FORMATS.OLLAMA, targetFormat: FORMATS.OLLAMA,
     body: { messages: [] }, stream: true, requestStartTime: Date.now(), streamController, traceId: "tail",

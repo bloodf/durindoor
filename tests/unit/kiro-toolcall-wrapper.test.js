@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Port of decolua/9router PR #2681: Kiro's nested tool_call wrapper must be
 // complete and valid before any client-visible tool call is emitted.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -101,7 +102,7 @@ describe("Kiro nested tool_call wrapper — upstream #2681", () => {
       null,
       null,
       "claude-test",
-    ));
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
 
     const output = await readAll(translated);
 

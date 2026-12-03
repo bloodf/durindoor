@@ -1,6 +1,6 @@
-// Staged, unregistered Naver CLOVA Studio native embeddings adapter (#2034).
-// Nothing in production imports this module yet; ./registration.json describes
-// the serial registration step. Source attribution is in ./config.js.
+// Naver CLOVA Studio native embeddings adapter (#2034), registered in
+// open-sse/handlers/embeddingProviders/index.js by register-native-08-embedding.
+// Source attribution is in ./config.js.
 import { createClovaEmbeddingAdapter } from "./adapter.js";
 
 export * from "./config.js";

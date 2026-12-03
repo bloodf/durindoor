@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 /**
  * Upstream decolua/9router#2713: interleaved Responses tool fragments stay on
  * their own call, and a Responses client sees one lifecycle terminal.
@@ -37,7 +39,7 @@ async function runResponsesStream(events) {
     },
   });
   const transform = createSSETransformStreamWithLogger(
-    FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "codex", null, null, "gpt-5.5",
+    FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "codex", null, null, "gpt-5.5", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime,
   );
   return new Response(source.pipeThrough(transform)).text();
 }

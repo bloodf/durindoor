@@ -27,7 +27,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 vi.mock("@/sse/handlers/chat.js", () => ({ handleChat: mocks.handleChat }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { detectFormatByEndpoint } = await import("../../open-sse/translator/formats.js");
 const chatRoute = await import("../../src/app/api/v1/chat/completions/route.js");
 const responsesRoute = await import("../../src/app/api/v1/responses/route.js");

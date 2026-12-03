@@ -31,7 +31,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: vi.fn(async () => {}), saveUsageStats: vi.fn(async () => {}),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { AntigravityExecutor } = await import("../../open-sse/executors/antigravity.js");
 const store = await import("../../open-sse/services/thoughtSignatureStore.js");
 const { decodeToolCallId } = await import("../../open-sse/translator/concerns/signatureTransport.js");

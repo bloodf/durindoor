@@ -1,5 +1,5 @@
-// Deepgram native speech (TTS) adapter and bounded model discovery, staged and
-// unregistered (#2034). Closed mocks only: every request goes to an injected
+// Deepgram native speech (TTS) adapter and bounded model discovery, registered
+// (#2034). Closed mocks only: every request goes to an injected
 // transport, an unexpected request fails the test, and every key is synthetic.
 // Wire shapes follow OmniRoute c71f0065 (audioSpeech.ts handleDeepgramSpeech,
 // registryUtils.ts buildAuthHeaders "token", audioRegistry.ts `deepgram`
@@ -379,20 +379,21 @@ describe("model discovery (bounded GET /v1/models)", () => {
   });
 });
 
-// ── Staging block: the only assertions that depend on the unregistered state.
-// Registration promotes these to positive identity assertions.
-describe("staging: unregistered state", () => {
+// ── Registration block: the only assertions that depend on registration state.
+describe("registration: registered state", () => {
   it("exports a default adapter for the deepgram provider", () => {
     expect(deepgramTtsAdapter.provider).toBe("deepgram");
     expect(isFunction(staged.deepgramTtsAdapter.synthesize)).toBe(true);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");
   });
 
-  it("is not yet in TTS_ADAPTERS and the registry entry is STT-only without ttsConfig", () => {
-    expect(TTS_ADAPTERS.deepgram).toBeUndefined();
-    expect(TTS_ADAPTERS.dg).toBeUndefined();
-    expect(deepgramRegistry.serviceKinds).toEqual(["stt"]);
+  it("is in TTS_ADAPTERS under deepgram and dg; the registry entry adds tts without a ttsConfig", () => {
+    expect(TTS_ADAPTERS.deepgram.adapter).toBe(staged.deepgramTtsAdapter);
+    expect(TTS_ADAPTERS.dg.adapter).toBe(staged.deepgramTtsAdapter);
+    expect(deepgramRegistry.serviceKinds).toEqual(["stt", "tts"]);
     expect(deepgramRegistry.ttsConfig).toBeUndefined();
     expect(deepgramRegistry.aliases).toEqual(["dg"]);
+    expect(deepgramRegistry.models.filter((m) => m.kind === "tts")).toEqual(DEEPGRAM_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })));
   });
 });

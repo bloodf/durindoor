@@ -1,3 +1,5 @@
+import { IDEOGRAM_IMAGE_SIZES, IDEOGRAM_ORIGIN } from "../../services/providerParity/native-ideogram-image/config.js";
+
 export default {
   id: "ideogram",
   priority: 70,
@@ -16,12 +18,13 @@ export default {
     { id: "V_3", name: "Ideogram V3", kind: "image" },
     { id: "V_2A", name: "Ideogram V2A", kind: "image" },
   ],
-  // Hidden until an image adapter is registered in handlers/imageProviders.
-  serviceKinds: [],
-  hiddenKinds: ["image"],
+  // Native adapter in IMAGE_ADAPTERS (`ideogram`, `ideo`): it picks /generate
+  // (V_2A) or /v1/ideogram-v3/generate (V_3) on this origin per model.
+  serviceKinds: ["image"],
   imageConfig: {
-    baseUrl: "https://api.ideogram.ai",
+    baseUrl: IDEOGRAM_ORIGIN,
     authType: "apikey",
     authHeader: "Api-Key",
+    supportedSizes: [...IDEOGRAM_IMAGE_SIZES],
   },
 };

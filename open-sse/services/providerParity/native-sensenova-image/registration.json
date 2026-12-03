@@ -1,6 +1,8 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-10-image",
+  "registryNote": "register-native-10-image left imageConfig off the registry entry: a baseUrl ending in /images/generations makes getImageEditConfig (open-sse/handlers/imageEditCore.js) open the OpenAI multipart /v1/images/edits passthrough to this host with the key, outside this adapter's bounds and its no-input-image rule (the deapi entry omits it for the same reason). serviceKinds and the image model rows are set; IMAGE_ADAPTERS is the transport.",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",

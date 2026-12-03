@@ -227,7 +227,8 @@ describe("Gemini Live conversion wiring", () => {
   });
 
   it("registration.json names the converting adapter and every new export", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-07-stt");
     const sttCore = REGISTRATION.integrationPoints.find((point) => point.file === "open-sse/handlers/sttCore.js");
     expect(sttCore.change).toMatch(/geminiLiveConvertingSttAdapter\.transcribe/);
     expect(REGISTRATION.conversion.wiredBy).toMatch(/geminiLiveConvertingSttAdapter/);

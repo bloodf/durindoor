@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
@@ -46,17 +47,17 @@ async function contentOf(result) {
   return (await result.response.json()).choices[0].message.content;
 }
 
-const jsonResult = (responseFormat) => handleNonStreamingResponse(options(responseFormat, {
+const jsonResult = (responseFormat) => handleNonStreamingResponse({ ...(options(responseFormat, {
   providerResponse: new Response(JSON.stringify(completion), { headers: { "content-type": "application/json" } }),
-}));
+})), runtime: chatCoreRuntime });
 
-const forcedSseResult = (responseFormat, targetFormat, events) => handleForcedSSEToJson(options(responseFormat, {
+const forcedSseResult = (responseFormat, targetFormat, events) => handleForcedSSEToJson({ ...(options(responseFormat, {
   targetFormat,
   provider: targetFormat === FORMATS.OPENAI_RESPONSES ? "codex" : "deepseek",
   providerResponse: new Response(`${events.map((data) => `data: ${JSON.stringify(data)}\n\n`).join("")}data: [DONE]\n\n`, {
     headers: { "content-type": "text/event-stream" },
   }),
-}));
+})), runtime: chatCoreRuntime });
 
 const chatEvents = [
   { id: "c", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta: { role: "assistant", content: FENCED }, finish_reason: null }] },

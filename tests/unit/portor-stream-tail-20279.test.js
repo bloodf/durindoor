@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { createPassthroughStreamWithLogger, createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -10,7 +11,7 @@ const receipt = { id: "a", choices: [], usage: { prompt_tokens: 12, completion_t
 async function run(parts, providerBody) {
   const complete = vi.fn();
   const input = new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } });
-  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", { messages: [] }, complete, null, "off", null, providerBody);
+  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", { messages: [] }, complete, null, "off", null, providerBody, undefined, undefined, undefined, chatCoreRuntime);
   return { output: await new Response(input.pipeThrough(transform)).text(), complete };
 }
 it("projects a later receipt into the Claude terminal", async () => {
@@ -40,7 +41,7 @@ it("records content in an unterminated translated tail", async () => {
 });
 
 it("keeps provider usage in an interrupted stream snapshot", async () => {
-  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", { messages: [] }, vi.fn());
+  const transform = createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "test", "connection", { messages: [] }, vi.fn(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const input = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(frame({ ...part({ content: "answer" }), usage: { prompt_tokens: 12, completion_tokens: 7 } }))); } });
   const reader = input.pipeThrough(transform).getReader();
   await reader.read();
@@ -66,7 +67,7 @@ it("replaces a positive Claude message_start output with the lower final receipt
 });
 
 it("refreshes provisional Claude output from content in an interrupted passthrough snapshot", async () => {
-  const transform = createPassthroughStreamWithLogger("anthropic", null, null, "test", "connection", { messages: [] }, vi.fn(), null, FORMATS.CLAUDE);
+  const transform = createPassthroughStreamWithLogger("anthropic", null, null, "test", "connection", { messages: [] }, vi.fn(), null, FORMATS.CLAUDE, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const input = new ReadableStream({ start(controller) {
     controller.enqueue(new TextEncoder().encode(`event: message_start\n${frame(claudeStart(1))}event: content_block_delta\n${frame(claudeText("x".repeat(80)))}`));
   } });

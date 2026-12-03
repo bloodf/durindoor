@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
@@ -30,7 +31,7 @@ const DELTA_ONLY = sse([
 
 describe("upstream 9router #3843: non-stream Responses upstream that only sends deltas", () => {
   it("returns text, reasoning, the tool call and usage to a Claude JSON client", async () => {
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(DELTA_ONLY, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI_RESPONSES,

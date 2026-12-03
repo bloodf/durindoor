@@ -25,7 +25,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: vi.fn(async () => {}),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const args = (over = {}) => ({
   body: { model: "gpt-4o", stream: false, messages: [{ role: "user", content: "hello" }] },

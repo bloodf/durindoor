@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-07-stt",
   "source": { "repository": "OmniRoute", "license": "MIT", "commit": "3a17f7e908308a217887a7617c2c793b95ea83c0", "files": ["open-sse/config/audioRegistry.ts", "open-sse/handlers/audioTranscription.ts", "open-sse/utils/audioMultipart.ts"], "vendorDocs": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert" },
   "gap": "Existing elevenlabs registry entry has TTS only and no sttConfig. Static inspection only; no live 400 or provider verification.",
   "module": "open-sse/services/providerParity/native-elevenlabs-stt/index.js",

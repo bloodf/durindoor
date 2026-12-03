@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-13-ocr",
   "kind": "ocr-provider-adapter",
   "provider": "azure-document-intelligence",
   "module": "open-sse/services/providerParity/native-ocr-azure-document-intelligence/index.js",

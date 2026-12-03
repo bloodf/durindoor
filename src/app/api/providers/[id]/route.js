@@ -438,7 +438,9 @@ export async function PUT(request, { params }) {
       }
     }
 
-    if (existing.provider === "xai" && isString(body.managementApiKey)) updateData.managementApiKey = body.managementApiKey.trim();
+    // Only these providers accept a management credential, and only when the caller
+    // sends the field: an omitted field leaves the stored encrypted value untouched.
+    if ((existing.provider === "xai" || existing.provider === "tokenrouter") && isString(body.managementApiKey)) updateData.managementApiKey = body.managementApiKey.trim();
     if (name !== undefined) updateData.name = name;
     if (priority !== undefined) updateData.priority = coercedPriority;
     if (globalPriority !== undefined) {

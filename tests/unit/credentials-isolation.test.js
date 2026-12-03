@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { VertexExecutor } from "../../open-sse/executors/vertex.js";
 
 // `src/sse/handlers/chat.js:986` passes `refreshedCredentials` straight into

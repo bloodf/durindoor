@@ -1,8 +1,9 @@
 import { isolateZaiRequestProof } from "../services/zaiRequestProof.js";
 import { normalizeCompressionEvent } from "../services/compression/telemetry.js";
 import { estimateCompressionTokens } from "../services/compression/stats.js";
-import { githubRateLimit } from "./chatCore/githubRateLimit.js";
-import { updateProviderConnection } from "@/lib/localDb.js";
+import { assertChatCoreRuntime } from "./chatCore/runtime.js";
+import { admitPendingRequest } from "./chatCore/pendingRequestTracking.js";
+import { finalizeUpstreamFailure } from "./chatCore/upstreamFailure.js";
 import { applyOpenRouterRouting } from "../services/openrouterRouting.js";
 import { normalizeResponsesImageReplay } from "../translator/concerns/responsesImageReplay.js";
 import { validateSearchRoute } from "../translator/concerns/searchRouting.js";
@@ -27,14 +28,11 @@ import { createRequestLogger } from "../utils/requestLogger.js";
 import { getProviderModels, getModelTargetFormat, getModelSupportedFormats, getModelForceStream, getModelForceNonStreaming, getModelStrip, getModelUpstreamId, getModelUpstreamThinkingIntent, resolveRequestedModelTier, applyProviderThinkingOverride, getCanonicalModelId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { isOpenCodeZenBaseUrl } from "../providers/shared.js";
-import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError, sanitizeErrorMessage, getClientStatusFromError } from "../utils/error.js";
-import { checkFallbackError } from "../services/accountFallback.js";
-import { learnRequestCapFromBody } from "../services/learnedRequestCap.js";
+import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError, sanitizeErrorMessage } from "../utils/error.js";
 import { HTTP_STATUS, VALIDATE_OUTBOUND } from "../config/runtimeConfig.js";
 import { applyStatusRestatement, parseRestatedRateLimitEvidence } from "../config/upstreamStatusRestatement.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
 import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } from "../utils/tokenSaverBridge.js";
-import { trackPendingRequest, finishActiveSession, appendRequestLog, saveRequestDetail, saveRequestUsage } from "@/lib/usageDb.js";
 import { PayloadAdmissionError } from "../services/payloadAdmission.js";
 import { acquireMany, getConcurrencyLimit, ConcurrencyGateTimeoutError } from "../services/concurrencyGate.js";
 import {
@@ -43,22 +41,17 @@ import {
 "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { applyClaudeResponseModelEcho, applyResponseModelEcho, resolveClaudeEchoModel, resolveResponsesEchoModel } from "../services/responseModelEcho.js";
-import { getUsageForProvider } from "../services/usage.js";
-import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
 import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
 import { raceCallerAbort } from "../executors/base.js";
 import { buildRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
-import { handleForcedSSEToJson } from "./chatCore/sseToJsonHandler.js";
-import { handleNonStreamingResponse } from "./chatCore/nonStreamingHandler.js";
-import { handleStreamingResponse, buildOnStreamComplete } from "./chatCore/streamingHandler.js";
+import { routeProviderResponse } from "./chatCore/responseRouting.js";
 import { acceptRequestsStream, resolveStreamFlag } from "./chatCore/streamFlag.js";
 import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
 import { validateExecutorResult } from "./chatCore/executorResultGuard.js";
 import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./chatCore/thinkingSignatureRecovery.js";
-import { getKimiTemporaryRateLimitResetAt } from "./chatCore/kimiQuotaRecovery.js";
 import { wireAdaptiveEffort } from "./chatCore/adaptiveEffortWiring.js";
 import { detectClientTool, isNativePassthrough, isCodexOriginatedHeaders } from "../utils/clientDetector.js";
 import { checkModelLifecycle } from "./chatCore/modelLifecyclePolicy.js";
@@ -88,10 +81,8 @@ import { maskRequestContent, normalizeMaskingMode } from "../services/contentMas
 import { applyResponseMasking } from "../services/responseMasking.js";
 import { stripUnsupportedModalities, hasMediaBlocks } from "../translator/concerns/modality.js";
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
-import { formatRequestLine } from "../../src/sse/utils/logger.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { maskSensitiveUrl } from "../utils/requestLogger.js";
 import { isOpencodeGoProvider, normalizeOpencodeMimoEffort, restoreOpencodeMimoEffort, stripBooleanReasoning } from "../services/opencodeReasoningSanitizer.js";
 import { startTrace, record, finishTrace } from "./chatCore/proxyTimeline.js";
 
@@ -114,10 +105,7 @@ FORMATS.COMMANDCODE]
 );
 
 // SSE dialects without `choices[].delta`: only the buffered converter reads them.
-const BUFFERED_ONLY_SSE_FORMATS = new Set([
-FORMATS.OPENAI_RESPONSES,
-FORMATS.CLAUDE]
-);
+// The set itself lives with the response-routing stage that consults it.
 
 const NATIVE_TOP_LEVEL_STREAM_FORMATS = new Set([
 FORMATS.OPENAI_RESPONSES,
@@ -375,13 +363,17 @@ function buildChatProxyOptions(credentials) {
  * @param {object} options.modelInfo - { provider, model }
  * @param {object} options.credentials - Provider credentials
  * @param {string|null} options.billingEpoch - Original admission epoch; never refresh during retries or completion.
- * @param {object} [options.log] - Unified logger (src/sse/utils/logger.js).
+ * @param {object} [options.log] - Unified logger supplied by the host.
  *   Expected: `tagForSession(seed)`/`nextTag()` to allocate the session tag,
  *   `fmtThink(intent)` for the thinking label, `line(tag, symbol, message)`
  *   for INFO lines, and `errorLine(tag, symbol, message)` for always-printed
  *   errors. Legacy `info`/`debug`/`warn`/`error` remain supported.
  * @param {object} [options.executorOverride] - Server-bound executor for a scoped dispatch.
  * @param {string} options.sourceFormatOverride - Override detected source format (e.g. "openai-responses")
+ * @param {import("./chatCore/runtime.js").ChatCoreRuntime} options.runtime - Required host
+ *   bindings for persistence, settings, timeout resolution and the request log line.
+ *   There is no default and no fallback: `assertChatCoreRuntime` rejects the call
+ *   before any side effect when a member is missing.
  */
 
 /**
@@ -405,9 +397,12 @@ const COOKIE_OUTCOME_RECEIPT_PROVIDERS = new Set([
 ]);
 
 export async function handleChatCore(options) {
+  // Validated before the first side effect: a missing adapter must fail loudly,
+  // never degrade into a silent no-op.
+  const runtime = assertChatCoreRuntime(options?.runtime);
   const pendingGuard = { release: null };
   try {
-    return await runChatCore(options, pendingGuard);
+    return await runChatCore({ ...options, runtime }, pendingGuard);
   } catch (error) {
     // An unexpected throw skips every explicit finalizer, which would leave the
     // pending row, its concurrency slots and its quota lease held. No result
@@ -417,7 +412,7 @@ export async function handleChatCore(options) {
   }
 }
 
-async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCredentials, executorOverride, log, refreshCredentials, onCredentialsRefreshed, onRequestSuccess, onEmptyStream, onProviderAttempt, quotaReservation = null, abortSignal = null, onDisconnect, onUpstreamEmptyExhausted, clientRawRequest, connectionId, comboId = null, comboName = null, comboNoLog = false, userAgent, apiKey, apiKeyId = null, billingEpoch, apiKeyName = "Local (No API Key)", ccFilterNaming, rtkEnabled = false, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, comboPrompts = [], pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeAllowedModels, onPxpipeEvent, onHeadroomEvent, onTokenSaverEvent, sourceFormatOverride, providerThinking, providerConcurrencyLimit, globalConcurrentRequests = 0, compressionEnabled, compressionEngines, contentMasking = null, compressionFidelityGate = false, compressionAdaptive = null, skipPonytailCommands = false, claudeClassifierCompat, claudeCacheTtl, modelCapabilities = null, accountSwitched = false, accountFailoverAvailable = false }, pendingGuard) {
+async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCredentials, executorOverride, log, refreshCredentials, onCredentialsRefreshed, onRequestSuccess, onEmptyStream, onProviderAttempt, quotaReservation = null, abortSignal = null, onDisconnect, onUpstreamEmptyExhausted, clientRawRequest, connectionId, comboId = null, comboName = null, comboNoLog = false, userAgent, apiKey, apiKeyId = null, billingEpoch, apiKeyName = "Local (No API Key)", ccFilterNaming, rtkEnabled = false, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, comboPrompts = [], pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, pxpipeAllowedModels, onPxpipeEvent, onHeadroomEvent, onTokenSaverEvent, sourceFormatOverride, providerThinking, providerConcurrencyLimit, globalConcurrentRequests = 0, compressionEnabled, compressionEngines, contentMasking = null, compressionFidelityGate = false, compressionAdaptive = null, skipPonytailCommands = false, claudeClassifierCompat, claudeCacheTtl, modelCapabilities = null, accountSwitched = false, accountFailoverAvailable = false, runtime }, pendingGuard) {
   const sourceFormat = sourceFormatOverride || detectFormat(body);
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
@@ -1028,7 +1023,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       providerId: provider,
       providerSpecificData: credentials?.providerSpecificData
     });
-    log.line(reqTag, "▶", formatRequestLine({
+    log.line(reqTag, "▶", runtime.formatRequestLine({
       clientModel,
       routedModel: `${displayProvider}/${cleanModel}`,
       format,
@@ -1300,7 +1295,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   if (claudeClassifierCompat === "auto" && shouldDefaultAllowClassifier(sourceFormat, body, claudeClassifierCompat)) {
     const classifierFormat = detectClassifierFormat(body);
     log?.warn?.("CHAT", `classifier compat=${claudeClassifierCompat} format=${classifierFormat} | short-circuit default-allow`);
-    appendRequestLog({ model: cleanModel, provider, connectionId, status: "ALLOWED (compat short-circuit)" }).catch(() => { });
+    runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: "ALLOWED (compat short-circuit)" }).catch(() => { });
     finishTimeline("ok", "info", "classifier compat short-circuit");
     return buildDefaultAllowClaudeMessage(classifierFormat);
   }
@@ -1378,49 +1373,26 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       // locally-rejected request from holding provider capacity until the lease
       // expires, since no dispatch path will settle it.
       await settleQuota(false, "context_limit");
-      appendRequestLog({ model: cleanModel, provider, connectionId, status: "REJECTED (context limit)" }).catch(() => { });
+      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: "REJECTED (context limit)" }).catch(() => { });
       finishTimeline("error", "error", "input exceeds context window");
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, detail);
     }
   }
 
-  // Dashboard tracking stays fail-open and reuses the session id already resolved for request logs.
-  const clientHeaders = clientRawRequest?.headers || {};
-  const clientId = clientHeaders["x-9r-real-ip"] || clientHeaders["x-real-ip"] || clientHeaders["x-forwarded-for"] || "unknown";
-  const activeSessionRequestId = trackPendingRequest(
-    cleanModel,
-    provider,
-    connectionId,
-    true,
-    false,
-    { requestId: requestedUsageEventId, clientId, sessionId: sessionSeed },
-    apiKeyName,
-  ) || requestedUsageEventId;
-  appendRequestLog({ model: cleanModel, provider, connectionId, status: "PENDING" }).catch(() => {});
+  // Admission stage: pending/active-session tracking and its idempotent finishers.
+  const pendingRequest = admitPendingRequest({
+    runtime, clientRawRequest, cleanModel, provider, connectionId, requestedUsageEventId, sessionSeed, apiKeyName,
+  });
+  const { activeSessionRequestId, finishActiveDashboardSession, finishProviderRequest } = pendingRequest;
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${provider.toUpperCase()} | ${cleanModel} | ${msgCount} msgs`);
 
   // --- Hierarchical concurrency gate: global -> per-provider (declaration
-  // before streamController closures). `releaseConcurrencySlots` is the
-  // idempotent release for whichever tiers acquireMany() actually acquired;
-  // it starts as a no-op so finishProviderRequest is safe to call before the
-  // gate below runs (e.g. an early return / disconnect).
+  // before streamController closures). The gate's release is stored on
+  // `pendingRequest` so finishProviderRequest releases whichever tiers
+  // acquireMany() actually acquired.
   const concurrencyLimit = getConcurrencyLimit(provider, providerConcurrencyLimit);
-  let releaseConcurrencySlots = () => {};
-  let providerRequestFinished = false;
-  let activeSessionFinished = false;
-  const finishActiveDashboardSession = (status) => {
-    if (activeSessionFinished) return;
-    activeSessionFinished = true;
-    finishActiveSession({ requestId: activeSessionRequestId, status });
-  };
-  const finishProviderRequest = () => {
-    if (providerRequestFinished) return;
-    providerRequestFinished = true;
-    trackPendingRequest(cleanModel, provider, connectionId, false, false, { requestId: activeSessionRequestId }, apiKeyName);
-    releaseConcurrencySlots();
-  };
   pendingGuard.release = (error) => {
     finishProviderRequest();
     finishActiveDashboardSession("error");
@@ -1517,8 +1489,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       log?.warn?.("VALIDATE", errMsg);
       finishProviderRequest();
       finishActiveDashboardSession("error");
-      appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
-      saveRequestDetail(buildRequestDetail({
+      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
+      runtime.saveRequestDetail(buildRequestDetail({
         comboNoLog,
           provider, model: cleanModel, connectionId,
         latency: { ttft: 0, total: Date.now() - requestStartTime },
@@ -1623,7 +1595,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   0;
   {
     try {
-      releaseConcurrencySlots = await acquireMany(
+      const releaseConcurrencySlots = await acquireMany(
         [
         { key: "__global__", limit: globalLimit },
         { key: provider, limit: concurrencyLimit }],
@@ -1632,8 +1604,9 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
         providerSignal,
         { body, stream, apiKeyId }
       );
+      pendingRequest.setReleaseConcurrencySlots(releaseConcurrencySlots);
       // A disconnect may finish the request while acquireMany is returning its lease.
-      if (providerRequestFinished) releaseConcurrencySlots();
+      if (pendingRequest.isProviderRequestFinished()) releaseConcurrencySlots();
       log?.debug?.("CONCURRENCY", `${provider} | slots acquired (global=${globalLimit || "off"}, provider=${concurrencyLimit || "off"})`);
     } catch (e) {
       finishProviderRequest();
@@ -1668,7 +1641,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // A ledger failure is logged, never turned into a second request or a lost error answer.
   const recordMinimaxUnknown = async () => {
     try {
-      await saveRequestUsage({
+      await runtime.saveRequestUsage({
         provider, model: cleanModel, modality: "chat", connectionId,
         // The admitted key id attributes the row. The raw secret stays off a selected-provider receipt.
         apiKey: selectedCookieOutcome ? null : apiKey, apiKeyId, billingEpoch, usageEventId: activeSessionRequestId,
@@ -1731,7 +1704,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       finishProviderRequest();
       finishActiveDashboardSession("error");
       await settleQuota(false, "pre_dispatch");
-      appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
+      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${HTTP_STATUS.BAD_REQUEST}` }).catch(() => {});
       finishTimeline("error", "error", error.message);
       const result = createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
       result.localSchemaError = true;
@@ -1756,8 +1729,8 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     const antigravityPreResponseTimeout = (provider === "antigravity" || provider === "agy") && error?.antigravityPreResponseTimeout === true;
     const failureStatus = antigravityPreResponseTimeout || (provider === "codex" && transportFailure === "connect_timeout") ? HTTP_STATUS.GATEWAY_TIMEOUT : HTTP_STATUS.BAD_GATEWAY;
     await settleQuota(false, terminalReason);
-    appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${wasClientAbort ? 499 : failureStatus}` }).catch(() => {});
-    saveRequestDetail(buildRequestDetail({
+    runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${wasClientAbort ? 499 : failureStatus}` }).catch(() => {});
+    runtime.saveRequestDetail(buildRequestDetail({
         comboNoLog,
       provider, model: cleanModel, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
@@ -1978,97 +1951,12 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     // Recovery succeeded: the OK path below handles the streamed response and
     // releases the slot only once it has been delivered.
     if (!providerResponse.ok) {
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      await settleQuota(false, "upstream_error");
-      let { statusCode, message, resetsAtMs, rateLimitEvidence, errorBody, antigravityQuotaSignal, noQuotaMetadata } = parsedError;
-      if (provider === "github" && providerResponse.status === 429 && connectionId) {
-        try {
-          await updateProviderConnection(connectionId, { providerSpecificData: { lastRateLimit: githubRateLimit(providerResponse.headers) } }, {
-            shouldCommitConnection: (connection) => connection.provider === "github",
-          });
-        } catch {
-          log?.warn?.("RATE_LIMIT", "Could not save GitHub rate limit");
-        }
-      }
-
-      // Kimi docs classify exhausted membership windows as 403. Confirm the
-      // rolling 5-hour window is empty while weekly quota remains before
-      // attaching a temporary model-scoped reset deadline.
-      if (
-      statusCode === HTTP_STATUS.FORBIDDEN && (
-      provider === "kimi-coding" || provider === "kimi-coding-apikey") &&
-      ["k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed"].includes(cleanModel) &&
-      /billing cycle|5-hour usage limit/i.test(message))
-      {
-        try {
-          // Dispatch usage for the provider that actually served the request.
-          // The quota handler is registered per Coding provider id
-          // (kimi-coding, kimi-coding-apikey); the Kimi Platform id `kimi`
-          // has no usage handler at all, so overriding the provider here
-          // silently dropped the quota snapshot and lost the reset deadline.
-          const usage = await getUsageForProvider({ ...credentials, provider }, proxyOptions);
-          const resetAt = getKimiTemporaryRateLimitResetAt(usage);
-          if (resetAt) resetsAtMs = new Date(resetAt).getTime();
-        } catch {
-          // Preserve normal forbidden handling when the usage API is unavailable.
-        }
-      }
-    appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
-    saveRequestDetail(buildRequestDetail({
-        comboNoLog,
-      provider, model: cleanModel, connectionId,
-      latency: { ttft: 0, total: Date.now() - requestStartTime },
-      tokens: { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(body, stream),
-      providerRequest: finalBody || translatedBody || null,
-      response: { error: message, status: statusCode, thinking: null },
-      pxpipe: pxpipeSummary,
-      status: "error"
-    })).catch(() => { });
-    // Most 429s send no cooldown hint at all (e.g. Z.AI/GLM carries neither
-    // Retry-After nor a retry_after body field). Fall back to the cooldown
-    // checkFallbackError already computes from ERROR_RULES, so an
-    // OpenAI-compatible client gets a usable Retry-After instead of guessing
-    // with its own short generic backoff. Terminal states (billing/credit
-    // exhausted) still cool the account down but must not advertise a retry.
-    // Scoped to 429: other statuses (e.g. Kimi's usage-derived 403) already
-    // have their own deliberate resetsAtMs handling above, including leaving
-    // it undefined on purpose when no real reset is known.
-    if (!claudeRequestScoped && statusCode === HTTP_STATUS.RATE_LIMITED && !Number.isFinite(resetsAtMs)) {
-      const { cooldownMs, terminal } = checkFallbackError({
-        status: statusCode, errorText: message, provider, model: cleanModel,
+      return await finalizeUpstreamFailure({
+        runtime, log, reqTag, provider, connectionId, cleanModel, requestedModel, credentials, proxyOptions,
+        parsedError, providerResponse, providerUrl, claudeRequestScoped, comboNoLog, requestStartTime,
+        body, stream, finalBody, translatedBody, pxpipeSummary, latestProviderAttemptStartedAt,
+        finishProviderRequest, finishActiveDashboardSession, settleQuota, finishTimeline, createErrorResult,
       });
-      if (!terminal && Number.isFinite(cooldownMs) && cooldownMs > 0) {
-        resetsAtMs = Date.now() + cooldownMs;
-      }
-    }
-    // Some providers (e.g. TokenRouter) state their ceiling in the 429 body
-    // prose instead of rate-limit headers, so rpmLimiter.js never learns it
-    // and keeps racing into the same cap. Learn it here and pace future
-    // selection for this connection under it (#13895 upstream).
-    if (!claudeRequestScoped && statusCode === HTTP_STATUS.RATE_LIMITED && connectionId) {
-      try {
-        learnRequestCapFromBody(connectionId, errorBody ?? message);
-      } catch {
-        // Learning a pacing hint must never break error handling.
-      }
-    }
-    const errMsg = formatProviderError(new Error(message), provider, requestedModel, statusCode);
-
-    if (log?.errorLine) {
-      const urlStr = providerUrl ? `\n    URL: ${maskSensitiveUrl(providerUrl)}` : "";
-      log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${cleanModel} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
-    }
-    finishTimeline("error", "error", errMsg);
-    return {
-      ...createErrorResult(statusCode, errMsg, resetsAtMs, errorBody, rateLimitEvidence, credentials, getClientStatusFromError(statusCode, errorBody ?? message)),
-      antigravityQuotaSignal,
-      noQuotaMetadata,
-      claudeRequestScoped,
-      attemptStartedAt: latestProviderAttemptStartedAt,
-      headers: providerResponse.headers,
-    };
     }
   }
 
@@ -2166,12 +2054,15 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     usageEventId: activeSessionRequestId,
     claudeClassifierCompat,
     terminalProvenance: cookieAccepted ? "upstream" : terminalProvenance,
+    // The validated host bindings travel with the shared context so every
+    // terminal handler persists and formats through the same injected runtime.
+    runtime,
     // port(omniroute): per-connection upstream timeout override (#10885).
     // Falls through to each handler's own RESPONSE_BODY_TIMEOUT_MS default
     // when the connection has no providerSpecificData.timeoutMs.
-    responseBodyTimeoutMs: resolveConnectionTimeoutMs(credentials?.providerSpecificData)
+    responseBodyTimeoutMs: runtime.resolveConnectionTimeoutMs(credentials?.providerSpecificData)
   };
-  const appendLog = (extra) => appendRequestLog({ model: cleanModel, provider, connectionId, ...extra }).catch(() => {});
+  const appendLog = (extra) => runtime.appendRequestLog({ model: cleanModel, provider, connectionId, ...extra }).catch(() => {});
   // Release the concurrency slot when the request completes (covers streaming + non-streaming + disconnect)
   const trackDone = () => {
     finishProviderRequest();
@@ -2249,94 +2140,45 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return withCompressionHeader(masked, compressionHeaderValue);
   };
 
-  // Provider forced streaming, or answered with SSE the non-stream handler
-  // cannot parse, but the client wants JSON. Compact requests keep their own
-  // path: their result is not a completed Responses stream.
-  const unrequestedSSE = !isCompactRequest && BUFFERED_ONLY_SSE_FORMATS.has(providerResponseFormat) &&
-    (providerResponse.headers.get("content-type") || "").includes("text/event-stream");
-  if (!clientRequestedStreaming && (providerRequiresStreaming || unrequestedSSE)) {
-    try {
-      const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, toolNameMap, trackDone, appendLog, signal: providerSignal, credentials });
-      if (result) return await finalizeResponse(await finalizeBufferedResult(result));
-      // Compatible chat clients that omit stream — or explicitly ask for
-      // `stream: false` — expect JSON, even if a stream-only provider
-      // unexpectedly answered with a JSON completion. The upstream request
-      // already went out with the provider-required `stream: true`, so only
-      // the client-facing response changes here: the coherent JSON
-      // completion replaces the SSE an empty terminal used to produce.
-      // Other endpoint contracts stay on their existing paths.
-      const path = String(clientRawRequest?.endpoint || "").split(/[?#]/, 1)[0].replace(/\/+$/, "");
-      const clientAskedForJson = streamWasOmitted || clientRequestedNonStreaming;
-      if (sourceFormat === FORMATS.OPENAI && path.endsWith("/v1/chat/completions") &&
-          clientAskedForJson && (providerResponse.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
-        stream = false;
-      }
-    } catch (error) {
-      return failPostResponseHandling(error);
-    }
-  }
-
-  // True non-streaming response. When the client asked for streaming but the
-  // provider forced non-streaming upstream, synthesize SSE bytes from the JSON
-  // body inside handleNonStreamingResponse so the SSE client contract holds.
-  if (!stream) {
-    const streamToClient = clientRequestedStreaming === true;
-    try {
-      const result = await handleNonStreamingResponse({ ...sharedCtx, stream, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, claudeCloaked, trackDone, appendLog, streamToClient, signal: providerSignal, credentials });
-      return await finalizeResponse(await finalizeBufferedResult(result));
-    } catch (error) {
-      return failPostResponseHandling(error);
-    }
-  }
-
-  // Streaming response
-  const callbacks = buildOnStreamComplete({ ...sharedCtx, credentials });
-  const { onCoherentTerminal, streamDetailId } = callbacks;
-  const onStreamAbandoned = (reason, snapshot) => {
-    if ((cookieAccepted && !cookieCompleted) || selectedAccepted) {
-      void recordCookieUnknown();
-      // Partial token estimates are not a second, measured usage event.
-      return callbacks.onStreamAbandoned(reason, snapshot ? { ...snapshot, usage: null } : null);
-    }
-    return callbacks.onStreamAbandoned(reason, snapshot);
-  };
-  const settleCookieStream = (args) => {
-    if (cookieCompleted && !args[0]?.upstreamError) return callbacks.onStreamComplete(...args);
-    void recordCookieUnknown();
-    return callbacks.onStreamAbandoned("unknown_outcome");
-  };
-  const onStreamComplete = (...args) => {
-    // A selected provider already returned HTTP 2xx. An in-band upstream error
-    // is the one unknown receipt. A coherent finish keeps its ordinary usage row.
-    if (!cookieAccepted && selectedAccepted && args[0]?.upstreamError) {
-      void recordCookieUnknown();
-      return callbacks.onStreamAbandoned("unknown_outcome");
-    }
-    if (!cookieAccepted) return callbacks.onStreamComplete(...args);
-    if (args[0]?.upstreamError) return settleCookieStream(args);
-    // The stream transform's flush calls this first and only then, in the same synchronous
-    // flush, fires the deferred coherent-terminal success (stream.js upstreamTerminal.finalize),
-    // which sets cookieCompleted. Decide one microtask later so a coherent success keeps its
-    // ordinary usage row and only an incoherent end becomes the single unknown receipt.
-    queueMicrotask(() => {
-      try { settleCookieStream(args); } catch { log?.warn?.("USAGE", `${provider} stream accounting not recorded`); }
-    });
-  };
-  abandonStreamingDetail = onStreamAbandoned;
-  try {
-    const result = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, streamController, onStreamComplete, onStreamAbandoned, onCoherentTerminal, streamDetailId, signal: providerSignal, credentials });
-    if (cookieAccepted) {
-      // Carry accepted-work provenance as internal metadata. The public success/early-EOF
-      // consumer still needs the narrowly scoped repair recorded in the #2034 report.
-      result.upstreamPartialOutput = true;
-      result.response.upstreamPartialOutput = true;
-      if (!result?.success) await recordCookieUnknown();
-    }
-    if (!result?.success) await settleQuota(false, "stream_error");
-    return await finalizeResponse(claudeFast ? { ...result, claudeFast, claudeRequestScoped: !result.success } : result);
-  } catch (error) {
-    return failPostResponseHandling(error);
-  }
+  // The response-routing stage dispatches the upstream response and finalizes
+  // the result. The cookie accounting flags are read through getters because the
+  // stream can still complete them, and the streaming abandon hook is handed
+  // back so the disconnect/error callbacks above can finalize the placeholder row.
+  return await routeProviderResponse({
+    runtime,
+    sharedCtx,
+    providerResponse,
+    providerResponseFormat,
+    sourceFormat,
+    clientRawRequest,
+    isCompactRequest,
+    clientRequestedStreaming,
+    clientRequestedNonStreaming,
+    providerRequiresStreaming,
+    streamWasOmitted,
+    stream,
+    userAgent,
+    reqLogger,
+    toolNameMap,
+    claudeCloaked,
+    streamController,
+    credentials,
+    providerSignal,
+    provider,
+    log,
+    claudeFast,
+    trackDone,
+    appendLog,
+    finalizeResponse,
+    finalizeBufferedResult,
+    failPostResponseHandling,
+    recordCookieUnknown,
+    settleQuota,
+    getCookieAccepted: () => cookieAccepted,
+    getSelectedAccepted: () => selectedAccepted,
+    getCookieCompleted: () => cookieCompleted,
+    setAbandonStreamingDetail: (abandon) => { abandonStreamingDetail = abandon; },
+  });
 }
 
 // Minimal Claude message the auto-mode classifier parses as ALLOW. Newer

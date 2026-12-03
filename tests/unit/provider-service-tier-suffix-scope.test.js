@@ -47,7 +47,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(async () => {}),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 import { parseModelModifiers, parseSuffix } from "../../open-sse/translator/concerns/thinkingSuffix.js";
 import { supportsServiceTier } from "../../open-sse/config/serviceTier.js";

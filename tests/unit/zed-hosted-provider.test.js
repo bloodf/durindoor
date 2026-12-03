@@ -25,7 +25,7 @@ import zedIde from "../../open-sse/providers/registry/zed.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { ZedHostedExecutor } from "../../open-sse/executors/zed-hosted.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { clearZedCaches, ZED_HEADERS } from "../../open-sse/shared/zedHostedAuth.js";
 import { zedHosted, resolveDashboardLoopbackPort } from "../../src/lib/oauth/zedHostedProvider.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";

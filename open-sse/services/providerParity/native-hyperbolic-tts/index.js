@@ -1,6 +1,6 @@
-// Staged, unregistered Hyperbolic native speech (TTS) adapter (#2034). Nothing
-// in production imports this module yet; ./registration.json describes the
-// serial registration step. Source attribution is in ./config.js.
+// Hyperbolic native speech (TTS) adapter (#2034), registered in TTS_ADAPTERS by
+// register-native-06-tts; ./registration.json records the integration
+// points. Source attribution is in ./config.js.
 import { createHyperbolicTtsAdapter } from "./tts.js";
 
 export * from "./config.js";

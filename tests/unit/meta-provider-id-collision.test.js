@@ -106,7 +106,7 @@ import {
 } from "../../open-sse/config/museCode.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import "../translator/registerAll.js";
 
 const MUSE_MODEL = "muse-spark-1.3";

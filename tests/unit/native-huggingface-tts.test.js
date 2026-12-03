@@ -1,4 +1,4 @@
-// HuggingFace native speech (TTS) adapter, staged and unregistered (#2034).
+// HuggingFace native speech (TTS) adapter, registered (#2034).
 // Closed mocks only: every request goes to an injected transport (or a stubbed
 // global fetch for the dormant local handler), an unexpected request fails the
 // test, and every key is synthetic. Wire shapes follow OmniRoute c71f0065
@@ -79,17 +79,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// ── Staging block: the only assertions about registration state ──────────
-describe("HuggingFace tts staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter under huggingface or hf, tts hidden, no ttsConfig on the registry entry", () => {
-    expect(Object.hasOwn(TTS_ADAPTERS, "huggingface")).toBe(false);
-    expect(Object.hasOwn(TTS_ADAPTERS, "hf")).toBe(false);
-    expect(huggingfaceRegistry.ttsConfig).toBeUndefined();
-    expect(huggingfaceRegistry.hiddenKinds).toContain("tts");
-    expect(huggingfaceRegistry.serviceKinds).not.toContain("tts");
-    expect(huggingfaceRegistry.models.some((m) => m.kind === "tts")).toBe(false);
-    expect(huggingfaceRegistry.modelsFetchers?.tts).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// ── Registration block: the only assertions about registration state ─────
+describe("HuggingFace tts registration state", () => {
+  it("is registered: the adapter under huggingface and hf, tts visible, ttsConfig and tts discovery on the registry entry", () => {
+    expect(TTS_ADAPTERS.huggingface.adapter).toBe(huggingfaceTtsAdapter);
+    expect(TTS_ADAPTERS.hf.adapter).toBe(huggingfaceTtsAdapter);
+    const { models: _models, ...stagedConfig } = HUGGINGFACE_TTS_CONFIG;
+    expect(huggingfaceRegistry.ttsConfig).toMatchObject(stagedConfig);
+    expect(huggingfaceRegistry.ttsConfig.models).toEqual(HUGGINGFACE_TTS_MODELS.map(({ id, name }) => ({ id, name })));
+    expect(huggingfaceRegistry.hiddenKinds ?? []).not.toContain("tts");
+    expect(huggingfaceRegistry.serviceKinds).toEqual(["image", "stt", "tts"]);
+    expect(huggingfaceRegistry.models.filter((m) => m.kind === "tts").map((m) => m.id)).toEqual(HUGGINGFACE_TTS_MODELS.map((m) => m.id));
+    expect(huggingfaceRegistry.modelsFetchers.tts).toEqual({ ...HUGGINGFACE_TTS_MODELS_FETCHER });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");
   });
 
   it("documents the dormant local format handler: same body and auth, but an encoded path", async () => {

@@ -15,7 +15,7 @@ import {
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
 import { stripUnsupportedModalities } from "../../open-sse/translator/concerns/modality.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 const P = "openai-compatible-chat-11111111-2222-3333-4444-555555555555";
 const A = "anthropic-compatible-11111111-2222-3333-4444-555555555555";

@@ -39,6 +39,7 @@ import {
 import { getGrokCliUsage } from "./usage/grok-cli.js";
 import { getXiaomiMimoUsage } from "./usage/xiaomi-mimo.js";
 import { getSensenovaUsage } from "./usage/sensenova.js";
+import { getTokenRouterUsage } from "./usage/tokenrouterQuotaAdapter.js";
 
 /**
  * Get usage data for a provider connection
@@ -92,7 +93,16 @@ const USAGE_HANDLERS = {
   commandcode: (c) => getCommandCodeUsage(c.apiKey, c.proxyOptions),
   "opencode-go": (c) => getOpenCodeGoUsage(c.apiKey, c.proxyOptions),
   "xiaomi-mimo": (c) => getXiaomiMimoUsage(c.apiKey || c.accessToken, c.providerSpecificData, c.proxyOptions),
-  sensenova: (c) => getSensenovaUsage(c.connection, c.proxyOptions)
+  sensenova: (c) => getSensenovaUsage(c.connection, c.proxyOptions),
+  // The adapter reports a partial read (wallet down, more than 100 keys) as a
+  // message beside real quota rows. The dashboard replaces the whole table when
+  // `message` is set, so a notice that accompanies rows travels as `notice`.
+  tokenrouter: async (c) => {
+    const usage = await getTokenRouterUsage(c.connection, c.proxyOptions);
+    if (!usage?.message || !Object.keys(usage.quotas ?? {}).length) return usage;
+    const { message, ...rows } = usage;
+    return { ...rows, notice: message };
+  }
 };
 
 export async function getUsageForProvider(connection, proxyOptions = null, options = {}) {

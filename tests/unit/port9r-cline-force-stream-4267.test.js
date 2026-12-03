@@ -16,7 +16,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 // proxyFetch captures globalThis.fetch when it loads, so stub before importing.
 const upstream = vi.fn();
 vi.stubGlobal("fetch", upstream);
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const chunk = (delta, finish_reason = null) => `data: ${JSON.stringify({
   id: "chatcmpl-cline", object: "chat.completion.chunk", created: 1, model: "m",

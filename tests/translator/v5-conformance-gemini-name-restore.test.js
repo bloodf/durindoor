@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import "./registerAll.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -34,6 +35,7 @@ const run = async (targetFormat, providerBody) => {
     appendLog: vi.fn(),
     onRequestSuccess: vi.fn(() => Promise.resolve()),
     terminalProvenance: "upstream",
+    runtime: chatCoreRuntime,
   });
   expect(result.success).toBe(true);
   return result.response.json();

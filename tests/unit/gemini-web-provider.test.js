@@ -118,7 +118,7 @@ import {
   resetGeminiBrowserLeaseForTests,
   validateGeminiWebSession,
 } from "../../open-sse/executors/gemini-web.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { buildImportedCookieHeader, getCookieImportContract } from "../../src/lib/providers/cookieImport/contract.js";
 

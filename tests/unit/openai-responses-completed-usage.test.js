@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import "../translator/registerAll.js";
 import { describe, expect, it } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -8,7 +10,7 @@ const finish = (usage) => ({ id: "c1", choices: [{ index: 0, delta: { content: "
 const completed = (events) => events.filter((event) => event.event === "response.completed");
 
 function openChatResponsesStream(options = {}) {
-  const stream = createSSEStream({ targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI_RESPONSES, ...options });
+  const stream = createSSEStream({ runtime: chatCoreRuntime, targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI_RESPONSES, ...options });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const frames = [];

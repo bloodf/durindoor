@@ -1,3 +1,5 @@
+import { firecrawlSearchMetadata } from "../../services/providerParity/native-firecrawl-search/config.js";
+
 export default {
   id: "firecrawl",
   alias: "firecrawl",
@@ -14,8 +16,12 @@ export default {
   category: "apikey",
   authType: "apikey",
   serviceKinds: [
-    "webFetch"
+    "webFetch",
+    "webSearch"
   ],
+  // Search (#2034): /v1/search dispatches to the native adapter
+  // (handlers/search/native.js) on the fixed https://api.firecrawl.dev origin.
+  searchConfig: { ...firecrawlSearchMetadata.searchConfig, searchTypes: [...firecrawlSearchMetadata.searchConfig.searchTypes] },
   fetchConfig: {
     baseUrl: "https://api.firecrawl.dev/v2/scrape",
     method: "POST",

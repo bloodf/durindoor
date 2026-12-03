@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const usageDb = vi.hoisted(() => ({
@@ -14,7 +15,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("OmniRoute #20232: a non-streaming reply has no measured TTFT", () => {
   it("records total latency but no time-to-first-token", async () => {
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: Response.json({
         choices: [{ message: { role: "assistant", content: "Hello there." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 }

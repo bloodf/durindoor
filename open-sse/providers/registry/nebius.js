@@ -1,3 +1,5 @@
+import { NEBIUS_IMAGE_MODELS } from "../../services/providerParity/native-nebius-image/config.js";
+
 export default {
   id: "nebius",
   priority: 70,
@@ -21,7 +23,11 @@ export default {
   models: [
     { id: "meta-llama/Llama-3.3-70B-Instruct", name: "Llama 3.3 70B Instruct" },
     { id: "Qwen/Qwen3-Embedding-8B", name: "Qwen3 Embedding 8B", kind: "embedding" },
+    // Native image adapter in IMAGE_ADAPTERS (`nebius`), addressed as nebius/<id>.
+    ...NEBIUS_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" })),
   ],
-  serviceKinds: ["llm", "embedding"],
+  // No imageConfig: its /images/generations URL would open the OpenAI multipart
+  // /v1/images/edits passthrough, which the native adapter refuses (no input images).
+  serviceKinds: ["llm", "embedding", "image"],
   embeddingConfig: { baseUrl: "https://api.tokenfactory.nebius.com/v1/embeddings" },
 };

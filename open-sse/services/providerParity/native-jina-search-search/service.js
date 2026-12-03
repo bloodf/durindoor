@@ -14,6 +14,13 @@ import { jinaSearchAdapter, jinaSearchHeaders } from "./adapter.js";
 const KIND = "search";
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a relay that
+// cannot carry the request) before anything is sent: never a billable submit.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || PRE_SEND_PROXY_ERRORS.has(error?.message);
 const connectionOf = (credentials) => credentials?.id ?? credentials?.connectionId ?? null;
 const QUOTA_RE = /^(?:InsufficientBalanceError|insufficient_balance|insufficient_quota|quota_exceeded)$/;
 
@@ -109,7 +116,7 @@ async function submit({ payload, credentials, signal, timeout, fetchImpl }) {
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "Jina Search request aborted" : abort.signal.aborted ? "Jina Search deadline exceeded" : "Jina Search request interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code) ?
+    return sent && !provenUnsent(error) ?
       unknown(failed, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);

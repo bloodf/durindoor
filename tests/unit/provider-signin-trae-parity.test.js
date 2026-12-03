@@ -196,7 +196,7 @@ describe("Trae request error exposure", () => {
   });
 
   it("serves success and typed auth failures through the real chat gateway", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const call = (stream) => {
       const body = { model: "trae/auto", messages: [{ role: "user", content: "hi" }], stream };

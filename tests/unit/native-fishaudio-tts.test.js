@@ -1,5 +1,5 @@
-// Fish Audio native speech (TTS) adapter and voice discovery, staged and
-// unregistered (#2034). Closed mocks only: every request goes to an injected
+// Fish Audio native speech (TTS) adapter and voice discovery, registered
+// (#2034). Closed mocks only: every request goes to an injected
 // transport (or a stubbed global fetch for the existing local handler), an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (executors/fishAudioTts.ts, config/audioRegistry.ts
@@ -81,13 +81,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// ── Staging block: the only assertions about registration state ──────────
-describe("Fish Audio tts staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter under fish-audio, fish or fishaudio; legacy rows and alias absent", () => {
-    for (const name of ["fish-audio", "fish", "fishaudio"]) expect(Object.hasOwn(TTS_ADAPTERS, name), name).toBe(false);
-    expect(fishRegistry.ttsConfig.models.map((m) => m.id)).toEqual(["s2.1-pro-free", "s2.1-pro", "s2-pro", "s1"]);
-    expect(fishRegistry.aliases ?? []).not.toContain("fishaudio");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// ── Registration block: the only assertions about registration state ─────
+describe("Fish Audio tts registration state", () => {
+  it("is registered: the adapter under fish-audio, fish and fishaudio; legacy rows and the fishaudio alias added", () => {
+    for (const name of ["fish-audio", "fish", "fishaudio"]) expect(TTS_ADAPTERS[name]?.adapter, name).toBe(fishAudioTtsAdapter);
+    expect(fishRegistry.ttsConfig.models.map((m) => m.id)).toEqual(["s2.1-pro-free", "s2.1-pro", "s2-pro", "s1", "speech-1.6", "speech-1.5"]);
+    expect(fishRegistry.alias).toBe("fish");
+    expect(fishRegistry.aliases).toContain("fishaudio");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");
   });
 
   it("documents the existing local handler as the same endpoint, auth and model header with a narrower body", async () => {

@@ -1,4 +1,4 @@
-// SenseNova (China) native image adapter, staged and unregistered (#2034).
+// SenseNova (China) native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (config/imageRegistryData.ts `sensenova`,
@@ -76,16 +76,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing sensenova chat entry unchanged", () => {
-    expect(getImageAdapter("sensenova")).toBeNull();
-    expect(sensenovaRegistry.serviceKinds).toBeUndefined();
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under sensenova and keeps the chat entry", () => {
+    expect(getImageAdapter("sensenova")).toBe(staged.sensenovaImageAdapter);
+    expect(sensenovaRegistry.serviceKinds).toEqual(["llm", "image"]);
+    // No imageConfig: an /images/generations URL would open the /v1/images/edits passthrough.
     expect(sensenovaRegistry.imageConfig).toBeUndefined();
+    expect(sensenovaRegistry.models.filter((m) => m.kind === "image")).toEqual([{ id: "sensenova-u1-fast", name: "SenseNova U1 Fast", kind: "image" }]);
     expect(sensenovaRegistry.category).toBe("freeTier");
     expect(sensenovaRegistry.transport.baseUrl).toBe("https://token.sensenova.cn/v1/chat/completions");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

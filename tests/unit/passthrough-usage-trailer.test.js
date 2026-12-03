@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 // Passthrough (OpenAI-format upstream) usage trailer.
 //
 // OpenRouter sends the finish chunk without usage and the real usage in a later
@@ -28,7 +30,7 @@ async function run(chunks, { body = BODY, done = true } = {}) {
   const encoder = new TextEncoder();
   const text = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + (done === "unterminated" ? "data: [DONE]" : done ? "data: [DONE]\n\n" : "");
   const stream = new ReadableStream({ start(c) { c.enqueue(encoder.encode(text)); c.close(); } });
-  const out = stream.pipeThrough(createPassthroughStreamWithLogger("openrouter", null, null, body.model, null, body));
+  const out = stream.pipeThrough(createPassthroughStreamWithLogger("openrouter", null, null, body.model, null, body, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
   const reader = out.getReader();
   const decoder = new TextDecoder();
   let s = "";

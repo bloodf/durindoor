@@ -94,7 +94,7 @@ const providerFetch = vi.fn();
 vi.mock("../../open-sse/utils/proxyFetch.js", async (original) => ({
   ...(await original()), proxyAwareFetch: (...args) => providerFetch(...args),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { AntigravityExecutor } = await import("../../open-sse/executors/antigravity.js");
 const { refreshAndUpdateCredentials } = await import("../../src/shared/services/providerCredentials.js");
 

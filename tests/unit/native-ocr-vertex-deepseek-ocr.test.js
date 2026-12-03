@@ -1,4 +1,4 @@
-// Native vertex-deepseek-ocr OCR adapter, staged and unregistered (#2034).
+// Native vertex-deepseek-ocr OCR adapter, registered by register-native-13-ocr (#2034).
 // Closed mocks only: every OCR request goes to an injected transport that
 // fails the test on anything unexpected, token minting is an injected fake,
 // and every credential is synthetic. Source: OmniRoute c71f0065
@@ -495,13 +495,25 @@ describe("vertex-deepseek-ocr abort and deadline", () => {
   });
 });
 
-// Staging block: everything below asserts the unregistered state and is the
-// only part registration may promote to strict positive identity assertions.
-describe("staging: native-ocr-vertex-deepseek-ocr is not registered", () => {
-  it("declares a staged, unregistered adapter sourced from OmniRoute c71f0065", () => {
+/** Tracked or new files under open-sse, src and cli that mention `needle`. */
+function consumersOf(needle) {
+  let listed = "";
+  try {
+    listed = execFileSync("git", ["grep", "-l", "--untracked", "-e", needle, "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
+  } catch (error) {
+    if (error.status !== 1) throw error; // 1: no match
+  }
+  return listed.trim().split("\n").filter(Boolean).filter((file) => !file.startsWith(`${MODULE_DIR}/`)).sort();
+}
+
+// Registration block (register-native-13-ocr): the positive identity checks
+// that replaced the staging-only negatives.
+describe("registration: native-ocr-vertex-deepseek-ocr is registered", () => {
+  it("declares a registered adapter sourced from OmniRoute c71f0065", () => {
     expect(REGISTRATION).toMatchObject({
       issue: "#2034",
-      status: "staged-unregistered",
+      status: "registered",
+      registeredBy: "register-native-13-ocr",
       kind: "ocr-provider-adapter",
       provider: "vertex-deepseek-ocr",
       module: `${MODULE_DIR}/index.js`,
@@ -517,14 +529,9 @@ describe("staging: native-ocr-vertex-deepseek-ocr is not registered", () => {
     expect(Object.keys(REGISTRATION.exports).sort()).toEqual(Object.keys(unit).sort());
   });
 
-  it("is imported by nothing in production", () => {
-    let listed = "";
-    try {
-      listed = execFileSync("git", ["grep", "-l", "native-ocr-vertex-deepseek-ocr", "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
-    } catch (error) {
-      if (error.status !== 1) throw error; // 1: no match
-    }
-    const hits = listed.trim().split("\n").filter(Boolean);
-    expect(hits.every((file) => file.startsWith(`${MODULE_DIR}/`))).toBe(true);
+  it("is imported only by the OCR core, and its registry entry lists no built-in model", async () => {
+    expect(consumersOf("native-ocr-vertex-deepseek-ocr")).toEqual(["open-sse/handlers/ocrCore.js"]);
+    const { default: registry } = await import("../../open-sse/providers/registry/vertex-deepseek-ocr.js");
+    expect(registry).toMatchObject({ id: "vertex-deepseek-ocr", alias: "vertex-deepseek-ocr", authType: "apikey", transport: null, serviceKinds: ["ocr"], models: [] });
   });
 });

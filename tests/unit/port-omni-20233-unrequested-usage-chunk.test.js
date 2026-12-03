@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}), saveRequestDetail: runtimeVi.fn(async () => {}), saveRequestUsage: runtimeVi.fn(async () => {}), trackPendingRequest: runtimeVi.fn(), finishActiveSession: runtimeVi.fn(), updateProviderConnection: runtimeVi.fn(), getSettings: runtimeVi.fn(), resolveConnectionTimeoutMs: runtimeVi.fn(), formatRequestLine: runtimeVi.fn() };
 import { describe, it, expect } from "vitest";
 import { createPassthroughStreamWithLogger, createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 
@@ -13,8 +15,8 @@ async function run(chunks, { body, providerBody = asked, translate = false, tail
   let recorded;
   const onComplete = (_content, usage) => { recorded = usage; };
   const transform = translate
-    ? createSSETransformStreamWithLogger("openai", "openai", "openrouter", null, null, "m", null, body, onComplete, null, "off", null, providerBody)
-    : createPassthroughStreamWithLogger("openrouter", null, null, "m", null, body, onComplete, null, "openai", null, providerBody);
+    ? createSSETransformStreamWithLogger("openai", "openai", "openrouter", null, null, "m", null, body, onComplete, null, "off", null, providerBody, undefined, undefined, undefined, chatCoreRuntime)
+    : createPassthroughStreamWithLogger("openrouter", null, null, "m", null, body, onComplete, null, "openai", null, providerBody, undefined, undefined, chatCoreRuntime);
   const text = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + tail;
   const out = await new Response(new Response(text).body.pipeThrough(transform)).text();
   const events = out.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));

@@ -94,17 +94,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no video adapter, kind, model rows or videoConfig for openrouter", () => {
-    expect(getVideoGenerationAdapter("openrouter")).toBeNull();
+// Registration identity (register-native-11-video): the default adapter, the
+// video kind and the 14 source rows on the existing entry; still no videoConfig.
+describe("registration state", () => {
+  it("registers the video adapter, kind and model rows for openrouter without a videoConfig", () => {
+    expect(getVideoGenerationAdapter("openrouter")).toBe(openrouterVideoAdapter);
     const entry = REGISTRY.find((e) => e.id === "openrouter");
-    expect(entry.serviceKinds).not.toContain("video");
-    expect(entry.models.some((m) => m.kind === "video")).toBe(false);
-    expect(PROVIDER_MODELS.openrouter.some((m) => m.kind === "video")).toBe(false);
+    expect(entry.serviceKinds).toContain("video");
+    expect(entry.models.filter((m) => m.kind === "video")).toEqual(OPENROUTER_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
+    expect(PROVIDER_MODELS.openrouter.filter((m) => m.kind === "video").map((m) => m.id)).toEqual(OPENROUTER_VIDEO_MODELS.map((m) => m.id));
     expect(PROVIDER_MEDIA.openrouter?.videoConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-11-video");
   });
 });
 

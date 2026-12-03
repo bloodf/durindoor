@@ -24,7 +24,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", async (original) => ({
 }));
 
 import "../translator/registerAll.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 import { isModelAutoSyncEnabled } from "../../src/lib/modelAutoSync/catalog.js";
 import { isModelAutoSyncEligible } from "../../src/lib/modelAutoSync/runner.js";

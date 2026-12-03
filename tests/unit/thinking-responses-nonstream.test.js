@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -39,7 +40,7 @@ describe("non-streaming Responses native output", () => {
   ])("returns usable native output %#", async (output) => {
     const nativeResponse = response([output]);
     expect(isCoherentNonStreamingResponse(nativeResponse, FORMATS.OPENAI_RESPONSES)).toBe(true);
-    const result = await handleNonStreamingResponse(options(nativeResponse));
+    const result = await handleNonStreamingResponse({ ...(options(nativeResponse)), runtime: chatCoreRuntime });
     const responseText = await result.response.text();
     expect(result.success, responseText).toBe(true);
     expect(JSON.parse(responseText)).toEqual(nativeResponse);
@@ -54,20 +55,20 @@ describe("non-streaming Responses native output", () => {
     [{ type: "mcp_approval_request", id: "apr_1" }],
     [{ type: "message", content: [{ type: "refusal", refusal: " " }] }],
   ])("rejects empty native output shell %#", async (output) => {
-    const result = await handleNonStreamingResponse(options(response([output])));
+    const result = await handleNonStreamingResponse({ ...(options(response([output]))), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.response.status).toBe(502);
   });
 
   it.each(["queued", "in_progress"])("returns credible %s acknowledgement", async (status) => {
     const acknowledgement = { object: "response", id: "resp_ack", model: "gpt-5.6-sol", status, output: [] };
-    const result = await handleNonStreamingResponse(options(acknowledgement));
+    const result = await handleNonStreamingResponse({ ...(options(acknowledgement)), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect(await result.response.json()).toEqual(acknowledgement);
   });
 
   it("rejects queued acknowledgement without an ID", async () => {
-    const result = await handleNonStreamingResponse(options({ object: "response", id: "", model: "gpt-5.6-sol", status: "queued" }));
+    const result = await handleNonStreamingResponse({ ...(options({ object: "response", id: "", model: "gpt-5.6-sol", status: "queued" })), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.response.status).toBe(502);
   });
@@ -75,7 +76,7 @@ describe("non-streaming Responses native output", () => {
   it("keeps queued acknowledgement invalid for Codex", async () => {
     const args = options({ object: "response", id: "resp_ack", model: "gpt-5.6-sol", status: "queued" });
     args.targetFormat = FORMATS.CODEX;
-    const result = await handleNonStreamingResponse(args);
+    const result = await handleNonStreamingResponse({ ...(args), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.response.status).toBe(502);
   });

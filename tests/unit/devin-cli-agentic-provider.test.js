@@ -36,7 +36,7 @@ import { isOperatorRequest } from "@/dashboardGuard";
 import { createProviderConnection } from "@/lib/localDb";
 import { fetchConnectionModels } from "@/app/api/providers/[id]/models/fetchConnectionModels.js";
 import { getExecutor } from "open-sse/executors/index.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { parseModel } from "open-sse/services/model.js";
 import { isPaidModel } from "open-sse/providers/pricing.js";
 import { __setOriginalFetchForTesting } from "open-sse/utils/proxyFetch.js";

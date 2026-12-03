@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // OmniRoute #19745: a successful non-streaming reply with no usage object
 // persists an estimated input/output usage marked `estimated`; reported usage
 // always wins; failed replies persist nothing new.
@@ -38,7 +39,7 @@ beforeEach(() => vi.clearAllMocks());
 describe("non-stream estimated usage (#19745)", () => {
   it("persists an estimate marked estimated when the provider reports no usage", async () => {
     const request = options(completion({ content: "Hello there, this is a reply of some length." }));
-    const result = await handleNonStreamingResponse(request);
+    const result = await handleNonStreamingResponse({ ...(request), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     expect(usageDb.saveRequestUsage).toHaveBeenCalledTimes(1);
@@ -54,14 +55,14 @@ describe("non-stream estimated usage (#19745)", () => {
   });
 
   it("does not add the estimate to the client-facing response", async () => {
-    const result = await handleNonStreamingResponse(options(completion({ content: "Hi there friend." })));
+    const result = await handleNonStreamingResponse({ ...(options(completion({ content: "Hi there friend." }))), runtime: chatCoreRuntime });
     const body = await result.response.json();
     expect(body.usage).toBeUndefined();
   });
 
   it("estimates tool-call-only replies from the call payload", async () => {
     const call = { id: "call_1", type: "function", function: { name: "run", arguments: JSON.stringify({ path: "/tmp/file" }) } };
-    const result = await handleNonStreamingResponse(options(completion({ content: null, tool_calls: [call] })));
+    const result = await handleNonStreamingResponse({ ...(options(completion({ content: null, tool_calls: [call] }))), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     const saved = usageDb.saveRequestUsage.mock.calls[0][0];
@@ -74,7 +75,7 @@ describe("non-stream estimated usage (#19745)", () => {
       { content: "Reported answer." },
       { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 }
     ));
-    await handleNonStreamingResponse(request);
+    await handleNonStreamingResponse({ ...(request), runtime: chatCoreRuntime });
 
     expect(usageDb.saveRequestUsage).toHaveBeenCalledTimes(1);
     const saved = usageDb.saveRequestUsage.mock.calls[0][0];
@@ -84,10 +85,10 @@ describe("non-stream estimated usage (#19745)", () => {
   });
 
   it("keeps a reported zero-completion usage instead of estimating", async () => {
-    await handleNonStreamingResponse(options(completion(
+    await handleNonStreamingResponse({ ...(options(completion(
       { content: "ok" },
       { prompt_tokens: 7, completion_tokens: 0, total_tokens: 7 }
-    )));
+    ))), runtime: chatCoreRuntime });
     const saved = usageDb.saveRequestUsage.mock.calls[0][0];
     expect(saved.tokens).toMatchObject({ prompt_tokens: 7, completion_tokens: 0 });
     expect(saved.tokens.estimated).toBeUndefined();
@@ -95,7 +96,7 @@ describe("non-stream estimated usage (#19745)", () => {
 
   it("persists no estimate for an empty-content failure", async () => {
     const request = options(completion({ content: null }));
-    const result = await handleNonStreamingResponse(request);
+    const result = await handleNonStreamingResponse({ ...(request), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({ success: false, status: 502 });
     expect(usageDb.saveRequestUsage).not.toHaveBeenCalled();
@@ -105,9 +106,9 @@ describe("non-stream estimated usage (#19745)", () => {
   });
 
   it("persists no estimate for an unparseable provider body", async () => {
-    const result = await handleNonStreamingResponse(options(null, {
+    const result = await handleNonStreamingResponse({ ...(options(null, {
       providerResponse: new Response("<html>bad gateway</html>", { status: 200 })
-    }));
+    })), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(usageDb.saveRequestUsage).not.toHaveBeenCalled();
   });

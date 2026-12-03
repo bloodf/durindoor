@@ -34,7 +34,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", async (importOriginal) => ({
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
 import { probeRegistryProvider } from "../../src/app/api/providers/providerProbe.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 const json = (body, status = 200) => Response.json(body, { status });
 const result = (body, status = 200) => ({ response: json(body, status), url: "https://chatgpt.com/backend-api/f/conversation", headers: {}, transformedBody: body });

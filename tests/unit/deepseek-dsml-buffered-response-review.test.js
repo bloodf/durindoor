@@ -15,6 +15,7 @@ import { createSSEStream } from "../../open-sse/utils/stream.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { CLAUDE_BLOCK } from "../../open-sse/translator/schema/blocks.js";
 import { CLAUDE_STOP, OPENAI_FINISH } from "../../open-sse/translator/schema/finishReasons.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -45,6 +46,7 @@ async function runBuffered({ sourceFormat, targetFormat = FORMATS.OPENAI, provid
     clientRawRequest: { endpoint: "/v1/chat/completions" },
     trackDone: vi.fn(),
     appendLog: vi.fn(),
+    runtime: chatCoreRuntime,
   });
   expect(result).not.toBeNull();
   const text = await result.response.text();
@@ -202,7 +204,7 @@ describe("DeepSeek DSML in buffered responses", () => {
   });
 
   it("keeps the shipped streaming normalization", async () => {
-    const stream = createSSEStream({ mode: "translate", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, model: "alias", providerBody: { model: "deepseek-chat" } });
+    const stream = createSSEStream({ mode: "translate", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, model: "alias", providerBody: { model: "deepseek-chat" }, runtime: chatCoreRuntime });
     const input = splitChunks(20).map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
     const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
 
@@ -234,6 +236,7 @@ describe("DeepSeek DSML in buffered responses", () => {
       clientRawRequest: { endpoint: "/v1/messages" },
       trackDone: vi.fn(),
       appendLog: vi.fn(),
+      runtime: chatCoreRuntime,
     });
     const text = await result.response.text();
     const json = JSON.parse(text);
@@ -272,6 +275,7 @@ describe("DeepSeek DSML in buffered responses", () => {
       reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
       trackDone: vi.fn(),
       appendLog: vi.fn(),
+      runtime: chatCoreRuntime,
     });
     const text = await result.response.text();
 
@@ -306,6 +310,7 @@ describe("DeepSeek DSML in buffered responses", () => {
       reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
       trackDone: vi.fn(),
       appendLog: vi.fn(),
+      runtime: chatCoreRuntime,
     });
     const text = await result.response.text();
     const json = JSON.parse(text);

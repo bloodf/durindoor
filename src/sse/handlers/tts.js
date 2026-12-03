@@ -33,7 +33,10 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour"]);
 // format the client named, not the route's mp3 default. Vertex mints its own
 // Google token per request, so it is not in the refresh set above. Kie returns
 // mp3 or json only and refuses any other named container before submit, as does deAPI.
-const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi"]);
+// The #2034 native speech adapters validate the named container the same way:
+// Deepgram and Hyperbolic mp3/json, Fish Audio wav/pcm/mp3/opus, HuggingFace
+// json or the model's own container, Xiaomi MiMo mp3/wav/json.
+const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo"]);
 
 async function handleTtsHandler(request) {
   await captureRequestBillingEpoch(request);

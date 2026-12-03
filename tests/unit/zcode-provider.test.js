@@ -32,7 +32,7 @@ import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import { ZCODE_TOOL_DENYLIST, ZcodeConversation, ZcodeError } from "../../open-sse/executors/zcode.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 const MODEL = "glm-5.3";
 const topicOf = (sessionId) => `conversation/${sessionId}`;

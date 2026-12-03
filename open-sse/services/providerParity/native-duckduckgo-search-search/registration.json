@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
   "canonicalId": "duckduckgo-free",
   "aliases": ["duckduckgo"],
   "aliasNotes": "Source SEARCH_PROVIDER_ALIASES maps duckduckgo -> duckduckgo-free. Local duckduckgo-web (DuckDuckGo AI Chat, serviceKinds llm) owns alias 'ddgw' and uiAlias 'ddg'; neither is reused.",
@@ -42,7 +44,7 @@
     "catalog": "docs/providers/catalog.mdx, public/providers icon and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "search_type 'web' only; country, language, time_range, offset, domain_filter, content_options and provider_options must be absent/null/empty (source silently ignored them)",
     "query sanitized like local sanitizeQuery and bounded to 2000 characters; max_results integer 1..100 clamped to 25 (default 5)",
     "10s default/15s maximum total deadline; 1MiB success and 16KiB error body bounds; parser input truncated to 256KiB as in the source",

@@ -212,7 +212,7 @@ describe("kimi-web persisted rotation", () => {
 
 describe("kimi-web 401 → refresh → retry through chatCore", () => {
   it("retries with the refreshed token and hands the pair to onCredentialsRefreshed", async () => {
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const pastedRefresh = "eyJhbGciOiJIUzUxMiJ9.eyJjb3JlIjoxfQ.core-refresh";
     const newAccess = "eyJhbGciOiJIUzUxMiJ9.eyJjb3JlIjoyfQ.core-access";
     const endFrame = Buffer.concat([Buffer.from([2, 0, 0, 0, 2]), Buffer.from("{}")]);

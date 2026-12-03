@@ -41,6 +41,7 @@ const FINGERPRINT = /^v1:[0-9a-f]{64}$/;
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const LIMIT_FIELDS = ["maxTokens", "maxCostUsd", ...API_KEY_LIMIT_FIELDS];
 const MAX_DEPTH = 32;
+const CONTROL = /\p{Cc}/u;
 
 /** Sanitized denial: never carries group ids, key ids, or stored policy text. */
 export class EntraPolicyError extends Error {
@@ -53,14 +54,19 @@ export class EntraPolicyError extends Error {
 }
 
 const isGuid = (value) => isString(value) && GUID.test(value);
-const isId = (value) => isString(value) && value.trim() !== "";
+const isNonBlank = (value) => isString(value) && value.trim() !== "";
+// The database bind boundary strips NUL, so a value carrying one could pass
+// validation here and then address a different row. Refuse; never rewrite.
+const isLookupText = (value) => isString(value) && !CONTROL.test(value);
+const isId = (value) => isNonBlank(value) && isLookupText(value);
 const sortedSet = (values) => [...new Set(values)].sort();
 
 /**
  * Choose the one template key id mapped from the token's signed groups.
  * GUIDs compare case-insensitively and unmapped groups are ignored. Several
  * groups may map to the same template. Zero or several distinct templates,
- * or any malformed group or mapping, throw `EntraPolicyError`; there is no
+ * or any malformed group or mapping (including an `apiKeyId` with NUL or other
+ * control characters), throw `EntraPolicyError`; there is no
  * default template and no locally assigned group.
  *
  * @param {string[]} groups Signed `groups` claim.
@@ -129,7 +135,7 @@ function projectPolicy(raw) {
   for (const field of LIMIT_FIELDS) {
     if (!Object.hasOwn(stored, field)) continue;
     const limit = stored[field];
-    if (limit !== null && limit !== "" && !isNumber(limit) && !isId(limit)) throw invalidTemplate();
+    if (limit !== null && limit !== "" && !isNumber(limit) && !isNonBlank(limit)) throw invalidTemplate();
   }
   const policy = normalizeApiKeyPolicy(stored);
   // The normalizer rebuilds modelAccess; keep nested fields it does not know.
@@ -140,7 +146,7 @@ function projectPolicy(raw) {
 function projectCombos(raw) {
   if (raw === null) return [];
   const combos = parseColumn(raw);
-  if (!Array.isArray(combos) || !combos.every(isString)) throw invalidTemplate();
+  if (!Array.isArray(combos) || !combos.every(isLookupText)) throw invalidTemplate();
   return combos;
 }
 
@@ -172,6 +178,9 @@ function fingerprintPolicy(policy) {
  * (`allowedCombos: []`), no daily limit, no expiry. Malformed storage throws
  * `EntraPolicyError`; it is never read as empty. An already past `expiresAt`
  * is returned as is.
+ *
+ * Combo names and provider connection ids are database lookup values, so NUL
+ * or any other control character in them throws; nothing is stripped.
  *
  * `providerConnectionIds` are the key's relation rows; `[]` means the key is
  * unscoped. The fingerprint changes when scope changes, including when a

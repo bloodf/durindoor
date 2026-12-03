@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { refreshAndUpdateCredentials } from "../../src/shared/services/providerCredentials.js";
+import { buildRefreshCommitGuard } from "../../src/shared/services/credentialRefreshPersistence.js";
 import { rotationGroupFor } from "../../open-sse/services/refreshSerializer.js";
 import { providerRefreshContext } from "../../src/shared/utils/providerCredentialContext.js";
 
@@ -682,5 +683,145 @@ describe("provider credential refresh service", () => {
         callerTimeoutMs: 30,
       }),
     ).rejects.toMatchObject({ code: "PROVIDER_CREDENTIAL_REFRESH_TIMEOUT" });
+  });
+});
+
+/**
+ * Request-path profile seen through the shared credential-refresh service.
+ *
+ * src/shared/services/credentialRefreshPersistence.js owns the limits, the
+ * secret and time predicates, the durable reauth marker and the guarded commit
+ * primitive for BOTH refresh callers. Sharing must not flatten this caller's
+ * profile: one malformed field still rejects a whole provider result before
+ * request or proactive dispatch and before any write, and the only guard it
+ * composes is the CAS fingerprint. The deliberate counterpart — the legacy
+ * direct writer filtering malformed fields instead of rejecting — is pinned in
+ * refresh-persist-guard-2313.test.js.
+ */
+describe("request-path profile through the shared credential-refresh service", () => {
+  afterEach(() => {
+    delete process.env.CODEX_REFRESH_SPACING_MS;
+  });
+
+  it("commits through the shared guarded writer with the CAS fingerprint as its only guard", async () => {
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue({ accessToken: "access-new", refreshToken: "refresh-new" }),
+    };
+    const deps = dependencies(executor);
+    const original = connection();
+
+    await refreshAndUpdateCredentials(original, false, null, deps);
+
+    const [id, updates, options] = deps.updateProviderConnectionImpl.mock.calls[0];
+    expect(id).toBe("conn-1");
+    // The request path passes the fingerprint alone: the repository already
+    // treats expectedRefreshContext as implying refreshRotation, so the shared
+    // guard must add neither a rotation flag nor a presented-token comparison.
+    expect(options).toEqual({
+      expectedRefreshContext: providerRefreshContext(original),
+      returnCommitResult: true,
+    });
+    expect(buildRefreshCommitGuard(updates, { expectedRefreshContext: providerRefreshContext(original) }))
+      .toEqual({ expectedRefreshContext: providerRefreshContext(original) });
+  });
+
+  it("rejects a whole result for one malformed field and writes no valid field beside it", async () => {
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue({
+        accessToken: "access-new",
+        refreshToken: "refresh-new",
+        // A rotated secret next to an unusable lifetime. This profile rejects
+        // the whole result rather than filtering the bad field out, so no
+        // partially rotated row is ever written.
+        expiresIn: "soon",
+      }),
+    };
+    const deps = dependencies(executor);
+
+    await expect(refreshAndUpdateCredentials(connection(), false, null, deps)).rejects.toMatchObject({
+      code: "PROVIDER_REFRESH_RESULT_MALFORMED",
+    });
+    expect(deps.updateProviderConnectionImpl).not.toHaveBeenCalled();
+  });
+
+  it("commits and returns the exact secret it validated when the result exposes accessors", async () => {
+    // Each secret getter hands out a safe value on its first read and a
+    // header-injecting value afterwards. Validation and the committed value
+    // must come from one read, so the CRLF payload can never be stored or
+    // returned.
+    const reads = { accessToken: 0, refreshToken: 0 };
+    const shifting = (field, safe) => ({
+      enumerable: true,
+      get() {
+        reads[field] += 1;
+        return reads[field] === 1 ? safe : `${safe}\r\nX-Injected: 1`;
+      },
+    });
+    const result = Object.defineProperties({}, {
+      accessToken: shifting("accessToken", "access-validated"),
+      refreshToken: shifting("refreshToken", "refresh-validated"),
+    });
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue(result),
+    };
+    const deps = dependencies(executor);
+    deps.updateProviderConnectionImpl.mockImplementation(async (_id, updates) => ({
+      applied: true,
+      connection: connection(updates),
+    }));
+
+    const outcome = await refreshAndUpdateCredentials(connection(), false, null, deps);
+
+    expect(reads).toEqual({ accessToken: 1, refreshToken: 1 });
+    const [, updates] = deps.updateProviderConnectionImpl.mock.calls[0];
+    expect(updates).toMatchObject({ accessToken: "access-validated", refreshToken: "refresh-validated" });
+    expect(outcome.refreshed).toBe(true);
+    expect(outcome.connection).toMatchObject({ accessToken: "access-validated", refreshToken: "refresh-validated" });
+    expect(JSON.stringify([updates, outcome])).not.toMatch(/[\r\n]|X-Injected/);
+  });
+
+  it("reports a refused shared commit as the stored winner, not as a refresh", async () => {
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue({ accessToken: "losing-access", refreshToken: "losing-refresh" }),
+    };
+    const deps = dependencies(executor);
+    const winner = connection({ accessToken: "winner-access", refreshToken: "winner-refresh" });
+    deps.updateProviderConnectionImpl.mockResolvedValue({ applied: false, connection: winner });
+
+    await expect(refreshAndUpdateCredentials(connection(), false, null, deps)).resolves.toEqual({
+      connection: winner,
+      refreshed: false,
+    });
+    // The shared writer asked for a commit result, so a refused compare-and-swap
+    // stays distinguishable from a write that landed.
+    expect(deps.updateProviderConnectionImpl.mock.calls[0][2]).toMatchObject({ returnCommitResult: true });
+  });
+
+  it("pins the reauth marker through the shared durable writer and stays best-effort", async () => {
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue({ error: "invalid_grant" }),
+    };
+    const deps = dependencies(executor);
+    deps.updateProviderConnectionImpl.mockRejectedValue(new Error("database unavailable"));
+
+    // A failed pin must never mask the reauth signal.
+    await expect(refreshAndUpdateCredentials(connection(), false, null, deps)).rejects.toMatchObject({
+      code: "PROVIDER_REAUTH_REQUIRED",
+    });
+    expect(deps.updateProviderConnectionImpl).toHaveBeenCalledTimes(1);
+    const [id, patch, options] = deps.updateProviderConnectionImpl.mock.calls[0];
+    expect(id).toBe("conn-1");
+    expect(patch).toEqual({
+      testStatus: "reauth_required",
+      lastError: "OAuth session expired. Reconnect this account.",
+      errorCode: "REAUTH",
+      lastErrorAt: new Date(NOW).toISOString(),
+    });
+    expect(options).toEqual({ expectedRefreshContext: providerRefreshContext(connection()) });
   });
 });

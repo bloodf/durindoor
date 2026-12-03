@@ -1,4 +1,3 @@
-import { getSettings } from "@/lib/localDb";
 import { getExecutor } from "../../executors/index.js";
 import { isCliproxyapiDeepModeEnabled } from "../../executors/cliproxyapi.js";
 import { getUpstreamProxyConfigCached } from "./comboContextCache.js";
@@ -16,16 +15,16 @@ function parseFallbackCodes(value) {
   return parsed.length ? parsed : DEFAULT_FALLBACK_CODES;
 }
 
-async function resolveCliproxyapiModel(providerId, model, providerMapping) {
+async function resolveCliproxyapiModel(providerId, model, providerMapping, runtime) {
   if (providerMapping?.[model]) return providerMapping[model];
   if (providerId === CLIPROXYAPI_PROVIDER_ID) return model;
 
-  const sentinelCfg = await getUpstreamProxyConfigCached(CLIPROXYAPI_PROVIDER_ID);
+  const sentinelCfg = await getUpstreamProxyConfigCached(CLIPROXYAPI_PROVIDER_ID, runtime);
   return sentinelCfg.cliproxyapiModelMapping?.[model] || model;
 }
 
-async function mapCliproxyapiInput(providerId, input, providerMapping) {
-  const mappedModel = await resolveCliproxyapiModel(providerId, input.model, providerMapping);
+async function mapCliproxyapiInput(providerId, input, providerMapping, runtime) {
+  const mappedModel = await resolveCliproxyapiModel(providerId, input.model, providerMapping, runtime);
   if (mappedModel === input.model) return input;
 
   const mappedBody =
@@ -36,13 +35,13 @@ async function mapCliproxyapiInput(providerId, input, providerMapping) {
   return { ...input, model: mappedModel, body: mappedBody };
 }
 
-async function executeCliproxyapiMapped(proxyExec, providerId, input, providerMapping) {
-  return proxyExec.execute(await mapCliproxyapiInput(providerId, input, providerMapping));
+async function executeCliproxyapiMapped(proxyExec, providerId, input, providerMapping, runtime) {
+  return proxyExec.execute(await mapCliproxyapiInput(providerId, input, providerMapping, runtime));
 }
 
-async function getFallbackCodes() {
+async function getFallbackCodes(runtime) {
   try {
-    const settings = await getSettings();
+    const settings = await runtime.getSettings();
     return parseFallbackCodes(settings?.cliproxyapi_fallback_codes);
   } catch {
     return DEFAULT_FALLBACK_CODES;
@@ -52,8 +51,14 @@ async function getFallbackCodes() {
 /**
  * Resolve the executor for a request, honoring provider-level and
  * per-connection CLIProxyAPI routing overrides.
+ *
+ * @param {string} providerId - Provider whose executor is resolved.
+ * @param {object} [log] - Unified logger for the routing decision lines.
+ * @param {object} [providerSpecificData] - Connection overrides (deep mode, mapping).
+ * @param {import("./runtime.js").ChatCoreRuntime} runtime - Injected host bindings;
+ *   supplies `getSettings` through the proxy-config cache. Required, no default.
  */
-export async function resolveExecutorWithProxy(providerId, log, providerSpecificData = null) {
+export async function resolveExecutorWithProxy(providerId, log, providerSpecificData = null, runtime) {
   if (isCliproxyapiDeepModeEnabled(providerSpecificData)) {
     log?.info?.(
       "UPSTREAM_PROXY",
@@ -64,14 +69,14 @@ export async function resolveExecutorWithProxy(providerId, log, providerSpecific
     const wrapper = Object.create(proxyExec);
     wrapper.noAuth = nativeExec.noAuth === true;
     wrapper.execute = (input) =>
-    executeCliproxyapiMapped(proxyExec, providerId, input, providerSpecificData?.cliproxyapiModelMapping);
+    executeCliproxyapiMapped(proxyExec, providerId, input, providerSpecificData?.cliproxyapiModelMapping, runtime);
     if (isFunction(nativeExec.refreshCredentials)) {
       wrapper.refreshCredentials = nativeExec.refreshCredentials.bind(nativeExec);
     }
     return wrapper;
   }
 
-  const cfg = await getUpstreamProxyConfigCached(providerId);
+  const cfg = await getUpstreamProxyConfigCached(providerId, runtime);
   if (!cfg.enabled || cfg.mode === "native") return getExecutor(providerId);
 
   const proxyExec = getExecutor(CLIPROXYAPI_PROVIDER_ID);
@@ -81,7 +86,7 @@ export async function resolveExecutorWithProxy(providerId, log, providerSpecific
     const wrapper = Object.create(proxyExec);
     wrapper.noAuth = nativeExec.noAuth === true;
     wrapper.execute = (input) =>
-    executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping);
+    executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping, runtime);
     if (isFunction(nativeExec.refreshCredentials)) {
       wrapper.refreshCredentials = nativeExec.refreshCredentials.bind(nativeExec);
     }
@@ -89,7 +94,7 @@ export async function resolveExecutorWithProxy(providerId, log, providerSpecific
   }
 
   const nativeExec = getExecutor(providerId);
-  const fallbackCodes = await getFallbackCodes();
+  const fallbackCodes = await getFallbackCodes(runtime);
   const isRetryableStatus = (status) => fallbackCodes.includes(status) || status === 0;
   const wrapper = Object.create(nativeExec);
   wrapper.noAuth = nativeExec.noAuth === true;
@@ -100,7 +105,7 @@ export async function resolveExecutorWithProxy(providerId, log, providerSpecific
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log?.info?.("UPSTREAM_PROXY", `${providerId} native error (${message}), retrying via CLIProxyAPI`);
-      return executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping);
+      return executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping, runtime);
     }
 
     if (!isRetryableStatus(result.response.status)) return result;
@@ -114,7 +119,7 @@ export async function resolveExecutorWithProxy(providerId, log, providerSpecific
 
       // ignore cancel errors; body may already be consumed or not cancelable
     }
-    return executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping);
+    return executeCliproxyapiMapped(proxyExec, providerId, input, cfg.cliproxyapiModelMapping, runtime);
   };
 
   return wrapper;

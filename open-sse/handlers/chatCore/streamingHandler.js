@@ -7,7 +7,6 @@ import { createSseFrameReader } from "../../utils/sseFrames.js";
 import { createUpstreamStartGate, pipeWithDisconnect } from "../../utils/streamHandler.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { HTTP_STATUS, SSE_KEEPALIVE_MS, STREAM_STALL_TIMEOUT_MS } from "../../config/runtimeConfig.js";
-import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
 import { buildAbortedResponsesTerminalBytes } from "../../utils/responsesStreamHelpers.js";
 import { buildStreamErrorBytes } from "../../utils/streamHelpers.js";
 import { ANTHROPIC_PING_FRAME } from "../../utils/earlyStreamKeepalive.js";
@@ -15,7 +14,6 @@ import { createTerminalTracker } from "../../utils/streamTerminal.js";
 import { trackStreamTokenLimit } from "../../utils/streamContentPeek.js";
 import { createEmptyTerminalGuard } from "../../utils/emptyStreamTerminal.js";
 import { buildRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
-import { saveRequestDetail } from "@/lib/usageDb.js";
 import { SSE_HEADERS_CORS as SSE_HEADERS } from "../../utils/sseConstants.js";
 import { resolvedModelHeaders } from "../../utils/routeResponseHeaders.js";
 import { createErrorResult as createFormattedErrorResult, credentialErrorSecrets, readBoundedResponseText, sanitizeErrorMessage, sanitizeStructuredErrorBody } from "../../utils/error.js";
@@ -299,7 +297,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   const isResponsesPassthrough = sourceFormat === FORMATS.OPENAI_RESPONSES && targetFormat === FORMATS.OPENAI_RESPONSES;
   // port(omniroute): per-connection upstream timeout override (#10885) — takes
   // precedence over the provider's own stallTimeoutMs and the global default.
-  const stallTimeoutMs = resolveConnectionTimeoutMs(credentials?.providerSpecificData) ||
+  const stallTimeoutMs = runtime.resolveConnectionTimeoutMs(credentials?.providerSpecificData) ||
   PROVIDERS[provider]?.stallTimeoutMs ||
   STREAM_STALL_TIMEOUT_MS;
   const terminalTracker = createTerminalTracker(emittedFormat);
@@ -348,7 +346,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
 
   trackStreamTokenLimit(transformedBody, transformStream.hasTokenLimitTerminal);
 
-  saveRequestDetail(buildRequestDetail({
+  runtime.saveRequestDetail(buildRequestDetail({
     comboNoLog,
     provider, model, connectionId,
     latency: { ttft: 0, total: Date.now() - requestStartTime },
@@ -388,9 +386,11 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
  * @param {Function} [params.onEmptyStream] - notified after a coherent stream
  *   completes without text, thinking, tool calls, or generated tokens.
  * @param {object} [params.credentials] - selected credentials redacted from the persisted stream error.
+ * @param {import("./runtime.js").ChatCoreRuntime} params.runtime - Injected host bindings
+ *   (`saveRequestDetail`, `saveRequestUsage`); required, no default.
  * @returns {{onStreamComplete: Function, onStreamAbandoned: Function, streamDetailId: string}}
  */
-export function buildOnStreamComplete({ provider, model, connectionId, comboId = null, comboName = null, comboNoLog = false, apiKey, apiKeyId = null, billingEpoch, requestStartTime, body, stream, finalBody, translatedBody, clientRawRequest, pxpipe, reqTag, log, usageEventId, onRequestSuccess, onEmptyStream, getProviderAttemptStartedAt, terminalProvenance = null, credentials = null }) {
+export function buildOnStreamComplete({ provider, model, connectionId, comboId = null, comboName = null, comboNoLog = false, apiKey, apiKeyId = null, billingEpoch, requestStartTime, body, stream, finalBody, translatedBody, clientRawRequest, pxpipe, reqTag, log, usageEventId, onRequestSuccess, onEmptyStream, getProviderAttemptStartedAt, terminalProvenance = null, credentials = null, runtime }) {
   const streamDetailId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   let coherentTerminalHandled = false;
   let completed = false;
@@ -442,7 +442,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     // instead of recording a green turn (upstream 9router #5092).
     const producedNothing = !streamError && isEmptyCompletion(contentObj, usage, summary);
 
-    saveRequestDetail(buildRequestDetail({
+    runtime.saveRequestDetail(buildRequestDetail({
       comboNoLog,
       provider, model, connectionId,
       latency,
@@ -464,7 +464,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     const sessionId = (finalBody || translatedBody)?.conversationState?.conversationId;
     // The TTFT fallback above keeps request logs readable, but stored usage
     // needs one "not measured" value: 0, as the other handlers write.
-    saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: ttftAt ? latency : { ...latency, ttft: 0 }, status: streamError ? "error" : null, label: "STREAM USAGE", silent: true });
+    saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: ttftAt ? latency : { ...latency, ttft: 0 }, status: streamError ? "error" : null, label: "STREAM USAGE", silent: true, runtime });
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model, sessionId }));
 
     // A streamed Claude refusal (stop_reason "refusal") never accumulates delta
@@ -535,7 +535,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
       ttft: snapshot?.ttftAt ? snapshot.ttftAt - requestStartTime : 0,
       total: Date.now() - requestStartTime
     };
-    saveRequestDetail(buildRequestDetail({
+    runtime.saveRequestDetail(buildRequestDetail({
       comboNoLog,
       provider, model, connectionId,
       latency,
@@ -553,7 +553,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     // Partial provider/estimated usage is billable even when client cancellation
     // prevents transform flush. Mark it cancelled so persistence cannot convert
     // chatCore's asynchronously finalized error session back to done.
-    saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency, status: "cancelled", label: "STREAM USAGE (cancelled)", silent: true });
+    saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency, status: "cancelled", label: "STREAM USAGE (cancelled)", silent: true, runtime });
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model }).replace(/^DONE /, "CANCELLED "));
   };
 

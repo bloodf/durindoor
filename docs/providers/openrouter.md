@@ -33,3 +33,34 @@ Translations (`/v1/audio/translations`), streaming and a `url` input in place
 of an uploaded file are refused before anything is sent. One request, no retries, a 5-minute deadline and an 8 MiB
 answer ceiling. A request that reached OpenRouter without a usable answer is
 recorded once with unknown cost and is not replayed on another account.
+
+## Video
+
+`POST /v1/video/generations` runs OpenRouter's video job API on the same API
+key connection. The key is sent as `Authorization: Bearer <key>`, only to
+`https://openrouter.ai`, without the chat attribution headers. A saved base URL
+does not change that host, and redirects are refused. `/v1/videos` is not
+available for OpenRouter.
+
+Models: `openrouter/google/veo-3.1`, `openrouter/google/veo-3.1-fast`,
+`openrouter/google/veo-3.1-lite`, `openrouter/openai/sora-2-pro`,
+`openrouter/kwaivgi/kling-v3.0-pro`, `openrouter/kwaivgi/kling-v3.0-std`,
+`openrouter/bytedance/seedance-2.5`, `openrouter/bytedance/seedance-2.0`,
+`openrouter/minimax/hailuo-3-max`, `openrouter/minimax/hailuo-3`,
+`openrouter/alibaba/wan-3.0`, `openrouter/alibaba/wan-3.0-prime`,
+`openrouter/x-ai/grok-imagine-video-1.5` and `openrouter/runway/gen-4.5`. The
+list is static; the chat model feed does not change it.
+
+The request takes `model` and `prompt`, and optionally `duration` or `seconds`
+(whole seconds) and `aspect_ratio` (such as `16:9`). `poll_interval_ms`
+(1,000 to 120,000; default 2,000) and `max_polls` (default 180) bound the
+gateway's wait inside a 10-minute window and are not forwarded. Streaming,
+`n` other than 1 and any other field are refused before anything is sent.
+
+The finished clip is read from OpenRouter's own content URL (at most 64 MiB)
+and returned as `{ created, data: [{ b64_json, format: "mp4", mime_type }] }`;
+`b64_json` is the only `response_format`. With a saved ZDR requirement, video
+is refused unless the video exception is enabled, because OpenRouter video is
+not eligible for ZDR. Usage records one video per success with unknown cost. A
+job whose outcome is unknown after the submit is recorded once on the selected
+connection and is never replayed on another account, model or combo member.

@@ -23,6 +23,7 @@ import {
   GOOGLE_FLOW_UNSUPPORTED_REASON,
   GOOGLE_FLOW_VIDEO_FORMAT,
   GOOGLE_FLOW_VIDEO_MODEL_IDS,
+  GOOGLE_FLOW_VIDEO_MODELS,
   GOOGLE_FLOW_VIDEO_PROVIDER_ALIASES,
   GOOGLE_FLOW_VIDEO_PROVIDER_ID,
   GOOGLE_FLOW_VIDEO_PROVIDER_METADATA,
@@ -41,6 +42,8 @@ import {
 import * as bundle from "../../open-sse/services/providerParity/native-googleflow-video/index.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
+import { supportsVideoGeneration } from "../../open-sse/handlers/videoGenerationCore.js";
+import googleflowRegistry from "../../open-sse/providers/registry/googleflow.js";
 
 const BUNDLE = new URL("../../open-sse/services/providerParity/native-googleflow-video/", import.meta.url);
 const registration = JSON.parse(readFileSync(new URL("registration.json", BUNDLE), "utf8"));
@@ -70,16 +73,22 @@ async function errorBody(result) {
   return JSON.parse(await result.response.clone().text());
 }
 
-// Isolated staging block: the only assertions that depend on the bundle being
-// unregistered. Registration may replace these with positive identity checks;
-// every other block holds staged and registered alike.
-describe("staging state (pre-registration only)", () => {
-  it("is not registered: no public dispatch, registry entry or production import", () => {
-    expect(getVideoGenerationAdapter("googleflow")).toBeNull();
-    expect(getVideoGenerationAdapter("flow")).toBeNull();
+// Registration identity (register-native-11-video): fail-fast registration.
+// The default adapter answers googleflow and flow, the hidden registry entry
+// has no chat transport or videoConfig, and the sync route never counts it as
+// a working video generator.
+describe("registration state (fail-fast)", () => {
+  it("registers the fail-fast adapter under googleflow and flow, never as a working generator", () => {
+    expect(getVideoGenerationAdapter("googleflow")).toBe(defaultAdapter);
+    expect(getVideoGenerationAdapter("flow")).toBe(defaultAdapter);
+    expect(supportsVideoGeneration("googleflow")).toBe(false);
+    expect(supportsVideoGeneration("flow")).toBe(false);
     expect(PROVIDERS.googleflow).toBeUndefined();
-    const dispatch = readFileSync(new URL("../../open-sse/handlers/videoProviders/index.js", import.meta.url), "utf8");
-    expect(dispatch).not.toContain("native-googleflow-video");
+    expect(googleflowRegistry).toMatchObject({ id: "googleflow", alias: "flow", transport: null, hidden: true, serviceKinds: ["video"] });
+    expect(googleflowRegistry.videoConfig).toBeUndefined();
+    expect(googleflowRegistry.models).toEqual(GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
+    expect(registration.status).toBe("registered");
+    expect(registration.registeredBy).toBe("register-native-11-video");
   });
 });
 

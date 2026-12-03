@@ -139,6 +139,7 @@ import { GET as typedModels } from "../../src/app/api/v1/models/[...model]/route
 import { clearLiveModelLimitsCache } from "../../open-sse/services/liveModelLimits.js";
 import { mediaEndpointSupport, mediaTransportSupport } from "../../src/sse/services/mediaTransport.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import { supportsVideoGeneration } from "../../open-sse/handlers/videoGenerationCore.js";
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
 import fal from "../../open-sse/providers/registry/fal-ai.js";
 import kie from "../../open-sse/providers/registry/kie.js";
@@ -219,7 +220,11 @@ describe("batch identity and discovery", () => {
     expect(kie.transport.baseUrl).toBe("https://api.kie.ai/v1/chat/completions");
     expect(kie.models.filter(r => r.kind === "image")).toHaveLength(35);
     expect(kie.models.filter(r => r.kind === "video")).toHaveLength(10);
-    for (const provider of ["googleflow", "flow"]) expect(getVideoGenerationAdapter(provider)).toBeNull();
+    // Google Flow is registered fail-fast only (register-native-11-video): never a working generator.
+    for (const provider of ["googleflow", "flow"]) {
+      expect(getVideoGenerationAdapter(provider)?.unsupported).toBe(true);
+      expect(supportsVideoGeneration(provider)).toBe(false);
+    }
     for (const c of cases) {
       expect(mediaTransportSupport(c.kind, c.provider)).toBe("supported");
       if (c.kind === "video") expect(mediaEndpointSupport("video", "/v1/videos", c.provider).supported).toBe(false);
@@ -309,9 +314,17 @@ for (const c of cases) describe(c.name, () => {
 });
 
 describe("guarded public input and KIE image routing", () => {
-  it.each(["googleflow/veo-3.1-generate", "flow/veo-3.1-generate", "kie/wan/2-7-image-to-video", "fal/ace-step"])("refuses unsupported video %s without network", async model => {
+  it.each(["kie/wan/2-7-image-to-video", "fal/ace-step"])("refuses unsupported video %s without network", async model => {
     const response = await post(videos, { model, prompt: "forest" });
     expect(response.status).toBe(400);
+    expect(calls).toEqual([]);
+    expect(usage()).toEqual([]);
+  });
+  // Google Flow is registered fail-fast (register-native-11-video): its documented 501.
+  it.each(["googleflow/veo-3.1-generate", "flow/veo-3.1-generate"])("refuses unsupported video %s without network", async model => {
+    const response = await post(videos, { model, prompt: "forest" });
+    expect(response.status).toBe(501);
+    expect((await response.json()).error.message).toMatch(/not supported over the stored OAuth bearer/);
     expect(calls).toEqual([]);
     expect(usage()).toEqual([]);
   });

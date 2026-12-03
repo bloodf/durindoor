@@ -22,7 +22,7 @@ import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsage, re
 import * as log from "../utils/logger.js";
 import { isObject, isString } from "@/shared/utils/typeChecks.js";
 import { ACCEPTED_JOB_HEADER, handleComboChat } from "open-sse/services/combo.js";
-import { supportsVideoGeneration } from "open-sse/handlers/videoGenerationCore.js";
+import { isFailFastVideoProvider, supportsVideoGeneration } from "open-sse/handlers/videoGenerationCore.js";
 import {
   wantsDefaultRoute,
   resolveMediaRoute,
@@ -158,6 +158,12 @@ async function routeVideoGeneration(request, body, billingEpoch, { settings, api
 async function handleSingleModelVideo(body, modelStr, request, apiKey, apiKeyId, billingEpoch, comboName = null) {
   const modelInfo = await resolveTypedMediaModel(request, modelStr, body, apiKey, "video", { routingKind: "video" });
   if (modelInfo.error) return modelInfo.error;
+  // A source-disabled provider (Google Flow) answers its documented error
+  // before any credential lookup: nothing is selected, sent, cooled or billed.
+  if (isFailFastVideoProvider(modelInfo.provider)) {
+    const result = await handleVideoGenerationCore({ provider: modelInfo.provider, model: modelInfo.model, body, credentials: null, signal: request.signal, log });
+    return result.response;
+  }
   // The sync endpoint runs only the providers with a synchronous generator; a
   // job-only provider is not "unsupported at video", it is a different endpoint.
   const endpointSupport = mediaEndpointSupport("video", "/v1/video/generations", modelInfo.provider, modelInfo.model);

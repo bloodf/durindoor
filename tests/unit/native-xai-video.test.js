@@ -89,12 +89,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// adapter identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered for /v1/video/generations", () => {
-    expect(getVideoGenerationAdapter("xai")).toBeNull();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Registration identity (register-native-11-video): the default adapter serves
+// /v1/video/generations for xai; the /v1/videos proxy videoConfig stays.
+describe("registration state", () => {
+  it("registers the default adapter for /v1/video/generations", () => {
+    expect(getVideoGenerationAdapter("xai")).toBe(xaiVideoAdapter);
+    expect(xaiRegistry.videoConfig).toEqual({ baseUrl: VIDEOS });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-11-video");
   });
 });
 

@@ -366,7 +366,8 @@ describe("registry entries", () => {
     expect(mistral.transport.baseUrl).toBe("https://api.mistral.ai/v1/chat/completions");
     expect(mistral.sttConfig).toEqual({ ...MISTRAL_STT_CONFIG, translationModels: [] });
 
-    expect(openrouter.serviceKinds).toEqual(["llm", "embedding", "tts", "imageToText", "rerank", "systemone", "stt"]);
+    // register-native-11-video appends "video" behind the kinds above.
+    expect(openrouter.serviceKinds).toEqual(["llm", "embedding", "tts", "imageToText", "rerank", "systemone", "stt", "video"]);
     expect(openrouter.ttsConfig).toBeTruthy();
     expect(openrouter.sttConfig).toEqual({ ...OPENROUTER_STT_CONFIG, supportedFormats: [...OPENROUTER_STT_CONFIG.supportedFormats], translationModels: [] });
 

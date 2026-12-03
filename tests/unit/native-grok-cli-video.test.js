@@ -86,15 +86,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing grok-cli entry unchanged", () => {
-    expect(getVideoGenerationAdapter("grok-cli")).toBeNull();
+// Registration identity (register-native-11-video): the default adapter, the
+// [llm, video] kinds and the one OAuth video row; still no videoConfig.
+describe("registration state", () => {
+  it("registers the default adapter and the video row on the existing grok-cli entry", () => {
+    expect(getVideoGenerationAdapter("grok-cli")).toBe(grokCliVideoAdapter);
     expect(getVideoConfig("grok-cli")).toBeNull();
-    expect(grokCliRegistry.serviceKinds).toBeUndefined();
-    expect(grokCliRegistry.models.some((m) => m.kind === "video")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(grokCliRegistry.serviceKinds).toEqual(["llm", "video"]);
+    expect(grokCliRegistry.models.filter((m) => m.kind === "video")).toEqual(GROK_CLI_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-11-video");
   });
 });
 

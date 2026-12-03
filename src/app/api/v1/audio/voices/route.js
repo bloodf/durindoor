@@ -6,12 +6,13 @@ import { UPDATER_CONFIG } from "@/shared/constants/config";
 
 // The internal list call targets this server, never an origin taken from the request.
 const serverOrigin = () => `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`;
-const FORWARDED_CREDENTIALS = ["authorization", "x-api-key", "x-goog-api-key", "x-9r-cli-token"];
+// x-connection-id is the caller's account pin; it is not a credential.
+const FORWARDED_HEADERS = ["authorization", "x-api-key", "x-goog-api-key", "x-9r-cli-token", "x-connection-id"];
 
-// Forward the caller's credentials as sent so the internal route applies the same key scope.
-function credentialHeaders(request) {
+// Forward credentials and pin as sent so the internal route applies the same key and account scope.
+function forwardedHeaders(request) {
   const headers = new Headers();
-  for (const name of FORWARDED_CREDENTIALS) {
+  for (const name of FORWARDED_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -37,6 +38,7 @@ async function OPTIONSHandler() {
 
 // GET /v1/audio/voices?provider={p}[&lang=xx]
 // Returns OpenAI-style list with each voice's full model id ready for /v1/audio/speech
+// The internal list call carries the caller's x-connection-id pin and cancellation.
 async function GETHandler(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -58,7 +60,7 @@ async function GETHandler(request) {
       const url = new URL(baseUrl);
       if (lang) url.searchParams.set("lang", lang);
       if (searchParams.get("key")) url.searchParams.set("key", searchParams.get("key"));
-      const res = await fetch(url, { cache: "no-store", headers: credentialHeaders(request) });
+      const res = await fetch(url, { cache: "no-store", headers: forwardedHeaders(request), signal: request.signal });
       data = await res.json();
       if (!res.ok || data.error) {
         return Response.json(

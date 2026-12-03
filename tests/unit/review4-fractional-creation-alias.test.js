@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import "../translator/registerAll.js";
 import { describe, expect, it, vi } from "vitest";
 import { toResponsesUsage } from "../../open-sse/translator/concerns/usage.js";
@@ -27,7 +28,7 @@ async function translatedReceipt(usage, sourceFormat) {
     controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
     controller.close();
   } });
-  const stream = createSSEStream({ targetFormat: FORMATS.OPENAI, sourceFormat,
+  const stream = createSSEStream({ runtime: chatCoreRuntime, targetFormat: FORMATS.OPENAI, sourceFormat,
     body: { messages: [{ role: "user", content: "Hi" }] }, onStreamComplete: complete });
   const text = await new Response(input.pipeThrough(stream)).text();
   const events = [...text.matchAll(/^data: (\{.*\})$/gm)].map((match) => JSON.parse(match[1]));

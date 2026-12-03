@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -34,7 +35,7 @@ describe("OmniRoute #20466 estimates the request body once per stream", () => {
       "data: [DONE]\n\n",
     ].join("");
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-x", null, body, onComplete, null, "openai");
+    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-x", null, body, onComplete, null, "openai", undefined, undefined, undefined, undefined, chatCoreRuntime);
     const out = await new Response(new Blob([sseText]).stream().pipeThrough(transform)).text();
 
     const expected = estimateUsage(plain, 300, "openai");

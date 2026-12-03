@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // OmniRoute #21268 (a5a6b3f9ff9b): a non-streaming reply refused after
 // translation is one failed usage row carrying the tokens the provider billed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +41,7 @@ beforeEach(() => vi.clearAllMocks());
 describe("OmniRoute #21268: refused classifier reply accounting", () => {
   it("records one failed row with the billed tokens", async () => {
     const request = options({ prompt_tokens: 120, completion_tokens: 7, total_tokens: 127 });
-    const result = await handleNonStreamingResponse(request);
+    const result = await handleNonStreamingResponse({ ...request, runtime: chatCoreRuntime });
 
     expect(result.success).toBe(false);
     expect(result.status).toBe(502);
@@ -57,7 +58,7 @@ describe("OmniRoute #21268: refused classifier reply accounting", () => {
 
   it("records no estimate when the provider reported no usage", async () => {
     const request = options();
-    const result = await handleNonStreamingResponse(request);
+    const result = await handleNonStreamingResponse({ ...request, runtime: chatCoreRuntime });
 
     expect(result.success).toBe(false);
     expect(usageDb.saveRequestUsage).not.toHaveBeenCalled();
@@ -79,7 +80,7 @@ describe("OmniRoute #21268: refused classifier reply accounting", () => {
     ]]
   ])("records one failed row on the forced %s SSE path", async (_name, targetFormat, provider, events) => {
     const request = { ...options(), providerResponse: sse(events), provider, targetFormat };
-    const result = await handleForcedSSEToJson(request);
+    const result = await handleForcedSSEToJson({ ...request, runtime: chatCoreRuntime });
 
     expect(result.status).toBe(502);
     expect(result.error).toContain("invalid decision");

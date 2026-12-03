@@ -28,7 +28,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}), saveRequestDetail: vi.fn(async () => {}),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 vi.stubGlobal("fetch", vi.fn(syntheticUpstream));
 const dial = vi.spyOn(net.Socket.prototype, "connect").mockImplementation(() => {

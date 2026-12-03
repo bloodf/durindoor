@@ -1,3 +1,4 @@
+const runtime = { appendRequestLog: vi.fn().mockResolvedValue(undefined) };
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
@@ -21,7 +22,7 @@ async function run(frames) {
     handleError: (err) => { connected = false; error(err); },
     handleDisconnect: vi.fn(),
   };
-  const transform = createSSEStream({ mode: "translate", targetFormat: FORMATS.CLAUDE, sourceFormat: FORMATS.OPENAI, onStreamComplete: complete });
+  const transform = createSSEStream({ runtime: runtime, mode: "translate", targetFormat: FORMATS.CLAUDE, sourceFormat: FORMATS.OPENAI, onStreamComplete: complete });
   const output = createDisconnectAwareStream(transform, lifecycle, null, createTerminalTracker(FORMATS.OPENAI));
   const writer = transform.writable.getWriter();
   // One write per frame, as upstream reads arrive; the reader drains concurrently.

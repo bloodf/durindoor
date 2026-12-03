@@ -7,9 +7,30 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs/promises";
 import path from "path";
 import os from "os";
+import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.js";
 import { parseJsonc, stripJsoncTrailingCommas } from "@/lib/cliTools/jsonc.js";
 
 let tmpHome;
+
+// Fixture isolation (#2786): every test owns one scratch root holding a private config HOME
+// (the os.homedir mock) and, beside it, a private gateway DATA_DIR. DATA_DIR is set before any
+// route import, so the real Pi metadata path (getModelInfo/loadCustomCapabilities) can only open
+// SQLite under the scratch root, never the inherited shared data dir. The inherited DATA_DIR
+// (absent vs set), DB adapter slot and requestDetails registration are set aside and restored
+// exactly; handles loaded by the test are flushed/closed before the scratch root is deleted.
+const REQUEST_DETAILS_SLOT = Symbol.for("durindoor.requestDetailsRepo.shutdown");
+let scratchRoot, tmpDataDir, inheritedDataDir, inheritedAdapter, inheritedRequestDetails;
+
+/** The DATA_DIR, adapter file and home must all be private and disjoint from what the run inherited. */
+function expectPrivateDataDir() {
+  expect(process.env.DATA_DIR).toBe(tmpDataDir);
+  if (inheritedDataDir.present) expect(path.resolve(inheritedDataDir.value)).not.toBe(tmpDataDir);
+  expect(path.relative(scratchRoot, tmpDataDir).startsWith("..")).toBe(false);
+  expect(path.relative(tmpHome, tmpDataDir).startsWith("..")).toBe(true);
+  expect(path.relative(tmpDataDir, tmpHome).startsWith("..")).toBe(true);
+  const file = global._dbAdapter?.file;
+  if (file) expect(path.relative(tmpDataDir, file).startsWith("..")).toBe(false);
+}
 
 const loadRoute = (name) => import(`@/app/api/cli-tools/${name}-settings/route.js`);
 const norm = (value) => JSON.parse(JSON.stringify(value ?? null).split(tmpHome).join("<HOME>"));
@@ -66,7 +87,17 @@ async function run(name, steps) {
 
 beforeEach(async () => {
   vi.resetModules();
-  tmpHome = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "arch-a2287t-")));
+  scratchRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "arch-a2287t-")));
+  tmpHome = path.join(scratchRoot, "home");
+  tmpDataDir = path.join(scratchRoot, "data");
+  await fs.mkdir(tmpHome);
+  await fs.mkdir(tmpDataDir);
+  inheritedDataDir = process.env.DATA_DIR === undefined ? { present: false } : { present: true, value: process.env.DATA_DIR };
+  process.env.DATA_DIR = tmpDataDir;
+  inheritedAdapter = Object.hasOwn(global, "_dbAdapter") ? { present: true, value: global._dbAdapter } : { present: false };
+  delete global._dbAdapter;
+  inheritedRequestDetails = globalThis[REQUEST_DETAILS_SLOT];
+  delete globalThis[REQUEST_DETAILS_SLOT];
   vi.stubEnv("XDG_CONFIG_HOME", "");
   vi.doMock("os", async (importOriginal) => {
     const actual = await importOriginal();
@@ -82,13 +113,25 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Release what this test loaded before its private DATA_DIR disappears, then restore inherited state.
+  await disposeLoadedRequestDetailsRepo();
+  if (inheritedRequestDetails) globalThis[REQUEST_DETAILS_SLOT] = inheritedRequestDetails;
+  const owned = global._dbAdapter;
+  if (owned && owned !== inheritedAdapter.value) {
+    try { await owned.initPromise; } catch {}
+    try { await owned.instance?.close?.(); } catch {}
+  }
+  if (inheritedAdapter.present) global._dbAdapter = inheritedAdapter.value;
+  else delete global._dbAdapter;
+  if (inheritedDataDir.present) process.env.DATA_DIR = inheritedDataDir.value;
+  else delete process.env.DATA_DIR;
   vi.doUnmock("os");
   vi.doUnmock("child_process");
   vi.doUnmock("next/server");
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.resetModules();
-  await fs.rm(tmpHome, { recursive: true, force: true });
+  await fs.rm(scratchRoot, { recursive: true, force: true });
 });
 
 const COMMON = [
@@ -1359,6 +1402,12 @@ describe("codewhale-settings", () => {
 });
 
 describe("pi-settings", () => {
+  it("resolves model metadata against the private DATA_DIR, never the inherited shared one", async () => {
+    const res = await (await loadRoute("pi")).POST({ json: async () => APPLY });
+    expect(res.status).toBe(200);
+    expectPrivateDataDir();
+  });
+
   it("round trip", async () => {
     expect(await run("pi", [
       ...COMMON,

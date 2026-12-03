@@ -4,7 +4,7 @@
  * Shared by openai→claude, openai→commandcode, and prepareClaudeRequest so
  * every Claude-bound path applies the same rules (#1350 / #1352).
  */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { invalidToolSchemaError, normalizeToolSchema } from "./toolSchema.js";
 
 const isPlainObject = (value) => value !== null && isObject(value) && !Array.isArray(value);

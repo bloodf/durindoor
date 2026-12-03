@@ -8,7 +8,7 @@ import { buildChunk } from "../../concerns/chunk.js";
 import { fallbackToolCallId } from "../../concerns/toolCall.js";
 import { isCodexMultiAgentPlaintextTool } from "../../concerns/codexMultiAgent.js";
 import { RESPONSES_ITEM, MODEL_FALLBACK } from "../../schema/index.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { chargeRetained, replaceRetained, retainedSize } from "../../../utils/streamRetainedBudget.js";
 
 /** Split a dotted `{namespace}.{subtool}` name using the exact map built at initState. */

@@ -1,5 +1,5 @@
 import { CLAUDE_BLOCK, ROLE } from "../../schema/index.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 import { getToolCallIds } from "./ids.js";
 
 /**

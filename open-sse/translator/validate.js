@@ -1,7 +1,7 @@
 // Stable validation entry point. Keep orchestration ordered: detect internal leaks
 // before target shape errors; inbound guards short-circuit messages/model/scalars.
 import { FORMATS } from "./formats.js";
-import { isObject } from "../../src/shared/utils/typeChecks.js";
+import { isObject } from "../utils/typeChecks.js";
 import { INTERNAL_KEYS } from "./validation/payloadNormalization.js";
 import {
   validateKiro, validateOpenAI, validateClaude, validateGemini,

@@ -1,7 +1,7 @@
 /** Source-format guards run before preprocessing; they never mutate payloads. */
 import { FORMATS } from "../formats.js";
 import { OPENAI_BLOCK } from "../schema/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /** Match the Claude conversion used by direct and Antigravity request routes. */
 export function usesClaudeRequestFormat(targetFormat, model) {

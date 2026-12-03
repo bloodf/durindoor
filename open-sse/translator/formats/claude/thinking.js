@@ -17,7 +17,7 @@ import { DEFAULT_THINKING_CLAUDE_SIGNATURE } from "../../../config/defaultThinki
 import { CLAUDE_BLOCK } from "../../schema/index.js";
 import { getCapabilitiesForModel } from "../../../providers/capabilities.js";
 import { DEFAULT_MAX_TOKENS } from "../../../config/runtimeConfig.js";
-import { isObject } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../../utils/typeChecks.js";
 import { GLM_ANTHROPIC_PROVIDERS, EFFORT_LEVELS, effortToBudget } from "../../concerns/thinking.js";
 
 // Adaptive-thinking models (Fable/Mythos) do not support unsigned or default-

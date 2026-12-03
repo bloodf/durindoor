@@ -6,7 +6,7 @@ import { getThinkingLevels, getThinkingLevelsFromCapabilities, getOpencodeGoEffo
 import { PROVIDERS } from "../../../providers/index.js";
 import { FORMATS } from "../../formats.js";
 import { GLM_ANTHROPIC_PROVIDERS, budgetToLevel, effortToBudget, effortToThinkingLevel } from "../thinking.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 import { clampTierToSupported, resolveOpenAiEffort } from "./effortTiers.js";
 
 // Map a target wire-format to its native thinking format (when capability has none).

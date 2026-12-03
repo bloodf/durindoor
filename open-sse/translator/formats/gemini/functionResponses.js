@@ -1,5 +1,5 @@
 /** Function-result sanitation and turn grouping preserve unmatched data and no-op references. */
-import { isObject, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../../utils/typeChecks.js";
 import { isGemini4Model } from "../../../providers/capabilities.js";
 /**
  * Gemini documents a maximum function schema nesting depth of 32. Stop there

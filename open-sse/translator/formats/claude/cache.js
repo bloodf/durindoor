@@ -18,7 +18,7 @@
  */
 import { ROLE, CLAUDE_BLOCK } from "../../schema/index.js";
 import { resolveClaudeCacheTtl } from "../../../config/runtimeConfig.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 import { normalizeMessageContent } from "./history.js";
 
 export const CACHE_CONTROL_5M = { type: "ephemeral" };

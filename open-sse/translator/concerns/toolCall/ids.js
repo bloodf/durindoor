@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 import { FORMATS } from "../../formats.js";
 import { coerceResponsesArguments, buildDeclaredToolTypes, resolveDeclaredCustom } from "../../formats/responsesApi.js";
 

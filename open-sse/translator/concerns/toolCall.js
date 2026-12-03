@@ -12,13 +12,16 @@
 //   claudeToolType.js Claude `type: "custom"` provider quirks
 //
 // The request-path order is owned by the callers (translator/index.js,
-// handlers/chatCore.js), not by this facade. ensureToolCallIds always runs
-// before the pairing layer, because pairing matches by ID and an ID-less result
-// must first be bound, in encounter order, to its turn's oldest unclaimed call.
-// Orphan salvage/strip and displaced-result repair run between those steps
-// according to each caller's route. normalizeOpenAIToolNames runs last on
-// OpenAI-bound bodies; its alias map is chained with composeToolNameMaps and
-// reversed on the response path by the restore* helpers.
+// handlers/chatCore.js), not by this facade. Both entry sequences run
+// ensureToolCallIds before the pairing layer, because pairing matches by ID and
+// an ID-less result must first be bound, in encounter order, to its turn's
+// oldest unclaimed call. The order of pairing and orphan salvage differs:
+// translator/index.js repairs displaced results and fills missing ones before
+// it salvages orphans (salvage is skipped for Gemini-family sources), while
+// handlers/chatCore.js salvages orphans before it fills missing responses.
+// normalizeOpenAIToolNames runs last on OpenAI-bound bodies; its alias map is
+// chained with composeToolNameMaps and reversed on the response path by the
+// restore* helpers.
 
 export {
   createToolNameAliaser,

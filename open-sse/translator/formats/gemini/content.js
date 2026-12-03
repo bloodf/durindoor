@@ -1,5 +1,5 @@
 /** Content/media conversion preserves part order, URI fidelity and legacy inline-data aliases. */
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { parseDataUri } from "../../concerns/image.js";
 import { DEFAULT_IMAGE_MIME, OPENAI_BLOCK } from "../../schema/index.js";
 function remoteImageMimeType(url) {

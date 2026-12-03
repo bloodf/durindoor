@@ -23,7 +23,7 @@ import { isValidClaudeSignature } from "../../utils/claudeSignature.js";
 import { fixMissingToolResponses } from "../concerns/toolCall.js";
 import { normalizeToolSchema, normalizeToolParameters, sanitizeToolSchemaParameters } from "../concerns/toolSchema.js";
 
-import { isBoolean, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../../utils/typeChecks.js";
 
 // Helpers own stateless conversions; entry points retain ordered request/turn orchestration.
 import { collectKnownCallIds, stripOrphanedToolOutputs, restoreContinuationToolCalls, pairHistoricalToolCalls, lowerCustomToolHistory } from "./openai-responses/history.js";

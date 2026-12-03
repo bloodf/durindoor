@@ -9,7 +9,7 @@ import {
 import { toClaudePromptUsage, toResponsesUsage } from "../concerns/usage.js";
 import { buildGeminiUsageMetadata } from "./geminiUsageMetadata.js";
 import { CLAUDE_BLOCK, CLAUDE_STOP, GEMINI_FINISH, MODEL_FALLBACK, OPENAI_FINISH, RESPONSES_ITEM, ROLE } from "../schema/index.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { isCodexMultiAgentPlaintextTool } from "../concerns/codexMultiAgent.js";
 
 function parseArgs(value) {

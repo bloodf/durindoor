@@ -1,5 +1,5 @@
 /** Reference expansion: legacy tool schemas mutate; structured output copies and rejects unsafe expansion. */
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 // Resolve $ref pointers in-place before removing unsupported keywords.
 // Supports #/$defs/<name> and #/definitions/<name> (JSON Schema draft-07 / 2020-12).
 // Circular/deeply-nested refs are guarded by a max depth to prevent infinite recursion.

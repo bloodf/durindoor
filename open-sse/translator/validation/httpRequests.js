@@ -1,6 +1,6 @@
 /** Inbound HTTP guards own client error envelopes and response construction.
  * They perform no routing, body reads or outbound payload mutation. */
-import { isNumber, isObject, isString, runtimeTypeName } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString, runtimeTypeName } from "../../utils/typeChecks.js";
 
 // ---------------------------------------------------------------------------
 // Inbound HTTP-layer validators (OmniRoute O-A port).

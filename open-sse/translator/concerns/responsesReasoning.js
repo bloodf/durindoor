@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 /**
  * Move the translator's flat `reasoning_effort` into the `reasoning.effort`

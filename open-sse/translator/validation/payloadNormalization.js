@@ -1,6 +1,6 @@
 /** In-place outbound sanitation, independent of the optional validation gate.
  * Only root metadata is stripped; nested provider data retains its identity. */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 export const INTERNAL_KEYS = Object.freeze([
 "_toolNameMap",

@@ -7,7 +7,7 @@ import { getOpencodeGoEffortTiers } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { FORMATS } from "../formats.js";
 import { parseSuffix } from "./thinkingSuffix.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { extractThinking } from "./thinkingUnified/intent.js";
 import { assertDeclaredEffortsCanReason, normalizeToDeclaredTiers } from "./thinkingUnified/effortTiers.js";
 import { resolveFormat, toLevel, stripAll, applyFormat } from "./thinkingUnified/native.js";

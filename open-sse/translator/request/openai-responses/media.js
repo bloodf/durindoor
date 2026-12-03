@@ -5,7 +5,7 @@ import { OPENAI_BLOCK, RESPONSES_ITEM } from "../../schema/index.js";
 import { responsesImageUrl } from "../../formats/responsesApi.js";
 import { parseDataUri } from "../../concerns/image.js";
 import { collapseTextParts } from "../../concerns/message.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 /**
  * Lower tool-output content parts without serializing away typed media. Native

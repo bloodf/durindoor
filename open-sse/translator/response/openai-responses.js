@@ -17,7 +17,7 @@ import { isInternalReasoningPlaceholder } from "../../utils/reasoningPlaceholder
 import { normalizeArrayContentDelta } from "../../utils/arrayContentDelta.js";
 import { RESPONSES_ITEM, MODEL_FALLBACK } from "../schema/index.js";
 import { isUpstreamErrorObject } from "../concerns/finishReason.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { replaceRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 import { createEventEmitter, completedUsage, sendTerminal } from "./openai-responses/eventsUsage.js";
 import { startReasoning, reopenReasoning, emitReasoningDelta, closeReasoning, emitMessageContent, closeMessage } from "./openai-responses/itemLifecycle.js";

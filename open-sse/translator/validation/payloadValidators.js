@@ -1,7 +1,7 @@
 /** Target-wire shape checks append ordered errors without normalizing or stripping.
  * The facade owns root checks, leak detection and target dispatch. */
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 const OPENAI_ROLES = new Set([
 ROLE.USER,

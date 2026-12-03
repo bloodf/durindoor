@@ -6,7 +6,7 @@ import { extractTextContent } from "./textContent.js";
 export const REASONING_PART_SEPARATOR = "\n\n";
 
 // Build OpenAI delta carrying reasoning_content (optional leading assistant role)
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 export function reasoningDelta(text, withRole = false) {
   return withRole ?
   { role: ROLE.ASSISTANT, reasoning_content: text } :

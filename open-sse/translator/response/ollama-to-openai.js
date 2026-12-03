@@ -17,7 +17,7 @@ import { toOpenAIFinish } from "../concerns/finishReason.js";
  * {"id": "...", "object": "chat.completion.chunk", "created": 123, "model": "...",
  *  "choices": [{"index": 0, "delta": {"content": "..."}, "finish_reason": null}]}
  */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 export function ollamaToOpenAIResponse(chunk, state) {
   if (!chunk || !isObject(chunk)) return null;
 

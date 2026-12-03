@@ -167,7 +167,8 @@ describe("registration identity", () => {
       alias: "ucd",
       category: "apikey",
       transport: { baseUrl: "https://api.uncensored.com/api/v1/chat/completions" },
-      serviceKinds: ["llm"],
+      // register-wave3-uc-video-image adds its native media kinds behind llm.
+      serviceKinds: ["llm", "image", "video"],
     });
   });
 

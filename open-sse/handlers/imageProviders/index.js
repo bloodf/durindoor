@@ -37,6 +37,7 @@ import { pollinationsImageAdapter } from "../../services/providerParity/native-p
 import { sensenovaImageAdapter } from "../../services/providerParity/native-sensenova-image/index.js";
 import { maxaiImageAdapter } from "../../services/providerParity/native-maxai-image/index.js";
 import { dashscopeRegionalImageAdapters } from "../../services/providerParity/native-dashscope-image/index.js";
+import { ucImageAdapter } from "../../services/providerParity/native-uc-video-image/index.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
@@ -123,6 +124,10 @@ export const IMAGE_ADAPTERS = createMediaRegistry({
   "qwen-cloud": dashscopeRegionalImageAdapters["qwen-cloud"],
   "qwen-cloud-token-plan": dashscopeRegionalImageAdapters["qwen-cloud-token-plan"],
   "bailian-coding-plan": dashscopeRegionalImageAdapters["bailian-coding-plan"],
+  // UC Direct metered REST images: one bounded, never-replayed POST to
+  // api.uncensored.com with the selected uai_ key (X-api-key); chat unchanged.
+  "uc-direct": ucImageAdapter,
+  ucd: ucImageAdapter,
 });
 
 export function getImageAdapter(provider) {

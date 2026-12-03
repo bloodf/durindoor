@@ -90,7 +90,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { resolveProviderPrefix, isCustomProviderId } = await import("@/shared/utils/providerPrefix.js");
 const { normalizeLiveModel, normalizeStaticModel, groupModelsByProvider } =
   await import("@/app/(dashboard)/dashboard/playground/playgroundHelpers.js");

@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}), saveRequestDetail: runtimeVi.fn(async () => {}), saveRequestUsage: runtimeVi.fn(async () => {}), trackPendingRequest: runtimeVi.fn(), finishActiveSession: runtimeVi.fn(), updateProviderConnection: runtimeVi.fn(), getSettings: runtimeVi.fn(), resolveConnectionTimeoutMs: runtimeVi.fn(), formatRequestLine: runtimeVi.fn() };
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
@@ -18,7 +20,7 @@ function controlled() {
 }
 
 function translate(sourceFormat) {
-  return createSSETransformStreamWithLogger(FORMATS.OPENAI, sourceFormat, "openrouter", null, null, "m");
+  return createSSETransformStreamWithLogger(FORMATS.OPENAI, sourceFormat, "openrouter", null, null, "m", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
 }
 
 describe("decolua/9router#4376 - translate mode relays SSE comment heartbeats", () => {

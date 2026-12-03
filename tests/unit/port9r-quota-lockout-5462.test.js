@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it } from "vitest";
 import { detectQuotaExhaustion, filterAvailableAccounts, isQuotaLockoutActive } from "../../open-sse/services/accountFallback.js";
 
@@ -25,7 +26,7 @@ vi.mock("@/lib/usageDb.js", () => ({ appendRequestLog: vi.fn(), saveRequestDetai
 
 it("returns 429 for an HTTP 200 quota error without marking the request successful", async () => {
   const onRequestSuccess = vi.fn();
-  const result = await handleNonStreamingResponse({
+  const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(JSON.stringify({ error: { message: "quota exceeded", reset_at: "2099-01-01T00:00:00Z" } }), { status: 200, headers: { "content-type": "application/json" } }),
     provider: "openai", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI,
     body: { model: "test", messages: [] }, stream: false, streamToClient: false,
@@ -63,7 +64,7 @@ it("preserves a concurrent manual schedule when an automatic lock is written", a
 });
 
 it("detects a quota error in a buffered event-stream before returning a response", async () => {
-  const result = await handleNonStreamingResponse({
+  const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response('data: {"error":{"message":"quota exceeded"}}\n\ndata: [DONE]\n\n', { status: 200, headers: { "content-type": "text/event-stream" } }),
     provider: "openai", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI,
     body: { model: "test", messages: [] }, stream: false, streamToClient: false,

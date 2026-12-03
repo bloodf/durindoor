@@ -16,6 +16,10 @@ import { fishAudioTtsAdapter } from "../../services/providerParity/native-fishau
 import { huggingfaceTtsAdapter } from "../../services/providerParity/native-huggingface-tts/index.js";
 import { hyperbolicTtsAdapter } from "../../services/providerParity/native-hyperbolic-tts/index.js";
 import { xiaomiMimoTtsAdapter } from "../../services/providerParity/native-xiaomi-tts/index.js";
+import { grokCliTtsAdapter } from "../../services/providerParity/native-grok-cli-tts-stt/index.js";
+import { nanogptDocumentedTtsAdapter } from "../../services/providerParity/native-nanogpt-tts-stt/index.js";
+import { pollinationsTtsAdapter } from "../../services/providerParity/native-pollinations-tts-stt/index.js";
+import { sonioxTtsAdapter } from "../../services/providerParity/native-soniox-tts-stt/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
 
@@ -51,6 +55,17 @@ export const TTS_ADAPTERS = createMediaRegistry({
   hyp: hyperbolicTtsAdapter,
   // API key connections only; a Xiaomi account session is refused before submit.
   "xiaomi-mimo": xiaomiMimoTtsAdapter,
+  // register-wave2-tts-stt. Grok CLI: the OAuth access token (refreshed by the
+  // route before dispatch) and the Grok CLI identity on https://api.x.ai only.
+  "grok-cli": grokCliTtsAdapter,
+  // NanoGPT documented containers (pcm included) on https://nano-gpt.com only.
+  nanogpt: nanogptDocumentedTtsAdapter,
+  // Pollinations needs a real selected key; lookups do not resolve aliases, so
+  // the short id shares the same instance.
+  pollinations: pollinationsTtsAdapter,
+  pol: pollinationsTtsAdapter,
+  // Soniox real-time speech on https://tts-rt.soniox.com only.
+  soniox: sonioxTtsAdapter,
 });
 
 export function getTtsAdapter(provider) {

@@ -28,7 +28,9 @@ const CREDENTIALED_PROVIDERS = new Set(
 
 // Submit-and-poll speech providers: a stored sign-in is refreshed before each job,
 // and the client's named response_format reaches the adapter (never an upstream body).
-const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour"]);
+// Grok CLI speech sends the OAuth access token itself, so the selected
+// connection is renewed before the request (an expired token is refused unsent).
+const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour", "grok-cli"]);
 // Adapters that refuse a response_format they cannot produce: they need the
 // format the client named, not the route's mp3 default. Vertex mints its own
 // Google token per request, so it is not in the refresh set above. Kie returns
@@ -36,7 +38,9 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour"]);
 // The #2034 native speech adapters validate the named container the same way:
 // Deepgram and Hyperbolic mp3/json, Fish Audio wav/pcm/mp3/opus, HuggingFace
 // json or the model's own container, Xiaomi MiMo mp3/wav/json.
-const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo"]);
+// register-wave2-tts-stt: NanoGPT, Pollinations and Soniox resolve the named
+// container against their documented list and refuse the rest before submit.
+const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox"]);
 
 async function handleTtsHandler(request) {
   await captureRequestBillingEpoch(request);
@@ -231,10 +235,16 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
         credentials?.lastError || `No credentials for provider: ${provider}`,
       );
     }
-    const coreOptions = { ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, language, signal: request.signal };
-    return handleTtsCore(coreOptions).then((result) => result.success
-      ? recordSuccess(result, credentials)
-      : errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed"));
+    const coreOptions = { ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal };
+    return handleTtsCore(coreOptions).then((result) => {
+      if (result.success) return recordSuccess(result, credentials);
+      // A keyless-capable provider (Pollinations) may still have sent the text
+      // on the selected key: record that once and stop combo replay.
+      if (result.acceptedJob) {
+        return recordAcceptedTts({ ...result, response: result.response || errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed") }, credentials);
+      }
+      return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed");
+    });
   }
 
   // Credentialed providers — fallback loop (same pattern as embeddings).
@@ -269,7 +279,7 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
     async runAttempt(selected) {
     log.info("AUTH", `\x1b[32mUsing ${provider} account: ${selected.connectionName}\x1b[0m`);
 
-    // A RenderHour plan sign-in is refreshed before its job is submitted.
+    // A RenderHour plan sign-in and a Grok CLI OAuth token are refreshed before submit.
     const credentials = REFRESHED_BEFORE_DISPATCH.has(provider) ? await checkAndRefreshToken(provider, selected) : selected;
     const dispatch = credentialDispatchSnapshot(credentials);
     const result = await handleTtsCore({ ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal });

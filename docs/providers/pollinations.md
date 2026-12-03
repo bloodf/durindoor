@@ -1,4 +1,4 @@
-# Pollinations images
+# Pollinations images and audio
 
 The existing Pollinations connection (`pollinations`, alias `pol`) serves image
 generation on `POST /v1/images/generations` through a native adapter. Chat is
@@ -52,3 +52,32 @@ started.
 A refused key returns 401 or 403. Spent credit returns 402 and marks only the
 selected connection; a rate limit returns 429 with its reset when the provider
 gives one. Error messages never echo the key or the provider's own error text.
+
+## Speech and transcription
+
+| Kind | Endpoint | Models |
+| --- | --- | --- |
+| Speech | `POST /v1/audio/speech` | `pollinations/default` (also `pol/default`) |
+| Transcription | `POST /v1/audio/transcriptions` | `pollinations/whisper` (also `pol/whisper`) |
+
+Audio needs a saved Pollinations API key on the selected connection. Without
+one, or with a placeholder key, the request is refused before anything is
+sent; keyless chat and images are unchanged. The list is static and is not
+inferred from the chat model list.
+
+Speech sends one request to `https://gen.pollinations.ai/v1/audio/speech`.
+The voice is `voice` or a `model/voice` suffix (default `alloy`).
+`response_format` is `mp3` (the default), `opus`, `ogg`, `aac`, `flac`,
+`wav` or `json`. Text is limited to 256 KiB and audio to 50 MiB; one request
+waits at most 2 minutes.
+
+Transcription sends one multipart request to
+`https://gen.pollinations.ai/v1/audio/transcriptions` with a file of at most
+25 MiB. `response_format` is `json`, `text` or `verbose_json`. One request
+waits at most 5 minutes. Translations are not available.
+
+The key is sent as `Authorization: Bearer <key>` to
+`https://gen.pollinations.ai` only and redirects are refused. Usage counts
+input characters for speech and audio seconds when reported for
+transcription; cost is unknown. A request whose outcome is unknown after the
+send is recorded once on the selected connection and never retried.

@@ -38,6 +38,7 @@ import { sensenovaImageAdapter } from "../../services/providerParity/native-sens
 import { maxaiImageAdapter } from "../../services/providerParity/native-maxai-image/index.js";
 import { dashscopeRegionalImageAdapters } from "../../services/providerParity/native-dashscope-image/index.js";
 import { ucImageAdapter } from "../../services/providerParity/native-uc-video-image/index.js";
+import { syntxImageAdapter } from "../../services/providerParity/native-syntx-media/index.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
@@ -128,6 +129,13 @@ export const IMAGE_ADAPTERS = createMediaRegistry({
   // api.uncensored.com with the selected uai_ key (X-api-key); chat unchanged.
   "uc-direct": ucImageAdapter,
   ucd: ucImageAdapter,
+  // Unofficial SYNTX web session, not live qualified (OmniRoute c71f0065, MIT):
+  // one generate submit on https://api.syntx.ai with the selected connection's
+  // JWT, then polling. A failure after the submit carries `acceptedJob`, so it
+  // is never replayed on another account. Dispatch only: the registry
+  // advertises no SYNTX image capability or model yet.
+  syntx: syntxImageAdapter,
+  stx: syntxImageAdapter,
 });
 
 export function getImageAdapter(provider) {

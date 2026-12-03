@@ -21,6 +21,7 @@ describe("monitoring widgets", () => {
   it("shows in-flight requests and recorded health, refreshes every 15 seconds and stops when paused", async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => payload }); vi.stubGlobal("fetch", fetch);
     await mount();
+    expect(fetch).toHaveBeenCalledWith("/api/monitoring", { cache: "no-store", signal: expect.any(AbortSignal) });
     expect(host.textContent).toContain("openai · gpt-5 · Primary");
     expect(host.textContent).toContain("99.4%");
     expect(host.textContent).toContain("321");
@@ -38,13 +39,25 @@ describe("monitoring widgets", () => {
   });
 
   it("reports a failed request and recovers on manual refresh", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: false, status: 503 }).mockResolvedValue({ ok: true, json: async () => payload }));
+    const json = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: false, status: 503, json }).mockResolvedValue({ ok: true, json: async () => payload }));
     await mount();
     expect(host.querySelector('[role="alert"]').textContent).toContain("HTTP 503");
+    expect(json).not.toHaveBeenCalled();
     expect(host.textContent).not.toContain("Online");
     await click("Refresh");
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain("Online");
+  });
+
+  it("reports malformed JSON and invalid snapshots", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => { throw new SyntaxError("Bad JSON"); } })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ runtime: {} }) }));
+    await mount();
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Bad JSON");
+    await click("Refresh");
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Invalid monitoring snapshot");
   });
 
   it("ignores a late response after navigation", async () => {

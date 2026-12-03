@@ -78,11 +78,13 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const {
-  handleChatCore,
   shouldDefaultAllowClassifier,
   buildDefaultAllowClaudeMessage,
   detectClassifierFormat,
 } = await import("../../open-sse/handlers/chatCore.js");
+// chatCore persists and reads settings only through the injected runtime; the
+// app binding supplies it, so the mocks above keep applying.
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const ALLOW_TEXT = "<block>no</block>";
 

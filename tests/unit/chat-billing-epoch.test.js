@@ -32,6 +32,7 @@ let saveUsageStats;
 let handleNonStreamingResponse;
 let handleForcedSSEToJson;
 let buildOnStreamComplete;
+let runtime;
 
 beforeEach(async () => {
   listeners = new Map(signals.map((signal) => [signal, new Set(process.listeners(signal))]));
@@ -54,6 +55,23 @@ beforeEach(async () => {
   ({ handleNonStreamingResponse } = await import("../../open-sse/handlers/chatCore/nonStreamingHandler.js"));
   ({ handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js"));
   ({ buildOnStreamComplete } = await import("../../open-sse/handlers/chatCore/streamingHandler.js"));
+  // The chat-core handlers persist, read settings and format the request line
+  // only through the injected runtime; the usageDb members stay the mocked ones.
+  const usageDb = await import("@/lib/usageDb.js");
+  const { getSettings, updateProviderConnection } = await import("@/lib/localDb.js");
+  const { resolveConnectionTimeoutMs } = await import("@/lib/providers/requestTimeout");
+  const { formatRequestLine } = await import("../../src/sse/utils/logger.js");
+  runtime = {
+    trackPendingRequest: usageDb.trackPendingRequest,
+    finishActiveSession: usageDb.finishActiveSession,
+    appendRequestLog: usageDb.appendRequestLog,
+    saveRequestDetail: usageDb.saveRequestDetail,
+    saveRequestUsage: usageDb.saveRequestUsage,
+    updateProviderConnection,
+    getSettings,
+    resolveConnectionTimeoutMs,
+    formatRequestLine,
+  };
 });
 
 afterEach(async () => {
@@ -80,7 +98,7 @@ it("rejects old chat callbacks after import but commits newly admitted usage onc
     provider: "chat-epoch-fixture", model: "chat-model", apiKey: secret,
     tokens: { prompt_tokens: 7, completion_tokens: 3 },
     endpoint: "/v1/chat/completions", connectionId: "account-a",
-    billingEpoch: auth.billingEpoch, usageEventId, silent: true,
+    billingEpoch: auth.billingEpoch, usageEventId, silent: true, runtime,
   });
   const old = await admit();
   expect(old.auth.ok).toBe(true);
@@ -120,6 +138,7 @@ function startCompletion(kind, auth, usageEventId) {
     requestStartTime: Date.now(), clientRawRequest: { endpoint: "/v1/chat/completions" },
     trackDone: vi.fn(), appendLog: vi.fn(),
     reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
+    runtime,
   };
   if (kind.startsWith("stream-")) {
     const callbacks = buildOnStreamComplete(context);

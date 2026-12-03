@@ -59,6 +59,7 @@ function PayloadMetadata({ detail }) {
 let providerNameCache = null;
 let providerNodesCache = null;
 
+// These JSON reads retain fetch: api.get skips parsing 204/205 bodies, unlike response.json().
 async function fetchProviderNames() {
   if (providerNameCache && providerNodesCache) {
     return { providerNameCache, providerNodesCache };

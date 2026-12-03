@@ -27,7 +27,9 @@ export default {
   transport: null,
   unsupported: true,
   unsupportedReason: GOOGLE_FLOW_UNSUPPORTED_REASON,
-  models: GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })),
+  // Every row states why it cannot be routed, so the catalog and discovery
+  // skip it (modelListCore) while /v1/video/generations still answers 501.
+  models: GOOGLE_FLOW_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video", routingUnavailableReason: GOOGLE_FLOW_UNSUPPORTED_REASON })),
   serviceKinds: ["video"],
   hidden: true,
 };

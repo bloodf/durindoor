@@ -84,9 +84,10 @@ describe("registration boundary", () => {
   it("adds stt to the existing provider, keeps TTS and leaves the KIE bare identifier on KIE", () => {
     expect(registry.sttConfig).toEqual({ ...ELEVENLABS_STT_CONFIG, translationModels: [] });
     expect(registry.sttConfig.yieldToBareIds).toBe(true);
-    expect(registry.serviceKinds).toEqual(["tts", "stt"]);
+    // register-native-14-music legitimately adds music to the same entry.
+    expect(registry.serviceKinds).toEqual(["tts", "stt", "music"]);
     expect(registry.ttsConfig.format).toBe("elevenlabs");
-    expect(registry.models).toEqual(ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+    expect(registry.models.filter((row) => row.kind === "stt")).toEqual(ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
     expect(KIE_STT_MODELS.some((row) => row.id === "elevenlabs/speech-to-text")).toBe(true);
     expect(registry.models.some((row) => row.id === "speech-to-text")).toBe(false);
     const core = readFileSync(new URL("../../open-sse/handlers/sttCore.js", import.meta.url), "utf8");

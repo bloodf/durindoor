@@ -4,10 +4,11 @@
 // every request is answered below, an unexpected one fails the test, and every
 // key is synthetic. Passing here says nothing about the live services.
 //
-// The generated registry (open-sse/providers/registry/index.js) is written by
-// a later unit, so the new provider entries are imported from their own files
-// and injected into AI_PROVIDERS exactly as the registry would project them.
-// Firecrawl is an existing entry and is read from the generated registry.
+// The generated registry (open-sse/providers/registry/index.js) now registers
+// the new provider entries (register-native-generated), so AI_PROVIDERS already
+// carries them; the test uses those registered entries and checks each equals
+// the projection of its own file. Firecrawl is an existing entry and is read
+// from the generated registry.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -218,16 +219,19 @@ const cases = [
 const ownerOf = (c) => c.owner || c.provider;
 const keyOf = (c) => `${ownerOf(c)}-selected`;
 
-// The projection buildProviderEntry gives a registry entry (only the fields
-// the search route reads), for the providers index.js does not list yet.
+// The new providers. register-native-generated lists them in index.js, so
+// they are no longer injected: the registered projection (buildProviderEntry)
+// must equal what this unit would have injected for the fields the search
+// route reads.
 const injected = cases.filter((c) => !c.existing).map(({ entry }) => entry);
 beforeAll(() => {
   for (const entry of injected) {
-    expect(AI_PROVIDERS[entry.id]).toBeUndefined();
-    AI_PROVIDERS[entry.id] = {
-      ...entry.display, id: entry.id, alias: entry.alias, serviceKinds: entry.serviceKinds, searchConfig: entry.searchConfig,
-      ...(entry.aliases ? { aliases: entry.aliases } : null), ...(entry.noAuth ? { noAuth: true } : null), authType: entry.authType,
-    };
+    const registered = AI_PROVIDERS[entry.id];
+    expect(registered, entry.id).toBeDefined();
+    expect(registered.id).toBe(entry.id);
+    expect(registered.alias).toBe(entry.uiAlias || entry.alias);
+    expect(registered.serviceKinds).toEqual(entry.serviceKinds);
+    expect(registered.searchConfig).toEqual(entry.searchConfig);
   }
 });
 
@@ -260,7 +264,6 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); fs.rmSync(m.dir, { recursive: true, force: true }); });
 afterAll(async () => {
-  for (const entry of injected) delete AI_PROVIDERS[entry.id];
   const db = globalThis._dbAdapter;
   const owned = [isolated.dir, m.dir].filter(Boolean).map((dir) => dir + path.sep);
   if (db?.file && owned.some((prefix) => db.file.startsWith(prefix))) {
@@ -292,10 +295,14 @@ describe("batch identity", () => {
   });
 
   it("appends the new providers without reusing an existing id or alias", () => {
+    // register-native-generated lists them in index.js: each is registered
+    // once, as its own entry, and no other entry reuses its id or aliases.
     for (const entry of injected) {
-      expect(REGISTRY.some((other) => other.id === entry.id)).toBe(false);
+      expect(REGISTRY.filter((other) => other.id === entry.id)).toEqual([entry]);
+      const others = REGISTRY.filter((other) => other !== entry);
+      expect(others.some((other) => other.id === entry.id)).toBe(false);
       for (const name of [entry.alias, ...(entry.aliases || [])]) {
-        expect(REGISTRY.some((other) => other.id === name || other.alias === name || other.uiAlias === name || other.aliases?.includes(name)), name).toBe(false);
+        expect(others.some((other) => other.id === name || other.alias === name || other.uiAlias === name || other.aliases?.includes(name)), name).toBe(false);
       }
     }
     expect(NATIVE_SEARCH_PROVIDER_IDS.toSorted()).toEqual(cases.map((c) => c.provider).toSorted());

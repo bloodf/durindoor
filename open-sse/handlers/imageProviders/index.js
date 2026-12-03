@@ -35,6 +35,7 @@ import { nanoGptImageAdapter } from "../../services/providerParity/native-nanogp
 import { pollinationsImageAdapter } from "../../services/providerParity/native-pollinations-image/index.js";
 import { sensenovaImageAdapter } from "../../services/providerParity/native-sensenova-image/index.js";
 import { maxaiImageAdapter } from "../../services/providerParity/native-maxai-image/index.js";
+import { dashscopeRegionalImageAdapters } from "../../services/providerParity/native-dashscope-image/index.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
@@ -112,6 +113,14 @@ export const IMAGE_ADAPTERS = createMediaRegistry({
   // Signed MaxAI web session (access token, device and user ids).
   maxai: maxaiImageAdapter,
   mx: maxaiImageAdapter,
+  // DashScope multimodal-generation on the four Alibaba-family identities:
+  // one bounded call per request to that identity's own fixed regional origin
+  // with the selected connection's key. Several identities list the same image
+  // ids, so the identity comes from the request's own provider prefix only.
+  alibaba: dashscopeRegionalImageAdapters.alibaba,
+  "qwen-cloud": dashscopeRegionalImageAdapters["qwen-cloud"],
+  "qwen-cloud-token-plan": dashscopeRegionalImageAdapters["qwen-cloud-token-plan"],
+  "bailian-coding-plan": dashscopeRegionalImageAdapters["bailian-coding-plan"],
 });
 
 export function getImageAdapter(provider) {

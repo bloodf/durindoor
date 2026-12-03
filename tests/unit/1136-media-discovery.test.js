@@ -182,6 +182,8 @@ describe("transport support per provider", () => {
     // handler exists, so the gateway cannot run it.
     expect(mediaTransportSupport("tts", "aws-polly")).toBe("unsupported");
     expect(mediaTransportSupport("image", "topaz")).toBe("supported");
+    // OrcaRouter declares the image kind but has no image adapter.
+    expect(mediaTransportSupport("image", "orcarouter")).toBe("unsupported");
     expect(mediaTransportSupport("embedding", "orcarouter")).toBe("unsupported");
   });
 
@@ -214,6 +216,7 @@ describe("discovery against the transport", () => {
   it("leaves out image rows of a provider without an image adapter", async () => {
     mocks.buildModelsList.mockResolvedValue([
       entry("topaz/topaz-enhance", { kind: "image" }),
+      entry("orcarouter/gpt-image-1", { kind: "image" }),
       entry("fal-ai/fal-ai/flux/schnell", { kind: "image" })
     ]);
     const candidates = await listMediaRouteCandidates("image", {});

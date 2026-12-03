@@ -2,11 +2,13 @@
 // (`X-Fal-Session-Id`). POST { input } sends one follow-up invocation through
 // the session's own `send` (validated there; 409 while an invocation is
 // pending, 410 after close); its reply arrives on the run route's event
-// stream. DELETE closes the session. Only the client key that opened a
-// session can reach it; any other caller gets 404.
+// stream. DELETE closes the session. Only the owner that opened a session
+// (resolveResourceOwner, as for Files/Batches) can reach it, plus the operator;
+// any other caller gets 404, and only the owner sees 410 after close.
 import { corsHeaders } from "@/lib/http/cors.js";
 import { getFalSession } from "@/lib/fal/sessions.js";
 import { admit } from "@/sse/services/admission.js";
+import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";
 import { enforceApiKeyModelPolicy } from "@/sse/services/apiKeyPolicy.js";
 import { readBoundedRequest } from "@/sse/utils/readBoundedRequest.js";
 import { withHttpRequestCorrelation, withRequestCorrelation } from "@/sse/utils/requestCorrelation.js";
@@ -24,8 +26,10 @@ const MAX_REQUEST_BYTES = FAL_HTTP_WEBSOCKET_LIMITS.maxInputBytes + 64 * 1024;
 async function session(request, params) {
   const { apiKey, auth, error } = await admit(request, { kind: "fal" });
   if (error) return { error };
+  const ownership = await resolveResourceOwner(request, auth);
+  if (!ownership.authorized) return { error: errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key") };
   const { id } = await params;
-  const found = getFalSession(id, auth.apiKeyId);
+  const found = getFalSession(id, ownership);
   if (!found) return { error: errorResponse(HTTP_STATUS.NOT_FOUND, "Fal session not found") };
   if (found.ended || found.connection.closed) return { error: errorResponse(HTTP_STATUS.GONE, "Fal WebSocket session has ended or expired") };
   return { apiKey, connection: found.connection };

@@ -8,6 +8,8 @@ export function useAutoPing(setQuotaVisibility) {
   const [autoPingMaps, setAutoPingMaps] = useState({ claude: {}, codex: {} });
   const [autoPingQueue] = useState(() => createLatestIntentQueue({
     write: async (_key, enabled, { connectionId }) => {
+      // This write needs strict success JSON but must not parse HTTP error bodies;
+      // the shared mutation client cannot combine those semantics.
       const response = await fetch(`/api/providers/${encodeURIComponent(connectionId)}/auto-ping`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

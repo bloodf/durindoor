@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 // Account-backed voice lists read through the caller's provider-account scope;
 // the public list calls the configured server address, never the request Host.
@@ -16,6 +17,11 @@ vi.mock("open-sse/handlers/ttsCore.js", () => ({
   fetchElevenLabsVoices: async (apiKey) => (await fetch("https://elevenlabs.test/v1/voices", { headers: { "xi-api-key": apiKey } })).json().then((data) => data.voices),
 }));
 vi.mock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "cli-token" }));
+
+// The no-application-key row is a verified dashboard operator session.
+vi.mock("@/lib/auth/dashboardSession", () => ({
+  verifyDashboardAuthToken: async (token) => token === "voice-scope-dashboard-session",
+}));
 
 const routes = {
   minimax: await import("@/app/api/media-providers/tts/minimax/voices/route.js"),
@@ -35,7 +41,7 @@ const headers = {
   unscoped: { authorization: "Bearer key-unscoped" },
   admin: { authorization: "Bearer key-admin" },
   cli: { "x-9r-cli-token": "cli-token" },
-  none: {},
+  none: { cookie: "auth_token=voice-scope-dashboard-session" },
 };
 const used = (fetchMock) => JSON.stringify(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.headers]));
 
@@ -59,7 +65,7 @@ describe.each(Object.keys(routes))("%s voice list", (provider) => {
     ];
     fetchMock.mockImplementation(async () => Response.json(upstream[provider]()));
   });
-  const get = (caller) => routes[provider].GET(new Request(`http://localhost/api/media-providers/tts/${provider}/voices`, { headers: headers[caller] }));
+  const get = (caller) => routes[provider].GET(new (caller === "none" ? NextRequest : Request)(`http://localhost/api/media-providers/tts/${provider}/voices`, { headers: headers[caller] }));
 
   it.each([["scoped", "secret-second"], ["unscoped", "secret-first"], ["admin", "secret-first"], ["cli", "secret-first"], ["none", "secret-first"]])("reads as %s with %s", async (caller, secret) => {
     expect((await get(caller)).status).toBe(200);

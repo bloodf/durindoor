@@ -66,7 +66,7 @@ docker compose up -d durindoor
 docker compose logs --tail 100 durindoor
 ```
 
-Compose mounts the named volume `durindoor-data` at `/app/data`. It does not define a DurinDoor health check. PostgreSQL profiles are optional and have their own volumes; follow the [Postgres runbook](../operations/postgres.mdx) before starting one.
+Compose mounts the named volume `durindoor-data` at `/app/data`. It defines a health check that requests `http://127.0.0.1:20128/api/livez` every 5 seconds, with a 5-second timeout and 10 retries. That endpoint reports process liveness only; it does not check the database or providers. PostgreSQL profiles are optional and have their own volumes; follow the [Postgres runbook](../operations/postgres.mdx) before starting one.
 
 The default `docker-compose.yml` does not require a PostgreSQL password. To start a PostgreSQL profile, download `docker-compose.postgres.yml` alongside it, set `POSTGRES_PASSWORD` in `.env`, and include both files. For example:
 

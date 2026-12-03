@@ -1,5 +1,5 @@
 import "./registerAll.js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { initState, translateRequest, translateResponse } from "../../open-sse/translator/index.js";
 import { CodexExecutor } from "../../open-sse/executors/codex.js";
@@ -8,6 +8,10 @@ import { responsesSearchToClaudeMessage } from "../../open-sse/translator/respon
 import { openAIResponsesBodyToClaude } from "../../open-sse/translator/response/openai-responses-nonstream.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { convertResponsesStreamToJson } from "../../open-sse/transformer/streamToJsonConverter.js";
+// The stream factory persists its request-log line through the injected
+// runtime; this fixture exercises no host persistence, so a local sink keeps
+// it hermetic.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
 const search = { type: "web_search_20250305", name: "web_search" };
 const request = () => ({ model: "requested", max_tokens: 100, messages: [{ role: "user", content: "Find it" }], tools: [{ name: "before", input_schema: { type: "object" } }, search, { name: "after", input_schema: { type: "object" } }] });
 const item = { id: "ws_1", type: "web_search_call", status: "completed", action: { type: "search", query: "find it", sources: [{ url: "https://example.test", title: "Example" }] } };
@@ -53,7 +57,7 @@ describe("Claude native search over Codex", () => {
   it("streams through the gateway with Claude event framing", async () => {
     const payload = events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
     const input = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(payload)); controller.close(); } });
-    const stream = input.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE, "codex", null, null, "requested", null, request()));
+    const stream = input.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE, "codex", null, null, "requested", null, request(), null, null, "off", null, null, null, false, false, runtime));
     const text = await new Response(stream).text();
     expect(text).toContain("event: content_block_start");
     expect(text).toContain("web_search_tool_result");

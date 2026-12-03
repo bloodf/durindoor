@@ -5,6 +5,7 @@ import {
   handleNonStreamingResponse,
   translateNonStreamingResponse,
 } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { CLAUDE_STOP, GEMINI_FINISH, GEMINI_ROLE, OPENAI_BLOCK, OPENAI_FINISH, ROLE } from "../../open-sse/translator/schema/index.js";
 import { HTTP_STATUS } from "../../open-sse/config/runtimeConfig.js";
@@ -322,6 +323,7 @@ describe("#1089 OpenAI Chat client conformance — terminals", () => {
       appendLog,
       onRequestSuccess,
       terminalProvenance: "upstream",
+      runtime: chatCoreRuntime,
     });
 
     expect(result.success).toBe(false);

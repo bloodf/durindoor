@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./registerAll.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -18,6 +19,7 @@ const common = {
   reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
   toolNameMap: null, trackDone: vi.fn(), appendLog: vi.fn(),
   onRequestSuccess: vi.fn(() => Promise.resolve()), terminalProvenance: "upstream",
+  runtime: chatCoreRuntime,
 };
 
 const chatUpstream = {

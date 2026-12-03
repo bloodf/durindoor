@@ -46,9 +46,7 @@ import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 import { getExecutor } from "../executors/index.js";
 import { raceCallerAbort } from "../executors/base.js";
 import { buildRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
-import { handleForcedSSEToJson } from "./chatCore/sseToJsonHandler.js";
-import { handleNonStreamingResponse } from "./chatCore/nonStreamingHandler.js";
-import { handleStreamingResponse, buildOnStreamComplete } from "./chatCore/streamingHandler.js";
+import { routeProviderResponse } from "./chatCore/responseRouting.js";
 import { acceptRequestsStream, resolveStreamFlag } from "./chatCore/streamFlag.js";
 import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
@@ -107,10 +105,7 @@ FORMATS.COMMANDCODE]
 );
 
 // SSE dialects without `choices[].delta`: only the buffered converter reads them.
-const BUFFERED_ONLY_SSE_FORMATS = new Set([
-FORMATS.OPENAI_RESPONSES,
-FORMATS.CLAUDE]
-);
+// The set itself lives with the response-routing stage that consults it.
 
 const NATIVE_TOP_LEVEL_STREAM_FORMATS = new Set([
 FORMATS.OPENAI_RESPONSES,
@@ -2145,94 +2140,45 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return withCompressionHeader(masked, compressionHeaderValue);
   };
 
-  // Provider forced streaming, or answered with SSE the non-stream handler
-  // cannot parse, but the client wants JSON. Compact requests keep their own
-  // path: their result is not a completed Responses stream.
-  const unrequestedSSE = !isCompactRequest && BUFFERED_ONLY_SSE_FORMATS.has(providerResponseFormat) &&
-    (providerResponse.headers.get("content-type") || "").includes("text/event-stream");
-  if (!clientRequestedStreaming && (providerRequiresStreaming || unrequestedSSE)) {
-    try {
-      const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, toolNameMap, trackDone, appendLog, signal: providerSignal, credentials });
-      if (result) return await finalizeResponse(await finalizeBufferedResult(result));
-      // Compatible chat clients that omit stream — or explicitly ask for
-      // `stream: false` — expect JSON, even if a stream-only provider
-      // unexpectedly answered with a JSON completion. The upstream request
-      // already went out with the provider-required `stream: true`, so only
-      // the client-facing response changes here: the coherent JSON
-      // completion replaces the SSE an empty terminal used to produce.
-      // Other endpoint contracts stay on their existing paths.
-      const path = String(clientRawRequest?.endpoint || "").split(/[?#]/, 1)[0].replace(/\/+$/, "");
-      const clientAskedForJson = streamWasOmitted || clientRequestedNonStreaming;
-      if (sourceFormat === FORMATS.OPENAI && path.endsWith("/v1/chat/completions") &&
-          clientAskedForJson && (providerResponse.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
-        stream = false;
-      }
-    } catch (error) {
-      return failPostResponseHandling(error);
-    }
-  }
-
-  // True non-streaming response. When the client asked for streaming but the
-  // provider forced non-streaming upstream, synthesize SSE bytes from the JSON
-  // body inside handleNonStreamingResponse so the SSE client contract holds.
-  if (!stream) {
-    const streamToClient = clientRequestedStreaming === true;
-    try {
-      const result = await handleNonStreamingResponse({ ...sharedCtx, stream, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, claudeCloaked, trackDone, appendLog, streamToClient, signal: providerSignal, credentials });
-      return await finalizeResponse(await finalizeBufferedResult(result));
-    } catch (error) {
-      return failPostResponseHandling(error);
-    }
-  }
-
-  // Streaming response
-  const callbacks = buildOnStreamComplete({ ...sharedCtx, credentials });
-  const { onCoherentTerminal, streamDetailId } = callbacks;
-  const onStreamAbandoned = (reason, snapshot) => {
-    if ((cookieAccepted && !cookieCompleted) || selectedAccepted) {
-      void recordCookieUnknown();
-      // Partial token estimates are not a second, measured usage event.
-      return callbacks.onStreamAbandoned(reason, snapshot ? { ...snapshot, usage: null } : null);
-    }
-    return callbacks.onStreamAbandoned(reason, snapshot);
-  };
-  const settleCookieStream = (args) => {
-    if (cookieCompleted && !args[0]?.upstreamError) return callbacks.onStreamComplete(...args);
-    void recordCookieUnknown();
-    return callbacks.onStreamAbandoned("unknown_outcome");
-  };
-  const onStreamComplete = (...args) => {
-    // A selected provider already returned HTTP 2xx. An in-band upstream error
-    // is the one unknown receipt. A coherent finish keeps its ordinary usage row.
-    if (!cookieAccepted && selectedAccepted && args[0]?.upstreamError) {
-      void recordCookieUnknown();
-      return callbacks.onStreamAbandoned("unknown_outcome");
-    }
-    if (!cookieAccepted) return callbacks.onStreamComplete(...args);
-    if (args[0]?.upstreamError) return settleCookieStream(args);
-    // The stream transform's flush calls this first and only then, in the same synchronous
-    // flush, fires the deferred coherent-terminal success (stream.js upstreamTerminal.finalize),
-    // which sets cookieCompleted. Decide one microtask later so a coherent success keeps its
-    // ordinary usage row and only an incoherent end becomes the single unknown receipt.
-    queueMicrotask(() => {
-      try { settleCookieStream(args); } catch { log?.warn?.("USAGE", `${provider} stream accounting not recorded`); }
-    });
-  };
-  abandonStreamingDetail = onStreamAbandoned;
-  try {
-    const result = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, claudeCloaked, streamController, onStreamComplete, onStreamAbandoned, onCoherentTerminal, streamDetailId, signal: providerSignal, credentials });
-    if (cookieAccepted) {
-      // Carry accepted-work provenance as internal metadata. The public success/early-EOF
-      // consumer still needs the narrowly scoped repair recorded in the #2034 report.
-      result.upstreamPartialOutput = true;
-      result.response.upstreamPartialOutput = true;
-      if (!result?.success) await recordCookieUnknown();
-    }
-    if (!result?.success) await settleQuota(false, "stream_error");
-    return await finalizeResponse(claudeFast ? { ...result, claudeFast, claudeRequestScoped: !result.success } : result);
-  } catch (error) {
-    return failPostResponseHandling(error);
-  }
+  // The response-routing stage dispatches the upstream response and finalizes
+  // the result. The cookie accounting flags are read through getters because the
+  // stream can still complete them, and the streaming abandon hook is handed
+  // back so the disconnect/error callbacks above can finalize the placeholder row.
+  return await routeProviderResponse({
+    runtime,
+    sharedCtx,
+    providerResponse,
+    providerResponseFormat,
+    sourceFormat,
+    clientRawRequest,
+    isCompactRequest,
+    clientRequestedStreaming,
+    clientRequestedNonStreaming,
+    providerRequiresStreaming,
+    streamWasOmitted,
+    stream,
+    userAgent,
+    reqLogger,
+    toolNameMap,
+    claudeCloaked,
+    streamController,
+    credentials,
+    providerSignal,
+    provider,
+    log,
+    claudeFast,
+    trackDone,
+    appendLog,
+    finalizeResponse,
+    finalizeBufferedResult,
+    failPostResponseHandling,
+    recordCookieUnknown,
+    settleQuota,
+    getCookieAccepted: () => cookieAccepted,
+    getSelectedAccepted: () => selectedAccepted,
+    getCookieCompleted: () => cookieCompleted,
+    setAbandonStreamingDetail: (abandon) => { abandonStreamingDetail = abandon; },
+  });
 }
 
 // Minimal Claude message the auto-mode classifier parses as ALLOW. Newer

@@ -1,4 +1,4 @@
-// Staged only. Key-scoped model list for the OpenAI-style TTOken catalogue named in
+// Key-scoped model list for the OpenAI-style TTOken catalogue named in
 // MIT-licensed OmniRoute PR #21441, src/app/api/providers/[id]/models/discovery/providerSets.ts
 // at 7ec5270551bdda0c0a692c7aea9b9ee0fd0ccc77.
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";

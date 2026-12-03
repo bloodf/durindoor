@@ -1,12 +1,34 @@
 // TTOken (#2034) contracts through production code with a mocked transport and synthetic keys.
-// The staged definition is injected into the runtime maps; nothing here registers it.
-// Upstream behaviour (wire bodies, error bodies) is synthetic: no live TTOken evidence exists.
+// Registered by register-wave3-ttoken. Upstream behaviour (wire bodies, error bodies) is
+// synthetic: no live TTOken evidence exists.
+import fs from "node:fs";
 import { createServer } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 
 // Captured before proxyFetch patches the global, for the loopback redirect checks.
 const nativeFetch = vi.hoisted(() => globalThis.fetch);
+
+// A throwaway SQLite data dir for the /v1/models checks, set before any module reads DATA_DIR.
+const dataDir = await vi.hoisted(async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-ttoken-"));
+  process.env.DATA_DIR = directory;
+  process.env.DURINDOOR_DATABASE_ENGINE = "sqlite";
+  return directory;
+});
+
+// The generated registry index is written by a later unit. Inject the new entry where
+// the generator puts it: code-point order of ttoken.js, between trustedrouter.js and twinmind.js.
+vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
+  const registry = await original();
+  const { default: ttoken } = await import("../../open-sse/providers/registry/ttoken.js");
+  const rest = registry.default.filter((entry) => entry.id !== ttoken.id);
+  const at = rest.findIndex((entry) => entry.id === "twinmind");
+  return { ...registry, default: [...rest.slice(0, at), ttoken, ...rest.slice(at)] };
+});
 
 vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: vi.fn(async () => ({})) }));
 vi.mock("@/lib/usageDb.js", () => ({
@@ -15,7 +37,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 import { saveRequestUsage } from "@/lib/usageDb.js";
-import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/providers";
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import { normalizeModel } from "../../open-sse/providers/models/schema.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
@@ -43,7 +65,7 @@ const PNG = "iVBORw0KGgo=";
 const USAGE = { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 };
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-// The transport register-native-19 must produce, including the probe quirk from the handoff.
+// The registered transport, including the probe quirk from the handoff.
 const TRANSPORT = { ...staged.transport, format: "openai", authType: "apikey", quirks: { validationChatFallback: false } };
 
 const json = (body, status = 200, headers = {}) =>
@@ -85,27 +107,13 @@ const claude = (requested, body, extra) => chat(requested, { max_tokens: 64, ...
 const hi = { messages: [{ role: "user", content: "hi" }] };
 const events = (text) => text.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));
 
-const previous = {};
 let restoreFetch;
 beforeAll(() => {
-  const inject = (target, key, value) => {
-    previous[key] ??= [];
-    previous[key].push([target, Object.hasOwn(target, "ttoken"), target.ttoken]);
-    target.ttoken = value;
-  };
-  inject(PROVIDERS, "runtime", TRANSPORT);
-  inject(PROVIDER_MODELS, "models", staged.models.map(normalizeModel));
-  inject(AI_PROVIDERS, "catalog", staged);
   restoreFetch = __setOriginalFetchForTesting(upstream);
 });
 afterAll(() => {
   restoreFetch();
-  for (const entries of Object.values(previous)) {
-    for (const [target, existed, value] of entries) {
-      if (existed) target.ttoken = value;
-      else delete target.ttoken;
-    }
-  }
+  fs.rmSync(dataDir, { recursive: true, force: true });
 });
 beforeEach(() => {
   upstream.mockReset().mockImplementation(async (url) => { throw new Error(`unmocked upstream request: ${url}`); });
@@ -138,7 +146,8 @@ describe("TTOken model ids", () => {
   });
 
   it("claims no existing prefix and leaves bare and vendor-prefixed routing alone", async () => {
-    for (const entry of REGISTRY) {
+    expect(REGISTRY.filter((entry) => entry.id === "ttoken")).toEqual([staged]);
+    for (const entry of REGISTRY.filter((candidate) => candidate !== staged)) {
       expect([entry.id, entry.alias, entry.uiAlias, ...(entry.aliases || [])]).not.toContain("ttoken");
     }
     expect(await getModelInfoCore("deepseek-v4.1-flash", {})).toEqual({ provider: "openrouter", model: "deepseek-v4.1-flash" });
@@ -412,7 +421,7 @@ describe("TTOken staged key-scoped discovery", () => {
   });
 });
 
-describe("TTOken existing shared lanes after injection", () => {
+describe("TTOken existing shared lanes", () => {
   it.each([[200, true], [401, false], [403, false], [429, false], [302, false]])(
     "validates a key only against the authenticated model list (%i)",
     async (status, valid) => {
@@ -431,14 +440,15 @@ describe("TTOken existing shared lanes after injection", () => {
   });
 
   it("would send a billable chat probe on 429 without the required quirk", async () => {
-    const { quirks, ...withoutQuirk } = TRANSPORT;
+    const registered = PROVIDERS.ttoken;
+    const { quirks, ...withoutQuirk } = registered;
     PROVIDERS.ttoken = withoutQuirk;
     try {
       const fetcher = vi.fn(async () => json({}, 429));
       await probeRegistryProvider("ttoken", KEY_A, fetcher);
       expect(fetcher.mock.calls.map(([url]) => url)).toEqual([MODELS, CHAT]);
     } finally {
-      PROVIDERS.ttoken = TRANSPORT;
+      PROVIDERS.ttoken = registered;
     }
   });
 
@@ -464,23 +474,95 @@ describe("TTOken existing shared lanes after injection", () => {
   });
 });
 
-// register-native-19: these describe today's gaps. Replace each with its positive form
-// when the matching prerequisite in the handoff lands.
-describe("TTOken staging-only state", () => {
-  it("is not registered", () => {
-    expect(REGISTRY.some((entry) => entry.id === "ttoken")).toBe(false);
+describe("TTOken registration", () => {
+  it("is registered with the probe quirk, the chat lane and its seed models", () => {
+    expect(REGISTRY.find((entry) => entry.id === "ttoken")).toBe(staged);
+    expect(PROVIDERS.ttoken).toMatchObject(TRANSPORT);
+    expect(PROVIDERS.ttoken.quirks).toEqual({ validationChatFallback: false });
+    expect(AI_PROVIDERS.ttoken).toMatchObject({ id: "ttoken", alias: "ttoken", authType: "apikey" });
+    expect(APIKEY_PROVIDERS.ttoken).toBe(AI_PROVIDERS.ttoken);
+    expect(PROVIDER_MODELS.ttoken.map(({ id }) => id)).toEqual(staged.models.map(normalizeModel).map(({ id }) => id));
+    for (const field of ["executor", "transports", "oauth", "priority", "pricing", "freeTier", "color"]) expect(staged).not.toHaveProperty(field);
+    expect(staged.display).not.toHaveProperty("color");
+    expect(staged.models.some((model) => model.capabilities?.vision || model.vision)).toBe(false);
   });
 
-  it("still uses the generic discovery that ignores cancellation and sets no redirect mode", async () => {
-    upstream.mockResolvedValueOnce(json({ data: [] }));
-    const result = await fetchConnectionModels({ id: "a", provider: "ttoken", apiKey: KEY_A }, { signal: AbortSignal.abort() });
-    expect(result.models).toEqual([]);
-    expect(sent().init.redirect).toBeUndefined();
-    expect(sent().init.cache).toBeUndefined();
-    expect(sent().init.signal.aborted).toBe(false);
+  it("discovers connection models through the TTOken reader with the caller's signal and proxy route", async () => {
+    expect(await fetchConnectionModels({ id: "a", provider: "ttoken", apiKey: KEY_A }, { signal: AbortSignal.abort() })).toEqual({ error: "TTOken model discovery was cancelled", status: 499 });
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(json({ data: [{ id: "vendor/a-only" }] }));
+    const client = new AbortController();
+    expect(await fetchConnectionModels({ id: "a", provider: "ttoken", apiKey: KEY_A }, { signal: client.signal }))
+      .toEqual({ provider: "ttoken", connectionId: "a", source: "provider_api", models: [{ id: "vendor/a-only" }] });
+    expect(sent().url).toBe(MODELS);
+    expect(sent().init).toMatchObject({ method: "GET", redirect: "manual", cache: "no-store" });
+    client.abort();
+    expect(sent().init.signal.aborted).toBe(true);
   });
 
-  it("is not yet connection-scoped for synced catalogs", () => {
-    expect(isConnectionScopedSyncProvider("ttoken")).toBe(false);
+  it("keeps synced catalogs connection-scoped", () => {
+    expect(isConnectionScopedSyncProvider("ttoken")).toBe(true);
+  });
+});
+
+// /v1/models through the route with two scoped client keys and a SQLite store.
+describe("TTOken gateway model list", () => {
+  let db;
+  let gatewayModels;
+  let callerA;
+  let callerB;
+  let connectionA;
+  const perKey = { [`Bearer ${KEY_A}`]: ["vendor/a-only"], [`Bearer ${KEY_B}`]: ["vendor/b-only"] };
+  const list = async (key) => (await (await gatewayModels(new Request("http://localhost/v1/models", {
+    headers: { authorization: `Bearer ${key}` },
+  }))).json()).data.map((model) => model.id);
+
+  beforeAll(async () => {
+    db = await import("@/lib/localDb");
+    await db.updateSettings({ requireApiKey: true });
+    connectionA = await db.createProviderConnection({ name: "TTOken A", provider: "ttoken", authType: "apikey", apiKey: KEY_A, isActive: true });
+    const connectionB = await db.createProviderConnection({ name: "TTOken B", provider: "ttoken", authType: "apikey", apiKey: KEY_B, isActive: true });
+    callerA = await db.createApiKey("TTOken client A", "synthetic-machine", [], null, null, { providerConnectionIds: [connectionA.id] });
+    callerB = await db.createApiKey("TTOken client B", "synthetic-machine", [], null, null, { providerConnectionIds: [connectionB.id] });
+    ({ GET: gatewayModels } = await import("@/app/api/v1/models/route.js"));
+  }, 30_000);
+  afterAll(async () => {
+    await (await (await import("@/lib/db/driver.js")).getAdapter())?.close?.();
+  });
+
+  it("publishes the literal seed as ttoken/ttoken/auto", async () => {
+    upstream.mockImplementation(async () => json({ error: { message: "synthetic" } }, 503));
+    const ids = await list(callerA.key);
+    expect(ids).toContain("ttoken/ttoken/auto");
+    expect(ids).not.toContain("ttoken/auto");
+  });
+
+  it("never shows connection A's ids to a key scoped to connection B", async () => {
+    upstream.mockImplementation(async (url, init) => json({ data: (perKey[new Headers(init.headers).get("authorization")] ?? []).map((id) => ({ id })) }));
+    const idsA = await list(callerA.key);
+    const idsB = await list(callerB.key);
+    expect(idsA).toContain("ttoken/vendor/a-only");
+    expect(idsA).not.toContain("ttoken/vendor/b-only");
+    expect(idsB).toContain("ttoken/vendor/b-only");
+    expect(idsB).not.toContain("ttoken/vendor/a-only");
+  });
+
+  it("stores and lists synced catalogs per connection", async () => {
+    const { syncProviderModels } = await import("@/lib/modelAutoSync/runner.js");
+    await db.updateSettings({ modelAutoSyncProviders: { ttoken: true } });
+    try {
+      const fetchModels = vi.fn(async (connection) => ({ models: [{ id: connection.id === connectionA.id ? "synced/a-only" : "synced/b-only" }] }));
+      expect((await syncProviderModels("ttoken", { fetchModels })).status).toBe("synced");
+      upstream.mockImplementation(async () => json({ error: { message: "synthetic" } }, 503));
+      const idsA = await list(callerA.key);
+      const idsB = await list(callerB.key);
+      expect(idsA).toContain("ttoken/synced/a-only");
+      expect(idsA).not.toContain("ttoken/synced/b-only");
+      expect(idsB).toContain("ttoken/synced/b-only");
+      expect(idsB).not.toContain("ttoken/synced/a-only");
+    } finally {
+      await db.updateSettings({ modelAutoSyncProviders: {} });
+    }
   });
 });

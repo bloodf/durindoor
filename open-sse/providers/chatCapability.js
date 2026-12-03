@@ -24,5 +24,5 @@ export function isChatProvider(provider) {
 export function isNativeOnlyModel(provider, model) {
   if (isString(provider) && provider.startsWith(SYSTEMONE_COMPATIBLE_PREFIX)) return true;
   const entry = findEntry(provider)?.models?.find((candidate) => candidate.id === model || candidate.aliases?.includes(model));
-  return ["systemone", "embedding", "rerank", "stt", "tts", "video", "music", "realtime", "realtimeTranslation", "realtimeTranscription", "live", "documentParsing"].includes(entry?.kind ?? entry?.type);
+  return ["systemone", "embedding", "rerank", "stt", "tts", "video", "music", "realtime", "realtimeTranslation", "realtimeTranscription", "live", "documentParsing", "ocr"].includes(entry?.kind ?? entry?.type);
 }

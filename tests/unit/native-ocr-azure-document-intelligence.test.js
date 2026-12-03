@@ -1,4 +1,4 @@
-// Azure Document Intelligence native OCR adapter, staged and unregistered
+// Azure Document Intelligence native OCR adapter, registered by register-native-13-ocr
 // (#2034). Closed mocks only: every request goes to an injected transport that
 // fails the test on anything unexpected, endpoints are synthetic Azure-shaped
 // hosts and every key is synthetic. Source: OmniRoute c71f0065
@@ -481,11 +481,24 @@ describe("Azure abort and deadline", () => {
   });
 });
 
-// Staging block: everything below asserts the unregistered state and is the
-// only part registration may promote to strict positive identity assertions.
-describe("staging: azure-document-intelligence OCR is not registered", () => {
-  it("declares a staged, unregistered adapter sourced from OmniRoute c71f0065", () => {
-    expect(REGISTRATION).toMatchObject({ issue: "#2034", status: "staged-unregistered", kind: "ocr-provider-adapter", provider: PROVIDER, module: `${MODULE_DIR}/index.js` });
+/** Tracked or new files under open-sse, src and cli that mention `needle`. */
+function consumersOf(needle) {
+  let listed = "";
+  try {
+    listed = execFileSync("git", ["grep", "-l", "--untracked", "-e", needle, "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
+  } catch (error) {
+    if (error.status !== 1) throw error; // 1: no match
+  }
+  return listed.trim().split("\n").filter(Boolean).filter((file) => !file.startsWith(`${MODULE_DIR}/`)).sort();
+}
+
+// Registration block (register-native-13-ocr): the positive identity checks
+// that replaced the staging-only negatives.
+describe("registration: azure-document-intelligence OCR is registered", () => {
+  it("declares a registered adapter sourced from OmniRoute c71f0065", () => {
+    expect(REGISTRATION).toMatchObject({
+      issue: "#2034", status: "registered", registeredBy: "register-native-13-ocr", kind: "ocr-provider-adapter", provider: PROVIDER, module: `${MODULE_DIR}/index.js`,
+    });
     expect(REGISTRATION.source).toMatchObject({
       repository: "OmniRoute",
       commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -498,18 +511,17 @@ describe("staging: azure-document-intelligence OCR is not registered", () => {
     expect(Object.keys(REGISTRATION.exports).sort()).toEqual(Object.keys(azure).sort());
   });
 
-  it("is imported by nothing in production", () => {
-    let listed = "";
-    try {
-      listed = execFileSync("git", ["grep", "-l", "native-ocr-azure-document-intelligence", "--", "open-sse", "src", "cli"], { cwd: ROOT, encoding: "utf8" });
-    } catch (error) {
-      if (error.status !== 1) throw error; // 1: no match
-    }
-    const hits = listed.trim().split("\n").filter(Boolean);
-    expect(hits.every((file) => file.startsWith(`${MODULE_DIR}/`))).toBe(true);
+  it("is imported only by the OCR core and its own registry entry", async () => {
+    expect(consumersOf("native-ocr-azure-document-intelligence")).toEqual([
+      "open-sse/handlers/ocrCore.js",
+      "open-sse/providers/registry/azure-document-intelligence.js",
+    ]);
+    const { default: registry } = await import("../../open-sse/providers/registry/azure-document-intelligence.js");
+    expect(registry).toMatchObject({ id: PROVIDER, alias: PROVIDER, category: "apikey", authType: "apikey", transport: null, serviceKinds: ["ocr"] });
+    expect(registry.models).toEqual([{ id: "prebuilt-read", name: "Azure Document Intelligence (Read)", kind: "ocr" }]);
   });
 
-  it("does not import dispatch code, so the OCR foundation stays unimported in production", () => {
+  it("does not import dispatch code: the OCR core defines and dispatches the spec", () => {
     const sources = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", MODULE_DIR], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter((file) => file.endsWith(".js"));
     expect(sources.some((file) => file.endsWith("adapter.js"))).toBe(true);
     for (const file of sources) {

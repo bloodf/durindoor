@@ -22,6 +22,7 @@ import { pollinationsTtsAdapter } from "../../services/providerParity/native-pol
 import { sonioxTtsAdapter } from "../../services/providerParity/native-soniox-tts-stt/index.js";
 import { dashscopeRegionalTtsAdapter } from "../../services/providerParity/native-dashscope-tts/index.js";
 import { ucTtsAdapter } from "../../services/providerParity/native-uc-tts/index.js";
+import { syntxTtsAdapter } from "../../services/providerParity/native-syntx-media/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
 
@@ -75,6 +76,9 @@ export const TTS_ADAPTERS = createMediaRegistry({
   // DURINDOOR_UC_CONSUMER_SIGNIN=1; lookups do not resolve aliases.
   uc: ucTtsAdapter,
   ucn: ucTtsAdapter,
+  // Staged SYNTX speech adapter, ported from OmniRoute c71f0065 (MIT).
+  syntx: syntxTtsAdapter,
+  stx: syntxTtsAdapter,
 });
 
 export function getTtsAdapter(provider) {

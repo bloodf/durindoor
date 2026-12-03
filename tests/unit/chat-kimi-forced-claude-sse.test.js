@@ -32,7 +32,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const events = (toolName) => [
   { type: "message_start", message: { id: "msg_1", type: "message", role: "assistant", model: "k3", content: [], usage: { input_tokens: 3, output_tokens: 0 } } },

@@ -10,7 +10,7 @@ import entry, { notrackWebCookieProfile } from "../../open-sse/providers/registr
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { hasNotrackSession } from "../../open-sse/executors/notrack-web.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 
 const COOKIE_A = "uid=uid-a; si_usr_id=user-a; si_ses_id=session-a";

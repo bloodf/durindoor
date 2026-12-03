@@ -20,7 +20,7 @@ import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { PoeExecutor } from "../../open-sse/executors/poe.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
 import { probeRegistryProvider } from "../../src/app/api/providers/providerProbe.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import provider from "../../open-sse/providers/registry/poe.js";
 

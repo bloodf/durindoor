@@ -24,7 +24,7 @@ import { cookieDomainAllowed, cookieImportConfig, isApprovedCookieName, resolveC
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { REGISTERED_EXECUTOR_IDS, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
 import { STAGED_PROVIDERS } from "../../open-sse/providers/staged.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
 

@@ -4,14 +4,23 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createUpstreamTerminalTracker } from "../../open-sse/utils/streamTerminal.js";
 import {
   createPassthroughStreamWithLogger,
+  createSSEStream,
   createSSETransformStreamWithLogger,
 } from "../../open-sse/utils/stream.js";
 import { parseSSEToOpenAIResponse } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
 
-vi.mock("@/lib/usageDb.js", () => ({
+const db = vi.hoisted(() => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
   trackPendingRequest: vi.fn(),
 }));
+vi.mock("@/lib/usageDb.js", () => db);
+const runtime = { appendRequestLog: db.appendRequestLog };
+
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), runtime);
+const passthroughStream = withRuntime(createPassthroughStreamWithLogger, 13);
+const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 
 const encoder = new TextEncoder();
 
@@ -101,7 +110,7 @@ describe("raw upstream terminal outcomes", () => {
       "data: [DONE]",
       "",
     ].join("\n\n");
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "openai", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI, terminal,
     );
@@ -219,7 +228,7 @@ describe("raw upstream terminal outcomes", () => {
   it("does not treat arbitrary passthrough EOF as success", async () => {
     const terminal = vi.fn();
     const usage = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "openai", null, null, "gpt-test", "conn", {}, usage, null, FORMATS.OPENAI, terminal,
     );
     await pipeText(transform, [
@@ -232,7 +241,7 @@ describe("raw upstream terminal outcomes", () => {
   it("clears once on raw OpenAI completion while usage waits for its trailer", async () => {
     const terminal = vi.fn();
     const usage = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
+    const transform = translateStream(
       FORMATS.OPENAI,
       FORMATS.CLAUDE,
       "openai",
@@ -257,20 +266,28 @@ describe("raw upstream terminal outcomes", () => {
     expect(usage.mock.calls[0][1]).toMatchObject({ total_tokens: 3 });
   });
 
+  it("refuses to create a stream without a runtime", () => {
+    expect(() => createSSEStream({})).toThrow(new TypeError("stream runtime is missing: appendRequestLog"));
+  });
+
   it("tracks a final DONE that has no trailing newline", async () => {
+    runtime.appendRequestLog.mockClear();
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "openai", null, null, "gpt-test", "conn", {}, null, null, FORMATS.OPENAI, terminal,
     );
     await pipeText(transform, [
       `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]`,
     ]);
     expect(terminal).toHaveBeenCalledOnce();
+    expect(runtime.appendRequestLog.mock.calls).toEqual([
+      [{ model: "gpt-test", provider: "openai", connectionId: "conn", tokens: null, status: "200 OK" }],
+    ]);
   });
 
   it("synthesizes response.failed for truncated Responses passthrough without clearing", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -284,7 +301,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("rejects a Responses event/payload contradiction in live passthrough", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -299,7 +316,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("rejects an embedded Responses error in live passthrough", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -315,7 +332,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("rejects a Claude event/payload contradiction in live passthrough", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "claude", null, null, "claude-test", "conn", {}, null, null,
       FORMATS.CLAUDE, terminal,
     );
@@ -327,7 +344,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("rejects post-terminal Responses data in live passthrough", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -342,7 +359,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("rejects an event-labeled DONE sentinel in live Responses passthrough", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -355,7 +372,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("tracks a final Responses terminal without a trailing newline", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -367,7 +384,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("preserves a native incomplete Responses terminal without fabricating failure", async () => {
     const terminal = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
+    const transform = translateStream(
       FORMATS.OPENAI_RESPONSES,
       FORMATS.OPENAI_RESPONSES,
       "codex",
@@ -391,7 +408,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("retains a pending Responses event label for a final buffered data line", async () => {
     const terminal = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
+    const transform = passthroughStream(
       "codex", null, null, "gpt-test", "conn", {}, null, null,
       FORMATS.OPENAI_RESPONSES, terminal,
     );
@@ -405,7 +422,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("validates a final buffered Claude event and rejects its reversed contradiction", async () => {
     const validTerminal = vi.fn();
-    const valid = createPassthroughStreamWithLogger(
+    const valid = passthroughStream(
       "claude", null, null, "claude-test", "conn", {}, null, null,
       FORMATS.CLAUDE, validTerminal,
     );
@@ -415,7 +432,7 @@ describe("raw upstream terminal outcomes", () => {
     expect(validTerminal).toHaveBeenCalledOnce();
 
     const invalidTerminal = vi.fn();
-    const invalid = createPassthroughStreamWithLogger(
+    const invalid = passthroughStream(
       "claude", null, null, "claude-test", "conn", {}, null, null,
       FORMATS.CLAUDE, invalidTerminal,
     );
@@ -427,7 +444,7 @@ describe("raw upstream terminal outcomes", () => {
 
   it("uses translated provider candidate counts before clearing cross-format streams", async () => {
     const terminal = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
+    const transform = translateStream(
       FORMATS.GEMINI,
       FORMATS.OPENAI,
       "gemini",

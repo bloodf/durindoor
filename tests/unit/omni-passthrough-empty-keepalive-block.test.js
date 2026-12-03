@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * Port of OmniRoute #1146 (PR head 1e7df54, squash merge bd33b53).
  *
@@ -41,7 +42,7 @@ async function runPassthrough(chunks, targetFormat, provider = "openai", onCompl
     {},                      // body
     onComplete,              // onStreamComplete
     null,                    // apiKey
-    targetFormat,
+    targetFormat, undefined, undefined, undefined, undefined, chatCoreRuntime,
   );
 
   const writer = stream.writable.getWriter();

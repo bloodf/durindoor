@@ -19,7 +19,7 @@ vi.mock("open-sse/utils/proxyFetch.js", async () => {
   };
 });
 vi.mock("open-sse/utils/kimchiUserAgent.js", () => ({ getKimchiUserAgent: () => "fixture", updateKimchiUserAgent: vi.fn() }));
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import {
   runWithProviderAttemptContext,
   settleProviderAttemptDispatch,

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -31,7 +32,7 @@ function responsesStream(usage) {
 }
 
 async function collapse(sourceFormat, usage = USAGE) {
-  const result = await handleForcedSSEToJson({
+  const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
     providerResponse: responsesStream(usage),
     sourceFormat,
     targetFormat: FORMATS.OPENAI_RESPONSES,

@@ -42,7 +42,7 @@ vi.mock("@/lib/usageDb.js", () => ({ trackPendingRequest: vi.fn(), finishActiveS
 vi.mock("../../open-sse/handlers/chatCore/proxyTimeline.js", () => ({ startTrace: vi.fn(), record: vi.fn(), finishTrace: vi.fn() }));
 vi.mock("../../open-sse/utils/requestLogger.js", async (original) => ({ ...(await original()), createRequestLogger: vi.fn(async () => ({ logClientRawRequest: vi.fn(), logRawRequest: vi.fn(), logTargetRequest: vi.fn(), logProviderResponse: vi.fn(), logConvertedResponse: vi.fn(), logError: vi.fn() })) }));
 import "../translator/registerAll.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), errorLine: vi.fn() };
 async function chat(format, stream, token = "fixture-a", enabled = true) {
   const body = { model: "test-model", stream, messages: [{ role: "user", content: "hello" }], ...(format === "claude" ? { max_tokens: 32 } : {}) };

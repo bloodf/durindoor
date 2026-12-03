@@ -29,7 +29,8 @@ import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/f
 import { APIKEY_PROVIDERS } from "../../src/shared/constants/providers.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { PROVIDERS } from "../../open-sse/config/providers.js";
-import { resolveRequestTransport, handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { resolveRequestTransport } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 const key = "fixture-platform-key";
 const connection = { id: "fixture", provider: "kimi", apiKey: key };

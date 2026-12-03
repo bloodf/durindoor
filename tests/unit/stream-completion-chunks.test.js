@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -38,7 +39,7 @@ describe("SSE completion chunk accumulation", () => {
       onComplete,
       null,
       FORMATS.OPENAI,
-    );
+     undefined, undefined, undefined, undefined, chatCoreRuntime);
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const frames = Array.from({ length: 128 }, (_, index) => ({
@@ -85,7 +86,7 @@ describe("SSE completion chunk accumulation", () => {
     const onComplete = vi.fn();
     const transform = createPassthroughStreamWithLogger(
       "gemini", null, null, "gemini-test", "connection-1", {}, onComplete,
-    );
+     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
     const frames = [
       { candidates: [{ content: { parts: [{ text: "think-1", thought: true }, { text: "answer-1" }] } }] },
       { candidates: [{ content: { parts: [{ text: "think-2", thought: true }, { text: "answer-2" }] }, finishReason: "STOP" }] },
@@ -117,7 +118,7 @@ describe("SSE completion chunk accumulation", () => {
     const onComplete = vi.fn();
     const transform = createPassthroughStreamWithLogger(
       "openai", null, null, "gpt-test", "connection-1", {}, onComplete,
-    );
+     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
     const frame = {
       id: "chatcmpl-tail",
       object: "chat.completion.chunk",

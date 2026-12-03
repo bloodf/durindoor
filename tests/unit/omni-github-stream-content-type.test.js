@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * OmniRoute #937 (head bcc374eb312200c2c37f35b74ef4b2a281872a90, merged as
  * 954c40067e7cb31857dfba1e9fbc1c8b6bb43977): the GitHub executor must run its
@@ -283,7 +284,7 @@ describe("Gateway dispatch: a passthrough body reaches the client contract", () 
     const result = await runMessagesRoute(upstreamResponse(JSON.stringify(completion)));
     expect(result.response.headers.get("content-type")).toBe("application/json");
 
-    const gatewayResult = await handleNonStreamingResponse(gatewayOptions(result.response));
+    const gatewayResult = await handleNonStreamingResponse({ ...(gatewayOptions(result.response)), runtime: chatCoreRuntime });
     expect(gatewayResult.success).toBe(true);
     const clientBody = await gatewayResult.response.json();
     expect(clientBody.choices[0].message.content).toBe("documented answer");
@@ -294,7 +295,7 @@ describe("Gateway dispatch: a passthrough body reaches the client contract", () 
       error: { message: "boom", code: "model_not_available" },
     })));
 
-    const gatewayResult = await handleNonStreamingResponse(gatewayOptions(result.response));
+    const gatewayResult = await handleNonStreamingResponse({ ...(gatewayOptions(result.response)), runtime: chatCoreRuntime });
     expect(gatewayResult.success).toBe(false);
     expect(gatewayResult.response.headers.get("content-type")).not.toBe("text/event-stream");
   });
@@ -310,7 +311,7 @@ describe("Gateway dispatch: a passthrough body reaches the client contract", () 
     const result = await runMessagesRoute(upstreamResponse(JSON.stringify(completion)));
 
     const handleError = vi.fn();
-    const gatewayResult = await handleStreamingResponse({
+    const gatewayResult = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: result.response,
       provider: "github",
       model: "claude-sonnet-4.6",
@@ -354,7 +355,7 @@ describe("Gateway dispatch: a passthrough body reaches the client contract", () 
     })));
 
     const handleError = vi.fn();
-    const gatewayResult = await handleStreamingResponse({
+    const gatewayResult = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: result.response,
       provider: "github",
       model: "claude-sonnet-4.6",

@@ -30,7 +30,7 @@ vi.mock("open-sse/utils/kimchiUserAgent.js", () => ({
   updateKimchiUserAgent: vi.fn(),
 }));
 
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { getProviderModels } from "../../open-sse/config/providerModels.js";

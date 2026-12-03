@@ -32,7 +32,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   finishActiveSession: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { applyProviderThinkingOverride } = await import("../../open-sse/config/providerModels.js");
 
 const MODEL = "claude-opus-4-6";

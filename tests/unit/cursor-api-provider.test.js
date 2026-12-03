@@ -31,7 +31,7 @@ import { PROVIDERS } from "../../open-sse/providers/index.js";
 import { CursorApiExecutor, discoverCursorApiModels, deriveCursorApiMachineId } from "../../open-sse/executors/cursor-api.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { resolveCursorModels } from "../../open-sse/services/catalogs/cursorModels.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { encodeField, wrapConnectRPCFrame } from "../../open-sse/utils/cursorProtobuf.js";
 

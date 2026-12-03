@@ -3,7 +3,7 @@
 // default under explicit request thinking settings. Offline: fetch is mocked.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 const { proxyAwareFetch } = vi.hoisted(() => {

@@ -42,7 +42,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({ createRequestLogger: a
 vi.mock("@/lib/usageDb.js", () => ({ trackPendingRequest: vi.fn(), finishActiveSession: vi.fn(), appendRequestLog: vi.fn(async () => {}), saveRequestDetail: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}), saveUsageStats: vi.fn(async () => {}) }));
 vi.mock("@/sse/handlers/chat.js", () => ({ handleChat: mocks.handleChat }));
 const { POST } = await import("../../src/app/api/v1beta/models/[...path]/route.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { groupGeminiFunctionResponses } = await import("../../open-sse/translator/formats/gemini.js");
 const { googleRpcErrorBody: googleRpcError } = await import("../../open-sse/utils/antigravityGeminiNative.js");
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };

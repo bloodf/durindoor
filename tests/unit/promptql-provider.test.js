@@ -9,7 +9,7 @@ import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
 import { probeRegistryProvider } from "../../src/app/api/providers/providerProbe.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { promptqlCookieProfile, PROMPTQL_MODELS } from "../../open-sse/providers/registry/promptql.js";
 import { PromptQlExecutor } from "../../open-sse/executors/promptql.js";

@@ -24,7 +24,7 @@ import { runWithProviderAttemptContext, settleProviderAttemptDispatch } from "..
 import { processAttemptResult } from "../../src/sse/handlers/chat/singleModel/postProcess.js";
 import { proxyAwareFetch, __setOriginalFetchForTesting, __setProxyDispatcherForTesting, __clearProxyDispatchersForTesting } from "../../open-sse/utils/proxyFetch.js";
 import { readBounded } from "../../open-sse/executors/deepseek-web/protocol.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { detectFormatByEndpoint } from "../../open-sse/translator/formats.js";
 import * as chatRoute from "../../src/app/api/v1/chat/completions/route.js";
 import * as messagesRoute from "../../src/app/api/v1/messages/route.js";

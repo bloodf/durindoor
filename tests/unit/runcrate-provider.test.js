@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
@@ -250,7 +251,7 @@ describe("Runcrate streaming accounting", () => {
       "data: [DONE]",
     ];
     const providerResponse = sseResponse(events);
-    const completion = buildOnStreamComplete({
+    const completion = buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "runcrate",
       model: "deepseek-ai/DeepSeek-V4.1-Flash",
       connectionId: "runcrate-test",
@@ -260,7 +261,7 @@ describe("Runcrate streaming accounting", () => {
       onRequestSuccess: vi.fn(),
       getProviderAttemptStartedAt: () => 1234,
     });
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       provider: "runcrate",
       model: "deepseek-ai/DeepSeek-V4.1-Flash",
       sourceFormat: FORMATS.OPENAI,

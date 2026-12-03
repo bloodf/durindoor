@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 // Ported from merged OmniRoute PR #18643 (head 5058c9f50545f71c303a063c031860e1ebb6544c,
 // merge 20a7957590a10af180b5345d2e61405dfe8f666a): the OpenAI → Antigravity/Gemini
 // stream translator must forward the trailing usage-only chunk (`choices: []`, sent
@@ -90,7 +91,7 @@ async function runWire(clientFormat, events) {
     null,
     { messages: [{ role: "user", content: "hi" }] },
     () => {}
-  );
+  , undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
   return parseFrames(await new Response(source.pipeThrough(transform)).text());
 }
 

@@ -14,6 +14,7 @@ import { translateRequest } from "../../open-sse/translator/index.js";
 import { createPassthroughStreamWithLogger, createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { translateNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { decloakToolNames } from "../../open-sse/utils/claudeCloaking.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -95,6 +96,10 @@ async function streamClaudeToChat(requestBody, toolNameMap, payloads) {
     "off",
     null,
     requestBody,
+    null,
+    false,
+    false,
+    chatCoreRuntime,
   ), payloads);
 }
 
@@ -114,6 +119,7 @@ async function streamChatPassthrough(requestBody, toolNameMap, payloads) {
     requestBody,
     false,
     null,
+    chatCoreRuntime,
   ), payloads);
 }
 

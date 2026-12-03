@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Upstream 9router #4332: a stream that fails after HTTP 200 (an in-stream
 // `error` frame or a Responses `response.failed` event) must be recorded as an
 // error in request details and usage, not as a successful request.
@@ -44,7 +45,7 @@ async function runTranslate(targetFormat, sourceFormat, text) {
     },
   });
   const output = input.pipeThrough(
-    createSSETransformStreamWithLogger(targetFormat, sourceFormat, "codex", null, null, "gpt-5", null, null, onStreamComplete),
+    createSSETransformStreamWithLogger(targetFormat, sourceFormat, "codex", null, null, "gpt-5", null, null, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime),
   );
   const clientText = await new Response(output).text();
   return { onStreamComplete, clientText };
@@ -111,7 +112,7 @@ describe("buildOnStreamComplete records a mid-stream failure as an error", () =>
   });
 
   function complete(contentObj) {
-    buildOnStreamComplete({
+    buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "codex",
       model: "gpt-5",
       connectionId: "connection",

@@ -18,6 +18,7 @@ import "../translator/registerAll.js";
 import { createEmptyRetryStream } from "../../open-sse/handlers/chatCore/emptyStreamGuard.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}),
@@ -82,6 +83,7 @@ async function replay(frames, { close = false, stallTimeoutMs = 100, baseDelayMs
     sourceFormat: FORMATS.OPENAI,
     provider: "antigravity",
     onStreamComplete: (_completion, tokens) => usage.push(tokens.total_tokens),
+    runtime: chatCoreRuntime,
   });
   const reader = guarded.pipeThrough(transform).getReader();
   let wire = "";

@@ -42,6 +42,26 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(async () => {}), saveRequestUsage: vi.fn(),
 }));
 
+// chatCore persists, reads settings and formats its request line only through
+// the injected runtime; the usageDb members stay the mocked ones and
+// updateProviderConnection comes from the real module the mock does not cover.
+const usageDb = await import("@/lib/usageDb.js");
+const { updateProviderConnection } = await vi.importActual("@/lib/localDb.js");
+const { resolveConnectionTimeoutMs } = await import("@/lib/providers/requestTimeout");
+const { formatRequestLine } = await import("../../src/sse/utils/logger.js");
+
+const runtime = {
+  trackPendingRequest: usageDb.trackPendingRequest,
+  finishActiveSession: usageDb.finishActiveSession,
+  appendRequestLog: usageDb.appendRequestLog,
+  saveRequestDetail: usageDb.saveRequestDetail,
+  saveRequestUsage: usageDb.saveRequestUsage,
+  updateProviderConnection,
+  getSettings: chatMocks.getSettings,
+  resolveConnectionTimeoutMs,
+  formatRequestLine,
+};
+
 const log = { info() {}, warn() {} };
 
 describe("exhausted response status", () => {
@@ -102,6 +122,7 @@ describe("chatCore provider-error result preserves internal source status while 
       credentials: { apiKey: "opaque-redacted", providerSpecificData: {} },
       clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: { accept: "application/json" } },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      runtime,
     });
 
     expect(chatMocks.execute).toHaveBeenCalledOnce();

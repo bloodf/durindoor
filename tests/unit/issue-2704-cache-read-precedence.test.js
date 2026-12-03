@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { ROLE, OPENAI_FINISH, MODEL_FALLBACK } from "../../open-sse/translator/schema/index.js";
@@ -8,6 +8,14 @@ import { translateOpenAIToClaudeIfNeeded } from "../../open-sse/translator/respo
 import { canonicalizeUsage, extractUsage, normalizeUsage } from "../../open-sse/utils/usageTracking.js";
 import { extractUsageFromResponse, buildRequestDetail } from "../../open-sse/handlers/chatCore/requestDetail.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+
+// The stream boundary needs the injected request-log sink; this fixture has no
+// @/lib mocks, so it supplies a local one.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), runtime);
+const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 
 const body = (usage) => ({
   id: "chatcmpl-2704", object: "chat.completion", model: MODEL_FALLBACK,
@@ -79,7 +87,7 @@ describe("issue 2704 measured cache-read precedence", () => {
       controller.close();
     } });
     let saved;
-    const wire = await new Response(source.pipeThrough(createSSETransformStreamWithLogger(
+    const wire = await new Response(source.pipeThrough(translateStream(
       FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, MODEL_FALLBACK, null, { messages: [] },
       (_content, receipt) => { saved = receipt; },
     ))).text();
@@ -125,7 +133,7 @@ describe("issue 2704 measured cache-read precedence", () => {
       controller.close();
     } });
     let saved;
-    await new Response(source.pipeThrough(createSSETransformStreamWithLogger(
+    await new Response(source.pipeThrough(translateStream(
       FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "openai", null, null, MODEL_FALLBACK, null, { input: [] },
       (_content, receipt) => { saved = receipt; },
     ))).text();

@@ -13,7 +13,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(), finishActiveSession: vi.fn(), saveRequestUsage: vi.fn(() => Promise.resolve()), appendRequestLog: vi.fn(() => Promise.resolve()), saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const ENV = "DURINDOOR_CLAUDE_TOOL_TYPE_REJECTING_PROVIDERS";
 const GATEWAY = "anthropic-compatible-rejecting";

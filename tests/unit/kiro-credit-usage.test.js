@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Port of decolua/9router PR #2618: Kiro meters usage in credits, not tokens.
 // The Kiro executor attaches `kiro_credits`/`kiro_credit_unit` to usage via
 // meteringEvent; these fields must survive usage normalization,
@@ -435,7 +436,7 @@ describe("Kiro credit usage — outer stream pipeline", () => {
     const transform = createPassthroughStreamWithLogger(
       "kiro", null, null, "claude-test", "connection-1",
       { messages: [{ role: "user", content: "hello" }] }, onComplete, "sk-test",
-    );
+    undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
 
     const encoder = new TextEncoder();
     const source = new ReadableStream({

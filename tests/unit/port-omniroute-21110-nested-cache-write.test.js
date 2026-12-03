@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+const runtime = { appendRequestLog: vi.fn().mockResolvedValue(undefined) };
+import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { toResponsesUsage } from "../../open-sse/translator/concerns/usage.js";
@@ -15,7 +16,7 @@ async function savedUsage(client, usage) {
   let saved;
   const stream = createSSETransformStreamWithLogger(
     FORMATS.OPENAI_RESPONSES, client, "openai", null, null, "m", null, { messages: [] },
-    (_content, reported) => { saved = reported; },
+    (_content, reported) => { saved = reported; }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, runtime,
   );
   const encoder = new TextEncoder();
   const source = new ReadableStream({

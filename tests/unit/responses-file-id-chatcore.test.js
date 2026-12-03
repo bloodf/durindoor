@@ -168,7 +168,7 @@ describe("public Responses file-ID rejection", () => {
   });
 });
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const image = { type: "input_image", file_id: "file-abc" };
 const inputs = [

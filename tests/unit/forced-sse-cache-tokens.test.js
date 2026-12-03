@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { responsesApiToOpenAICompletion } from "../../open-sse/translator/response/completionProjector.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 const convertResponsesStreamToJson = vi.fn(() => Promise.resolve({}));
 vi.mock("../../open-sse/transformer/streamToJsonConverter.js", () => ({
@@ -193,6 +194,7 @@ describe("9router#41606a37 — saveRequestDetail records cache-inclusive prompt_
       claudeClassifierCompat: "off",
       terminalProvenance: null,
       signal: null,
+      runtime: chatCoreRuntime,
       ...overrides,
     };
   }

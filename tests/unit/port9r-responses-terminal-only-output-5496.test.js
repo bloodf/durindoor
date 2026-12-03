@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { convertResponsesStreamToJson } from "../../open-sse/transformer/streamToJsonConverter.js";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
@@ -27,7 +28,7 @@ describe("completed Responses terminal output", () => {
   });
 
   it("projects terminal-only search, text and tool metadata to Claude", async () => {
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(completed(), { headers: { "content-type": "text/event-stream" } }),
       provider: "codex", model: "requested", sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.OPENAI_RESPONSES,
       body: { model: "requested", messages: [{ role: "user", content: "find it" }], tools: [{ type: "web_search_20250305", name: "web_search" }], stream: false },

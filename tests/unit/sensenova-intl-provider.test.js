@@ -1,3 +1,4 @@
+const chatCoreRuntime = { appendRequestLog: async () => {}, saveRequestDetail: async () => {}, saveRequestUsage: async () => {}, resolveConnectionTimeoutMs: () => undefined };
 // SenseNova China vs international site split.
 //
 // Keys are per-site: token.sensenova.cn answers an international key with
@@ -114,7 +115,7 @@ describe("SenseNova `reasoning` field", () => {
   for (const provider of [CN, INTL]) {
     it(`${provider}: passthrough stream lifts delta.reasoning into reasoning_content`, async () => {
       const out = dataEvents(await drain(sseStream([reasoningDelta, answerDelta]).pipeThrough(
-        createPassthroughStreamWithLogger(provider, null, "sensenova-6.8-flash", null, null, null, null),
+        createPassthroughStreamWithLogger(provider, null, "sensenova-6.8-flash", null, null, null, null, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime),
       )));
       expect(out[0].choices[0].delta.reasoning_content).toBe("think");
       expect(out[0].choices[0].delta.reasoning).toBe("think");

@@ -7,6 +7,7 @@ import { getModelSpeed, resetModelSpeeds, SPEED_MODE } from "../../open-sse/serv
 import { rankModelsBySpeed } from "../../open-sse/services/combo/speedRanking.js";
 import { saveRequestDetail, saveRequestUsage } from "@/lib/usageDb.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -25,7 +26,7 @@ const context = (overrides = {}) => ({
   body: { model: "speed-model", messages: [], stream: false }, stream: false, streamToClient: false,
   requestStartTime: start, reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() },
   trackDone: vi.fn(), appendLog: vi.fn(), onRequestSuccess: vi.fn(async () => {}),
-  terminalProvenance: "upstream", ...overrides,
+  terminalProvenance: "upstream", runtime: chatCoreRuntime, ...overrides,
 });
 const speed = (mode = SPEED_MODE.JSON, model = "speed-model") => getModelSpeed("openai", model, mode);
 const jsonResponse = (value) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });

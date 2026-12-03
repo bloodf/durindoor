@@ -8,7 +8,7 @@
  * `opencode` remains separate.
  */
 
-import { U, fetchWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
+import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
 
 const USAGE = U("opencode-go");
@@ -78,9 +78,12 @@ export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
   if (!apiKey) return { message: "OpenCode Go API key not available." };
 
   try {
-    const response = await fetchWithTimeout(
+    // One absolute 10s deadline covers headers and the body read. 403 bodies are
+    // read for the entitlement check; an OK body that is not JSON still throws.
+    const { response, body } = await fetchReadWithTimeout(
       OPENCODE_GO_USAGE_URL,
       { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } },
+      (r) => r.status === 403 ? r.json().catch(() => null) : r.ok ? r.json() : null,
       10000,
       proxyOptions
     );
@@ -90,7 +93,7 @@ export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
     // Upstream #3791: a 403 EntitlementError means the key is valid but has no
     // Go subscription — report it distinctly instead of as an auth failure.
     if (response.status === 403) {
-      const error = await response.json().catch(() => null);
+      const error = body;
       return {
         plan: "OpenCode Go",
         message: error?.error?.type === "EntitlementError" ?
@@ -100,7 +103,7 @@ export async function getOpenCodeGoUsage(apiKey, proxyOptions = null) {
     }
     if (!response.ok) return { message: `OpenCode Go usage API error (${response.status}).` };
 
-    const parsed = parseOpenCodeGoUsage(await response.json());
+    const parsed = parseOpenCodeGoUsage(body);
     if (!parsed) return { plan: "OpenCode Go", message: "OpenCode Go reported no usage windows.", quotas: {} };
     return { plan: "OpenCode Go", ...parsed };
   } catch (error) {

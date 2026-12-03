@@ -117,6 +117,108 @@ describe("usage SSE cleanup", () => {
     await reader.cancel();
   });
 
+  it("releases a subscription returned after a synchronous abort", async () => {
+    const controller = new AbortController();
+    const originalOn = mocks.statsEmitter.on;
+    const on = vi.spyOn(mocks.statsEmitter, "on").mockImplementation((event, listener) => {
+      originalOn(event, listener);
+      controller.abort();
+    });
+    try {
+      const response = await GET(request(null, controller));
+      expect(await response.body.getReader().read()).toEqual({ value: undefined, done: true });
+      expect(mocks.getUsageStats).not.toHaveBeenCalled();
+      expect(mocks.listeners.update.size).toBe(0);
+      expect(mocks.listeners.pending.size).toBe(0);
+    } finally {
+      on.mockRestore();
+    }
+  });
+
+  it("terminates initial aggregation failures and recovers all admission slots", async () => {
+    const controllers = Array.from({ length: 4 }, () => new AbortController());
+    const removals = controllers.map((controller) => vi.spyOn(controller.signal, "removeEventListener"));
+    let rejectStats;
+    mocks.getUsageStats.mockReturnValueOnce(new Promise((_, reject) => { rejectStats = reject; }));
+    const responses = await Promise.all(controllers.map((controller) => GET(request(null, controller))));
+    expect((await GET(request(null))).status).toBe(429);
+    const readers = responses.map((response) => response.body.getReader());
+    const reads = readers.map((reader) => reader.read());
+    rejectStats(new Error("initial aggregation failed"));
+    expect(await Promise.all(reads)).toEqual(Array(4).fill({ value: undefined, done: true }));
+    controllers.forEach((controller) => { controller.abort(); controller.abort(); });
+    await Promise.all(readers.map((reader) => reader.cancel()));
+    removals.forEach((remove) => expect(remove).toHaveBeenCalledTimes(1));
+    expect(mocks.listeners.update.size).toBe(0);
+    expect(mocks.listeners.pending.size).toBe(0);
+
+    const recovered = await Promise.all(controllers.map(() => GET(request(null))));
+    expect(recovered.map((response) => response.status)).toEqual([200, 200, 200, 200]);
+    expect((await GET(request(null))).status).toBe(429);
+    await Promise.all(recovered.map((response) => response.body.cancel()));
+  });
+
+  it("terminates a later aggregation failure and clears keepalive and abort listeners", async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const remove = vi.spyOn(controller.signal, "removeEventListener");
+      const response = await GET(request(null, controller));
+      const reader = response.body.getReader();
+      await reader.read();
+      mocks.getUsageStats.mockRejectedValue(new Error("subsequent aggregation failed"));
+      const read = reader.read();
+      for (const listener of mocks.listeners.update) listener();
+      for (const listener of mocks.listeners.pending) listener();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await read).toEqual({ value: undefined, done: true });
+      controller.abort();
+      await reader.cancel();
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(mocks.listeners.update.size).toBe(0);
+      expect(mocks.listeners.pending.size).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels immediately during aggregation and ignores its later failure", async () => {
+    let rejectStats;
+    mocks.getUsageStats.mockReturnValueOnce(new Promise((_, reject) => { rejectStats = reject; }));
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    const response = await GET(request(null, controller));
+    const reader = response.body.getReader();
+    await reader.cancel();
+    controller.abort();
+    rejectStats(new Error("cancelled aggregation"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(await reader.read()).toEqual({ value: undefined, done: true });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(mocks.listeners.update.size).toBe(0);
+    expect(mocks.listeners.pending.size).toBe(0);
+  });
+
+  it("keeps successful streams open with the existing ping format", async () => {
+    vi.useFakeTimers();
+    try {
+      const response = await GET(request(null));
+      const reader = response.body.getReader();
+      expect((await reader.read()).done).toBe(false);
+      const ping = reader.read();
+      await vi.advanceTimersByTimeAsync(25000);
+      expect(new TextDecoder().decode((await ping).value)).toBe(": ping\n\n");
+      await reader.cancel();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(mocks.listeners.update.size).toBe(0);
+      expect(mocks.listeners.pending.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects an invalid period before opening the stream", async () => {
     const response = await GET(request("bogus"));
 

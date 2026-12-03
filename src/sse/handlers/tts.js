@@ -234,10 +234,16 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
       : errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "TTS failed"));
   }
 
-  // Credentialed providers — fallback loop (same pattern as embeddings)
+  // Credentialed providers — fallback loop (same pattern as embeddings).
+  // The loop gets the same request.signal the core forwards to the adapter
+  // fetch (#2770): a caller that disconnects mid-attempt ends in the existing
+  // 499 path without cooling the account or replaying the text on another
+  // account. A job the provider may already bill is still recorded by
+  // runAttempt first; cancelling never reverses provider-side billing.
   return runMediaAccounts({
     provider,
     model,
+    signal: request.signal,
     selectionOptions: {
       ...pinOptions,
       apiKeyId,

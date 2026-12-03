@@ -150,4 +150,82 @@ describe("provider usage route credential service integration", () => {
     expect(mocks.refreshAndUpdateCredentials).not.toHaveBeenCalled();
   });
 
+  it("serves usage for a saved Codex access_token connection without refreshing it", async () => {
+    const connection = {
+      id: "conn-codex", provider: "codex", authType: "access_token",
+      accessToken: "codex-saved-token", refreshToken: "stale-refresh-token",
+      providerSpecificData: { authMethod: "access_token" },
+    };
+    mocks.getProviderConnectionById.mockResolvedValue(connection);
+    mocks.resolveConnectionProxyConfig.mockResolvedValue({
+      connectionProxyEnabled: true, connectionProxyUrl: "http://proxy.invalid:8080",
+      connectionNoProxy: "localhost", strictProxy: true, disableEnvProxy: true,
+    });
+    mocks.getUsageForProvider.mockResolvedValue({ plan: "ChatGPT Plus", quotas: { primary: { remaining: 40 } } });
+    const { GET } = await import("../../src/app/api/usage/[connectionId]/route.js");
+
+    const response = await GET(new Request("http://localhost/api/usage/conn-codex?refresh=1"), {
+      params: Promise.resolve({ connectionId: "conn-codex" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ plan: "ChatGPT Plus" });
+    // The saved connection is forwarded unchanged, with the durable proxy and
+    // its strict/no-env options, and with force=1 from ?refresh=1.
+    expect(mocks.getUsageForProvider).toHaveBeenCalledTimes(1);
+    expect(mocks.getUsageForProvider).toHaveBeenCalledWith(connection, expect.any(Object), { force: true });
+    const [, proxyOptions] = mocks.getUsageForProvider.mock.calls[0];
+    expect(proxyOptions).toMatchObject({
+      connectionProxyEnabled: true,
+      connectionProxyUrl: "http://proxy.invalid:8080",
+      connectionNoProxy: "localhost",
+      strictProxy: true,
+      disableEnvProxy: true,
+    });
+    // A token-only connection is never refreshable, and is never rewritten.
+    expect(mocks.refreshAndUpdateCredentials).not.toHaveBeenCalled();
+    expect(connection.accessToken).toBe("codex-saved-token");
+    expect(connection.authType).toBe("access_token");
+  });
+
+  it("neither refreshes nor replays a saved Codex access_token connection that reports auth expiry", async () => {
+    const connection = {
+      id: "conn-codex-expired", provider: "codex", authType: "access_token",
+      accessToken: "expired-token", refreshToken: "stale-refresh-token",
+      providerSpecificData: {},
+    };
+    mocks.getProviderConnectionById.mockResolvedValue(connection);
+    mocks.getUsageForProvider.mockResolvedValue({ message: "Unauthorized 401; re-authorize" });
+    const { GET } = await import("../../src/app/api/usage/[connectionId]/route.js");
+
+    const response = await GET(new Request("http://localhost/api/usage/conn-codex-expired"), {
+      params: Promise.resolve({ connectionId: "conn-codex-expired" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ message: "Unauthorized 401; re-authorize" });
+    // No OAuth retry, no credential refresh, and no write back to the
+    // stored token/authType.
+    expect(mocks.getUsageForProvider).toHaveBeenCalledTimes(1);
+    expect(mocks.refreshAndUpdateCredentials).not.toHaveBeenCalled();
+    expect(connection.accessToken).toBe("expired-token");
+    expect(connection.authType).toBe("access_token");
+    expect(connection.refreshToken).toBe("stale-refresh-token");
+  });
+
+  it("keeps an unsupported access_token provider unavailable for usage", async () => {
+    const connection = { id: "conn-github", provider: "github", authType: "access_token", accessToken: "gh-token", providerSpecificData: {} };
+    mocks.getProviderConnectionById.mockResolvedValue(connection);
+    const { GET } = await import("../../src/app/api/usage/[connectionId]/route.js");
+
+    const response = await GET(new Request("http://localhost/api/usage/conn-github"), {
+      params: Promise.resolve({ connectionId: "conn-github" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ message: "Usage not available for this connection" });
+    expect(mocks.getUsageForProvider).not.toHaveBeenCalled();
+    expect(mocks.refreshAndUpdateCredentials).not.toHaveBeenCalled();
+  });
+
 });

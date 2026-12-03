@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import api from "@/shared/utils/api";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
@@ -105,8 +106,8 @@ export default function ProviderLimits() {
   useEffect(() => {
     if (!hasCustomProvider) return;
     let alive = true;
-    fetch("/api/provider-nodes").
-    then((response) => response.ok ? response.json() : null).
+    // Node labels are optional; failed statuses are ignored without reading their bodies.
+    api.get("/api/provider-nodes", { defaultHeaders: false, strictJson: true, skipErrorBody: true }).
     then((data) => { if (alive && data) setNodeLabels(providerNodeLabels(data.nodes)); }).
     catch(() => {/* headings fall back to the provider id */});
     return () => { alive = false; };
@@ -145,6 +146,7 @@ export default function ProviderLimits() {
           params.set("provider", providerFilter);
         }
 
+        // The strict list parser must reject even empty 204/205 responses; api.get skips those bodies.
         const response = await fetch(
           `/api/providers/client?${params.toString()}`
         );
@@ -180,11 +182,11 @@ export default function ProviderLimits() {
     setOrderPending(true);
     setOrderError("");
     try {
-      const response = await fetch("/api/settings/quota-provider-order", {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, target })
+      // Mutations use status only; retain their fixed HTTP error labels.
+      await api.patch("/api/settings/quota-provider-order", { provider, target }).catch((error) => {
+        if (error.status !== undefined) throw new Error("Could not save provider order. Try again.");
+        throw error;
       });
-      if (!response.ok) throw new Error("Could not save provider order. Try again.");
       await fetchConnections();
     } catch (error) {
       setOrderError(error.message || "Could not save provider order. Try again.");
@@ -239,20 +241,15 @@ export default function ProviderLimits() {
       const connectionId = selectedConnection.id;
       const provider = selectedConnection.provider;
       try {
-        const res = await fetch(`/api/providers/${connectionId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData)
+        await api.put(`/api/providers/${connectionId}`, formData).catch((error) => {
+          if (error.status !== undefined) throw new Error("Failed to save connection");
+          throw error;
         });
-        // Reject failures so the edit modal can preserve the draft and offer retry.
-        if (!res.ok) throw new Error("Failed to save connection");
-        if (res.ok) {
-          await fetchConnections();
-          setShowEditModal(false);
-          setSelectedConnection(null);
-          if (USAGE_SUPPORTED_PROVIDERS.includes(provider)) {
-            await fetchQuota(connectionId, provider);
-          }
+        await fetchConnections();
+        setShowEditModal(false);
+        setSelectedConnection(null);
+        if (USAGE_SUPPORTED_PROVIDERS.includes(provider)) {
+          await fetchQuota(connectionId, provider);
         }
       } catch (error) {
         throw error;
@@ -274,8 +271,9 @@ export default function ProviderLimits() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/proxy-pools?isActive=true", { cache: "no-store" }).
-    then((res) => res.json()).
+    // This endpoint historically accepts JSON bodies even on an error status.
+    api.get("/api/proxy-pools?isActive=true", { cache: "no-store", defaultHeaders: false, strictJson: true }).
+    catch((error) => { if (error.status !== undefined) return error.body; throw error; }).
     then((data) => {
       if (!cancelled && data?.proxyPools) {
         setProxyPools(data.proxyPools);
@@ -437,10 +435,9 @@ export default function ProviderLimits() {
       try {
         await Promise.all(
           targetIds.map((id) =>
-          fetch(`/api/providers/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ isActive })
+          api.put(`/api/providers/${id}`, { isActive }).catch((error) => {
+            // Fetch resolved on HTTP failures, so partial status failures still reconcile.
+            if (error.status === undefined) throw error;
           })
           )
         );

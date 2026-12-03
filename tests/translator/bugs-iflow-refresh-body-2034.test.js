@@ -4,7 +4,11 @@
 // profile bodies through readBoundedResponseText since commit 1d2e541c33:
 // a 1 MiB cap, a 30 s read deadline, and a stream that is disposed instead
 // of being buffered. The refresh leg of the same flow lives in
-// open-sse/services/tokenRefresh/providers.js uses the same body limits.
+// Before this fix, open-sse/services/tokenRefresh/providers.js still called
+// `response.json()`, which buffered the whole upstream body with no byte cap
+// and no disposal. The refresh path now uses the same body limits.
+//
+// Previously KNOWN BUG = it.fails (open-sse/services/tokenRefresh/providers.js:725).
 //
 // Only the iFlow refresh path is exercised here: the real exported
 // refreshIflowToken, the real dedupRefresh wrapper and the real

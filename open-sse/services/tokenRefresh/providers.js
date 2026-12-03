@@ -755,7 +755,7 @@ export async function refreshIflowToken(refreshToken, log, proxyOptions = null) 
       log?.error?.("TOKEN_REFRESH", "Invalid iFlow refresh response");
       return null;
     }
-    if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) return null;
+    if (!tokens || !isObject(tokens) || Array.isArray(tokens)) return null;
 
     log?.info?.("TOKEN_REFRESH", "Successfully refreshed iFlow token", {
       hasNewAccessToken: !!tokens.access_token,

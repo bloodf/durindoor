@@ -1,4 +1,5 @@
 import { ELEVENLABS_STT_CONFIG, ELEVENLABS_STT_MODELS } from "../../services/providerParity/native-elevenlabs-stt/config.js";
+import { ELEVENLABS_MUSIC_CONFIG } from "../../services/providerParity/native-elevenlabs-music/config.js";
 
 export default {
   id: "elevenlabs",
@@ -17,12 +18,22 @@ export default {
   authType: "apikey",
   serviceKinds: [
     "tts",
-    "stt"
+    "stt",
+    "music"
   ],
   // Scribe transcription runs the native adapter (sttCore); TTS is unchanged.
   // yieldToBareIds stays set: the bare KIE id elevenlabs/speech-to-text is KIE's.
   models: ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
   sttConfig: { ...ELEVENLABS_STT_CONFIG, translationModels: [] },
+  // Eleven Music runs the native adapter (musicGenerationCore). ElevenLabs
+  // publishes no music model listing, so the pinned rows stay in musicConfig.
+  musicConfig: {
+    baseUrl: ELEVENLABS_MUSIC_CONFIG.baseUrl,
+    authType: ELEVENLABS_MUSIC_CONFIG.authType,
+    authHeader: ELEVENLABS_MUSIC_CONFIG.authHeader,
+    format: ELEVENLABS_MUSIC_CONFIG.format,
+    models: ELEVENLABS_MUSIC_CONFIG.models.map(({ id, name }) => ({ id, name })),
+  },
   ttsConfig: {
     baseUrl: "https://api.elevenlabs.io/v1/text-to-speech",
     authType: "apikey",

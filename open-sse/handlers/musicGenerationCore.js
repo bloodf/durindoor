@@ -9,6 +9,8 @@ import { mediaAccounting } from "./mediaAccounting.js";
 import { createSseFrameReader } from "../utils/sseFrames.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";
 import { handleVertexMusicGeneration, isVertexMusicProvider } from "../services/providerParity/native-vertex-music/index.js";
+import { handleElevenLabsMusicGeneration, isElevenLabsMusicProvider } from "../services/providerParity/native-elevenlabs-music/index.js";
+import { handleGeminiMusicGeneration, isGeminiMusicProvider } from "../services/providerParity/native-google-music/index.js";
 
 
 export const MUSIC_ADAPTERS = createMediaRegistry({
@@ -177,6 +179,16 @@ export async function handleMusicGenerationCore({ provider, model, body, credent
   if (isVertexMusicProvider(provider)) {
     if (requestId) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Vertex music generation is synchronous and has no request id to poll");
     return handleVertexMusicGeneration({ model, body, credentials, signal });
+  }
+  // ElevenLabs Eleven Music: one synchronous call that answers with audio bytes.
+  if (isElevenLabsMusicProvider(provider)) {
+    if (requestId) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "ElevenLabs music generation is synchronous and has no request id to poll");
+    return handleElevenLabsMusicGeneration({ model, body, credentials, signal });
+  }
+  // Gemini API Lyria 3: one synchronous generateContent call; never a cookie job or a poll.
+  if (isGeminiMusicProvider(provider)) {
+    if (requestId) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Gemini music generation is synchronous and has no request id to poll");
+    return handleGeminiMusicGeneration({ model, body, credentials, signal });
   }
   // Native fal jobs return a final artifact; cookie job polling does not apply.
   if (provider === "fal-ai" || provider === "fal") {

@@ -356,7 +356,8 @@ describe("registration records", () => {
 describe("registry entries", () => {
   it("adds stt to the existing providers without dropping any kind, config or model", () => {
     expect(elevenlabs).toMatchObject({ id: "elevenlabs", alias: "el", authType: "apikey" });
-    expect(elevenlabs.serviceKinds).toEqual(["tts", "stt"]);
+    // register-native-14-music appended "music" behind the kinds this unit registered.
+    expect(elevenlabs.serviceKinds).toEqual(["tts", "stt", "music"]);
     expect(elevenlabs.ttsConfig.format).toBe("elevenlabs");
     expect(elevenlabs.sttConfig).toEqual({ ...ELEVENLABS_STT_CONFIG, translationModels: [] });
     expect(elevenlabs.sttConfig.yieldToBareIds).toBe(true);
@@ -371,7 +372,8 @@ describe("registry entries", () => {
     expect(openrouter.sttConfig).toEqual({ ...OPENROUTER_STT_CONFIG, supportedFormats: [...OPENROUTER_STT_CONFIG.supportedFormats], translationModels: [] });
 
     // Gemini keeps its stt kind and gemini-stt transport; the Live row stays kind live.
-    expect(gemini.serviceKinds).toEqual(["llm", "embedding", "image", "imageToText", "webSearch", "tts", "stt", "live"]);
+    // register-native-14-music appended "music" behind the kinds this unit registered.
+    expect(gemini.serviceKinds).toEqual(["llm", "embedding", "image", "imageToText", "webSearch", "tts", "stt", "live", "music"]);
     expect(gemini.sttConfig.format).toBe("gemini-stt");
     expect(gemini.models.find((row) => row.id === "gemini-3.5-transcribe-live")?.kind).toBe("live");
     expect(gemini.sttConfig.models.map((row) => row.id)).toEqual(["gemini-3.5-transcribe", "gemini-3.5-transcribe-live", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"]);

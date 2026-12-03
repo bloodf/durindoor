@@ -20,6 +20,7 @@ import { grokCliTtsAdapter } from "../../services/providerParity/native-grok-cli
 import { nanogptDocumentedTtsAdapter } from "../../services/providerParity/native-nanogpt-tts-stt/index.js";
 import { pollinationsTtsAdapter } from "../../services/providerParity/native-pollinations-tts-stt/index.js";
 import { sonioxTtsAdapter } from "../../services/providerParity/native-soniox-tts-stt/index.js";
+import { dashscopeRegionalTtsAdapter } from "../../services/providerParity/native-dashscope-tts/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
 
@@ -66,6 +67,7 @@ export const TTS_ADAPTERS = createMediaRegistry({
   pol: pollinationsTtsAdapter,
   // Soniox real-time speech on https://tts-rt.soniox.com only.
   soniox: sonioxTtsAdapter,
+  "qwen-cloud-token-plan": dashscopeRegionalTtsAdapter,
 });
 
 export function getTtsAdapter(provider) {

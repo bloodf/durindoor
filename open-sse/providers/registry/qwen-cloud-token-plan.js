@@ -1,3 +1,5 @@
+import { DASHSCOPE_TTS_CONFIG, DASHSCOPE_TTS_MODELS } from "../../services/providerParity/native-dashscope-tts/config.js";
+
 /**
  * Native DashScope media rows of this identity, served by the adapters in
  * IMAGE_ADAPTERS and VIDEO_GENERATION_ADAPTERS on this identity's own fixed
@@ -93,10 +95,12 @@ export default {
     },
     ...imageModels,
     ...videoModels,
+    ...DASHSCOPE_TTS_MODELS,
   ],
   modelsFetcher: {
     url: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models",
     type: "openai",
   },
-  serviceKinds: ["llm", "image", "video"],
+  serviceKinds: ["llm", "image", "video", "tts"],
+  ttsConfig: DASHSCOPE_TTS_CONFIG,
 };

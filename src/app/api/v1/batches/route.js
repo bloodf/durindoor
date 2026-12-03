@@ -6,6 +6,7 @@ import { makeDefaultExecutor } from "open-sse/handlers/localBatchExecutor.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";
+import { batchRuntime } from "@/sse/services/batchRuntime.js";
 import { annotateClientAdmissionFailure } from "open-sse/services/operationalMetrics.js";
 import { isString } from "../../../../shared/utils/typeChecks.js";
 
@@ -53,7 +54,7 @@ async function POSTHandler(request) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "input_file_id is required");
   }
   try {
-    const executor = makeDefaultExecutor(request);
+    const executor = makeDefaultExecutor(request, batchRuntime);
     const view = await createOpenAIBatch(body, { executor, ...ownership });
     return json(view, 200);
   } catch (e) {

@@ -6,8 +6,7 @@
 // ponytail: in-process self-dispatch; upgrade path = provider-native batch.
 
 import { initTranslators } from "open-sse/translator/index.js";
-import { getApiKeyById } from "@/lib/localDb";
-import { bindBatchRequestKey, getAdmittedRequestKeyId } from "@/sse/services/batchKeyIdentity.js";
+import { assertLocalBatchRuntime } from "./localBatchRuntime.js";
 import { isApiKeyExpired } from "@/shared/utils/apiKeyExpiry";
 
 let initialized = false;
@@ -21,13 +20,16 @@ async function ensureInit() {
 /**
  * Build an executor bound to the creating request's admitted identity and headers.
  * @param {Request|Headers|object} authSource - request or headers to forward
+ * @param {import("./localBatchRuntime.js").LocalBatchRuntime} runtime - app dependencies
  * @returns {(row:{url,method,body,custom_id}) => Promise<{status_code,body}>}
+ * @throws {TypeError} When `runtime` lacks a required function.
  */
-export function makeDefaultExecutor(authSource) {
+export function makeDefaultExecutor(authSource, runtime) {
+  assertLocalBatchRuntime(runtime);
   // Snapshot only the auth-relevant headers; never trust row bodies to set them.
   const forward = new Headers();
   const sourceRequest = authSource instanceof Request ? authSource : null;
-  const admittedKeyId = sourceRequest ? getAdmittedRequestKeyId(sourceRequest) : null;
+  const admittedKeyId = sourceRequest ? runtime.getAdmittedRequestKeyId(sourceRequest) : null;
   const src = sourceRequest
     ? sourceRequest.headers
     : (authSource instanceof Headers ? authSource : new Headers(authSource || {}));
@@ -45,7 +47,7 @@ export function makeDefaultExecutor(authSource) {
     if (admittedKeyId) {
       // Re-read the admitted identity on every row so rotation preserves the
       // current policy while deletion, deactivation and expiry fail closed.
-      const key = await getApiKeyById(admittedKeyId);
+      const key = await runtime.getApiKeyById(admittedKeyId);
       if (!key || key.isActive !== true || isApiKeyExpired(key.expiresAt, Date.now())) {
         return { status_code: 401, body: { error: { message: "Invalid API key" } } };
       }
@@ -61,17 +63,15 @@ export function makeDefaultExecutor(authSource) {
       headers,
       body: JSON.stringify(body),
     });
-    if (admittedKeyId) bindBatchRequestKey(req, admittedKeyId);
+    if (admittedKeyId) runtime.bindBatchRequestKey(req, admittedKeyId);
 
     let res;
     if (url === "/v1/embeddings") {
-      const { handleEmbeddings } = await import("@/sse/handlers/embeddings.js");
-      res = await handleEmbeddings(req);
+      res = await runtime.handleEmbeddings(req);
     } else {
       // /v1/chat/completions and /v1/messages both flow through handleChat
       // (translator detects source format from the body).
-      const { handleChat } = await import("@/sse/handlers/chat.js");
-      res = await handleChat(req);
+      res = await runtime.handleChat(req);
     }
 
     const status_code = res.status;

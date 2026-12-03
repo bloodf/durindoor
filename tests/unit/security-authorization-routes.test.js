@@ -49,6 +49,7 @@ vi.mock("@/shared/models/buildModelsList.js", () => ({ buildModelsList: async ([
 const { default: proxy } = await import("../../src/proxy.js");
 const { uploadFile, createOpenAIBatch, createAnthropicBatch, _waitForBatch, _resetBatches } = await import("open-sse/services/localFilesBatches.js");
 const { makeDefaultExecutor } = await import("open-sse/handlers/localBatchExecutor.js");
+const { batchRuntime } = await import("@/sse/services/batchRuntime.js");
 const { createMediaJob, finishMediaJob } = await import("@/lib/db/repos/mediaJobsRepo.js");
 const { getBillingEpoch } = await import("@/lib/db/repos/usageRepo.js");
 const { getAdapter } = await import("@/lib/db/driver.js");
@@ -442,7 +443,7 @@ describe("#1115 batch rows as rerouted requests", () => {
   });
 
   it("stops dispatching rows once the creating key is deactivated", async () => {
-    const executor = makeDefaultExecutor(new Request("http://gateway.test/v1/batches", { headers: credentials("owner") }));
+    const executor = makeDefaultExecutor(new Request("http://gateway.test/v1/batches", { headers: credentials("owner") }), batchRuntime);
     fixture.keys.get("matrix-owner").isActive = false;
     const result = await executor({ url: "/v1/chat/completions", body: { model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] } });
     expect(result.status_code).toBe(401);
@@ -450,7 +451,7 @@ describe("#1115 batch rows as rerouted requests", () => {
   });
 
   it("does not carry a dashboard cookie or account pin into rows", async () => {
-    const executor = makeDefaultExecutor(new Request("http://gateway.test/v1/batches", { headers: { cookie: "auth_token=matrix-session", "x-connection-id": "openai-account" } }));
+    const executor = makeDefaultExecutor(new Request("http://gateway.test/v1/batches", { headers: { cookie: "auth_token=matrix-session", "x-connection-id": "openai-account" } }), batchRuntime);
     const result = await executor({ url: "/v1/chat/completions", body: { model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] } });
     expect(result.status_code).toBe(401);
     noDispatch();

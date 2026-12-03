@@ -746,6 +746,43 @@ describe("request-path profile through the shared credential-refresh service", (
     expect(deps.updateProviderConnectionImpl).not.toHaveBeenCalled();
   });
 
+  it("commits and returns the exact secret it validated when the result exposes accessors", async () => {
+    // Each secret getter hands out a safe value on its first read and a
+    // header-injecting value afterwards. Validation and the committed value
+    // must come from one read, so the CRLF payload can never be stored or
+    // returned.
+    const reads = { accessToken: 0, refreshToken: 0 };
+    const shifting = (field, safe) => ({
+      enumerable: true,
+      get() {
+        reads[field] += 1;
+        return reads[field] === 1 ? safe : `${safe}\r\nX-Injected: 1`;
+      },
+    });
+    const result = Object.defineProperties({}, {
+      accessToken: shifting("accessToken", "access-validated"),
+      refreshToken: shifting("refreshToken", "refresh-validated"),
+    });
+    const executor = {
+      needsRefresh: vi.fn(() => true),
+      refreshCredentials: vi.fn().mockResolvedValue(result),
+    };
+    const deps = dependencies(executor);
+    deps.updateProviderConnectionImpl.mockImplementation(async (_id, updates) => ({
+      applied: true,
+      connection: connection(updates),
+    }));
+
+    const outcome = await refreshAndUpdateCredentials(connection(), false, null, deps);
+
+    expect(reads).toEqual({ accessToken: 1, refreshToken: 1 });
+    const [, updates] = deps.updateProviderConnectionImpl.mock.calls[0];
+    expect(updates).toMatchObject({ accessToken: "access-validated", refreshToken: "refresh-validated" });
+    expect(outcome.refreshed).toBe(true);
+    expect(outcome.connection).toMatchObject({ accessToken: "access-validated", refreshToken: "refresh-validated" });
+    expect(JSON.stringify([updates, outcome])).not.toMatch(/[\r\n]|X-Injected/);
+  });
+
   it("reports a refused shared commit as the stored winner, not as a refresh", async () => {
     const executor = {
       needsRefresh: vi.fn(() => true),

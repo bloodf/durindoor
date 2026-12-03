@@ -160,12 +160,15 @@ function malformedRefreshResult() {
  * This is the whole-result profile: a field the provider sent but that cannot
  * be stored rejects the entire result, so no partially rotated row is written.
  * An own-property read keeps an inherited prototype value from being mistaken
- * for a replacement.
+ * for a replacement. The property is read exactly once, so an accessor cannot
+ * hand validation one value and the caller another.
  */
 function optionalSecret(result, field) {
-  if (!Object.hasOwn(result, field) || isAbsentRefreshValue(result[field])) return null;
-  if (!isStorableRefreshSecret(result[field])) throw malformedRefreshResult();
-  return result[field];
+  if (!Object.hasOwn(result, field)) return null;
+  const value = result[field];
+  if (isAbsentRefreshValue(value)) return null;
+  if (!isStorableRefreshSecret(value)) throw malformedRefreshResult();
+  return value;
 }
 
 function positiveExpirySeconds(value) {

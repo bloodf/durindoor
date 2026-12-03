@@ -733,3 +733,95 @@ describe("#1089 Responses client conformance", () => {
     }
   });
 });
+
+// Exercise the owned helper contracts alongside the registered facade: helpers
+// must keep identity/state guarantees that the ordered entry-point passes rely on.
+describe("Responses request helper boundaries", () => {
+  it("keeps paired history references and inserts only missing custom counterparts in order", async () => {
+    const { pairHistoricalToolCalls, lowerCustomToolHistory } = await import("../../open-sse/translator/request/openai-responses/history.js");
+    const call = { type: RESPONSES_ITEM.CUSTOM_TOOL_CALL, call_id: "custom", name: "edit", input: "raw\npatch" };
+    const output = { type: RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT, call_id: "custom", output: "done" };
+    const paired = [call, output];
+    expect(pairHistoricalToolCalls(paired)).toBe(paired);
+    const tail = { type: RESPONSES_ITEM.MESSAGE, role: ROLE.USER, content: "next" };
+    const repaired = pairHistoricalToolCalls([call, tail]);
+    expect(repaired[0]).toBe(call);
+    expect(repaired[2]).toBe(tail);
+    expect(repaired[1]).toMatchObject({ type: RESPONSES_ITEM.CUSTOM_TOOL_CALL_OUTPUT, call_id: "custom" });
+    const lowered = lowerCustomToolHistory(repaired);
+    expect(JSON.parse(lowered[0].arguments)).toEqual({ input: "raw\npatch" });
+    expect(lowered[1]).toEqual({ ...repaired[1], type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT });
+    expect(lowered[2]).toBe(tail);
+  });
+
+  it("restores one continuation call per id before each output run without mutating source history", async () => {
+    const { restoreContinuationToolCalls, stripOrphanedToolOutputs } = await import("../../open-sse/translator/request/openai-responses/history.js");
+    const first = { type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT, call_id: "one", output: "first" };
+    const second = { type: RESPONSES_ITEM.FUNCTION_CALL_OUTPUT, call_id: "two", output: "second" };
+    const input = [first, second, first];
+    const restored = restoreContinuationToolCalls(input);
+    expect(restored.map(item => item.call_id)).toEqual(["one", "two", "one", "two", "one"]);
+    expect(restored.slice(2)).toEqual(input);
+    expect(restored[2]).toBe(first);
+    expect(input).toEqual([first, second, first]);
+    expect(stripOrphanedToolOutputs(restored)).toBe(restored);
+    const { openaiResponsesToOpenAIRequest } = await import("../../open-sse/translator/request/openai-responses.js");
+    const converted = openaiResponsesToOpenAIRequest("m", { previous_response_id: "previous", input }, false, null, { targetFormat: chat });
+    expect(converted.messages[0].tool_calls.map(call => call.id)).toEqual(["one", "two"]);
+    expect(converted.messages.filter(message => message.role === ROLE.TOOL).map(message => message.tool_call_id)).toEqual(["one", "two"]);
+  });
+
+  it("reexports the media bound function and preserves newest-prefix byte limits and media fidelity", async () => {
+    const media = await import("../../open-sse/translator/request/openai-responses/media.js");
+    const facade = await import("../../open-sse/translator/request/openai-responses.js");
+    expect(facade.boundToolOutputImages).toBe(media.boundToolOutputImages);
+    expect(facade.MAX_TOOL_OUTPUT_IMAGES).toBe(media.MAX_TOOL_OUTPUT_IMAGES);
+    expect(facade.MAX_TOOL_OUTPUT_IMAGE_BYTES).toBe(media.MAX_TOOL_OUTPUT_IMAGE_BYTES);
+    const parts = ["a", "long-url", "new"].map(url => ({ type: OPENAI_BLOCK.IMAGE_URL, image_url: { url } }));
+    const message = { role: ROLE.USER, content: parts };
+    media.boundToolOutputImages([{ message, entries: parts.map((part, index) => ({ part, callId: String(index) })) }], 3, 4);
+    expect(message.content[0]).toMatchObject({ type: OPENAI_BLOCK.TEXT });
+    expect(message.content[1]).toMatchObject({ type: OPENAI_BLOCK.TEXT });
+    expect(message.content[2]).toBe(parts[2]);
+    const split = media.splitToolOutputImages([{ type: RESPONSES_ITEM.INPUT_TEXT, text: "failed" }, { type: RESPONSES_ITEM.INPUT_IMAGE, image_url: "https://example.test/image", detail: "high" }]);
+    expect(split.content).toContain("failed");
+    expect(split.images[0].image_url).toEqual({ url: "https://example.test/image", detail: "high" });
+    expect(() => media.splitToolOutputImages([{ type: RESPONSES_ITEM.INPUT_FILE, file_id: "private" }])).toThrow("UNSUPPORTED_TOOL_OUTPUT");
+    try {
+      media.splitToolOutputImages([{ type: RESPONSES_ITEM.INPUT_TEXT, text: null }]);
+      throw new Error("expected invalid text to fail closed");
+    } catch (error) {
+      expect(error.statusCode).toBe(400);
+    }
+  });
+
+  it("reserves short call ids before clamped collisions and retains facade instruction/field precedence", async () => {
+    const { buildResponsesCallIdMap, normalizeResponsesOutputLimit, ensureResponsesInputOrContinuity } = await import("../../open-sse/translator/request/openai-responses/conversion.js");
+    const long = "x".repeat(70);
+    const short = "x".repeat(64);
+    const messages = [
+      { role: ROLE.SYSTEM, content: "first" },
+      { role: ROLE.DEVELOPER, content: [{ type: OPENAI_BLOCK.TEXT, text: "second" }] },
+      { role: ROLE.ASSISTANT, content: null, tool_calls: [{ id: long, type: OPENAI_BLOCK.FUNCTION, function: { name: "run", arguments: "{}" } }, { id: short, type: OPENAI_BLOCK.FUNCTION, function: { name: "run", arguments: "{}" } }] },
+      { role: ROLE.TOOL, tool_call_id: long, content: "failed", is_error: true },
+      { role: ROLE.TOOL, tool_call_id: short, content: "ok" },
+    ];
+    const id = buildResponsesCallIdMap(messages);
+    expect(id(short)).toBe(short);
+    expect(id(long)).not.toBe(short);
+    expect(id(long)).toHaveLength(64);
+    const target = { max_output_tokens: 7, max_tokens: 8, max_completion_tokens: 9 };
+    expect(normalizeResponsesOutputLimit({ max_output_tokens: 10 }, target)).toBe(target);
+    expect(target).toEqual({ max_output_tokens: 7 });
+    const continuity = { input: [], previous_response_id: "prior" };
+    expect(ensureResponsesInputOrContinuity(continuity)).toBe(continuity);
+    expect(continuity.input).toEqual([]);
+    const { openaiToOpenAIResponsesRequest } = await import("../../open-sse/translator/request/openai-responses.js");
+    const result = openaiToOpenAIResponsesRequest("m", { messages, max_output_tokens: 7, max_completion_tokens: 8, max_tokens: 9, text: { format: { type: "json_object" } }, response_format: { type: "json_schema" } }, false);
+    expect(result.instructions).toBe("first\nsecond");
+    expect(result.max_output_tokens).toBe(7);
+    expect(result.text).toEqual({ format: { type: "json_object" } });
+    expect(result.input.map(item => item.call_id)).toEqual([id(long), short, id(long), short]);
+    expect(result.input[2].output).toBe("[Tool error]\nfailed");
+  });
+});

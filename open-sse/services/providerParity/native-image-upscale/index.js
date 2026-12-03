@@ -1,7 +1,8 @@
-// Native image upscale framework (POST /v1/images/upscale), staged and not
-// registered (#2034). See ./registration.json for the route, auth, catalog,
-// usage and discovery requirements of a later integration, and ./config.js
-// for the pinned OmniRoute sources.
+// Native image upscale framework (POST /v1/images/upscale), registered for
+// topaz and stability-ai by register-wave3-image-upscale (#2034) through
+// open-sse/handlers/imageUpscaleCore.js. See ./registration.json for the
+// route, auth, catalog, usage and discovery contract, and ./config.js for the
+// pinned OmniRoute sources.
 //
 // Source (OmniRoute c71f0065 handlers/imageUpscale.ts handleImageUpscale):
 // parse `model` against the upscale registry, 400 for an unknown provider or

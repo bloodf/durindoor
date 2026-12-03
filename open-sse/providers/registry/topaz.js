@@ -15,6 +15,9 @@ export default {
   authType: "apikey",
   models: [{ id: "topaz-enhance", name: "topaz-enhance", kind: "image", inputModalities: ["image"] }],
   serviceKinds: [
-    "image"
-  ]
+    "image",
+    "upscale"
+  ],
+  // POST /v1/images/upscale: /image/v1/enhance with factor 2 or 4.
+  upscaleConfig: { models: [{ id: "topaz-enhance", name: "Topaz Labs Enhance", factors: [2, 4] }] }
 };

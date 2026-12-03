@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-wave3-image-upscale",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -39,7 +40,7 @@
       "stream": "false only"
     },
     "response": "{ created, data: [{ url } | { b64_json }], upscale: { provider, model, factor, ... } }",
-    "integrationNotes": "No route file exists yet; a later src/app/api/v1/images/upscale route must authenticate the gateway API key, select one connection of the resolved provider (with the usual fallback/combo rules), call service.upscale, record `accounting` on success and `acceptedJob` on failure, and never retry a result that carries `acceptedJob`."
+    "integrationNotes": "Registered by src/app/api/v1/images/upscale/route.js over open-sse/handlers/imageUpscaleCore.js (topaz and stability-ai; syntx/stx answers the not-configured 400 and Adobe Firefly its 501, with no credential read or network call). The route must authenticate the gateway API key, select one connection of the resolved provider (with the usual fallback/combo rules), call service.upscale, record `accounting` on success and `acceptedJob` on failure, and never retry a result that carries `acceptedJob`."
   },
   "providers": [
     {

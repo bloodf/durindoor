@@ -24,6 +24,7 @@
 // existing DB export/import/wipe paths treat it like any other kv scope.
 
 import crypto from "node:crypto";
+import { isString } from "@/shared/utils/typeChecks.js";
 
 export const OPERATOR_WEBHOOK_AUDIT_SCOPE = "operatorWebhookAudit";
 
@@ -47,7 +48,7 @@ const ACTIONS = new Set(Object.values(OPERATOR_WEBHOOK_AUDIT_ACTIONS));
 export function appendOperatorWebhookAudit(db, { action, webhookId, actor, changedFields }) {
   if (!ACTIONS.has(action)) throw new Error("invalid audit action");
   if (actor !== AUTHENTICATED_OPERATOR_ACTOR) throw new Error("invalid audit actor");
-  if (typeof webhookId !== "string" || !webhookId) throw new Error("invalid audit target");
+  if (!isString(webhookId) || !webhookId) throw new Error("invalid audit target");
   const record = {
     id: crypto.randomUUID(),
     action,

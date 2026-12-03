@@ -1,7 +1,8 @@
 // #1118: webhook routes require a dashboard JWT or CLI token; emit points fire.
 // #2697: successful operator CRUD writes a private audit record atomically with
 // the settings mutation (real private SQLite + real settingsRepo below).
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach } from "vitest";
 
 // Isolate DATA_DIR/HOME before any DB module loads: the webhook service now
 // resolves the real adapter for audit, even under the in-memory settings mock.
@@ -18,7 +19,6 @@ const isolation = await vi.hoisted(async () => {
 });
 
 const mocks = vi.hoisted(() => ({
-  realDb: false,
   canModify: vi.fn(),
   notify: vi.fn(),
   settings: {},
@@ -28,8 +28,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/settings/settingsPatchAuth", async (orig) => ({ ...(await orig()), canModifySecurityCriticalSettings: mocks.canModify }));
 vi.mock("@/lib/localDb", () => ({
-  getSettings: vi.fn(async () => mocks.realDb ? (await import("@/lib/db/repos/settingsRepo.js")).getSettings() : structuredClone(mocks.settings)),
-  updateSettings: vi.fn(async (u) => { if (mocks.realDb) return (await import("@/lib/db/repos/settingsRepo.js")).updateSettings(u); mocks.settings = { ...mocks.settings, ...(typeof u === "function" ? u(structuredClone(mocks.settings)) : u) }; return mocks.settings; }),
+  getSettings: vi.fn(async () => structuredClone(mocks.settings)),
+  updateSettings: vi.fn(async (u) => { mocks.settings = { ...mocks.settings, ...(typeof u === "function" ? u(structuredClone(mocks.settings)) : u) }; return mocks.settings; }),
   getProviderConnections: mocks.getProviderConnections,
   updateProviderConnection: mocks.updateProviderConnection,
   getProviderConnectionById: vi.fn(async () => null),
@@ -43,6 +43,7 @@ vi.mock("@/shared/services/providerRateLimitEvidence", () => ({
 const listRoute = await import("../../src/app/api/settings/webhooks/route.js");
 const itemRoute = await import("../../src/app/api/settings/webhooks/[id]/route.js");
 const { markAccountUnavailable } = await import("../../src/sse/services/auth.js");
+const localDb = await import("@/lib/localDb");
 const { getAdapter } = await import("@/lib/db/driver.js");
 const { currentDataFile } = await import("@/lib/db/paths.js");
 const { getSettings: realGetSettings, updateSettings: realUpdateSettings } = await import("@/lib/db/repos/settingsRepo.js");
@@ -134,8 +135,12 @@ describe("operator webhook audit (#2697, real private SQLite)", () => {
     });
   };
 
+  // The in-memory localDb mock delegates to the real settingsRepo in this block only.
+  const memoryImpl = { getSettings: localDb.getSettings.getMockImplementation(), updateSettings: localDb.updateSettings.getMockImplementation() };
+
   beforeEach(async () => {
-    mocks.realDb = true;
+    localDb.getSettings.mockImplementation(realGetSettings);
+    localDb.updateSettings.mockImplementation(realUpdateSettings);
     mocks.canModify.mockReset();
     mocks.canModify.mockResolvedValue(true);
     const db = await getAdapter();
@@ -145,7 +150,8 @@ describe("operator webhook audit (#2697, real private SQLite)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    mocks.realDb = false;
+    localDb.getSettings.mockImplementation(memoryImpl.getSettings);
+    localDb.updateSettings.mockImplementation(memoryImpl.updateSettings);
   });
 
   it("records create/update/delete durably with actor and field names only, surviving reopen", async () => {

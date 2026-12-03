@@ -187,6 +187,55 @@ describe("portable quota backup", () => {
     expect(db.get(`SELECT COUNT(*) AS count FROM providerQuotaSnapshots`).count).toBe(1);
   });
 
+  it("refuses restore through the literal reservation-guard module while provider requests are active", async () => {
+    const guardCalls = [];
+    vi.doMock("@/lib/db/repos/quotaReservationsRepo.js", async (importOriginal) => {
+      const actual = await importOriginal();
+      return {
+        ...actual,
+        assertNoActiveQuotaReservationsSync: (db, options) => {
+          guardCalls.push(options);
+          throw new actual.QuotaReservationError("Database operation is unavailable while provider requests are active", "ACTIVE_QUOTA_RESERVATIONS");
+        },
+      };
+    });
+    try {
+      const { database, db } = await seedPortableState();
+      const payload = await database.exportDb({ includeSecrets: true, now: Date.parse("2026-01-01T00:20:00.000Z") });
+      payload.settings = { imported: true };
+      db.run(`INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`, [JSON.stringify({ original: true })]);
+      const epochBefore = db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'epoch'")?.value ?? null;
+
+      await expect(database.importDb(payload, { now: Date.parse("2026-01-01T00:20:00.000Z") }))
+        .rejects.toMatchObject({ code: "ACTIVE_QUOTA_RESERVATIONS" });
+      // The guard runs inside the destructive transaction, after validation.
+      expect(guardCalls).toHaveLength(1);
+      expect(Object.keys(guardCalls[0])).toEqual(["now"]);
+      expect(JSON.parse(db.get(`SELECT data FROM settings WHERE id=1`).data)).toEqual({ original: true });
+      expect(db.get(`SELECT key FROM apiKeys WHERE id='key-1'`).key).toBe("sk-deadbeef");
+      expect(db.get(`SELECT COUNT(*) AS count FROM providerQuotaSnapshots`).count).toBe(1);
+      expect(db.get(`SELECT COUNT(*) AS count FROM quotaFetchStates`).count).toBe(1);
+      expect(db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'epoch'")?.value ?? null).toBe(epochBefore);
+    } finally {
+      vi.doUnmock("@/lib/db/repos/quotaReservationsRepo.js");
+    }
+  });
+
+  it("rejects quota rows for connections absent from the payload before destructive replacement", async () => {
+    const { database, db, snapshot } = await seedPortableState();
+    const payload = await database.exportDb({ includeSecrets: true });
+    const orphan = clone(payload);
+    orphan.providerConnections = [];
+    await expect(database.importDb(orphan)).rejects.toThrow("Quota snapshot at index 0 references a missing provider connection");
+    const mismatch = clone(payload);
+    mismatch.quota.fetchStates[0].lastObservedAt = "2026-01-01T00:09:00.000Z";
+    mismatch.quota.fetchStates[0].attemptedAt = "2026-01-01T00:09:00.000Z";
+    mismatch.quota.fetchStates[0].lastSuccessAt = "2026-01-01T00:09:00.000Z";
+    await expect(database.importDb(mismatch)).rejects.toThrow("does not match its source watermark");
+    expect(db.get(`SELECT COUNT(*) AS count FROM providerConnections`).count).toBe(1);
+    expect(await database.getProviderQuotaSnapshot(snapshot.identity, { includeStale: true })).toEqual(snapshot);
+  });
+
   it("applies one aggregate portable row limit before normalization or deletion", async () => {
     const { database, db } = await seedPortableState();
     const payload = await database.exportDb({ includeSecrets: true });

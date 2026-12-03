@@ -38,7 +38,7 @@ import {
 import freebuffOAuth, {
   decodeFreebuffLoginState, encodeFreebuffLoginState,
 } from "../../src/lib/oauth/freebuffProvider.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 const TOKEN_A = "fbt_synthetic_device_token_a";

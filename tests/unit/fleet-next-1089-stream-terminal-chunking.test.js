@@ -4,6 +4,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { OPENAI_FINISH } from "../../open-sse/translator/schema/index.js";
 import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -49,6 +50,7 @@ async function consume(terminal, { terminated = false } = {}) {
       provider: "codex", model: "gpt-fixture", targetFormat: FORMATS.OPENAI_RESPONSES,
       sourceFormat: FORMATS.OPENAI, body: { messages: [{ role: "user", content: "hello" }] },
       stream: true, requestStartTime: Date.now(), streamController, onStreamComplete, onCoherentTerminal,
+      runtime: chatCoreRuntime,
     });
     expect(result.success).toBe(true);
     reader = result.response.body.getReader();

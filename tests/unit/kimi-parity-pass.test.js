@@ -43,7 +43,7 @@ describe.each(["kimi-coding", "kimi-ai"])("%s refresh parity", (provider) => {
 
 import { getExecutor } from "open-sse/executors/index.js";
 import { initTranslators } from "open-sse/translator/index.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 describe.each(["kimi-coding", "kimi-ai", "kimi-coding-apikey"])("%s OpenAI request", (provider) => {
   it("retains tool names and requests usage in the streaming wire envelope", () => {

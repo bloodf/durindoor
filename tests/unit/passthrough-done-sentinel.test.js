@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 // Regression for #5592 — an openai passthrough stream whose upstream ends with an
 // unterminated "data: [DONE]" (no trailing newline) was forwarded raw and then
 // followed by the sentinel flush() appends, producing "data: [DONE]data: [DONE]".
@@ -14,7 +16,7 @@ const chunk = JSON.stringify({
 });
 
 async function run(sse) {
-  const stream = createSSEStream({ mode: "passthrough", provider: "openai" });
+  const stream = createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", provider: "openai" });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const decoder = new TextDecoder();

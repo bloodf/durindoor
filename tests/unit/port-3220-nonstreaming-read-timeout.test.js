@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Port of decolua/9router #3220: "bound non-streaming body reads, return 504
 // on stall". DurinDoor already carries this fix (merged into main as
 // a9e02aacf / commit "fix(chat): bound non-streaming body reads with a
@@ -44,7 +45,7 @@ describe("port 3220 — non-streaming body read timeout", () => {
   it("handleNonStreamingResponse returns a real HTTP 504 when the upstream body stalls", async () => {
     const trackDone = vi.fn();
     const { response } = hangingResponse();
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: response,
       provider: "openai",
       model: "gpt-test",

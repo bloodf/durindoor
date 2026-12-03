@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // OpenAI-shaped providers sometimes put Claude stop_reason literals in finish_reason.
 // OpenAI clients must receive the OpenAI value instead.
 import { describe, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ describe("normalizeOpenAIFinish", () => {
 
 describe("OpenAI passthrough finish_reason", () => {
   it("streams end_turn as stop", async () => {
-    const stream = createSSEStream({ mode: "passthrough", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI });
+    const stream = createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI });
     const output = new Response(stream.readable).text();
     const writer = stream.writable.getWriter();
     const chunk = (delta, finish) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -51,7 +52,7 @@ describe("OpenAI passthrough finish_reason", () => {
       choices: [{ index: 0, message: { role: "assistant", content: "hi" }, finish_reason: "end_turn" }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     };
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: {
         headers: new Map([["content-type", "application/json"]]),
         text: () => Promise.resolve(JSON.stringify(body)),

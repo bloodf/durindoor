@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   handleNonStreamingResponse,
@@ -64,7 +65,7 @@ describe("non-stream provider HTML error page", () => {
     ["XML error document", XML_ERROR_PAGE],
     ["indented HTML page", "\n   <html><body>bad gateway</body></html>"],
   ])("reports an upstream HTML error page (%s) instead of a generic parse failure", async (_kind, body) => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(body)));
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(body))), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({
       success: false,
@@ -80,7 +81,7 @@ describe("non-stream provider HTML error page", () => {
     ["empty body", ""],
     ["a bare angle bracket", "<3"],
   ])("keeps the generic parse-failure diagnostic for other non-JSON content (%s)", async (_kind, body) => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(body)));
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(body))), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({
       success: false,
@@ -90,7 +91,7 @@ describe("non-stream provider HTML error page", () => {
   });
 
   it("keeps the generic diagnostic for parsed JSON that is not a record", async () => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse("[]", "application/json")));
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse("[]", "application/json"))), runtime: chatCoreRuntime });
 
     expect(result).toMatchObject({
       success: false,
@@ -101,7 +102,7 @@ describe("non-stream provider HTML error page", () => {
 
   it("preserves the 502 status code and the safe error envelope for an HTML page", async () => {
     const appendLog = vi.fn();
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       ...options(makeProviderResponse(HTML_DOCTYPE_PAGE)),
       appendLog,
     });
@@ -122,7 +123,7 @@ describe("non-stream provider HTML error page", () => {
 
   it("keeps the unchanged request-log status for a generic parse failure", async () => {
     const appendLog = vi.fn();
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       ...options(makeProviderResponse("  not json at all")),
       appendLog,
     });
@@ -132,7 +133,7 @@ describe("non-stream provider HTML error page", () => {
   });
 
   it("never echoes the upstream HTML body in the error result or the response", async () => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(HTML_DOCTYPE_PAGE)));
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(HTML_DOCTYPE_PAGE))), runtime: chatCoreRuntime });
     const body = await result.response.text();
 
     expect(result.error).not.toContain("DOCTYPE");
@@ -143,14 +144,14 @@ describe("non-stream provider HTML error page", () => {
   });
 
   it("still serves a valid JSON provider body as a successful completion", async () => {
-    const result = await handleNonStreamingResponse(options(makeProviderResponse(JSON.stringify({
+    const result = await handleNonStreamingResponse({ ...(options(makeProviderResponse(JSON.stringify({
       id: "chatcmpl-valid",
       object: "chat.completion",
       created: 123,
       model: "galadriel-latest",
       choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    }), "application/json")));
+    }), "application/json"))), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     await expect(result.response.json()).resolves.toMatchObject({

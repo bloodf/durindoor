@@ -15,7 +15,7 @@ import { POST } from "../../src/app/api/oauth/[provider]/[action]/route.js";
 import { clearOAuthFlowsForTests } from "@/lib/oauth/flowStore.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
 import { refreshOpenferenceToken } from "../../open-sse/services/openferenceAuth.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { resolveProviderAlias } from "../../open-sse/services/model.js";
 
 const post = (action, body) => POST({ json: async () => body }, { params: Promise.resolve({ provider: "openference", action }) });

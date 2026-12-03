@@ -24,7 +24,7 @@ vi.mock("@/lib/localDb.js", () => ({
 }));
 
 import { BaseExecutor, raceCallerAbort, waitForRetryDelay } from "../../open-sse/executors/base.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { refreshMediaCredentials } from "../../open-sse/handlers/mediaRefresh.js";
 import { refreshWithRetry } from "../../open-sse/services/tokenRefresh.js";
 import { refreshCursorToken } from "../../open-sse/services/tokenRefresh/cursor.js";

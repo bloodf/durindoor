@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { createEmptyTerminalGuard } from "../../open-sse/utils/emptyStreamTerminal.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -12,7 +13,7 @@ async function run(events) {
   const transform = createPassthroughStreamWithLogger("openai", null, null, "fixture", null, {}, (content, usage) => {
     completion = { content, usage };
     verdict = !content.upstreamError && !content.content?.trim() && !content.thinking?.trim() && !content.hadToolCalls && !content.hasSnapshotOutput && !usage?.completion_tokens;
-  }, null, FORMATS.OPENAI_RESPONSES);
+  }, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const input = events.map(frame).join("");
   const source = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(input)); controller.close(); } });
   const output = await new Response(source.pipeThrough(transform).pipeThrough(createEmptyTerminalGuard(FORMATS.OPENAI_RESPONSES, () => verdict, () => transform.getEmptyStreamSnapshot()))).text();

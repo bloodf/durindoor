@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * Dotted namespace tool names are aliased once on the OpenAI intermediate for
  * every target (translateRequest) and restored on the response side through
@@ -52,7 +53,7 @@ async function translateOpenAIStream(body, providerBody, payloads, toolNameMap =
     null,
     "off",
     null,
-    providerBody,
+    providerBody, undefined, undefined, undefined, chatCoreRuntime,
   ));
   const reader = output.getReader();
   let text = "";
@@ -176,7 +177,7 @@ describe("Responses tool-name aliasing + restoration (#4200)", () => {
       "data: [DONE]",
       "",
     ].join("\n\n");
-    const result = await handleForcedSSEToJson({
+    const result = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
       providerResponse: new Response(raw, { headers: { "content-type": "text/event-stream" } }),
       sourceFormat: FORMATS.OPENAI_RESPONSES,
       targetFormat: FORMATS.OPENAI,

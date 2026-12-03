@@ -144,3 +144,173 @@ describe("combo optional metadata transport", () => {
     }
   });
 });
+
+// Remaining collection reads and the preset confirm now run through the real shared client.
+const okBody = (body) => ({ ok: true, status: 200, json: vi.fn(async () => body) });
+const malformed = (status, ok = status < 300) => ({ ok, status, json: vi.fn(async () => { throw new SyntaxError(`bad JSON ${status}`); }) });
+const defaults = {
+  "/api/combos": () => okBody({ combos: [{ id: "1", name: "example", models: [] }] }),
+  "/api/providers": () => okBody({ connections: [] }),
+  "/api/connection-groups": () => okBody({ groups: [] }),
+  "/api/combos/presets?source=cursor": () => okBody({ items: [{ exists: false }] }),
+};
+
+async function mountPage(overrides = {}) {
+  const responses = {};
+  vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+    const key = options?.method === "POST" ? `POST ${url}` : url;
+    const make = overrides[key] ?? defaults[key];
+    responses[key] ??= [];
+    const response = make ? make() : okBody({});
+    responses[key].push(response);
+    return response;
+  }));
+  useSettingsStore.setState({ settings: null, lastFetched: 0, error: null, loading: false });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(React.createElement(CombosPage)); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  return {
+    container, responses,
+    cleanup: () => { act(() => root.unmount()); container.remove(); },
+  };
+}
+
+describe("combo collection reads", () => {
+  it("keeps bare one-argument reads for combos, providers and connection groups", async () => {
+    const page = await mountPage();
+    try {
+      for (const url of ["/api/combos", "/api/providers", "/api/connection-groups"]) {
+        expect(fetch.mock.calls).toContainEqual([url]);
+      }
+      expect(within(page.container).getByText("example")).toBeTruthy();
+    } finally { page.cleanup(); }
+  });
+
+  it.each([
+    ["error body message", () => ({ ok: false, status: 500, json: vi.fn(async () => ({ error: "Combos down" })) }), "Combos down"],
+    ["malformed error body", () => malformed(500), "Failed to load combos (500)"],
+    ["null error body", () => ({ ok: false, status: 502, json: vi.fn(async () => null) }), "Failed to load combos (502)"],
+    ["malformed success body", () => malformed(200), "bad JSON 200"],
+    ["null success body", () => okBody(null), "Cannot read properties of null"],
+  ])("shows a combos %s as the load error", async (_name, combos, message) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ "/api/combos": combos });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toContain(message);
+      expect(page.responses["/api/combos"][0].json).toHaveBeenCalledTimes(1);
+      expect(within(page.container).queryByText("example")).toBeNull();
+    } finally { page.cleanup(); }
+  });
+
+  it.each([204, 205])("still parses a %s combos success body strictly", async (status) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ "/api/combos": () => malformed(status, true) });
+    try {
+      expect(page.responses["/api/combos"][0].json).toHaveBeenCalledTimes(1);
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toContain(`bad JSON ${status}`);
+    } finally { page.cleanup(); }
+  });
+
+  it.each(["providers", "connection groups"])("keeps a %s HTTP error optional", async (name) => {
+    const url = name === "providers" ? "/api/providers" : "/api/connection-groups";
+    const page = await mountPage({ [url]: () => malformed(503) });
+    try {
+      expect(within(page.container).getByText("example")).toBeTruthy();
+      expect(page.container.querySelector("p.text-dd-danger")).toBeNull();
+      // Providers still read (and tolerate) the error body; groups never read it.
+      expect(page.responses[url][0].json).toHaveBeenCalledTimes(name === "providers" ? 1 : 0);
+    } finally { page.cleanup(); }
+  });
+
+  it.each([
+    ["providers", "/api/providers", 200], ["providers", "/api/providers", 204],
+    ["connection groups", "/api/connection-groups", 200], ["connection groups", "/api/connection-groups", 205],
+  ])("fails the load on a malformed %s success body (%s, status %i)", async (_name, url, status) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ [url]: () => malformed(status, true) });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toContain(`bad JSON ${status}`);
+    } finally { page.cleanup(); }
+  });
+
+  it("reports the combos failure before a providers parse failure", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ "/api/combos": () => malformed(500), "/api/providers": () => malformed(200) });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toBe("Failed to load combos (500)");
+    } finally { page.cleanup(); }
+  });
+
+  it("surfaces a rejected read without retrying", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ "/api/connection-groups": () => { throw new TypeError("Network down"); } });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toBe("Network down");
+      expect(fetch.mock.calls.filter(([url]) => url === "/api/connection-groups")).toHaveLength(1);
+    } finally { page.cleanup(); }
+  });
+});
+
+describe("preset confirm transport", () => {
+  async function confirmPreset(confirm) {
+    const alert = vi.fn();
+    vi.stubGlobal("alert", alert);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = await mountPage({ "POST /api/combos/presets": confirm });
+    const preset = [...page.container.querySelectorAll("button")].find((element) => element.textContent.includes("Cursor Default"));
+    await act(async () => { preset.click(); });
+    const dialog = document.body.querySelector("dialog");
+    await act(async () => { within(dialog).getByRole("button", { name: "Generate" }).click(); });
+    return { ...page, alert, dialog };
+  }
+  const posts = () => fetch.mock.calls.filter(([, options]) => options?.method === "POST");
+  const loads = () => fetch.mock.calls.filter(([url]) => url === "/api/combos").length;
+
+  it("keeps the dialog pending after an HTTP error with a body", async () => {
+    const page = await confirmPreset(() => ({ ok: false, status: 409, json: vi.fn(async () => ({})) }));
+    try {
+      expect(page.alert).toHaveBeenCalledWith("Failed to generate Cursor Default");
+      expect(console.log).not.toHaveBeenCalled();
+      expect(document.body.querySelector("dialog")).toBe(page.dialog);
+      expect(within(page.dialog).getByRole("button", { name: "Generate" }).disabled).toBe(true);
+      expect(posts()).toHaveLength(1);
+      expect(loads()).toBe(1);
+    } finally { page.cleanup(); }
+  });
+
+  it.each([
+    ["malformed success", () => malformed(200)],
+    ["malformed error", () => malformed(500)],
+    ["null error body", () => ({ ok: false, status: 500, json: vi.fn(async () => null) })],
+    ["204", () => malformed(204, true)],
+    ["205", () => malformed(205, true)],
+    ["network failure", () => { throw new TypeError("Network down"); }],
+  ])("resets pending with the fixed label after a %s", async (_name, confirm) => {
+    const page = await confirmPreset(confirm);
+    try {
+      expect(page.alert).toHaveBeenCalledTimes(1);
+      expect(page.alert).toHaveBeenCalledWith("Failed to generate Cursor Default");
+      expect(console.log).toHaveBeenCalledWith("Error generating Cursor Default:", expect.anything());
+      expect(document.body.querySelector("dialog")).toBe(page.dialog);
+      expect(within(page.dialog).getByRole("button", { name: "Generate" }).disabled).toBe(false);
+      const response = page.responses["POST /api/combos/presets"]?.[0];
+      if (response) expect(response.json).toHaveBeenCalledTimes(1);
+      expect(posts()).toHaveLength(1);
+      expect(loads()).toBe(1);
+    } finally { page.cleanup(); }
+  });
+
+  it("accepts a null success body, reloads and closes", async () => {
+    const page = await confirmPreset(() => okBody(null));
+    try {
+      expect(page.alert).not.toHaveBeenCalled();
+      expect(document.body.querySelector("dialog")).toBeNull();
+      expect(posts()).toEqual([["/api/combos/presets", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "cursor" }),
+      }]]);
+      expect(loads()).toBe(2);
+    } finally { page.cleanup(); }
+  });
+});

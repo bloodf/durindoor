@@ -14,6 +14,8 @@ import { workerFetch } from "@/lib/tunnel/cloudflare/workerFetch.js";
 // the attempt so enableTailscale is not called. The Cloudflare watchdog uses
 // the same token boundary, so a retired attempt never calls enableTunnel,
 // which would kill and respawn cloudflared after disable or a newer enable.
+// Startup and watchdog enables go through getTunnelProvider(), so the guard
+// cases also assert the shared adapter's enable is not reached.
 // Filesystem, process, network, DNS, database, relay, MITM, and timer edges
 // below are inert fakes installed before initializeApp and the manager load.
 // The watchdog interval is captured and never armed. Signal listeners are not
@@ -335,6 +337,12 @@ function watchdogTick() {
   tick.callback();
 }
 
+// The same module instance initializeApp reads after vi.resetModules().
+async function spyProviderEnable(providerId) {
+  const { getTunnelProvider } = await import("@/lib/tunnel");
+  return vi.spyOn(getTunnelProvider(providerId), "enable");
+}
+
 function holdStarts() {
   const gates = [];
   startFunnel.mockImplementation((port) => {
@@ -462,6 +470,7 @@ describe("watchdog funnel recovery ownership", () => {
     const internet = deferred();
     checkInternet.mockImplementation(() => internet.promise);
     isDaemonAlive.mockReturnValue(false);
+    const providerEnable = await spyProviderEnable("tailscale");
     const manager = await boot();
     settings.tailscaleEnabled = true;
     watchdogTick();
@@ -477,6 +486,7 @@ describe("watchdog funnel recovery ownership", () => {
     expect(startDaemonWithPassword).not.toHaveBeenCalled();
     expect(startFunnel).not.toHaveBeenCalled();
     expect(startLogin).not.toHaveBeenCalled();
+    expect(providerEnable).not.toHaveBeenCalled();
     expect(logged("daemon not running")).toBe(false);
     expect(patches().at(-1)).toMatchObject({ tailscaleEnabled: false, tailscaleUrl: "" });
     expect(manager.getTailscaleService().spawnInProgress).toBe(false);
@@ -487,6 +497,7 @@ describe("watchdog funnel recovery ownership", () => {
     checkInternet.mockImplementation(() => internet.promise);
     isDaemonAlive.mockReturnValue(false);
     isTailscaleRunningStrict.mockResolvedValue(true);
+    const providerEnable = await spyProviderEnable("tailscale");
     const manager = await boot();
     settings.tailscaleEnabled = true;
     watchdogTick();
@@ -511,11 +522,30 @@ describe("watchdog funnel recovery ownership", () => {
     expect(startFunnel).toHaveBeenCalledTimes(1);
     expect(stopFunnel).toHaveBeenCalledTimes(1);
     expect(startLogin).not.toHaveBeenCalled();
+    expect(providerEnable).not.toHaveBeenCalled();
     const published = patches().filter((patch) => Object.hasOwn(patch, "tailscaleEnabled"));
     expect(published).toHaveLength(1);
     expect(published[0]).toMatchObject({ tailscaleEnabled: true, tailscaleUrl: FUNNEL_URL });
     expect(logged("daemon not running")).toBe(false);
     expect(manager.getTailscaleService().spawnInProgress).toBe(false);
+  });
+
+  it("enables through the shared interface when the daemon is down", async () => {
+    isDaemonAlive.mockReturnValue(false);
+    isTailscaleRunningStrict.mockResolvedValue(true);
+    const providerEnable = await spyProviderEnable("tailscale");
+    const manager = await boot();
+    const svc = manager.getTailscaleService();
+    settings.tailscaleEnabled = true;
+    watchdogTick();
+    await waitUntil("tailscale restarted", () => svc.lastRestartAt > 0);
+
+    expect(providerEnable.mock.calls).toEqual([[]]);
+    expect(startFunnel.mock.calls).toEqual([[PORT]]);
+    expect(logged("daemon not running")).toBe(true);
+    expect(logged("restart success")).toBe(true);
+    expect(patches().at(-1)).toMatchObject({ tailscaleEnabled: true, tailscaleUrl: FUNNEL_URL });
+    expect(svc.spawnInProgress).toBe(false);
   });
 
   describe("cloudflare watchdog", () => {
@@ -530,6 +560,7 @@ describe("watchdog funnel recovery ownership", () => {
     it("does not restart cloudflared when disable lands while the internet check is pending", async () => {
       const internet = deferred();
       checkInternet.mockImplementation(() => internet.promise);
+      const providerEnable = await spyProviderEnable("cloudflare");
       const manager = await bootTunnel();
       settings.tunnelEnabled = true;
       watchdogTick();
@@ -541,6 +572,7 @@ describe("watchdog funnel recovery ownership", () => {
       internet.resolve(true);
       await flush();
 
+      expect(providerEnable).not.toHaveBeenCalled();
       expect(spawnQuickTunnel).not.toHaveBeenCalled();
       expect(physical).toEqual(["cf-kill"]);
       expect(logged("tunnel unreachable")).toBe(false);
@@ -553,6 +585,7 @@ describe("watchdog funnel recovery ownership", () => {
       const internet = deferred();
       checkInternet.mockImplementation(() => internet.promise);
       workerFetch.mockResolvedValue({ ok: true });
+      const providerEnable = await spyProviderEnable("cloudflare");
       const manager = await bootTunnel();
       settings.tunnelEnabled = true;
       watchdogTick();
@@ -568,6 +601,7 @@ describe("watchdog funnel recovery ownership", () => {
       await flush();
 
       // The retired watchdog must not kill the newer cloudflared or respawn it.
+      expect(providerEnable).not.toHaveBeenCalled();
       expect(physical).toEqual(["cf-kill", "cf-spawn"]);
       expect(logged("tunnel unreachable")).toBe(false);
       const published = patches().filter((patch) => Object.hasOwn(patch, "tunnelEnabled"));
@@ -578,11 +612,13 @@ describe("watchdog funnel recovery ownership", () => {
 
     it("restarts cloudflared on an ordinary watchdog tick", async () => {
       workerFetch.mockResolvedValue({ ok: true });
+      const providerEnable = await spyProviderEnable("cloudflare");
       const manager = await bootTunnel();
       const svc = manager.getTunnelService();
       settings.tunnelEnabled = true;
       watchdogTick();
       await waitUntil("tunnel restarted", () => svc.lastRestartAt > 0);
+      expect(providerEnable.mock.calls).toEqual([[]]);
 
       expect(physical).toEqual(["cf-kill", "cf-spawn"]);
       expect(spawnQuickTunnel.mock.calls[0][0]).toBe(PORT);
@@ -592,6 +628,20 @@ describe("watchdog funnel recovery ownership", () => {
       expect(published[0]).toMatchObject({ tunnelEnabled: true, tunnelUrl: "https://direct.example" });
       expect(svc.spawnInProgress).toBe(false);
       expect(startFunnel).not.toHaveBeenCalled();
+    });
+
+    it("resumes an enabled tunnel at startup through the shared interface", async () => {
+      workerFetch.mockResolvedValue({ ok: true });
+      settings.tunnelEnabled = true;
+      const providerEnable = await spyProviderEnable("cloudflare");
+      const manager = await bootTunnel();
+      const svc = manager.getTunnelService();
+      await waitUntil("tunnel resumed", () => svc.lastRestartAt > 0);
+
+      expect(providerEnable.mock.calls).toEqual([[]]);
+      expect(physical).toEqual(["cf-kill", "cf-spawn"]);
+      expect(spawnQuickTunnel.mock.calls[0][0]).toBe(PORT);
+      expect(svc.spawnInProgress).toBe(false);
     });
   });
 });

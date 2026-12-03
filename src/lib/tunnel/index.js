@@ -1,3 +1,29 @@
+import { cloudflareProvider } from "./cloudflare/provider.js";
+import { tailscaleProvider } from "./tailscale/provider.js";
+
+// Common provider interface (#2291). The named manager exports below remain
+// available and behave as before.
+const TUNNEL_PROVIDERS = new Map(
+  [cloudflareProvider, tailscaleProvider].map((provider) => [provider.providerId, provider]),
+);
+
+/**
+ * Returns the adapter for an existing tunnel manager. Internal to the app.
+ *
+ * Lookup calls no manager operation: nothing is enabled, probed or written.
+ * There is no default or fallback provider. See `./shared/providerContract.js`
+ * for the interface.
+ *
+ * @param {"cloudflare"|"tailscale"} providerId
+ * @returns {import("./shared/providerContract.js").TunnelProvider}
+ * @throws {TypeError} when the id is not a known provider
+ */
+export function getTunnelProvider(providerId) {
+  const provider = TUNNEL_PROVIDERS.get(providerId);
+  if (!provider) throw new TypeError(`Unknown tunnel provider: ${String(providerId)}`);
+  return provider;
+}
+
 // Cloudflare service
 export {
   enableTunnel,

@@ -4,9 +4,9 @@ import { dirname, join } from "path";
 import { existsSync } from "fs";
 import { cleanupProviderConnections, getSettings, updateSettings, getApiKeys } from "@/lib/localDb";
 import {
-  enableTunnel, enableTailscale,
+  getTunnelProvider,
   isTunnelManuallyDisabled, isTunnelReconnecting, isTailscaleReconnecting,
-  getTunnelService, getTailscaleService, setTunnelUnexpectedExitCallback,
+  setTunnelUnexpectedExitCallback,
   killCloudflared, isCloudflaredRunning, ensureCloudflared,
   checkInternet,
   RESTART_COOLDOWN_MS, NETWORK_SETTLE_MS,
@@ -206,11 +206,12 @@ const FORCE_RESTART_REASONS = /^(startup|netchange|sleep|sleep\+netchange|online
 // ─── Safe restart (4 guards: spawn / cooldown / alive / internet) ────────────
 
 async function safeRestartTunnel(reason) {
-  const svc = getTunnelService();
+  const provider = getTunnelProvider("cloudflare");
+  const svc = provider.getService();
   // Same ownership boundary as safeRestartTailscale: capture the cancel token
   // before the first await. Disable cancels it in place and a newer enable
   // replaces it. Recheck after settings and checkInternet so a retired attempt
-  // never reaches enableTunnel, which would kill and respawn cloudflared.
+  // never reaches provider.enable(), which would kill and respawn cloudflared.
   const attempt = svc.cancelToken;
   const attemptOwns = () => attempt != null
     && svc.cancelToken === attempt
@@ -235,7 +236,7 @@ async function safeRestartTunnel(reason) {
 
   console.log(`[Tunnel] safeRestart (${reason}) — tunnel unreachable${force ? " [force]" : ""}`);
   try {
-    await enableTunnel();
+    await provider.enable();
     svc.lastRestartAt = Date.now();
     console.log("[Tunnel] restart success");
   } catch (err) {
@@ -246,13 +247,14 @@ async function safeRestartTunnel(reason) {
 }
 
 async function safeRestartTailscale(reason) {
-  const svc = getTailscaleService();
+  const provider = getTunnelProvider("tailscale");
+  const svc = provider.getService();
   // Ownership boundary: this attempt is the cancel-token object captured
   // before any await. Disable marks that object cancelled and leaves it in
   // place. A newer enable replaces svc.cancelToken. The manager generation
   // stays inside the manager. Recheck after settings, the manager import,
   // funnel recovery, and checkInternet. A retired attempt must not call
-  // enableTailscale, including when the internet check was already waiting.
+  // provider.enable(), including when the internet check was already waiting.
   // The manager still snapshots its generation around the status probe and
   // the queued --bg command. A running funnel is left alone. Startup uses the
   // strict probe because the cache is cold; other reasons keep the cached
@@ -292,7 +294,7 @@ async function safeRestartTailscale(reason) {
 
   console.log(`[Tailscale] safeRestart (${reason}) — daemon not running${force ? " [force]" : ""}`);
   try {
-    await enableTailscale();
+    await provider.enable();
     svc.lastRestartAt = Date.now();
     console.log("[Tailscale] restart success");
   } catch (err) {

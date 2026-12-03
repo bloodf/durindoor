@@ -1,6 +1,7 @@
 {
+  "registeredBy": "register-native-01",
   "name": "native-vertex-tts-stt",
-  "status": "staged-unregistered",
+  "status": "registered",
   "refs": "#2034",
   "source": {
     "repository": "OmniRoute",

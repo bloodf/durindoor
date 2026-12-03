@@ -7,9 +7,79 @@ Arena (formerly LMArena) exposes a browser-session chat flow, not a public API-k
 
 ## Setup and session capture
 
-Sign in at [Arena](https://arena.ai/) and import the `arena-auth-prod-v1` cookie through the extension, or paste the browser's Cookie header, cURL command, or HAR. Keep every numbered cookie chunk from the same session. The integration uses the pinned Direct-chat model allowlist; Arena's available models and access can change. If the browser flow requires reCAPTCHA, supply a browser-issued token through connection-specific provider data.
+Sign in at [Arena](https://arena.ai/) and import the `arena-auth-prod-v1` cookie through the extension, or paste the browser's Cookie header, cURL command, or HAR. Keep every numbered cookie chunk from the same session. The integration uses the pinned chat model catalog below; Arena's available models and access can change. If the browser flow requires reCAPTCHA, supply a browser-issued token through connection-specific provider data.
 
 Arena has no stable public model-list or session-validation API. The endpoint accepts no unauthenticated GET (the API host returned HTTP 405 during the one unauthenticated host check); connection validation treats this method response as route reachability, while chat is the definitive session check. A 401/403 indicates an expired or rejected session. Arena may apply Cloudflare/browser checks and rate limits.
+
+## Models
+
+DurinDoor lists 48 Arena chat models: 42 Text and 6 Search rows from a static
+catalog snapshot dated 2026-07-09. Arena's 27 image models are not listed and
+image generation through Arena is not supported. Arena is not asked for models.
+
+Each model name is turned into its pinned Arena model UUID before the request
+is sent. You can call a model by its id, its Arena public name or its display
+name, in any letter case. One leading `lmarena/`, `lma/` or `arena/` prefix is
+removed first. When two models share a name, the earlier row in the table wins:
+`grok-4.3` selects `grok-4.3/text`; use `grok-4.3/search` for the Search model.
+An explicit Arena UUID is sent as given. A name that matches no chat model, an
+image model, or an empty model gets HTTP 400 (`lmarena_unknown_model`,
+`lmarena_image_model_not_chat` or `lmarena_invalid_model`); nothing is sent to
+Arena and the session cookie is not read.
+
+Search models use the same chat endpoint and the same `direct-battle` chat
+mode as Text models.
+
+| Model | Category | Organization | Image input | Also accepted as |
+| --- | --- | --- | --- | --- |
+| `lmarena/amazon.nova-pro-v1:0` | Text | amazon | yes |  |
+| `lmarena/claude-haiku-4-5-20251001` | Text | anthropic | no |  |
+| `lmarena/claude-sonnet-5` | Text | anthropic | yes | `claude-sonnet-5-high` |
+| `lmarena/deepseek-v4-pro-thinking` | Text | deepseek | no |  |
+| `lmarena/dola-seed-2.0-preview-vision` | Text | bytedance | yes |  |
+| `lmarena/ernie-5.0-preview-1220` | Text | baidu | yes |  |
+| `lmarena/gemini-3.1-flash-lite` | Text | google | yes |  |
+| `lmarena/gemini-3.1-pro-preview` | Text | google | yes |  |
+| `lmarena/gemini-3.6-flash` | Text | google | yes |  |
+| `lmarena/significant-otter` | Text | google | yes | `gemma-4-26b-a4b` |
+| `lmarena/pteronura` | Text | google | yes | `gemma-4-31b` |
+| `lmarena/glm-5.1` | Text | zai | no | `glm-5.2 (max)` |
+| `lmarena/glm-5v-turbo` | Text | zai | yes |  |
+| `lmarena/gpt-oss-120b` | Text | openai | no |  |
+| `lmarena/gpt-5.2-high` | Text | openai | yes |  |
+| `lmarena/gpt-5.4-mini-high` | Text | openai | yes |  |
+| `lmarena/gpt-5.4-nano-high` | Text | openai | yes |  |
+| `lmarena/gpt-5.5-instant` | Text | openai | yes |  |
+| `lmarena/grok-4.3/text` | Text | xai | yes | `grok-4.3`, `grok-4.5` |
+| `lmarena/hunyuan-vision-1.5-thinking` | Text | tencent | yes |  |
+| `lmarena/hy3` | Text | tencent | no |  |
+| `lmarena/kimi-k2.6` | Text | moonshot | yes |  |
+| `lmarena/ling-2.5-1t` | Text | ant-group | no |  |
+| `lmarena/longcat-2.0` | Text | meituan | no |  |
+| `lmarena/mercury-2` | Text | inception-ai | no |  |
+| `lmarena/mimo-v2.5` | Text | xiaomi | yes |  |
+| `lmarena/mimo-v2.5-pro` | Text | xiaomi | no |  |
+| `lmarena/minimax-m3` | Text | minimax | yes |  |
+| `lmarena/mistral-large-3` | Text | mistral | yes |  |
+| `lmarena/mistral-medium-3.5` | Text | mistral | yes |  |
+| `lmarena/mistral-small-2603` | Text | mistral | no |  |
+| `lmarena/nova-2-lite` | Text | amazon | no |  |
+| `lmarena/nvidia-nemotron-3-nano-30b-a3b-bf16` | Text | nvidia | no |  |
+| `lmarena/march26-chatbot1-public` | Text | nvidia | no | `nvidia-nemotron-3-super-120b-a12b` |
+| `lmarena/may26-chatbot4-public` | Text | nvidia | no | `nvidia-nemotron-3-ultra-550b-a55b-nvfp4` |
+| `lmarena/o3-2025-04-16` | Text | openai | yes |  |
+| `lmarena/qwen3.5-397b-a17b` | Text | alibaba | yes |  |
+| `lmarena/qwen3.7-max` | Text | alibaba | no |  |
+| `lmarena/qwen3.7-plus` | Text | alibaba | yes |  |
+| `lmarena/ring-2.5-1t` | Text | ant-group | no |  |
+| `lmarena/step-3.5-flash` | Text | stepfun | no |  |
+| `lmarena/trinity-large-thinking` | Text | arcee-ai | no |  |
+| `lmarena/claude-sonnet-5-search` | Search | anthropic | no |  |
+| `lmarena/gemini-2.5-pro-grounding` | Search | google | no |  |
+| `lmarena/gemini-3-flash-grounding` | Search | google | no |  |
+| `lmarena/gpt-5.2-search` | Search | openai | no |  |
+| `lmarena/grok-4.3/search` | Search | xai | no | (`grok-4.3` selects the Text row) |
+| `lmarena/o3-search` | Search | openai | no |  |
 
 ## Limits
 

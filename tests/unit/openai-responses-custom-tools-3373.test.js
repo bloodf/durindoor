@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -153,7 +154,7 @@ describe("Responses custom tools on buffered routes (#3373)", () => {
   });
 
   it("restores custom semantics on the forced-SSE-to-JSON route", async () => {
-    const result = await handleForcedSSEToJson(forcedContext(chatSse()));
+    const result = await handleForcedSSEToJson({ ...(forcedContext(chatSse())), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const response = await result.response.json();
 
@@ -171,7 +172,7 @@ describe("Responses custom tools on buffered routes (#3373)", () => {
     }));
 
     for (const customToolNames of [undefined, [], new Set()]) {
-      const emptyResult = await handleForcedSSEToJson({ ...forcedContext(chatSse()), customToolNames });
+      const emptyResult = await handleForcedSSEToJson({ runtime: chatCoreRuntime, ...forcedContext(chatSse()), customToolNames });
       expect(emptyResult.success).toBe(true);
       const emptyResponse = await emptyResult.response.json();
       expect(emptyResponse.output.find((item) => item.call_id === "call_custom")?.type).toBe("function_call");
@@ -192,10 +193,10 @@ describe("Responses custom tools on buffered routes (#3373)", () => {
       `event: response.completed\ndata: ${JSON.stringify({ response: { status: "completed", usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } } })}\n\n`,
     ].join("");
 
-    const result = await handleForcedSSEToJson(forcedContext(raw, {
+    const result = await handleForcedSSEToJson({ ...(forcedContext(raw, {
       targetFormat: FORMATS.OPENAI_RESPONSES,
       provider: "codex",
-    }));
+    })), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const response = await result.response.json();
     expect(response.output).toContainEqual(nativeItem);
@@ -212,11 +213,11 @@ describe("Responses custom tools on buffered routes (#3373)", () => {
       `event: response.output_item.done\ndata: ${JSON.stringify({ output_index: 0, item: codexFunctionItem })}\n\n`,
       `event: response.completed\ndata: ${JSON.stringify({ response: { status: "completed", usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 } } })}\n\n`,
     ].join("");
-    const codexResult = await handleForcedSSEToJson(forcedContext(codexRaw, {
+    const codexResult = await handleForcedSSEToJson({ ...(forcedContext(codexRaw, {
       sourceFormat: FORMATS.OPENAI_RESPONSE,
       targetFormat: FORMATS.OPENAI_RESPONSES,
       provider: "codex",
-    }));
+    })), runtime: chatCoreRuntime });
     expect(codexResult.success).toBe(true);
     const codexResponse = await codexResult.response.json();
     expect(codexResponse.output).toContainEqual(expect.objectContaining({
@@ -227,7 +228,7 @@ describe("Responses custom tools on buffered routes (#3373)", () => {
     }));
 
     for (const customToolNames of [undefined, [], new Set()]) {
-      const emptyResult = await handleForcedSSEToJson({
+      const emptyResult = await handleForcedSSEToJson({ runtime: chatCoreRuntime,
         ...forcedContext(codexRaw, {
           sourceFormat: FORMATS.OPENAI_RESPONSE,
           targetFormat: FORMATS.OPENAI_RESPONSES,

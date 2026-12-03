@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Integration regression tests for upstream decolua/9router PR #2525
 // (head 72385571c6): OpenAI-transport passthrough of MiniMax streams —
 // leaked thinking markers are peeled into reasoning_content and reasoning
@@ -36,7 +37,7 @@ async function runPassthrough({ provider, model, frames }) {
     { model, messages: [{ role: "user", content: "hello" }] },
     null,
     null,
-    FORMATS.OPENAI,
+    FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime,
   ));
   return new Response(transformed).text();
 }

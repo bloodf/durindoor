@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-07-stt",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",

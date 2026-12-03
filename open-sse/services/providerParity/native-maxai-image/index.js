@@ -1,6 +1,6 @@
-// Staged, unregistered MaxAI native image adapter (#2034). Nothing in
-// production imports this module yet; ./registration.json describes the
-// serial registration step. Source attribution is in ./config.js.
+// MaxAI native image adapter (#2034), registered in IMAGE_ADAPTERS
+// (maxai, mx) by register-native-10-image; ./registration.json records the
+// integration points. Source attribution is in ./config.js.
 import { createMaxaiImageAdapter } from "./image.js";
 
 export * from "./config.js";

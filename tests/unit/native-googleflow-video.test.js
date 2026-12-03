@@ -3,7 +3,7 @@
 // 501 without touching the network, so these tests assert that the staged
 // adapter does the same. global.fetch is replaced with a spy that fails the
 // test if it is ever called. Every credential is synthetic.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import defaultAdapter, {
@@ -40,7 +40,10 @@ import {
 } from "../../open-sse/services/providerParity/native-googleflow-video/contract.js";
 import * as bundle from "../../open-sse/services/providerParity/native-googleflow-video/index.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
-import { PROVIDERS } from "../../open-sse/providers/index.js";
+import { PROVIDERS, PROVIDER_MEDIA } from "../../open-sse/providers/index.js";
+import REGISTRY from "../../open-sse/providers/registry/index.js";
+import { supportsVideoGeneration } from "../../open-sse/handlers/videoGenerationCore.js";
+import { mediaTransportSupport } from "../../src/sse/services/mediaTransport.js";
 
 const BUNDLE = new URL("../../open-sse/services/providerParity/native-googleflow-video/", import.meta.url);
 const registration = JSON.parse(readFileSync(new URL("registration.json", BUNDLE), "utf8"));
@@ -80,6 +83,19 @@ describe("staging state (pre-registration only)", () => {
     expect(PROVIDERS.googleflow).toBeUndefined();
     const dispatch = readFileSync(new URL("../../open-sse/handlers/videoProviders/index.js", import.meta.url), "utf8");
     expect(dispatch).not.toContain("native-googleflow-video");
+  });
+
+  it("stays closed per register-native-02-original-contract: no registry row, alias, media entry or route", () => {
+    for (const id of ["googleflow", "flow"]) {
+      expect(PROVIDER_MEDIA[id]).toBeUndefined();
+      expect(supportsVideoGeneration(id)).toBe(false);
+      expect(mediaTransportSupport("video", id)).not.toBe("supported");
+    }
+    expect(REGISTRY.find((entry) => entry.id === "googleflow" || entry.alias === "flow" || entry.aliases?.includes("flow"))).toBeUndefined();
+    expect(existsSync(new URL("../../open-sse/providers/registry/googleflow.js", import.meta.url))).toBe(false);
+    expect(registration.status).toBe("staged-unregistered; source-disabled (fail-fast only)");
+    expect(registration.keptClosedBy).toBe("tests/unit/register-native-02-original-contract.test.js");
+    expect(registration.registeredBy).toBeUndefined();
   });
 });
 

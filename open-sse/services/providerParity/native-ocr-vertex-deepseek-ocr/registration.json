@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-13-ocr",
   "kind": "ocr-provider-adapter",
   "provider": "vertex-deepseek-ocr",
   "foundation": "open-sse/services/providerParity/native-ocr-foundation/index.js",

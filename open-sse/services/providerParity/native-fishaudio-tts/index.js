@@ -1,6 +1,6 @@
-// Staged, unregistered Fish Audio native speech (TTS) adapter and voice
-// discovery (#2034). Nothing in production imports this module yet;
-// ./registration.json describes the serial registration step. Source
+// Fish Audio native speech (TTS) adapter and voice discovery (#2034),
+// registered in TTS_ADAPTERS by register-native-06-tts; ./registration.json
+// records the integration points. Source
 // attribution is in ./config.js.
 import { createFishAudioTtsAdapter } from "./tts.js";
 import { createFishAudioVoiceLister } from "./voices.js";

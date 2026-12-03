@@ -383,14 +383,14 @@ describe("native-elevenlabs-music: request builder", () => {
   });
 });
 
-// Staging block: the only assertions that depend on the unregistered state.
-// Registration promotes these to positive identity assertions.
-describe("native-elevenlabs-music: staging (unregistered) state", () => {
+// Registration block: the assertions that depend on the registered state.
+describe("native-elevenlabs-music: registered state", () => {
   const registration = JSON.parse(readFileSync(fileURLToPath(new URL("registration.json", STAGING_DIR)), "utf8"));
 
-  it("registration.json describes the staged exports and identity", async () => {
+  it("registration.json describes the registered exports and identity", async () => {
     expect(registration).toMatchObject({
-      status: "staged-unregistered",
+      status: "registered",
+      registeredBy: "register-native-14-music",
       provider: "elevenlabs",
       aliases: ["el"],
       serviceKinds: ["music"],
@@ -402,11 +402,21 @@ describe("native-elevenlabs-music: staging (unregistered) state", () => {
     expect(elevenLabsMusicAdapter.generate).toBe(handleElevenLabsMusicGeneration);
   });
 
-  it("is not wired into the live music core or the elevenlabs registry yet", async () => {
+  it("is wired into the live music core and the elevenlabs registry", async () => {
     const core = readFileSync(fileURLToPath(new URL("../../open-sse/handlers/musicGenerationCore.js", import.meta.url)), "utf8");
-    expect(core).not.toMatch(/native-elevenlabs-music/);
+    expect(core).toMatch(/native-elevenlabs-music/);
     const elevenlabs = (await import("../../open-sse/providers/registry/elevenlabs.js")).default;
-    expect(elevenlabs.serviceKinds).not.toContain("music");
-    expect(elevenlabs.musicConfig).toBeUndefined();
+    expect(elevenlabs.serviceKinds).toContain("music");
+    expect(elevenlabs.musicConfig).toEqual({
+      baseUrl: "https://api.elevenlabs.io/v1/music",
+      authType: "apikey",
+      authHeader: "xi-api-key",
+      format: "elevenlabs-music",
+      models: [
+        { id: "music_v1", name: "Eleven Music V1" },
+        { id: "music_v2", name: "Eleven Music V2" },
+        { id: "music_v2_5", name: "Eleven Music V2.5" },
+      ],
+    });
   });
 });

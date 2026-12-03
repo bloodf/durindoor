@@ -33,8 +33,9 @@ it("offers Fish speech models and sends the selected catalog ID without Edge voi
   expect(request()).toContain("/v1/audio/speech");
   expect(view.queryByRole("button", { name: "Select language" })).toBeNull();
   await act(async () => view.getByRole("combobox", { name: "Model" }).click());
-  expect(within(document.body).getAllByRole("option")).toHaveLength(4);
-  for (const name of ["S2.1 Pro Free", "S2.1 Pro", "S2 Pro", "S1"]) {
+  // The four current models plus the two legacy rows registered with the native adapter (#2034).
+  expect(within(document.body).getAllByRole("option")).toHaveLength(6);
+  for (const name of ["S2.1 Pro Free", "S2.1 Pro", "S2 Pro", "S1", "Speech 1.6 (legacy)", "Speech 1.5 (legacy)"]) {
     expect(within(document.body).getByRole("option", { name, exact: true })).toBeTruthy();
   }
   await act(async () => within(document.body).getByRole("option", { name: "S1", exact: true }).click());

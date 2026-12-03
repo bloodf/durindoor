@@ -160,6 +160,8 @@ export function createIdeogramImageAdapter({
         body,
         redirect: "manual",
         proxyOptions: resolveCredentialProxyOptions(credentials),
+        // Billable submit: proxyAwareFetch must not resend it directly after a proxy-leg failure.
+        noTransportReplay: true,
       }, { signal, timeoutMs: remaining() });
     } catch (error) {
       const unsent = provenUnsent(error);

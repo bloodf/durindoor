@@ -12,6 +12,13 @@ const KIND = "search";
 const MAX_DEADLINE_MS = 15_000; // local search GLOBAL_TIMEOUT_MS == source registry timeoutMs
 const QUOTA_CODES = /^(?:insufficient_credits|insufficient_quota|quota_exceeded|credit_limit|no_credits|payment_required)$/;
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a relay that
+// cannot carry the request) before anything is sent: never a billable submit.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || PRE_SEND_PROXY_ERRORS.has(error?.message);
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const connectionOf = (credentials) => credentials?.id ?? credentials?.connectionId ?? null;
 
@@ -86,7 +93,7 @@ async function submit({ url, credentials, signal, timeoutMs, fetchImpl }) {
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "Xquik Search request aborted" : abort.signal.aborted ? "Xquik Search deadline exceeded" : "Xquik Search request interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code)
+    return sent && !provenUnsent(error)
       ? accepted(failed, credentials, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);

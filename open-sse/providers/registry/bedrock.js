@@ -1,4 +1,5 @@
 import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { BEDROCK_EMBEDDING_MODELS } from "../../services/providerParity/native-bedrock-embedding/config.js";
 
 export const BEDROCK_DEFAULT_REGION = "us-east-1";
 
@@ -163,6 +164,10 @@ export default {
       contextLength: 1000000,
     },
     { id: "openai.gpt-oss-120b-1:0", name: "GPT-OSS 120B (Bedrock)" },
+    // Native InvokeModel embeddings (embeddingProviders `bedrock`). Bearer API
+    // key connections only; static AWS keys and profile/SSO are refused there.
+    ...BEDROCK_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
   ],
   passthroughModels: true,
+  serviceKinds: ["llm", "embedding"],
 };

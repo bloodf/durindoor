@@ -28,6 +28,13 @@ import { agnesImageAdapter as agnes } from "../../services/providerParity/native
 import { haiperImageAdapter } from "../../services/providerParity/native-haiper-video-image/index.js";
 import { leonardoImageAdapter } from "../../services/providerParity/native-leonardo-video-image/index.js";
 import { deapiImageAdapter } from "../../services/providerParity/native-deapi-video-image/index.js";
+import { hyperbolicImageAdapter } from "../../services/providerParity/native-hyperbolic-image/index.js";
+import { ideogramImageAdapter } from "../../services/providerParity/native-ideogram-image/index.js";
+import { nebiusImageAdapter } from "../../services/providerParity/native-nebius-image/index.js";
+import { nanoGptImageAdapter } from "../../services/providerParity/native-nanogpt-image/index.js";
+import { pollinationsImageAdapter } from "../../services/providerParity/native-pollinations-image/index.js";
+import { sensenovaImageAdapter } from "../../services/providerParity/native-sensenova-image/index.js";
+import { maxaiImageAdapter } from "../../services/providerParity/native-maxai-image/index.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
@@ -88,6 +95,23 @@ export const IMAGE_ADAPTERS = createMediaRegistry({
   // deAPI: one bounded OpenAI-shaped call on https://oai.deapi.ai with the
   // selected key; public https result URLs or b64_json, no edits.
   deapi: deapiImageAdapter,
+  // #2034 native image adapters (register-native-10-image): one bounded,
+  // never-replayed call per request on each provider's fixed origin with the
+  // selected connection's credential; uncertain submits record an accepted job.
+  hyperbolic: hyperbolicImageAdapter,
+  hyp: hyperbolicImageAdapter,
+  ideogram: ideogramImageAdapter,
+  ideo: ideogramImageAdapter,
+  nebius: nebiusImageAdapter,
+  nanogpt: nanoGptImageAdapter,
+  // Keyless or with the saved key; placeholders never send Authorization.
+  pollinations: pollinationsImageAdapter,
+  pol: pollinationsImageAdapter,
+  // api.sensenova.cn only; sensenova-intl keeps its OpenAI adapter above.
+  sensenova: sensenovaImageAdapter,
+  // Signed MaxAI web session (access token, device and user ids).
+  maxai: maxaiImageAdapter,
+  mx: maxaiImageAdapter,
 });
 
 export function getImageAdapter(provider) {

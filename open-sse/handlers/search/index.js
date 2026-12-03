@@ -16,6 +16,7 @@ import {
 } from "./baseUrl.js";
 import { normalizeSearchResponse } from "./normalizers.js";
 import { handleChatSearch } from "./chatSearch.js";
+import { getNativeSearchHandler } from "./native.js";
 import { resolveCredentialProxyOptions } from "../../services/oauthCredentialManager.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
@@ -275,7 +276,7 @@ async function tryDedicatedProvider({
  * @param {object|null} options.credentials  Provider credentials
  * @param {object}   [options.log]           Logger
  */
-export async function handleSearchCore({ body, provider, providerConfig, credentials, log, onRequestSuccess }) {
+export async function handleSearchCore({ body, provider, providerConfig, credentials, log, onRequestSuccess, signal }) {
   const globalStartTime = Date.now();
   const proxyOptions = resolveCredentialProxyOptions(credentials);
 
@@ -283,6 +284,21 @@ export async function handleSearchCore({ body, provider, providerConfig, credent
   const { clean, error: sanitizeError } = sanitizeQuery(body.query || "");
   if (sanitizeError) return errorResult(400, sanitizeError);
   const normalizedBody = { ...body, query: clean };
+
+  // Native adapters (#2034) own one bounded request each. Their result is
+  // final: no chat-wrapped fallback replays a request that may be billed.
+  const native = providerConfig ? getNativeSearchHandler(provider.id) : null;
+  if (native) {
+    const result = await native({
+      body: normalizedBody,
+      credentials,
+      signal,
+      log,
+      remainingMs: GLOBAL_TIMEOUT_MS - (Date.now() - globalStartTime),
+    });
+    if (result.success) await onRequestSuccess?.();
+    return result;
+  }
 
   // 2. Route: dedicated search API takes priority over chat-based
   let result;

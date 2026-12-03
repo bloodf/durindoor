@@ -1,5 +1,8 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
+  "registrationNotes": "Provider IS the model for webSearch: the public id is jina-search/search. No model row is added to the registry entry, because a jina-search/jina-search row would advertise an id /v1/search cannot resolve.",
   "canonicalId": "jina-search",
   "aliases": ["jina-search"],
   "requestOnlyAliases": ["jina-ai", "jina"],
@@ -46,7 +49,7 @@
     "catalog": "docs/providers/catalog.mdx and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "search_type 'web' only; time_range only absent or 'any'; domain_filter, content_options and provider_options refused unless empty (the source silently drops them)",
     "query 1..500 characters after NFKC/whitespace normalization; control bytes refused",
     "max_results positive integer, clamped to 50 as the source does; offset integer 0..100 forwarded verbatim as `page` (source mapping)",

@@ -87,7 +87,14 @@ export async function boundedSend(url, init, { fetchImpl = proxyAwareFetch, cred
 const billableTransport = (url, init, proxyOptions) => proxyAwareFetch(url, { ...init, noTransportReplay: true }, proxyOptions);
 
 /** Whether a failed send provably never reached Deepgram. */
-export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a
+// relay that cannot carry the request) before anything is sent.
+const PRE_SEND_PROXY_ERRORS = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+export const provenUnsent = (error) => error?.notSent === true || PRE_CONNECT_ERROR_CODES.has(error?.cause?.code ?? error?.code)
+  || PRE_SEND_PROXY_ERRORS.has(error?.message);
 
 /** A redirect is refused, never followed with the key. */
 export function redirected(response) {

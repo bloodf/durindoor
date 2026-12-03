@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
   "canonicalId": "firecrawl",
   "aliases": ["firecrawl"],
   "source": {
@@ -48,7 +50,7 @@
     "catalog": "docs/providers/catalog.mdx, open-sse/AGENT-INDEX.md and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "hosted origin only: source FIRECRAWL_BASE_URL / params.baseUrl / providerSpecificData.baseUrl overrides are not ported; provider_options must be absent or empty",
     "search_type web|news only; time_range any|day|week|month|year; max_results integer 1..100 (default 5); country ISO-2; offset/content_options refused (source silently drops them)",
     "query at most 2000 characters after NFKC/whitespace normalization; at most 50 domain_filter entries, valid hostnames only",

@@ -16,3 +16,15 @@ Before the consent URL is built, DurinDoor reads the OpenID configuration at `ht
 An API key from [console.x.ai](https://console.x.ai) is the other auth mode on the same provider. An OAuth connection and an API-key connection stay separate rows.
 
 xAI requests do not send Grok CLI `x-grok-*` or `x-xai-*` headers. Model ids that are not in the seeded catalog can still be sent (`passthroughModels`). Image, video, speech, and realtime routes are their own endpoints on this provider. A completed OAuth exchange is not a live model entitlement check. Send a short `xai/<model>` request and check **Usage**.
+
+## Video
+
+Video runs on two endpoints with the same connection:
+
+- `POST /v1/videos` (and `/v1/videos/edits`, `/v1/videos/extensions`, `GET /v1/videos/{request_id}`): the asynchronous job proxy. It forwards the request to `https://api.x.ai/v1/videos` and returns xAI's `request_id` for you to poll. It is unchanged.
+- `POST /v1/video/generations`: one synchronous request. DurinDoor creates the job at `https://api.x.ai/v1/videos/generations`, polls `GET /v1/videos/{request_id}` and answers `{ created, data: [{ url, format: "mp4" }] }` with the public result URL. The video is not downloaded.
+
+Models: `xai/grok-imagine-video`, `xai/grok-imagine-video-1.5` (also `-1.5-preview` and `-1.5-2026-05-30`) and `xai/grok-imagine-video-1.5-lite`. The synchronous request takes `prompt` and optionally `duration` or `seconds` (1 to 15), `aspect_ratio`, `resolution`, a start image or reference images (public `https` or a base64 `data:image`), and the OpenAI-style `size` and `input_reference`. `timeout_ms`, `poll_interval_ms` and `max_polls` bound the gateway's own wait (default 5 minutes) and are not forwarded. Streaming, `n` other than 1 and `response_format` other than `url` are refused before anything is sent.
+
+An API-key connection sends its key; an OAuth connection sends its access token, refreshed before dispatch. Only `https://api.x.ai` receives it, and redirects are refused. Usage records one video per success, with the seconds xAI reports and unknown cost unless xAI sends a receipt. A job whose outcome is unknown after the submit is recorded once on the selected connection and is never retried on another account, model or combo member.
+

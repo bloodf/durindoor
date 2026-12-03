@@ -1,6 +1,6 @@
-// Staged, unregistered Nebius Token Factory native image adapter (#2034).
-// Nothing in production imports this module yet; ./registration.json
-// describes the serial registration step. Source attribution is in ./config.js.
+// Nebius Token Factory native image adapter (#2034), registered in IMAGE_ADAPTERS
+// (nebius) by register-native-10-image; ./registration.json records the
+// integration points. Source attribution is in ./config.js.
 import { createNebiusImageAdapter } from "./image.js";
 
 export * from "./config.js";

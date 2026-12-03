@@ -309,6 +309,22 @@ describe("Together model discovery (independent of registration)", () => {
   });
 });
 
+describe("strict proxy refusal", () => {
+  it.each([
+    "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+    "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+  ])("treats %s as provably unsent: no accepted-work accounting", async (message) => {
+    const result = await rank({ fetchImpl: async () => { throw new Error(message); } });
+    expect(result.status).toBe(502);
+    expect(result.acceptedJob).toBeUndefined();
+  });
+  it("still records an interrupted send after the request left as possibly billed", async () => {
+    const result = await rank({ fetchImpl: async () => { throw new Error("socket hang up"); } });
+    expect(result.status).toBe(502);
+    expect(result.acceptedJob).toBeDefined();
+  });
+});
+
 describe("existing local dispatch equivalence evidence", () => {
   it("generic rerankCore derives the same wire endpoint from the existing Together transport", async () => {
     const { deriveRerankUrl } = await import("../../open-sse/handlers/rerankCore.js");
@@ -317,15 +333,15 @@ describe("existing local dispatch equivalence evidence", () => {
   });
 });
 
-// ISOLATED STAGING BLOCK: registration can replace only these assertions.
-describe("private staging registration", () => {
-  it("remains unregistered: Together has no rerank model kind or serviceKind yet", async () => {
+// ISOLATED REGISTRATION BLOCK: the positive registry identity checks.
+describe("registration", () => {
+  it("registers Together rerank on the existing entry with the pinned catalog and rerankConfig", async () => {
     const { default: together } = await import("../../open-sse/providers/registry/together.js");
-    expect(together.serviceKinds).not.toContain("rerank");
-    expect(together.models.some((m) => m.kind === "rerank")).toBe(false);
-    expect(together.rerankConfig).toBeUndefined();
+    expect(together.serviceKinds).toEqual(["llm", "imageToText", "image", "video", "tts", "stt", "rerank"]);
+    expect(together.models.filter((m) => m.kind === "rerank")).toEqual([{ id: model, name: "Llama Rank V2", kind: "rerank" }]);
+    expect(together.rerankConfig).toEqual({ ...rerankConfig, models: rerankModels });
     const metadata = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-together-rerank/registration.json", import.meta.url), "utf8"));
-    expect(metadata).toMatchObject({ registered: false, canonicalId: "together", aliases: ["together"], serviceKinds: ["rerank"], models: { rerank: [model] } });
+    expect(metadata).toMatchObject({ registered: true, status: "registered", registeredBy: "register-native-09-rerank", canonicalId: "together", aliases: ["together"], serviceKinds: ["rerank"], models: { rerank: [model] } });
     expect(metadata.endpoints).toEqual({ rerank: "https://api.together.xyz/v1/rerank", discovery: "https://api.together.xyz/v1/models" });
   });
 });

@@ -1,5 +1,6 @@
 // SenseNova Token Plan ceiling: the /v1/chat/completions endpoint rejects
 import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { SENSENOVA_IMAGE_MODELS } from "../../services/providerParity/native-sensenova-image/config.js";
 // max_tokens / max_completion_tokens above 65536. requestDefaults.maxTokens only
 // fills the field when BOTH are absent, so an explicit client value above the
 // ceiling must be clamped here before the body is forwarded upstream.
@@ -114,9 +115,15 @@ export default {
     maxOutputTokens: 65536,
     supportsReasoning: true,
     interleavedField: "reasoning_content"
-  }],
+  },
+  // Native image adapter in IMAGE_ADAPTERS (`sensenova`) on api.sensenova.cn,
+  // addressed as sensenova/<id>; sensenova-intl keeps its own image route.
+  ...SENSENOVA_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" }))],
 
   passthroughModels: true,
+  // No imageConfig: its /images/generations URL would open the OpenAI multipart
+  // /v1/images/edits passthrough, which the native adapter refuses (no input images).
+  serviceKinds: ["llm", "image"],
   // Token Plan balance via the console session (OmniRoute #20403).
   features: {
     usage: true,

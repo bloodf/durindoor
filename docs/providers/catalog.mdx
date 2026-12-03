@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 410 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 422 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -46,6 +46,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | AWS Polly | `aws-polly` | apikey | 4 | [site](https://aws.amazon.com/polly/) |
 | Azure OpenAI | `azure` | apikey | 0 | [site](https://azure.microsoft.com/en-us/products/ai-services/openai-service) |
 | Azure AI Foundry | `azure-ai` | apikey | 0 | [site](https://learn.microsoft.com/azure/ai-foundry) |
+| Azure Document Intelligence | `azure-document-intelligence` | apikey | 1 | [site](https://azure.microsoft.com/en-us/products/ai-services/ai-document-intelligence) |
 | Azure OpenAI | `azure-openai` | apikey | 0 | [site](https://azure.microsoft.com/products/ai-services/openai-service) |
 | B.AI | `bai` | apikey | 0 | [site](https://b.ai) |
 | Baichuan | `baichuan` | apikey | 5 | [site](https://baichuan.com) |
@@ -54,7 +55,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Baseten | `baseten` | apikey | 16 | [site](https://baseten.co) |
 | BazaarLink | `bazaarlink` | apikey | 33 | [site](https://bazaarlink.ai) |
 | BeatAPI | `beatapi` | apikey | 0 |  |
-| Amazon Bedrock | `bedrock` | apikey | 7 | [site](https://aws.amazon.com/bedrock) |
+| Amazon Bedrock | `bedrock` | apikey | 13 | [site](https://aws.amazon.com/bedrock) |
 | BigModel | `bigmodel` | apikey | 2 | [site](https://open.bigmodel.cn) |
 | Black Forest Labs | `black-forest-labs` | apikey | 7 | [site](https://blackforestlabs.ai) |
 | Blackbox AI | `blackbox` | apikey | 10 | [site](https://blackbox.ai) |
@@ -87,13 +88,14 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | CloudCode.ONE | `cloudcode-one` | apikey | 2 | [site](https://cloudcode.one) |
 | Cloudflare | `cloudflare-ai` | apikey | 40 | [site](https://developers.cloudflare.com/workers-ai/) |
 | Cloudflare AI Playground | `cloudflare-playground` | none | 20 | [site](https://playground.ai.cloudflare.com) |
-| Naver CLOVA Studio | `clova-studio` | apikey | 3 | [site](https://api.ncloud-docs.com/docs/en/ai-naver-clovastudio-summary) |
+| Naver CLOVA Studio | `clova-studio` | apikey | 4 | [site](https://api.ncloud-docs.com/docs/en/ai-naver-clovastudio-summary) |
 | CodeBuddy CN | `codebuddy-cn` | oauth, apikey, auth_token | 11 | [site](https://copilot.tencent.com) |
 | CodeBuddy International | `codebuddy-intl` | apikey | 6 | [site](https://www.codebuddy.ai) |
 | Codestral | `codestral` | apikey | 2 | [site](https://mistral.ai) |
 | OpenAI Codex | `codex` | oauth | 56 | [site](https://chatgpt.com/codex) |
 | OpenAI Codex (App-Server, unverified) | `codex-app-server` | none | 44 | [site](https://learn.chatgpt.com/docs/app-server) |
 | Codex Cloud | `codex-cloud` | apikey | 0 | [site](https://openai.com/codex) |
+| Codex Web Search (ChatGPT) | `codex-search` | apikey | 0 | [site](https://chatgpt.com) |
 | Cohere | `cohere` | apikey | 24 | [site](https://cohere.com) |
 | ComfyUI | `comfyui` | apikey | 2 | [site](https://github.com/comfyanonymous/ComfyUI) |
 | Command Code | `command-code` | apikey | 18 | [site](https://commandcode.ai) |
@@ -114,7 +116,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | DataRobot | `datarobot` | apikey | 0 | [site](https://docs.datarobot.com) |
 | deAPI | `deapi` | apikey | 15 | [site](https://deapi.ai) |
 | DeepAI | `deepai` | apikey | 1 | [site](https://deepai.org/docs) |
-| Deepgram | `deepgram` | apikey | 4 | [site](https://deepgram.com) |
+| Deepgram | `deepgram` | apikey | 7 | [site](https://deepgram.com) |
 | DeepInfra | `deepinfra` | apikey | 15 | [site](https://deepinfra.com) |
 | DeepRelay | `deeprelay` | apikey | 17 | [site](https://deeprelay.ai) |
 | DeepSeek | `deepseek` | apikey | 4 | [site](https://deepseek.com) |
@@ -132,11 +134,12 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | DotHoosh | `dothoosh` | apikey | 0 | [site](https://gateway.dothoosh.com) |
 | Doubao | `doubao` | apikey | 12 | [site](https://www.volcengine.com/product/doubao) |
 | Doubao Web | `doubao-web` | cookie | 2 | [site](https://www.dola.com) |
+| DuckDuckGo (free) | `duckduckgo-free` | none | 0 | [site](https://lite.duckduckgo.com/lite/) |
 | DuckDuckGo AI Chat | `duckduckgo-web` | none | 6 | [site](https://duckduckgo.com/aichat) |
 | DXNT | `dxnt` | apikey | 0 |  |
 | Edge TTS | `edge-tts` | none | 11 |  |
 | Electron Hub | `electronhub` | apikey | 0 |  |
-| ElevenLabs | `elevenlabs` | apikey | 6 | [site](https://elevenlabs.io) |
+| ElevenLabs | `elevenlabs` | apikey | 11 | [site](https://elevenlabs.io) |
 | EmpirioLabs AI | `empiriolabs` | apikey | 7 | [site](https://empiriolabs.ai) |
 | Empower | `empower` | apikey | 0 | [site](https://docs.empower.dev) |
 | EUrouter | `eurouter` | apikey | 0 |  |
@@ -149,7 +152,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Firecrawl | `firecrawl` | apikey | 0 | [site](https://firecrawl.dev) |
 | Firecrawl (Custom/Local) | `firecrawl_custom` | none | 0 | [site](https://firecrawl.dev) |
 | Fireworks AI | `fireworks` | apikey | 17 | [site](https://fireworks.ai) |
-| Fish Audio | `fish-audio` | apikey | 4 | [site](https://fish.audio) |
+| Fish Audio | `fish-audio` | apikey | 6 | [site](https://fish.audio) |
 | Free.ai | `free-ai` | apikey | 0 | [site](https://free.ai) |
 | FreeAIAPIKey | `freeaiapikey` | apikey | 7 | [site](https://freeaiapikey.com) |
 | Freebuff (session, opt-in) | `freebuff` | oauth, apikey | 9 | [site](https://freebuff.com) |
@@ -162,7 +165,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | g4f Ollama | `g4f-ollama` | apikey | 1 | [site](https://g4f.dev) |
 | g4f Pollinations | `g4f-pollinations` | apikey | 2 | [site](https://g4f.dev) |
 | Galadriel | `galadriel` | apikey | 1 | [site](https://galadriel.ai) |
-| Gemini | `gemini` | freeTier | 35 | [site](https://ai.google.dev) |
+| Gemini | `gemini` | freeTier | 39 | [site](https://ai.google.dev) |
 | Gemini CLI | `gemini-cli` | oauth | 8 | [site](https://github.com/google-gemini/gemini-cli) |
 | Gemini Interactions | `gemini-interactions` | apikey | 3 | [site](https://aistudio.google.com/docs/interactions-overview) |
 | Gemini Web (Subscription) | `gemini-web` | cookie | 3 | [site](https://gemini.google.com) |
@@ -176,6 +179,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | GitLab Duo | `gitlab-duo` | oauth | 0 | [site](https://gitlab.com) |
 | Gitlawb | `gitlawb` | apikey | 5 | [site](https://github.com/Gitlawb/openclaude) |
 | Gitlawb GMI | `gitlawb-gmi` | apikey | 2 | [site](https://opengateway.gitlawb.com) |
+| Gladia | `gladia` | apikey | 2 | [site](https://gladia.io) |
 | GLHF | `glhf` | apikey | 1 | [site](https://glhf.chat) |
 | GLM Coding | `glm` | apikey | 10 | [site](https://open.bigmodel.cn) |
 | GLM (China) | `glm-cn` | apikey | 8 | [site](https://open.bigmodel.cn) |
@@ -183,7 +187,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Google PSE | `google-pse` | apikey | 0 | [site](https://programmablesearchengine.google.com) |
 | Google TTS | `google-tts` | none | 60 |  |
 | GreenPT | `greenpt` | apikey | 0 |  |
-| Grok CLI (Grok Build) | `grok-cli` | oauth | 18 | [site](https://x.ai) |
+| Grok CLI (Grok Build) | `grok-cli` | oauth | 19 | [site](https://x.ai) |
 | Grok Web (Subscription) | `grok-web` | cookie | 12 | [site](https://grok.com) |
 | Grokified | `grokified` | apikey | 7 | [site](https://grokified.com) |
 | Groq | `groq` | apikey | 14 | [site](https://groq.com) |
@@ -195,9 +199,9 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Heroku Inference | `heroku` | apikey | 12 | [site](https://www.heroku.com/ai) |
 | Hetzner Inference | `hetzner` | apikey | 0 | [site](https://www.hetzner.com) |
 | HuggingChat | `huggingchat` | cookie | 24 | [site](https://huggingface.co/chat) |
-| HuggingFace | `huggingface` | apikey | 25 | [site](https://huggingface.co) |
+| HuggingFace | `huggingface` | apikey | 28 | [site](https://huggingface.co) |
 | HyperAgent | `hyperagent` | cookie | 6 | [site](https://hyperagent.com) |
-| Hyperbolic | `hyperbolic` | apikey | 8 | [site](https://hyperbolic.xyz) |
+| Hyperbolic | `hyperbolic` | apikey | 10 | [site](https://hyperbolic.xyz) |
 | Ideogram | `ideogram` | apikey | 2 | [site](https://ideogram.ai) |
 | iFlow AI | `iflow` | oauth | 15 | [site](https://iflow.cn) |
 | iFlytek Spark | `iflytek` | apikey | 6 | [site](https://www.xfyun.cn) |
@@ -210,6 +214,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | JembatanAI | `jembatanai` | apikey | 5 | [site](https://jembatanai.com) |
 | Jina AI | `jina-ai` | apikey | 3 | [site](https://jina.ai) |
 | Jina Reader | `jina-reader` | apikey | 0 | [site](https://jina.ai/reader) |
+| Jina Search | `jina-search` | apikey | 0 | [site](https://jina.ai) |
 | Keenable | `keenable` | none | 0 | [site](https://keenable.ai) |
 | Kenari | `kenari` | apikey | 0 | [site](https://kenari.id) |
 | Kie.ai | `kie` | apikey | 59 | [site](https://kie.ai) |
@@ -220,6 +225,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Kimi Coding (International) | `kimi-ai` | oauth | 6 | [site](https://www.kimi.ai) |
 | Kimi Coding | `kimi-coding` | oauth | 6 | [site](https://www.kimi.com) |
 | Kimi Coding API Key | `kimi-coding-apikey` | apikey | 6 | [site](https://www.kimi.com) |
+| Kimi Search | `kimi-search` | apikey | 0 | [site](https://platform.kimi.ai/docs/api/tools-search) |
 | Kimi Web | `kimi-web` | cookie | 3 | [site](https://www.kimi.com) |
 | Kiro AI | `kiro` | oauth | 47 | [site](https://kiro.dev) |
 | Lambda AI | `lambda-ai` | apikey | 3 | [site](https://lambda.ai) |
@@ -246,16 +252,17 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Lyceum | `lyceum` | apikey | 0 |  |
 | Magnific | `magnific` | apikey | 6 | [site](https://magnific.com) |
 | MariTalk | `maritalk` | apikey | 4 | [site](https://www.maritaca.ai) |
-| MaxAI | `maxai` | cookie | 13 | [site](https://www.maxai.co) |
+| MaxAI | `maxai` | cookie | 19 | [site](https://www.maxai.co) |
 | MegaBrain | `megabrain` | apikey | 0 | [site](https://getmegabrain.com) |
 | MegaNova AI | `meganova-ai` | apikey | 0 |  |
 | Meta Llama | `meta-llama` | apikey | 4 | [site](https://www.llama.com) |
 | MiMo Code Free | `mimo-free` | none | 1 |  |
 | MiMoCode | `mimocode` | none | 1 | [site](https://github.com/XiaomiMiMo/MiMo-Code) |
-| MiniMax | `minimax` | apikey | 27 | [site](https://www.minimax.io) |
+| MiniMax | `minimax` | apikey | 28 | [site](https://www.minimax.io) |
 | MiniMax (China) | `minimax-cn` | apikey | 27 | [site](https://www.minimax.cn) |
 | MiniMax Code (account sign-in, guarded) | `minimax-code` | oauth | 2 | [site](https://github.com/MiniMax-AI/minimax-code) |
-| Mistral | `mistral` | apikey | 4 | [site](https://mistral.ai) |
+| Mistral | `mistral` | apikey | 11 | [site](https://mistral.ai) |
+| Mixedbread AI | `mixedbread` | apikey | 2 | [site](https://www.mixedbread.com) |
 | Mixlayer | `mixlayer` | apikey | 1 |  |
 | MLX | `mlx` | apikey | 0 | [site](https://github.com/ml-explore/mlx-lm) |
 | MMF | `mmf` | apikey | 1 |  |
@@ -268,10 +275,10 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Naga.ac | `naga-ac` | optional | 0 | [site](https://docs.naga.ac) |
 | NaN | `nan` | apikey | 14 | [site](https://nan.builders) |
 | NanoBanana API | `nanobanana` | apikey | 2 | [site](https://nanobananaapi.ai) |
-| NanoGPT | `nanogpt` | apikey | 34 | [site](https://nano-gpt.com) |
+| NanoGPT | `nanogpt` | apikey | 40 | [site](https://nano-gpt.com) |
 | NaraRouter | `nara` | apikey | 8 | [site](https://router.bynara.id) |
 | NavyAI | `navy` | apikey | 6 |  |
-| Nebius AI | `nebius` | apikey | 2 | [site](https://nebius.com) |
+| Nebius AI | `nebius` | apikey | 3 | [site](https://nebius.com) |
 | Nimble | `nimble` | apikey | 0 | [site](https://docs.nimbleway.com/nimble-sdk/web-tools/search) |
 | NLP Cloud | `nlpcloud` | apikey | 6 | [site](https://nlpcloud.com) |
 | Nomic | `nomic` | hidden | 0 | [site](https://nomic.ai) |
@@ -299,7 +306,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | OpenDesign Go | `opendesign-go` | apikey | 33 | [site](https://go.open-design.ai) |
 | Openference | `openference` | oauth | 0 | [site](https://openference.com) |
 | Openference (API key) | `openference-api` | apikey | 0 | [site](https://openference.com) |
-| OpenRouter | `openrouter` | freeTier | 28 | [site](https://openrouter.ai) |
+| OpenRouter | `openrouter` | freeTier | 53 | [site](https://openrouter.ai) |
 | OpenVecta | `openvecta` | apikey | 0 | [site](https://openvecta.com) |
 | Opper | `opper` | apikey | 0 |  |
 | OrcaRouter | `orcarouter` | apikey | 5 | [site](https://www.orcarouter.ai) |
@@ -316,7 +323,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Poe | `poe` | apikey | 3 | [site](https://creator.poe.com/api-reference) |
 | Poe Web | `poe-web` | cookie | 8 | [site](https://poe.com) |
 | Poixe AI | `poixe-ai` | apikey | 0 |  |
-| Pollinations | `pollinations` | apikey | 31 | [site](https://pollinations.ai) |
+| Pollinations | `pollinations` | apikey | 39 | [site](https://pollinations.ai) |
 | Poolside | `poolside` | apikey | 3 | [site](https://poolside.ai) |
 | PromptQL (Experimental) | `promptql` | cookie | 6 | [site](https://prompt.ql.app) |
 | PublicAI | `publicai` | apikey | 7 |  |
@@ -335,6 +342,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | RenderHour | `renderhour` | apikey | 30 | [site](https://renderhour.com) |
 | Replicate | `replicate` | apikey | 1 | [site](https://replicate.com) |
 | Requesty | `requesty` | freeTier | 0 | [site](https://requesty.ai) |
+| Rev AI | `rev-ai` | apikey | 3 | [site](https://www.rev.ai) |
 | Routeway | `routeway` | apikey | 8 |  |
 | Runcrate | `runcrate` | apikey | 6 | [site](https://www.runcrate.ai) |
 | Runway ML | `runwayml` | apikey | 7 | [site](https://runwayml.com) |
@@ -347,12 +355,13 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | SearchAPI | `searchapi` | apikey | 0 | [site](https://www.searchapi.io) |
 | SearXNG | `searxng` | none | 0 | [site](https://docs.searxng.org) |
 | Segmind | `segmind` | apikey | 4 | [site](https://segmind.com) |
-| SenseNova | `sensenova` | freeTier | 6 | [site](https://platform.sensenova.cn) |
+| SenseNova | `sensenova` | freeTier | 7 | [site](https://platform.sensenova.cn) |
 | SenseNova (Intl) | `sensenova-intl` | apikey | 5 | [site](https://platform.sensenova.ai) |
 | Serper | `serper` | apikey | 0 | [site](https://serper.dev) |
-| SiliconFlow | `siliconflow` | apikey | 71 | [site](https://cloud.siliconflow.com) |
+| SiliconFlow | `siliconflow` | apikey | 75 | [site](https://cloud.siliconflow.com) |
 | Snowflake Cortex | `snowflake` | apikey | 4 | [site](https://www.snowflake.com) |
 | SparkDesk | `sparkdesk` | freeTier | 4 | [site](https://xinghuo.xfyun.cn) |
+| Speechmatics | `speechmatics` | apikey | 1 | [site](https://www.speechmatics.com) |
 | Speka AI | `speka` | apikey | 0 | [site](https://speka.me) |
 | Stability AI | `stability-ai` | apikey | 5 | [site](https://stability.ai) |
 | StepFun | `stepfun` | freeTier | 5 | [site](https://stepfun.com) |
@@ -371,7 +380,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | The Old LLM | `theoldllm` | none | 26 | [site](https://theoldllm.vercel.app) |
 | TinyCMS Web | `tinycms-web` | apikey | 22 | [site](https://site.tinycms.xyz) |
 | TinyFish Fetch | `tinyfish` | apikey | 0 | [site](https://docs.tinyfish.ai/fetch-api) |
-| Together AI | `together` | apikey | 83 | [site](https://www.together.ai) |
+| Together AI | `together` | apikey | 84 | [site](https://www.together.ai) |
 | Token Kiosk | `token-kiosk` | apikey | 0 |  |
 | Token Harbor | `tokenharbor` | apikey | 0 | [site](https://tokenharbor.ai) |
 | Token Market | `tokenmarket` | apikey | 5 | [site](https://www.tokensmarket.ai) |
@@ -391,14 +400,15 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | UncloseAI | `uncloseai` | apikey | 3 | [site](https://uncloseai.com) |
 | Unifically | `unifically` | apikey | 0 |  |
 | UnoRouter | `unorouter` | apikey | 0 |  |
-| Upstage | `upstage` | apikey | 2 | [site](https://www.upstage.ai) |
+| Upstage | `upstage` | apikey | 4 | [site](https://www.upstage.ai) |
 | v0 (Vercel) | `v0-vercel` | apikey | 3 | [site](https://v0.dev) |
 | v0 Vercel Web | `v0-vercel-web` | cookie | 1 | [site](https://v0.dev) |
 | Venice AI | `venice` | apikey | 18 | [site](https://venice.ai) |
 | Venice Web | `venice-web` | cookie | 5 | [site](https://venice.ai) |
 | Veo AI Free Web | `veoaifree-web` | none | 2 | [site](https://veoaifree.com) |
 | Vercel AI Gateway | `vercel-ai-gateway` | apikey | 0 | [site](https://vercel.com/ai-gateway) |
-| Vertex AI | `vertex` | freeTier | 14 | [site](https://cloud.google.com/vertex-ai) |
+| Vertex AI | `vertex` | freeTier | 17 | [site](https://cloud.google.com/vertex-ai) |
+| Vertex DeepSeek-OCR | `vertex-deepseek-ocr` | apikey | 0 | [site](https://cloud.google.com/vertex-ai/generative-ai/docs/model-garden/explore-models) |
 | Vertex Partner | `vertex-partner` | apikey | 4 | [site](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/use-partner-models) |
 | vLLM | `vllm` | apikey | 0 | [site](https://github.com/vllm-project/vllm) |
 | Void AI | `void-ai` | apikey | 0 |  |
@@ -415,17 +425,19 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Writer | `writer` | apikey | 2 | [site](https://dev.writer.com) |
 | X5Lab | `x5lab` | apikey | 0 | [site](https://x5lab.dev) |
 | xAI (Grok) | `xai` | oauth, apikey | 20 | [site](https://x.ai) |
-| Xiaomi MiMo | `xiaomi-mimo` | oauth, apikey | 7 | [site](https://xiaomimimo.com) |
+| Xiaomi MiMo | `xiaomi-mimo` | oauth, apikey | 10 | [site](https://xiaomimimo.com) |
 | Xiaomi MiMo Token Plan | `xiaomi-mimo-token-plan` | apikey | 2 | [site](https://mimo.mi.com) |
 | Xiaomi MiMo (Token Plan) | `xiaomi-tokenplan` | apikey | 12 | [site](https://mimo.xiaomi.com) |
 | XInference | `xinference` | apikey | 0 | [site](https://inference.readthedocs.io) |
 | X-Kiro | `xkiro` | apikey | 38 | [site](https://xkiro.com) |
+| Xquik X Search | `xquik-search` | apikey | 0 | [site](https://docs.xquik.com) |
 | Y-API | `y-api` | apikey | 0 | [site](https://y-api.bestvirtualgoods.com) |
 | Yi (01.AI) | `yi` | apikey | 1 | [site](https://01.ai) |
 | Yolo-Auto | `yolo-auto` | apikey | 1 |  |
 | You.com Search | `youcom` | apikey | 0 | [site](https://you.com) |
 | Tencent Yuanbao Web | `yuanbao-web` | cookie | 8 | [site](https://yuanbao.tencent.com) |
 | Z.AI | `zai` | apikey | 15 | [site](https://open.bigmodel.cn) |
+| Z.AI Coding Plan Search | `zai-search` | apikey | 0 | [site](https://docs.z.ai) |
 | Z.ai Web | `zai-web` | cookie | 3 | [site](https://chat.z.ai) |
 | ZCode (local app-server, unverified) | `zcode` | none | 2 | [site](https://github.com/zai-org/ZCode) |
 | Zed IDE | `zed` | oauth | 0 | [site](https://zed.dev) |

@@ -67,8 +67,8 @@ const expectedShape = {
     authType: "apikey",
     imageBaseUrl: "https://api.ideogram.ai",
     imageAuthHeader: "Api-Key",
-    serviceKinds: [],
-    hiddenKinds: ["image"],
+    // register-native-10-image registered the native Ideogram image adapter.
+    serviceKinds: ["image"],
     modelIds: ["V_3", "V_2A"],
   },
   iflytek: {
@@ -296,8 +296,9 @@ describe("OmniRoute simple/default provider batch C", () => {
   });
 
   it("keeps unsupported media providers hidden until adapters or routes exist", () => {
-    expect(AI_PROVIDERS.ideogram?.serviceKinds, "ideogram service kinds").toEqual([]);
-    expect(AI_PROVIDERS.ideogram?.hiddenKinds).toEqual(["image"]);
+    // Ideogram has a native image adapter now (register-native-10-image).
+    expect(AI_PROVIDERS.ideogram?.serviceKinds, "ideogram service kinds").toEqual(["image"]);
+    expect(AI_PROVIDERS.ideogram?.hiddenKinds).toBeUndefined();
     // Haiper and Leonardo have native image and video adapters now.
     for (const id of ["haiper", "leonardo"]) {
       expect(AI_PROVIDERS[id]?.serviceKinds, `${id} service kinds`).toEqual(["image", "video"]);

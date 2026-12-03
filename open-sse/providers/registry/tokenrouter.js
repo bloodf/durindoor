@@ -17,10 +17,20 @@ export default {
   transport: {
     baseUrl: "https://api.tokenrouter.com/v1/chat/completions",
     validateUrl: "https://api.tokenrouter.com/v1/models",
+    // Fixed Management API base for the quota read. The adapter
+    // (open-sse/services/usage/tokenrouterQuotaAdapter.js) reads its own
+    // constant and never an operator-supplied endpoint.
+    usage: { url: "https://api.tokenrouter.com/api/management" },
     // TokenRouter is a plain OpenAI-compatible gateway; force openai
     // reasoning_effort format so DeepSeek-family reasoning requests don't
     // carry the DeepSeek-native `thinking` field the gateway rejects.
     thinkingFormat: "openai",
+  },
+  // Per-key quotas and the USD wallet come from the Management API, which needs
+  // the separately stored managementApiKey; an inference key alone reads nothing.
+  features: {
+    usage: true,
+    usageApikey: true,
   },
   // Seed snapshot from upstream live /v1/models (decolua/9router@6efb9790),
   // pruned to flagship/newest models. Fork keeps the free-tier `minimax-3`

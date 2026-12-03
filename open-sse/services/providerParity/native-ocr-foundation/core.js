@@ -1,8 +1,8 @@
-// The staged OCR dispatcher (#2034): validate, dispatch to the selected
+// The OCR dispatcher (#2034): validate, dispatch to the selected
 // provider's adapter, send once under a deadline, poll async jobs on the
 // submit origin, and normalize the answer to the source's Mistral OCR shape
 // `{ model, pages: [{ index, markdown }], usage_info? }`. See ./config.js for
-// the source attribution. Nothing in production imports this module yet.
+// the source attribution. open-sse/handlers/ocrCore.js is the production caller.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { createErrorResult } from "../../../utils/error.js";

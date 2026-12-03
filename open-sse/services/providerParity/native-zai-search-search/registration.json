@@ -1,5 +1,8 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
+  "registrationNotes": "Registered as the new zai-search provider (credentials: zai-search, then glm, then zai). The existing glm provider keeps its stateless tools/call search path (callers.js), which tests/unit/glm-web-search.test.js pins; switching glm to the MCP session client is left to a follow-up decision.",
   "canonicalId": "zai-search",
   "aliases": ["zai-search"],
   "localEquivalent": {
@@ -43,7 +46,7 @@
     "catalog": "docs/providers/catalog.mdx and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "web search_type only; max_results 1..50 (clamped to 50, default 5) applied locally because the tool takes no count",
     "include domain hosts only (up to 20); excluded domains, offset, country, language, time_range, content_options and provider_options are refused before any network call",
     "fixed origin https://api.z.ai; caller or connection base URL overrides are not honored; redirects refused",

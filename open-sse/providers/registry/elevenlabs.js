@@ -23,7 +23,12 @@ export default {
   ],
   // Scribe transcription runs the native adapter (sttCore); TTS is unchanged.
   // yieldToBareIds stays set: the bare KIE id elevenlabs/speech-to-text is KIE's.
-  models: ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
+  // Music rows are published here too: the catalog builder does not read
+  // musicConfig.models, so listing them only there hides them from discovery.
+  models: [
+    ...ELEVENLABS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
+    ...ELEVENLABS_MUSIC_CONFIG.models.map(({ id, name }) => ({ id, name, kind: "music" })),
+  ],
   sttConfig: { ...ELEVENLABS_STT_CONFIG, translationModels: [] },
   // Eleven Music runs the native adapter (musicGenerationCore). ElevenLabs
   // publishes no music model listing, so the pinned rows stay in musicConfig.

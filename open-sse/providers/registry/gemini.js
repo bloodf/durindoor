@@ -71,6 +71,9 @@ export default {
     { id: "gemini-3.8-live", name: "Gemini 3.8 Live", kind: "live" },
     { id: "gemini-3.8-live-extended-thinking", name: "Gemini 3.8 Live Extended Thinking", kind: "live", supportsReasoning: true },
     { id: "gemini-3.5-transcribe-live", name: "Gemini 3.5 Transcribe Live", kind: "live" },
+    // Same id as the live row: sttCore also accepts it for file transcription,
+    // so publish an stt row too (the catalog keeps one row per id otherwise).
+    { id: "gemini-3.5-transcribe-live", name: "Gemini 3.5 Transcribe Live", kind: "stt" },
     { id: "embedding-001", name: "Embedding 001", dimensions: 768, kind: "embedding" },
     // Lyria 3 runs the native music adapter (musicGenerationCore) on this same
     // connection; these ids are music, never chat.

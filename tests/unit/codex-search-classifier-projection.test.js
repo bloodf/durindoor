@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -29,6 +30,7 @@ async function request(mode, bodyOverrides = {}) {
     body: { model: "requested", messages: [{ role: "user", content: "find it" }], tools: [search], stream: false, ...bodyOverrides },
     stream: false, requestStartTime: Date.now(), clientRawRequest: { endpoint: "/v1/messages" },
     trackDone: vi.fn(), appendLog: vi.fn(), claudeClassifierCompat: mode,
+    runtime: chatCoreRuntime,
   });
   expect(result.success).toBe(true);
   return result.response.json();

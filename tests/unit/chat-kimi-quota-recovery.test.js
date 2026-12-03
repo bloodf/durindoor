@@ -72,7 +72,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { getUsageForProvider } = await import("../../open-sse/services/usage.js");
 
 const RESET_AT = "2030-01-01T01:00:00.000Z";

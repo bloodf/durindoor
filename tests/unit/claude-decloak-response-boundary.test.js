@@ -9,6 +9,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { translateRequest } from "../../open-sse/translator/index.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import "../translator/registerAll.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
@@ -38,6 +39,7 @@ const common = () => ({
   usageEventId: "usage-event",
   claudeClassifierCompat: "off",
   terminalProvenance: "upstream",
+  runtime: chatCoreRuntime,
 });
 
 async function nonStreaming(name, extra) {

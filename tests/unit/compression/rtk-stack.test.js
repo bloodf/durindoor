@@ -41,7 +41,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../../src/sse/services/chatCoreRuntime.js");
 const { rtkEngine } = await import("../../../open-sse/services/compression/engines/rtkAdapter.js");
 const { getEngine, isEngineAvailable } = await import("../../../open-sse/services/compression/index.js");
 const { runFidelityEval } = await import("../../../open-sse/services/compression/eval/runFidelityEval.js");

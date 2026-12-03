@@ -20,7 +20,7 @@ vi.mock("@/lib/usageDb.js", () => ({ trackPendingRequest: vi.fn(), finishActiveS
 import { solveChallenge, POW_TARGET } from "../../open-sse/executors/deepseek-web/pow.js";
 import { deepSeekHashV1 } from "../../open-sse/executors/deepseek-web/deepseek-pow-hash.js";
 import { processAttemptResult } from "../../src/sse/handlers/chat/singleModel/postProcess.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { detectFormatByEndpoint } from "../../open-sse/translator/formats.js";
 import * as chatRoute from "../../src/app/api/v1/chat/completions/route.js";
 import * as messagesRoute from "../../src/app/api/v1/messages/route.js";

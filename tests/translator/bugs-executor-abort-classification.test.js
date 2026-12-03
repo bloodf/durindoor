@@ -34,6 +34,16 @@ it("pre-aborted caller does not dispatch", async () => {
   expect(wire).not.toHaveBeenCalled();
 });
 
+it("pre-aborted typed deadline keeps its reason and does not dispatch", async () => {
+  const controller = new AbortController();
+  const reason = Object.assign(new Error("body deadline"), { name: "BodyTimeoutError", code: "UND_ERR_BODY_TIMEOUT" });
+  controller.abort(reason);
+  const error = await thrown(run(controller.signal));
+  expect(error).toBe(reason);
+  expect(shape(error)).toEqual({ name: "BodyTimeoutError", code: "UND_ERR_BODY_TIMEOUT", cause: undefined, errorKind: undefined, status: undefined });
+  expect(wire).not.toHaveBeenCalled();
+});
+
 it("caller AbortError during fetch retains the reason and stops dispatch", async () => {
   const controller = new AbortController();
   const reason = new DOMException("caller", "AbortError");
@@ -56,7 +66,10 @@ it("caller arbitrary Error becomes a generic abort without leaking its message",
   expect(wire).toHaveBeenCalledTimes(1);
 });
 
-it.fails("preserves a composed AbortSignal.timeout reason at the executor boundary", async () => {
+// A deadline the caller composed into its own signal stays a deadline at the
+// executor boundary: the reason keeps its name and code, and it is never
+// relabeled with the generic "aborted" kind.
+it("preserves a composed AbortSignal.timeout reason at the executor boundary", async () => {
   const signal = AbortSignal.any([new AbortController().signal, AbortSignal.timeout(10)]);
   const error = await thrown(run(signal));
   expect(shape(error)).toEqual({ name: "TimeoutError", code: 23, cause: undefined, errorKind: undefined, status: undefined });
@@ -64,7 +77,7 @@ it.fails("preserves a composed AbortSignal.timeout reason at the executor bounda
   expect(wire).toHaveBeenCalledTimes(1);
 });
 
-it.fails("preserves a body deadline reason at the executor boundary", async () => {
+it("preserves a body deadline reason at the executor boundary", async () => {
   const controller = new AbortController();
   const reason = Object.assign(new Error("body deadline"), { name: "BodyTimeoutError", code: "UND_ERR_BODY_TIMEOUT" });
   const pending = run(controller.signal);

@@ -106,7 +106,9 @@ describe("registered state", () => {
     expect(PROVIDERS["uc-direct"]).toBeDefined();
     expect(PROVIDER_MEDIA["uc-direct"].serviceKinds).toEqual(["llm", "image", "video"]);
     expect(PROVIDER_MEDIA["uc-direct"]?.imageConfig).toEqual({ baseUrl: IMAGE_URL, authType: "apikey", authHeader: "x-api-key" });
-    expect(PROVIDERS.uc).toBeUndefined();
+    expect(PROVIDERS.uc).toBeDefined();
+    expect(PROVIDER_MEDIA.uc.imageConfig).toBeUndefined();
+    expect(PROVIDER_MEDIA.uc.videoConfig).toBeUndefined();
     expect(REGISTRATION.status).toBe("registered");
     expect(REGISTRATION.registeredBy).toBe("register-wave3-uc-video-image");
   });

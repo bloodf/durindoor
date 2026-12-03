@@ -1,7 +1,6 @@
 // Topaz Labs native image enhance: one synchronous multipart POST to
 // https://api.topazlabs.com/image/v1/enhance that answers with the enhanced
-// image bytes. Staged as a guarded `generate` adapter for IMAGE_ADAPTERS and
-// not registered.
+// image bytes. Registered as a guarded `generate` adapter for IMAGE_ADAPTERS.
 //
 // Source contract (OmniRoute c71f0065 handlers/imageGeneration.ts
 // handleTopazImageGeneration): an input image is required; headers

@@ -13,6 +13,7 @@ export default {
   },
   category: "apikey",
   authType: "apikey",
+  models: [{ id: "topaz-enhance", name: "topaz-enhance", kind: "image", inputModalities: ["image"] }],
   serviceKinds: [
     "image"
   ]

@@ -1,4 +1,5 @@
-// Private stage: register-native14 owns imports, catalog, discovery and activation.
+// Vertex native embeddings (#2034), registered under vertex in
+// open-sse/handlers/embeddingProviders/index.js by register-native-08-embedding.
 export * from "./config.js";
 export { buildVertexEmbeddingPlan, mapVertexEmbeddingResponse } from "./request.js";
 export { vertexEmbeddingScope, vertexEmbeddingUrl, mintVertexEmbeddingToken } from "./auth.js";

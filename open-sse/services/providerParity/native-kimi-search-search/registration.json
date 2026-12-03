@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
   "canonicalId": "kimi-search",
   "aliases": ["moonshot"],
   "sourceAliases": ["kimi", "moonshot"],
@@ -49,7 +51,7 @@
     "catalog": "docs/providers/catalog.mdx and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "search_type 'web' only; country, language, time_range, offset, domain_filter, content_options, provider_options and unknown fields are refused before submission (the source silently ignores them)",
     "max_results positive integer, clamped to 20; query at most 2000 characters after normalization, no control characters",
     "results without a public http(s) URL (private/loopback/metadata hosts, userinfo, other schemes) are dropped; results capped to limit",

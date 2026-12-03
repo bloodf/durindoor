@@ -299,16 +299,20 @@ describe("existing local dispatch gap evidence", () => {
   });
 });
 
-// ISOLATED STAGING BLOCK: registration can replace only these assertions.
-describe("private staging registration", () => {
-  it("remains unregistered: no jina-search provider or search builder exists yet", async () => {
-    const registry = await import("../../open-sse/providers/registry/index.js");
-    const all = Object.values(registry).flatMap((v) => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : []));
-    expect(all.some((p) => p?.id === "jina-ai")).toBe(true);
-    expect(all.some((p) => p?.id === "jina-search")).toBe(false);
+// Registration block (register-native-12-search): positive identity assertions.
+describe("registration", () => {
+  it("registers jina-search as its own entry; jina-ai keeps its id and alias", async () => {
+    const { default: entry } = await import("../../open-sse/providers/registry/jina-search.js");
+    const { default: jinaAi } = await import("../../open-sse/providers/registry/jina-ai.js");
+    expect(entry).toMatchObject({ id: "jina-search", alias: "jina-search", category: "apikey", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: "https://s.jina.ai", authHeader: "bearer", searchTypes: ["web"], maxMaxResults: 50,
+      credentialProviders: ["jina-ai"], requestAliases: ["jina-ai", "jina"] });
+    expect(jinaAi).toMatchObject({ id: "jina-ai", alias: "jina" });
+    expect(jinaAi.searchConfig).toBeUndefined();
     const metadata = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-jina-search-search/registration.json", import.meta.url), "utf8"));
     expect(metadata).toMatchObject({
-      registered: false, canonicalId: "jina-search", aliases: ["jina-search"], requestOnlyAliases: ["jina-ai", "jina"],
+      registered: true, status: "registered", registeredBy: "register-native-12-search",
+      canonicalId: "jina-search", aliases: ["jina-search"], requestOnlyAliases: ["jina-ai", "jina"],
       credentialFallbacks: ["jina-ai"], serviceKinds: ["webSearch"], models: { webSearch: ["jina-search"] },
     });
     expect(metadata.endpoints).toEqual({ search: "https://s.jina.ai/", discovery: null });

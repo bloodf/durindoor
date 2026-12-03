@@ -1,4 +1,4 @@
-// Transport replay guard for the staged, unregistered Hyperbolic speech (TTS)
+// Transport replay guard for the registered Hyperbolic speech (TTS)
 // adapter (#2034). Each test drives the adapter's default production transport,
 // the real proxyAwareFetch, with every physical send captured by a mocked
 // transport: no real proxy, socket or network, and every key is synthetic. The

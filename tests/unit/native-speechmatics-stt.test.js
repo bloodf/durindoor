@@ -1,5 +1,5 @@
-// Speechmatics native batch transcription (STT) adapter, staged and
-// unregistered (#2034). Closed mocks only: every request goes to an injected
+// Speechmatics native batch transcription (STT) adapter, registered
+// (#2034). Closed mocks only: every request goes to an injected
 // transport, an unexpected request fails the test, and every key is synthetic.
 // Wire shapes follow OmniRoute c71f0065 (audioTranscription.ts
 // handleSpeechmaticsTranscription / pollSpeechmaticsJob /
@@ -18,6 +18,8 @@ import {
   speechmaticsUploadFileName,
 } from "../../open-sse/services/providerParity/native-speechmatics-stt/index.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
+import entry from "../../open-sse/providers/registry/speechmatics.js";
+import { supportsSttTranslation } from "../../open-sse/handlers/sttCore.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
 const JOBS_URL = "https://asr.api.speechmatics.com/v2/jobs";
@@ -85,11 +87,18 @@ const transcribe = (adapter, { model = "enhanced", entries = [], credentials = C
   adapter.transcribe({ model, formData: form(entries, file), credentials, kind: "transcription", signal });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Speechmatics stt staging state (promote at registration)", () => {
-  it("is not registered: no registry entry for the id or the sm alias", () => {
-    expect(REGISTRY.some((entry) => entry.id === "speechmatics" || entry.alias === "sm" || entry.aliases?.includes("sm") || entry.aliases?.includes("speechmatics"))).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(REGISTRATION.provider.existingRegistryEntry).toBeNull();
+describe("Speechmatics stt canonical registration", () => {
+  it("is registered: open-sse/providers/registry/speechmatics.js carries the staged definition and stt models", () => {
+    expect(entry).toMatchObject({ id: SPEECHMATICS_PROVIDER_DEFINITION.id, alias: SPEECHMATICS_PROVIDER_DEFINITION.alias, category: "apikey", authType: "apikey", serviceKinds: ["stt"] });
+    expect(entry.aliases ?? []).toEqual([...(SPEECHMATICS_PROVIDER_DEFINITION.aliases ?? [])]);
+    expect(entry.sttConfig).toEqual({ ...SPEECHMATICS_PROVIDER_DEFINITION.sttConfig, translationModels: [] });
+    expect(supportsSttTranslation(entry.sttConfig, SPEECHMATICS_STT_MODELS[0].id)).toBe(false);
+    expect(entry.models).toEqual(SPEECHMATICS_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+    // The generated index (written after every registration unit) may or may
+    // not list it yet; either way no other entry claims its id or aliases.
+    const names = ["speechmatics", "sm"];
+    expect(REGISTRY.some((other) => other.id !== entry.id && names.some((name) => other.id === name || other.alias === name || other.aliases?.includes(name)))).toBe(false);
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 

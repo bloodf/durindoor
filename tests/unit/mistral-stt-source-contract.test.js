@@ -1,5 +1,5 @@
 // Mistral transcription vendor contract (#2034): fixtures shaped from the
-// primary vendor sources, checked against the staged, unregistered adapter.
+// primary vendor sources, checked against the registered adapter.
 // Closed mocks only: synthetic keys, an injected transport, no live calls.
 //
 // Sources, read 2026-11-27 with public GETs:

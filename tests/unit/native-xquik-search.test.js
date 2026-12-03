@@ -282,16 +282,16 @@ describe("Xquik Search cancellation, deadlines and no replay", () => {
   });
 });
 
-// --- Staging block: the only assertions that depend on unregistered state. ---
-// Serial registration may promote this block to strict positive identity assertions.
-describe("Xquik Search staging state (unregistered)", () => {
+// --- Registration block: positive identity assertions (register-native-12-search). ---
+describe("Xquik Search registration", () => {
   const root = new URL("../../", import.meta.url).pathname;
   const dir = "open-sse/services/providerParity/native-xquik-search";
 
-  it("declares itself unregistered with the exact canonical id, aliases and endpoints", () => {
+  it("declares itself registered with the exact canonical id, aliases and endpoints", () => {
     const reg = JSON.parse(readFileSync(join(root, dir, "registration.json"), "utf8"));
     expect(reg).toMatchObject({
-      registered: false, canonicalId: "xquik-search", aliases: ["xquik", "xquik_search"], sourceAliases: ["xquik", "xquik_search"],
+      registered: true, status: "registered", registeredBy: "register-native-12-search",
+      canonicalId: "xquik-search", aliases: ["xquik", "xquik_search"], sourceAliases: ["xquik", "xquik_search"],
       serviceKinds: ["webSearch"], searchTypes: ["x"], fallbackOnly: true,
       auth: { authType: "apikey", authHeader: "x-api-key" }, endpoints: { discovery: null },
       source: { repository: "OmniRoute", commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" },
@@ -300,17 +300,20 @@ describe("Xquik Search staging state (unregistered)", () => {
     expect(Object.keys(reg.exports)).toEqual(["config.js", "adapter.js", "service.js", "index.js"]);
   });
 
-  it("is not imported by production code and no production registry has an xquik entry", () => {
+  it("has a registry entry and is reached only through the native search dispatch", async () => {
+    const { default: entry } = await import("../../open-sse/providers/registry/xquik-search.js");
+    expect(entry).toMatchObject({ id: "xquik-search", alias: "xquik", aliases: ["xquik_search"], category: "apikey", serviceKinds: ["webSearch"] });
+    expect(entry.searchConfig).toMatchObject({ baseUrl: BASE, method: "GET", authHeader: "x-api-key", searchTypes: ["x"], fallbackOnly: true, maxMaxResults: 20 });
     const hits = [];
     const walk = (d) => {
       for (const name of readdirSync(d)) {
         const p = join(d, name);
         if (name === "node_modules" || p.includes("providerParity/native-xquik-search")) continue;
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-xquik-search|xquik/i.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
+        else if (/\.(c?m?js|ts|json)$/.test(name) && /native-xquik-search/.test(readFileSync(p, "utf8"))) hits.push(relative(root, p));
       }
     };
     walk(join(root, "open-sse")); walk(join(root, "src"));
-    expect(hits).toEqual([]);
+    expect(hits.sort()).toEqual(["open-sse/handlers/search/native.js", "open-sse/providers/registry/xquik-search.js"]);
   });
 });

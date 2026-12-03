@@ -1,3 +1,5 @@
+import { HUGGINGFACE_TTS_MODELS, HUGGINGFACE_TTS_CONFIG, HUGGINGFACE_TTS_MODELS_FETCHER } from "../../services/providerParity/native-huggingface-tts/config.js";
+
 export default {
   id: "huggingface",
   priority: 70,
@@ -19,9 +21,6 @@ export default {
   },
   category: "apikey",
   authType: "apikey",
-  hiddenKinds: [
-    "tts",
-  ],
   transport: null,
   models: [
     { id: "black-forest-labs/FLUX.1-schnell", name: "FLUX.1 Schnell", params: [], kind: "image" },
@@ -49,12 +48,14 @@ export default {
     { id: "playgroundai/playground-v2.5-1024px-aesthetic", name: "Playground v2.5", params: [], kind: "image" },
     { id: "openai/whisper-large-v3", name: "Whisper Large v3 (HF)", params: [], kind: "stt" },
     { id: "openai/whisper-large-v3-turbo", name: "Whisper Large v3 Turbo (HF)", params: [], kind: "stt" },
+    ...HUGGINGFACE_TTS_MODELS.map(({ id, name }) => ({ id, name, params: [], kind: "tts" })),
   ],
-  serviceKinds: ["image", "stt"],
+  serviceKinds: ["image", "stt", "tts"],
   // Per-kind Hub discovery. The suggested-models proxy only fetches these registered URLs.
   modelsFetchers: {
     image: { url: "https://huggingface.co/api/models?inference_provider=fal-ai&pipeline_tag=text-to-image&limit=30", type: "huggingface-image" },
     stt: { url: "https://huggingface.co/api/models?inference_provider=hf-inference&pipeline_tag=automatic-speech-recognition&limit=30", type: "huggingface-stt" },
+    tts: { url: HUGGINGFACE_TTS_MODELS_FETCHER.url, type: HUGGINGFACE_TTS_MODELS_FETCHER.type },
   },
   // Inference Providers router. The router is addressed as
   // `<baseUrl>/<provider>/<providerModelId>` — see open-sse/handlers/imageProviders/huggingface.js.
@@ -104,5 +105,14 @@ export default {
     authType: "apikey",
     authHeader: "bearer",
     format: "huggingface-asr",
+  },
+  // Speech runs the native adapter in TTS_ADAPTERS (Hub id kept as a path,
+  // bounded, no redirects); ttsConfig names the endpoint and the speech rows.
+  ttsConfig: {
+    baseUrl: HUGGINGFACE_TTS_CONFIG.baseUrl,
+    authType: HUGGINGFACE_TTS_CONFIG.authType,
+    authHeader: HUGGINGFACE_TTS_CONFIG.authHeader,
+    format: HUGGINGFACE_TTS_CONFIG.format,
+    models: HUGGINGFACE_TTS_MODELS.map(({ id, name }) => ({ id, name })),
   },
 };

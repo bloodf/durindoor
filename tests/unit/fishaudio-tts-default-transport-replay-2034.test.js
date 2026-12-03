@@ -1,4 +1,4 @@
-// Transport replay guard for the staged, unregistered Fish Audio speech adapter
+// Transport replay guard for the registered Fish Audio speech adapter
 // (#2034). Each test drives the adapter's default production transport, the
 // real proxyAwareFetch, and captures every physical send with a mocked
 // transport and proxy dispatcher: no real proxy, socket or network, and every

@@ -1,4 +1,5 @@
 import { GOOGLE_OAUTH_CLIENT } from "../shared.js";
+import { GEMINI_MUSIC_CONFIG } from "../../services/providerParity/native-google-music/config.js";
 
 export default {
   id: "gemini",
@@ -70,9 +71,15 @@ export default {
     { id: "gemini-3.8-live", name: "Gemini 3.8 Live", kind: "live" },
     { id: "gemini-3.8-live-extended-thinking", name: "Gemini 3.8 Live Extended Thinking", kind: "live", supportsReasoning: true },
     { id: "gemini-3.5-transcribe-live", name: "Gemini 3.5 Transcribe Live", kind: "live" },
+    // Same id as the live row: sttCore also accepts it for file transcription,
+    // so publish an stt row too (the catalog keeps one row per id otherwise).
+    { id: "gemini-3.5-transcribe-live", name: "Gemini 3.5 Transcribe Live", kind: "stt" },
     { id: "embedding-001", name: "Embedding 001", dimensions: 768, kind: "embedding" },
+    // Lyria 3 runs the native music adapter (musicGenerationCore) on this same
+    // connection; these ids are music, never chat.
+    ...GEMINI_MUSIC_CONFIG.models.map(({ id, name }) => ({ id, name, kind: "music" })),
   ],
-  serviceKinds: ["llm","embedding","image","imageToText","webSearch","tts","stt","live"],
+  serviceKinds: ["llm","embedding","image","imageToText","webSearch","tts","stt","live","music"],
   ttsConfig: {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
     authType: "apikey",
@@ -94,12 +101,21 @@ export default {
     format: "gemini-stt",
     models: [
       { id: "gemini-3.5-transcribe", name: "Gemini 3.5 Transcribe" },
+      // Gemini Live file transcription: the kind "live" row above stays for the
+      // realtime relay; sttCore sends this id to the native Live adapter.
+      { id: "gemini-3.5-transcribe-live", name: "Gemini 3.5 Transcribe Live" },
       { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
       { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
       { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash Lite" },
     ],
   },
   embeddingConfig: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/models", authType: "apikey", authHeader: "key" },
+  musicConfig: {
+    baseUrl: GEMINI_MUSIC_CONFIG.baseUrl,
+    authType: GEMINI_MUSIC_CONFIG.authType,
+    authHeader: GEMINI_MUSIC_CONFIG.authHeader,
+    format: GEMINI_MUSIC_CONFIG.format,
+  },
   imageConfig: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/models" },
   searchViaChat: {
     defaultModel: "gemini-2.5-flash",

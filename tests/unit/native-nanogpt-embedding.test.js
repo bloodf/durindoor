@@ -1,4 +1,4 @@
-// NanoGPT native embeddings adapter, staged and unregistered (#2034).
+// NanoGPT native embeddings adapter, registered by register-native-08-embedding (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (embeddingRegistry.ts `nanogpt`, handlers/embeddings.ts). Passing
@@ -76,23 +76,26 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no nanogpt embedding adapter is reachable", () => {
-    expect(getEmbeddingAdapter("nanogpt")).toBeNull();
-    expect(Object.keys(EMBEDDING_ADAPTERS)).not.toContain("nanogpt");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Isolated registration block: the positive registry identity checks. Every
+// other block works staged or registered.
+describe("canonical registration (isolated)", () => {
+  it("registers the nanogpt embedding adapter", () => {
+    expect(getEmbeddingAdapter("nanogpt")).toBe(nanogptEmbeddingAdapter);
+    expect(Object.keys(EMBEDDING_ADAPTERS)).toContain("nanogpt");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-08-embedding");
   });
 
-  it("leaves the existing chat-only nanogpt registry entry untouched", () => {
+  it("adds the embedding kind and rows and keeps the chat entry", () => {
     expect(nanogptRegistry.id).toBe("nanogpt");
     expect(nanogptRegistry.authType).toBe("apikey");
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm"]);
+    // register-native-10-image added the image kind after embedding.
+    expect(nanogptRegistry.serviceKinds).toEqual([...REGISTRATION.provider.existingServiceKinds, "embedding", "image"]);
     expect(nanogptRegistry.transport.baseUrl).toBe("https://nano-gpt.com/api/v1/chat/completions");
-    expect(nanogptRegistry.models.some((m) => m.kind === "embedding")).toBe(false);
+    expect(nanogptRegistry.modelsFetcher).toEqual({ url: "https://nano-gpt.com/api/v1/models", type: "openai" });
+    expect(nanogptRegistry.passthroughModels).toBe(true);
+    expect(nanogptRegistry.models.filter((m) => m.kind === "embedding")).toEqual(NANOGPT_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })));
     expect(REGISTRATION.provider.existingRegistryEntry).toBe("open-sse/providers/registry/nanogpt.js");
-    expect(REGISTRATION.provider.existingServiceKinds).toEqual(nanogptRegistry.serviceKinds);
   });
 });
 

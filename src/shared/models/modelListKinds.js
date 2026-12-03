@@ -21,7 +21,8 @@ const MODEL_TYPE_TO_KIND = {
   live: "live",
   moderation: "moderation",
   systemone: "systemone",
-  documentParsing: "documentParsing"
+  documentParsing: "documentParsing",
+  ocr: "ocr"
 };
 
 export function modelKind(model) {

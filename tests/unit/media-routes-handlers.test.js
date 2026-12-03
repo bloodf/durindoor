@@ -326,7 +326,8 @@ describe("media endpoints without a model", () => {
 
 
   it("video generation only tries providers the endpoint can run", async () => {
-    catalog({ video: [entry("xai/grok-imagine-video"), entry("veoaifree-web/veo")] });
+    // minimax-cn runs async jobs only; xAI now also has a synchronous adapter.
+    catalog({ video: [entry("minimax-cn/MiniMax-Hailuo-02"), entry("veoaifree-web/veo")] });
     mocks.handleVideoGenerationCore.mockResolvedValue(ok());
 
     const res = await handleVideoGeneration(post("/v1/video/generations", { prompt: "waves" }));

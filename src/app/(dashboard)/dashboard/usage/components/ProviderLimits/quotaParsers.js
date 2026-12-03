@@ -392,6 +392,41 @@ export function parseQuotaData(provider, data) {
           normalizedQuotas.push({ ...quota, name: quota.name || name });
         }
         break;
+      case "tokenrouter":
+        // Management API rows: one per TokenRouter API key plus an optional USD
+        // wallet row. Key quotas are absolute amounts, so the adapter's
+        // `remaining` is never forwarded — the table reads that field as a
+        // percentage. An unlimited key has no cap, so it renders as an open-ended
+        // row instead of the 0% bar an absent total would produce.
+        for (const [name, quota] of Object.entries(data.quotas || {})) {
+          if (!isObject(quota)) continue;
+          if (quota.isCreditBalance === true) {
+            normalizedQuotas.push({
+              name,
+              used: 0,
+              total: isNumber(quota.total) ? quota.total : 0,
+              resetAt: null,
+              isCreditBalance: true,
+              currency: quota.currency || "USD"
+            });
+            continue;
+          }
+          const used = isNumber(quota.used) ? quota.used : 0;
+          const total = isNumber(quota.total) ? quota.total : 0;
+          const unlimited = quota.unlimited === true;
+          normalizedQuotas.push({
+            name,
+            used,
+            total,
+            // Same contract as the other uncapped rows: no meter, never a false 0%.
+            remainingPercentage: unlimited ? 100 : total > 0 ? Math.max(0, Math.min(100, Math.round((total - used) / total * 100))) : 0,
+            unlimited,
+            ...(quota.neverExpires === true ? { neverExpires: true } : null),
+            // A key's timestamp is a hard expiry, not a refill.
+            ...(quota.expiresAt ? { resetAt: quota.expiresAt, recurring: false } : { resetAt: null })
+          });
+        }
+        break;
       default:
         // Generic fallback for unknown providers
         if (data.quotas) {

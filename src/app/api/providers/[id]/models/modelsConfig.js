@@ -6,6 +6,7 @@ import { parseTrustedRouterModels } from "open-sse/providers/trustedrouterCatalo
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
 import { refreshOpenferenceToken } from "open-sse/services/openferenceAuth.js";
 import geminiInteractions, { GEMINI_MODELS_URL } from "open-sse/providers/registry/gemini-interactions.js";
+import { parseGeminiMusicModels } from "open-sse/services/providerParity/native-google-music/discovery.js";
 import mlx from "open-sse/providers/registry/mlx.js";
 import { refreshGoogleToken, updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { KIMI_WEB_DISCOVERY_HEADERS } from "@/lib/providers/webCookieAuth";
@@ -637,7 +638,20 @@ export const PROVIDER_MODELS_CONFIG = {
     // models.list defaults to 50 per page (max 1000) and pages by nextPageToken.
     pageSize: 1000,
     nextPageToken: (data) => (isString(data?.nextPageToken) && data.nextPageToken) || null,
-    parseResponse: (data) => data.models || []
+    // `lyria-*` rows list generateContent, but their chat endpoint is removed:
+    // they are music (native-google-music), never chat. parseGeminiMusicModels
+    // owns that rule, so a row it refuses is left out instead of advertised as
+    // chat.
+    parseResponse: (data) => {
+      const rows = data?.models;
+      if (!Array.isArray(rows)) return rows || [];
+      return rows.flatMap((row) => {
+        if (parseGeminiMusicModels({ models: [row] }).length) return [{ ...row, kind: "music" }];
+        const id = (isString(row?.name) ? row.name : isString(row?.id) ? row.id : "").replace(/^models\//, "");
+        const methods = Array.isArray(row?.supportedGenerationMethods) ? row.supportedGenerationMethods : [];
+        return id.toLowerCase().startsWith("lyria-") && methods.includes("generateContent") ? [] : [row];
+      });
+    }
   },
   "gemini-interactions": {
     url: GEMINI_MODELS_URL,

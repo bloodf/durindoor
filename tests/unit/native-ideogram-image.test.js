@@ -1,4 +1,4 @@
-// Ideogram native image adapter, staged and unregistered (#2034).
+// Ideogram native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Behavior follows OmniRoute
 // c71f0065 (imageRegistryData.ts `ideogram`, imageGeneration.ts format
@@ -89,15 +89,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing hidden ideogram entry unchanged", () => {
-    expect(getImageAdapter("ideogram")).toBeFalsy();
-    expect(getImageAdapter("ideo")).toBeFalsy();
-    expect(ideogramRegistry.serviceKinds).toEqual([]);
-    expect(ideogramRegistry.hiddenKinds).toEqual(["image"]);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under ideogram and ideo and the image kind is visible", () => {
+    expect(getImageAdapter("ideogram")).toBe(staged.ideogramImageAdapter);
+    expect(getImageAdapter("ideo")).toBe(staged.ideogramImageAdapter);
+    expect(ideogramRegistry.serviceKinds).toEqual(["image"]);
+    expect(ideogramRegistry.hiddenKinds).toBeUndefined();
+    expect(ideogramRegistry.imageConfig).toEqual({ baseUrl: "https://api.ideogram.ai", authType: "apikey", authHeader: "Api-Key", supportedSizes: ["1792x1024"] });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

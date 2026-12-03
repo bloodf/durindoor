@@ -133,8 +133,9 @@ async function handleSingleModelMusic(body, modelStr, request, apiKey, apiKeyId,
       return result.response;
     }
 
-    // A synchronous call the provider may have billed (fal or Vertex Lyria) is recorded
-    // once on this account with unknown cost and never resubmitted elsewhere.
+    // A synchronous call the provider may have billed (fal, Vertex Lyria, Eleven
+    // Music or Gemini Lyria) is recorded once on this account with unknown cost
+    // and never resubmitted elsewhere.
     if (result.acceptedJob) {
       await recordAcceptedJobUsage(apiKey, { ...usage(result.acceptedJob), apiKeyId });
       if (!request.signal?.aborted) {

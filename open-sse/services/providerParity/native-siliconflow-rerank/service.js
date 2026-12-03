@@ -10,6 +10,13 @@ import { siliconflowRerankAdapter, siliconflowHeaders, safeModel } from "./adapt
 const KIND = "rerank";
 const discard = (response) => { try { void response?.body?.cancel?.().catch(() => {}); } catch { /* Already locked. */ } };
 const unsentCodes = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+// proxyAwareFetch refuses a strict connection egress (no usable proxy, or a
+// relay that cannot carry the request) before anything is sent.
+const preSendProxyErrors = new Set([
+  "[ProxyFetch] Proxy required but unavailable (strictProxy=true)",
+  "[ProxyFetch] Configured HTTP relay does not support CONNECT transport",
+]);
+const provenUnsent = (error) => unsentCodes.has(error?.cause?.code ?? error?.code) || preSendProxyErrors.has(error?.message);
 const connectionOf = (credentials) => credentials?.id ?? credentials?.connectionId ?? null;
 function receipt(raw) {
   // Only documented numeric token/USD fields; never retain arbitrary upstream strings.
@@ -84,7 +91,7 @@ async function request({ url, body, credentials, signal, timeoutMs = 30_000, fet
     discard(response);
     const failed = createErrorResult(signal?.aborted ? 499 : abort.signal.aborted ? 504 : 502,
       signal?.aborted ? "SiliconFlow request aborted" : abort.signal.aborted ? "SiliconFlow deadline exceeded" : "SiliconFlow request interrupted");
-    return sent && !unsentCodes.has(error?.cause?.code ?? error?.code) ? unknown(failed, response?.ok ? "completed-unread" : "submit-unknown") : failed;
+    return sent && !provenUnsent(error) ? unknown(failed, response?.ok ? "completed-unread" : "submit-unknown") : failed;
   } finally {
     clearTimeout(timer);
     combined.removeEventListener("abort", onAbort);

@@ -1,14 +1,13 @@
 // A 503 on the billable Hyperbolic speech submit is uncertain accepted work
-// (#2034, #2689). The adapter stays staged and unregistered.
+// (#2034, #2689). The adapter is registered on hyperbolic (register-native-06-tts).
 //
 // Closed network: the physical fetch under the real proxyAwareFetch is replaced,
 // proxy dispatchers are fixtures, and every key is synthetic. The account-loop
 // block drives the real /v1/audio/speech handler, account selection, account
-// health marking and usage ledger on a private temporary DATA_DIR. Because the
-// provider is not registered, that block wires it in for this file only: it adds
-// the adapter to TTS_ADAPTERS, adds the `tts` service kind to the in-memory
-// provider entry and stubs the model-kind check. Nothing here says anything
-// about the live service or a real proxy.
+// health marking and usage ledger on a private temporary DATA_DIR. That block
+// swaps a fresh adapter instance into TTS_ADAPTERS for each test and restores
+// the registered one afterwards, and stubs the model-kind check. Nothing here
+// says anything about the live service or a real proxy.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,9 +28,9 @@ const { HYPERBOLIC_TTS_URL, createHyperbolicTtsAdapter } =
   await import("../../open-sse/services/providerParity/native-hyperbolic-tts/index.js");
 const { TTS_ADAPTERS } = await import("../../open-sse/handlers/ttsProviders/index.js");
 const { AI_PROVIDERS } = await import("@/shared/constants/providers");
-const stagedKinds = AI_PROVIDERS.hyperbolic.serviceKinds;
-// Must precede the handler import, which reads the credentialed TTS providers once.
-AI_PROVIDERS.hyperbolic.serviceKinds = [...(stagedKinds ?? ["llm"]), "tts"];
+// The handler reads the credentialed TTS providers once; hyperbolic is one of them.
+if (!AI_PROVIDERS.hyperbolic.serviceKinds?.includes("tts")) throw new Error("hyperbolic tts is not registered");
+const registeredTtsEntry = TTS_ADAPTERS.hyperbolic;
 const db = await import("@/lib/localDb");
 const { getAdapter } = await import("@/lib/db/driver.js");
 const { handleTts } = await import("../../src/sse/handlers/tts.js");
@@ -99,7 +98,6 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  AI_PROVIDERS.hyperbolic.serviceKinds = stagedKinds;
   try {
     await disposeLoadedRequestDetailsRepo();
     await closeAdapterWithin(globalThis._dbAdapter, tempDir);
@@ -236,7 +234,7 @@ describe("Hyperbolic speech 503 at the /v1/audio/speech account loop (test-local
   });
 
   afterEach(() => {
-    delete TTS_ADAPTERS.hyperbolic;
+    TTS_ADAPTERS.hyperbolic = registeredTtsEntry;
   });
 
   const request = (signal) => new Request("http://localhost/v1/audio/speech", {

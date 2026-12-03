@@ -54,7 +54,8 @@ const BATCH = [
   { id: "tabitoken", issue: 1235, alias: "tabitoken", name: "TabiToken", model: "Claude Opus 4.8 Thinking", models: 4, executor: DefaultExecutor },
   { id: "twinmind", issue: 1240, alias: "twinmind", name: "TwinMind", model: "TwinMind", models: 13, executor: TwinmindExecutor, localCatalog: true },
   { id: "hyperagent", issue: 1194, alias: "ha", name: "HyperAgent", model: "Claude Opus Latest", models: 6, executor: HyperAgentExecutor, localCatalog: true },
-  { id: "maxai", issue: 1202, alias: "mx", name: "MaxAI", model: "GPT-5.6 Luna", models: 13, executor: MaxaiExecutor,
+  // 13 chat rows plus 6 native image rows (register-native-10-image).
+  { id: "maxai", issue: 1202, alias: "mx", name: "MaxAI", model: "GPT-5.6 Luna", models: 19, executor: MaxaiExecutor,
     // #2034: no source names MaxAI site cookies, so the extension does not capture them.
     origin: "https://www.maxai.co", cookieNames: ["access_token", "device_id", "user_id"], cookiePrefixes: [], localCatalog: true, extensionCapture: false },
   { id: "lmarena", issue: 1198, alias: "lma", name: "Arena", model: "GPT OSS 120B", models: 7, executor: LmarenaExecutor,

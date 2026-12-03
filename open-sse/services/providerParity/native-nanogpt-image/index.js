@@ -1,6 +1,6 @@
-// Staged, unregistered NanoGPT native image adapter (#2034).
-// Nothing in production imports this module yet; ./registration.json
-// describes the serial registration step. Source attribution is in ./config.js.
+// NanoGPT native image adapter (#2034), registered in IMAGE_ADAPTERS
+// (nanogpt) by register-native-10-image; ./registration.json records the
+// integration points. Source attribution is in ./config.js.
 import { createNanoGptImageAdapter } from "./image.js";
 
 export * from "./config.js";

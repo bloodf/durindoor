@@ -1,5 +1,5 @@
-// Gemini Live (BidiGenerateContent) file-mode transcription adapter, staged
-// and unregistered (#2034). Closed mocks only: every socket is a synthetic
+// Gemini Live (BidiGenerateContent) file-mode transcription adapter, registered
+// (#2034). Closed mocks only: every socket is a synthetic
 // in-process WebSocket, no network or browser is touched, and every key is
 // synthetic. Wire shapes follow OmniRoute c71f0065 (audioRegistry.ts `gemini`
 // transcription row, audioTranscription.ts handleGeminiLiveTranscription,
@@ -128,12 +128,13 @@ const leakFree = (result) => {
 // Isolated staging block: the only assertions that depend on the module not
 // being registered. Registration promotes this block to positive identity
 // assertions; nothing else in this file reads registry state.
-describe("Gemini Live stt staging state (promote at registration)", () => {
-  it("is not registered: gemini's sttConfig does not route the Live model and the row stays kind live", () => {
+describe("Gemini Live stt canonical registration", () => {
+  it("is registered: gemini's sttConfig lists the Live model for STT and the row stays kind live", () => {
     expect(geminiRegistry.sttConfig.format).toBe("gemini-stt");
-    expect(geminiRegistry.sttConfig.models.some((m) => m.id === MODEL)).toBe(false);
+    expect(geminiRegistry.sttConfig.models.some((m) => m.id === MODEL)).toBe(true);
     expect(geminiRegistry.models.find((m) => m.id === MODEL)?.kind).toBe("live");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(geminiRegistry.serviceKinds).toEqual(expect.arrayContaining(["stt", "live"]));
+    expect(REGISTRATION).toMatchObject({ status: "registered", registeredBy: "register-native-07-stt" });
   });
 });
 // ---------------------------------------------------------------------------

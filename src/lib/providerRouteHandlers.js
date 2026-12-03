@@ -541,7 +541,7 @@ export async function createProvider(request, { shouldCommit, requireNewCookieNa
         ...(adobeCredential?.accessToken ? { accessToken: adobeCredential.accessToken } : null),
         ...(maxaiSession ? maxaiSession.fields : null),
         ...(adobeCredential?.expiresAt ? { expiresAt: adobeCredential.expiresAt } : null),
-        managementApiKey: provider === "xai" && isString(body.managementApiKey) ? body.managementApiKey.trim() : undefined,
+        managementApiKey: (provider === "xai" || provider === "tokenrouter") && isString(body.managementApiKey) ? body.managementApiKey.trim() : undefined,
         sessionToken: usesAwsCredentials ? awsSessionToken(sessionToken, body.providerSpecificData) : undefined,
         priority: priority || 1,
         globalPriority: globalPriority || null,

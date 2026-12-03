@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { canModifySecurityCriticalSettings } from "@/lib/settings/settingsPatchAuth";
+import { AUTHENTICATED_OPERATOR_ACTOR } from "@/lib/webhooks/operatorAudit.js";
 import { WEBHOOK_EVENTS, WebhookValidationError, createWebhook, listWebhooks, toPublicWebhook } from "@/lib/webhooks/index.js";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -25,7 +26,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
   try {
-    const hook = await createWebhook(body);
+    const hook = await createWebhook(body, { auditActor: AUTHENTICATED_OPERATOR_ACTOR });
     // The signing secret is returned exactly once, at creation.
     return NextResponse.json({ webhook: toPublicWebhook(hook), secret: hook.secret }, { status: 201, headers: NO_STORE });
   } catch (error) {

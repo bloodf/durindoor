@@ -17,6 +17,7 @@
 
 import crypto from "node:crypto";
 import { getSettings, updateSettings } from "@/lib/localDb";
+import { getAdapter } from "@/lib/db/driver.js";
 import { redactValue } from "@/lib/observability/redact.js";
 import {
   OutboundUrlGuardError,
@@ -24,6 +25,7 @@ import {
   guardedProbeFetch
 } from "open-sse/utils/outboundUrlGuard.js";
 import { isBoolean, isNumber, isObject, isString } from "@/shared/utils/typeChecks.js";
+import { OPERATOR_WEBHOOK_AUDIT_ACTIONS, appendOperatorWebhookAudit } from "./operatorAudit.js";
 
 export const WEBHOOK_EVENTS = Object.freeze([
 "account.cooldown",
@@ -118,7 +120,19 @@ export async function listWebhooks() {
   return hooksOf(await getSettings());
 }
 
-export async function createWebhook(input) {
+/**
+ * Resolve the adapter for an opt-in audit BEFORE the settings transaction,
+ * so the audit INSERT in the callback stays synchronous (see operatorAudit.js).
+ */
+async function auditAdapter(auditActor) {
+  return auditActor === undefined ? null : getAdapter();
+}
+
+/**
+ * `auditActor` is passed only by an operator route after authorization; when
+ * set, the successful create is audited atomically with the mutation.
+ */
+export async function createWebhook(input, { auditActor } = {}) {
   const valid = validateWebhookInput(input);
   const hook = {
     id: crypto.randomUUID(),
@@ -132,44 +146,67 @@ export async function createWebhook(input) {
     history: []
   };
   let tooMany = false;
+  const db = await auditAdapter(auditActor);
   await updateSettings((current) => {
     const hooks = hooksOf(current);
     if (hooks.length >= MAX_WEBHOOKS) {
       tooMany = true;
       return {};
     }
+    if (db) appendOperatorWebhookAudit(db, { action: OPERATOR_WEBHOOK_AUDIT_ACTIONS.create, webhookId: hook.id, actor: auditActor });
     return { operatorWebhooks: [...hooks, hook] };
   });
   if (tooMany) throw new WebhookValidationError(`At most ${MAX_WEBHOOKS} webhooks`);
   return hook;
 }
 
-/** Apply `fn(hook) -> hook` to one destination atomically. Returns the result or null. */
-async function mutateWebhook(id, fn) {
+/**
+ * Apply `fn(hook) -> hook` to one destination atomically. Returns the result or null.
+ * `onMutated(before, after)` runs synchronously inside the same transaction
+ * (operator audit only; delivery bookkeeping never passes it). A throw rolls
+ * the mutation back.
+ */
+async function mutateWebhook(id, fn, onMutated) {
   let result = null;
   await updateSettings((current) => {
     const hooks = hooksOf(current);
     const index = hooks.findIndex((h) => h.id === id);
     if (index === -1) return {};
     result = fn(hooks[index]);
+    onMutated?.(hooks[index], result);
     const next = result === undefined ? hooks.filter((_, i) => i !== index) : hooks.map((h, i) => i === index ? result : h);
     return { operatorWebhooks: next };
   });
   return result;
 }
 
-export async function updateWebhook(id, input) {
-  const patch = validateWebhookInput(input, { partial: true });
-  // Re-enabling clears the failure streak that may have auto-disabled it.
-  return mutateWebhook(id, (hook) => ({ ...hook, ...patch, ...(patch.enabled ? { consecutiveFailures: 0 } : null) }));
+/** Operator-supplied field names whose stored value actually changes. Names only. */
+function changedFieldNames(before, patch) {
+  return Object.keys(patch).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(patch[k]));
 }
 
-export async function deleteWebhook(id) {
+/** See createWebhook for `auditActor`. A no-op patch (nothing changes) is not audited. */
+export async function updateWebhook(id, input, { auditActor } = {}) {
+  const patch = validateWebhookInput(input, { partial: true });
+  const db = await auditAdapter(auditActor);
+  const onMutated = db ? (before) => {
+    const changedFields = changedFieldNames(before, patch);
+    if (changedFields.length === 0) return;
+    appendOperatorWebhookAudit(db, { action: OPERATOR_WEBHOOK_AUDIT_ACTIONS.update, webhookId: id, actor: auditActor, changedFields });
+  } : undefined;
+  // Re-enabling clears the failure streak that may have auto-disabled it.
+  return mutateWebhook(id, (hook) => ({ ...hook, ...patch, ...(patch.enabled ? { consecutiveFailures: 0 } : null) }), onMutated);
+}
+
+/** See createWebhook for `auditActor`. A missing id is not audited. */
+export async function deleteWebhook(id, { auditActor } = {}) {
   let found = false;
+  const db = await auditAdapter(auditActor);
+  const onMutated = db ? () => appendOperatorWebhookAudit(db, { action: OPERATOR_WEBHOOK_AUDIT_ACTIONS.delete, webhookId: id, actor: auditActor }) : undefined;
   await mutateWebhook(id, () => {
     found = true;
     return undefined;
-  });
+  }, onMutated);
   return found;
 }
 

@@ -21,6 +21,12 @@ const svc = {
 let operationGeneration = 0;
 let settingsWrite = Promise.resolve();
 
+// The cloudflared child this manager last spawned. Its URL callback follows
+// `owner` rather than the token of the enable that spawned it, so an enable
+// that healthily reuses the child can take over its callbacks. Disable clears
+// this record and a respawn replaces it; the retired owner then refuses them.
+let liveChild = null;
+
 export function getTunnelService() { return svc; }
 export function isTunnelManuallyDisabled() { return svc.cancelToken.cancelled; }
 export function isTunnelReconnecting() { return svc.spawnInProgress; }
@@ -98,6 +104,9 @@ export async function enableTunnel(localPort = getAppPort()) {
         ]);
         throwIfCancelled(token);
         if (directOk && publicOk) {
+          // The reused child keeps its original callback. Hand it to this
+          // generation, or every later URL update would fail ownership.
+          if (liveChild) liveChild.owner = token;
           console.log(`[Tunnel] already running, reuse: ${existing.tunnelUrl}`);
           return { success: true, tunnelUrl: existing.tunnelUrl, shortId: existing.shortId, publicUrl, alreadyRunning: true };
         }
@@ -116,14 +125,19 @@ export async function enableTunnel(localPort = getAppPort()) {
     const ownershipSecret = existing?.ownershipSecret || randomBytes(32).toString("hex");
     saveState({ shortId, ownershipSecret });
 
+    // Ownership is read from the child record on every call, so a healthy
+    // reuse by a newer enable keeps this callback live for that generation.
+    const child = { owner: token };
+    liveChild = child;
     const onUrlUpdate = async (url) => {
       // The callback can resume after disable. Check again after the relay await.
-      if (!operationOwns(token)) return;
+      if (!operationOwns(child.owner)) return;
       console.log(`[Tunnel] url updated: ${url}`);
       await registerTunnelUrl(shortId, url, ownershipSecret);
-      if (!operationOwns(token)) return;
+      const owner = child.owner;
+      if (!operationOwns(owner)) return;
       saveState({ shortId, tunnelUrl: url });
-      await commitDecision(token.generation, { tunnelEnabled: true, tunnelUrl: url });
+      await commitDecision(owner.generation, { tunnelEnabled: true, tunnelUrl: url });
     };
 
     // Register exit handler BEFORE spawn so it fires even on early exit
@@ -182,6 +196,7 @@ export async function disableTunnel() {
   console.log("[Tunnel] disable");
   // Retire every in-flight enable so a late callback cannot republish enabled.
   const decision = retireCurrentOperation();
+  liveChild = null;
   setUnexpectedExitHandler(null);
 
   try { killCloudflared(svc.activeLocalPort); } catch (e) { console.warn(`[Tunnel] kill warn: ${e.message}`); }

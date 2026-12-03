@@ -270,6 +270,80 @@ describe("tunnel operation ownership", () => {
       expect(getTunnelService().spawnInProgress).toBe(false);
       expect(patches().filter((patch) => patch.tunnelEnabled === true)).toHaveLength(1);
     });
+
+    // Healthy reuse keeps the original child. Its URL callback must follow the
+    // enable that reused it, and stop after disable or replacement.
+    async function enableThenReuse() {
+      await expect(enableTunnel()).resolves.toMatchObject({ success: true, tunnelUrl: DIRECT_URL });
+      const originalOnUrl = spawnQuickTunnel.mock.calls[0][1];
+      isCloudflaredRunning.mockReturnValue(true);
+      loadState.mockReturnValue({ shortId: "abc123", ownershipSecret: "ab".repeat(32), tunnelUrl: DIRECT_URL });
+      const killsBefore = killCloudflared.mock.calls.length;
+      await expect(enableTunnel()).resolves.toMatchObject({ success: true, tunnelUrl: DIRECT_URL, alreadyRunning: true });
+      expect(spawnQuickTunnel).toHaveBeenCalledOnce();
+      expect(killCloudflared.mock.calls.length).toBe(killsBefore);
+      expect(getTunnelService().spawnInProgress).toBe(false);
+      vi.clearAllMocks();
+      workerFetch.mockResolvedValue({ ok: true });
+      updateSettings.mockResolvedValue(undefined);
+      return originalOnUrl;
+    }
+
+    function relayedUrls() {
+      return workerFetch.mock.calls.map((call) => JSON.parse(call[1].body).tunnelUrl);
+    }
+
+    it("publishes a later URL update from the original child after a healthy reuse", async () => {
+      const originalOnUrl = await enableThenReuse();
+
+      await originalOnUrl(LATE_URL);
+
+      expect(relayedUrls()).toEqual([LATE_URL]);
+      expect(JSON.parse(workerFetch.mock.calls[0][1].body)).toMatchObject({
+        shortId: "abc123",
+        ownershipSecret: "ab".repeat(32),
+      });
+      expect(saveState).toHaveBeenCalledWith({ shortId: "abc123", tunnelUrl: LATE_URL });
+      expect(patches()).toEqual([{ tunnelEnabled: true, tunnelUrl: LATE_URL }]);
+      expect(spawnQuickTunnel).not.toHaveBeenCalled();
+      expect(killCloudflared).not.toHaveBeenCalled();
+    });
+
+    it("refuses the reused child's URL callback after disable", async () => {
+      const originalOnUrl = await enableThenReuse();
+      await disableTunnel();
+      const callsAtDisable = updateSettings.mock.calls.length;
+
+      await originalOnUrl(LATE_URL);
+
+      expect(workerFetch).not.toHaveBeenCalled();
+      expect(saveState.mock.calls.some((call) => call[0]?.tunnelUrl === LATE_URL)).toBe(false);
+      expect(updateSettings.mock.calls.length).toBe(callsAtDisable);
+      assertDisabledWins("tunnelEnabled");
+    });
+
+    it("refuses the reused child's URL callback after a respawn replaces it", async () => {
+      const originalOnUrl = await enableThenReuse();
+      probeUrlAlive.mockResolvedValue(false);
+      waitForCloudflareHealth.mockResolvedValue("https://rabc123.relay.example");
+      spawnQuickTunnel.mockResolvedValue({ tunnelUrl: DIRECT_URL });
+      await expect(enableTunnel()).resolves.toMatchObject({ success: true, tunnelUrl: DIRECT_URL });
+      expect(spawnQuickTunnel).toHaveBeenCalledOnce();
+      const replacementOnUrl = spawnQuickTunnel.mock.calls[0][1];
+      vi.clearAllMocks();
+      workerFetch.mockResolvedValue({ ok: true });
+      updateSettings.mockResolvedValue(undefined);
+
+      await originalOnUrl(LATE_URL);
+      expect(workerFetch).not.toHaveBeenCalled();
+      expect(saveState).not.toHaveBeenCalled();
+      expect(updateSettings).not.toHaveBeenCalled();
+
+      // The replacement child's callback still belongs to the live generation.
+      await replacementOnUrl("https://replacement.example");
+      expect(relayedUrls()).toEqual(["https://replacement.example"]);
+      expect(patches()).toEqual([{ tunnelEnabled: true, tunnelUrl: "https://replacement.example" }]);
+    });
   });
 
   describe("tailscale", () => {

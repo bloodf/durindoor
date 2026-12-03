@@ -1,8 +1,9 @@
 import { isolateZaiRequestProof } from "../services/zaiRequestProof.js";
 import { normalizeCompressionEvent } from "../services/compression/telemetry.js";
 import { estimateCompressionTokens } from "../services/compression/stats.js";
-import { githubRateLimit } from "./chatCore/githubRateLimit.js";
 import { assertChatCoreRuntime } from "./chatCore/runtime.js";
+import { admitPendingRequest } from "./chatCore/pendingRequestTracking.js";
+import { finalizeUpstreamFailure } from "./chatCore/upstreamFailure.js";
 import { applyOpenRouterRouting } from "../services/openrouterRouting.js";
 import { normalizeResponsesImageReplay } from "../translator/concerns/responsesImageReplay.js";
 import { validateSearchRoute } from "../translator/concerns/searchRouting.js";
@@ -27,9 +28,7 @@ import { createRequestLogger } from "../utils/requestLogger.js";
 import { getProviderModels, getModelTargetFormat, getModelSupportedFormats, getModelForceStream, getModelForceNonStreaming, getModelStrip, getModelUpstreamId, getModelUpstreamThinkingIntent, resolveRequestedModelTier, applyProviderThinkingOverride, getCanonicalModelId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { isOpenCodeZenBaseUrl } from "../providers/shared.js";
-import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError, sanitizeErrorMessage, getClientStatusFromError } from "../utils/error.js";
-import { checkFallbackError } from "../services/accountFallback.js";
-import { learnRequestCapFromBody } from "../services/learnedRequestCap.js";
+import { createErrorResult as createFormattedErrorResult, parseUpstreamError, formatProviderError, sanitizeErrorMessage } from "../utils/error.js";
 import { HTTP_STATUS, VALIDATE_OUTBOUND } from "../config/runtimeConfig.js";
 import { applyStatusRestatement, parseRestatedRateLimitEvidence } from "../config/upstreamStatusRestatement.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
@@ -42,7 +41,6 @@ import {
 "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { applyClaudeResponseModelEcho, applyResponseModelEcho, resolveClaudeEchoModel, resolveResponsesEchoModel } from "../services/responseModelEcho.js";
-import { getUsageForProvider } from "../services/usage.js";
 import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
@@ -56,7 +54,6 @@ import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
 import { validateExecutorResult } from "./chatCore/executorResultGuard.js";
 import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./chatCore/thinkingSignatureRecovery.js";
-import { getKimiTemporaryRateLimitResetAt } from "./chatCore/kimiQuotaRecovery.js";
 import { wireAdaptiveEffort } from "./chatCore/adaptiveEffortWiring.js";
 import { detectClientTool, isNativePassthrough, isCodexOriginatedHeaders } from "../utils/clientDetector.js";
 import { checkModelLifecycle } from "./chatCore/modelLifecyclePolicy.js";
@@ -88,7 +85,6 @@ import { stripUnsupportedModalities, hasMediaBlocks } from "../translator/concer
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
-import { maskSensitiveUrl } from "../utils/requestLogger.js";
 import { isOpencodeGoProvider, normalizeOpencodeMimoEffort, restoreOpencodeMimoEffort, stripBooleanReasoning } from "../services/opencodeReasoningSanitizer.js";
 import { startTrace, record, finishTrace } from "./chatCore/proxyTimeline.js";
 
@@ -1388,43 +1384,20 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     }
   }
 
-  // Dashboard tracking stays fail-open and reuses the session id already resolved for request logs.
-  const clientHeaders = clientRawRequest?.headers || {};
-  const clientId = clientHeaders["x-9r-real-ip"] || clientHeaders["x-real-ip"] || clientHeaders["x-forwarded-for"] || "unknown";
-  const activeSessionRequestId = runtime.trackPendingRequest(
-    cleanModel,
-    provider,
-    connectionId,
-    true,
-    false,
-    { requestId: requestedUsageEventId, clientId, sessionId: sessionSeed },
-    apiKeyName,
-  ) || requestedUsageEventId;
-  runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: "PENDING" }).catch(() => {});
+  // Admission stage: pending/active-session tracking and its idempotent finishers.
+  const pendingRequest = admitPendingRequest({
+    runtime, clientRawRequest, cleanModel, provider, connectionId, requestedUsageEventId, sessionSeed, apiKeyName,
+  });
+  const { activeSessionRequestId, finishActiveDashboardSession, finishProviderRequest } = pendingRequest;
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${provider.toUpperCase()} | ${cleanModel} | ${msgCount} msgs`);
 
   // --- Hierarchical concurrency gate: global -> per-provider (declaration
-  // before streamController closures). `releaseConcurrencySlots` is the
-  // idempotent release for whichever tiers acquireMany() actually acquired;
-  // it starts as a no-op so finishProviderRequest is safe to call before the
-  // gate below runs (e.g. an early return / disconnect).
+  // before streamController closures). The gate's release is stored on
+  // `pendingRequest` so finishProviderRequest releases whichever tiers
+  // acquireMany() actually acquired.
   const concurrencyLimit = getConcurrencyLimit(provider, providerConcurrencyLimit);
-  let releaseConcurrencySlots = () => {};
-  let providerRequestFinished = false;
-  let activeSessionFinished = false;
-  const finishActiveDashboardSession = (status) => {
-    if (activeSessionFinished) return;
-    activeSessionFinished = true;
-    runtime.finishActiveSession({ requestId: activeSessionRequestId, status });
-  };
-  const finishProviderRequest = () => {
-    if (providerRequestFinished) return;
-    providerRequestFinished = true;
-    runtime.trackPendingRequest(cleanModel, provider, connectionId, false, false, { requestId: activeSessionRequestId }, apiKeyName);
-    releaseConcurrencySlots();
-  };
   pendingGuard.release = (error) => {
     finishProviderRequest();
     finishActiveDashboardSession("error");
@@ -1627,7 +1600,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   0;
   {
     try {
-      releaseConcurrencySlots = await acquireMany(
+      const releaseConcurrencySlots = await acquireMany(
         [
         { key: "__global__", limit: globalLimit },
         { key: provider, limit: concurrencyLimit }],
@@ -1636,8 +1609,9 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
         providerSignal,
         { body, stream, apiKeyId }
       );
+      pendingRequest.setReleaseConcurrencySlots(releaseConcurrencySlots);
       // A disconnect may finish the request while acquireMany is returning its lease.
-      if (providerRequestFinished) releaseConcurrencySlots();
+      if (pendingRequest.isProviderRequestFinished()) releaseConcurrencySlots();
       log?.debug?.("CONCURRENCY", `${provider} | slots acquired (global=${globalLimit || "off"}, provider=${concurrencyLimit || "off"})`);
     } catch (e) {
       finishProviderRequest();
@@ -1982,97 +1956,12 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     // Recovery succeeded: the OK path below handles the streamed response and
     // releases the slot only once it has been delivered.
     if (!providerResponse.ok) {
-      finishProviderRequest();
-      finishActiveDashboardSession("error");
-      await settleQuota(false, "upstream_error");
-      let { statusCode, message, resetsAtMs, rateLimitEvidence, errorBody, antigravityQuotaSignal, noQuotaMetadata } = parsedError;
-      if (provider === "github" && providerResponse.status === 429 && connectionId) {
-        try {
-          await runtime.updateProviderConnection(connectionId, { providerSpecificData: { lastRateLimit: githubRateLimit(providerResponse.headers) } }, {
-            shouldCommitConnection: (connection) => connection.provider === "github",
-          });
-        } catch {
-          log?.warn?.("RATE_LIMIT", "Could not save GitHub rate limit");
-        }
-      }
-
-      // Kimi docs classify exhausted membership windows as 403. Confirm the
-      // rolling 5-hour window is empty while weekly quota remains before
-      // attaching a temporary model-scoped reset deadline.
-      if (
-      statusCode === HTTP_STATUS.FORBIDDEN && (
-      provider === "kimi-coding" || provider === "kimi-coding-apikey") &&
-      ["k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed"].includes(cleanModel) &&
-      /billing cycle|5-hour usage limit/i.test(message))
-      {
-        try {
-          // Dispatch usage for the provider that actually served the request.
-          // The quota handler is registered per Coding provider id
-          // (kimi-coding, kimi-coding-apikey); the Kimi Platform id `kimi`
-          // has no usage handler at all, so overriding the provider here
-          // silently dropped the quota snapshot and lost the reset deadline.
-          const usage = await getUsageForProvider({ ...credentials, provider }, proxyOptions);
-          const resetAt = getKimiTemporaryRateLimitResetAt(usage);
-          if (resetAt) resetsAtMs = new Date(resetAt).getTime();
-        } catch {
-          // Preserve normal forbidden handling when the usage API is unavailable.
-        }
-      }
-    runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
-    runtime.saveRequestDetail(buildRequestDetail({
-        comboNoLog,
-      provider, model: cleanModel, connectionId,
-      latency: { ttft: 0, total: Date.now() - requestStartTime },
-      tokens: { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(body, stream),
-      providerRequest: finalBody || translatedBody || null,
-      response: { error: message, status: statusCode, thinking: null },
-      pxpipe: pxpipeSummary,
-      status: "error"
-    })).catch(() => { });
-    // Most 429s send no cooldown hint at all (e.g. Z.AI/GLM carries neither
-    // Retry-After nor a retry_after body field). Fall back to the cooldown
-    // checkFallbackError already computes from ERROR_RULES, so an
-    // OpenAI-compatible client gets a usable Retry-After instead of guessing
-    // with its own short generic backoff. Terminal states (billing/credit
-    // exhausted) still cool the account down but must not advertise a retry.
-    // Scoped to 429: other statuses (e.g. Kimi's usage-derived 403) already
-    // have their own deliberate resetsAtMs handling above, including leaving
-    // it undefined on purpose when no real reset is known.
-    if (!claudeRequestScoped && statusCode === HTTP_STATUS.RATE_LIMITED && !Number.isFinite(resetsAtMs)) {
-      const { cooldownMs, terminal } = checkFallbackError({
-        status: statusCode, errorText: message, provider, model: cleanModel,
+      return await finalizeUpstreamFailure({
+        runtime, log, reqTag, provider, connectionId, cleanModel, requestedModel, credentials, proxyOptions,
+        parsedError, providerResponse, providerUrl, claudeRequestScoped, comboNoLog, requestStartTime,
+        body, stream, finalBody, translatedBody, pxpipeSummary, latestProviderAttemptStartedAt,
+        finishProviderRequest, finishActiveDashboardSession, settleQuota, finishTimeline, createErrorResult,
       });
-      if (!terminal && Number.isFinite(cooldownMs) && cooldownMs > 0) {
-        resetsAtMs = Date.now() + cooldownMs;
-      }
-    }
-    // Some providers (e.g. TokenRouter) state their ceiling in the 429 body
-    // prose instead of rate-limit headers, so rpmLimiter.js never learns it
-    // and keeps racing into the same cap. Learn it here and pace future
-    // selection for this connection under it (#13895 upstream).
-    if (!claudeRequestScoped && statusCode === HTTP_STATUS.RATE_LIMITED && connectionId) {
-      try {
-        learnRequestCapFromBody(connectionId, errorBody ?? message);
-      } catch {
-        // Learning a pacing hint must never break error handling.
-      }
-    }
-    const errMsg = formatProviderError(new Error(message), provider, requestedModel, statusCode);
-
-    if (log?.errorLine) {
-      const urlStr = providerUrl ? `\n    URL: ${maskSensitiveUrl(providerUrl)}` : "";
-      log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${cleanModel} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
-    }
-    finishTimeline("error", "error", errMsg);
-    return {
-      ...createErrorResult(statusCode, errMsg, resetsAtMs, errorBody, rateLimitEvidence, credentials, getClientStatusFromError(statusCode, errorBody ?? message)),
-      antigravityQuotaSignal,
-      noQuotaMetadata,
-      claudeRequestScoped,
-      attemptStartedAt: latestProviderAttemptStartedAt,
-      headers: providerResponse.headers,
-    };
     }
   }
 

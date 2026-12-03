@@ -12,6 +12,8 @@ const reply = (body, status = 200) => ({ ok: status >= 200 && status < 300, stat
 const unreadable = (status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => { throw new SyntaxError("bad JSON"); } });
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const codex = { id: "c", provider: "codex", name: "Codex" };
+// The engine's message for reading a property of a JSON null body, as the original raw fetch surfaced it.
+const nullRead = (key) => { try { return null[key]; } catch (error) { return error.message; } };
 
 let root, container, fetchMock, props, actions, state, logged;
 function Harness() {
@@ -66,7 +68,7 @@ describe("limit reset transport", () => {
     [reply({ message: "m", error: "e", code: "c" }, 409), "m"],
     [reply({ error: "e", code: "c" }, 409), "e"],
     [reply({ code: "c" }, 409), "c"],
-    [reply(null, 500), "Failed to reset limit"],
+    [reply(null, 500), nullRead("message")],
     [unreadable(502), "Failed to reset limit"],
   ])("keeps the message, error, code priority (%#)", async (response, expected) => {
     fetchMock.mockResolvedValue(response);
@@ -75,6 +77,24 @@ describe("limit reset transport", () => {
     expect(props.fetchQuota).not.toHaveBeenCalled();
     expect(actions.resettingLimitId).toBeNull();
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it.each([reply(null), unreadable(), unreadable(204), unreadable(205)])("treats a null, unreadable or empty success as done (%#)", async (response) => {
+    fetchMock.mockResolvedValue(response);
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBeNull();
+    expect(props.fetchQuota).toHaveBeenCalledExactlyOnceWith("c", "codex", { force: true });
+    expect(props.setLastUpdated).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a JSON null error distinct from an unreadable one for Claude too", async () => {
+    fetchMock.mockResolvedValueOnce(reply(null, 400));
+    await run(() => actions.handleResetLimit("c", "claude", "g"));
+    expect(state.errors.c).toBe(nullRead("message"));
+    fetchMock.mockResolvedValueOnce(unreadable(400));
+    await run(() => actions.handleResetLimit("c", "claude", "g"));
+    expect(state.errors.c).toBe("Failed to reset limit");
+    expect(props.fetchQuota).not.toHaveBeenCalled();
   });
 
   it("reports transport and quota refresh errors by their own message", async () => {
@@ -99,10 +119,18 @@ describe("Codex reset credit details", () => {
     expect(actions.resetCreditsState.data.credits.map((credit) => credit.id)).toEqual(["soon", "late", "never"]);
   });
 
-  it.each([unreadable(), reply(null), reply(undefined, 204)])("treats an empty or unreadable success as no credits (%#)", async (response) => {
+  // Real Response.json() rejects on an empty 204/205 body, so those are modelled as unreadable.
+  it.each([unreadable(), unreadable(204), unreadable(205)])("treats an empty or unreadable success as no credits (%#)", async (response) => {
     fetchMock.mockResolvedValue(response);
     await load();
+    expect(fetchMock.mock.calls).toEqual([["/api/usage/c/codex-reset-credits", { cache: "no-store" }]]);
     expect(actions.resetCreditsState).toMatchObject({ error: null, data: { kind: "codex", credits: [] } });
+  });
+
+  it("shows an error, not empty credits, for a JSON null success", async () => {
+    fetchMock.mockResolvedValue(reply(null));
+    await load();
+    expect(actions.resetCreditsState).toMatchObject({ loading: false, error: nullRead("credits"), data: null });
   });
 
   it.each([
@@ -110,7 +138,7 @@ describe("Codex reset credit details", () => {
     [reply({ message: "m" }, 403), "m"],
     [reply({ code: "ignored" }, 403), "Failed to load Codex reset credits"],
     [unreadable(500), "Failed to load Codex reset credits"],
-    [reply(null, 500), "Failed to load Codex reset credits"],
+    [reply(null, 500), nullRead("error")],
   ])("keeps the error, message priority (%#)", async (response, expected) => {
     fetchMock.mockResolvedValue(response);
     await load();

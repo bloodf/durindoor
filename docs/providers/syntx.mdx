@@ -1,12 +1,11 @@
 ---
 title: "SYNTX API availability"
 description: Current verification status for the SYNTX native chat adapter.
-status: unreleased
 ---
 
-<Callout type="warn">SYNTX is not yet available in this release.</Callout>
+<Callout type="warn">SYNTX uses an unofficial web session and has not been live qualified.</Callout>
 
-A native chat leaf now connects the existing adapter and source model rows to the canonical executor. Public registry generation and final wiring remain pending, as does live qualification. Media is not activated by this work.
+SYNTX chat is registered under `syntx` with the `stx` alias and its seed model catalog. Paste a SYNTX site session JWT as the provider credential; the adapter does not refresh or exchange it. Image, video and audio generation are not supported by this chat registration.
 
 The adapter follows the unofficial web-session flow in OmniRoute commit [c71f0065a7efe9230ec23b96a12253b050c4d7ad](https://github.com/cheaper-inference/OmniRoute/tree/c71f0065a7efe9230ec23b96a12253b050c4d7ad) (MIT), using a user-supplied SYNTX site JWT. This is not evidence of an officially supported API or current service compatibility; no live SYNTX request or account was used to qualify it.
 

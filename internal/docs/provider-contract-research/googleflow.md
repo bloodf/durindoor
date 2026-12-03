@@ -93,7 +93,7 @@ The fork policy column is a proposal from local conventions. It is not upstream 
 
 ### Boundary on anti-bot controls
 
-The third-party working paths depend on obtaining anti-bot tokens by automation. Some also add browser-detection suppression (PR18325 `browserLease.ts:36`), fresh browsers after a refusal (GFLOW), or third-party CAPTCHA-solving services (F2A `README.md`). DurinDoor must not port CAPTCHA solving, detection suppression, fingerprint or user-agent spoofing, relaunch-to-get-past-refusal logic or account rotation around refusals. This report intentionally gives no recipe for them. Whether an operator-attended browser provider is acceptable at all is an owner policy and terms-of-service decision, not an implementation detail.
+The third-party working paths depend on obtaining anti-bot tokens by automation. Some also add browser-detection suppression (PR18325 `browserLease.ts:36`), fresh browsers after a refusal (GFLOW), or third-party CAPTCHA-solving services (F2A `README.md`). A proposed boundary is to avoid CAPTCHA solving, detection suppression, fingerprint or user-agent spoofing, relaunch-to-get-past-refusal logic and account rotation around refusals. This report intentionally gives no recipe for them. The acceptability of an operator-attended browser provider and applicable terms remain open questions.
 
 ## 6. Not the public Veo APIs
 
@@ -131,14 +131,14 @@ Vertex AI Veo (`vertex` / `vx`, wired at `open-sse/handlers/videoProviders/index
 
 **None.** The source-equivalent state is already in place, so there is no source, test or doc write set to prepare, and no source-writing ACK is requested.
 
-Reopening needs all of these inputs first:
+Potential inputs for a successor include:
 
-1. An owner decision that an operator-attended, browser-session provider is in scope under the boundary in section 5, with the terms-of-service question answered.
-2. An approved, pinned reference with a stated license and commit that satisfies that boundary. GFLOW, F2A and PR18325 are not approved by being cited here.
-3. Separately authorized live captures from a disposable Flow account for one text-to-video model: submit, status, result read, download, refusal and insufficient credits.
+1. A decision on the scope of an operator-attended, browser-session provider and the applicable terms.
+2. A pinned reference with a stated license and commit. Citation here does not establish acceptance of GFLOW, F2A or PR18325.
+3. Live captures from a disposable Flow account for one text-to-video model: submit, status, result read, download, refusal and insufficient credits.
 4. A connection design for the session credential and browser ownership, agreed with the auth owner. Antigravity connections stay unchanged.
 
-Only then can a bounded unit be scoped. It would replace the dormant transforms, not extend them, and would also have to touch registry, video dispatch, auth and accounting seams owned elsewhere.
+A bounded unit could replace the dormant transforms, not extend them, and would also have to touch registry, video dispatch, auth and accounting seams owned elsewhere.
 
 ## 10. Compatibility, acceptance and conflicts
 

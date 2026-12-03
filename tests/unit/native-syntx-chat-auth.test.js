@@ -1,4 +1,4 @@
-// SYNTX.ai native chat with Bearer JWT auth, staged and unregistered (#1234,
+// SYNTX.ai native chat with Bearer JWT auth, publicly registered (#1234,
 // #2034). Closed mocks only: every SYNTX call goes through a synthetic
 // transport that fails the test on an unexpected request, DNS is a synthetic
 // lookup, and every JWT, chat uuid and stream URL is synthetic. Wire shapes
@@ -166,13 +166,12 @@ async function expectNoLeak(result, secrets = [JWT_A, JWT_B]) {
 
 beforeEach(resetServer);
 
-// ── staging ──────────────────────────────────────────────────────────────────
-describe("staging", () => {
-  it("is not registered anywhere and the manifest names the pinned source", () => {
-    expect(PROVIDERS.syntx).toBeUndefined();
-    expect(PROVIDERS.stx).toBeUndefined();
-    expect(hasSpecializedExecutor("syntx")).toBe(false);
-    expect(hasSpecializedExecutor("stx")).toBe(false);
+// ── registration and provenance ──────────────────────────────────────────────────────────────────
+describe("registration and provenance", () => {
+  it("registers the executor and retains the historical manifest provenance", () => {
+    expect(PROVIDERS.syntx).toMatchObject({ executor: "syntx" });
+    expect(hasSpecializedExecutor("syntx")).toBe(true);
+    expect(hasSpecializedExecutor("stx")).toBe(true);
     expect(REGISTRATION.status).toBe("staged-unregistered");
     expect(REGISTRATION.issue).toBe("#1234");
     expect(REGISTRATION.relatedIssues).toContain("#2034");

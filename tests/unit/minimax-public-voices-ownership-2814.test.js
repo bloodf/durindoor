@@ -318,34 +318,59 @@ describe("public /v1/audio/voices MiniMax admission (#2814)", () => {
   });
 });
 
-describe("public /v1/audio/voices other providers keep the internal list call", () => {
-  it("forwards credentials, pin, query key and cancellation to the fixed server origin", async () => {
-    const controller = new AbortController();
+// Original loopback-forwarding assertions, kept for providers that still use the
+// internal list call. MiniMax reads its catalog directly (covered above).
+describe("public /v1/audio/voices loopback forwarding for other providers (#2814)", () => {
+  const { GET } = routes["/api/v1/audio/voices"];
+  const request = (query, init) => new Request(`http://public.example/v1/audio/voices${query}`, init);
+  const internalCall = () => global.fetch.mock.calls[0];
+  beforeEach(() => {
+    global.fetch = vi.fn(async () => Response.json({ byLang: { Custom: { voices: [{ id: "clone-a", name: "A", lang: "Custom" }] } } }));
+  });
+
+  it.each(["elevenlabs", "deepgram"])("forwards the account pin and credentials for %s", async (provider) => {
     const headers = {
-      ...bearer("key-a"), "x-api-key": "key-b", "x-goog-api-key": "key-c", "x-9r-cli-token": "cli",
-      "x-connection-id": "el-1", cookie: "auth_token=session", origin: "http://evil.example",
+      authorization: "Bearer key-a", "x-api-key": "key-b", "x-goog-api-key": "key-c", "x-9r-cli-token": "cli",
+      "x-connection-id": "conn-2", cookie: "auth_token=session", origin: "http://evil.example",
     };
-    const response = await routes["/api/v1/audio/voices"].GET(new Request("http://public.example/v1/audio/voices?provider=elevenlabs&key=query-key", { headers, signal: controller.signal }));
+    const response = await GET(request(`?provider=${provider}&key=query-key`, { headers }));
+
     expect(response.status).toBe(200);
-    expect((await response.json()).data.map((voice) => voice.id)).toEqual(["el-voice"]);
-    const [url, options] = m.loopback.mock.calls[0];
+    expect((await response.json()).data.map((v) => v.id)).toEqual(["clone-a"]);
+    const [url, options] = internalCall();
     expect(url.hostname).toBe("127.0.0.1");
-    expect(url.pathname).toBe("/api/media-providers/tts/elevenlabs/voices");
+    expect(url.pathname).toBe(`/api/media-providers/tts/${provider}/voices`);
+    expect(url.searchParams.get("provider")).toBe(null);
     expect(url.searchParams.get("key")).toBe("query-key");
     expect(Object.fromEntries(options.headers)).toEqual({
-      authorization: "Bearer key-a", "x-api-key": "key-b", "x-goog-api-key": "key-c", "x-9r-cli-token": "cli", "x-connection-id": "el-1",
+      authorization: "Bearer key-a", "x-api-key": "key-b", "x-goog-api-key": "key-c", "x-9r-cli-token": "cli", "x-connection-id": "conn-2",
     });
-    expect(options.signal.aborted).toBe(false);
-    controller.abort();
-    expect(options.signal.aborted).toBe(true);
     expect(m.fetch).not.toHaveBeenCalled();
   });
 
-  it("passes an inaccessible pin error through without retrying", async () => {
-    m.loopback.mockImplementation(async () => Response.json({ error: "No elevenlabs connection found" }, { status: 400 }));
-    const response = await routes["/api/v1/audio/voices"].GET(new Request("http://public.example/v1/audio/voices?provider=elevenlabs", { headers: { "x-connection-id": "el-9" } }));
+  it("adds no pin or credential the caller did not send", async () => {
+    await GET(request("?provider=elevenlabs"));
+    expect(Object.fromEntries(internalCall()[1].headers)).toEqual({});
+  });
+
+  it("cancels the internal list call with the caller's request", async () => {
+    const controller = new AbortController();
+    let forwarded;
+    global.fetch = vi.fn((_url, options) => new Promise((_resolve, reject) => {
+      forwarded = options.signal;
+      options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+      controller.abort();
+    }));
+    const response = await GET(request("?provider=elevenlabs", { signal: controller.signal }));
+    expect(forwarded.aborted).toBe(true);
+    expect(response.status).toBe(502);
+  });
+
+  it("passes an inaccessible pin error through without retrying another account", async () => {
+    global.fetch = vi.fn(async () => Response.json({ error: "No elevenlabs connection found" }, { status: 400 }));
+    const response = await GET(request("?provider=elevenlabs", { headers: { "x-connection-id": "conn-9" } }));
     expect(response.status).toBe(400);
     expect((await response.json()).error.message).toBe("No elevenlabs connection found");
-    expect(m.loopback).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });

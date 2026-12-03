@@ -162,6 +162,73 @@ describe("selected identity and route", () => {
   });
 });
 
+describe("stored legacy restrictions", () => {
+  const RELAY = { vercelRelayUrl: "https://raw-relay.synthetic.test" };
+  const STRICT = { strictProxy: true };
+  const NO_ENV = { disableEnvProxy: true };
+
+  it.each([
+    ["strict proxy requirement", profile(STRICT)],
+    ["relay", profile(RELAY)],
+    ["strict proxy requirement in legacy mode", profile({ ...STRICT, oauthProxy: { mode: "legacy" } })],
+    ["relay in legacy mode", profile({ ...RELAY, oauthProxy: { mode: "legacy" } })],
+    ["strict requirement beside an excluded proxy", profile({ ...STRICT, ...PROXY, connectionNoProxy: "amazonaws.com" })],
+  ])("refuses a profile with a stored %s before profile resolution or network", async (_label, row) => {
+    expect(canDiscoverModels(row)).toBe(false);
+    vi.mocked(fromIni).mockClear();
+
+    await expect(fetchConnectionModels(row)).resolves.toMatchObject({ status: 400, code: "ProfileRouteUnsupported" });
+    expect(fromIni).not.toHaveBeenCalled();
+    expect(aws.resolve).not.toHaveBeenCalled();
+    expect(network.calls).toHaveLength(0);
+  });
+
+  it("lets a stored environment proxy opt-out keep profile discovery direct", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://env.synthetic.test:8080");
+    expect(canDiscoverModels(profile(NO_ENV))).toBe(true);
+
+    const result = await fetchConnectionModels(profile(NO_ENV));
+    expect(result.error).toBeUndefined();
+    expect(network.calls.at(-1).route).toMatchObject({ disableEnvProxy: true });
+  });
+
+  it.each([
+    ["bearer", bearer],
+    ["static", iam],
+  ])("hands stored restrictions to the transport for %s credentials", async (_label, build) => {
+    for (const restriction of [STRICT, RELAY, NO_ENV]) {
+      await fetchConnectionModels(build(restriction));
+      expect(network.calls.at(-1).route).toMatchObject(restriction);
+    }
+    await fetchConnectionModels(build({ ...PROXY, ...STRICT }));
+    expect(network.calls.at(-1).route).toMatchObject({ ...PROXY, ...STRICT });
+  });
+
+  it.each(["direct", " direct "])("clears stale restrictions for explicit durable mode '%s'", async (mode) => {
+    vi.stubEnv("HTTPS_PROXY", "http://env.synthetic.test:8080");
+    const stale = { ...PROXY, ...STRICT, ...RELAY, oauthProxy: { mode } };
+    for (const row of [profile(stale), bearer(stale), iam(stale)]) {
+      expect(canDiscoverModels(row)).toBe(true);
+      const result = await fetchConnectionModels(row);
+      expect(result.error).toBeUndefined();
+      expect(network.calls.at(-1).route).toMatchObject({
+        connectionProxyEnabled: false,
+        connectionProxyUrl: "",
+        vercelRelayUrl: "",
+        strictProxy: false,
+        disableEnvProxy: true,
+      });
+    }
+  });
+
+  it("does not let a stored relay replace the selected pool or reopen a failed one", async () => {
+    await fetchConnectionModels(bearer({ ...RELAY, proxyPoolId: "http" }));
+    expect(network.calls.at(-1).route).toMatchObject({ connectionProxyUrl: POOLS.http.proxyUrl, vercelRelayUrl: "" });
+    await fetchConnectionModels(bearer({ ...RELAY, oauthProxy: { mode: "strict-pool", poolId: "missing" } }));
+    expect(network.calls.at(-1).route).toMatchObject({ vercelRelayUrl: "", strictProxy: true, disableEnvProxy: true });
+  });
+});
+
 describe("public result", () => {
   it("projects descriptive rows only and changes no stored or executable catalog", async () => {
     const catalog = JSON.stringify(getProviderModels("bedrock"));

@@ -132,27 +132,23 @@ export function sanitizeProviderConnection(connection) {
 /**
  * Whether stored fields alone prove a direct route, which AWS profile discovery requires.
  * A bound proxy pool is only known after a database read, so it reports false.
+ * Otherwise the stored relay, strict and env-proxy restrictions apply, as in the dispatcher.
  */
 function hasDirectBedrockRoute(connection) {
   const data = connection.providerSpecificData || {};
   const { oauthProxy } = data;
   if (oauthProxy && isObject(oauthProxy) && Object.hasOwn(oauthProxy, "mode")) {
-    // An unknown mode fails closed in resolveConnectionProxyConfig.
-    if (!["legacy", "direct", "strict-pool"].includes(String(oauthProxy.mode ?? "").trim())) return false;
+    // Direct overrides every stored proxy field. Strict-pool is always strict, and an
+    // unknown mode fails closed in resolveConnectionProxyConfig.
+    const mode = String(oauthProxy.mode ?? "").trim();
+    if (mode !== "legacy") return mode === "direct";
   } else {
     const poolId = String(data.proxyPoolId ?? "").trim();
     if (poolId && poolId !== "__none__") return false;
   }
   const route = resolveProxyForRequest(
     `https://bedrock.${resolveBedrockRegion(data)}.amazonaws.com`,
-    resolveCredentialProxyOptions(connection, {
-      connectionProxyEnabled: data.connectionProxyEnabled === true,
-      connectionProxyUrl: data.connectionProxyUrl || "",
-      connectionNoProxy: data.connectionNoProxy || "",
-      vercelRelayUrl: "",
-      strictProxy: false,
-      disableEnvProxy: false
-    })
+    resolveCredentialProxyOptions(connection)
   );
   return route.source === "direct" && !route.strict;
 }

@@ -1,4 +1,4 @@
-import { isString } from "./typeChecks.js";
+import { isBoolean, isRecord, isString } from "./typeChecks.js";
 import { getProviderByAlias, resolveProviderId } from "../constants/providers.js";
 
 /** Canonical provider/node identity; node prefixes are caller-supplied, never guessed. */
@@ -31,4 +31,43 @@ export function normalizeVisibilityModelId(provider, modelId, nodes = []) {
     return modelId.slice(slash + 1);
   }
   return modelId;
+}
+
+/**
+ * PATCH /api/settings body key for one provider-scoped default change (#2718):
+ * `{ combosOnlyProviderChange: { provider: string, enabled: boolean } }`.
+ * The server merges it against the stored list inside the settings transaction,
+ * so concurrent changes to different providers cannot overwrite each other.
+ * It is a command, never a stored setting.
+ */
+export const COMBOS_ONLY_PROVIDER_CHANGE_KEY = "combosOnlyProviderChange";
+const MAX_PROVIDER_ID_LENGTH = 256;
+
+/**
+ * Validate a provider-default change command.
+ * @returns {{ provider: string, enabled: boolean } | null} null when malformed:
+ *   not a plain object, extra keys, empty/oversized provider, or non-boolean enabled.
+ */
+export function parseCombosOnlyProviderChange(value) {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes("provider") || !keys.includes("enabled")) return null;
+  if (!isString(value.provider) || !isBoolean(value.enabled)) return null;
+  const provider = value.provider.trim();
+  if (!provider || provider.length > MAX_PROVIDER_ID_LENGTH) return null;
+  return { provider, enabled: value.enabled };
+}
+
+/**
+ * Apply one change to a stored combosOnlyProviders list. Entries for other providers
+ * keep their stored spelling and order; enabling an already-enabled provider and
+ * disabling an absent one return the list unchanged (idempotent).
+ * @returns {string[]}
+ */
+export function applyCombosOnlyProviderChange(values, { provider, enabled }, nodes = []) {
+  const entries = (Array.isArray(values) ? values : []).filter((value) => isString(value) && value.trim());
+  const canonical = canonicalVisibilityProvider(provider, nodes);
+  const matches = (entry) => canonicalVisibilityProvider(entry, nodes) === canonical;
+  if (!enabled) return entries.filter((entry) => !matches(entry));
+  return entries.some(matches) ? entries : [...entries, canonical];
 }

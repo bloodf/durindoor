@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { FREE_NO_AUTH_PROVIDER_IDS } from "@/shared/constants/freeNoAuthProviders";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
 import { MAX_PROVIDER_RPM } from "@/shared/constants/providers";
-import { getSettings, updateSettings, updateSettingsWithPasswordEpoch, PasswordEpochMismatchError } from "@/lib/localDb";
+import { getProviderNodes, getSettings, updateSettings, updateSettingsWithPasswordEpoch, PasswordEpochMismatchError } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation, resetComboScoring } from "open-sse/services/combo.js";
 import { resetRoundrobinCursors } from "open-sse/services/modelFallback.js";
@@ -26,6 +26,7 @@ import { REDACT_ON_GET_SETTING_KEYS, SCOPED_SETTING_KEYS, validateSettingsPatch 
 import { isBoolean, isNumber, isObject, isRecord, isString } from "@/shared/utils/typeChecks.js";
 import { normalizeMediaRoutes } from "@/shared/constants/mediaRoutes.js";
 import { redactProxyUrlCredentials } from "@/shared/utils/proxyUrlRedaction.js";
+import { COMBOS_ONLY_PROVIDER_CHANGE_KEY, applyCombosOnlyProviderChange, parseCombosOnlyProviderChange } from "@/shared/utils/providerCombosOnly.js";
 import { MAX_CUSTOM_PROMPT_CHARS } from "@/shared/constants/customPrompt.js";
 import { hasValidCliToken, isOperatorRequest } from "@/dashboardGuard";
 import { resolveObservabilityEnabled } from "@/lib/db/repos/requestDetailsRepo";
@@ -170,6 +171,20 @@ export async function GET(request) {
   }
 }
 
+/**
+ * Build the updateSettings function for a provider-default change. Nodes are read
+ * first (alias/node canonicalization only); the stored list is read by updateSettings
+ * inside its synchronous transaction, so concurrent provider changes all survive.
+ * The validated patch is otherwise applied unchanged.
+ */
+async function providerDefaultPatch(body, change) {
+  const nodes = await getProviderNodes();
+  return (current) => ({
+    ...body,
+    combosOnlyProviders: applyCombosOnlyProviderChange(current.combosOnlyProviders, change, nodes),
+  });
+}
+
 export async function PATCH(request) {
   try {
     const body = await request.json();
@@ -190,6 +205,26 @@ export async function PATCH(request) {
           ? "Check-in settings must be updated through the check-in endpoint"
           : "Auto-ping must be updated through the connection-scoped endpoint"
       }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
+    }
+
+    // #2718: `combosOnlyProviderChange: { provider, enabled }` changes one provider default.
+    // It is merged against the stored list inside the updateSettings transaction below,
+    // never persisted itself. The whole-array `combosOnlyProviders` replacement stays
+    // supported, but both in one request are ambiguous. A password change writes through
+    // the epoch CAS path, which takes a plain patch, so that combination is refused too.
+    let providerDefaultChange = null;
+    if (Object.hasOwn(body, COMBOS_ONLY_PROVIDER_CHANGE_KEY)) {
+      providerDefaultChange = parseCombosOnlyProviderChange(body[COMBOS_ONLY_PROVIDER_CHANGE_KEY]);
+      if (!providerDefaultChange) {
+        return NextResponse.json({ error: `Invalid ${COMBOS_ONLY_PROVIDER_CHANGE_KEY}` }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
+      }
+      if (Object.hasOwn(body, "combosOnlyProviders")) {
+        return NextResponse.json({ error: `Send either combosOnlyProviders or ${COMBOS_ONLY_PROVIDER_CHANGE_KEY}, not both` }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
+      }
+      if (["newPassword", "password", "passwordSessionEpoch"].some((key) => Object.hasOwn(body, key))) {
+        return NextResponse.json({ error: `${COMBOS_ONLY_PROVIDER_CHANGE_KEY} cannot be combined with a password change` }, { status: 400, headers: SETTINGS_RESPONSE_HEADERS });
+      }
+      delete body[COMBOS_ONLY_PROVIDER_CHANGE_KEY];
     }
 
     if (Object.hasOwn(body, "antigravityAdaptiveHealth") &&
@@ -571,6 +606,8 @@ export async function PATCH(request) {
     try {
       settings = willChangePassword ?
       await updateSettingsWithPasswordEpoch(body, expectedPasswordSessionEpoch) :
+      providerDefaultChange ?
+      await updateSettings(await providerDefaultPatch(body, providerDefaultChange)) :
       await updateSettings(body);
     } catch (error) {
       if (error instanceof PasswordEpochMismatchError) {

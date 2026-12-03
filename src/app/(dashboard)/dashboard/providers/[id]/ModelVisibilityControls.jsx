@@ -5,7 +5,7 @@ import PropTypes from "prop-types";
 import { requestSettings } from "@/store/settingsStore";
 import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 import { Button, Card } from "@/shared/components";
-import { canonicalVisibilityProvider, normalizeCombosOnlyProviders } from "@/shared/utils/providerCombosOnly.js";
+import { COMBOS_ONLY_PROVIDER_CHANGE_KEY, canonicalVisibilityProvider } from "@/shared/utils/providerCombosOnly.js";
 import { normalizeVisibilityMode, resolveExplicitVisibility } from "@/shared/utils/modelVisibility.js";
 
 const EMPTY_RECORDS = Object.freeze({});
@@ -61,18 +61,12 @@ export default function ModelVisibilityControls({ provider, models, customModels
     finally { setBusy(""); }
   };
 
+  // One provider-scoped command; the server merges it against fresh stored settings,
+  // so saving this provider never overwrites a concurrent save for another one (#2718).
   const saveDefault = async (enabled) => {
     setBusy("provider"); setError(""); setNotice("");
     try {
-      const [settings, nodeData] = await Promise.all([
-        requestSettings({ cache: "no-store" }).then(readResponse),
-        fetch("/api/provider-nodes", { cache: "no-store" }).then(readResponse),
-      ]);
-      const nodes = nodeData.nodes || [];
-      const current = Array.isArray(settings.combosOnlyProviders) ? settings.combosOnlyProviders : [];
-      const next = current.filter((entry) => !normalizeCombosOnlyProviders([entry], nodes).includes(canonicalVisibilityProvider(provider, nodes)));
-      if (enabled) next.push(provider);
-      await readResponse(await requestSettings({ method: "PATCH", body: JSON.stringify({ combosOnlyProviders: next }) }));
+      await readResponse(await requestSettings({ method: "PATCH", body: JSON.stringify({ [COMBOS_ONLY_PROVIDER_CHANGE_KEY]: { provider, enabled } }) }));
       setSnapshot(await load());
       setNotice("Provider default saved.");
     } catch (err) { setError(err.message || "Could not save provider default. Try again."); }

@@ -77,6 +77,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const isAuthToken = authType === "auth_token";
   const { copied, copy } = useCopyToClipboard();
   const isXaiApiKey = provider === "xai" && !isCookie;
+  const isTokenRouter = provider === "tokenrouter";
   // Compatible nodes are often keyless LAN endpoints, so their key is optional.
   const keyOptional = credentialOptional || isCompatible;
   // Adobe Firefly Services API: the S2S credential's client ID travels with either
@@ -109,6 +110,9 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [azureData, setAzureData] = useState(azureDeploymentDraft(initialState.azureData));
   const [accountIdData, setAccountIdData] = useState(initialState.accountIdData);
   const [clientId, setClientId] = useState("");
+  // Optional TokenRouter Management Key: a quota-read credential, stored encrypted
+  // as its own top-level field and never inside providerSpecificData.
+  const [managementApiKey, setManagementApiKey] = useState("");
   const [awsData, setAwsData] = useState(initialState.awsData);
   const [region, setRegion] = useState(initialState.region);
   const [validating, setValidating] = useState(false);
@@ -143,6 +147,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     setAzureData(azureDeploymentDraft(reset.azureData));
     setAccountIdData(reset.accountIdData);
     setClientId("");
+    setManagementApiKey("");
     setAdobeMode("client_secret");
     setAdobeExpiresAt("");
     setAwsData(reset.awsData);
@@ -274,6 +279,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         name: formData.name || (isOllamaLocal ? "Ollama Local" : isLocalWhisper ? "Local Whisper" : isLaya ? "Laya" : ""),
         ...credentialPayload(),
         ...(isAuthToken ? { authType: "auth_token" } : null),
+        ...(isTokenRouter && managementApiKey.trim() ? { managementApiKey: managementApiKey.trim() } : null),
         sessionToken,
         defaultModel: isCompatible ? formData.defaultModel.trim() : undefined,
         priority: formData.priority,
@@ -474,6 +480,16 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
           }
         {isXaiApiKey ? <p className="text-xs text-dd-muted">Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.</p> : null}
+        {isTokenRouter ?
+          <Input
+            label="Management Key (optional)"
+            type="password"
+            autoComplete="off"
+            value={managementApiKey}
+            onChange={(e) => setManagementApiKey(e.target.value)}
+            placeholder="TokenRouter Management Key"
+            hint="Optional. Reads per-key quotas and the USD wallet on the usage page. Stored encrypted and separate from the API key; leave blank to add it later." /> :
+        null}
         {isCookie && authHint ? (
           <p className="text-xs text-dd-muted">
             {authHint}

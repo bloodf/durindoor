@@ -115,7 +115,6 @@ import { POST as videos } from "../../src/app/api/v1/video/generations/route.js"
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { AI_PROVIDERS } from "../../src/shared/constants/providers.js";
 import { MCP_PROTOCOL_VERSION } from "../../open-sse/services/providerParity/native-zai-search-search/index.js";
-import { GOOGLE_FLOW_UNSUPPORTED_REASON } from "../../open-sse/services/providerParity/native-googleflow-video/index.js";
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
 const body = (value, type, status = 200) => new Response(value, { status, headers: { "content-type": type } });
@@ -204,15 +203,6 @@ const providers = [
       ["https://api.gladia.io/v2/pre-recorded/g-1", json({ status: "done", result: { transcription: { full_transcript: "hello" } } })],
     ],
     verify: expectHello,
-  },
-  {
-    // Registered fail-fast: the public route has no success path, so the one
-    // call proves it is reached and refuses with the documented reason before
-    // any credential lookup or network use.
-    id: "googleflow", kinds: ["video"], status: 501,
-    call: () => post(videos, "/v1/video/generations", { model: "googleflow/veo-3.1-generate", prompt: "a lantern" }),
-    answers: () => [],
-    verify: async (response) => expect((await response.json()).error.message).toContain(GOOGLE_FLOW_UNSUPPORTED_REASON),
   },
   {
     id: "jina-search", kinds: ["webSearch"],

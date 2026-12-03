@@ -329,6 +329,30 @@ export function createDisconnectAwareStream(transformStream, streamController, o
 }
 
 /**
+ * Pre-commit view of the TTFT watchdog for callers that still hold the client
+ * response (the single-model account loop). It settles exactly once:
+ * - "byte": the first non-empty raw upstream chunk arrived (TTFT is disarmed)
+ * - "ttft": the first-byte deadline elapsed with no raw bytes; the watchdog has
+ *   already aborted the upstream request when this settles
+ * - "ended": the pipe ended, errored or was cancelled before either
+ * Local keepalives, preludes and translated output never settle it.
+ */
+export function createUpstreamStartGate() {
+  let resolve;
+  let outcome = null;
+  const settled = new Promise((r) => {resolve = r;});
+  return {
+    get outcome() {return outcome;},
+    settled,
+    observe(event) {
+      if (outcome) return;
+      outcome = event;
+      resolve(event);
+    }
+  };
+}
+
+/**
  * Pipe provider response through transform with disconnect detection.
  *
  * Stall watchdog tracks raw upstream byte activity, not transform output.
@@ -353,8 +377,11 @@ export function createDisconnectAwareStream(transformStream, streamController, o
  * @param {Uint8Array|null} keepaliveFrame - Post-translation keepalive bytes.
  * @param {number} keepaliveMs - Keepalive interval; zero disables pings.
  * @param {number} ttftTimeoutMs - Maximum wait for the first raw upstream byte
+ * @param {TransformStream|null} emptyTerminalGuard - Optional client terminal guard
+ * @param {boolean} lineTimeline - Record client line timing
+ * @param {function|null} onUpstreamStart - Optional createUpstreamStartGate().observe
  */
-export function pipeWithDisconnect(providerResponse, transformStream, streamController, onAbortTerminal = null, stallTimeoutMs = STREAM_STALL_TIMEOUT_MS, terminalTracker = null, onClientBytes = null, onClientEnd = null, onClientAbort = null, keepaliveFrame = null, keepaliveMs = 0, ttftTimeoutMs = STREAM_FIRST_CHUNK_TIMEOUT_MS, emptyTerminalGuard = null, lineTimeline = false) {
+export function pipeWithDisconnect(providerResponse, transformStream, streamController, onAbortTerminal = null, stallTimeoutMs = STREAM_STALL_TIMEOUT_MS, terminalTracker = null, onClientBytes = null, onClientEnd = null, onClientAbort = null, keepaliveFrame = null, keepaliveMs = 0, ttftTimeoutMs = STREAM_FIRST_CHUNK_TIMEOUT_MS, emptyTerminalGuard = null, lineTimeline = false, onUpstreamStart = null) {
   let stallTimer = null;
   let firstChunkTimer = null;
   let chunkCount = 0;
@@ -395,6 +422,7 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
       clearStall();
       abortMessage = "stream ttft timeout";
       dbg(tag, `TTFT TIMEOUT ${ttftTimeoutMs}ms | no bytes received`);
+      onUpstreamStart?.("ttft");
       streamController.handleError?.(new Error(`stream ttft timeout (${ttftTimeoutMs}ms)`));
       streamController.abort?.();
     }, ttftTimeoutMs);
@@ -407,6 +435,7 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
       // The stall budget can be shorter than TTFT; classify by bytes, not
       // callbacks, because empty chunks do not mean the response started.
       abortMessage = totalBytes === 0 ? "stream ttft timeout" : "stream stall timeout";
+      if (totalBytes === 0) onUpstreamStart?.("ttft");
       dbg(tag, `STALL TIMEOUT ${stallTimeoutMs}ms | chunks=${chunkCount} | bytes=${totalBytes} | sinceLast=${Date.now() - lastChunkAt}ms`);
       streamController.handleError?.(new Error(abortMessage));
       streamController.abort?.();
@@ -420,10 +449,10 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
     signal: streamController.signal,
     startTime: streamController.startTime,
     isConnected: () => streamController.isConnected(),
-    handleComplete: () => {dbg(tag, `complete | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleComplete();},
-    handleError: (e) => {dbg(tag, `error: ${e?.message} | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleError(e);},
-    handleDisconnect: (r) => {dbg(tag, `disconnect: ${r} | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleDisconnect(r);},
-    abort: () => {clearFirstChunk();clearStall();clearDrain();streamController.abort();},
+    handleComplete: () => {onUpstreamStart?.("ended");dbg(tag, `complete | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleComplete();},
+    handleError: (e) => {onUpstreamStart?.("ended");dbg(tag, `error: ${e?.message} | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleError(e);},
+    handleDisconnect: (r) => {onUpstreamStart?.("ended");dbg(tag, `disconnect: ${r} | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();clearDrain();streamController.handleDisconnect(r);},
+    abort: () => {onUpstreamStart?.("ended");clearFirstChunk();clearStall();clearDrain();streamController.abort();},
     handleClientPull: () => {if (drainTimer) armDrain();},
     setInterruptionFinalizer: (finalizer) => streamController.setInterruptionFinalizer?.(finalizer),
     handleActivity: () => streamController.handleActivity?.()
@@ -445,11 +474,11 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
       if (isDebugEnabled && (chunkCount <= 5 || chunkCount % 20 === 0 || gap > 5000)) {
         dbg(tag, `chunk #${chunkCount} | size=${sz}B | gap=${gap}ms | total=${totalBytes}B`);
       }
-      if (sz > 0) clearFirstChunk();
+      if (sz > 0) {clearFirstChunk();onUpstreamStart?.("byte");}
       armStall();
       controller.enqueue(chunk);
     },
-    flush() {dbg(tag, `upstream EOF | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();armDrain();}
+    flush() {onUpstreamStart?.("ended");dbg(tag, `upstream EOF | chunks=${chunkCount} | bytes=${totalBytes} | dur=${Date.now() - t0}ms`);clearFirstChunk();clearStall();armDrain();}
   });
 
   let transformedBody = providerResponse.body.

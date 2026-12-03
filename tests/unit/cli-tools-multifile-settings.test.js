@@ -146,7 +146,53 @@ describe("shared multi-file settings adapter", () => {
     expect(writeConfigAtomic.mock.calls.map(([file]) => file)).toEqual([second, first]);
   });
 
-  it.each(["CLI_CONFIG_FOREIGN_OWNER", "CLI_CONFIG_PARSE_ERROR", "ENOENT", "ELOOP", "UNEXPECTED"])("preserves optional write refusal %s", async (code) => {
+  it.each(["ENOENT", "ENOTDIR", "EISDIR"])("continues after optional late write-stage %s", async (code) => {
+    writeConfigAtomic.mockRejectedValueOnce(failure(code));
+    await adapter.writeFiles([{ ...entries()[1] }, entries()[0]]);
+    expect(writeConfigAtomic.mock.calls.map(([file]) => file)).toEqual([second, first]);
+  });
+
+  it("tolerates a dangling optional symlink whose target folder disappears at write time", async () => {
+    const missing = path.join(dir, "gone", "settings.json");
+    await realFs.unlink(second);
+    await realFs.symlink(missing, second);
+    expect(await adapter.readFile("second")).toBeNull();
+    writeConfigAtomic.mockImplementation(async (file) => {
+      if (file === second) throw failure("ENOENT");
+    });
+    await adapter.writeFiles([entries()[0], entries()[1]]);
+    expect(writeConfigAtomic.mock.calls.map(([file]) => file)).toEqual([first, second]);
+    expect(fs.mkdir.mock.calls).toEqual([[dir, { recursive: true }]]);
+  });
+
+  it.each(["ENOENT", "ENOTDIR", "EISDIR"])("keeps optional mkdir %s best effort", async (code) => {
+    fs.mkdir.mockRejectedValueOnce(failure(code));
+    await adapter.writeFiles([{ ...entries()[0], bestEffort: true }, entries()[1]]);
+    expect(writeConfigAtomic.mock.calls.map(([file]) => file)).toEqual([second]);
+  });
+
+  it.each(["ENOENT", "ENOTDIR", "EISDIR"])("preserves required write and mkdir %s", async (code) => {
+    const error = failure(code);
+    writeConfigAtomic.mockRejectedValueOnce(error);
+    await expect(adapter.writeFiles(entries())).rejects.toBe(error);
+    expect(writeConfigAtomic).toHaveBeenCalledTimes(1);
+    const mkdirError = failure(code);
+    fs.mkdir.mockRejectedValueOnce(mkdirError);
+    await expect(adapter.writeFiles(entries())).rejects.toBe(mkdirError);
+    expect(writeConfigAtomic).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["ENOTDIR", "EISDIR"])("still refuses optional preflight read %s before mutations", async (code) => {
+    const error = failure(code);
+    fs.readFile.mockImplementation(async (file, ...args) => {
+      if (file === second) throw error;
+      return realFs.readFile(file, ...args);
+    });
+    await expect(adapter.writeFiles([entries()[1], entries()[0]])).rejects.toBe(error);
+    untouched();
+  });
+
+  it.each(["CLI_CONFIG_FOREIGN_OWNER", "CLI_CONFIG_PARSE_ERROR", "ELOOP", "UNEXPECTED"])("preserves optional write refusal %s", async (code) => {
     const error = failure(code);
     writeConfigAtomic.mockRejectedValueOnce(error);
     await expect(adapter.writeFiles([entries()[1], entries()[0]])).rejects.toBe(error);

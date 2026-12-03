@@ -8,10 +8,24 @@
  * tool name (e.g. "Execute_ide") instead of the tool it actually asked for.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 import { decloakToolNames } from "../../open-sse/utils/claudeCloaking.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+
+// The stream layer persists its request log only through the injected runtime.
+// This suite mocks no @/lib module, so it supplies a local runtime of spies.
+const runtime = {
+  trackPendingRequest: vi.fn(),
+  finishActiveSession: vi.fn(),
+  appendRequestLog: vi.fn(async () => {}),
+  saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
+  updateProviderConnection: vi.fn(async () => null),
+  getSettings: vi.fn(async () => ({})),
+  resolveConnectionTimeoutMs: vi.fn(() => undefined),
+  formatRequestLine: vi.fn(() => ""),
+};
 
 async function runPassthrough(toolNameMap, chunks, targetFormat = null, claudeCloaked = true) {
   const stream = createPassthroughStreamWithLogger(
@@ -26,7 +40,9 @@ async function runPassthrough(toolNameMap, chunks, targetFormat = null, claudeCl
     targetFormat,
     null,               // onCoherentTerminal
     null,               // providerBody
-    claudeCloaked
+    claudeCloaked,
+    null,               // credentials
+    runtime
   );
 
   const writer = stream.writable.getWriter();

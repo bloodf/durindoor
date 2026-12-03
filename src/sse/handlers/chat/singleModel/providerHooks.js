@@ -7,7 +7,7 @@ import { getProviderValidationGuard } from "open-sse/utils/outboundUrlGuard.js";
 import { warmLiveModelLimits } from "open-sse/services/liveModelLimits.js";
 import { enforceCursorCapabilities, getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { parseSuffix } from "open-sse/translator/concerns/thinkingSuffix.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore } from "../../../services/chatCoreRuntime.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { errorResponse } from "open-sse/utils/error.js";
@@ -180,7 +180,7 @@ export async function dispatchChatgptPlan(ctx) {
 
   // The normal account recovery loop may rotate credentials. This dispatch
   // uses the common translation/usage pipeline with its own bound executor.
-  const result = await handleChatCore({
+  const result = await handleAppChatCore({
     ...dispatch,
     body: { ...structuredClone(body), model: `${provider}/${model}` },
     modelInfo,

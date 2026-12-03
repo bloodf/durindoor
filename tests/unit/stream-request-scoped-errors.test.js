@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // OmniRoute #14582 (content stall vs transport failure in stream abandon
 // reasons) and #14585 (request-scoped SSE errors stay out of cooldowns).
 import { describe, expect, it, vi } from "vitest";
@@ -67,7 +68,7 @@ describe("isRequestScopedStreamError (#14585)", () => {
 });
 
 function buildComplete(onEmptyStream) {
-  return buildOnStreamComplete({
+  return buildOnStreamComplete({ runtime: chatCoreRuntime,
     provider: "openai",
     model: "gpt-5",
     connectionId: "connection",
@@ -104,7 +105,7 @@ describe("empty-stream cooldown skips request-scoped refusals (#14585)", () => {
 
   it("passthrough hands the first in-stream error to onStreamComplete", async () => {
     const onStreamComplete = vi.fn();
-    const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-5", null, null, onStreamComplete);
+    const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-5", null, null, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
     const drained = new Response(stream.readable).text();
     const writer = stream.writable.getWriter();
     const encoder = new TextEncoder();

@@ -1,6 +1,7 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-native-13-ocr",
   "kind": "foundation",
   "source": {
     "repository": "OmniRoute",

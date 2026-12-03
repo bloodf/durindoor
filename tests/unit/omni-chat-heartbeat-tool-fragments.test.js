@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // #1073 / OmniRoute #18468 (head 3b3c7dd0): Chat Completions heartbeats must not
 // create an application choice that splits or drops streamed tool-call fragments.
 // DurinDoor has no such frame: the Chat route has no early wrapper and the
@@ -159,7 +160,7 @@ describe("#1073 Chat Completions heartbeats and tool fragments", () => {
   it("ongoing: no heartbeat is emitted for OpenAI-emitted chat streams, before or between tool fragments", async () => {
     vi.useFakeTimers();
     const upstream = hangingBody();
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: new Response(upstream.body, { headers: { "content-type": "text/event-stream" } }),
       provider: "test-provider",
       model: "test-model",

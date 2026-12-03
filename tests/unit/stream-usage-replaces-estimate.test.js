@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // Upstream 9router #5640: real upstream usage must replace an estimate, not
 // max-merge with it.
 //
@@ -106,7 +107,7 @@ describe("passthrough stream — finish_reason before the usage trailer", () => 
 
     const out = await feed(
       upstream,
-      createPassthroughStreamWithLogger("openai", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; })
+      createPassthroughStreamWithLogger("openai", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
     );
 
     expect(out).toContain('"prompt_tokens":100');
@@ -123,7 +124,7 @@ describe("passthrough stream — finish_reason before the usage trailer", () => 
 
     await feed(
       upstream,
-      createPassthroughStreamWithLogger("kiro", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; })
+      createPassthroughStreamWithLogger("kiro", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
     );
 
     expect(persisted).toMatchObject({ kiro_credits: 0.0123, kiro_credit_unit: "credit" });

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // #1433: review follow-ups for #1429 (stream tool-call ids), #1430 (Chat alias
 // restore) and #1431 (combo request-scoped 4xx).
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +18,7 @@ const { handleNonStreamingResponse } = await import("../../open-sse/handlers/cha
 const { handleComboChat, resetComboRotation } = await import("../../open-sse/services/combo.js");
 
 async function passthrough(chunks) {
-  const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI);
+  const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime);
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const decoder = new TextDecoder();
@@ -86,7 +87,7 @@ describe("#1433 Chat tool-name alias maps", () => {
       choices: [{ index: 0, message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "alias_1", arguments: "{}" } }] }, finish_reason: "tool_calls" }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     };
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse: {
         headers: new Map([["content-type", "application/json"]]),
         text: () => Promise.resolve(JSON.stringify(completion)),

@@ -68,7 +68,7 @@ const { markAccountUnavailable } = await import("../../src/sse/services/auth.js"
 const { isRelayGatewayFailure, countEligibleAccounts } = await import("../../open-sse/services/accountFallback.js");
 const { getClientStatusFromError } = await import("../../open-sse/utils/error.js");
 const { BaseExecutor } = await import("../../open-sse/executors/base.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { RELAY_TRANSPORT_FAILURES } = await import("../../open-sse/config/errorConfig.js");
 
 const MODEL = "gpt-4o";

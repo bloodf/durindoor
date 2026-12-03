@@ -5,7 +5,7 @@ import {
   STREAM_STALL_TIMEOUT_MS,
 } from "../../open-sse/config/runtimeConfig.js";
 
-const { executeMock, executorState, requestLoggerState, activeSessions, trackPendingRequest, finishActiveSession } = vi.hoisted(() => {
+const { executeMock, executorState, requestLoggerState, activeSessions, trackPendingRequest, finishActiveSession, appendRequestLog, saveRequestDetail, saveRequestUsage } = vi.hoisted(() => {
   const activeSessions = new Map();
   return {
     executeMock: vi.fn(),
@@ -18,6 +18,9 @@ const { executeMock, executorState, requestLoggerState, activeSessions, trackPen
       return session?.requestId || null;
     }),
     finishActiveSession: vi.fn(({ requestId, status }) => activeSessions.set(requestId, status)),
+    appendRequestLog: vi.fn(async () => {}),
+    saveRequestDetail: vi.fn(async () => {}),
+    saveRequestUsage: vi.fn(async () => {}),
   };
 });
 
@@ -47,10 +50,28 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest,
   finishActiveSession,
-  appendRequestLog: vi.fn(async () => {}),
-  saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}),
+  appendRequestLog,
+  saveRequestDetail,
+  saveRequestUsage,
 }));
+
+import { getSettings, updateProviderConnection } from "@/lib/localDb.js";
+import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
+import { formatRequestLine } from "../../src/sse/utils/logger.js";
+
+// chatCore persists, reads settings and formats its request line only through
+// the injected runtime; the usageDb members stay the mocked ones.
+const runtime = {
+  trackPendingRequest,
+  finishActiveSession,
+  appendRequestLog,
+  saveRequestDetail,
+  saveRequestUsage,
+  updateProviderConnection,
+  getSettings,
+  resolveConnectionTimeoutMs,
+  formatRequestLine,
+};
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
@@ -91,6 +112,7 @@ function args(quotaReservation, overrides = {}) {
     cavemanEnabled: false,
     ponytailEnabled: false,
     clientRawRequest: { endpoint: "/v1/chat/completions", body: {}, headers: { accept: "application/json" } },
+    runtime,
     ...overrides,
   };
 }
@@ -120,6 +142,14 @@ describe("chatCore quota reservation boundary", () => {
     requestLoggerState.throwOnConvertedResponse = false;
     executeMock.mockResolvedValue(ollamaSuccess());
     activeSessions.clear();
+  });
+
+  it("rejects a call without an injected runtime before any side effect", async () => {
+    const { runtime: _runtime, ...withoutRuntime } = args(reservation());
+
+    await expect(handleChatCore(withoutRuntime)).rejects.toThrow(TypeError);
+    expect(executeMock).not.toHaveBeenCalled();
+    expect(trackPendingRequest).not.toHaveBeenCalled();
   });
 
   it.each(["openai", "groq"])("redacts opaque SSE-error credentials through the %s buffered dispatch (#1355)", async (provider) => {

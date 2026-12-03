@@ -8,6 +8,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 function responsesSse() {
   const frames = [
@@ -51,6 +52,7 @@ function makeContext({ sourceFormat, targetFormat, raw, provider = "openai" }) {
     log: { line: vi.fn(), debug: vi.fn() },
     usageEventId: "event-test",
     terminalProvenance: "upstream",
+    runtime: chatCoreRuntime,
   };
 }
 

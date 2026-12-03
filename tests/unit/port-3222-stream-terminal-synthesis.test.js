@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, it, expect } from "vitest";
 import { buildTransformStream } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createTerminalTracker } from "../../open-sse/utils/streamTerminal.js";
@@ -11,7 +13,7 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 // those emit sourceFormat/codexTarget to the client, not targetFormat.
 describe("port #3222: buildTransformStream emittedFormat threading", () => {
   it("codex-translation branch: emittedFormat is the codex target, not targetFormat", () => {
-    const { emittedFormat } = buildTransformStream({
+    const { emittedFormat } = buildTransformStream({ runtime: chatCoreRuntime,
       provider: "codex",
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.OPENAI_RESPONSES,
@@ -25,7 +27,7 @@ describe("port #3222: buildTransformStream emittedFormat threading", () => {
   });
 
   it("passthrough branch: emittedFormat equals targetFormat", () => {
-    const { emittedFormat } = buildTransformStream({
+    const { emittedFormat } = buildTransformStream({ runtime: chatCoreRuntime,
       provider: "anthropic",
       sourceFormat: FORMATS.CLAUDE,
       targetFormat: FORMATS.CLAUDE,

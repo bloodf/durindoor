@@ -15,6 +15,20 @@ import { parseUpstreamError } from "../../open-sse/utils/error.js";
 import { DefaultExecutor, computeThinkingBudget, THINKING_BUDGET_FLOOR } from "../../open-sse/executors/default.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 
+// The chat core persists usage only through the injected runtime. This suite
+// mocks no @/lib module, so it supplies a local runtime of spies.
+const runtime = {
+  trackPendingRequest: vi.fn(),
+  finishActiveSession: vi.fn(),
+  appendRequestLog: vi.fn(async () => {}),
+  saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
+  updateProviderConnection: vi.fn(async () => null),
+  getSettings: vi.fn(async () => ({})),
+  resolveConnectionTimeoutMs: vi.fn(() => undefined),
+  formatRequestLine: vi.fn(() => ""),
+};
+
 describe("unwrapClinepassEnvelope", () => {
   it("passes through non-clinepass providers", () => {
     const input = { success: true, data: { id: "x" } };
@@ -213,6 +227,7 @@ describe("handleNonStreamingResponse clinepass failure envelope", () => {
       pxpipe: null,
       reqTag: "t",
       log: null,
+      runtime,
     });
 
     expect(result.success).toBe(false);

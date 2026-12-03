@@ -406,13 +406,14 @@ describe("native-google-music: dynamic discovery (models.list)", () => {
   });
 });
 
-// ── Staging block: unregistered state. Registration promotes ONLY this block. ──
-describe("native-google-music: staging (unregistered) state", () => {
+// ── Registration block: registered state. ──
+describe("native-google-music: registered state", () => {
   const registration = JSON.parse(readFileSync(fileURLToPath(new URL("registration.json", STAGING_DIR)), "utf8"));
 
-  it("registration.json describes the staged exports and identity", async () => {
+  it("registration.json describes the registered exports and identity", async () => {
     expect(registration).toMatchObject({
-      status: "staged-unregistered",
+      status: "registered",
+      registeredBy: "register-native-14-music",
       provider: "gemini",
       aliases: [],
       serviceKinds: ["music"],
@@ -424,11 +425,21 @@ describe("native-google-music: staging (unregistered) state", () => {
     expect(geminiMusicAdapter.generate).toBe(handleGeminiMusicGeneration);
   });
 
-  it("is not wired into the live music core or the gemini registry yet", async () => {
+  it("is wired into the live music core and the gemini registry", async () => {
     const core = readFileSync(fileURLToPath(new URL("../../open-sse/handlers/musicGenerationCore.js", import.meta.url)), "utf8");
-    expect(core).not.toMatch(/native-google-music/);
+    expect(core).toMatch(/native-google-music/);
     const gemini = (await import("../../open-sse/providers/registry/gemini.js")).default;
-    expect(gemini.serviceKinds).not.toContain("music");
-    expect(gemini.models.some((m) => m.id.startsWith("lyria-"))).toBe(false);
+    expect(gemini.serviceKinds).toContain("music");
+    expect(gemini.models.filter((m) => m.id.startsWith("lyria-"))).toEqual([
+      { id: "lyria-3-pro-preview", name: "Lyria 3 Pro (preview)", kind: "music" },
+      { id: "lyria-3-clip-preview", name: "Lyria 3 Clip (preview)", kind: "music" },
+      { id: "lyria-3.5", name: "Lyria 3.5", kind: "music" },
+    ]);
+    expect(gemini.musicConfig).toEqual({
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
+      authType: "apikey",
+      authHeader: "x-goog-api-key",
+      format: "gemini-lyria",
+    });
   });
 });

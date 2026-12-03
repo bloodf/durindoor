@@ -1,4 +1,5 @@
 import huggingface from "../../../../../open-sse/providers/registry/huggingface.js";
+import { huggingfaceTtsSuggestions } from "../../../../../open-sse/services/providerParity/native-huggingface-tts/config.js";
 import { isString } from "../../../../shared/utils/typeChecks.js";
 import { isOpenRouterFreeModel, mapOpenRouterModel } from "open-sse/services/catalogs/openrouterCatalog.js";
 const KNOWN_FREE_OPENCODE_MODELS = [
@@ -30,6 +31,8 @@ export const FILTERS = {
     return Object.hasOwn(map, id) && (isString(map[id]) || map[id].task === "text-to-image");
   }),
   "huggingface-stt": hubSuggestions,
+  // hf-inference text-to-speech Hub ids for the registered tts fetcher (#2034).
+  "huggingface-tts": huggingfaceTtsSuggestions,
   // OpenRouter /api/v1/models: keep free models (`:free` id and zero pricing,
   // see isOpenRouterFreeModel) and carry the published context window.
   "openrouter-free": (models) =>

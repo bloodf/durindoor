@@ -17,6 +17,7 @@ import "../translator/registerAll.js";
 import { createEmptyRetryStream, TERMINAL_DRAIN_TIMEOUT_MS } from "../../open-sse/handlers/chatCore/emptyStreamGuard.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}),
@@ -94,6 +95,7 @@ async function replay(frames, { translate = true, stallTimeoutMs = 5000, baseDel
     sourceFormat: FORMATS.OPENAI,
     provider: "antigravity",
     onStreamComplete: (_completion, tokens) => usage.push(tokens?.total_tokens),
+    runtime: chatCoreRuntime,
   })) :
   guarded;
   const reader = source.getReader();

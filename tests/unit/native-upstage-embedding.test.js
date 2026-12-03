@@ -1,4 +1,4 @@
-// Upstage native embeddings adapter, staged and unregistered (#2034).
+// Upstage native embeddings adapter, registered by register-native-08-embedding (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (embeddingRegistry.ts `upstage`, handlers/embeddings.ts and its
@@ -77,23 +77,26 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no upstage embedding adapter is reachable", () => {
-    expect(getEmbeddingAdapter("upstage")).toBeNull();
-    expect(Object.keys(EMBEDDING_ADAPTERS)).not.toContain("upstage");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// Isolated registration block: the positive registry identity checks. Every
+// other block works staged or registered.
+describe("canonical registration (isolated)", () => {
+  it("registers the upstage embedding adapter", () => {
+    expect(getEmbeddingAdapter("upstage")).toBe(upstageEmbeddingAdapter);
+    expect(Object.keys(EMBEDDING_ADAPTERS)).toContain("upstage");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-08-embedding");
   });
 
-  it("leaves the existing chat-only upstage registry entry untouched", () => {
+  it("writes llm plus embedding and keeps the chat entry", () => {
     expect(upstageRegistry.id).toBe("upstage");
     expect(upstageRegistry.alias).toBe("upstage");
     expect(upstageRegistry.category).toBe("apikey");
-    expect(upstageRegistry.serviceKinds).toBeUndefined();
+    expect(upstageRegistry.serviceKinds).toEqual(["llm", "embedding"]);
     expect(upstageRegistry.transport.baseUrl).toBe("https://api.upstage.ai/v1/chat/completions");
-    expect(upstageRegistry.models.map((m) => m.id)).toEqual(["solar-pro3", "solar-mini"]);
+    expect(upstageRegistry.models.filter((m) => !m.kind).map((m) => m.id)).toEqual(["solar-pro3", "solar-mini"]);
+    expect(upstageRegistry.models.filter((m) => m.kind === "embedding")).toEqual(UPSTAGE_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })));
     expect(upstageRegistry.media?.embeddingConfig).toBeUndefined();
+    expect(upstageRegistry.embeddingConfig).toBeUndefined();
     expect(REGISTRATION.provider.existingRegistryEntry).toBe("open-sse/providers/registry/upstage.js");
   });
 });

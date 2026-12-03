@@ -1,4 +1,4 @@
-// MaxAI native image adapter, staged and unregistered (#2034).
+// MaxAI native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every token and key is synthetic.
 // Wire shapes follow OmniRoute c71f0065 (handlers/imageGeneration/providers/
@@ -100,16 +100,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing maxai chat entry unchanged", () => {
-    expect(getImageAdapter("maxai")).toBeNull();
-    expect(getImageAdapter("mx")).toBeNull();
-    expect(maxaiRegistry.serviceKinds).toEqual(["llm"]);
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under maxai and mx and keeps the cookie chat entry", () => {
+    expect(getImageAdapter("maxai")).toBe(staged.maxaiImageAdapter);
+    expect(getImageAdapter("mx")).toBe(staged.maxaiImageAdapter);
+    expect(maxaiRegistry.serviceKinds).toEqual(["llm", "image"]);
+    expect(maxaiRegistry.imageConfig).toMatchObject({ baseUrl: URL_IMAGE, authType: "cookie" });
+    expect(maxaiRegistry.models.filter((m) => m.kind === "image").map((m) => m.id)).toEqual(["gpt-image-1", "dall-e-3", "flux-1-schnell", "flux-1-dev", "flux-1-pro", "sd3-medium"]);
     expect(maxaiRegistry.authType).toBe("cookie");
     expect(maxaiRegistry.transport.baseUrl).toBe("https://api.maxai.me/gpt/cwc/chat");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

@@ -1,6 +1,6 @@
-// Staged, unregistered MiniMax native video adapter (#2034). Nothing in
-// production imports this module yet; ./registration.json describes the serial
-// registration step. Source attribution is in ./config.js.
+// MiniMax native video adapter (#2034), registered in
+// open-sse/handlers/videoProviders/index.js by register-native-11-video; see
+// ./registration.json. Source attribution is in ./config.js.
 import { createMinimaxVideoAdapter } from "./adapter.js";
 
 export * from "./config.js";

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -39,7 +40,7 @@ function passthroughResponses(frames, onComplete = null) {
     {},
     onComplete,
     null,
-    FORMATS.OPENAI_RESPONSES,
+    FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime,
   );
   return pipe(stream, frames.map((frame) => sse(frame.type, frame)).join("") + "data: [DONE]\n\n");
 }
@@ -60,7 +61,7 @@ function translateResponses(frames, clientFormat, onComplete = null) {
     null,
     null,
     null,
-    false,
+    false, undefined, chatCoreRuntime,
   );
   return pipe(stream, frames.map((frame) => sse(frame.type, frame)).join("") + "data: [DONE]\n\n");
 }
@@ -283,7 +284,7 @@ describe("Responses sequence replay suppression", () => {
       {},
       null,
       null,
-      FORMATS.OPENAI,
+      FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime,
     );
     const frame = {
       id: "chatcmpl-1",
@@ -316,7 +317,7 @@ describe("Responses sequence replay suppression", () => {
       null,
       null,
       null,
-      false,
+      false, undefined, chatCoreRuntime,
     );
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // decolua/9router #5092: an empty upstream stream must be recorded as an error, not a success.
 // The in-band client error frame already exists (createEmptyTerminalGuard); this covers the record.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ function finish(content, usage) {
   mocks.saveRequestDetail.mockResolvedValue(undefined);
   mocks.saveRequestUsage.mockResolvedValue(undefined);
   mocks.appendRequestLog.mockResolvedValue(undefined);
-  buildOnStreamComplete(ctx).onStreamComplete(content, usage, null, {});
+  buildOnStreamComplete({ ...ctx, runtime: chatCoreRuntime }).onStreamComplete(content, usage, null, {});
   return mocks.saveRequestDetail.mock.calls.at(-1)[0];
 }
 

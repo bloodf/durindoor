@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-09-rerank",
   "canonicalId": "siliconflow",
   "aliases": ["siliconflow"],
   "source": {
@@ -44,7 +46,7 @@
     "catalog": "docs/providers/catalog.mdx and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-09-rerank on the existing provider entry; transport, auth and discovery unchanged",
     "text documents only (string or {text}); no rank_fields, structured/JSON documents, media, streaming or extra fields (e.g. SiliconFlow instruction, max_chunks_per_doc, overlap_tokens are refused, not forwarded)",
     "up to 1024 documents, each and query at most 20000 characters; top_n 1..documents.length",
     "custom safe model IDs allowed; only the four pinned catalog models claim the rerank serviceKind",

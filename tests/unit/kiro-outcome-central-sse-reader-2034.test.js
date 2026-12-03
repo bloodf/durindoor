@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // #2266 / #2034: the Kiro work-marker tap must use the shared SSE reader.
 // Network and persistence are synthetic. Selection, the Kiro executor, translation
 // and the account loop are production code. No live provider is called.
@@ -374,12 +375,12 @@ describe("streaming handler holder (#2034)", () => {
       log: null,
       onEmptyStream,
     };
-    const callbacks = buildOnStreamComplete(ctx);
+    const callbacks = buildOnStreamComplete({ ...(ctx), runtime: chatCoreRuntime });
     let cancelReason = "not-cancelled";
     const providerResponse = new Response(openStream(chunks.map((chunk) => bytesOf(chunk)), {
       onCancel(reason) { cancelReason = reason; },
     }), { headers: { "content-type": "text/event-stream" } });
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       ...ctx,
       providerResponse,
       sourceFormat: "openai",
@@ -423,7 +424,7 @@ describe("streaming handler holder (#2034)", () => {
       hold: true,
       onCancel(reason) { seen = reason === undefined ? "called-without-reason" : reason; },
     }), { headers: { "content-type": "text/event-stream" } });
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       provider: "kiro",
       model: "model",
       connectionId: "account-a",

@@ -1,6 +1,6 @@
-// Staged, unregistered native OCR dispatch foundation (#2034). Nothing in
-// production imports this module yet; ./registration.json describes the
-// serial registration step. Source attribution is in ./config.js.
+// Native OCR dispatch foundation (#2034), registered by register-native-13-ocr:
+// open-sse/handlers/ocrCore.js serves it on POST /v1/ocr (see
+// ./registration.json). Source attribution is in ./config.js.
 export * from "./config.js";
 export { OCR_POLL_STATES, defineOcrAdapter } from "./adapter.js";
 export { normalizeOcrDocument, ocrReject, resolveOcrModel, validateOcrRequest } from "./request.js";

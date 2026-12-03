@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 /**
  * Y-API — offline acceptance for bloodf/durindoor#1249 (tracker #2034).
  *
@@ -347,7 +348,7 @@ describe("Y-API response, usage and discovery", () => {
       },
     });
     const credentials = credentialsFor("sk-y-api-stream", resolveTransport("y-api", "openai"));
-    const completion = buildOnStreamComplete({
+    const completion = buildOnStreamComplete({ runtime: chatCoreRuntime,
       provider: "y-api",
       model,
       connectionId: "y-api-connection",
@@ -369,7 +370,7 @@ describe("Y-API response, usage and discovery", () => {
       onDisconnect: () => {},
     });
 
-    const result = await handleStreamingResponse({
+    const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
       provider: "y-api",
       model,
       connectionId: "y-api-connection",
@@ -428,7 +429,7 @@ describe("Y-API response, usage and discovery", () => {
       status: 200,
       statusText: "OK",
     };
-    const result = await handleNonStreamingResponse({
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime,
       providerResponse,
       provider: "y-api",
       model: MODEL_ID,

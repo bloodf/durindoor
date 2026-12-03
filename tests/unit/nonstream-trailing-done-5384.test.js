@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { parseJsonWithTrailingDone, handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -13,7 +14,7 @@ describe("JSON followed by an SSE done marker (#5384)", () => {
   });
   it("returns the completion through the non-streaming handler", async () => {
     const body = { id: "test", model: "test", choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }] };
-    const result = await handleNonStreamingResponse({ providerResponse: new Response(`${JSON.stringify(body)}data: [DONE]\n\n`, { headers: { "content-type": "application/json" } }), provider: "openai", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, body: { messages: [] }, stream: false, requestStartTime: Date.now(), connectionId: "test", trackDone: vi.fn(), appendLog: vi.fn(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, onRequestSuccess: vi.fn(async () => {}) });
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime, providerResponse: new Response(`${JSON.stringify(body)}data: [DONE]\n\n`, { headers: { "content-type": "application/json" } }), provider: "openai", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, body: { messages: [] }, stream: false, requestStartTime: Date.now(), connectionId: "test", trackDone: vi.fn(), appendLog: vi.fn(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, onRequestSuccess: vi.fn(async () => {}) });
     expect((await result.response.json()).choices[0].message.content).toBe("hello");
   });
 });

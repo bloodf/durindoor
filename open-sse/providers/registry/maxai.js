@@ -1,5 +1,7 @@
 // Ported from OmniRoute release/v3.8.55 (4265bb2ad5477450a07d3a43ea33a62c6c874878),
 // open-sse/config/providers/registry/maxai/index.ts and executors/maxai.ts.
+import { MAXAI_IMAGE_MODELS, MAXAI_IMAGE_SIZES, MAXAI_IMAGE_URL } from "../../services/providerParity/native-maxai-image/config.js";
+
 export const cookieCaptureProfile = Object.freeze({
   origin: "https://www.maxai.co",
   domains: ["maxai.co", "maxai.me"],
@@ -28,5 +30,8 @@ export default {
   // #2034: no inspected source names MaxAI site cookies, so the extension cannot capture them.
   // The dashboard keeps the legacy manual Cookie header, cURL and HAR import for existing accounts.
   cookieImport: { ...cookieCaptureProfile, extensionCapture: false },
-  serviceKinds: ["llm"], transport: { baseUrl: "https://api.maxai.me/gpt/cwc/chat", format: "openai", executor: "maxai", authType: "cookie" }, models, passthroughModels: true,
+  serviceKinds: ["llm", "image"], transport: { baseUrl: "https://api.maxai.me/gpt/cwc/chat", format: "openai", executor: "maxai", authType: "cookie" },
+  // Images through the native signed adapter in IMAGE_ADAPTERS (`maxai`, `mx`); same session tuple as chat.
+  models: [...models, ...MAXAI_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" }))], passthroughModels: true,
+  imageConfig: { baseUrl: MAXAI_IMAGE_URL, authType: "cookie", supportedSizes: [...MAXAI_IMAGE_SIZES] },
 };

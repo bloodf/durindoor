@@ -1,6 +1,6 @@
-// Staged, unregistered SenseNova (China) native image adapter (#2034).
-// Nothing in production imports this module yet; ./registration.json
-// describes the serial registration step. Source attribution is in ./config.js.
+// SenseNova (China) native image adapter (#2034), registered in IMAGE_ADAPTERS
+// (sensenova) by register-native-10-image; ./registration.json records the
+// integration points. Source attribution is in ./config.js.
 import { createSensenovaImageAdapter } from "./image.js";
 
 export * from "./config.js";

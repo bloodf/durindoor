@@ -9,6 +9,12 @@ import openaiCompatNode from "./openaiCompatNode.js";
 import ollamaLocal from "./ollama-local.js";
 import { deepinfraEmbeddingAdapter } from "../../services/providerParity/native-deepinfra-embedding-rerank/index.js";
 import { deapiEmbeddingAdapter } from "../../services/providerParity/native-deapi-embedding/index.js";
+import { bedrockEmbeddingAdapter } from "../../services/providerParity/native-bedrock-embedding/index.js";
+import { clovaEmbeddingAdapter } from "../../services/providerParity/native-clova-studio-embedding/index.js";
+import { mixedbreadEmbeddingAdapter } from "../../services/providerParity/native-mixedbread-embedding/index.js";
+import { nanogptEmbeddingAdapter } from "../../services/providerParity/native-nanogpt-embedding/index.js";
+import { upstageEmbeddingAdapter } from "../../services/providerParity/native-upstage-embedding/index.js";
+import { vertexEmbeddingAdapter } from "../../services/providerParity/native-vertex-embedding/index.js";
 
 const OPENAI_COMPAT_PROVIDERS = [
   "paraloncloud", "morph", "trustedrouter",
@@ -30,6 +36,18 @@ export const EMBEDDING_ADAPTERS = createMediaRegistry({
   deepinfra: deepinfraEmbeddingAdapter,
   // deAPI: embeddingsCore calls its bounded `embed`, never the generic fetch.
   deapi: deapiEmbeddingAdapter,
+  // Native bounded adapters (#2034, register-native-08-embedding). Each `embed`
+  // owns one selected connection, its deadline and the caller's signal; none
+  // goes through the generic OpenAI-compatible fetch, refresh or retry.
+  // Bedrock: Bearer API key only; AWS SigV4 and profile/SSO connections are refused.
+  bedrock: bedrockEmbeddingAdapter,
+  br: bedrockEmbeddingAdapter,
+  "clova-studio": clovaEmbeddingAdapter,
+  mixedbread: mixedbreadEmbeddingAdapter,
+  nanogpt: nanogptEmbeddingAdapter,
+  upstage: upstageEmbeddingAdapter,
+  // Vertex: explicit service-account JSON only.
+  vertex: vertexEmbeddingAdapter,
 });
 
 export function getEmbeddingAdapter(provider) {

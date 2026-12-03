@@ -127,7 +127,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { isDeterministicPayloadError } = await import("../../open-sse/services/modelFallback.js");
 
 const CONTEXT_WINDOW = 200_000;

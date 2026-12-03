@@ -1,3 +1,6 @@
+import { OPENROUTER_STT_CONFIG, OPENROUTER_STT_MODELS } from "../../services/providerParity/native-openrouter-stt/config.js";
+import { OPENROUTER_VIDEO_MODELS } from "../../services/providerParity/native-openrouter-video/config.js";
+
 export const OPENROUTER_QUANTIZATIONS = [
   "int4", "int8", "fp4", "mxfp4", "nvfp4", "fp6", "fp8", "mxfp8",
   "fp16", "bf16", "fp32", "unknown",
@@ -91,8 +94,16 @@ export default {
     { id: "cohere/rerank-v3.5", name: "Cohere Rerank v3.5 (via OpenRouter)", kind: "rerank" },
     { id: "nvidia/llama-nemotron-rerank-vl-1b-v2:free", name: "Llama Nemotron Rerank VL 1B v2 (free, via OpenRouter)", kind: "rerank" },
     { id: "typesafe/jev-1.13", name: "Jev 1.13", kind: "systemone" },
+    ...OPENROUTER_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
+    // Video runs the native /api/v1/videos job adapter (videoProviders) with the
+    // connection key only, no attribution headers. No videoConfig: the async
+    // /v1/videos proxy has no accepted-job ledger for OpenRouter.
+    ...OPENROUTER_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })),
   ],
-  serviceKinds: ["llm","embedding","tts","imageToText","rerank","systemone"],
+  serviceKinds: ["llm","embedding","tts","imageToText","rerank","systemone","stt","video"],
+  // Transcription runs the native JSON adapter (sttCore) on the fixed origin,
+  // without the attribution headers; no translations.
+  sttConfig: { ...OPENROUTER_STT_CONFIG, supportedFormats: [...OPENROUTER_STT_CONFIG.supportedFormats], translationModels: [] },
   // System One decision API (TypeSafe-compatible): https://openrouter.ai/docs/guides/community/typesafe-sdk
   systemoneConfig: {
     baseUrl: "https://openrouter.ai/api/v1/systemone",

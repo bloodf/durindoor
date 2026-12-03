@@ -10,7 +10,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 
 import { __setOriginalFetchForTesting } from "open-sse/utils/proxyFetch.js";
 import { initTranslators } from "open-sse/translator/index.js";
-import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { parseModel } from "../../open-sse/services/model.js";
 import { APIKEY_PROVIDERS } from "../../src/shared/constants/providers.js";

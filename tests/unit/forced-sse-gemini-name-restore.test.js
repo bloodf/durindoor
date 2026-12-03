@@ -9,6 +9,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const sse = (frames) => frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
 
@@ -33,6 +34,7 @@ const run = async (sourceFormat, targetFormat, raw) => {
     onRequestSuccess: vi.fn(async () => {}), trackDone: vi.fn(), appendLog: vi.fn(),
     log: { line: vi.fn(), debug: vi.fn() }, usageEventId: "e", terminalProvenance: "upstream",
     toolNameMap: new Map([["ns_search", "ns.search"]]),
+    runtime: chatCoreRuntime,
   });
   expect(result.success).toBe(true);
   const json = await result.response.json();

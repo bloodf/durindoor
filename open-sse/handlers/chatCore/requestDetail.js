@@ -1,4 +1,3 @@
-import { saveRequestUsage, appendRequestLog, saveRequestDetail } from "@/lib/usageDb.js";
 import { COLORS } from "../../utils/stream.js";
 import { canonicalizeUsage, reasoningIsSubsetOfOutput } from "../../utils/usageTracking.js";
 import { toOpenAIUsage } from "../../translator/concerns/usage.js";
@@ -163,8 +162,10 @@ function reconcileReportedTotal(usage) {
  * without allowing persistence to complete an errored live session.
  * billingEpoch is the original admission stamp, including pre-cutover null.
  * Never read the current epoch here: the ledger rejects stale in-flight usage.
+ * `runtime` is the injected chat-core runtime; it supplies `saveRequestUsage`
+ * and has no default.
  */
-export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, apiKeyId = null, endpoint, usageEventId, billingEpoch, status, latency, label = "USAGE", silent = false, comboId = null, comboName = null, usageAttribution = null }) {
+export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, apiKeyId = null, endpoint, usageEventId, billingEpoch, status, latency, label = "USAGE", silent = false, comboId = null, comboName = null, usageAttribution = null, runtime }) {
   if (!tokens || !isObject(tokens)) return;
 
   const providerNormalized = tokens.promptTokenCount !== undefined || tokens.totalTokenCount !== undefined ?
@@ -187,7 +188,7 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
     console.log(`${COLORS.green}[${time}] 📊 [${label}] ${provider.toUpperCase()} | in=${inTokens} | out=${outTokens}${accountSuffix}${COLORS.reset}`);
   }
 
-  saveRequestUsage({
+  runtime.saveRequestUsage({
     provider: provider || "unknown",
     model: model || "unknown",
     modality: "chat",

@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, expect, it } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -8,7 +10,7 @@ import { applyResponseMasking } from "../../open-sse/services/responseMasking.js
 const chunk = (delta, finish_reason = null) => ({ id: "chatcmpl-test", object: "chat.completion.chunk", created: 1, model: "test", choices: [{ index: 0, delta, finish_reason }] });
 const frame = (value) => `data: ${JSON.stringify(value)}\n\n`;
 const parse = (text) => text.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));
-const passthrough = () => createSSEStream({ mode: "passthrough", targetFormat: FORMATS.OPENAI, provider: "openai", model: "test" });
+const passthrough = () => createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", targetFormat: FORMATS.OPENAI, provider: "openai", model: "test" });
 async function run(input, transform) {
   return new Response(new Response(input).body.pipeThrough(transform)).text();
 }
@@ -52,7 +54,7 @@ describe("existing OpenAI stream content", () => {
 
   it("keeps Gemini generated images on the existing translation route", async () => {
     const input = frame({ candidates: [{ content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: "aW1hZ2U=" } }] } }] }) + frame({ candidates: [{ finishReason: "STOP" }] });
-    const output = await run(input, createSSETransformStreamWithLogger(FORMATS.GEMINI, FORMATS.OPENAI, "gemini", null, null, "test"));
+    const output = await run(input, createSSETransformStreamWithLogger(FORMATS.GEMINI, FORMATS.OPENAI, "gemini", null, null, "test", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
     expect(parse(output).flatMap((event) => event.choices ?? []).flatMap((choice) => choice.delta?.images ?? [])).toEqual([{ type: "image_url", image_url: { url: "data:image/png;base64,aW1hZ2U=" } }]);
   });
 });

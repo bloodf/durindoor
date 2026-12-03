@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // decolua/9router#4665: an estimate must never be persisted over real provider usage.
 // Estimate-vs-real precedence already exists here; the residual was a real report
 // without an input count (zeroed prompt_tokens) wiping the estimated input.
@@ -45,7 +46,7 @@ describe("decolua/9router#4665 estimate vs real usage", () => {
       "data: [DONE]\n\n";
 
     let recorded = null;
-    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", "c1", body, (_content, usage) => { recorded = usage; });
+    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", "c1", body, (_content, usage) => { recorded = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
     await new Response(new Blob([upstream]).stream().pipeThrough(transform)).text();
 
     expect(recorded).toMatchObject(real);

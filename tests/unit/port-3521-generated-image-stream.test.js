@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}), saveRequestDetail: runtimeVi.fn(async () => {}), saveRequestUsage: runtimeVi.fn(async () => {}), trackPendingRequest: runtimeVi.fn(), finishActiveSession: runtimeVi.fn(), updateProviderConnection: runtimeVi.fn(), getSettings: runtimeVi.fn(), resolveConnectionTimeoutMs: runtimeVi.fn(), formatRequestLine: runtimeVi.fn() };
 import { describe, expect, it } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -13,7 +15,7 @@ const imageChunk = {
 };
 
 async function transform(options, frames) {
-  const stream = createSSEStream(options);
+  const stream = createSSEStream({ ...options, runtime: chatCoreRuntime });
   const output = new Response(stream.readable).text();
   const writer = stream.writable.getWriter();
   await writer.write(new TextEncoder().encode(frames));

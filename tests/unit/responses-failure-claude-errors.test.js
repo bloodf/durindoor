@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -22,7 +23,7 @@ function parseSseFrames(text) {
 }
 
 function runForcedSse(raw, { credentials = null, onRequestSuccess = vi.fn(async () => {}) } = {}) {
-  return handleForcedSSEToJson({
+  return handleForcedSSEToJson({ runtime: chatCoreRuntime,
     providerResponse: new Response(raw, { headers: { "content-type": "text/event-stream" } }),
     sourceFormat: FORMATS.CLAUDE,
     targetFormat: FORMATS.OPENAI_RESPONSES,
@@ -55,7 +56,7 @@ async function runStreamingFrames(frames, { credentials = null } = {}) {
     },
   });
   const streamController = createStreamController({ onComplete: vi.fn(), onError: vi.fn() });
-  const res = await handleStreamingResponse({
+  const res = await handleStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: new Response(upstream, { headers: { "content-type": "text/event-stream" } }),
     provider: "codex",
     model: "gpt-5.4",

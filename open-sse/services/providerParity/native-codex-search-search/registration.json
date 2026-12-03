@@ -1,5 +1,8 @@
 {
-  "registered": false,
+  "registered": true,
+  "status": "registered",
+  "registeredBy": "register-native-12-search",
+  "registrationNotes": "Credentials: a codex-search connection first, then a connected codex account under the search-only lock websearch:codex. Cooldowns use the result's reset; the 60 s cooldown cap is not applied by the route.",
   "canonicalId": "codex-search",
   "aliases": ["codex_search"],
   "sourceAliases": ["codex_search"],
@@ -60,7 +63,7 @@
     "catalog": "docs/providers/catalog.mdx and shared catalogs updated at serial registration only"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-12-search: /v1/search dispatches this provider to the native adapter (open-sse/handlers/search/native.js)",
     "search_type 'web' or 'news' only; time_range any/day/week/month/year and domain_filter are instruction hints, not hard filters (as the source)",
     "country, language, offset, content_options, unknown fields, provider_options other than model/reasoning_effort (including baseUrl) and unknown effort values are refused before submission",
     "reasoning_effort minimal/none clamp to low as the source does (upstream rejects them with web_search)",

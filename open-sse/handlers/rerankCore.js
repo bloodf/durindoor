@@ -7,6 +7,17 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
 import { mediaAccounting } from "./mediaAccounting.js";
 import { DEEPINFRA_ID, handleDeepinfraNative } from "../services/providerParity/native-deepinfra-embedding-rerank/index.js";
+import { SILICONFLOW_ID, handleSiliconflowRerankNative } from "../services/providerParity/native-siliconflow-rerank/index.js";
+import { TOGETHER_ID, handleTogetherRerankNative } from "../services/providerParity/native-together-rerank/index.js";
+
+/**
+ * Providers whose rerank runs one bounded native submit (validated request,
+ * rebuilt response, upstream bodies never relayed) instead of the passthrough.
+ */
+const NATIVE_RERANK = Object.freeze({
+  [SILICONFLOW_ID]: handleSiliconflowRerankNative,
+  [TOGETHER_ID]: handleTogetherRerankNative,
+});
 
 function isRecord(value) {
   return value !== null && isObject(value) && !Array.isArray(value);
@@ -55,6 +66,12 @@ export async function handleRerankCore({
   // derived /v1/openai/rerank is not an equivalent endpoint.
   if (provider === DEEPINFRA_ID) {
     const result = await handleDeepinfraNative({ kind: "rerank", body, modelInfo: { provider, model }, credentials, signal });
+    if (result.success && onRequestSuccess) await onRequestSuccess();
+    return result;
+  }
+  const native = Object.hasOwn(NATIVE_RERANK, provider) ? NATIVE_RERANK[provider] : null;
+  if (native) {
+    const result = await native({ body, modelInfo: { provider, model }, credentials, signal });
     if (result.success && onRequestSuccess) await onRequestSuccess();
     return result;
   }

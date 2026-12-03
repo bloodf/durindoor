@@ -14,7 +14,7 @@ vi.mock("open-sse/utils/proxyFetch.js", async (original) => {
 });
 vi.mock("@/lib/usageDb.js", () => ({ trackPendingRequest: vi.fn(), finishActiveSession: vi.fn(), appendRequestLog: vi.fn(async () => {}), saveRequestDetail: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}) }));
 vi.mock("open-sse/utils/kimchiUserAgent.js", () => ({ getKimchiUserAgent: () => "offline", updateKimchiUserAgent: vi.fn() }));
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { initTranslators } from "../../open-sse/translator/index.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { PROVIDER_MODELS } from "../../open-sse/providers/index.js";

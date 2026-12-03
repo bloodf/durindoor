@@ -14,7 +14,7 @@ const { dataDir, previousDataDir } = await vi.hoisted(async () => {
 });
 
 const { CursorExecutor } = await import("../../open-sse/executors/cursor.js");
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { checkFallbackError } = await import("../../open-sse/services/accountFallback.js");
 const { createProviderConnection, getProviderConnectionById } = await import("../../src/lib/localDb.js");
 const { markAccountUnavailable } = await import("../../src/sse/services/auth.js");

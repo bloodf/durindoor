@@ -124,7 +124,7 @@ describe("ClinePass production contracts", () => {
     const chunk = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "chatcmpl-test", object: "chat.completion.chunk", created: 1, model: "cline-pass/model-a", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
     const fetchMock = vi.fn(async () => new Response(`${chunk({ role: "assistant", content: "hello" })}${chunk({}, "stop")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+    const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
     const body = { model: "model-a", messages: [{ role: "user", content: "hi" }], stream };
     const result = await handleChatCore({ body, modelInfo: { provider: "clinepass", model: "model-a" }, credentials: { apiKey: "clp_stream" }, clientRawRequest: { endpoint: "/v1/chat/completions", body: structuredClone(body), headers: { accept: stream ? "text/event-stream" : "application/json" } }, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
     expect(result.response.status).toBe(200);

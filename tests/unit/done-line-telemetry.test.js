@@ -5,6 +5,7 @@ import { formatDoneLine } from "../../open-sse/handlers/chatCore/requestDetail.j
 import { buildOnStreamComplete } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { handleNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { handleForcedSSEToJson } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()),
@@ -37,6 +38,7 @@ function forcedSseOptions({ raw, provider, targetFormat, finalBody }) {
     log: { line: vi.fn() },
     usageEventId: "usage-event",
     claudeClassifierCompat: "off",
+    runtime: chatCoreRuntime,
   };
 }
 
@@ -119,6 +121,7 @@ describe("DONE telemetry", () => {
       finalBody: { conversationState: { conversationId: "stream-session" } },
       reqTag: "stream-tag",
       log,
+      runtime: chatCoreRuntime,
     });
 
     onStreamComplete(
@@ -168,6 +171,7 @@ describe("DONE telemetry", () => {
       log,
       usageEventId: "usage-event",
       claudeClassifierCompat: "off",
+      runtime: chatCoreRuntime,
     });
 
     expect(result.success).toBe(true);

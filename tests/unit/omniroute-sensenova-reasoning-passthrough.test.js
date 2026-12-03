@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, it, expect } from "vitest";
 import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.js";
 
@@ -14,7 +16,7 @@ describe("OmniRoute #6330 — SenseNova reasoning passthrough (Thread 3)", () =>
       null, // connectionId
       null, // body
       () => {}, // onStreamComplete
-      null, // apiKey
+      null, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime, // apiKey
     );
 
     const reader = stream.readable.getReader();

@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const rows = [];
@@ -31,11 +32,11 @@ const claude = (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\
 async function relay(frames, targetFormat, provider) {
   const onRequestSuccess = vi.fn(async () => {});
   const body = { messages: [{ role: "user", content: "hi" }], stream: true };
-  const callbacks = buildOnStreamComplete({
+  const callbacks = buildOnStreamComplete({ runtime: chatCoreRuntime,
     provider, model: "fixture", connectionId: "c1", requestStartTime: Date.now(), body, stream: true,
     onRequestSuccess, terminalProvenance: "upstream",
   });
-  const result = await handleStreamingResponse({
+  const result = await handleStreamingResponse({ runtime: chatCoreRuntime,
     providerResponse: upstream(frames), provider, model: "fixture", sourceFormat: FORMATS.CLAUDE, targetFormat,
     body, stream: true, requestStartTime: Date.now(), connectionId: "c1",
     streamController: createStreamController({ provider, model: "fixture" }), ...callbacks,

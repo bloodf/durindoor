@@ -1,3 +1,5 @@
+import { vi as runtimeVi } from "vitest";
+const chatCoreRuntime = { appendRequestLog: runtimeVi.fn(async () => {}) };
 import { describe, expect, it } from "vitest";
 import { initState } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -27,7 +29,7 @@ async function stream(events) {
     controller.enqueue(encoder.encode(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n"));
     controller.close();
   } });
-  const output = source.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "test", null, null, "test-model", null, {}, null, null, "off", null, {}));
+  const output = source.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "test", null, null, "test-model", null, {}, null, null, "off", null, {}, undefined, undefined, undefined, chatCoreRuntime));
   let text = "";
   for await (const chunk of output) text += new TextDecoder().decode(chunk);
   return text.split(/\r?\n/).filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).filter((value) => value && value !== "[DONE]").map(JSON.parse);

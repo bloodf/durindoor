@@ -1,4 +1,4 @@
-// Nebius Token Factory native image adapter, staged and unregistered (#2034).
+// Nebius Token Factory native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (config/imageRegistryData.ts `nebius`,
@@ -78,16 +78,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing nebius chat/embedding entry unchanged", () => {
-    expect(getImageAdapter("nebius")).toBeNull();
-    expect(nebiusRegistry.serviceKinds).toEqual(["llm", "embedding"]);
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under nebius and keeps the chat/embedding entry", () => {
+    expect(getImageAdapter("nebius")).toBe(staged.nebiusImageAdapter);
+    expect(nebiusRegistry.serviceKinds).toEqual(["llm", "embedding", "image"]);
+    // No imageConfig: an /images/generations URL would open the /v1/images/edits passthrough.
     expect(nebiusRegistry.imageConfig).toBeUndefined();
+    expect(nebiusRegistry.models.filter((m) => m.kind === "image").map((m) => m.id)).toEqual(["black-forest-labs/flux-schnell"]);
     expect(nebiusRegistry.authType).toBe("apikey");
     expect(nebiusRegistry.embeddingConfig.baseUrl).toBe("https://api.tokenfactory.nebius.com/v1/embeddings");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

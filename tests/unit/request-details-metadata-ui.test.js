@@ -12,7 +12,7 @@ vi.mock("@/shared/ui/components/Card.jsx", () => ({
 }));
 vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, loading: _loading, ...props }) => React.createElement("button", props, children) }));
 vi.mock("@/shared/ui/components/Drawer.jsx", () => ({ default: ({ open, children, title }) => open ? React.createElement("aside", null, React.createElement("h2", null, title), children) : null }));
-vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: () => null }));
+vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: ({ onRowsPerPageChange }) => React.createElement("button", { onClick: () => onRowsPerPageChange("all") }, "All rows") }));
 vi.mock("@/shared/ui/components/Select.jsx", () => ({ default: () => null }));
 vi.mock("@/shared/ui/components/Input.jsx", () => ({ default: () => null }));
 vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
@@ -180,6 +180,9 @@ describe("Request Details metadata-only UI", () => {
 
   it.each([
     ["transport", new TypeError("Network connection lost"), (error) => Promise.reject(error)],
+    ["empty 204 JSON parse", new SyntaxError("Unexpected end of JSON input"), (error) => Promise.resolve({
+      ok: true, status: 204, json: async () => { throw error; },
+    })],
     ["JSON parse", new SyntaxError("Invalid JSON"), (error) => Promise.resolve({
       ok: true,
       json: async () => { throw error; },
@@ -195,6 +198,47 @@ describe("Request Details metadata-only UI", () => {
 
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(error.message);
     expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch request details:", error);
+  });
+
+  it("fetches all pages with the original signal and bare GET options", async () => {
+    const fallback = mockSettingsResponse(true);
+    const fetchMock = vi.fn((url, options) => {
+      if (!String(url).startsWith("/api/usage/request-details")) return fallback(url, options);
+      const params = new URL(String(url), "http://localhost").searchParams;
+      const page = Number(params.get("page"));
+      return Promise.resolve({ ok: true, json: async () => ({
+        details: [{ ...detail, id: `request-${page}`, model: `model-${page}` }],
+        pagination: { page, totalItems: 2, totalPages: 2 },
+      }) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(React.createElement(RequestDetailsTab)));
+    await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "All rows").click());
+    expect(container.textContent).toContain("model-1");
+    expect(container.textContent).toContain("model-2");
+    const calls = fetchMock.mock.calls.filter(([url]) => String(url).includes("pageSize=100"));
+    expect(calls.map(([url]) => new URL(String(url), "http://localhost").searchParams.get("page"))).toEqual(["1", "2"]);
+    expect(Object.keys(calls[0][1])).toEqual(["signal"]);
+    expect(calls[0][1].signal).toBe(calls[1][1].signal);
+  });
+
+  it("aborts an obsolete request and ignores its late result", async () => {
+    const fallback = mockSettingsResponse(true);
+    let finishFirst;
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn((url, options) => {
+      if (!String(url).startsWith("/api/usage/request-details")) return fallback(url, options);
+      calls.push(options.signal);
+      if (calls.length === 1) return new Promise((resolve) => { finishFirst = resolve; });
+      return Promise.resolve({ ok: true, json: async () => ({ details: [{ ...detail, model: "new-model" }], pagination: { page: 1, totalItems: 1, totalPages: 1 } }) });
+    }));
+    await act(async () => root.render(React.createElement(RequestDetailsTab, { resetNonce: 0 })));
+    await act(async () => root.render(React.createElement(RequestDetailsTab, { resetNonce: 1 })));
+    expect(calls[0].aborted).toBe(true);
+    await act(async () => finishFirst({ ok: true, json: async () => ({ details: [{ ...detail, model: "stale-model" }] }) }));
+    expect(container.textContent).toContain("new-model");
+    expect(container.textContent).not.toContain("stale-model");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("renders the observability callout with a settings link when observability is disabled", async () => {

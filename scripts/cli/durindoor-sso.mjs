@@ -40,6 +40,7 @@ SOFTWARE.
  * No live interoperability claim: tests use inert synthetic dependencies.
  */
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
 import { randomBytes, createHash } from 'node:crypto';
@@ -48,14 +49,34 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const fail = () => { throw new Error('SSO operation failed; run login explicitly with the operator config.'); };
 const hash = x => createHash('sha256').update(x).digest('hex');
-const opaque = x => typeof x === 'string' && x.length > 0 && Buffer.byteLength(x) <= 16384 && !/[^\x21-\x7e]/.test(x) && !/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){2,4}$/.test(x);
-const object = x => x && typeof x === 'object' && !Array.isArray(x);
+// These boundary decoders establish the complete contract before callers use
+// values from operator JSON, grant JSON or token-response JSON. assert.match
+// rejects non-string inputs without coercing them into accepted credentials.
+function parseText(value, pattern, maxBytes) {
+  try {
+    assert.match(value, pattern);
+    // JavaScript's $ anchor can stop before a final newline; require all bytes.
+    assert.equal(value.match(pattern)[0], value);
+    assert.ok(value.length > 0 && Buffer.byteLength(value) <= maxBytes);
+    return value;
+  } catch { fail(); }
+}
+function parseRecord(value) {
+  try { assert.equal(Object.getPrototypeOf(value), Object.prototype); return value; }
+  catch { fail(); }
+}
+function parseRefreshToken(value) {
+  const secret = parseText(value, /^[\x21-\x7e]+$/, 16384);
+  if (/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){2,4}$/.test(secret)) fail();
+  return secret;
+}
 export function validate(config) {
-  if (!object(config) || Object.keys(config).some(k => !['baseUrl','tenantId','clientId','audience','requiredScope','scope','credentialStorage'].includes(k))) fail();
+  parseRecord(config);
+  if (Object.keys(config).some(k => !['baseUrl','tenantId','clientId','audience','requiredScope','scope','credentialStorage'].includes(k))) fail();
   const c = { ...config };
   const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  for (const k of ['tenantId','clientId']) { if (typeof c[k] !== 'string' || !guid.test(c[k])) fail(); c[k] = c[k].toLowerCase(); }
-  for (const k of ['audience','requiredScope','scope','baseUrl']) if (typeof c[k] !== 'string' || !c[k] || c[k].length > 2048 || /[\s\p{Cc}]/u.test(c[k])) fail();
+  for (const k of ['tenantId','clientId']) { c[k] = parseText(c[k], guid, 36).toLowerCase(); }
+  for (const k of ['audience','requiredScope','scope','baseUrl']) c[k] = parseText(c[k], /^[^\s\p{Cc}]+$/u, 2048);
   if (!/^[A-Za-z0-9_.-]+$/.test(c.requiredScope)) fail();
   let scope, base;
   try { scope = new URL(c.scope); base = new URL(c.baseUrl); } catch { fail(); }
@@ -123,7 +144,7 @@ async function locked(ctx,fn) {
   try { return await fn(path.join(d.root,`${key}.json`)); }
   finally { d.fs.closeSync(fd); d.fs.unlinkSync(lock); syncDir(d,d.root); }
 }
-function bound(c,r) { if(!object(r) || JSON.stringify(r.binding)!==JSON.stringify(binding(c)))fail(); }
+function bound(c,r) { parseRecord(r); if(JSON.stringify(r.binding)!==JSON.stringify(binding(c)))fail(); }
 async function exchange(c,d,body) {
   const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),20000);
   const abort=()=>controller.abort(); d.signal?.addEventListener('abort',abort,{once:true});
@@ -133,13 +154,16 @@ async function exchange(c,d,body) {
     if(!r.ok || r.redirected || !r.body)fail();
     const reader=r.body.getReader(); let chunks=[],size=0;
     try { while(true) { const {done,value}=await reader.read(); if(done)break; size+=value.length; if(size>65536) { await reader.cancel(); fail(); } chunks.push(Buffer.from(value)); } } finally { reader.releaseLock(); }
-    const data=JSON.parse(Buffer.concat(chunks).toString());
-    if(typeof data.access_token!=='string' || data.access_token.length>32768 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(data.access_token) || data.token_type?.toLowerCase()!=='bearer' || !Number.isFinite(data.expires_in) || data.expires_in<=60)fail();
-    const claims=JSON.parse(Buffer.from(data.access_token.split('.')[1],'base64url').toString());
+    const data=parseRecord(JSON.parse(Buffer.concat(chunks).toString()));
+    data.access_token=parseText(data.access_token,/^[\w-]+\.[\w-]+\.[\w-]+$/,32768);
+    data.token_type=parseText(data.token_type,/^bearer$/i,6);
+    if(!Number.isFinite(data.expires_in) || data.expires_in<=60)fail();
+    const claims=parseRecord(JSON.parse(Buffer.from(data.access_token.split('.')[1],'base64url').toString()));
+    claims.scp=parseText(claims.scp,/^[A-Za-z0-9_.-]+(?: [A-Za-z0-9_.-]+)*$/,32768);
     const now=d.now()/1000;
     // Claims are sanity checks, not local signature verification; the gateway verifies JWTs.
-    if(claims.iss!==c.issuer || claims.aud!==c.audience || !Number.isFinite(claims.exp) || claims.exp<=now+60 || (claims.nbf!==undefined && (!Number.isFinite(claims.nbf)||claims.nbf>now)) || typeof claims.scp!=='string' || !claims.scp.split(' ').includes(c.requiredScope))fail();
-    if(c.credentialStorage && !opaque(data.refresh_token))fail();
+    if(claims.iss!==c.issuer || claims.aud!==c.audience || !Number.isFinite(claims.exp) || claims.exp<=now+60 || (claims.nbf!==undefined && (!Number.isFinite(claims.nbf)||claims.nbf>now)) || !claims.scp.split(' ').includes(c.requiredScope))fail();
+    if(c.credentialStorage)data.refresh_token=parseRefreshToken(data.refresh_token);
     return data;
   } catch { fail(); } finally { clearTimeout(timer); d.signal?.removeEventListener('abort',abort); }
 }
@@ -188,7 +212,7 @@ export async function login(config,deps={}) {
 export async function token(config,deps={}) {
   const ctx=context(config,deps),{c,d}=ctx; if(!c.credentialStorage)fail();
   return locked(ctx,async p=>{
-    let r=read(d,p); bound(c,r); if(!opaque(r.refreshToken))fail();
+    let r=read(d,p); bound(c,r); r.refreshToken=parseRefreshToken(r.refreshToken);
     let secret=r.refreshToken; r=null;
     write(d,p,{binding:binding(c),consumed:true});
     let data;
@@ -212,7 +236,7 @@ export async function install(target,config,deps={}) {
   const {c,d}=context(config,deps);
   if(!path.isAbsolute(target) || !path.isAbsolute(deps.configPath||'') || !path.isAbsolute(deps.helperPath||''))fail();
   directory(d,path.dirname(target)); const existing=read(d,target)||{};
-  if(!object(existing) || (existing.env!==undefined && !object(existing.env)))fail();
+  parseRecord(existing); if(existing.env!==undefined)parseRecord(existing.env);
   write(d,target,{...existing,apiKeyHelper:`${quote(process.execPath)} ${quote(deps.helperPath)} token --config ${quote(deps.configPath)}`,env:{...existing.env,ANTHROPIC_BASE_URL:c.baseUrl}});
 }
 export async function main(argv=process.argv.slice(2)) {

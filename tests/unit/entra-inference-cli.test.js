@@ -31,9 +31,24 @@ const error=/run login explicitly/;
 describe('standalone Entra PKCE helper',()=>{
   it('separates explicit delegated scope from audience and rejects endpoint overrides',()=>{
     expect(validate(config).scopes).toBe(`${config.scope} offline_access`);
-    for(const patch of [{scope:config.audience},{scope:'openid'},{scope:'https://x/wrong'},{tenantId:'common'},{clientId:'bad'},{authorityHost:'https://evil'},{baseUrl:'https://u:p@evil'},{baseUrl:'http://evil'},{credentialStorage:'jwt-cache'},{scope:'api://x/access_as_user?evil=1'}])expect(()=>validate({...config,...patch})).toThrow(error);
+    for(const patch of [{scope:config.audience},{scope:'openid'},{audience:'trailing-newline\n'},{scope:'https://x/wrong'},{tenantId:'common'},{clientId:'bad'},{authorityHost:'https://evil'},{baseUrl:'https://u:p@evil'},{baseUrl:'http://evil'},{credentialStorage:'jwt-cache'},{scope:'api://x/access_as_user?evil=1'}])expect(()=>validate({...config,...patch})).toThrow(error);
     expect(validate({...config,tenantId:config.tenantId.toUpperCase()}).tenantId).toBe(config.tenantId);
   });
+  it.each([null, [], 123, true, {toString:'synthetic'}])('rejects non-string config values without coercion %#',value=>{
+    for(const field of ['tenantId','clientId','audience','requiredScope','scope','baseUrl']) {
+      expect(()=>validate({...config,[field]:value})).toThrow(error);
+    }
+    expect(()=>validate(value)).toThrow(error);
+  });
+  it.each(['access_token','refresh_token','token_type','scp'])('decodes %s at the HTTP boundary without coercion',async field=>use(async f=>{
+    await login(config,f.deps);
+    f.response={...f.response,refresh_token:'new-opaque-secret'};
+    if(field==='scp')f.response.access_token=jwt({scp:[config.requiredScope]});
+    else f.response[field]=[f.response[field]];
+    await expect(token(config,f.deps)).rejects.toThrow(error);
+    await expect(token(config,f.deps)).rejects.toThrow(error);
+    expect(f.calls).toHaveLength(2);
+  }));
   it('uses S256, random state, fixed endpoint, one-use loopback callback and no JWT persistence',async()=>use(async f=>{
     expect(await login(config,f.deps)).toEqual({reusable:true});
     const body=f.calls[0].opts.body;
@@ -140,7 +155,7 @@ describe('standalone Entra PKCE helper',()=>{
     if(kind==='parent') { const alias=path.join(f.dir,'alias');fs.symlinkSync(f.deps.root,alias);f.deps.root=alias; }
     await expect(token(config,f.deps)).rejects.toThrow();expect(f.calls).toHaveLength(1);
   }));
-  it.each(['a.b.c','a.b.c.d.e','bad\nsecret','bad\u0085secret','x'.repeat(16385)])('rejects unsafe refresh credential %#',async value=>use(async f=>{
+  it.each(['a.b.c','a.b.c.d.e','bad\nsecret','trailing-newline\n','bad\u0085secret','x'.repeat(16385)])('rejects unsafe refresh credential %#',async value=>use(async f=>{
     f.response={...f.response,refresh_token:value};await expect(login(config,f.deps)).rejects.toThrow(error);expect(f.record()).toBeUndefined();
   }));
   it('cancels callback and closes the listener without token exchange',async()=>use(async f=>{

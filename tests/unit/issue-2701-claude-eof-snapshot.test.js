@@ -2,6 +2,12 @@ import "../translator/registerAll.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createSSETransformStreamWithLogger } from "../../open-sse/utils/stream.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
+
+// `runtime` is the last positional parameter; unset ones before it keep their defaults.
+const withRuntime = (factory, position) => (...args) =>
+  factory(...Array.from({ length: position }, (_, index) => args[index]), chatCoreRuntime);
+const translateStream = withRuntime(createSSETransformStreamWithLogger, 16);
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(() => Promise.resolve()), trackPendingRequest: vi.fn(),
@@ -11,7 +17,7 @@ async function run({ ending = "", bytewise = false, text = "world", usage = fals
   const onStreamComplete = vi.fn();
   const input = (usage ? 'data: {"type":"message_start","message":{"id":"msg_fixture","usage":{"input_tokens":80,"output_tokens":0}}}\n\ndata: {"type":"message_delta","delta":{},"usage":{"output_tokens":9}}\n\n' : "") +
     `${delta("Hello ")}\n\n${beforeTail}${tail ?? delta(text)}${ending}`;
-  const stream = createSSETransformStreamWithLogger(
+  const stream = translateStream(
     FORMATS.CLAUDE, FORMATS.OPENAI, null, null, null,
     "fixture-model", null, null, onStreamComplete,
   );

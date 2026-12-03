@@ -14,6 +14,7 @@ const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { PROVIDERS } = await import("../../open-sse/config/providers.js");
 const { getModelTargetFormat } = await import("../../open-sse/config/providerModels.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 // Same wire shape as Kimi's endpoint: no space after `event:` / `data:`.
 const sse = (events) => events.map((event) => `event:${event.type}\ndata:${JSON.stringify(event)}\n\n`).join("");
@@ -72,6 +73,7 @@ function run(raw, overrides = {}) {
     log: { line: vi.fn(), debug: vi.fn() },
     usageEventId: "event-test",
     terminalProvenance: "upstream",
+    runtime: chatCoreRuntime,
     ...overrides,
   };
   return handleForcedSSEToJson(context).then((result) => ({ result, context }));

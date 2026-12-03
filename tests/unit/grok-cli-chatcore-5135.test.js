@@ -28,7 +28,7 @@ vi.mock("../../open-sse/handlers/chatCore/proxyTimeline.js", () => ({
 
 import "../translator/registerAll.js";
 import { proxyAwareFetch } from "../../open-sse/utils/proxyFetch.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 
 // A 400 ends the request after exactly one dispatch; only the wire matters here.
 beforeEach(() => {

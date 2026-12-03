@@ -11,6 +11,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { handleForcedSSEToJson } = await import("../../open-sse/handlers/chatCore/sseToJsonHandler.js");
+const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const ALIAS = "mcp_files_read_a1b2c3";
 const ORIGINAL = "mcp.files/read";
@@ -56,6 +57,7 @@ function context({ raw, provider = "openai", targetFormat = FORMATS.OPENAI, tool
     usageEventId: "event-test",
     toolNameMap,
     terminalProvenance: "upstream",
+    runtime: chatCoreRuntime,
   };
 }
 

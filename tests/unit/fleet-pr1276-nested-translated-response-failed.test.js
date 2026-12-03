@@ -3,6 +3,7 @@ import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   appendRequestLog: vi.fn(async () => {}),
@@ -75,6 +76,7 @@ async function consume(chunks) {
       streamController,
       onStreamComplete,
       onCoherentTerminal,
+      runtime: chatCoreRuntime,
     });
     expect(result.success).toBe(true);
     reader = result.response.body.getReader();

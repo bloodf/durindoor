@@ -1,11 +1,15 @@
 import "../translator/registerAll.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { normalizeDsmlCompletion } from "../../open-sse/translator/concerns/dsml.js";
 import { translateNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { buildTransformStream } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
+
+// The stream boundary needs the injected request-log sink; this fixture has no
+// @/lib mocks, so it supplies a local one.
+const runtime = { appendRequestLog: vi.fn(async () => {}) };
 
 const frame = '<|DSML|invoke name="run"><|DSML|parameter name="cmd" string="true">ls</|DSML|parameter></|DSML|invoke>';
 const chunk = (content, finish_reason = null, extra = {}) => ({ choices: [{ index: 0, delta: { ...(content === null ? {} : { content }), ...extra }, finish_reason }] });
@@ -46,12 +50,12 @@ describe("DSML response integration", () => {
     expect(JSON.stringify(output)).not.toContain('DSML');
   });
   it("selects the translating stream for a DeepSeek combo member", () => {
-    const result = buildTransformStream({ sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, model: 'alias', providerBody: { model: 'deepseek-chat' } });
+    const result = buildTransformStream({ sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, model: 'alias', providerBody: { model: 'deepseek-chat' }, runtime });
     expect(result.emittedFormat).toBe(FORMATS.OPENAI);
     expect(result.stream).toBeInstanceOf(TransformStream);
   });
   it("translates actual SSE frames on the same-format path", async () => {
-    const stream = createSSEStream({ mode: 'translate', targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, model: 'alias', providerBody: { model: 'deepseek-chat' } });
+    const stream = createSSEStream({ mode: 'translate', targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI, model: 'alias', providerBody: { model: 'deepseek-chat' }, runtime });
     const input = [chunk(frame.slice(0, 10)), chunk(frame.slice(10)), chunk(null, 'stop')].map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n';
     const output = await new Response(new Response(input).body.pipeThrough(stream)).text();
     expect(output).toContain('tool_calls');

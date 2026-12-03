@@ -1,5 +1,6 @@
 import { FAL_VIDEO_MODELS } from "../../services/providerParity/native-fal-ai-video/config.js";
 import { FAL_MUSIC_MODELS } from "../../services/providerParity/native-fal-ai-music/config.js";
+import { FAL_HTTP_WEBSOCKET_PROVIDER_METADATA } from "../../services/providerParity/native-fal-http-websocket/config.js";
 
 export default {
   id: "fal-ai",
@@ -37,4 +38,6 @@ export default {
   serviceKinds: ["image", "video", "music"],
   musicConfig: { baseUrl: "https://queue.fal.run" },
   imageConfig: { baseUrl: "https://queue.fal.run" },
+  // fal HTTP over WebSockets, served by POST /v1/fal/run (+ /v1/fal/jobs/{id}).
+  httpWebsocketConfig: FAL_HTTP_WEBSOCKET_PROVIDER_METADATA.httpWebsocketConfig,
 };

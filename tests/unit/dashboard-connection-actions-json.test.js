@@ -1,0 +1,235 @@
+// @vitest-environment happy-dom
+/** Mounted production hook with the real shared JSON client; fetch is an inert mock. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import React, { act, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { useConnectionActions } from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/useConnectionActions.js";
+import { QUOTA_CACHE_KEY } from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const reply = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+const unreadable = (status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => { throw new SyntaxError("bad JSON"); } });
+const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const codex = { id: "c", provider: "codex", name: "Codex" };
+
+let root, container, fetchMock, props, actions, state, logged;
+function Harness() {
+  const [quotaData, setQuotaData] = useState({ c: 1, keep: 2 });
+  const [loading, setLoading] = useState({ c: false, keep: false });
+  const [errors, setErrors] = useState({ c: "old", keep: "kept" });
+  state = { quotaData, loading, errors };
+  actions = useConnectionActions({ ...props, page: 3, setQuotaData, setLoading, setErrors });
+  return null;
+}
+const run = (action) => act(async () => { await action(); });
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  window.localStorage.setItem(QUOTA_CACHE_KEY, JSON.stringify({ c: { quotas: [] }, keep: { quotas: [] } }));
+  props = {
+    fetchConnections: vi.fn(async () => []),
+    fetchQuota: vi.fn(async () => {}),
+    refreshProvider: vi.fn(async () => {}),
+    setLastUpdated: vi.fn(),
+    setConnectionsError: vi.fn(),
+  };
+  fetchMock = vi.fn(async () => reply({}));
+  vi.stubGlobal("fetch", fetchMock);
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  container = document.createElement("div");
+  root = createRoot(container);
+  await act(async () => root.render(React.createElement(Harness)));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const cachedIds = () => Object.keys(JSON.parse(window.localStorage.getItem(QUOTA_CACHE_KEY)));
+
+describe("limit reset transport", () => {
+  it.each([
+    ["codex", undefined, "/api/usage/c/codex-reset-credits", { method: "POST" }],
+    ["claude", "grant", "/api/usage/c/claude-reset", json("POST", { grantId: "grant" })],
+  ])("sends the original %s request and refreshes quota after success", async (provider, grantId, url, init) => {
+    fetchMock.mockResolvedValue(unreadable());
+    await run(() => actions.handleResetLimit("c", provider, grantId));
+    expect(fetchMock.mock.calls).toEqual([[url, init]]);
+    expect(props.fetchQuota).toHaveBeenCalledExactlyOnceWith("c", provider, { force: true });
+    expect(props.setLastUpdated).toHaveBeenCalledOnce();
+    expect(state.errors.c).toBeNull();
+  });
+
+  it.each([
+    [reply({ message: "m", error: "e", code: "c" }, 409), "m"],
+    [reply({ error: "e", code: "c" }, 409), "e"],
+    [reply({ code: "c" }, 409), "c"],
+    [reply(null, 500), "Failed to reset limit"],
+    [unreadable(502), "Failed to reset limit"],
+  ])("keeps the message, error, code priority (%#)", async (response, expected) => {
+    fetchMock.mockResolvedValue(response);
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe(expected);
+    expect(props.fetchQuota).not.toHaveBeenCalled();
+    expect(actions.resettingLimitId).toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("reports transport and quota refresh errors by their own message", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe("offline");
+    props.fetchQuota.mockRejectedValueOnce(Object.assign(new Error("quota failed"), { body: { message: "not this" } }));
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe("quota failed");
+  });
+});
+
+describe("Codex reset credit details", () => {
+  const load = () => run(() => actions.handleViewCodexResetCredits(codex));
+
+  it("reads without caching or headers and sorts credits by expiry", async () => {
+    fetchMock.mockResolvedValue(reply({ availableCount: 2, credits: [{ id: "never" }, { id: "late", expiresAt: "2099-02-01" }, { id: "soon", expiresAt: "2099-01-01" }] }));
+    await load();
+    expect(fetchMock.mock.calls).toEqual([["/api/usage/c/codex-reset-credits", { cache: "no-store" }]]);
+    expect(actions.resetCreditsState.data.kind).toBe("codex");
+    expect(actions.resetCreditsState.data.availableCount).toBe(2);
+    expect(actions.resetCreditsState.data.credits.map((credit) => credit.id)).toEqual(["soon", "late", "never"]);
+  });
+
+  it.each([unreadable(), reply(null), reply(undefined, 204)])("treats an empty or unreadable success as no credits (%#)", async (response) => {
+    fetchMock.mockResolvedValue(response);
+    await load();
+    expect(actions.resetCreditsState).toMatchObject({ error: null, data: { kind: "codex", credits: [] } });
+  });
+
+  it.each([
+    [reply({ error: "e", message: "m" }, 403), "e"],
+    [reply({ message: "m" }, 403), "m"],
+    [reply({ code: "ignored" }, 403), "Failed to load Codex reset credits"],
+    [unreadable(500), "Failed to load Codex reset credits"],
+    [reply(null, 500), "Failed to load Codex reset credits"],
+  ])("keeps the error, message priority (%#)", async (response, expected) => {
+    fetchMock.mockResolvedValue(response);
+    await load();
+    expect(actions.resetCreditsState).toMatchObject({ loading: false, error: expected, data: null });
+  });
+
+  it("shows the transport error message", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await load();
+    expect(actions.resetCreditsState.error).toBe("offline");
+  });
+
+  it.each([reply({ credits: [] }), reply({ error: "stale" }, 500)])("drops a completion after the modal closed (%#)", async (response) => {
+    let finish, pending;
+    fetchMock.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await act(async () => { pending = actions.handleViewCodexResetCredits(codex); });
+    await act(async () => actions.setResetCreditsState(null));
+    await act(async () => { finish(response); await pending; });
+    expect(actions.resetCreditsState).toBeNull();
+  });
+});
+
+describe("connection delete", () => {
+  it.each([reply({}), unreadable(), reply(undefined, 204)])("clears state and cache, then reconciles the page (%#)", async (response) => {
+    fetchMock.mockResolvedValue(response);
+    await run(() => actions.handleDeleteConnection("c"));
+    expect(fetchMock.mock.calls).toEqual([["/api/providers/c", { method: "DELETE" }]]);
+    expect(state).toEqual({ quotaData: { keep: 2 }, loading: { keep: false }, errors: { keep: "kept" } });
+    expect(cachedIds()).toEqual(["keep"]);
+    expect(props.fetchConnections).toHaveBeenCalledExactlyOnceWith(3);
+    expect(actions.deletingId).toBeNull();
+  });
+
+  it("leaves state and cache untouched on an HTTP refusal, without logging", async () => {
+    fetchMock.mockResolvedValue(reply({ error: "no" }, 403));
+    await run(() => actions.handleDeleteConnection("c"));
+    expect(state.quotaData).toEqual({ c: 1, keep: 2 });
+    expect(cachedIds()).toEqual(["c", "keep"]);
+    expect(props.fetchConnections).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+    expect(actions.deletingId).toBeNull();
+  });
+
+  it("keeps the cache and logs a transport failure", async () => {
+    const failure = new TypeError("offline");
+    fetchMock.mockRejectedValue(failure);
+    await run(() => actions.handleDeleteConnection("c"));
+    expect(cachedIds()).toEqual(["c", "keep"]);
+    expect(logged).toHaveBeenCalledWith("Error deleting connection:", failure);
+  });
+
+  it("still logs a reconciliation failure that carries an HTTP body", async () => {
+    const failure = Object.assign(new Error("list failed"), { body: null });
+    props.fetchConnections.mockRejectedValue(failure);
+    await run(() => actions.handleDeleteConnection("c"));
+    expect(logged).toHaveBeenCalledWith("Error deleting connection:", failure);
+  });
+});
+
+describe("enable/disable", () => {
+  it("puts the flag and reconciles only on success", async () => {
+    await run(() => actions.handleToggleConnectionActive("c", false));
+    expect(fetchMock.mock.calls).toEqual([["/api/providers/c", json("PUT", { isActive: false })]]);
+    expect(props.fetchConnections).toHaveBeenCalledExactlyOnceWith(3);
+    fetchMock.mockResolvedValue(unreadable(500));
+    await run(() => actions.handleToggleConnectionActive("c", true));
+    expect(props.fetchConnections).toHaveBeenCalledOnce();
+    expect(logged).not.toHaveBeenCalled();
+    expect(actions.togglingId).toBeNull();
+  });
+
+  it("logs a transport failure", async () => {
+    const failure = new TypeError("offline");
+    fetchMock.mockRejectedValue(failure);
+    await run(() => actions.handleToggleConnectionActive("c", true));
+    expect(logged).toHaveBeenCalledWith("Error updating connection status:", failure);
+    expect(props.fetchConnections).not.toHaveBeenCalled();
+  });
+});
+
+describe("credential refresh", () => {
+  const conn = { id: "a/b", provider: "codex" };
+
+  it("sends a bare POST to the encoded id, then refreshes the provider", async () => {
+    fetchMock.mockResolvedValue(unreadable());
+    await run(() => actions.handleRefreshToken(conn));
+    expect(fetchMock.mock.calls).toEqual([["/api/providers/a%2Fb/refresh-token", { method: "POST" }]]);
+    expect(props.refreshProvider).toHaveBeenCalledExactlyOnceWith("a/b", "codex");
+    expect(state.errors["a/b"]).toBeNull();
+  });
+
+  it.each([
+    [() => Promise.resolve(reply({ error: "private detail" }, 401)), "Could not refresh the Codex credential."],
+    [() => Promise.reject(new TypeError("offline")), "offline"],
+  ])("keeps the failure label (%#)", async (respond, expected) => {
+    fetchMock.mockImplementation(respond);
+    await run(() => actions.handleRefreshToken(conn));
+    expect(state.errors["a/b"]).toBe(expected);
+    expect(props.refreshProvider).not.toHaveBeenCalled();
+    expect(actions.refreshingTokenId).toBeNull();
+  });
+});
+
+describe("Ultrafast", () => {
+  it.each([[undefined, true], [true, false]])("toggles from %s and reconciles", async (current, next) => {
+    await run(() => actions.handleUltrafast({ id: "c", providerSpecificData: { codexUltrafastMode: current } }));
+    expect(fetchMock.mock.calls).toEqual([["/api/providers/c", json("PUT", { providerSpecificData: { codexUltrafastMode: next } })]]);
+    expect(props.fetchConnections).toHaveBeenCalledExactlyOnceWith(3);
+    expect(props.setConnectionsError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [() => Promise.resolve(reply({ error: "private detail" }, 400)), "Could not save Ultrafast setting"],
+    [() => Promise.reject(new TypeError("offline")), "offline"],
+  ])("reports a save failure without reconciling (%#)", async (respond, expected) => {
+    fetchMock.mockImplementation(respond);
+    await run(() => actions.handleUltrafast({ id: "c" }));
+    expect(props.setConnectionsError).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(props.fetchConnections).not.toHaveBeenCalled();
+    expect(actions.togglingId).toBeNull();
+  });
+});

@@ -16,6 +16,7 @@ import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle
 import { formatCompactToken } from "@/shared/utils/formatCompact";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import { get } from "@/shared/utils/api.js";
 import Button from "@/shared/ui/components/Button.jsx";
 
 // Chart labels use the same compact units as the other usage surfaces.
@@ -42,16 +43,22 @@ export default function UsageChart({ period = "7d", refreshKey = 0 }) {
     if (uiV5) setError(false);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await fetch(`/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`, { signal });
+      const url = `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`;
       if (!uiV5) {
+        // Specialized: legacy res.json() rejects empty 204/205 bodies. The helper's
+        // null would enter chart state and crash data.some() instead of being logged.
+        const res = await fetch(url, { signal });
         if (res.ok) {
           const json = await res.json();
           if (!signal.aborted && requestToken.isCurrent()) setData(json);
         }
         return;
       }
-      if (!res.ok) throw new Error(`Usage chart request failed: ${res.status}`);
-      const json = await res.json();
+      // V5 validates the array, including null from 204/205. Keep strict parsing
+      // and status-only HTTP failure handling without adding request headers.
+      const json = await get(url, {
+        signal, defaultHeaders: false, strictJson: true, skipErrorBody: true,
+      });
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {

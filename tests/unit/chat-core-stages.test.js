@@ -5,11 +5,26 @@ const mocks = vi.hoisted(() => ({
   learnRequestCapFromBody: vi.fn(),
 }));
 
+const routingMocks = vi.hoisted(() => ({
+  handleForcedSSEToJson: vi.fn(),
+  handleNonStreamingResponse: vi.fn(),
+  handleStreamingResponse: vi.fn(),
+  buildOnStreamComplete: vi.fn(),
+}));
+
 vi.mock("../../open-sse/services/usage.js", () => ({ getUsageForProvider: mocks.getUsageForProvider }));
 vi.mock("../../open-sse/services/learnedRequestCap.js", () => ({ learnRequestCapFromBody: mocks.learnRequestCapFromBody }));
+vi.mock("../../open-sse/handlers/chatCore/sseToJsonHandler.js", () => ({ handleForcedSSEToJson: routingMocks.handleForcedSSEToJson }));
+vi.mock("../../open-sse/handlers/chatCore/nonStreamingHandler.js", () => ({ handleNonStreamingResponse: routingMocks.handleNonStreamingResponse }));
+vi.mock("../../open-sse/handlers/chatCore/streamingHandler.js", () => ({
+  handleStreamingResponse: routingMocks.handleStreamingResponse,
+  buildOnStreamComplete: routingMocks.buildOnStreamComplete,
+}));
 
 const { admitPendingRequest } = await import("../../open-sse/handlers/chatCore/pendingRequestTracking.js");
 const { finalizeUpstreamFailure } = await import("../../open-sse/handlers/chatCore/upstreamFailure.js");
+const { routeProviderResponse } = await import("../../open-sse/handlers/chatCore/responseRouting.js");
+const { FORMATS } = await import("../../open-sse/translator/formats.js");
 
 function fakeRuntime(calls) {
   const record = (name, impl) => vi.fn((...args) => {
@@ -243,5 +258,341 @@ describe("finalizeUpstreamFailure", () => {
     const result = await finalizeUpstreamFailure(args);
     expect(args.createErrorResult.mock.calls[0][2]).toBeUndefined();
     expect(result.status).toBe(403);
+  });
+});
+
+describe("routeProviderResponse", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(routingMocks)) fn.mockReset();
+  });
+
+  // The cookie wrapper decides one microtask after onStreamComplete runs.
+  const flushMicrotasks = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+  function streamCallbacks() {
+    return {
+      onStreamComplete: vi.fn(),
+      onStreamAbandoned: vi.fn(),
+      onCoherentTerminal: vi.fn(),
+      streamDetailId: "detail-1",
+    };
+  }
+
+  function input(calls, overrides = {}) {
+    const runtime = fakeRuntime(calls);
+    const flags = { cookieAccepted: false, selectedAccepted: false, cookieCompleted: false };
+    return {
+      runtime,
+      sharedCtx: { provider: "openai", model: "gpt-x", body: { model: "gpt-x" }, stream: true, log: { warn: vi.fn() }, runtime },
+      providerResponse: new Response("data: {}\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }),
+      providerResponseFormat: FORMATS.OPENAI_RESPONSES,
+      sourceFormat: FORMATS.OPENAI,
+      clientRawRequest: { endpoint: "/v1/chat/completions" },
+      isCompactRequest: false,
+      clientRequestedStreaming: false,
+      clientRequestedNonStreaming: false,
+      providerRequiresStreaming: false,
+      streamWasOmitted: false,
+      stream: true,
+      userAgent: "ua/1",
+      reqLogger: { id: "req-log" },
+      toolNameMap: new Map([["read_file", "Read"]]),
+      claudeCloaked: false,
+      streamController: { signal: "controller-signal" },
+      credentials: { apiKey: "k" },
+      providerSignal: "provider-signal",
+      provider: "openai",
+      log: { warn: vi.fn() },
+      claudeFast: false,
+      trackDone: vi.fn(() => { calls.push(["trackDone"]); }),
+      appendLog: vi.fn((extra) => { calls.push(["appendLog", extra]); return Promise.resolve(); }),
+      finalizeBufferedResult: vi.fn(async (result) => ({ buffered: result })),
+      finalizeResponse: vi.fn(async (result) => ({ finalized: result })),
+      failPostResponseHandling: vi.fn(async (error) => ({
+        status: error?.name === "AbortError" ? 499 : 502,
+        response: {},
+        error,
+      })),
+      recordCookieUnknown: vi.fn(() => { calls.push(["recordCookieUnknown"]); return Promise.resolve(); }),
+      settleQuota: vi.fn(async (...args) => { calls.push(["settleQuota", ...args]); }),
+      getCookieAccepted: () => flags.cookieAccepted,
+      getSelectedAccepted: () => flags.selectedAccepted,
+      getCookieCompleted: () => flags.cookieCompleted,
+      setAbandonStreamingDetail: vi.fn((abandon) => { calls.push(["setAbandonStreamingDetail", abandon]); }),
+      flags,
+      ...overrides,
+    };
+  }
+
+  it("converts a forced SSE response to JSON and finalizes it in order", async () => {
+    const calls = [];
+    const args = input(calls, { providerRequiresStreaming: true, clientRequestedStreaming: false, stream: true });
+    const converted = { success: true, response: new Response("{}") };
+    routingMocks.handleForcedSSEToJson.mockResolvedValueOnce(converted);
+
+    const result = await routeProviderResponse(args);
+
+    expect(routingMocks.handleForcedSSEToJson).toHaveBeenCalledTimes(1);
+    const ctx = routingMocks.handleForcedSSEToJson.mock.calls[0][0];
+    expect(ctx.runtime).toBe(args.runtime);
+    expect(ctx.provider).toBe("openai");
+    expect(ctx.model).toBe("gpt-x");
+    expect(ctx.providerResponse).toBe(args.providerResponse);
+    expect(ctx.sourceFormat).toBe(FORMATS.OPENAI);
+    expect(ctx.targetFormat).toBe(FORMATS.OPENAI_RESPONSES);
+    expect(ctx.toolNameMap).toBe(args.toolNameMap);
+    expect(ctx.trackDone).toBe(args.trackDone);
+    expect(ctx.appendLog).toBe(args.appendLog);
+    expect(ctx.signal).toBe("provider-signal");
+    expect(ctx.credentials).toBe(args.credentials);
+    expect(args.finalizeBufferedResult).toHaveBeenCalledWith(converted);
+    expect(result).toEqual({ finalized: { buffered: converted } });
+    expect(routingMocks.handleNonStreamingResponse).not.toHaveBeenCalled();
+    expect(routingMocks.handleStreamingResponse).not.toHaveBeenCalled();
+    expect(routingMocks.buildOnStreamComplete).not.toHaveBeenCalled();
+  });
+
+  it("downgrades to the non-streaming handler when a stream-only provider answered a JSON client with JSON", async () => {
+    const calls = [];
+    const args = input(calls, {
+      providerRequiresStreaming: true,
+      clientRequestedStreaming: false,
+      streamWasOmitted: true,
+      stream: true,
+      clientRawRequest: { endpoint: "/v1/chat/completions?beta=1" },
+      providerResponse: new Response("{}", { status: 200, headers: { "content-type": "Application/JSON; charset=utf-8" } }),
+    });
+    routingMocks.handleForcedSSEToJson.mockResolvedValueOnce(null);
+    const buffered = { success: true, response: new Response("{}") };
+    routingMocks.handleNonStreamingResponse.mockResolvedValueOnce(buffered);
+
+    const result = await routeProviderResponse(args);
+
+    expect(routingMocks.handleNonStreamingResponse).toHaveBeenCalledTimes(1);
+    const ctx = routingMocks.handleNonStreamingResponse.mock.calls[0][0];
+    expect(ctx.stream).toBe(false);
+    expect(ctx.streamToClient).toBe(false);
+    expect(ctx.runtime).toBe(args.runtime);
+    expect(ctx.reqLogger).toBe(args.reqLogger);
+    expect(ctx.claudeCloaked).toBe(false);
+    expect(ctx.trackDone).toBe(args.trackDone);
+    expect(ctx.appendLog).toBe(args.appendLog);
+    expect(result).toEqual({ finalized: { buffered: buffered } });
+    expect(routingMocks.handleStreamingResponse).not.toHaveBeenCalled();
+    // The downgrade belongs to the stage; the caller's flag is untouched.
+    expect(args.stream).toBe(true);
+  });
+
+  it("keeps the streaming path when the empty conversion is not a JSON chat completion", async () => {
+    const calls = [];
+    const args = input(calls, {
+      providerRequiresStreaming: true,
+      clientRequestedStreaming: false,
+      streamWasOmitted: true,
+      stream: true,
+      sourceFormat: FORMATS.CLAUDE,
+      clientRawRequest: { endpoint: "/v1/messages" },
+    });
+    routingMocks.handleForcedSSEToJson.mockResolvedValueOnce(null);
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(streamCallbacks());
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce({ success: true, response: new Response("") });
+
+    await routeProviderResponse(args);
+
+    expect(routingMocks.handleNonStreamingResponse).not.toHaveBeenCalled();
+    expect(routingMocks.handleStreamingResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes a true non-streaming response and synthesizes SSE for a streaming client", async () => {
+    const calls = [];
+    const args = input(calls, { stream: false, clientRequestedStreaming: true });
+    const buffered = { success: true, response: new Response("{}") };
+    routingMocks.handleNonStreamingResponse.mockResolvedValueOnce(buffered);
+
+    const result = await routeProviderResponse(args);
+
+    expect(routingMocks.handleForcedSSEToJson).not.toHaveBeenCalled();
+    expect(routingMocks.handleNonStreamingResponse).toHaveBeenCalledTimes(1);
+    const ctx = routingMocks.handleNonStreamingResponse.mock.calls[0][0];
+    expect(ctx.stream).toBe(false);
+    expect(ctx.streamToClient).toBe(true);
+    expect(ctx.sourceFormat).toBe(FORMATS.OPENAI);
+    expect(ctx.targetFormat).toBe(FORMATS.OPENAI_RESPONSES);
+    expect(ctx.signal).toBe("provider-signal");
+    expect(ctx.credentials).toBe(args.credentials);
+    expect(result).toEqual({ finalized: { buffered: buffered } });
+    expect(args.finalizeResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes a streaming response, registers the abandon hook and returns the finalized result", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    const callbacks = streamCallbacks();
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(callbacks);
+    const streamed = { success: true, response: new Response("") };
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce(streamed);
+
+    const result = await routeProviderResponse(args);
+
+    expect(routingMocks.buildOnStreamComplete).toHaveBeenCalledTimes(1);
+    const buildCtx = routingMocks.buildOnStreamComplete.mock.calls[0][0];
+    expect(buildCtx.runtime).toBe(args.runtime);
+    expect(buildCtx.credentials).toBe(args.credentials);
+    expect(buildCtx.model).toBe("gpt-x");
+
+    expect(routingMocks.handleStreamingResponse).toHaveBeenCalledTimes(1);
+    const ctx = routingMocks.handleStreamingResponse.mock.calls[0][0];
+    expect(ctx.runtime).toBe(args.runtime);
+    expect(ctx.providerResponse).toBe(args.providerResponse);
+    expect(ctx.sourceFormat).toBe(FORMATS.OPENAI);
+    expect(ctx.targetFormat).toBe(FORMATS.OPENAI_RESPONSES);
+    expect(ctx.userAgent).toBe("ua/1");
+    expect(ctx.reqLogger).toBe(args.reqLogger);
+    expect(ctx.toolNameMap).toBe(args.toolNameMap);
+    expect(ctx.claudeCloaked).toBe(false);
+    expect(ctx.streamController).toBe(args.streamController);
+    expect(ctx.onCoherentTerminal).toBe(callbacks.onCoherentTerminal);
+    expect(ctx.streamDetailId).toBe("detail-1");
+    expect(ctx.signal).toBe("provider-signal");
+    expect(ctx.credentials).toBe(args.credentials);
+    // The abandon hook the caller reads back is the one the handler receives.
+    expect(args.setAbandonStreamingDetail).toHaveBeenCalledTimes(1);
+    expect(args.setAbandonStreamingDetail.mock.calls[0][0]).toBe(ctx.onStreamAbandoned);
+
+    expect(result).toEqual({ finalized: streamed });
+    expect(result.finalized).toBe(streamed);
+    expect(args.settleQuota).not.toHaveBeenCalled();
+    expect(args.recordCookieUnknown).not.toHaveBeenCalled();
+  });
+
+  it("keeps the abort status when the streaming handler throws", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(streamCallbacks());
+    const abortError = Object.assign(new Error("Request aborted"), { name: "AbortError" });
+    routingMocks.handleStreamingResponse.mockRejectedValueOnce(abortError);
+
+    const result = await routeProviderResponse(args);
+
+    expect(args.failPostResponseHandling).toHaveBeenCalledTimes(1);
+    expect(args.failPostResponseHandling.mock.calls[0][0]).toBe(abortError);
+    expect(result.status).toBe(499);
+    expect(result.error).toBe(abortError);
+    expect(args.finalizeResponse).not.toHaveBeenCalled();
+    expect(args.settleQuota).not.toHaveBeenCalled();
+    // The disconnect/error callbacks must still own the placeholder row.
+    expect(args.setAbandonStreamingDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the bad-gateway status when the non-streaming handler throws", async () => {
+    const calls = [];
+    const args = input(calls, { stream: false });
+    const failure = new Error("provider response handling failed");
+    routingMocks.handleNonStreamingResponse.mockRejectedValueOnce(failure);
+
+    const result = await routeProviderResponse(args);
+
+    expect(args.failPostResponseHandling.mock.calls[0][0]).toBe(failure);
+    expect(result.status).toBe(502);
+    expect(args.finalizeBufferedResult).not.toHaveBeenCalled();
+    expect(args.finalizeResponse).not.toHaveBeenCalled();
+  });
+
+  it("reads the cookie flags live and settles a failed accepted stream", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    args.flags.cookieAccepted = true;
+    const callbacks = streamCallbacks();
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(callbacks);
+    const streamed = { success: false, response: {} };
+    routingMocks.handleStreamingResponse.mockImplementationOnce(async (ctx) => {
+      // The flush calls onStreamComplete first and only then fires the
+      // coherent-terminal success that completes the cookie.
+      ctx.onStreamComplete({ usage: { total_tokens: 7 } });
+      args.flags.cookieCompleted = true;
+      return streamed;
+    });
+
+    const result = await routeProviderResponse(args);
+
+    expect(streamed.upstreamPartialOutput).toBe(true);
+    expect(streamed.response.upstreamPartialOutput).toBe(true);
+    expect(args.recordCookieUnknown).toHaveBeenCalledTimes(1);
+    expect(args.settleQuota).toHaveBeenCalledWith(false, "stream_error");
+    expect(result).toEqual({ finalized: streamed });
+
+    await flushMicrotasks();
+    // cookieCompleted was still false when onStreamComplete ran; the deferred
+    // decision must see the later value and keep the ordinary usage row.
+    expect(callbacks.onStreamComplete).toHaveBeenCalledWith({ usage: { total_tokens: 7 } });
+    expect(callbacks.onStreamAbandoned).not.toHaveBeenCalled();
+  });
+
+  it("records one unknown receipt and drops the usage estimate when an accepted cookie stream is abandoned", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    args.flags.cookieAccepted = true;
+    const callbacks = streamCallbacks();
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(callbacks);
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce({ success: true, response: new Response("") });
+
+    await routeProviderResponse(args);
+    const ctx = routingMocks.handleStreamingResponse.mock.calls[0][0];
+    ctx.onStreamAbandoned("client_disconnected", { usage: { total_tokens: 7 }, text: "partial" });
+
+    expect(args.recordCookieUnknown).toHaveBeenCalledTimes(1);
+    expect(callbacks.onStreamAbandoned).toHaveBeenCalledWith("client_disconnected", { text: "partial", usage: null });
+  });
+
+  it("passes an abandoned snapshot through untouched when no cookie receipt is open", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    const callbacks = streamCallbacks();
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(callbacks);
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce({ success: true, response: new Response("") });
+
+    await routeProviderResponse(args);
+    const ctx = routingMocks.handleStreamingResponse.mock.calls[0][0];
+    const snapshot = { usage: { total_tokens: 7 }, text: "partial" };
+    ctx.onStreamAbandoned("client_disconnected", snapshot);
+
+    expect(args.recordCookieUnknown).not.toHaveBeenCalled();
+    expect(callbacks.onStreamAbandoned).toHaveBeenCalledWith("client_disconnected", snapshot);
+  });
+
+  it("treats an in-band upstream error on a selected provider as the single unknown receipt", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true });
+    args.flags.selectedAccepted = true;
+    const callbacks = streamCallbacks();
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(callbacks);
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce({ success: true, response: new Response("") });
+
+    await routeProviderResponse(args);
+    const ctx = routingMocks.handleStreamingResponse.mock.calls[0][0];
+    ctx.onStreamComplete({ upstreamError: { message: "in-band" } });
+
+    expect(args.recordCookieUnknown).toHaveBeenCalledTimes(1);
+    expect(callbacks.onStreamAbandoned).toHaveBeenCalledWith("unknown_outcome");
+    expect(callbacks.onStreamComplete).not.toHaveBeenCalled();
+  });
+
+  it("marks a claude fast-path stream failure as request scoped", async () => {
+    const calls = [];
+    const args = input(calls, { stream: true, clientRequestedStreaming: true, claudeFast: true });
+    routingMocks.buildOnStreamComplete.mockReturnValueOnce(streamCallbacks());
+    const streamed = { success: false, response: {} };
+    routingMocks.handleStreamingResponse.mockResolvedValueOnce(streamed);
+
+    const result = await routeProviderResponse(args);
+
+    expect(args.finalizeResponse.mock.calls[0][0]).toEqual({
+      success: false,
+      response: {},
+      claudeFast: true,
+      claudeRequestScoped: true,
+    });
+    expect(result.finalized.claudeFast).toBe(true);
+    expect(args.settleQuota).toHaveBeenCalledWith(false, "stream_error");
   });
 });

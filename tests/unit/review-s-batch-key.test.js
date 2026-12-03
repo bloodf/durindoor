@@ -12,12 +12,17 @@ vi.mock("@/sse/handlers/embeddings.js", () => ({ handleEmbeddings: state.dispatc
 const { resolveClientApiKey } = await import("@/sse/services/auth.js");
 const { enforceApiKeyModelPolicy } = await import("@/sse/services/apiKeyPolicy.js");
 const { makeDefaultExecutor } = await import("open-sse/handlers/localBatchExecutor.js");
+const { batchRuntime } = await import("@/sse/services/batchRuntime.js");
 const row = { url: "/v1/chat/completions", body: { model: "anthropic/claude" } };
 
-async function admittedExecutor() {
+async function admittedRequest() {
   const request = new Request("http://localhost/v1/batches", { headers: { authorization: "Bearer original" } });
   expect((await resolveClientApiKey(request)).auth.apiKeyId).toBe("key-id");
-  return makeDefaultExecutor(request);
+  return request;
+}
+
+async function admittedExecutor(runtime = batchRuntime) {
+  return makeDefaultExecutor(await admittedRequest(), runtime);
 }
 
 describe("batch key identity", () => {
@@ -59,6 +64,34 @@ describe("batch key identity", () => {
   it("keeps keyless local batches unchanged", async () => {
     const request = new Request("http://localhost/v1/batches");
     await resolveClientApiKey(request);
-    expect((await makeDefaultExecutor(request)(row)).status_code).toBe(200);
+    expect((await makeDefaultExecutor(request, batchRuntime)(row)).status_code).toBe(200);
+  });
+
+  it("throws on a missing runtime before any lookup", async () => {
+    const request = await admittedRequest();
+    const readHeader = vi.spyOn(request.headers, "get");
+    const partial = { getApiKeyById: vi.fn(), getAdmittedRequestKeyId: vi.fn(), bindBatchRequestKey: vi.fn(), handleChat: vi.fn() };
+
+    expect(() => makeDefaultExecutor(request)).toThrow(TypeError);
+    expect(() => makeDefaultExecutor(request)).toThrow(
+      "local batch runtime is missing: getApiKeyById, getAdmittedRequestKeyId, bindBatchRequestKey, handleChat, handleEmbeddings",
+    );
+    expect(() => makeDefaultExecutor(request, partial)).toThrow("local batch runtime is missing: handleEmbeddings");
+    expect(readHeader).not.toHaveBeenCalled();
+    expect(partial.getAdmittedRequestKeyId).not.toHaveBeenCalled();
+    expect(partial.getApiKeyById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["deleted", null],
+    ["inactive", { key: "original", isActive: false }],
+    ["expired", { key: "original", isActive: true, expiresAt: "2000-01-01T00:00:00Z" }],
+  ])("returns 401 when the injected lookup reports a %s key", async (_change, stored) => {
+    const runtime = { ...batchRuntime, getApiKeyById: vi.fn(async () => stored), handleChat: vi.fn() };
+    const execute = await admittedExecutor(runtime);
+
+    expect(await execute(row)).toEqual({ status_code: 401, body: { error: { message: "Invalid API key" } } });
+    expect(runtime.getApiKeyById).toHaveBeenCalledWith("key-id");
+    expect(runtime.handleChat).not.toHaveBeenCalled();
   });
 });

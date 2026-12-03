@@ -404,7 +404,8 @@ describe("selected client-admission failures", () => {
 
   it.each(["/v1/chat/completions", "/v1/embeddings"])("does not turn denied default-executor %s rows into HTTP clients", async (url) => {
     const defaultExecutor = await import("../../open-sse/handlers/localBatchExecutor.js");
-    const execute = defaultExecutor.makeDefaultExecutor(new Headers());
+    const { batchRuntime } = await import("../../src/sse/services/batchRuntime.js");
+    const execute = defaultExecutor.makeDefaultExecutor(new Headers(), batchRuntime);
     const result = await execute({ url, body: url.endsWith("embeddings") ? { model, input: "fixture" } : chatBody });
     expect(result.status_code).toBe(401);
     expect(result.body.error.message).toBe("Missing API key");

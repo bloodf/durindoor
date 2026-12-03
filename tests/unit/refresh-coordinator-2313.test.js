@@ -168,6 +168,58 @@ describe("cross-entrypoint arrival orders", () => {
     expect(await repo.getProviderConnectionById(connection.id)).toMatchObject({ accessToken: "A1", refreshToken: "R1" });
   });
 
+  for (const replacement of ["deleted", "provider", "issuer", "route"]) {
+    it(`re-evaluates a ${replacement} replacement before a waiting proactive caller can dispatch`, async () => {
+      const connection = await createConnection();
+      const gate = deferred();
+      // Hold publication without a provider call, so all dispatches below are
+      // attributable to the waiting caller rather than the existing owner.
+      const owner = await coordinator.claimRefreshFlight(coordinator.refreshFlightIdentity({
+        provider: connection.provider, connectionId: connection.id,
+        refreshContext: {}, proxyOptions: null
+      }), { kind: "request", start: () => gate.promise, reevaluate: vi.fn() });
+      mocks.refreshProviderCredentials.mockResolvedValue({ accessToken: "A-current", refreshToken: "R-current", expiresIn: 3600 });
+      const waiter = proactiveRefresh({ ...connection, _connection: connection });
+      // Attach the rejection assertion before releasing the publication gate.
+      const outcome = waiter.then(value => ({ value }), error => ({ error }));
+      expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+      if (replacement === "deleted") await repo.deleteProviderConnection(connection.id);
+      else await repo.updateProviderConnection(connection.id, replacement === "provider" ?
+        { provider: "qwen" } : { providerSpecificData: replacement === "issuer" ?
+          { tokenEndpoint: "https://replacement.invalid/token", clientId: "replacement-client" } :
+          { connectionProxyEnabled: true, connectionProxyUrl: "http://saved-route.invalid" } });
+      const current = await repo.getProviderConnectionById(connection.id);
+      gate.resolve();
+      await owner.flight.operation;
+      const result = await outcome;
+      if (replacement === "deleted" || replacement === "provider") {
+        expect(result.error).toMatchObject({ code: "PROVIDER_CONNECTION_NOT_FOUND" });
+        expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+        expect(await repo.getProviderConnectionById(connection.id)).toEqual(current);
+      } else if (replacement === "issuer") {
+        expect(result.error).toBeUndefined();
+        expect(result.value).toMatchObject({ accessToken: connection.accessToken,
+          refreshToken: connection.refreshToken, providerSpecificData: current.providerSpecificData,
+          _connection: current });
+        expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+        expect(await repo.getProviderConnectionById(connection.id)).toEqual(current);
+      } else {
+        expect(result.error).toBeUndefined();
+        expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1);
+        const [provider, sending, , route] = mocks.refreshProviderCredentials.mock.calls[0];
+        expect(provider).toBe(connection.provider);
+        expect(sending._connection).toEqual(current);
+        expect(sending.providerSpecificData).toEqual(current.providerSpecificData);
+        expect(route).toMatchObject({ connectionProxyEnabled: true, connectionProxyUrl: "http://saved-route.invalid" });
+        expect(result.value).toMatchObject({ accessToken: "A-current", refreshToken: "R-current" });
+        expect(await repo.getProviderConnectionById(connection.id)).toMatchObject({
+          accessToken: "A-current", refreshToken: "R-current", providerSpecificData: current.providerSpecificData
+        });
+      }
+      expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
+    });
+  }
+
   it("proactive first: the request caller waits for publication and returns the stored winner", async () => {
     const connection = await createConnection();
     const network = deferred();

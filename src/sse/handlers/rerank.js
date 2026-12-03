@@ -20,7 +20,7 @@ import { resolveTypedMediaModel, runMediaAccounts, runMediaEndpoint } from "./me
 const ACCEPTED_JOB_HEADER = "x-durindoor-accepted-job";
 
 /** Providers whose rerank core runs one bounded native submit (rerankCore.js). */
-const NATIVE_RERANK_PROVIDERS = new Set(["deepinfra"]);
+const NATIVE_RERANK_PROVIDERS = new Set(["deepinfra", "siliconflow", "together"]);
 
 /**
  * Handle rerank request — Cohere/Jina/Voyage-style /v1/rerank passthrough.
@@ -98,8 +98,9 @@ async function handleSingleModelRerank(modelStr, body, request, apiKey, apiKeyId
     // The stable id of the admitted key travels with the usage.
     apiKeyId,
   });
-  /** A submit the provider may have billed without a usable answer (DeepInfra
-   * native): recorded once on the sending account, never replayed. */
+  /** A submit the provider may have billed without a usable answer (native
+   * DeepInfra, SiliconFlow, Together): recorded once on the sending account,
+   * never replayed. */
   const recordAccepted = async (result, credentials) => {
     await recordAcceptedJobUsage(apiKey, {
       ...result.acceptedJob,

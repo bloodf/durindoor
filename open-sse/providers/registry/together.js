@@ -1,3 +1,5 @@
+import { rerankModels, rerankConfig } from "../../services/providerParity/native-together-rerank/config.js";
+
 export default {
   id: "together",
   priority: 60,
@@ -100,8 +102,10 @@ export default {
     { id: "nvidia/parakeet-tdt-0.6b-v3", name: "Parakeet TDT 0.6B v3", kind: "stt" },
     { id: "nvidia/nemotron-3-asr-streaming-0.6b", name: "Nemotron 3 ASR Streaming", kind: "stt" },
     { id: "nvidia/nemotron-3.5-asr-streaming-0.6b", name: "Nemotron 3.5 ASR Streaming", kind: "stt" },
+    // Pinned native rerank catalog; the chat fetcher never feeds these rows.
+    ...rerankModels.map(({ id, name }) => ({ id, name, kind: "rerank" })),
   ],
-  serviceKinds: ["llm", "imageToText", "image", "video", "tts", "stt"],
+  serviceKinds: ["llm", "imageToText", "image", "video", "tts", "stt", "rerank"],
   imageConfig: { baseUrl: "https://api.together.ai/v1/images/generations" },
   videoConfig: {
     format: "together",
@@ -111,4 +115,7 @@ export default {
   },
   ttsConfig: { baseUrl: "https://api.together.ai/v1/audio/speech", authType: "apikey", authHeader: "bearer", format: "openai" },
   sttConfig: { baseUrl: "https://api.together.ai/v1/audio/transcriptions", authType: "apikey", authHeader: "bearer", format: "openai", translationModels: ["openai/whisper-large-v3"] },
+  // Rerank: the bounded native service, dispatched in rerankCore before the
+  // generic passthrough (same URL and Bearer key; validated, rebuilt output).
+  rerankConfig: { ...rerankConfig, models: rerankModels.map((row) => ({ ...row })) },
 };

@@ -272,6 +272,11 @@ export async function createCombo(data) {
   return combo;
 }
 
+/**
+ * Patch a combo. `id` and `createdAt` are immutable: values in `data` are
+ * ignored, so cycle validation (which resolves names by createdAt, then id)
+ * and the returned row always use the stored identity the UPDATE keeps.
+ */
 export async function updateCombo(id, data) {
   if (Object.hasOwn(data, "models") && !Array.isArray(data.models)) {
     throw new ComboMemberError("Combo models must be an array");
@@ -285,7 +290,7 @@ export async function updateCombo(id, data) {
     // Only an actual rename claims a name.
     if (Object.hasOwn(data, "name") && data.name !== row.name) assertComboNameFree(db, data.name, id);
     // prunedSteps is written only by pruneComboSteps / restorePrunedSteps.
-    const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), updatedAt: new Date().toISOString() };
+    const merged = { ...withNoLog(db, row), ...data, prunedSteps: readPrunedSteps(db, id), id: row.id, createdAt: row.createdAt, updatedAt: new Date().toISOString() };
     const priorMembers = rowToCombo(row).members;
     merged.models = Array.isArray(data.models) ? data.models : merged.models;
     merged.members = data.members !== undefined ?

@@ -184,8 +184,12 @@ describe("cross-entrypoint arrival orders", () => {
       const outcome = waiter.then(value => ({ value }), error => ({ error }));
       expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
       if (replacement === "deleted") await repo.deleteProviderConnection(connection.id);
-      else await repo.updateProviderConnection(connection.id, replacement === "provider" ?
-        { provider: "qwen" } : { providerSpecificData: replacement === "issuer" ?
+      else if (replacement === "provider") {
+        // The normal update API rejects provider rebinding. Model an external
+        // row replacement directly in this test's disposable database.
+        const { getAdapter } = await import("../../src/lib/db/driver.js");
+        (await getAdapter()).run("UPDATE providerConnections SET provider = ? WHERE id = ?", ["qwen", connection.id]);
+      } else await repo.updateProviderConnection(connection.id, { providerSpecificData: replacement === "issuer" ?
           { tokenEndpoint: "https://replacement.invalid/token", clientId: "replacement-client" } :
           { connectionProxyEnabled: true, connectionProxyUrl: "http://saved-route.invalid" } });
       const current = await repo.getProviderConnectionById(connection.id);

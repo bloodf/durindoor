@@ -1,4 +1,4 @@
-// Pollinations native image adapter, staged and unregistered (#2034).
+// Pollinations native image adapter, registered by register-native-10-image (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (imageRegistryData.ts `pollinations`, imageGeneration.ts
@@ -70,15 +70,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing pollinations chat entry unchanged", () => {
-    expect(getImageAdapter("pollinations")).toBeFalsy();
-    expect(getImageAdapter("pol")).toBeFalsy();
-    expect(pollinationsRegistry.serviceKinds ?? ["llm"]).not.toContain("image");
+// Registration identity (register-native-10-image); every other block
+// exercises the adapter itself.
+describe("registration state", () => {
+  it("is registered under pollinations and pol and keeps the keyless chat entry", () => {
+    expect(getImageAdapter("pollinations")).toBe(staged.pollinationsImageAdapter);
+    expect(getImageAdapter("pol")).toBe(staged.pollinationsImageAdapter);
+    expect(pollinationsRegistry.serviceKinds).toEqual(["llm", "image"]);
+    // No imageConfig: an /images/generations URL would open the /v1/images/edits passthrough.
     expect(pollinationsRegistry.imageConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(pollinationsRegistry.models.filter((m) => m.kind === "image").map((m) => m.id)).toEqual(staged.POLLINATIONS_IMAGE_MODELS.map((m) => m.id));
+    expect(pollinationsRegistry.noAuth).toBe(true);
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-10-image");
   });
 });
 

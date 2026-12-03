@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createMaxaiImageAdapter, resolveMaxaiImageCredential } from "../../open-sse/services/providerParity/native-maxai-image/index.js";
+import { createMaxaiImageAdapter, maxaiImageAdapter, resolveMaxaiImageCredential } from "../../open-sse/services/providerParity/native-maxai-image/index.js";
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
 import { computeMaxaiProof } from "../../open-sse/services/providerParity/native-maxai-image/signing.js";
 import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.js";
@@ -264,8 +264,9 @@ it("constructs chat and images for two imported accounts despite stale PSD and u
     const disabled = await routes.provider.PUT(request(`/api/providers/${ids[index]}`, { method: "PUT", body: { isActive: false } }), params(ids[index]));
     expect(disabled.status).toBe(200);
   }
-  expect(getImageAdapter("maxai")).toBeNull();
-  expect(getImageAdapter("mx")).toBeNull();
+  // register-native-10-image registered the default instance under both ids.
+  expect(getImageAdapter("maxai")).toBe(maxaiImageAdapter);
+  expect(getImageAdapter("mx")).toBe(maxaiImageAdapter);
 });
 
 it.each([

@@ -228,6 +228,8 @@ export function createSensenovaImageAdapter(options = {}) {
         body: JSON.stringify(request),
         redirect: "manual",
         proxyOptions: resolveCredentialProxyOptions(credentials),
+        // Billable submit: proxyAwareFetch must not resend it directly after a proxy-leg failure.
+        noTransportReplay: true,
       };
 
       let response;

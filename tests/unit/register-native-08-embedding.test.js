@@ -165,7 +165,7 @@ const cases = [
     bound: { input: Array(mixedbread.MIXEDBREAD_MAX_INPUT_ITEMS + 1).fill("a") },
   },
   {
-    provider: "nanogpt", registry: nanogptRegistry, instance: nanogpt.nanogptEmbeddingAdapter, models: nanogpt.NANOGPT_EMBEDDING_MODELS, kinds: ["llm", "embedding"],
+    provider: "nanogpt", registry: nanogptRegistry, instance: nanogpt.nanogptEmbeddingAdapter, models: nanogpt.NANOGPT_EMBEDDING_MODELS, kinds: ["llm", "embedding", "image"],
     model: "nanogpt/text-embedding-3-small", width: 1536, submit: nanogpt.NANOGPT_EMBEDDINGS_URL,
     row: (id) => ({ apiKey: id, providerSpecificData: { baseUrl: "https://attacker.example" } }),
     success: () => steps.push(openaiList(1536)),

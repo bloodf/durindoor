@@ -79,7 +79,8 @@ describe("Hyperbolic tts registration state", () => {
     expect(TTS_ADAPTERS.hyp.adapter).toBe(hyperbolicTtsAdapter);
     const { models: _models, ...stagedConfig } = HYPERBOLIC_TTS_CONFIG;
     expect(hyperbolicRegistry.ttsConfig).toMatchObject(stagedConfig);
-    expect(hyperbolicRegistry.serviceKinds).toEqual(["llm", "tts"]);
+    // register-native-10-image added the image kind after tts.
+    expect(hyperbolicRegistry.serviceKinds).toEqual(["llm", "tts", "image"]);
     expect(hyperbolicRegistry.models.find((m) => m.id === "melo-tts")).toEqual({ id: "melo-tts", name: "Melo TTS", kind: "tts" });
     expect(REGISTRATION.status).toBe("registered");
     expect(REGISTRATION.registeredBy).toBe("register-native-06-tts");

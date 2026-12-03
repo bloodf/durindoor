@@ -1,4 +1,4 @@
-// Hyperbolic native image generation, staged and not registered (#2034).
+// Hyperbolic native image generation, registered by register-native-10-image (#2034).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // - open-sse/config/imageRegistryData.ts (`hyperbolic`: baseUrl

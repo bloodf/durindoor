@@ -12,6 +12,7 @@
  * @module src/sse/services/chatCoreRuntime
  */
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
+import * as proxyTimelineRepo from "@/lib/db/repos/proxyTimelineRepo.js";
 import * as localDb from "@/lib/localDb.js";
 import * as requestTimeout from "@/lib/providers/requestTimeout";
 import * as usageDb from "@/lib/usageDb.js";
@@ -19,6 +20,9 @@ import * as logger from "../utils/logger.js";
 
 /** @type {Readonly<import("open-sse/handlers/chatCore/runtime.js").ChatCoreRuntime>} */
 export const chatCoreRuntime = Object.freeze({
+  startTimelineTrace: (...args) => proxyTimelineRepo.startTrace(...args),
+  recordTimelineEvent: (...args) => proxyTimelineRepo.record(...args),
+  finishTimelineTrace: (...args) => proxyTimelineRepo.finishTrace(...args),
   trackPendingRequest: (...args) => usageDb.trackPendingRequest(...args),
   finishActiveSession: (...args) => usageDb.finishActiveSession(...args),
   appendRequestLog: (...args) => usageDb.appendRequestLog(...args),

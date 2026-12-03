@@ -46,6 +46,13 @@ import { isFunction } from "../../../src/shared/utils/typeChecks.js";
  *   `shouldCommitConnection`; with `returnCommitResult` it resolves
  *   `{ applied, connection }`.
  *
+ * @property {(fields: object) => ?string} startTimelineTrace
+ *   Starts a persisted proxy-timeline trace.
+ * @property {(traceId: string, event: object) => void} recordTimelineEvent
+ *   Records one proxy-timeline event.
+ * @property {(traceId: string, fields: object) => void} finishTimelineTrace
+ *   Finishes a persisted proxy-timeline trace.
+ *
  * @property {() => Promise<object>} getSettings
  *   Resolves the stored settings merged with defaults.
  *
@@ -70,6 +77,9 @@ export const CHAT_CORE_RUNTIME_MEMBERS = Object.freeze([
   "getSettings",
   "resolveConnectionTimeoutMs",
   "formatRequestLine",
+  "startTimelineTrace",
+  "recordTimelineEvent",
+  "finishTimelineTrace",
 ]);
 
 /**

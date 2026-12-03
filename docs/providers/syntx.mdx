@@ -1,14 +1,13 @@
 ---
 title: "SYNTX API availability"
-description: Current verification status for the SYNTX API endpoint.
-
+description: Current verification status for the SYNTX native chat adapter.
 status: unreleased
 ---
 
-<Callout type="warn">Not yet available in this release: SYNTX.</Callout>
+<Callout type="warn">SYNTX is not yet available in this release.</Callout>
 
-SYNTX uses `https://api.syntx.ai/api/v1` for chat.
+A native chat leaf now connects the existing adapter and source model rows to the canonical executor. Public registry generation and final wiring remain pending, as does live qualification. Media is not activated by this work.
 
-A single unauthenticated GET to the pinned documented chat route, `https://api.syntx.ai/api/v1/chat/completions`, returned HTTP 404 on 2026-11-21. The available public SYNTX help pages describe in-app chatbot usage and request limits, not a third-party API credential or a supported external API endpoint. The public developer documentation host did not return a readable document during this check. No provider was implemented because the pinned API route returned 404 and a working, documented vendor API could not be established.
+The adapter follows the unofficial web-session flow in OmniRoute commit [c71f0065a7efe9230ec23b96a12253b050c4d7ad](https://github.com/cheaper-inference/OmniRoute/tree/c71f0065a7efe9230ec23b96a12253b050c4d7ad) (MIT), using a user-supplied SYNTX site JWT. This is not evidence of an officially supported API or current service compatibility; no live SYNTX request or account was used to qualify it.
 
-Sources: [SYNTX public help](https://docs.syntx.ai/en/%F0%9F%92%A1-Text/%F0%9F%92%A1-Text).
+A single unauthenticated GET to `https://api.syntx.ai/api/v1/chat/completions` returned HTTP 404 on 2026-11-21. That observation concerns only that request and route; the native adapter uses different chat and generate routes. The [SYNTX public help](https://docs.syntx.ai/en/%F0%9F%92%A1-Text/%F0%9F%92%A1-Text) describes in-app usage.

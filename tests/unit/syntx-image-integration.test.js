@@ -24,7 +24,7 @@ vi.mock("node:dns", async (importOriginal) => {
 import { handleImageGenerationCore } from "../../open-sse/handlers/imageGenerationCore.js";
 import { getImageEditAdapter, handleImageEditCore } from "../../open-sse/handlers/imageEditCore.js";
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
-import { syntxImageAdapter } from "../../open-sse/services/providerParity/native-syntx-media/index.js";
+import { buildSyntxVideoRequest, syntxImageAdapter } from "../../open-sse/services/providerParity/native-syntx-media/index.js";
 import { PROVIDER_MEDIA } from "../../open-sse/providers/index.js";
 import definition from "../../open-sse/providers/registry/syntx.js";
 
@@ -201,5 +201,118 @@ describe("SYNTX image dispatch", () => {
     expect(JSON.stringify([result, await result.response.text()])).not.toContain(jwt("a"));
     expect(submits()).toHaveLength(1);
     expect(net.globalFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("SYNTX reference inputs", () => {
+  const INLINE = "https://r2.syntx.ai/in/upload.png";
+  const SECOND = "https://cdn.example.com/second.png";
+
+  // Records every read of a secret field, so a refusal can prove none happened.
+  const watched = (name = "a") => {
+    const reads = vi.fn();
+    const { apiKey, ...rest } = account(name);
+    const credentials = Object.defineProperties(rest, {
+      accessToken: { enumerable: true, get: () => { reads("accessToken"); return undefined; } },
+      apiKey: { enumerable: true, get: () => { reads("apiKey"); return apiKey; } },
+    });
+    return { reads, credentials, token: apiKey };
+  };
+  const referenced = (body, credentials, model = "banana/nano-banana") => handleImageGenerationCore({
+    body: { prompt: PROMPT, ...body }, modelInfo: { provider: "syntx", model }, credentials,
+  });
+  const expectRefusedUnsent = (result, reads) => {
+    expect(result).toMatchObject({ success: false, status: 400 });
+    expect(result.acceptedJob).toBeUndefined();
+    expect(reads).not.toHaveBeenCalled();
+    expect(net.api).not.toHaveBeenCalled();
+    expect(net.globalFetch).not.toHaveBeenCalled();
+    expect(net.lookup).not.toHaveBeenCalled();
+  };
+
+  it("sends { url } object references to generation with the selected token", async () => {
+    upstream();
+    const own = watched("b");
+    const result = await referenced({
+      image_url: { url: REFERENCE },
+      image_urls: [{ url: ` ${SECOND} `, type: "image_url" }, REFERENCE],
+      images: [[{ url: DATA_PNG }]],
+    }, own.credentials);
+
+    expect(result.success).toBe(true);
+    expect(own.reads).toHaveBeenCalled();
+    expect(sent().map((call) => call.url).slice(0, 3)).toEqual([UPLOAD, CHATS, `${GENERATE}banana`]);
+    expect(sent().map((call) => call.headers.get("authorization"))).toEqual(sent().map(() => `Bearer ${own.token}`));
+    expect(JSON.parse(submits()[0].init.body).settings.image_url).toEqual([REFERENCE, SECOND, INLINE]);
+    expect(submits()).toHaveLength(1);
+  });
+
+  it("sends { url } object references to the edit adapter with the selected token", async () => {
+    upstream();
+    const own = watched("b");
+    const result = await syntxImageAdapter.edit({
+      model: "banana/nano-banana", jsonBody: { prompt: PROMPT, images: [{ url: REFERENCE, type: "image_url" }, { url: DATA_PNG }] }, credentials: own.credentials,
+    });
+
+    expect(result.success).toBe(true);
+    expect(sent().map((call) => call.headers.get("authorization"))).toEqual(sent().map(() => `Bearer ${own.token}`));
+    expect(JSON.parse(submits()[0].init.body).settings.image_url).toEqual([REFERENCE, INLINE]);
+  });
+
+  it.each([
+    ["a file_id object", { image: { file_id: "file-1" } }],
+    ["a file_id next to a valid string", { images: [REFERENCE, { file_id: "file-1" }] }],
+    ["an unknown object next to an upload", { images: [DATA_PNG, { id: "file-1" }] }],
+    ["both url and file_id", { image: { url: REFERENCE, file_id: "file-1" } }],
+    ["an unknown type", { image: { url: REFERENCE, type: "input_image" } }],
+    ["an unknown key", { image: { url: REFERENCE, mask: DATA_PNG } }],
+    ["a chat content part", { image: { type: "image_url", image_url: { url: REFERENCE } } }],
+    ["an empty object", { image_url: {} }],
+    ["an empty url", { image_url: { url: "  " } }],
+    ["a non-string url", { image_url: { url: [REFERENCE] } }],
+    ["a number", { image_urls: [REFERENCE, 7] }],
+    ["a boolean", { image: false }],
+    ["an empty string", { images: [REFERENCE, ""] }],
+    ["a null array item", { images: [REFERENCE, null] }],
+    ["a nested unknown object", { images: [[REFERENCE, { file_id: "file-1" }]] }],
+    ["a non-https object url", { image: { url: "http://cdn.example.com/a.png" } }],
+    ["a mask", { image: REFERENCE, mask: DATA_PNG }],
+    ["a top-level file_id", { file_id: "file-1" }],
+    ["top-level file_ids", { image: REFERENCE, file_ids: ["file-1"] }],
+  ])("refuses generation with %s before secrets or requests", async (_name, body) => {
+    upstream();
+    const own = watched();
+    expectRefusedUnsent(await referenced(body, own.credentials), own.reads);
+  });
+
+  it("refuses an object reference on a text-only model instead of billing text only", async () => {
+    upstream();
+    const own = watched();
+    expectRefusedUnsent(await referenced({ image: { url: REFERENCE } }, own.credentials, "flux/flux-pro"), own.reads);
+  });
+
+  it.each([
+    ["a JSON file_id source", { jsonBody: { prompt: PROMPT, images: [REFERENCE, { file_id: "file-1" }] } }],
+    ["a JSON mask", { jsonBody: { prompt: PROMPT, image: REFERENCE, mask: DATA_PNG } }],
+    ["a multipart mask", { formData: multipart({ mask: new Blob([PNG], { type: "image/png" }) }) }],
+    ["a multipart mask[]", { formData: multipart({ "mask[]": "mask-1" }) }],
+    ["a multipart file_id", { formData: multipart({ file_id: "file-1" }) }],
+    ["a multipart image_url", { formData: multipart({ image_url: REFERENCE }) }],
+    ["a multipart image_urls[]", { formData: multipart({ "image_urls[]": REFERENCE }) }],
+    ["an empty multipart image string", { formData: multipart({ images: "" }) }],
+  ])("refuses an edit adapter call with %s before secrets or requests", async (_name, input) => {
+    upstream();
+    const own = watched();
+    expectRefusedUnsent(await syntxImageAdapter.edit({ model: "banana/nano-banana", credentials: own.credentials, ...input }), own.reads);
+  });
+
+  // The video builder shares the collector: strings keep working, objects were never a video input.
+  it("keeps string video references and refuses objects instead of dropping them", () => {
+    const build = (extra) => buildSyntxVideoRequest("kling/kling-2.1", { prompt: PROMPT, ...extra });
+    expect(build({ image: REFERENCE, file_urls: [SECOND] }).plan).toEqual([{ url: REFERENCE }, { url: SECOND }]);
+    expect(build({ image: null, image_urls: [] }).plan).toEqual([]);
+    for (const extra of [{ image: { url: REFERENCE } }, { file_urls: [REFERENCE, { file_id: "file-1" }] }]) {
+      expect(() => build(extra)).toThrow(expect.objectContaining({ status: 400 }));
+    }
   });
 });

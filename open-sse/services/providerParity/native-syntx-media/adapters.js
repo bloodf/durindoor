@@ -7,8 +7,9 @@
 // an exact catalog row of the requested kind (the source defaults or passes
 // it through); an empty or oversized prompt; reference images that are
 // neither a bounded base64 data URL nor a public https URL (the source drops
-// them silently); references for a text-only model, more than the model
-// takes, or none for a model that needs one; an audio_url that is not public
+// them silently); any other reference shape, and image mask/file_id inputs;
+// references for a text-only model, more than the model takes, or none for a
+// model that needs one; an audio_url that is not public
 // https; response_format other than url/b64_json (speech: mp3 or none;
 // transcription: json or text); translations. After the send see ./job.js.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
@@ -24,12 +25,17 @@ import {
 } from "./http.js";
 import { runSyntxMediaJob, uploadSyntxReference } from "./job.js";
 import { applySyntxProviderRules, mapSyntxAudioSettings, mapSyntxImageSettings, mapSyntxVideoSettings } from "./providerOptions.js";
-import { isFunction, isNumber, isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
 
 export const SYNTX_MEDIA_RESPONSE_FORMATS = Object.freeze(["url", "b64_json"]);
 export const SYNTX_SPEECH_RESPONSE_FORMATS = Object.freeze(["mp3"]);
 export const SYNTX_TRANSCRIPTION_RESPONSE_FORMATS = Object.freeze(["json", "text"]);
 export const SYNTX_MISSING_JWT = "Missing SYNTX JWT — paste the Authorization Bearer token from syntx.ai";
+
+// Image inputs with no SYNTX counterpart: a JSON body field or a multipart part.
+const UNSUPPORTED_IMAGE_FIELDS = ["mask", "file_id", "file_ids"];
+// Multipart edits read files and strings from image/images only.
+const UNREAD_EDIT_PARTS = [...UNSUPPORTED_IMAGE_FIELDS, "image_url", "image_urls"].flatMap((field) => [field, `${field}[]`]);
 
 const DATA_URL_RE = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/i;
 const CORS = { "Access-Control-Allow-Origin": "*" };
@@ -68,9 +74,28 @@ function modelOf(model, kind) {
   return entry;
 }
 
-function collectStrings(value, into) {
-  if (isString(value) && value.trim()) into.push(value.trim());
-  else if (Array.isArray(value)) value.forEach((item) => collectStrings(item, into));
+/** The gateway's image-source object (imageEditCore): `{ url }`, optionally `type: "image_url"`. */
+function objectUrl(value) {
+  const known = isRecord(value) && Object.keys(value).every((key) => key === "url" || key === "type");
+  return known && (value.type === undefined || value.type === "image_url") ? value.url : undefined;
+}
+
+// Fork safety: a reference that cannot be sent refuses the request. Skipping it
+// would submit, and may bill, a generation without the caller's input.
+function collectReferences(value, into, { objects = false } = {}) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (item === null || item === undefined) throw reject("SYNTX reference lists cannot hold empty entries");
+      collectReferences(item, into, { objects });
+    }
+    return;
+  }
+  if (value === null || value === undefined) return;
+  const url = objects && !isString(value) ? objectUrl(value) : value;
+  if (!isString(url) || !url.trim()) {
+    throw reject(objects ? "SYNTX references must be URL or data URL strings, or { url } objects" : "SYNTX references must be URL or data URL strings");
+  }
+  into.push(url.trim());
 }
 
 /**
@@ -157,8 +182,11 @@ export function buildSyntxImageRequest(model, body, { files = [], requireReferen
   const prompt = promptOf(body?.prompt, "image generation");
   const responseFormat = responseFormatOf(body);
   const entry = modelOf(model, "image");
+  for (const field of UNSUPPORTED_IMAGE_FIELDS) {
+    if (body?.[field] != null) throw reject(`SYNTX image requests do not support ${field}`);
+  }
   const refs = [];
-  for (const field of ["image_url", "image_urls", "image", "images"]) collectStrings(body?.[field], refs);
+  for (const field of ["image_url", "image_urls", "image", "images"]) collectReferences(body?.[field], refs, { objects: true });
   const plan = planReferences(entry, refs, { mimePrefixes: ["image/"], files });
   if (requireReference && plan.length === 0) throw reject("Missing required field: image");
   return { entry, prompt, responseFormat, plan, settings: mapSyntxImageSettings(entry.aiName, entry.modelType, body ?? {}) };
@@ -192,6 +220,8 @@ async function runImage({ built, credentials, signal, log, options }) {
 
 async function editInputs(formData, jsonBody) {
   if (jsonBody) return { body: jsonBody, files: [] };
+  const unread = UNREAD_EDIT_PARTS.find((field) => formData?.has?.(field));
+  if (unread) throw reject(`SYNTX multipart image edits do not support ${unread}`);
   const body = {};
   for (const field of ["prompt", "size", "response_format", "quality", "aspect_ratio", "resolution"]) {
     const value = formData?.get?.(field);
@@ -248,7 +278,7 @@ export function buildSyntxVideoRequest(model, body) {
   const responseFormat = responseFormatOf(body);
   const entry = modelOf(model, "video");
   const refs = [];
-  for (const field of ["image", "image_url", "image_urls", "file_urls"]) collectStrings(body?.[field], refs);
+  for (const field of ["image", "image_url", "image_urls", "file_urls"]) collectReferences(body?.[field], refs);
   const plan = planReferences(entry, refs, { mimePrefixes: ["image/", "video/"] });
   let audioUrl;
   if (body?.audio_url !== undefined && body?.audio_url !== null) {

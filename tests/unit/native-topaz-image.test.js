@@ -1,4 +1,4 @@
-// Topaz Labs native image enhance adapter, staged and unregistered (#2034).
+// Topaz Labs native image enhance adapter, registered (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (handlers/imageGeneration.ts
@@ -79,13 +79,14 @@ beforeEach(() => {
   fetchImpl.mockClear();
 });
 
-// --- Isolated staging-state block: registration flips only these checks. ---
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing topaz registry entry unchanged", () => {
-    expect(getImageAdapter("topaz")).toBeNull();
-    expect(topazRegistry.models).toBeUndefined();
+// --- Public registration identity. ---
+describe("registered state", () => {
+  it("registers the guarded adapter and image model without opening edits", () => {
+    expect(getImageAdapter("topaz")).toBe(topazImageAdapter);
+    expect(topazRegistry.models).toEqual(TOPAZ_IMAGE_MODELS.map((model) => ({ ...model, kind: "image" })));
     expect(topazRegistry.imageConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave3-topaz-image");
   });
 });
 

@@ -181,7 +181,7 @@ describe("transport support per provider", () => {
     // AWS Polly declares the tts kind and its config, but no synthesis
     // handler exists, so the gateway cannot run it.
     expect(mediaTransportSupport("tts", "aws-polly")).toBe("unsupported");
-    expect(mediaTransportSupport("image", "topaz")).toBe("unsupported");
+    expect(mediaTransportSupport("image", "topaz")).toBe("supported");
     expect(mediaTransportSupport("embedding", "orcarouter")).toBe("unsupported");
   });
 
@@ -213,11 +213,11 @@ describe("discovery against the transport", () => {
 
   it("leaves out image rows of a provider without an image adapter", async () => {
     mocks.buildModelsList.mockResolvedValue([
-      entry("topaz/upscale", { kind: "image" }),
+      entry("topaz/topaz-enhance", { kind: "image" }),
       entry("fal-ai/fal-ai/flux/schnell", { kind: "image" })
     ]);
     const candidates = await listMediaRouteCandidates("image", {});
-    expect(candidates.map((m) => m.id)).toEqual(["fal-ai/fal-ai/flux/schnell"]);
+    expect(candidates.map((m) => m.id)).toEqual(["topaz/topaz-enhance", "fal-ai/fal-ai/flux/schnell"]);
   });
 
   it("keeps a row of a provider the registry does not describe", async () => {

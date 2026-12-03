@@ -1,3 +1,4 @@
+import { topazImageAdapter } from "../../services/providerParity/native-topaz-image/index.js";
 import { kieImageAdapter } from "../../services/providerParity/native-kie-video-image/index.js";
 import { createMediaRegistry, lookupMediaAdapter } from "../mediaRegistry.js";
 // Image provider adapter registry
@@ -40,6 +41,7 @@ import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
   kie: kieImageAdapter,
+  topaz: topazImageAdapter,
   openai: createOpenAIAdapter("openai"),
   // Dedicated adapter (OmniRoute #7108): MiniMax image_generation is not
   // OpenAI-compatible (aspect_ratio request, data.image_urls response).

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
+import registry from "../../open-sse/providers/registry/index.js";
+import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import definition from "../../open-sse/providers/registry/syntx.js";
 import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
 import { SYNTX_REGISTRY_MODELS } from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
@@ -15,6 +17,9 @@ describe("SYNTX native chat leaf", () => {
   it("dispatches selected credentials to the native flow without replay or stream leakage", async () => {
     expect(definition).toMatchObject({ id: "syntx", alias: "stx", serviceKinds: ["llm"], authType: "apikey", transport: { executor: "syntx" } });
     expect(definition.models).toEqual(SYNTX_REGISTRY_MODELS);
+    expect(registry.filter((entry) => entry.id === "syntx")).toEqual([definition]);
+    expect(PROVIDERS.syntx.executor).toBe("syntx");
+    expect(PROVIDER_MODELS.stx).toEqual(SYNTX_REGISTRY_MODELS);
     expect(hasSpecializedExecutor("syntx")).toBe(true);
     expect(getExecutor("stx")).toBe(executor);
     const calls = [];

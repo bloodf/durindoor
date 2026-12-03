@@ -4,7 +4,7 @@
  * MaxAI (#1202), Arena (#1198), ChatPlayground (#1163), Cloudflare AI Playground (#1167), Poe, g4f Gemini
  * (#1185), g4f NVIDIA (#1187), g4f Ollama (#1188) and g4f Pollinations (#1189).
  *
- * Not registered: SYNTX (#1234), MonsterAPI (#1208) and g4f Groq (#1186) have a dead upstream and only a doc;
+ * Not registered: MonsterAPI (#1208) and g4f Groq (#1186) have a dead upstream and only a doc;
  * PromptQL (#1228) moved to batch C.
  *
  * The production registry, executor map, cookie-import contract, extension table and picker are
@@ -86,6 +86,16 @@ describe("production registry contains each registered provider", () => {
     expect(claimed.map((candidate) => candidate.id)).toEqual([entry.id]);
   });
 
+  it("discovers SYNTX and its native executor", () => {
+    const entry = registry.find((candidate) => candidate.id === "syntx");
+    expect(entry).toMatchObject({ alias: "stx", transport: { executor: "syntx" } });
+    expect(PROVIDERS.syntx.executor).toBe("syntx");
+    expect(PROVIDER_MODELS.stx).toHaveLength(34);
+    expect(PROVIDER_MODELS.stx.some((model) => model.id === "claude-sonnet-4-6")).toBe(true);
+    expect(hasSpecializedExecutor("syntx")).toBe(true);
+    expect(getExecutor("stx")).toBe(getExecutor("syntx"));
+  });
+
   it("keeps Poe single: the staged entry replaced the generic OmniRoute cloud row", () => {
     expect(registry.filter((candidate) => candidate.id === "poe")).toHaveLength(1);
     expect(PROVIDERS.poe).toMatchObject({ messagesUrl: "https://api.poe.com/v1/messages", executor: "poe" });
@@ -97,7 +107,7 @@ describe("production registry contains each registered provider", () => {
   });
 
   it("leaves the dead-upstream providers unregistered", () => {
-    for (const id of ["syntx", "monsterapi", "g4f-groq"]) {
+    for (const id of ["monsterapi", "g4f-groq"]) {
       expect(registry.some((candidate) => candidate.id === id), id).toBe(false);
     }
   });

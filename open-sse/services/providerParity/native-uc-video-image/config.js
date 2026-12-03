@@ -1,4 +1,4 @@
-// UC Direct native image and video metadata, staged and not registered (#2034).
+// UC Direct native image and video metadata, registered on uc-direct (#2034).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // - open-sse/config/imageRegistryData.ts (`uc`: baseUrl
@@ -132,8 +132,8 @@ export const ucImageModel = (model) => UC_IMAGE_MODELS.find((m) => m.id === ucMo
 export const ucVideoModel = (model) => UC_VIDEO_MODELS.find((m) => m.id === ucModelId(model)) ?? null;
 
 /**
- * The media additions for open-sse/providers/registry/uc-direct.js. Staged
- * only: nothing reads it. The existing entry (transport, x-api-key raw auth,
+ * The media additions read by open-sse/providers/registry/uc-direct.js. The
+ * existing entry (transport, x-api-key raw auth,
  * modelsFetcher, passthroughModels, llm kind) is kept as is.
  */
 export const UC_PROVIDER_MEDIA_ADDITIONS = Object.freeze({

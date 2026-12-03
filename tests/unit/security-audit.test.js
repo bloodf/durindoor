@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach } from "vitest";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -55,8 +56,19 @@ function usageKeyExposureSources() {
   return { reporting, files: [...files], read: (file) => fs.readFileSync(file, "utf-8") };
 }
 
+/** Text of every traced usage module, appended to the facade source. */
+function tracedUsageSource() {
+  const { files, read } = usageKeyExposureSources();
+  return files.map((file) => `\n${read(file)}`).join("");
+}
+
 describe("AUDIT-002: API key masking", () => {
   it("source should contain maskApiKey function", () => {
+    const source = fs.readFileSync(
+      path.resolve(repoRoot, "src/lib/db/repos/usageRepo.js"),
+      "utf-8"
+    ) + tracedUsageSource();
+    expect(source).toContain("function maskApiKey");
     const { reporting, read } = usageKeyExposureSources();
     // The facade wires the history readers to the module that masks keys.
     expect(facadeModuleFor("getUsageHistory")).toBe(reporting);
@@ -132,44 +144,52 @@ describe("AUDIT-002: API key masking", () => {
   });
 
   it("getUsageStats should use apiKeyMasked in byApiKey entries", () => {
-    const { reporting, files, read } = usageKeyExposureSources();
-    const source = files.map(read).join("\n");
+    const source = fs.readFileSync(
+      path.resolve(repoRoot, "src/lib/db/repos/usageRepo.js"),
+      "utf-8"
+    ) + tracedUsageSource();
     // Both code paths (daily summary + 24h live) should use apiKeyMasked
     const maskedCount = (source.match(/apiKeyMasked/g) || []).length;
     expect(maskedCount).toBeGreaterThanOrEqual(4); // function def + 3 usage sites
 
-    // The byApiKey stats entries should use apiKeyMasked, not raw apiKey.
-    // Both regexes run against the module the facade actually serves stats from.
-    const statsSource = read(reporting);
+    // The byApiKey stats entries should use apiKeyMasked, not raw apiKey
     // Check the daily summary path
-    const dailyPath = statsSource.match(/stats\.byApiKey\[akKey\] = \{[^}]*apiKeyMasked[^}]*\}/);
+    const dailyPath = source.match(/stats\.byApiKey\[akKey\] = \{[^}]*apiKeyMasked[^}]*\}/);
     expect(dailyPath).not.toBeNull();
-    // The daily-summary bucket (keyed by statsKey) masks as well.
-    expect(statsSource.match(/stats\.byApiKey\[statsKey\] = \{[^}]*apiKeyMasked[^}]*\}/)).not.toBeNull();
     // Check the 24h live path
-    const livePath = statsSource.match(/stats\.byApiKey\[akKey\] = \{[^}]*apiKeyMasked[^}]*\}/g);
+    const livePath = source.match(/stats\.byApiKey\[akKey\] = \{[^}]*apiKeyMasked[^}]*\}/g);
     expect(livePath).not.toBeNull();
     expect(livePath.length).toBeGreaterThanOrEqual(1);
+    // Both patterns hold in the module the facade actually serves stats from.
+    const { reporting, read } = usageKeyExposureSources();
+    const statsSource = read(reporting);
+    expect(statsSource.match(/stats\.byApiKey\[akKey\] = \{[^}]*apiKeyMasked[^}]*\}/)).not.toBeNull();
+    // The daily-summary bucket (keyed by statsKey) masks as well.
+    expect(statsSource.match(/stats\.byApiKey\[statsKey\] = \{[^}]*apiKeyMasked[^}]*\}/)).not.toBeNull();
   });
 
   it("byApiKey object keys should use stable non-secret identities", () => {
-    const { reporting, files, read } = usageKeyExposureSources();
-    const identityModule = importedModuleFor(reporting, "fingerprintApiKey");
-    const liveIdentityModule = importedModuleFor(facadeModuleFor("getActiveRequests"), "loadPublicApiKeyIdentity");
-    expect(liveIdentityModule).toBe(identityModule);
-    const source = read(identityModule);
+    const source = fs.readFileSync(
+      path.resolve(repoRoot, "src/lib/db/repos/usageRepo.js"),
+      "utf-8"
+    ) + tracedUsageSource();
     // Registered keys use DB IDs; deleted keys use installation-salted HMACs
     // that cannot verify guesses without the private persisted salt.
     expect(source).toContain("function fingerprintApiKey");
     expect(source).toContain("function getPublicApiKeyIdentity");
     expect(source).toContain("`api-key:${keyInfo.id}`");
     expect(source).toContain("`api-key:${fingerprintApiKey(lookup, identitySalt)}`");
+    // Should NOT use raw r.apiKey directly in the aggregation key template.
+    expect(source).not.toContain("${r.apiKey}|${r.model}|${r.provider");
+    const { reporting, files, read } = usageKeyExposureSources();
+    const identityModule = importedModuleFor(reporting, "fingerprintApiKey");
+    const liveIdentityModule = importedModuleFor(facadeModuleFor("getActiveRequests"), "loadPublicApiKeyIdentity");
+    expect(liveIdentityModule).toBe(identityModule);
+    expect(read(identityModule)).toContain("function getPublicApiKeyIdentity");
+    expect(read(identityModule)).toContain("`api-key:${fingerprintApiKey(lookup, identitySalt)}`");
     // The stats reader resolves deleted keys through the same salted HMAC.
     expect(read(reporting)).toContain("`api-key:${fingerprintApiKey(lookup, identitySalt)}`");
-    // Should NOT use raw r.apiKey directly in the aggregation key template.
-    for (const file of [...files, usageRepoPath]) {
-      expect(read(file)).not.toContain("${r.apiKey}|${r.model}|${r.provider");
-    }
+    for (const file of files) expect(read(file)).not.toContain("${r.apiKey}|${r.model}|${r.provider");
   });
 });
 
@@ -177,6 +197,25 @@ describe("AUDIT-002: API key masking", () => {
 // AUDIT-003 (#1961): Proxy URL validation
 // ============================================================
 describe("AUDIT-003: Proxy URL validation", () => {
+  // applyOutboundProxyEnv records which proxy variables it set in a
+  // process-wide ownership map. Deleting a variable it still owns would make
+  // the module treat the next case's value as externally owned, so each case
+  // first releases this module's own values through the public API (values an
+  // operator set stay untouched and external), then restores the original env.
+  const PROXY_ENV_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NINE_ROUTER_PROXY_MANAGED",
+    "NINE_ROUTER_PROXY_URL", "NINE_ROUTER_NO_PROXY", "NO_PROXY"];
+  let originalProxyEnv;
+  beforeEach(async () => {
+    originalProxyEnv = Object.fromEntries(PROXY_ENV_NAMES.map((name) => [name, process.env[name]]));
+    const { applyOutboundProxyEnv } = await import("../../src/lib/network/outboundProxy.js");
+    applyOutboundProxyEnv({ outboundProxyEnabled: false });
+  });
+  afterEach(() => {
+    for (const [name, value] of Object.entries(originalProxyEnv)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
   beforeEach(() => {
     delete process.env.HTTP_PROXY;
     delete process.env.HTTPS_PROXY;
@@ -227,6 +266,16 @@ describe("AUDIT-003: Proxy URL validation", () => {
       outboundProxyUrl: "socks5://proxy.example.com:1080",
     });
     expect(process.env.ALL_PROXY).toBe("socks5://proxy.example.com:1080");
+  });
+
+  it("does not inherit proxy ownership from an earlier case", async () => {
+    vi.resetModules();
+    const { applyOutboundProxyEnv } = await import("../../src/lib/network/outboundProxy.js");
+    applyOutboundProxyEnv({
+      outboundProxyEnabled: true,
+      outboundProxyUrl: "socks4://proxy.example.com:1080",
+    });
+    expect(process.env.ALL_PROXY).toBe("socks4://proxy.example.com:1080");
   });
 
   it("should reject URLs with shell metacharacters (newline)", async () => {

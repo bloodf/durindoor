@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 // Account-backed voice lists read through the caller's provider-account scope;
 // the public list calls the configured server address, never the request Host.
@@ -16,6 +17,11 @@ vi.mock("open-sse/handlers/ttsCore.js", () => ({
   fetchElevenLabsVoices: async (apiKey) => (await fetch("https://elevenlabs.test/v1/voices", { headers: { "xi-api-key": apiKey } })).json().then((data) => data.voices),
 }));
 vi.mock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "cli-token" }));
+
+// The no-application-key row is an authenticated dashboard operator.
+vi.mock("@/lib/auth/dashboardSession", () => ({
+  verifyDashboardAuthToken: async (token) => token === "verified-dashboard-session",
+}));
 
 const routes = {
   minimax: await import("@/app/api/media-providers/tts/minimax/voices/route.js"),
@@ -35,7 +41,7 @@ const headers = {
   unscoped: { authorization: "Bearer key-unscoped" },
   admin: { authorization: "Bearer key-admin" },
   cli: { "x-9r-cli-token": "cli-token" },
-  none: {},
+  none: { cookie: "auth_token=verified-dashboard-session" },
 };
 const used = (fetchMock) => JSON.stringify(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.headers]));
 
@@ -59,7 +65,7 @@ describe.each(Object.keys(routes))("%s voice list", (provider) => {
     ];
     fetchMock.mockImplementation(async () => Response.json(upstream[provider]()));
   });
-  const get = (caller) => routes[provider].GET(new Request(`http://localhost/api/media-providers/tts/${provider}/voices`, { headers: headers[caller] }));
+  const get = (caller) => routes[provider].GET(new NextRequest(`http://localhost/api/media-providers/tts/${provider}/voices`, { headers: headers[caller] }));
 
   it.each([["scoped", "secret-second"], ["unscoped", "secret-first"], ["admin", "secret-first"], ["cli", "secret-first"], ["none", "secret-first"]])("reads as %s with %s", async (caller, secret) => {
     expect((await get(caller)).status).toBe(200);
@@ -78,17 +84,17 @@ describe("public voice list", () => {
   it.each([["20999", "http://127.0.0.1:20999"], [undefined, "http://127.0.0.1:20128"]])("calls the configured server address (PORT=%s)", async (port, origin) => {
     if (port) vi.stubEnv("PORT", port); else vi.stubEnv("PORT", "");
     fetchMock.mockImplementation(async () => Response.json({ byLang: {} }));
-    const response = await publicVoices.GET(new Request("http://attacker.example/v1/audio/voices?provider=minimax", { headers: { host: "attacker.example", ...headers.scoped } }));
+    const response = await publicVoices.GET(new Request("http://attacker.example/v1/audio/voices?provider=elevenlabs", { headers: { host: "attacker.example", ...headers.scoped } }));
     expect(response.status).toBe(200);
     const [url, init] = fetchMock.mock.calls[0];
     expect(new URL(url).origin).toBe(origin);
-    expect(new URL(url).pathname).toBe("/api/media-providers/tts/minimax/voices");
+    expect(new URL(url).pathname).toBe("/api/media-providers/tts/elevenlabs/voices");
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer key-scoped");
   });
 
   it("forwards a query key as a query key so scope still applies", async () => {
     fetchMock.mockImplementation(async () => Response.json({ voices: [] }));
-    await publicVoices.GET(new Request("http://localhost/v1/audio/voices?provider=minimax&lang=en&key=key-scoped"));
+    await publicVoices.GET(new Request("http://localhost/v1/audio/voices?provider=elevenlabs&lang=en&key=key-scoped"));
     const [url, init] = fetchMock.mock.calls[0];
     expect(new URL(url).searchParams.get("key")).toBe("key-scoped");
     expect(new URL(url).searchParams.get("lang")).toBe("en");

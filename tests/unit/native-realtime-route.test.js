@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(), getApiKeyByKey: vi.fn(), getApiKeyUsageLimitStatus: vi.fn(), saveRequestUsage: vi.fn(),
   resolveClientApiKey: vi.fn(), getProviderCredentialsWithQuotaPreflight: vi.fn(),
   enforceApiKeyModelPolicy: vi.fn(), getModelInfo: vi.fn(), registry: [],
+  getBillingEpoch: vi.fn(), readNativeResourceOwner: vi.fn(), proxyAwareFetch: vi.fn(),
 }));
 vi.mock("@/lib/localDb", () => ({ getSettings: mocks.getSettings, getApiKeyByKey: mocks.getApiKeyByKey, getApiKeyUsageLimitStatus: mocks.getApiKeyUsageLimitStatus, saveRequestUsage: mocks.saveRequestUsage }));
 vi.mock("@/sse/services/auth", () => ({ resolveClientApiKey: mocks.resolveClientApiKey, getProviderCredentialsWithQuotaPreflight: mocks.getProviderCredentialsWithQuotaPreflight }));
@@ -14,14 +15,177 @@ vi.mock("@/sse/services/apiKeyPolicy", async (importOriginal) => ({ ...await imp
 vi.mock("@/sse/services/model", () => ({ getModelInfo: mocks.getModelInfo }));
 vi.mock("open-sse/config/providerModels", () => ({ PROVIDER_ID_TO_ALIAS: {}, getModelQuotaFamily: vi.fn(), getModelUpstreamId: (_provider, model) => model }));
 vi.mock("open-sse/providers/registry/index.js", () => ({ default: mocks.registry }));
+vi.mock("@/lib/db/repos/usageRepo.js", async (importOriginal) => ({ ...await importOriginal(), getBillingEpoch: mocks.getBillingEpoch }));
+vi.mock("@/sse/services/nativeResourceOwners.js", () => ({ readNativeResourceOwner: mocks.readNativeResourceOwner, createNativeResourceOwner: vi.fn() }));
+vi.mock("open-sse/utils/proxyFetch.js", async (importOriginal) => ({ ...await importOriginal(), proxyAwareFetch: mocks.proxyAwareFetch }));
 
 const require = createRequire(import.meta.url);
 const { createControlProof, createRealtimeOperatorProof, verifyRealtimeOperatorProof } = require("../../src/mitm/controlProof.js");
 const { POST } = await import("../../src/app/api/v1/realtime/native/route.js");
+const { resolveCredentialProxyOptions } = await import("../../open-sse/services/oauthCredentialManager.js");
 
 function request(headers = {}, body = { model: "openai/gpt-realtime-2.1", path: "/v1/realtime" }) {
   return new Request("http://localhost/api/v1/realtime/native", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 }
+
+describe("MiniMax native WebSocket voice ownership (#2814)", () => {
+  const MINIMAX_PATH = "/v1/native/minimax/ws/v1/t2a_v2";
+  const record = (resourceId, ownerId, extra = {}) => ({ provider: "minimax", connectionId: "conn-a", resourceId, ownerId, billingEpoch: "epoch-a", ...extra });
+  const catalog = (ids) => new Response(JSON.stringify({ system_voice: ids.map((voice_id) => ({ voice_id })), base_resp: { status_code: 0 } }), { status: 200 });
+  let credentials;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DURINDOOR_CONTROL_PROOF_SECRET = "a".repeat(64);
+    mocks.registry.length = 0;
+    mocks.registry.push({ id: "minimax", models: [{ id: "speech-2.8-hd", kind: "tts" }] });
+    mocks.getSettings.mockResolvedValue({ requireApiKey: true });
+    mocks.resolveClientApiKey.mockResolvedValue({ apiKey: "gateway-key", auth: { ok: true, stored: true, apiKeyId: "key-a", billingEpoch: "epoch-a" } });
+    mocks.enforceApiKeyModelPolicy.mockResolvedValue(null);
+    mocks.getModelInfo.mockResolvedValue({ provider: "minimax", model: "speech-2.8-hd" });
+    mocks.getApiKeyByKey.mockResolvedValue(null);
+    mocks.getApiKeyUsageLimitStatus.mockResolvedValue({ exceeded: false });
+    mocks.saveRequestUsage.mockResolvedValue(true);
+    mocks.getBillingEpoch.mockResolvedValue("epoch-a");
+    mocks.readNativeResourceOwner.mockResolvedValue(null);
+    mocks.proxyAwareFetch.mockImplementation(async () => catalog(["male-qn-qingse"]));
+    credentials = { connectionId: "conn-a", apiKey: "minimax-selected-secret", providerSpecificData: {
+      connectionProxyEnabled: true, connectionProxyUrl: "http://user:private-proxy-secret@127.0.0.1:9000", strictProxy: true, disableEnvProxy: true
+    } };
+    mocks.getProviderCredentialsWithQuotaPreflight.mockResolvedValue(credentials);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (previousControlSecret === undefined) delete process.env.DURINDOOR_CONTROL_PROOF_SECRET;
+    else process.env.DURINDOOR_CONTROL_PROOF_SECRET = previousControlSecret;
+  });
+
+  async function admit({ headers = {}, body = {} } = {}) {
+    const proof = createControlProof({ method: "POST", pathname: "/api/v1/realtime/native", remotePort: 43210 });
+    const result = await POST(request({ "x-9r-owner-port": "43210", "x-9r-owner-proof": proof, "x-9r-realtime-client-key": "gateway-key", ...headers },
+      { model: "minimax/speech-2.8-hd", path: MINIMAX_PATH, connectionId: "conn-a", ...body }));
+    return result;
+  }
+  async function prepared(options) {
+    const result = await admit(options);
+    expect(result.status).toBe(200);
+    const text = await result.text();
+    expect(text).not.toContain("minimax-selected-secret");
+    return handoff.consumeNativeRealtimeHandoff(JSON.parse(text).handoffId);
+  }
+  const live = () => new AbortController().signal;
+
+  it("returns a mandatory frame authorization callback only for MiniMax native sockets", async () => {
+    const native = await prepared();
+    expect(native.requireClientFrameAuthorization).toBe(true);
+    expect(native.authorizeClientFrame).toBeTypeOf("function");
+    expect(native.authorization).toBe(["Bearer", "minimax-selected-secret"].join(" "));
+    expect(native.wsUrl).toBe("wss://api.minimax.io/ws/v1/t2a_v2");
+
+    mocks.registry.length = 0;
+    mocks.registry.push({ id: "openai", models: [{ id: "gpt-realtime-2.1", kind: "realtime" }], realtimeConfig: { authScheme: "Bearer", protocols: { realtime: { wsUrl: "wss://api.openai.com/v1/realtime", modelInQuery: true } } } });
+    mocks.getModelInfo.mockResolvedValue({ provider: "openai", model: "gpt-realtime-2.1" });
+    const openai = await prepared({ body: { model: "openai/gpt-realtime-2.1", path: "/v1/realtime" } });
+    expect(openai).not.toHaveProperty("authorizeClientFrame");
+    expect(openai).not.toHaveProperty("requireClientFrameAuthorization");
+  });
+
+  it("refuses a voice recorded for another owner on the selected connection without any network call", async () => {
+    const native = await prepared();
+    mocks.readNativeResourceOwner.mockResolvedValue(record("voice-b", "key-b"));
+    await expect(native.authorizeClientFrame('{"event":"task_start","voice_setting":{"voice_id":"voice-b"}}', { signal: live() })).rejects.toMatchObject({ status: 403 });
+    expect(mocks.readNativeResourceOwner).toHaveBeenCalledWith("minimax", "conn-a", "voice-b");
+    expect(mocks.proxyAwareFetch).not.toHaveBeenCalled();
+  });
+
+  it("does not accept a record from another connection as ownership on the selected one", async () => {
+    const native = await prepared();
+    mocks.readNativeResourceOwner.mockResolvedValue(record("voice-a", "key-a", { connectionId: "conn-b" }));
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"voice-a"}}', { signal: live() })).rejects.toMatchObject({ status: 403, code: "voice_owner_unknown" });
+    expect(mocks.readNativeResourceOwner).toHaveBeenCalledWith("minimax", "conn-a", "voice-a");
+  });
+
+  it("allows the caller's own recorded voice in the admitted epoch", async () => {
+    const native = await prepared();
+    mocks.readNativeResourceOwner.mockResolvedValue(record("voice-a", "key-a"));
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"voice-a"}}', { signal: live() })).resolves.toBeUndefined();
+    expect(mocks.proxyAwareFetch).not.toHaveBeenCalled();
+  });
+
+  it("checks system voices with the selected secret, egress and live relay signal", async () => {
+    const native = await prepared();
+    const signal = live();
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"male-qn-qingse"}}', { signal })).resolves.toBeUndefined();
+    expect(mocks.proxyAwareFetch).toHaveBeenCalledOnce();
+    const [url, init, proxyOptions] = mocks.proxyAwareFetch.mock.calls[0];
+    expect(String(url)).toBe("https://api.minimax.io/v1/get_voice");
+    expect(init.headers.get("authorization")).toBe(["Bearer", "minimax-selected-secret"].join(" "));
+    expect(init.signal).toBe(signal);
+    expect(proxyOptions).toEqual(resolveCredentialProxyOptions(credentials));
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"not-a-system-voice"}}', { signal })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rejects a stale epoch observed after a delayed catalog read", async () => {
+    const native = await prepared();
+    mocks.proxyAwareFetch.mockImplementation(async () => {
+      mocks.getBillingEpoch.mockResolvedValue("epoch-b");
+      return catalog(["male-qn-qingse"]);
+    });
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"male-qn-qingse"}}', { signal: live() })).rejects.toMatchObject({ status: 403, code: "billing_epoch_stale" });
+  });
+
+  it("fences every frame on the immutable admission epoch, even without a voice_id", async () => {
+    const admission = { ok: true, stored: true, apiKeyId: "key-a", billingEpoch: "epoch-a" };
+    mocks.resolveClientApiKey.mockResolvedValue({ apiKey: "gateway-key", auth: admission });
+    mocks.getProviderCredentialsWithQuotaPreflight.mockImplementation(async () => { admission.billingEpoch = "epoch-b"; return credentials; });
+    const native = await prepared();
+    await expect(native.authorizeClientFrame('{"event":"task_continue","text":"hi"}', { signal: live() })).resolves.toBeUndefined();
+    mocks.getBillingEpoch.mockResolvedValue("epoch-b");
+    await expect(native.authorizeClientFrame('{"event":"task_continue","text":"hi"}', { signal: live() })).rejects.toMatchObject({ status: 403, code: "billing_epoch_stale" });
+    expect(mocks.readNativeResourceOwner).not.toHaveBeenCalled();
+  });
+
+  it("grants canonical operator authority only through the operator proof", async () => {
+    mocks.resolveClientApiKey.mockResolvedValue({ apiKey: null, auth: { ok: false, reason: "missing", billingEpoch: "epoch-a" } });
+    const operatorExpiresAt = Date.now() + 5_000;
+    const operatorProof = createRealtimeOperatorProof({ model: "minimax/speech-2.8-hd", path: MINIMAX_PATH, expiresAt: operatorExpiresAt });
+    const native = await prepared({ headers: { "x-9r-realtime-client-key": "", "x-9r-realtime-operator-proof": operatorProof }, body: { operatorExpiresAt } });
+    mocks.readNativeResourceOwner.mockResolvedValue(record("voice-b", "key-b"));
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"voice-b"}}', { signal: live() })).resolves.toBeUndefined();
+
+    const denied = await admit({ headers: { "x-9r-realtime-client-key": "" } });
+    expect(denied.status).toBe(401);
+  });
+
+  it("never turns an API key without identity into an operator or local owner", async () => {
+    mocks.resolveClientApiKey.mockResolvedValue({ apiKey: "gateway-key", auth: { ok: true, stored: true, apiKeyId: undefined, billingEpoch: "epoch-a" } });
+    const result = await admit();
+    expect(result.status).toBe(403);
+    expect(mocks.getProviderCredentialsWithQuotaPreflight).not.toHaveBeenCalled();
+    mocks.resolveClientApiKey.mockResolvedValue({ apiKey: "gateway-key", auth: { ok: true, operator: true, billingEpoch: "epoch-a" } });
+    expect((await admit()).status).toBe(403);
+  });
+
+  it("checks every raw duplicate, escaped and case-variant reference and caps unique references", async () => {
+    const native = await prepared();
+    mocks.readNativeResourceOwner.mockImplementation(async (_provider, _connection, id) => id === "voice-b" ? record("voice-b", "key-b") : record(id, "key-a"));
+    const raw = String.raw`{"voice_setting":{"voice_id":"voice-a","voice_id":"voice-b","VOICE_ID":"voice-a"}}`;
+    await expect(native.authorizeClientFrame(raw, { signal: live() })).rejects.toMatchObject({ status: 403 });
+    expect(mocks.readNativeResourceOwner.mock.calls.map(([, , id]) => id)).toEqual(["voice-a", "voice-b"]);
+    const many = JSON.stringify({ items: Array.from({ length: 17 }, (_, index) => ({ voice_id: `voice-${index}` })) });
+    await expect(native.authorizeClientFrame(many, { signal: live() })).rejects.toMatchObject({ status: 400 });
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":7}}', { signal: live() })).rejects.toMatchObject({ status: 400 });
+    await expect(native.authorizeClientFrame("{not json", { signal: live() })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("fails with the relay's cancellation instead of a completed control request", async () => {
+    const native = await prepared();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(native.authorizeClientFrame('{"voice_setting":{"voice_id":"male-qn-qingse"}}', { signal: controller.signal })).rejects.toMatchObject({ status: 499 });
+    expect(mocks.proxyAwareFetch).not.toHaveBeenCalled();
+  });
+});
 
 describe("native realtime credential boundary", () => {
   beforeEach(() => {

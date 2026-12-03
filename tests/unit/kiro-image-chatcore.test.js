@@ -26,7 +26,7 @@ vi.mock("../../open-sse/handlers/chatCore/proxyTimeline.js", () => ({
   startTrace: vi.fn(), record: vi.fn(), finishTrace: vi.fn(),
 }));
 
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 
 beforeEach(() => {

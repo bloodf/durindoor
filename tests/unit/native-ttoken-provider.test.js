@@ -24,7 +24,7 @@ import { getModelInfoCore } from "../../open-sse/services/model.js";
 import { isAutoComboId } from "../../open-sse/services/autoComboResolver.js";
 import { checkFallbackError } from "../../open-sse/services/accountFallback.js";
 import { clearLiveModelLimitsCache, resolveLiveOpenAIModels } from "../../open-sse/services/liveModelLimits.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";

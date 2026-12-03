@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { parseSSEToOpenAIResponse } from "../../open-sse/handlers/chatCore/sseToJsonHandler.js";
@@ -13,7 +14,7 @@ describe("Mistral non-stream reasoning (#5510)", () => {
   it("serializes normalized content even when the stream chunk already has all standard fields", async () => {
     const chunk = { id: "chatcmpl-12345678", object: "chat.completion.chunk", created: 1, model: "test", choices: [{ index: 0, delta: { content: parts }, finish_reason: null }] };
     const input = new Response(frame(chunk) + frame({ ...chunk, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + "data: [DONE]\n\n");
-    const out = await new Response(input.body.pipeThrough(createSSEStream({ mode: "passthrough", provider: "mistral", targetFormat: FORMATS.OPENAI }))).text();
+    const out = await new Response(input.body.pipeThrough(createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", provider: "mistral", targetFormat: FORMATS.OPENAI }))).text();
     expect(JSON.parse(out.split("\n").find((line) => line.startsWith("data: {" )).slice(6)).choices[0].delta).toMatchObject({ content: "answer", reasoning_content: "thought" });
   });
   it("does not reintroduce rejected reasoning history after model injection", () => {
@@ -29,7 +30,7 @@ describe("Mistral non-stream reasoning (#5510)", () => {
 
   it("normalizes a JSON completion before returning it", async () => {
     const response = { id: "test", model: "test", choices: [{ index: 0, message: { role: "assistant", content: parts }, finish_reason: "stop" }] };
-    const result = await handleNonStreamingResponse({ providerResponse: Response.json(response), provider: "mistral", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, body: { messages: [] }, stream: false, requestStartTime: Date.now(), connectionId: "test", trackDone: vi.fn(), appendLog: vi.fn(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, onRequestSuccess: vi.fn(async () => {}) });
+    const result = await handleNonStreamingResponse({ runtime: chatCoreRuntime, providerResponse: Response.json(response), provider: "mistral", model: "test", sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI, body: { messages: [] }, stream: false, requestStartTime: Date.now(), connectionId: "test", trackDone: vi.fn(), appendLog: vi.fn(), reqLogger: { logProviderResponse: vi.fn(), logConvertedResponse: vi.fn() }, onRequestSuccess: vi.fn(async () => {}) });
     expect((await result.response.json()).choices[0].message).toMatchObject({ content: "answer", reasoning_content: "thought" });
   });
 });

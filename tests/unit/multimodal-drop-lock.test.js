@@ -11,7 +11,7 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
   maskSensitiveUrl: (value) => value,
   createRequestLogger: async () => ({ logClientRawRequest() {}, logRawRequest() {}, logTargetRequest() {}, logProviderResponse() {}, logConvertedResponse() {}, logError() {} }),
 }));
-const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 describe.each([false, true])("original audio rejection before modality stripping (stream=%s)", (stream) => {
   const audio = { type: "input_audio", input_audio: { data: "QUJD", format: "wav" } };

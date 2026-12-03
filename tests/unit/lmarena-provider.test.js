@@ -10,7 +10,7 @@ vi.mock("../../open-sse/executors/index.js", async (importOriginal) => { const o
 import entry, { cookieCaptureProfile } from "../../open-sse/providers/registry/lmarena.js";
 import { validateLmarenaSession } from "../../open-sse/executors/lmarena.js";
 import { getProviderModels } from "../../open-sse/config/providerModels.js";
-import { handleChatCore } from "../../open-sse/handlers/chatCore.js";
+import { handleAppChatCore as handleChatCore } from "../../src/sse/services/chatCoreRuntime.js";
 import { probeRegistryProvider } from "../../src/app/api/providers/providerProbe.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
 const cookieA = "arena-auth-prod-v1=synthetic-session-a";

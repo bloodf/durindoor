@@ -1,3 +1,4 @@
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 // OmniRoute #18377: a forced-streaming upstream can answer a non-streaming
 // client with one complete JSON response document (chat completion, Responses
 // object, Claude message or a structured error) labelled `text/event-stream`,
@@ -177,7 +178,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
     expect(body.trimStart().startsWith("{")).toBe(true);
 
     const options = nonStreamingOptions(providerResponse);
-    const result = await handleNonStreamingResponse(options);
+    const result = await handleNonStreamingResponse({ ...(options), runtime: chatCoreRuntime });
 
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
@@ -192,17 +193,17 @@ describe("non-streaming route: a complete JSON document under the event-stream m
 
   it("reads the provider body exactly once", async () => {
     const result = await handleNonStreamingResponse(
-      nonStreamingOptions(singleReadResponse(JSON.stringify(CHAT_DOC)))
+      { ...(nonStreamingOptions(singleReadResponse(JSON.stringify(CHAT_DOC)))), runtime: chatCoreRuntime }
     );
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("documented answer");
   });
 
   it("serves a Responses document to a Responses client", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions(
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(
       eventStreamMediaType(JSON.stringify(RESPONSES_DOC)),
       { sourceFormat: FORMATS.OPENAI_RESPONSES, targetFormat: FORMATS.OPENAI_RESPONSES }
-    ));
+    )), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
     expect(clientBody.object).toBe("response");
@@ -210,10 +211,10 @@ describe("non-streaming route: a complete JSON document under the event-stream m
   });
 
   it("serves a Claude message document to a Claude client", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions(
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(
       eventStreamMediaType(JSON.stringify(CLAUDE_DOC)),
       { sourceFormat: FORMATS.CLAUDE, targetFormat: FORMATS.CLAUDE }
-    ));
+    )), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
     expect(clientBody.type).toBe("message");
@@ -222,10 +223,10 @@ describe("non-streaming route: a complete JSON document under the event-stream m
   });
 
   it("serves a Claude message document to a chat client", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions(
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(
       eventStreamMediaType(JSON.stringify(CLAUDE_DOC)),
       { sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.CLAUDE }
-    ));
+    )), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
     expect(clientBody.choices[0].message.content).toBe("documented answer");
@@ -235,7 +236,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
     const options = nonStreamingOptions(eventStreamMediaType(JSON.stringify({
       error: { message: "Rate limit reached", status: 429 },
     })));
-    const result = await handleNonStreamingResponse(options);
+    const result = await handleNonStreamingResponse({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.status).toBe(429);
     expect(result.error).toBe("Rate limit reached");
@@ -245,7 +246,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
 
   it("keeps real event streams on the event-stream path", async () => {
     const sse = `data: ${JSON.stringify({ id: "sse", model: "test-model", choices: [{ index: 0, delta: { content: "streamed answer" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
-    const result = await handleNonStreamingResponse(nonStreamingOptions(eventStreamMediaType(sse)));
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(eventStreamMediaType(sse))), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("streamed answer");
   });
@@ -257,7 +258,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
     ["a document followed by garbage", `${JSON.stringify(CHAT_DOC)}\ngarbage`],
   ])("still fails %s as an invalid event stream", async (_label, body) => {
     const options = nonStreamingOptions(eventStreamMediaType(body));
-    const result = await handleNonStreamingResponse(options);
+    const result = await handleNonStreamingResponse({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.status).toBe(502);
     expect(result.error).toBe(INVALID_SSE);
@@ -266,10 +267,10 @@ describe("non-streaming route: a complete JSON document under the event-stream m
   });
 
   it("synthesises client SSE from the document when the client asked for a stream", async () => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions(
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(
       eventStreamMediaType(JSON.stringify(CHAT_DOC)),
       { streamToClient: true }
-    ));
+    )), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect(result.response.headers.get("content-type")).toBe("text/event-stream");
     expect(await result.response.text()).toContain("documented answer");
@@ -279,10 +280,10 @@ describe("non-streaming route: a complete JSON document under the event-stream m
     ["a Claude message", CLAUDE_DOC, { sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.CLAUDE }],
     ["a Responses object", RESPONSES_DOC, { sourceFormat: FORMATS.OPENAI, targetFormat: FORMATS.OPENAI_RESPONSES }],
   ])("synthesises client SSE from %s", async (_label, doc, formats) => {
-    const result = await handleNonStreamingResponse(nonStreamingOptions(
+    const result = await handleNonStreamingResponse({ ...(nonStreamingOptions(
       eventStreamMediaType(JSON.stringify(doc)),
       { streamToClient: true, ...formats }
-    ));
+    )), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect(result.response.headers.get("content-type")).toBe("text/event-stream");
     expect(await result.response.text()).toContain("documented answer");
@@ -292,7 +293,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
     const controller = new AbortController();
     controller.abort();
     const options = nonStreamingOptions(eventStreamMediaType(JSON.stringify(CHAT_DOC)), { signal: controller.signal });
-    const result = await handleNonStreamingResponse(options);
+    const result = await handleNonStreamingResponse({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.status).toBe(499);
     expect(options.onRequestSuccess).not.toHaveBeenCalled();
@@ -302,7 +303,7 @@ describe("non-streaming route: a complete JSON document under the event-stream m
 describe("forced-streaming route: a complete JSON document under the event-stream media type", () => {
   it("serves a chat completion document as the non-stream response", async () => {
     const options = forcedOptions(eventStreamMediaType(JSON.stringify(CHAT_DOC)));
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
     expect(clientBody.choices[0].message.content).toBe("documented answer");
@@ -316,7 +317,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
       sourceFormat: FORMATS.OPENAI_RESPONSES,
       targetFormat: FORMATS.OPENAI_RESPONSES,
     });
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     const clientBody = await result.response.json();
     expect(clientBody.object).toBe("response");
@@ -328,7 +329,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
       provider: "codex",
       targetFormat: FORMATS.OPENAI_RESPONSES,
     });
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("documented answer");
   });
@@ -337,7 +338,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
     const options = forcedOptions(eventStreamMediaType(JSON.stringify(CLAUDE_DOC)), {
       targetFormat: FORMATS.CLAUDE,
     });
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("documented answer");
   });
@@ -346,7 +347,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
     const options = forcedOptions(eventStreamMediaType(JSON.stringify({
       error: { message: "Rate limit reached", status: 429 },
     })));
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.status).toBe(429);
     expect(result.error).toBe("Rate limit reached");
@@ -360,7 +361,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
     ["a document followed by garbage", `${JSON.stringify(CHAT_DOC)}\ngarbage`],
   ])("still fails %s as an invalid event stream", async (_label, body) => {
     const options = forcedOptions(eventStreamMediaType(body));
-    const result = await handleForcedSSEToJson(options);
+    const result = await handleForcedSSEToJson({ ...(options), runtime: chatCoreRuntime });
     expect(result.success).toBe(false);
     expect(result.status).toBe(502);
     expect(result.error).toBe(INVALID_SSE);
@@ -370,7 +371,7 @@ describe("forced-streaming route: a complete JSON document under the event-strea
 
   it("keeps real event streams on the event-stream path", async () => {
     const sse = `data: ${JSON.stringify({ id: "sse", model: "test-model", choices: [{ index: 0, delta: { content: "streamed answer" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
-    const result = await handleForcedSSEToJson(forcedOptions(eventStreamMediaType(sse)));
+    const result = await handleForcedSSEToJson({ ...(forcedOptions(eventStreamMediaType(sse))), runtime: chatCoreRuntime });
     expect(result.success).toBe(true);
     expect((await result.response.json()).choices[0].message.content).toBe("streamed answer");
   });

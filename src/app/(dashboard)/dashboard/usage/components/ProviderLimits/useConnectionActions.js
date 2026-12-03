@@ -6,9 +6,10 @@ import { getQuotaCache, QUOTA_CACHE_KEY, reconcileConnectionsPage } from "./util
 /**
  * Row actions: limit resets, reset-credit details, delete, enable/disable, credential refresh and Ultrafast.
  *
- * Transport uses the shared JSON client. It rejects HTTP failures with `error.body` set (possibly null);
- * transport failures have no `error.body`. Each action keeps its own message priority on top of that.
- * Bodiless requests pass `defaultHeaders: false`, so they send no Content-Type.
+ * Transport uses the shared JSON client, except limit resets (see handleResetLimit). It rejects HTTP
+ * failures with `error.body` set (possibly null); transport failures have no `error.body`. Each action
+ * keeps its own message priority on top of that. Bodiless requests pass `defaultHeaders: false`, so they
+ * send no Content-Type.
  */
 export function useConnectionActions({
   fetchConnections,
@@ -40,16 +41,20 @@ export function useConnectionActions({
       setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
       try {
-        try {
-          if (provider === "claude") {
-            await api.post(`/api/usage/${connectionId}/claude-reset`, { grantId });
-          } else {
-            await api.post(`/api/usage/${connectionId}/codex-reset-credits`, undefined, { defaultHeaders: false });
-          }
-        } catch (error) {
-          if (error.body === undefined) throw error;
-          const { message, error: detail, code } = error.body ?? {};
-          throw new Error(message || detail || code || "Failed to reset limit");
+        // Raw fetch on purpose: an unreadable body falls back to {} (generic label), while a JSON null
+        // error body fails on property access and surfaces that TypeError. The shared client's mutation
+        // verbs parse both to null and have no parse fallback option, so they cannot keep this split.
+        const response = provider === "claude" ?
+        await fetch(`/api/usage/${connectionId}/claude-reset`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grantId })
+        }) :
+        await fetch(`/api/usage/${connectionId}/codex-reset-credits`, { method: "POST" });
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(result.message || result.error || result.code || "Failed to reset limit");
         }
 
         await fetchQuota(connectionId, provider, { force: true });
@@ -67,9 +72,17 @@ export function useConnectionActions({
     setResetCreditsState({ connection, loading: true, error: null, data: null });
     const generation = modalGeneration.current;
     try {
-      const result = (await api.get(`/api/usage/${connection.id}/codex-reset-credits`, {
-        cache: "no-store", defaultHeaders: false, jsonParseFallback: {}
-      })) ?? {};
+      // Only parse failures (including empty 204/205 bodies) fall back to {}. A JSON null body stays
+      // null, so reading it below fails into the error state, as with the original raw fetch.
+      let result;
+      try {
+        result = await api.get(`/api/usage/${connection.id}/codex-reset-credits`, {
+          cache: "no-store", defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {}
+        });
+      } catch (error) {
+        if (error.body === undefined) throw error;
+        throw new Error(error.body.error || error.body.message || "Failed to load Codex reset credits");
+      }
       const credits = Array.isArray(result.credits) ? [...result.credits] : [];
       credits.sort((a, b) => {
         const aTime = a.expiresAt ? new Date(a.expiresAt).getTime() : Number.POSITIVE_INFINITY;
@@ -80,8 +93,7 @@ export function useConnectionActions({
       setResetCreditsState({ connection, loading: false, error: null, data: { kind: "codex", ...result, credits } });
     } catch (error) {
       if (generation !== modalGeneration.current) return;
-      const message = error.body === undefined ? error.message : error.body?.error || error.body?.message;
-      setResetCreditsState({ connection, loading: false, error: message || "Failed to load Codex reset credits", data: null });
+      setResetCreditsState({ connection, loading: false, error: error.message || "Failed to load Codex reset credits", data: null });
     }
   }, [setResetCreditsState]);
 

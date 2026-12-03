@@ -146,13 +146,18 @@ export default function ProviderLimits() {
           params.set("provider", providerFilter);
         }
 
-        // The strict list parser must reject even empty 204/205 responses; api.get skips those bodies.
-        const response = await fetch(
-          `/api/providers/client?${params.toString()}`
-        );
-        if (!response.ok) throw new Error("Failed to fetch connections");
-
-        const data = await response.json();
+        // The shared client formerly could not express this list's policy. Status comes first
+        // (failed bodies stay unread, with a fixed label), and every successful body, including
+        // 204/205, must parse as JSON so an empty reply is never taken for an empty list.
+        const data = await api.get(`/api/providers/client?${params.toString()}`, {
+          defaultHeaders: false,
+          strictJson: true,
+          parseEmptyJson: true,
+          skipErrorBody: true
+        }).catch((error) => {
+          if (error.status !== undefined) throw new Error("Failed to fetch connections");
+          throw error;
+        });
         if (epoch !== connectionsRequest.current) return connectionsSnapshot.current;
         const connectionList = data.connections || [];
         connectionsSnapshot.current = connectionList;

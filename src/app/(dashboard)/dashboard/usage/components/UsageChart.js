@@ -44,21 +44,23 @@ export default function UsageChart({ period = "7d", refreshKey = 0 }) {
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const url = `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`;
+      // Both UIs read strictly, without added headers; HTTP failures are decided
+      // by status alone, leaving the error body unread.
+      const options = { signal, defaultHeaders: false, strictJson: true, skipErrorBody: true };
       if (!uiV5) {
-        // Specialized: legacy res.json() rejects empty 204/205 bodies. The helper's
-        // null would enter chart state and crash data.some() instead of being logged.
-        const res = await fetch(url, { signal });
-        if (res.ok) {
-          const json = await res.json();
+        try {
+          // Legacy does not validate the shape, so parseEmptyJson makes empty
+          // 204/205 bodies throw (and get logged) rather than store a null.
+          const json = await get(url, { ...options, parseEmptyJson: true });
           if (!signal.aborted && requestToken.isCurrent()) setData(json);
+        } catch (e) {
+          // Legacy ignores HTTP failures; only the helper's errors carry a status.
+          if (e?.status === undefined) throw e;
         }
         return;
       }
-      // V5 validates the array, including null from 204/205. Keep strict parsing
-      // and status-only HTTP failure handling without adding request headers.
-      const json = await get(url, {
-        signal, defaultHeaders: false, strictJson: true, skipErrorBody: true,
-      });
+      // V5 validates the array instead, including the helper's null for 204/205.
+      const json = await get(url, options);
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {

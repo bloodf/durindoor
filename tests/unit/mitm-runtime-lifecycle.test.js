@@ -34,7 +34,14 @@ describe("MITM runtime lifecycle packaging", () => {
       const managerPath = path.join(repoRoot, "src", "mitm", "manager.js");
       const output = childProcess.execFileSync(process.execPath, [
         "-e",
-        `require(${JSON.stringify(managerPath)}); process.stdout.write("loaded")`,
+        `const assert = require("node:assert/strict");
+         const manager = require(${JSON.stringify(managerPath)});
+         assert.equal(manager.startMitm, manager.startServer);
+         assert.equal(manager.stopMitm, manager.stopServer);
+         for (const name of ["pidJournal", "redirectJournal", "healthProbe", "settingsAdapter", "trustRotation"]) {
+           assert.ok(require.cache[require.resolve(${JSON.stringify(path.dirname(managerPath))} + "/" + name + ".js")]);
+         }
+         process.stdout.write("loaded")`,
       ], {
         cwd: tmp,
         encoding: "utf8",

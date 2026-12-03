@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getRefreshSpacingMs,
+  observeRefreshLane,
   rotationGroupFor,
   serializeRefresh,
 } from "../../open-sse/services/refreshSerializer.js";
@@ -276,5 +277,44 @@ describe("refresh serializer", () => {
     expect(events).toEqual([
       "nested:start", "nested:inner", "nested:end", "sibling:start",
     ]);
+  });
+
+  it("lets an outer owner observe lane acquisition without taking or holding a lane (#2313)", async () => {
+    process.env.CODEX_REFRESH_SPACING_MS = "0";
+    const events = [];
+    let releaseBlocker;
+    const blocker = serializeRefresh("codex", () => new Promise((resolve) => {
+      events.push("blocker:start");
+      releaseBlocker = resolve;
+    }));
+    await flushMicrotasks();
+
+    const observer = vi.fn(() => events.push("observed"));
+    const observed = observeRefreshLane(observer, () => serializeRefresh("codex", async () => {
+      events.push("observed:start");
+      // A reentrant nested call passes through and may report again.
+      await serializeRefresh("codex", async () => events.push("observed:nested"));
+      return "observed-result";
+    }));
+    await flushMicrotasks();
+    // Queued, not yet acquired: the observer has not fired.
+    expect(observer).not.toHaveBeenCalled();
+
+    // Observation alone serializes nothing: a different group runs at once.
+    const otherGroup = await observeRefreshLane(vi.fn(), () => serializeRefresh("claude", async () => "other"));
+    expect(otherGroup).toBe("other");
+
+    releaseBlocker("blocker-result");
+    await expect(blocker).resolves.toBe("blocker-result");
+    await expect(observed).resolves.toBe("observed-result");
+    expect(events.slice(0, 3)).toEqual(["blocker:start", "observed", "observed:start"]);
+    expect(events).toContain("observed:nested");
+
+    // Unserialized providers report immediately; outside the scope nothing is observed.
+    const passThrough = vi.fn();
+    await observeRefreshLane(passThrough, () => serializeRefresh("github", async () => null));
+    expect(passThrough).toHaveBeenCalledTimes(1);
+    await serializeRefresh("github", async () => null);
+    expect(passThrough).toHaveBeenCalledTimes(1);
   });
 });

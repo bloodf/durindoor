@@ -5,7 +5,7 @@ import { cancelDiscardedResponse } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { errorResponse } from "../utils/error.js";
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
-import { isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../utils/typeChecks.js";
 import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 const ROOT="https://conol.ai", COOKIE="__Secure-better-auth.session_token";
 // Connection failures that prove the message submission never reached Conol.

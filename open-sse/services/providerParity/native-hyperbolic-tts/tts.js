@@ -22,7 +22,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   HYPERBOLIC_DEFAULT_TTS_MODEL, HYPERBOLIC_MAX_AUDIO_BYTES, HYPERBOLIC_MAX_TTS_REQUEST_BYTES, HYPERBOLIC_PROVIDER_ID,
   HYPERBOLIC_SPEECH_CONTAINER, HYPERBOLIC_TTS_MODELS, HYPERBOLIC_TTS_TIMEOUT_MS, HYPERBOLIC_TTS_URL, hyperbolicTtsModel,

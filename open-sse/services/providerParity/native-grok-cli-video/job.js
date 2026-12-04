@@ -19,7 +19,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GROK_CLI_JOB_TIMEOUT_MS, GROK_CLI_MAX_POLLS, GROK_CLI_MAX_POLL_RETRIES, GROK_CLI_MAX_RESPONSE_BYTES,
   GROK_CLI_MAX_RETRY_DELAY_MS, GROK_CLI_POLL_INTERVAL_MS, GROK_CLI_PROVIDER_ID, GROK_CLI_REQUEST_TIMEOUT_MS,

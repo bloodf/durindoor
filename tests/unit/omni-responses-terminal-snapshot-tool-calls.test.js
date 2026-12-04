@@ -29,7 +29,7 @@ async function stream(events) {
     controller.enqueue(encoder.encode(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n"));
     controller.close();
   } });
-  const output = source.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "test", null, null, "test-model", null, {}, null, null, "off", null, {}, undefined, undefined, undefined, chatCoreRuntime));
+  const output = source.pipeThrough(createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI_RESPONSES, sourceFormat: FORMATS.OPENAI, provider: "test", reqLogger: null, toolNameMap: null, model: "test-model", connectionId: null, body: {}, onStreamComplete: null, apiKey: null, claudeClassifierCompat: "off", onCoherentTerminal: null, providerBody: {}, runtime: chatCoreRuntime }));
   let text = "";
   for await (const chunk of output) text += new TextDecoder().decode(chunk);
   return text.split(/\r?\n/).filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).filter((value) => value && value !== "[DONE]").map(JSON.parse);

@@ -32,8 +32,9 @@ export const UC_CHAT_MODELS = Object.freeze([
 /**
  * Source UC_REGISTRY_MODELS. `toolCalling` is true for every model because the
  * executor injects a prompted tool contract and parses the calls back.
- * `supportsVision` is the source capability of the underlying model; this
- * staged executor does not port the blob upload path, so it refuses media input.
+ * `supportsVision` is the source capability of the underlying model. The
+ * registered attachment executor enables the bounded image/document upload path;
+ * the original text-only executor still refuses media input.
  */
 function registryModel(m) {
   const model = { id: m.id, name: m.name, contextLength: m.contextLength, toolCalling: true };

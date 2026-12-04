@@ -42,10 +42,17 @@ export default function ComboUsageReport({ period, customRange, resetNonce }) {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`/api/usage/combos?${params}`, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Combo usage request failed: ${res.status}`);
-        return res.json();
+    // strictJson + parseEmptyJson surface parse errors, empty 204/205 included,
+    // instead of returning a null that would clear the report; literal JSON null
+    // still does. skipErrorBody decides HTTP failures by status, body unread.
+    get(`/api/usage/combos?${params}`, {
+      signal: controller.signal, defaultHeaders: false,
+      strictJson: true, parseEmptyJson: true, skipErrorBody: true,
+    })
+      .catch((err) => {
+        // Only the helper's HTTP errors carry a status; keep this report's wording.
+        if (err?.status !== undefined) throw new Error(`Combo usage request failed: ${err.status}`);
+        throw err;
       })
       .then((data) => {
         if (!controller.signal.aborted) {

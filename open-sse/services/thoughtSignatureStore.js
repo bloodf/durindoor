@@ -22,10 +22,13 @@
 // Legacy rows: both old key shapes are still read. A connection-keyed row without
 // `createdAt` is rewritten with its alias on first keyed read; until then the
 // session API cannot find it by bare id.
-import { getAdapter, getAdapterSync } from "../../src/lib/db/driver.js";
-import { parseJson, stringifyJson } from "../../src/lib/db/helpers/jsonCol.js";
-import { makeKv } from "../../src/lib/db/helpers/kvStore.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+//
+// Persistence is injected (#2314): this module never imports the app database.
+// The app installs its port (`src/sse/services/thoughtSignaturePersistence.js`)
+// through `installThoughtSignaturePersistence` before chat-core runs. Until then
+// the store is RAM-only: writes stay pending (bounded, never acknowledged) and
+// are drained once a port is installed; persisted reads find nothing else.
+import { isFunction, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 
 const MAX_SIGNATURES = 2000;
 const MAX_PERSISTED_SIGNATURES = 10_000;
@@ -34,11 +37,72 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 const KEYED_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const KEYED_FAMILY = "gemini"; // the keyed API only serves the direct Gemini route
 const SCOPE = "gemini_thought_signatures";
+/** The `kv` scope holding every persisted signature row. */
+export const THOUGHT_SIGNATURE_KV_SCOPE = SCOPE;
 const UPSERT = "INSERT INTO kv(scope, key, value) VALUES(?, ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value";
 
-const signatureKv = makeKv(SCOPE);
 const memorySignatures = new Map();
 let writesSincePrune = 0;
+
+/**
+ * Persistence port the app injects.
+ *
+ * @typedef {object} ThoughtSignaturePersistence
+ * @property {() => Promise<object>} getAdapter - opens (or returns) the SQL adapter.
+ * @property {() => object} getAdapterSync - the open adapter; throws when not open yet.
+ * @property {(value: unknown, fallback?: unknown) => unknown} parseJson - `kv.value` decoder.
+ * @property {(value: unknown) => string} stringifyJson - `kv.value` encoder.
+ * @property {{ get: (key: string) => Promise<unknown>, remove: (key: string) => Promise<void> }} kv -
+ *   key/value access bound to the {@link THOUGHT_SIGNATURE_KV_SCOPE} scope.
+ */
+
+/** @type {ThoughtSignaturePersistence | null} */
+let persistence = null;
+
+// Pure equivalents of the app JSON column helpers, used while no port is
+// installed (explicit db-taking prune calls still decode rows the same way).
+function parseJsonFallback(value, fallback = null) {
+  if (value == null) return fallback;
+  if (!isString(value)) return value;
+  try {return JSON.parse(value);} catch {return fallback;}
+}
+const parseJson = (value, fallback = null) => (persistence ? persistence.parseJson(value, fallback) : parseJsonFallback(value, fallback));
+const stringifyJson = (value) => (persistence ? persistence.stringifyJson(value) : JSON.stringify(value ?? null));
+
+/**
+ * Install the app persistence port. Synchronous and cheap: it opens no database.
+ * Keeps RAM, pending rows and prune counters, and starts a non-blocking write of
+ * every pending row that has no write in flight. Installing the same port again
+ * is a no-op; a different port is rejected.
+ *
+ * @param {ThoughtSignaturePersistence} port
+ * @returns {boolean} true when this call installed the port.
+ */
+export function installThoughtSignaturePersistence(port) {
+  if (persistence === port) return false;
+  if (persistence) throw new Error("thought-signature persistence is already installed");
+  const valid = isRecord(port) && ["getAdapter", "getAdapterSync", "parseJson", "stringifyJson"].every((name) => isFunction(port[name])) &&
+  isRecord(port.kv) && isFunction(port.kv.get) && isFunction(port.kv.remove);
+  if (!valid) throw new TypeError("invalid thought-signature persistence port");
+  persistence = port;
+  for (const [key, entry] of unpersisted) {
+    if (!entry.active) entry.write = persistEntry(key, entry);
+  }
+  return true;
+}
+
+/** Whether a persistence port is installed. */
+export function isThoughtSignaturePersistenceInstalled() {
+  return persistence !== null;
+}
+
+async function kvGet(key) {
+  return persistence ? persistence.kv.get(key) : null;
+}
+
+async function kvRemove(key) {
+  if (persistence) await persistence.kv.remove(key);
+}
 
 /**
  * Model family that produced / will consume a signature. Antigravity serves Gemini and Claude
@@ -102,7 +166,8 @@ function writtenAt(entry) {
 }
 
 function dbOrNull() {
-  try {return getAdapterSync();} catch {return null;}
+  if (!persistence) return null;
+  try {return persistence.getAdapterSync();} catch {return null;}
 }
 
 function removeRow(db, key) {
@@ -188,10 +253,11 @@ function writeSignature(toolCallId, signature, { scope = null, owner = null, acc
 // locked"; the next getAdapter() retries the open). A row stays here until a
 // write succeeds, so a persisted (cold) read awaits the in-flight write, retries
 // a failed one, and never misses the capture (#2034). Bounded like the RAM cache.
+// Without an installed port a row also waits here, unacknowledged.
 const unpersisted = new Map();
 
 function persistLater(key, row, writeNow = true) {
-  const entry = { row, write: null };
+  const entry = { row, write: null, active: false };
   unpersisted.delete(key);
   unpersisted.set(key, entry);
   while (unpersisted.size > MAX_SIGNATURES) unpersisted.delete(unpersisted.keys().next().value);
@@ -199,14 +265,18 @@ function persistLater(key, row, writeNow = true) {
 }
 
 async function persistEntry(key, entry) {
+  if (!persistence) return; // drained on installation
+  entry.active = true;
   try {
-    const db = await getAdapter();
+    const db = await persistence.getAdapter();
     // Opening can yield to a newer capture, successful sync write, or clear.
     // Check after that boundary so a superseded write cannot overwrite it.
     if (unpersisted.get(key) !== entry) return;
     db.run(UPSERT, [SCOPE, key, stringifyJson(entry.row)]);
     if (unpersisted.get(key) === entry) unpersisted.delete(key);
-  } catch {/* kept for the next persisted read */}
+  } catch {/* kept for the next persisted read */} finally {
+    entry.active = false;
+  }
 }
 
 // The persisted boundary of every async read: settle the key's pending write
@@ -232,7 +302,7 @@ async function readPersisted(key) {
       return null;
     }
   }
-  const row = await signatureKv.get(key);
+  const row = await kvGet(key);
   // A capture can also arrive while the read itself is opening the adapter.
   const pending = unpersisted.get(key);
   return pending ? liveEntry(pending.row) : row;
@@ -276,7 +346,7 @@ export async function getGeminiThoughtSignature(toolCallId, sessionId = null, mo
       const row = await readPersisted(key);
       if (!row) continue;
       if (!liveEntry(row)) {
-        signatureKv.remove(key).catch(() => {});
+        kvRemove(key).catch(() => {});
       } else if (isCompatible(row, family) && !accountBound(row)) {
         remember(key, row);
         return row.signature;
@@ -343,7 +413,7 @@ export async function getAccountThoughtSignature(toolCallId, accountId, model) {
     const row = await readPersisted(key);
     if (!row) return null;
     if (!liveEntry(row)) {
-      signatureKv.remove(key).catch(() => {});
+      kvRemove(key).catch(() => {});
       return null;
     }
     remember(key, row);
@@ -394,7 +464,7 @@ export async function getProvenThoughtSignature(toolCallId, scope = {}) {
       const row = await readPersisted(key);
       if (!row) continue;
       if (!liveEntry(row)) {
-        signatureKv.remove(key).catch(() => {});
+        kvRemove(key).catch(() => {});
       } else if (accepts(row)) {
         remember(key, row);
         return row.signature;
@@ -464,7 +534,8 @@ export async function clearThoughtSignatures() {
   memorySignatures.clear();
   unpersisted.clear();
   writesSincePrune = 0;
-  try {await (await getAdapter()).run("DELETE FROM kv WHERE scope = ?", [SCOPE]);} catch {/* test cleanup without DB remains valid */}
+  if (!persistence) return;
+  try {await (await persistence.getAdapter()).run("DELETE FROM kv WHERE scope = ?", [SCOPE]);} catch {/* test cleanup without DB remains valid */}
 }
 export function clearThoughtSignatureMemory() {memorySignatures.clear();}
 export function getThoughtSignatureMemorySize() {pruneMemoryExpired();return memorySignatures.size;}

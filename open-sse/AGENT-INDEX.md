@@ -449,6 +449,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `serper` |  | apikey | `` |
 | `siliconflow` |  | apikey | `https://api.siliconflow.com/v1/chat/completions` |
 | `snowflake` |  | apikey | `https://{accountId}.snowflakecomputing.com/api/v2/cortex/v1/chat/completions` |
+| `soniox` |  | apikey | `https://api.soniox.com/v1/transcriptions` |
 | `sparkdesk` |  | freeTier | `https://spark-api.xf-yun.com/v3.1/chat/completions` |
 | `speechmatics` |  | apikey | `https://asr.api.speechmatics.com/v2/jobs` |
 | `speka` |  | apikey | `https://speka.me/v1/chat/completions` |
@@ -480,10 +481,12 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `trae` | openai | oauth | `https://core-normal.trae.ai/api/remote/v1` |
 | `triton` | openai | apikey | `http://localhost:8000/v1` |
 | `trustedrouter` | openai | apikey | `https://api.trustedrouter.com/v1/chat/completions` |
+| `ttoken` |  | apikey | `https://api.ttoken.dev/v1/chat/completions` |
 | `twinmind` | openai | apikey | `https://api2.twinmind.com/api/v3` |
 | `typesafe` |  | apikey | `` |
 | `typhoon` | openai | apikey | `https://api.opentyphoon.ai/v1/chat/completions` |
 | `uberllm` |  | apikey | `https://api.uberllm.dev/v1/chat/completions` |
+| `uc` | openai | webCookie | `https://internal-6.pubyar.com` |
 | `uc-direct` |  | apikey | `https://api.uncensored.com/api/v1/chat/completions` |
 | `udio` | openai | webCookie | `https://www.udio.com/api/generate-proxy` |
 | `uncloseai` |  | apikey | `https://hermes.ai.unturf.com/v1/chat/completions` |

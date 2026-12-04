@@ -1,7 +1,7 @@
 // Native fal HTTP over WebSockets: one `wss://ws.fal.run/{endpoint}` session
 // per call, JSON input in text frames, HTTP-shaped replies (start, raw body,
-// end), the selected connection's key kept server-side. Staged and NOT
-// registered (see ./registration.json). This is fal's own protocol, not the
+// end), the selected connection's key kept server-side. Registered behind
+// /v1/fal/run (see ./registration.json). This is fal's own protocol, not the
 // MessagePack realtime transport and not OpenAI Realtime.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):

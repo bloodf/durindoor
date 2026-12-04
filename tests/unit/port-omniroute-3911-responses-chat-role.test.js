@@ -67,7 +67,7 @@ describe("OmniRoute #3911 Responses to Chat announces the assistant role on the 
       { type: "response.completed", response: { status: "completed" } },
     ].map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
     const upstream = new Response(frames).body;
-    const stream = createSSETransformStreamWithLogger("openai-responses", "openai", "codex", null, null, "m", "c", { messages: [] }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, runtime);
+    const stream = createSSETransformStreamWithLogger({ targetFormat: "openai-responses", sourceFormat: "openai", provider: "codex", reqLogger: null, toolNameMap: null, model: "m", connectionId: "c", body: { messages: [] }, runtime });
 
     const text = await new Response(upstream.pipeThrough(stream)).text();
     const chunks = text.split("\n")

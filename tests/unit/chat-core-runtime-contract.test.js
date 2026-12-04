@@ -10,9 +10,17 @@ const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   resolveConnectionTimeoutMs: vi.fn(),
   formatRequestLine: vi.fn(),
+  startTimelineTrace: vi.fn(),
+  recordTimelineEvent: vi.fn(),
+  finishTimelineTrace: vi.fn(),
   handleChatCore: vi.fn(),
 }));
 
+vi.mock("@/lib/db/repos/proxyTimelineRepo.js", () => ({
+  startTrace: mocks.startTimelineTrace,
+  record: mocks.recordTimelineEvent,
+  finishTrace: mocks.finishTimelineTrace,
+}));
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: mocks.trackPendingRequest,
   finishActiveSession: mocks.finishActiveSession,
@@ -50,6 +58,9 @@ const EXPECTED_MEMBERS = [
   "getSettings",
   "resolveConnectionTimeoutMs",
   "formatRequestLine",
+  "startTimelineTrace",
+  "recordTimelineEvent",
+  "finishTimelineTrace",
 ];
 
 const completeRuntime = () => Object.fromEntries(EXPECTED_MEMBERS.map((name) => [name, () => {}]));

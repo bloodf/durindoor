@@ -1,6 +1,7 @@
 // Native fal realtime transport: one schema-selected `wss://fal.run/{path}`
 // session per call, MessagePack in both directions, the selected connection's
-// key kept server-side. Staged and NOT registered (see ./registration.json).
+// key kept server-side. Registered: served by POST /v1/fal/realtime
+// (see ./registration.json).
 // This is the provider's own realtime protocol, not a chat-backed text bridge
 // and not OpenAI Realtime.
 //

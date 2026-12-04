@@ -1,5 +1,7 @@
 {
-  "state": "private-unregistered",
+  "registeredBy": "register-native-04",
+  "status": "registered",
+  "state": "registered",
   "source": "OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad",
   "exports": { "index.js": ["default", "config", "buildRequest", "createRunwayVideoAdapter"] },
   "canonicalId": "runwayml",

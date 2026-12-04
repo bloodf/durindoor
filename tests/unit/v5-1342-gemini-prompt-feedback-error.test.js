@@ -141,10 +141,23 @@ describe("#1342 Gemini nested error through the real translated stream", () => {
         controller.close();
       },
     });
-    const output = input.pipeThrough(createSSETransformStreamWithLogger(
-      FORMATS.GEMINI, sourceFormat, "gemini", null, null, "gemini-fixture", "connection", null, onStreamComplete,
-      null, "off", null, null, credentials,
-     undefined, undefined, chatCoreRuntime));
+    const output = input.pipeThrough(createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.GEMINI,
+      sourceFormat,
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-fixture",
+      connectionId: "connection",
+      body: null,
+      onStreamComplete,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials,
+      runtime: chatCoreRuntime
+    }));
     return new Response(output).text();
   }
 

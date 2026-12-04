@@ -108,13 +108,13 @@ const pipe = (transform) => new Response(new Response(SSE).body.pipeThrough(tran
 
 describe("port(upstream) #4545: clients get their own tool names back", () => {
   it("restores a native Responses stream", async () => {
-    const text = await pipe(createPassthroughStreamWithLogger("opencode", null, MAP, "muse", "c", { tools: [] }, null, null, FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    const text = await pipe(createPassthroughStreamWithLogger({ provider: "opencode", reqLogger: null, toolNameMap: MAP, model: "muse", connectionId: "c", body: { tools: [] }, onStreamComplete: null, apiKey: null, targetFormat: FORMATS.OPENAI_RESPONSES, runtime: chatCoreRuntime }));
     expect(text).toContain(LONG_A);
     expect(text).not.toContain(`"${ALIAS}"`);
   });
 
   it("restores a Chat stream translated from Responses", async () => {
-    const text = await pipe(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, "opencode", null, MAP, "muse", "c", { tools: [] }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    const text = await pipe(createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI_RESPONSES, sourceFormat: FORMATS.OPENAI, provider: "opencode", reqLogger: null, toolNameMap: MAP, model: "muse", connectionId: "c", body: { tools: [] }, runtime: chatCoreRuntime }));
     expect(text).toContain(LONG_A);
     expect(text).not.toContain(`"${ALIAS}"`);
   });

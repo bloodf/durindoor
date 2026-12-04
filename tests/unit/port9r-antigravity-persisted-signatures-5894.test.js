@@ -36,6 +36,7 @@ describe("9router #5894 Antigravity persisted Gemini tool signatures", () => {
       clearThoughtSignatureMemory,
       clearThoughtSignatures,
     } = await import("../../open-sse/services/thoughtSignatureStore.js"));
+    (await import("../../src/sse/services/thoughtSignaturePersistence.js")).installAppThoughtSignaturePersistence();
     await clearThoughtSignatures();
   });
 

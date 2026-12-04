@@ -1,11 +1,23 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
+import { REGISTERED_UPSCALE_INTEGRATION, isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
 
 const prefix = "open-sse/services/providerParity/native-syntx-media/";
 const registration = readFileSync(new URL(`../../${prefix}registration.json`, import.meta.url), "utf8");
 
+const core = "open-sse/handlers/imageUpscaleCore.js";
+
 describe("upscale staging guard", () => {
+  it("accepts the registered integration core and nothing beside it", () => {
+    expect(REGISTERED_UPSCALE_INTEGRATION).toEqual([core]);
+    const source = readFileSync(new URL(`../../${core}`, import.meta.url), "utf8");
+    expect(source).toContain("../services/providerParity/native-image-upscale/index.js");
+    expect(isForbiddenUpscaleReference(core, source)).toBe(false);
+    for (const path of ["src/app/api/v1/images/upscale/route.js", "open-sse/handlers/imageGenerationCore.js", "open-sse/providers/registry/topaz.js"]) {
+      expect(isForbiddenUpscaleReference(path, source)).toBe(true);
+    }
+  });
+
   it("accepts only the current private ownership notes", () => {
     for (const name of ["config.js", "index.js", "registration.json"]) {
       const path = prefix + name;

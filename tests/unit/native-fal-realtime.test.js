@@ -1,4 +1,5 @@
-// fal.ai native realtime WebSocket transport, staged and unregistered.
+// fal.ai native realtime WebSocket transport, registered on fal-ai and served
+// by POST /v1/fal/realtime.
 // Synthetic sockets only: no socket ever leaves the process, every credential
 // is synthetic, and passing here says nothing about the live service.
 import { EventEmitter } from "node:events";
@@ -167,17 +168,21 @@ afterEach(() => {
 });
 
 // -------------------------------------------------------------------------
-// Staging state (pre-registration only). This block is the ONLY place that
-// asserts the transport is unregistered. The registration change replaces it
-// with positive identity assertions; no other block depends on it.
+// Registered state. The registration change replaced the staging block with
+// these positive identity assertions; no other block depends on it.
 // -------------------------------------------------------------------------
-describe("staging state (pre-registration only)", () => {
-  it("is staged and unregistered on the shared fal-ai provider", () => {
+describe("registered state", () => {
+  it("is registered on the shared fal-ai provider and served by /v1/fal/realtime", () => {
     const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-fal-realtime/registration.json", import.meta.url), "utf8"));
-    expect(registration.status).toBe("staged-unregistered");
-    expect(falRegistry.serviceKinds).not.toContain("realtime");
-    expect(falRegistry.realtimeConfig).toBeUndefined();
-    for (const file of ["open-sse/handlers/realtimeCore.js", "open-sse/handlers/nativeRealtimeRelay.js", "open-sse/providers/registry/fal-ai.js"]) {
+    expect(registration.status).toBe("registered");
+    expect(registration.registeredBy).toBe("register-wave3-fal-realtime");
+    expect(falRegistry.serviceKinds).toContain("realtime");
+    expect(falRegistry.realtimeConfig).toEqual(FAL_REALTIME_PROVIDER_METADATA.realtimeConfig);
+    expect(falRegistry.realtimeConfig).toEqual({ baseUrl: "wss://fal.run" });
+    expect(readFileSync(new URL("../../open-sse/providers/registry/fal-ai.js", import.meta.url), "utf8")).toContain("native-fal-realtime");
+    expect(readFileSync(new URL("../../src/app/api/v1/fal/realtime/route.js", import.meta.url), "utf8")).toContain("native-fal-realtime");
+    // Provider-specific transport only: the OpenAI Realtime handlers stay untouched.
+    for (const file of ["open-sse/handlers/realtimeCore.js", "open-sse/handlers/nativeRealtimeRelay.js"]) {
       expect(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8")).not.toContain("native-fal-realtime");
     }
   });

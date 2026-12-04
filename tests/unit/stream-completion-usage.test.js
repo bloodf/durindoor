@@ -41,10 +41,17 @@ async function readFrame(reader) {
 describe("SSE completion accounting", () => {
   it("waits for trailing OpenAI usage after finish_reason in passthrough mode", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai", null, null, "gpt-test", "connection-1",
-      { messages: [{ role: "user", content: "hello" }] }, onComplete, "sk-test",
-     undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     const text = await pipeText(transform, [
       `data: ${JSON.stringify({ choices: [{ delta: { content: "answer" }, finish_reason: null }] })}\n\n`,
@@ -65,10 +72,19 @@ describe("SSE completion accounting", () => {
 
   it("waits for trailing OpenAI usage after finish_reason in translate mode", async () => {
     const onComplete = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "gpt-test", "connection-1",
-      { messages: [{ role: "user", content: "hello" }] }, onComplete, "sk-test",
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI,
+      sourceFormat: FORMATS.CLAUDE,
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ choices: [{ delta: { content: "answer" }, finish_reason: null }] })}\n\n`,
@@ -88,10 +104,19 @@ describe("SSE completion accounting", () => {
 
   it("keeps late provider terminal metadata in an incremental OpenAI summary", async () => {
     const onComplete = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI, FORMATS.CLAUDE, "openai", null, null, "gpt-test", "connection-1",
-      { messages: [{ role: "user", content: "hello" }] }, onComplete, "sk-test",
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI,
+      sourceFormat: FORMATS.CLAUDE,
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ id: "chatcmpl-1", model: "gpt-test", choices: [{ delta: { reasoning_content: "think " }, finish_reason: null }] })}\n\n`,
@@ -121,9 +146,17 @@ describe("SSE completion accounting", () => {
 
   it("recognizes direct Gemini candidates as an early terminal shape", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "gemini", null, null, "gemini-test", "connection-1", {}, onComplete, null,
-     undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      runtime: chatCoreRuntime
+    });
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const write = writer.write(encoder.encode(
@@ -139,7 +172,7 @@ describe("SSE completion accounting", () => {
   });
 
   it("does not append an OpenAI [DONE] sentinel for gemini-cli passthrough", async () => {
-    const transform = createPassthroughStreamWithLogger("gemini-cli", null, null, "gemini-test", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({ provider: "gemini-cli", reqLogger: null, toolNameMap: null, model: "gemini-test", runtime: chatCoreRuntime });
     const text = await pipeText(transform, [
       `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "answer" }] }, finishReason: "STOP" }] })}\n\n`,
     ]);
@@ -148,7 +181,7 @@ describe("SSE completion accounting", () => {
   });
 
   it("normalizes an unterminated passthrough [DONE] without duplicating it", async () => {
-    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-test", runtime: chatCoreRuntime });
     const text = await pipeText(transform, ["data: [DONE]"]);
 
     expect(text).toBe("data: [DONE]\n\n");
@@ -157,10 +190,19 @@ describe("SSE completion accounting", () => {
 
   it("builds an OpenAI Responses summary from late response events", async () => {
     const onComplete = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "openai", null, null, "gpt-test", "connection-1",
-      { input: "hello" }, onComplete, "sk-test",
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI_RESPONSES,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { input: "hello" },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "late answer" })}\n\n`,
@@ -181,9 +223,18 @@ describe("SSE completion accounting", () => {
 
   it("builds a Claude summary including delayed tool input and usage", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "anthropic", null, null, "claude-test", "connection-1", {}, onComplete, null, FORMATS.CLAUDE,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "anthropic",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.CLAUDE,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { id: "msg_1", model: "claude-test", role: "assistant", usage: { input_tokens: 5 } } })}\n\n`,
@@ -207,9 +258,18 @@ describe("SSE completion accounting", () => {
 
   it("builds a Gemini summary from late terminal candidates and usage metadata", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "gemini", null, null, "gemini-test", "connection-1", {}, onComplete, null, FORMATS.GEMINI,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.GEMINI,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ modelVersion: "gemini-test", candidates: [{ content: { role: "model", parts: [{ text: "late " }] } }] })}\n\n`,
@@ -227,9 +287,16 @@ describe("SSE completion accounting", () => {
 
   it("ingests unterminated passthrough usage and tool metadata into the provider summary", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai", null, null, "gpt-test", "connection-1", {}, onComplete,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ choices: [{ delta: { content: "tail", tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "weather", arguments: "{\"city\":\"Paris\"}" } }] }, finish_reason: "tool_calls" }], usage: { total_tokens: 3 } })}`,
@@ -254,9 +321,16 @@ describe("SSE completion accounting", () => {
 
   it("caps the number of scalar usage fields in the provider summary", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai", null, null, "gpt-test", "connection-1", {}, onComplete,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      runtime: chatCoreRuntime
+    });
 
     const hugeUsage = {};
     for (let i = 0; i < 200; i++) hugeUsage[`k_${i}`] = i;
@@ -274,10 +348,19 @@ describe("SSE completion accounting", () => {
 
   it("composes Responses function calls from incremental tool events", async () => {
     const onComplete = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "openai", null, null, "gpt-test", "connection-1",
-      { input: "hello" }, onComplete, "sk-test",
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI_RESPONSES,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: { input: "hello" },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", output_index: 0, item: { id: "fc_1", type: "function_call", call_id: "call_1", name: "weather", arguments: "" } })}\n\n`,
@@ -295,9 +378,18 @@ describe("SSE completion accounting", () => {
 
   it("defers Gemini completion until trailing usage and tool parts arrive", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "gemini", null, null, "gemini-test", "connection-1", {}, onComplete, null, FORMATS.GEMINI,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.GEMINI,
+      runtime: chatCoreRuntime
+    });
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const firstWrite = writer.write(encoder.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "answer" }] }, finishReason: "STOP" }] })}\n\n`));
@@ -318,9 +410,19 @@ describe("SSE completion accounting", () => {
 
   it("finalizes translated Gemini summaries after trailing usage and tool parts", async () => {
     const onComplete = vi.fn();
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.GEMINI, FORMATS.OPENAI, "gemini", null, null, "gemini-test", "connection-1", {}, onComplete, null,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.GEMINI,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "answer" }] }, finishReason: "STOP" }] })}\n\n`,
@@ -338,9 +440,18 @@ describe("SSE completion accounting", () => {
 
   it("unwraps Antigravity Gemini responses for provider diagnostics", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "antigravity", null, null, "gemini-test", "connection-1", {}, onComplete, null, FORMATS.ANTIGRAVITY,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.ANTIGRAVITY,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ response: { modelVersion: "gemini-test", candidates: [{ content: { parts: [{ text: "wrapped" }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 2 } } })}\n\n`,
@@ -353,9 +464,16 @@ describe("SSE completion accounting", () => {
 
   it("bounds retained provider summary fields during long streams", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "openai", null, null, "gpt-test", "connection-1", {}, onComplete,
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      runtime: chatCoreRuntime
+    });
     const oversized = "x".repeat(70 * 1024);
     const toolCalls = Array.from({ length: 65 }, (_, index) => ({ index, id: `call_${index}`, type: "function", function: { name: "tool", arguments: "{}" } }));
 
@@ -372,9 +490,18 @@ describe("SSE completion accounting", () => {
 
   it("rejects oversized Gemini function arguments without inventing fields", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "gemini", null, null, "gemini-test", "connection-1", {}, onComplete, null, FORMATS.GEMINI,
-     undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "gemini",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: onComplete,
+      apiKey: null,
+      targetFormat: FORMATS.GEMINI,
+      runtime: chatCoreRuntime
+    });
 
     await pipeText(transform, [
       `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ functionCall: { name: "weather", args: { city: "x".repeat(16 * 1024) } } }] } }] })}\n\n`,

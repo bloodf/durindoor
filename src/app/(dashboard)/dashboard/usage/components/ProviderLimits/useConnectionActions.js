@@ -1,8 +1,16 @@
 import { useState, useCallback, useRef } from "react";
+import api from "@/shared/utils/api";
 import { isBrowser } from "../../../../../../shared/utils/typeChecks.js";
 import { getQuotaCache, QUOTA_CACHE_KEY, reconcileConnectionsPage } from "./utils";
 
-/** Row actions: limit resets, reset-credit details, delete, enable/disable, credential refresh and Ultrafast. */
+/**
+ * Row actions: limit resets, reset-credit details, delete, enable/disable, credential refresh and Ultrafast.
+ *
+ * Transport uses the shared JSON client, except limit resets (see handleResetLimit). It rejects HTTP
+ * failures with `error.body` set (possibly null); transport failures have no `error.body`. Each action
+ * keeps its own message priority on top of that. Bodiless requests pass `defaultHeaders: false`, so they
+ * send no Content-Type.
+ */
 export function useConnectionActions({
   fetchConnections,
   fetchQuota,
@@ -33,6 +41,9 @@ export function useConnectionActions({
       setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
       try {
+        // Raw fetch on purpose: an unreadable body falls back to {} (generic label), while a JSON null
+        // error body fails on property access and surfaces that TypeError. The shared client's mutation
+        // verbs parse both to null and have no parse fallback option, so they cannot keep this split.
         const response = provider === "claude" ?
         await fetch(`/api/usage/${connectionId}/claude-reset`, {
           method: "POST",
@@ -61,10 +72,16 @@ export function useConnectionActions({
     setResetCreditsState({ connection, loading: true, error: null, data: null });
     const generation = modalGeneration.current;
     try {
-      const response = await fetch(`/api/usage/${connection.id}/codex-reset-credits`, { cache: "no-store" });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(result.error || result.message || "Failed to load Codex reset credits");
+      // Only parse failures (including empty 204/205 bodies) fall back to {}. A JSON null body stays
+      // null, so reading it below fails into the error state, as with the original raw fetch.
+      let result;
+      try {
+        result = await api.get(`/api/usage/${connection.id}/codex-reset-credits`, {
+          cache: "no-store", defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {}
+        });
+      } catch (error) {
+        if (error.body === undefined) throw error;
+        throw new Error(error.body.error || error.body.message || "Failed to load Codex reset credits");
       }
       const credits = Array.isArray(result.credits) ? [...result.credits] : [];
       credits.sort((a, b) => {
@@ -97,41 +114,45 @@ export function useConnectionActions({
     async (id) => {
       setDeletingId(id);
       try {
-        const res = await fetch(`/api/providers/${id}`, { method: "DELETE" });
-        if (res.ok) {
-          setQuotaData((prev) => {
-            const next = { ...prev };
-            delete next[id];
-            return next;
-          });
-          setLoading((prev) => {
-            const next = { ...prev };
-            delete next[id];
-            return next;
-          });
-          setErrors((prev) => {
-            const next = { ...prev };
-            delete next[id];
-            return next;
-          });
-
-          if (isBrowser()) {
-            try {
-              const cache = getQuotaCache();
-              if (cache[id]) {
-                delete cache[id];
-                window.localStorage.setItem(
-                  QUOTA_CACHE_KEY,
-                  JSON.stringify(cache)
-                );
-              }
-            } catch (e) {
-              console.error("Error deleting cache entry:", e);
-            }
-          }
-
-          await reconcileConnectionsPage(fetchConnections, page);
+        try {
+          await api.del(`/api/providers/${id}`, { defaultHeaders: false });
+        } catch (error) {
+          // An HTTP refusal leaves local state and cache untouched.
+          if (error.body !== undefined) return;
+          throw error;
         }
+        setQuotaData((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        setLoading((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        setErrors((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+
+        if (isBrowser()) {
+          try {
+            const cache = getQuotaCache();
+            if (cache[id]) {
+              delete cache[id];
+              window.localStorage.setItem(
+                QUOTA_CACHE_KEY,
+                JSON.stringify(cache)
+              );
+            }
+          } catch (e) {
+            console.error("Error deleting cache entry:", e);
+          }
+        }
+
+        await reconcileConnectionsPage(fetchConnections, page);
       } catch (error) {
         console.error("Error deleting connection:", error);
       } finally {
@@ -145,18 +166,17 @@ export function useConnectionActions({
     async (id, isActive) => {
       setTogglingId(id);
       try {
-        const res = await fetch(`/api/providers/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isActive })
-        });
-        if (res.ok) {
-          setQuotaData((prev) => {
-            const next = { ...prev };
-            return next;
-          });
-          await reconcileConnectionsPage(fetchConnections, page);
+        try {
+          await api.put(`/api/providers/${id}`, { isActive });
+        } catch (error) {
+          if (error.body !== undefined) return;
+          throw error;
         }
+        setQuotaData((prev) => {
+          const next = { ...prev };
+          return next;
+        });
+        await reconcileConnectionsPage(fetchConnections, page);
       } catch (error) {
         console.error("Error updating connection status:", error);
       } finally {
@@ -170,8 +190,12 @@ export function useConnectionActions({
     setRefreshingTokenId(conn.id);
     setErrors((prev) => ({ ...prev, [conn.id]: null }));
     try {
-      const response = await fetch(`/api/providers/${encodeURIComponent(conn.id)}/refresh-token`, { method: "POST" });
-      if (!response.ok) throw new Error("Could not refresh the Codex credential.");
+      try {
+        await api.post(`/api/providers/${encodeURIComponent(conn.id)}/refresh-token`, undefined, { defaultHeaders: false });
+      } catch (error) {
+        if (error.body !== undefined) throw new Error("Could not refresh the Codex credential.");
+        throw error;
+      }
       await refreshProvider(conn.id, conn.provider);
     } catch (error) {
       setErrors((prev) => ({ ...prev, [conn.id]: error.message }));
@@ -184,11 +208,12 @@ export function useConnectionActions({
     setTogglingId(conn.id);
     try {
       const enabled = conn.providerSpecificData?.codexUltrafastMode !== true;
-      const response = await fetch(`/api/providers/${conn.id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerSpecificData: { codexUltrafastMode: enabled } })
-      });
-      if (!response.ok) throw new Error("Could not save Ultrafast setting");
+      try {
+        await api.put(`/api/providers/${conn.id}`, { providerSpecificData: { codexUltrafastMode: enabled } });
+      } catch (error) {
+        if (error.body !== undefined) throw new Error("Could not save Ultrafast setting");
+        throw error;
+      }
       await reconcileConnectionsPage(fetchConnections, page);
     } catch (error) {
       setConnectionsError(error.message || "Could not save Ultrafast setting");

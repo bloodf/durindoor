@@ -53,18 +53,19 @@ describe("#1331 Chat→Responses stream error via SSE transform", () => {
   it("emits exactly one response.failed through the live translate stream", async () => {
     const onComplete = vi.fn();
     // createSSETransformStreamWithLogger(providerFormat, clientFormat, ...)
-    const transform = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI,
-      FORMATS.OPENAI_RESPONSES,
-      "openai",
-      null,
-      null,
-      "gpt-test",
-      "connection-1331",
-      { messages: [{ role: "user", content: "hi" }] },
-      onComplete,
-      "sk-test",
-     undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1331",
+      body: { messages: [{ role: "user", content: "hi" }] },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     const text = await pipeText(transform, [
       `data: ${JSON.stringify({

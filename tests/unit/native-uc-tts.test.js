@@ -1,5 +1,5 @@
-// UC (uncensored.com) native text-to-speech adapter, staged and unregistered
-// (#2034). Closed mocks only: the Clerk mint is a mocked fetch, the speech
+// UC (uncensored.com) native text-to-speech adapter, registered behind the
+// consumer opt-in (#2034, register-wave3-uc-tts). Closed mocks only: the Clerk mint is a mocked fetch, the speech
 // socket is a synthetic WebSocket class, every credential is synthetic, and an
 // unexpected request or socket fails the test. Wire shapes follow OmniRoute
 // c71f0065 (handlers/uc/ucTts.ts, handlers/audioSpeech.ts `uc-tts` branch,
@@ -136,6 +136,8 @@ async function assertNoLeak(result) {
 const leakyBody = (status) => json({ errors: [{ message: `upstream echo ${ACCOUNT_A.client} ${JWT_A} at /srv/app/x.js:1` }] }, status);
 
 beforeEach(() => {
+  // The registered adapter answers 403 unless the consumer opt-in is set.
+  vi.stubEnv("DURINDOOR_UC_CONSUMER_SIGNIN", "1");
   fetchCalls = [];
   sockets = [];
   scripts = [];
@@ -144,19 +146,26 @@ beforeEach(() => {
 afterEach(() => {
   global.fetch = originalFetch;
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   expect(sockets.filter((socket) => socket.unexpected)).toEqual([]);
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the unrelated uc-direct entry unchanged", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(PROVIDERS.uc).toBeUndefined();
+// Registry index generation is owned by a later catalog unit.
+vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
+  const actual = await original();
+  const { default: uc } = await import("../../open-sse/providers/registry/uc.js");
+  return { ...actual, default: [...actual.default.filter((entry) => entry.id !== uc.id), uc] };
+});
+
+describe("registered state (isolated)", () => {
+  it("registers uc speech and leaves the unrelated uc-direct entry unchanged", () => {
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave3-uc-tts");
+    expect(PROVIDERS.uc).toBeDefined();
     expect(PROVIDERS.ucn).toBeUndefined();
-    expect(PROVIDER_MEDIA.uc).toBeUndefined();
-    expect(getTtsAdapter("uc")).toBeNull();
-    expect(getTtsAdapter("ucn")).toBeNull();
+    expect(PROVIDER_MEDIA.uc.serviceKinds).toEqual(["llm", "tts"]);
+    expect(getTtsAdapter("uc")).toBe(ucTtsAdapter);
+    expect(getTtsAdapter("ucn")).toBe(ucTtsAdapter);
     expect(PROVIDERS["uc-direct"]).toBeDefined();
     expect(PROVIDERS["uc-direct"].transport?.baseUrl ?? PROVIDERS["uc-direct"].baseUrl).toBe("https://api.uncensored.com/api/v1/chat/completions");
   });

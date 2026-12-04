@@ -57,6 +57,7 @@ describe("production single combo delete feedback", () => {
     }));
     await act(async () => { root.render(React.createElement(ProductionCombosPage)); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(fetch.mock.calls).toContainEqual(["/api/models/auto-sync", { cache: "no-store" }]);
     await click(within(container).getByRole("checkbox", { name: "Select combo-a" }));
     await click(within(container).getByRole("checkbox", { name: "Select combo-b" }));
     await click(button(container, "Delete (2)"));

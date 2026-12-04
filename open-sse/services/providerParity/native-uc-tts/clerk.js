@@ -1,4 +1,4 @@
-// Clerk `__session` mint for the staged UC TTS adapter. Port of OmniRoute
+// Clerk `__session` mint for the UC TTS adapter. Port of OmniRoute
 // c71f0065 open-sse/executors/uc/clerkAuth.ts mintUcSessionToken:
 //
 //   POST https://clerk.uncensored.com/v1/client/sessions/{sid}/tokens?_clerk_js_version=5.127.1

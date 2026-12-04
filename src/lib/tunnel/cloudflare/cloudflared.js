@@ -302,7 +302,29 @@ async function _ensureCloudflared() {
 
 let cloudflaredProcess = null;
 let unexpectedExitHandler = null;
-let intentionalKill = false; // suppress unexpected-exit callback during deliberate kill
+/**
+ * Children released on purpose by killCloudflared. Membership is per child, so
+ * a release with no child marks nothing, and a released child's late exit stays
+ * quiet without hiding a later child's genuine crash.
+ * @type {WeakSet<import("child_process").ChildProcess>}
+ */
+const intentionallyKilled = new WeakSet();
+
+/**
+ * Settle a child's exit against current ownership. Only the child that still
+ * owns the module handle clears the handle and the PID file; a replaced child
+ * exiting late leaves its replacement's handle and PID untouched.
+ * @param {import("child_process").ChildProcess} child
+ * @returns {{ owned: boolean, intentional: boolean }}
+ */
+function releaseExitedChild(child) {
+  const owned = cloudflaredProcess === child;
+  if (owned) {
+    cloudflaredProcess = null;
+    clearPid();
+  }
+  return { owned, intentional: intentionallyKilled.has(child) };
+}
 
 /** Register a callback to be called when cloudflared exits unexpectedly after connecting */
 export function setUnexpectedExitHandler(handler) {
@@ -357,8 +379,7 @@ export async function spawnCloudflared(tunnelToken) {
     });
 
     child.on("exit", (code, signal) => {
-      cloudflaredProcess = null;
-      clearPid();
+      const { owned, intentional } = releaseExitedChild(child);
       const wasConnected = resolved; // true = already connected successfully
       if (!resolved) {
         resolved = true;
@@ -380,7 +401,8 @@ export async function spawnCloudflared(tunnelToken) {
         return;
       }
       // Watchdog (initializeApp) handles recovery — no auto-reconnect here
-      if (intentionalKill) { intentionalKill = false; return; }
+      // A deliberately released or replaced child never reports for the active one.
+      if (intentional || !owned) return;
       if (wasConnected && unexpectedExitHandler) unexpectedExitHandler();
     });
   });
@@ -518,11 +540,9 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate, stillOwns) {
     });
 
     child.on("exit", (code, signal) => {
-      cloudflaredProcess = null;
-      clearPid();
+      const { owned, intentional } = releaseExitedChild(child);
       // Deliberate kill (restart/disable) — exit silently, no error noise
-      if (intentionalKill) {
-        intentionalKill = false;
+      if (intentional) {
         clearTimeout(timeout);
         cleanup();
         if (!resolved) { resolved = true; reject(new Error("cloudflared killed")); }
@@ -543,7 +563,8 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate, stillOwns) {
         }
         return;
       }
-      if (unexpectedExitHandler) unexpectedExitHandler();
+      // A replaced child's late crash is not the active tunnel's crash.
+      if (owned && unexpectedExitHandler) unexpectedExitHandler();
       cleanup();
     });
   });
@@ -563,8 +584,14 @@ function killCloudflaredByPort(port) {
   } catch (e) { /* ignore */ }
 }
 
+/**
+ * Release the tracked child, the PID-file process and any port match. The
+ * tracked child is marked as intentionally killed so its own exit stays quiet;
+ * nothing is marked when there is no child, so a later child's crash is still
+ * reported.
+ */
 export function killCloudflared(localPort) {
-  intentionalKill = true;
+  if (cloudflaredProcess) intentionallyKilled.add(cloudflaredProcess);
   if (cloudflaredProcess && isCloudflaredProcess(cloudflaredProcess.pid)) {
     try {
       cloudflaredProcess.kill();

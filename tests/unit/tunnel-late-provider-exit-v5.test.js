@@ -6,21 +6,12 @@
  * ownership of whichever tunnel is active now. Releasing again is a no-op, and
  * must not change how a later child's own exit is reported.
  *
- * Scope: the provider switch in both directions (Cloudflare -> Tailscale and an
- * in-flight Tailscale funnel cancelled while Cloudflare starts). Same-provider
- * respawn ownership is covered by tunnel-operation-ownership.test.js.
- *
- * Not asserted here because current source violates it (src/lib/tunnel/cloudflare/
- * cloudflared.js, outside this test's owned paths); bounded fix needed there:
- *  - Quick-tunnel `exit` handler sets `cloudflaredProcess = null` and calls
- *    `clearPid()` unconditionally. After Cloudflare -> Tailscale -> Cloudflare, the
- *    first (released) child's late `exit` wipes the replacement's PID file and
- *    handle: status reports running=false/enabled=false and a later disable never
- *    signals the replacement. Fix: only clear when `cloudflaredProcess === child`.
- *  - `killCloudflared()` sets `intentionalKill = true` even when there is no child
- *    to kill, and only an `exit` resets it. A disable (or enable's pre-spawn
- *    cleanup) with no child therefore swallows the next child's genuine crash:
- *    the unexpected-exit callback never fires. Fix: make the flag per child.
+ * Production behavior pinned (src/lib/tunnel/cloudflare/cloudflared.js): only the
+ * child that still owns the module handle clears the handle and the PID file on
+ * exit, and a deliberate kill marks that one child, not the module. So a replaced
+ * child's late exit leaves its replacement owned, and a release with no child
+ * does not hide the next child's crash. Both the quick (`spawnQuickTunnel`) and
+ * named (`spawnCloudflared`) exit paths follow this.
  *
  * Real code under test: the tunnel index, both provider adapters, both managers,
  * `cloudflared.js`, `tailscale.js`, the PID store and the state file. Faked at
@@ -55,6 +46,8 @@ const FUNNEL_STATUS = JSON.stringify({ AllowFunnel: { "node.example.ts.net:443":
 const FUNNEL_URL = "https://node.example.ts.net";
 const quickUrl = (name) => `https://${name}.trycloudflare.com`;
 const FOREIGN_SECRET = "synthetic-foreign-secret";
+const NAMED_TOKEN = "synthetic-named-tunnel-token";
+const NAMED_CONNECTED = "INF Registered tunnel connection\n".repeat(4);
 
 vi.mock("fs", async (importOriginal) => {
   const real = await importOriginal();
@@ -63,9 +56,14 @@ vi.mock("fs", async (importOriginal) => {
     ...real.default,
     existsSync: (file) => (file === SYSTEM_SOCKET ? false : real.existsSync(file)),
     realpathSync: (file, ...rest) => (procPid(file, "exe") ? "/synthetic/cloudflared" : real.realpathSync(file, ...rest)),
-    readFileSync: (file, ...rest) => (procPid(file, "cmdline")
-      ? `cloudflared\0tunnel\0--url\0http://127.0.0.1:20128\0`
-      : real.readFileSync(file, ...rest)),
+    // The command line is the fake child's own argv, so ownership checks see
+    // a named tunnel (`tunnel run --token`) differently from a quick one.
+    readFileSync: (file, ...rest) => {
+      const pid = procPid(file, "cmdline");
+      if (!pid) return real.readFileSync(file, ...rest);
+      const child = harness.children.find((candidate) => candidate.pid === pid);
+      return ["cloudflared", ...(child?.args ?? [])].join("\0") + "\0";
+    },
   };
   return { ...fs, default: fs };
 });
@@ -136,6 +134,7 @@ vi.mock("@/mitm/manager", () => ({
 vi.mock("@/mitm/dns/dnsConfig", () => ({ execWithPassword: async () => { throw new Error("sudo attempted in test"); } }));
 
 let tunnel;
+let cloudflared;
 let cloudflare;
 let tailscale;
 let fetchCalls;
@@ -259,8 +258,8 @@ beforeEach(async () => {
   }
 
   tunnel = await import("@/lib/tunnel");
-  const { CLOUDFLARED_VERSION } = await import("@/lib/tunnel/cloudflare/cloudflared.js");
-  nodeFs.writeFileSync(nodePath.join(bin, ".cloudflared-version"), `${CLOUDFLARED_VERSION}\n`);
+  cloudflared = await import("@/lib/tunnel/cloudflare/cloudflared.js");
+  nodeFs.writeFileSync(nodePath.join(bin, ".cloudflared-version"), `${cloudflared.CLOUDFLARED_VERSION}\n`);
   cloudflare = tunnel.getTunnelProvider("cloudflare");
   tailscale = tunnel.getTunnelProvider("tailscale");
   onUnexpectedExit = vi.fn();
@@ -341,5 +340,85 @@ describe("retired tunnel child after a provider switch", () => {
     expect([after.state, after.pid, after.relayCalls]).toEqual([active.state, active.pid, active.relayCalls]);
     expect(onUnexpectedExit).not.toHaveBeenCalled();
     await expectSecretsContained();
+  });
+
+  it("keeps the replacement quick tunnel owned when the replaced child exits after switching back", async () => {
+    const retired = await startCloudflare("first");
+    await cloudflare.disable();
+    await startTailscale();
+    await tailscale.disable();
+    const replacement = await startCloudflare("second");
+    const active = await observe();
+    expect(active.cloudflare).toMatchObject({ enabled: true, running: true, tunnelUrl: quickUrl("second") });
+    expect(active.pid).toBe(String(replacement.pid));
+
+    emitUrl(retired, "late");
+    emitExit(retired, null, "SIGTERM");
+    await settle();
+
+    expect(onUnexpectedExit).not.toHaveBeenCalled();
+    // Soft, so one run reports the whole effect: PID record, status and handle.
+    const after = await observe();
+    expect.soft(after.pid, "PID record of the replacement child").toBe(String(replacement.pid));
+    expect.soft(after.cloudflare.running, "replacement still reported running").toBe(true);
+    expect.soft(after.cloudflare.enabled, "replacement still reported enabled").toBe(true);
+    expect.soft(after.cloudflare.tunnelUrl).toBe(quickUrl("second"));
+    expect.soft(after.settings).toEqual(active.settings);
+    await cloudflare.disable();
+    expect.soft(replacement.kill, "release signals the replacement through its handle").toHaveBeenCalledOnce();
+  });
+
+  it("reports the active child's own crash after releases that had no child to release", async () => {
+    // Enable's own pre-spawn cleanup is also a release with no child.
+    await cloudflare.disable();
+    await cloudflare.disable();
+    const active = await startCloudflare("only");
+
+    emitExit(active, 1, null);
+    await settle();
+
+    expect((await cloudflare.getStatus()).running).toBe(false);
+    expect(onUnexpectedExit, "unexpected exit of the active child").toHaveBeenCalledOnce();
+  });
+  it("keeps a quick tunnel owned when the named tunnel it replaced exits late", async () => {
+    // A release with no child, then a connected named tunnel crashing: reported.
+    await cloudflare.disable();
+    const onNamedExit = vi.fn();
+    cloudflared.setUnexpectedExitHandler(onNamedExit);
+    const crashing = cloudflared.spawnCloudflared(NAMED_TOKEN);
+    const crashed = await childAt(0);
+    expect(crashed.args.slice(0, 2)).toEqual(["tunnel", "run"]);
+    crashed.stderr.emit("data", Buffer.from(NAMED_CONNECTED));
+    await expect(crashing).resolves.toBe(crashed);
+    expect(dataFile("tunnel", "cloudflared.pid")).toBe(String(crashed.pid));
+    emitExit(crashed, 1, null);
+    await settle();
+    expect(onNamedExit, "named tunnel crash after a childless release").toHaveBeenCalledOnce();
+    expect(dataFile("tunnel", "cloudflared.pid")).toBe(null);
+
+    // A second named tunnel is replaced by a quick tunnel, then exits late.
+    const replacing = cloudflared.spawnCloudflared(NAMED_TOKEN);
+    const replaced = await childAt(1);
+    replaced.stdout.emit("data", Buffer.from(NAMED_CONNECTED));
+    await expect(replacing).resolves.toBe(replaced);
+    const quick = await startCloudflare("quick");
+    const active = await observe();
+    expect(active.cloudflare).toMatchObject({ enabled: true, running: true, tunnelUrl: quickUrl("quick") });
+    expect(active.pid).toBe(String(quick.pid));
+
+    replaced.emit("error", new Error("late named error"));
+    emitExit(replaced, 0, null);
+    await settle();
+
+    expect(await observe()).toEqual(active);
+    expect(onNamedExit).toHaveBeenCalledOnce();
+    expect(onUnexpectedExit).not.toHaveBeenCalled();
+    // The named token is argv by design; it must not reach logs, status or settings.
+    expect(JSON.stringify([logs, active.cloudflare, active.tailscale, harness.settings])).not.toContain(NAMED_TOKEN);
+    await expectSecretsContained();
+
+    await expect(cloudflare.disable()).resolves.toEqual({ success: true });
+    expect(quick.kill, "release signals the quick tunnel through its handle").toHaveBeenCalledOnce();
+    expect((await observe()).pid).toBe(null);
   });
 });

@@ -1,4 +1,4 @@
-import { isBoolean, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const MAX_SANE_TOKEN_LIMIT = 16_777_216;
 const CONTEXT_KEYS = ["max_model_len", "max_context_window_tokens", "context_length", "context_window", "max_context_length", "contextLength", "contextWindow", "context"];

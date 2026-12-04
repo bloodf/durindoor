@@ -6,7 +6,7 @@
 // and the same `MINIMAX_CODE_*` environment names. The values are read on every call so an
 // operator can change them without a restart.
 import { MAX_TIMER_DELAY_MS } from "../config/runtimeConfig.js";
-import { isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../utils/typeChecks.js";
 
 /** Context window the gateway answers in; also the ceiling for the input estimate. */
 export const MINIMAX_CODE_MAX_CONTEXT_WINDOW = 1_000_000;

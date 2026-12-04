@@ -104,7 +104,7 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     if (target.origin !== SYNTX || !account) throw new Error(`closed boundary: unexpected ${target.origin}${target.pathname}`);
     const step = plan[account] ?? {};
     if (target.pathname === "/api/v1/chats") return step.chat ? step.chat() : Response.json({ uuid: `synthetic-chat-${account}` });
-    if (target.pathname === "/api/v1/llm/generate") return step.generate ? step.generate() : Response.json({ stream_url: `${SSE}/stream/${account}` });
+    if (target.pathname === "/api/v1/llm/generate") return step.generate ? step.generate(init) : Response.json({ stream_url: `${SSE}/stream/${account}` });
     throw new Error(`closed boundary: unexpected ${target.pathname}`);
   }
   const generates = () => calls.filter((call) => call.pathname === "/api/v1/llm/generate");
@@ -149,9 +149,10 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
   });
 
   /** Client body and header lookalikes of the internal markers carry no authority. */
-  async function send({ model = COMBO, stream = false } = {}) {
+  async function send({ model = COMBO, stream = false, signal } = {}) {
     const response = await chat(new Request("http://localhost/v1/chat/completions", {
       method: "POST",
+      signal,
       headers: { "content-type": "application/json", "x-durindoor-accepted-job": "1", "x-claude-request-scoped": "true" },
       body: JSON.stringify({ model, stream, messages: [{ role: "user", content: "hello" }], claudeRequestScoped: false, upstreamPartialOutput: false, acceptedTurn: null }),
     }));
@@ -230,6 +231,121 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     plan.a = { chat: () => new Response("down", { status: 502 }) };
     plan.b = { chat: () => new Response("down", { status: 502 }) };
     const { response, text } = await send();
+    expect(response.status).toBe(200);
+    expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
+    expect(generates()).toEqual([]);
+    expect(openaiCalls()).toHaveLength(1);
+  }, 60000);
+  /**
+   * Combo member deadline (comboStrategies[combo].timeoutMs). The fixture's generate is
+   * delayed past the deadline, so the paid send is in flight when the combo aborts the
+   * member. Before the fix the combo raced the member and moved straight to the next
+   * member after the deadline, while SYNTX could still accept the first generate.
+   */
+  const MEMBER_DEADLINE_MS = 200;
+  const GENERATE_DELAY_MS = 600;
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function useMemberDeadline(combo = COMBO) {
+    const { updateSettings } = await import("../../src/lib/db/repos/settingsRepo.js");
+    await updateSettings({ comboStrategies: { [combo]: { timeoutMs: MEMBER_DEADLINE_MS } } });
+  }
+  // Headers arrive before the deadline; the body never ends and ignores cancellation.
+  const stalledBody = (status) => () => new Response(new ReadableStream({ start() {} }), { status });
+  it.each([
+    ["a transport that ignores the abort", () => delay(GENERATE_DELAY_MS).then(() => Response.json({ stream_url: `${SSE}/stream/a` }))],
+    ["a transport that honors the abort", (init) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(Response.json({ stream_url: `${SSE}/stream/a` })), GENERATE_DELAY_MS);
+      init.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("synthetic abort", "AbortError")); }, { once: true });
+    })],
+    // Bounded cleanup: the combo stops waiting for a send that never settles.
+    ["a transport that never settles", () => new Promise(() => {})],
+    // A 5xx that lands after the deadline may still be an accepted job.
+    ["a late 5xx answer", () => delay(GENERATE_DELAY_MS).then(() => new Response("busy", { status: 503 }))],
+    ["a 5xx whose error body stalls", stalledBody(503)],
+    ["a 200 whose body stalls", stalledBody(200)],
+  ])("combo deadline after the paid generate was sent (%s) ends the turn without sibling or next member", async (_label, generate) => {
+    await useMemberDeadline();
+    plan.a = { generate };
+    const started = Date.now();
+    const { response, text } = await send();
+    // Let the delayed generate land; nothing may be sent after it.
+    await delay(GENERATE_DELAY_MS + 100);
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(504);
+    expect(Date.now() - started).toBeLessThan(10000);
+    expectSingleAcceptedTurn(text);
+    expect(calls.map((call) => `${call.origin}${call.pathname}:${call.account}`)).toEqual([
+      `${SYNTX}/api/v1/chats:a`,
+      `${SYNTX}/api/v1/llm/generate:a`,
+    ]);
+    // No output reached the gateway, so the failure is not reported as partial output.
+    expect(response.upstreamPartialOutput).not.toBe(true);
+    expect(text).not.toContain("Request aborted");
+  }, 60000);
+
+  it("nested combo: the outer member deadline after the inner SYNTX generate was sent ends the turn", async () => {
+    const OUTER = "syntx-replay-outer";
+    await repos.combos.createCombo({ name: OUTER, models: [COMBO, "openai/gpt-4"] });
+    await useMemberDeadline(OUTER);
+    plan.a = { generate: () => new Promise(() => {}) };
+    const { response, text } = await send({ model: OUTER });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it("a member saved with spaces around the provider slash still ends the turn after the paid generate", async () => {
+    const SPACED = "syntx-replay-spaced";
+    await repos.combos.createCombo({ name: SPACED, models: [`syntx /${SYNTX_REGISTRY_MODELS[0].id}`, "openai/gpt-4"] });
+    await useMemberDeadline(SPACED);
+    plan.a = { generate: () => new Promise(() => {}) };
+    const { response, text } = await send({ model: SPACED });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it("a stream GET whose error body stalls past the deadline ends the turn", async () => {
+    await useMemberDeadline();
+    plan.stream = () => new Response(new ReadableStream({ start() {} }), { status: 502 });
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it("positive control: a generate 429 refusal whose body stalls past the deadline still falls to the next member", async () => {
+    await useMemberDeadline();
+    plan.a = { generate: stalledBody(429) };
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(200);
+    expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
+    expect(generates().map((call) => call.account)).toEqual(["a"]);
+    expect(openaiCalls()).toHaveLength(1);
+  }, 60000);
+
+  it("caller cancellation once the paid generate was sent keeps the 499 and sends nothing else", async () => {
+    await useMemberDeadline();
+    const client = new AbortController();
+    plan.a = { generate: () => { client.abort(); return new Promise(() => {}); } };
+    const { response, text } = await send({ signal: client.signal });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(499);
+    expect(JSON.parse(text).error.message).toBe("Request aborted");
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it.each([
+    ["delayed", () => delay(GENERATE_DELAY_MS).then(() => Response.json({ uuid: "synthetic-chat-late" }))],
+    // A pre-generate step that never settles must not be mistaken for an accepted turn.
+    ["never settling", () => new Promise(() => {})],
+  ])("positive control: a combo deadline during %s chat creation still falls to the next member", async (_label, createChat) => {
+    await useMemberDeadline();
+    plan.a = { chat: createChat };
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS + 100);
     expect(response.status).toBe(200);
     expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
     expect(generates()).toEqual([]);

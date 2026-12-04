@@ -362,6 +362,8 @@ export async function dispatchProviderRequest({
       streamController.handleError(error);
       const aborted = createErrorResult(499, "Request aborted");
       if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) aborted.response.upstreamPartialOutput = true;
+      // SYNTX marks an abort after its paid generate may have been sent; keep it request-terminal.
+      if (provider === "syntx" && error?.claudeRequestScoped === true) aborted.claudeRequestScoped = true;
       return earlyReturn({ ...aborted, attemptStartedAt: latestProviderAttemptStartedAt });
     }
     const errMsg = formatProviderError(error, provider, requestedModel, failureStatus);

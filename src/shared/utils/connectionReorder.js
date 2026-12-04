@@ -13,6 +13,8 @@
  * so relative order inside the available/unavailable partitions is preserved.
  */
 
+import { put } from "./api.js";
+
 /**
  * @param {object[]} connections
  * @returns {object[]} new array, available connections first, stable
@@ -65,12 +67,17 @@ export function persistConnectionOrder(providerId, sorted) {
   return write;
 }
 
+/**
+ * `put` replies map onto this module's contract: any 2xx resolves, whatever
+ * its body; an HTTP rejection throws the payload's `error` or the fixed label
+ * (never the status text); a failure without a status (network, abort) is
+ * rethrown unchanged.
+ */
 async function sendOrder(providerId, orderedIds) {
-  const res = await fetch("/api/providers/reorder", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ providerId, orderedIds }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || `Reorder failed (HTTP ${res.status})`);
+  try {
+    await put("/api/providers/reorder", { providerId, orderedIds });
+  } catch (error) {
+    if (error?.status === undefined) throw error;
+    throw new Error(error.body?.error || `Reorder failed (HTTP ${error.status})`);
+  }
 }

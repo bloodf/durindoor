@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "./typeChecks.js";
 
 // Cloud Code wraps Gemini responses; retain all native fields and candidate parts.
 export function antigravityGeminiResponse(chunk, aliases, defaultFinish = false) {

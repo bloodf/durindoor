@@ -36,16 +36,17 @@ function buildPayload(useAdvanced, model, inputText, parsedJSON) {
 /**
  * POST a Test Savers preview. Success must be valid JSON (204/205 included), so
  * an empty or malformed body stays an error. HTTP failures show the body's
- * `error.message`, otherwise the fixed status label (also for a JSON `null`
- * body, which the shared client reports like a malformed one). Network and
- * success-parse errors propagate unchanged.
+ * `error.message`, otherwise the fixed status label. An unreadable failure body
+ * becomes `{}` (status label), but a parsed JSON `null` stays null, so reading
+ * its error throws the runtime TypeError the page shows, as before the shared
+ * client. Network and success-parse errors propagate unchanged.
  */
 async function requestPreview(body) {
   try {
-    return await post("/api/compression/preview", body, { strictSuccessJson: true, parseEmptyJson: true });
+    return await post("/api/compression/preview", body, { strictSuccessJson: true, parseEmptyJson: true, jsonParseFallback: {} });
   } catch (failure) {
     if (failure?.status === undefined) throw failure;
-    throw new Error(failure.body?.error?.message || `Preview failed (${failure.status})`);
+    throw new Error(failure.body.error?.message || `Preview failed (${failure.status})`);
   }
 }
 

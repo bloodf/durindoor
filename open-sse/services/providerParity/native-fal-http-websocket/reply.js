@@ -21,7 +21,7 @@
 // (as the realtime bundle does); `request_id` is capped at 256 characters;
 // every protocol violation throws one fixed message so no upstream text
 // reaches an error.
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { normalizeFalRealtimeOutput } from "../native-fal-realtime/realtime.js";
 import { FAL_HTTP_WEBSOCKET_LIMITS } from "./config.js";
 

@@ -1,3 +1,4 @@
+import { resolveTopazImageModel } from "open-sse/services/providerParity/native-topaz-image/index.js";
 import { parseAutoModel, getAutoModelCandidates } from "../services/autoModel.js";
 import { credentialDispatchSnapshot, credentialFingerprint } from "@/shared/utils/credentialFingerprint.js";
 import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from "../utils/requestCorrelation.js";
@@ -76,7 +77,8 @@ async function routeImageGeneration(request, body, { modelStr, wantsStream, bina
     }
   }
 
-  if (!body.prompt) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
+  // Topaz enhances an input image; its source contract makes the prompt optional.
+  if (!body.prompt && !resolveTopazImageModel(modelStr)) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
   // Binary output carries one image payload; reject n > 1 before combo/account/upstream dispatch.
   if (binaryOutput && Number(body.n) > 1) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Binary image output (response_format=binary) supports at most n=1");

@@ -98,15 +98,15 @@ async function sentForm(call) {
 }
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Pollinations tts/stt staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter and no audio config on the existing entry", () => {
-    expect(Object.hasOwn(TTS_ADAPTERS, "pollinations")).toBe(false);
-    expect(Object.hasOwn(TTS_ADAPTERS, "pol")).toBe(false);
-    expect(pollinationsRegistry.sttConfig).toBeUndefined();
+describe("Pollinations tts/stt registration state", () => {
+  it("is registered: the TTS adapter under both ids and the audio transcription config on the existing entry", () => {
+    expect(TTS_ADAPTERS.pollinations?.adapter).toBe(pollinationsTtsAdapter);
+    expect(TTS_ADAPTERS.pol?.adapter).toBe(pollinationsTtsAdapter);
+    expect(pollinationsRegistry.sttConfig).toEqual({ ...POLLINATIONS_AUDIO_DEFINITION.sttConfig, translationModels: [] });
     expect(pollinationsRegistry.ttsConfig).toBeUndefined();
-    expect(pollinationsRegistry.serviceKinds ?? []).not.toContain("tts");
-    expect(pollinationsRegistry.serviceKinds ?? []).not.toContain("stt");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(pollinationsRegistry.serviceKinds ?? []).toContain("tts");
+    expect(pollinationsRegistry.serviceKinds ?? []).toContain("stt");
+    expect(REGISTRATION.status).toBe("registered");
   });
 });
 

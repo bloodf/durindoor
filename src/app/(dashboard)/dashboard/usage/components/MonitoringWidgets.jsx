@@ -7,6 +7,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import { cn } from "@/shared/utils/cn";
 import { translate as t } from "@/i18n/runtime";
 import { isString } from "@/shared/utils/typeChecks.js";
+import api from "@/shared/utils/api";
 
 const REFRESH_MS = 15000;
 
@@ -22,16 +23,19 @@ export default function MonitoringWidgets() {
   const load = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/monitoring", { cache: "no-store", signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      // Matches the former bare fetch: HTTP errors keep their status without reading the body
+      // (skipErrorBody), and every OK body, including 204/205 (parseEmptyJson), goes through
+      // json() strictly so its original parse error surfaces instead of an invalid-snapshot error.
+      const json = await api.get("/api/monitoring", {
+        cache: "no-store", signal, defaultHeaders: false, strictJson: true, skipErrorBody: true, parseEmptyJson: true,
+      });
       if (!json?.runtime || !json?.activity) throw new Error("Invalid monitoring snapshot");
       if (signal.aborted) return;
       setData(json);
       setError("");
       setLastAt(new Date());
     } catch (e) {
-      if (!signal.aborted) setError(e?.message || "Failed to load status");
+      if (!signal.aborted) setError(e?.status !== undefined ? `HTTP ${e.status}` : e?.message || "Failed to load status");
     } finally {
       if (!signal.aborted) setLoading(false);
     }

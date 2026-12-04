@@ -23,6 +23,7 @@ const {
   clearThoughtSignatureMemory,
   getGeminiThoughtSignatureSync,
 } = await import("../../open-sse/services/thoughtSignatureStore.js");
+(await import("../../src/sse/services/thoughtSignaturePersistence.js")).installAppThoughtSignaturePersistence();
 const { openaiToAntigravityRequest } = await import("../../open-sse/translator/request/openai-to-gemini.js");
 const { DEFAULT_THINKING_GEMINI_CLI_SIGNATURE } = await import("../../open-sse/config/defaultThinkingSignature.js");
 const { AntigravityExecutor } = await import("../../open-sse/executors/antigravity.js");

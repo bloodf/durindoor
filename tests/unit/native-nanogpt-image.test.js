@@ -83,7 +83,8 @@ afterEach(() => {
 describe("registration state", () => {
   it("is registered under nanogpt and keeps the chat entry", () => {
     expect(getImageAdapter("nanogpt")).toBe(staged.nanoGptImageAdapter);
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image"]);
+    // register-wave2-tts-stt appended "tts" and "stt" behind the image kind.
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image", "tts", "stt"]);
     // No imageConfig: an /images/generations URL would open the /v1/images/edits passthrough.
     expect(nanogptRegistry.imageConfig).toBeUndefined();
     expect(nanogptRegistry.models.filter((m) => m.kind === "image").map((m) => m.id)).toEqual(["qwen-image", "z-image-turbo", "chroma", "hidream"]);

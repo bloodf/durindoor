@@ -1,7 +1,7 @@
 // Fixtures are source text held in memory. They are classified, never executed
 // or written to the tracked tree.
 import { describe, expect, it } from "vitest";
-import { isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
+import { REGISTERED_UPSCALE_INTEGRATION, isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
 
 const prefix = "open-sse/services/providerParity/native-syntx-media/";
 const privatePaths = [`${prefix}config.js`, `${prefix}index.js`];
@@ -42,6 +42,14 @@ const commentFixtures = [
 ];
 
 describe("upscale staging guard lexical context", () => {
+  it.each(REGISTERED_UPSCALE_INTEGRATION)("accepts a runtime import in the registered core %s only", (path) => {
+    const source = 'import { createImageUpscaleService } from "../services/providerParity/native-image-upscale/index.js";';
+    expect(isForbiddenUpscaleReference(path, source)).toBe(false);
+    for (const other of [...privatePaths, "open-sse/handlers/imageUpscaleCore.ts", "src/app/api/v1/images/upscale/route.js"]) {
+      expect(isForbiddenUpscaleReference(other, source)).toBe(true);
+    }
+  });
+
   it("models a runtime value that yields the unit name", () => {
     expect("\n// native-image-upscale\n".trim().slice(3)).toBe("native-image-upscale");
   });

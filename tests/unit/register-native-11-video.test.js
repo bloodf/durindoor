@@ -333,7 +333,8 @@ describe("batch identity and registry", () => {
   it("gives Grok CLI the [llm, video] kinds and one OAuth video row, without a videoConfig", () => {
     expect(getVideoGenerationAdapter("grok-cli")).toBeTruthy();
     expect(grokCli).toMatchObject({ id: "grok-cli", alias: "gb", aliases: ["gcli", "grok-build"], authModes: ["oauth"] });
-    expect(grokCli.serviceKinds).toEqual(["llm", "video"]);
+    // register-wave2-tts-stt appended "tts" and "stt" behind the kinds this unit registered.
+    expect(grokCli.serviceKinds).toEqual(["llm", "video", "tts", "stt"]);
     expect(grokCli.models.filter((row) => row.kind === "video")).toEqual(GROK_CLI_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
     expect(grokCli.models.find((row) => row.id === "grok-build")).toBeTruthy();
     expect(getVideoConfig("grok-cli")).toBeNull();

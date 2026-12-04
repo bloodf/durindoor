@@ -16,6 +16,7 @@ import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle
 import { formatCompactToken } from "@/shared/utils/formatCompact";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import { get } from "@/shared/utils/api.js";
 import Button from "@/shared/ui/components/Button.jsx";
 
 // Chart labels use the same compact units as the other usage surfaces.
@@ -42,16 +43,24 @@ export default function UsageChart({ period = "7d", refreshKey = 0 }) {
     if (uiV5) setError(false);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await fetch(`/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`, { signal });
+      const url = `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`;
+      // Both UIs read strictly, without added headers; HTTP failures are decided
+      // by status alone, leaving the error body unread.
+      const options = { signal, defaultHeaders: false, strictJson: true, skipErrorBody: true };
       if (!uiV5) {
-        if (res.ok) {
-          const json = await res.json();
+        try {
+          // Legacy does not validate the shape, so parseEmptyJson makes empty
+          // 204/205 bodies throw (and get logged) rather than store a null.
+          const json = await get(url, { ...options, parseEmptyJson: true });
           if (!signal.aborted && requestToken.isCurrent()) setData(json);
+        } catch (e) {
+          // Legacy ignores HTTP failures; only the helper's errors carry a status.
+          if (e?.status === undefined) throw e;
         }
         return;
       }
-      if (!res.ok) throw new Error(`Usage chart request failed: ${res.status}`);
-      const json = await res.json();
+      // V5 validates the array instead, including the helper's null for 204/205.
+      const json = await get(url, options);
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {

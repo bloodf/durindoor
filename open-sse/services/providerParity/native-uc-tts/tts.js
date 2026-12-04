@@ -1,5 +1,6 @@
 // UC native text-to-speech adapter (TTS_ADAPTERS synthesize contract),
-// staged and not registered (see ./registration.json). Port of OmniRoute
+// registered under `uc` and `ucn` behind the consumer opt-in
+// DURINDOOR_UC_CONSUMER_SIGNIN=1 (see ./registration.json). Port of OmniRoute
 // c71f0065 open-sse/handlers/audioSpeech.ts (`uc-tts` branch: text from
 // `input`, voice from `voice`, start-frame model from the parsed model id,
 // audio/mpeg answer) and open-sse/handlers/uc/ucTts.ts handleUcTextToSpeech
@@ -24,6 +25,7 @@ import {
 import { resolveUcCredential, ucSecrets } from "./credentials.js";
 import { mintUcSessionToken } from "./clerk.js";
 import { buildUcTtsStartFrame, buildUcTtsWsUrl, runUcTtsSocket } from "./socket.js";
+import { isUcConsumerSignInEnabled } from "../native-uc-signin/config.js";
 
 const MODALITY = "tts";
 const VOICE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -130,9 +132,10 @@ function socketFailure(run, secrets) {
 }
 
 /**
- * @param {object} [options] - bounds and a WebSocket constructor, for tests
+ * @param {object} [options] - bounds and a WebSocket constructor, for tests;
+ *   `env` replaces process.env for the opt-in check (read on every call)
  */
-export function createUcTtsAdapter({ timeoutMs = UC_TTS_TOTAL_TIMEOUT_MS, mintTimeoutMs, handshakeTimeoutMs, idleTimeoutMs, maxFrameBytes, maxAudioBytes, WebSocketImpl } = {}) {
+export function createUcTtsAdapter({ env, timeoutMs = UC_TTS_TOTAL_TIMEOUT_MS, mintTimeoutMs, handshakeTimeoutMs, idleTimeoutMs, maxFrameBytes, maxAudioBytes, WebSocketImpl } = {}) {
   return {
     provider: UC_PROVIDER_ID,
     models: UC_TTS_MODELS,
@@ -143,6 +146,11 @@ export function createUcTtsAdapter({ timeoutMs = UC_TTS_TOTAL_TIMEOUT_MS, mintTi
      */
     async synthesize(text, model, credentials, _responseFormat, options = {}) {
       const { signal, proxyOptions } = options;
+      // Same opt-in as UC sign-in and chat: off unless exactly "1"; nothing
+      // is minted, resolved or opened while it is off.
+      if (!isUcConsumerSignInEnabled(env ?? process.env)) {
+        return createErrorResult(HTTP_STATUS.FORBIDDEN, "UC speech is not enabled");
+      }
       let input;
       try {
         input = buildUcSpeechInput(model, text, options);

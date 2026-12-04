@@ -160,6 +160,8 @@ async function probeMediaProvider(provider, apiKey, signal) {
     deapi: ["https://api.deapi.ai/api/v2/key", { Authorization: `Bearer ${apiKey}` }],
     deepgram: ["https://api.deepgram.com/v1/projects", { Authorization: `Token ${apiKey}` }],
     elevenlabs: ["https://api.elevenlabs.io/v1/user", { "xi-api-key": apiKey }],
+    // Soniox: the source validateSonioxProvider read (GET the transcription list).
+    soniox: ["https://api.soniox.com/v1/transcriptions", { Authorization: `Bearer ${apiKey}` }],
   };
   const check = checks[provider];
   if (!check) {
@@ -169,7 +171,8 @@ async function probeMediaProvider(provider, apiKey, signal) {
 
   // Sources: docs.deapi.ai/api/v2/keys/get-current-key (both roles),
   // developers.deepgram.com/reference/manage/projects/list,
-  // elevenlabs.io/docs/api-reference/user/get and api-reference/authentication.
+  // elevenlabs.io/docs/api-reference/user/get and api-reference/authentication,
+  // soniox.com/docs/stt/api-reference/transcriptions/get_transcriptions (401/403 -> invalid key).
   // Do not use a public catalog, balance requiring ADMIN, or an inference URL.
   try {
     const res = await fetchValidationProbe(check[0], {

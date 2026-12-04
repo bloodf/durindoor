@@ -33,11 +33,34 @@
     "drain": "owner-trackRefreshPersistence-around-renew-and-CAS"
   },
   "publicWork": [
-    "authenticated-manual-import-export-ui",
-    "encrypted-storage-mapping",
-    "replace-stale-cookie-and-token-fields-atomically",
-    "review-image-tuple-migration-before-image-activation",
-    "public-registry-and-capture-corrections"
+    "authenticated-manual-export-ui; exportMaxaiSession has no production caller and no route returns the secret",
+    "image-dispatch-session-renewal; the image adapter resolves the stored tuple but does not renew"
   ],
-  "capture": "no-verified-site-cookie-or-localStorage-keys; no-foreign-extension-private-storage-access"
+  "capture": "no-verified-site-cookie-or-localStorage-keys; no-foreign-extension-private-storage-access",
+  "localState": {
+    "basis": "source-read-at-9e5569476833ada349c80564a4882b339cb41b27; no-live-provider-acceptance",
+    "beforeDispatch": {
+      "status": "partial",
+      "wired": "chat-only: row-snapshot, 3600-second-margin, unknown-expiry-never-renews, one-submit-per-call, CAS-before-chat-send",
+      "gap": "constants-may-come-from-row-or-process-cache; loader-has-timeouts-but-no-body-size-limit"
+    },
+    "explicitAuthReject": {
+      "status": "not-wired",
+      "current": "no-renewal-or-chat-resend-after-401-or-418; unknown-outcome-is-terminal; explicit-refusal-keeps-ordinary-account-fallback"
+    },
+    "persistence": {
+      "status": "partial",
+      "wired": "encrypted-top-level-refreshToken, no-new-PSD-secret, import-replaces-tuple, renewal-value-CAS, stale-completion-discarded",
+      "gap": "no-revision-counter; no-per-connection-singleflight; serializeRefresh-maxai-does-not-serialize; no-trackRefreshPersistence-drain"
+    },
+    "publicWork": {
+      "status": "partial",
+      "wired": "manual-import-through-create-and-edit, encrypted-storage-mapping, stale-tuple-replacement, registry-and-capture-corrections",
+      "gap": "see-publicWork"
+    },
+    "capture": {
+      "status": "not-wired",
+      "current": "extension-capture-disabled; legacy-manual-cookie-import-kept"
+    }
+  }
 }

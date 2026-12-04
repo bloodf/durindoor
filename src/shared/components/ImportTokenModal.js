@@ -7,6 +7,7 @@ import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal";
 import Button from "@/shared/ui/components/Button";
 import Input from "@/shared/ui/components/Input";
+import api from "@/shared/utils/api.js";
 
 /** Failed imports keep the token in private state for retry; feedback never echoes remote errors. */
 export default function ImportTokenModal({ isOpen, provider, providerInfo, onBrowserSignIn, onSuccess, onClose }) {
@@ -34,13 +35,12 @@ export default function ImportTokenModal({ isOpen, provider, providerInfo, onBro
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/oauth/${provider}/import-token`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken: token.trim() }),
+      // A success must carry parseable JSON (null included): empty, 204/205 and malformed replies fail.
+      // HTTP error bodies may echo the credential, so the rejection is discarded below.
+      await api.post(`/api/oauth/${provider}/import-token`, { accessToken: token.trim() }, {
+        strictSuccessJson: true,
+        parseEmptyJson: true,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Import failed");
       onSuccess?.();
       handleClose();
     } catch {

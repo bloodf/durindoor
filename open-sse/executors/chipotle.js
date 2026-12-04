@@ -4,7 +4,7 @@ import { createExecutorSender, createRequestSender, requestAbortError } from "./
 import { resolveWebSocketProxyRoute } from "../utils/proxyFetch.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const BASE_URL = "https://amelia.chipotle.com";
 const DOMAIN_CODE = "chipotle";

@@ -1,9 +1,16 @@
 {
   "provider": "maxai",
   "status": "private-unregistered",
+  "statusScope": "helper-has-no-registry-adapter-or-endpoint-of-its-own; local-code-calls-it",
   "owner": "register-cookie-repairs-02",
   "entrypoint": "./index.js",
   "operations": ["normalizeMaxaiSession", "exportMaxaiSession", "renewMaxaiSession"],
+  "consumers": {
+    "normalizeMaxaiSession": ["src/lib/providers/maxaiSessionCredential.js"],
+    "exportMaxaiSession": [],
+    "renewMaxaiSession": ["open-sse/executors/maxai.js"],
+    "accessTokenExpiry": ["open-sse/executors/maxai.js"]
+  },
   "activation": false,
   "automaticCapture": false,
   "manualFormats": ["complete-source-credential-json", "complete-source-connection-json"],

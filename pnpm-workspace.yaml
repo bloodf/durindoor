@@ -17,7 +17,11 @@ overrides:
   # Same advisory, glob's external edge. With the glob patch below, this matcher (and
   # its fixed escape()) serves glob's default `.` entry, which docgen imports, too.
   'glob@14.0.6>minimatch': 11.0.8
-  dompurify: 3.4.17
+  # GHSA-qm7q-q8h9-jg8q is fixed from 3.4.18; GHSA-hrxw-jjj6-2g2j (further
+  # SAFE_FOR_TEMPLATES cases) is fixed from 3.5.0. This floors the npm edge only:
+  # monaco-editor 0.55.1 never imports that package. It ships its own DOMPurify 3.2.7
+  # (esm/vs/base/browser/dompurify and min/vs), which this override does not change.
+  dompurify: 3.5.0
   sharp: ^0.35.5
   nanoid@<3.3.18: 3.3.18
   js-yaml@<4.3.2: 4.3.2

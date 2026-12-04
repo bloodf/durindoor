@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as log from "../utils/logger.js";
 import { getProviderConnectionById } from "../../lib/localDb.js";
-import { isObject, isString } from "../../shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../shared/utils/typeChecks.js";
 import {
   getProjectIdForConnection,
   removeConnection } from
@@ -148,6 +148,24 @@ function isValidRefreshResult(result, nowMs = Date.now()) {
   const specific = result.providerSpecificData;
   if (specific === null || specific === undefined) return true;
   return isRecord(specific) && isValidCopilotFields(specific.copilotToken, specific.copilotTokenExpiresAt, nowMs);
+}
+
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Stored Copilot session expiry in milliseconds, for the renewal check.
+ * This path stores Unix seconds; the request path publishes ISO text
+ * (providerCredentials.js canonicalTimestamp). Multiplying ISO text by 1000
+ * gave NaN, so a near-expiry session was never renewed. Legacy numeric
+ * seconds (number or digit text) keep their meaning; an ISO instant is parsed
+ * as such. Anything else reads as 0: missing, so the session is renewed.
+ */
+function copilotSessionExpiryMs(value) {
+  let ms = 0;
+  if (isNumber(value)) ms = value * 1000;
+  else if (isString(value) && /^\d+(?:\.\d+)?$/.test(value.trim())) ms = Number(value.trim()) * 1000;
+  else if (isString(value) && ISO_INSTANT.test(value.trim())) ms = Date.parse(value.trim());
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
 }
 
 /** A Copilot token exchange result that is safe to store and return. */
@@ -372,6 +390,20 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
     const runRefresh = async (onLaneAcquired) => {
       const presentedRefreshToken = creds.refreshToken;
       const presentedAccessToken = creds.accessToken;
+      // A forced re-mint omits the access token it is replacing, so its CAS
+      // fingerprint would carry accessToken: null and never match the stored
+      // row: the Codex rotation write and the reauth_required pin were both
+      // refused, losing a rotated refresh token or leaving a dead grant
+      // "active". While this flight owns the connection, bind only that slot to
+      // the freshly loaded durable row. Every other fingerprint field stays the
+      // caller's sending value, so a concurrent winner still fails the CAS
+      // closed; the provider request still omits the access token. A row that is
+      // gone or no longer this provider's fails closed before any dispatch.
+      if (!presentedAccessToken && creds.connectionId && Object.hasOwn(expectedRefreshContext, "accessToken")) {
+        const durable = await getProviderConnectionById(creds.connectionId);
+        if (!durable || durable.provider !== provider) throw providerConnectionNotFoundError();
+        expectedRefreshContext = { ...expectedRefreshContext, accessToken: durable.accessToken ?? null };
+      }
       // Observe (never take) the rotation lane that refreshProviderCredentials
       // serializes on, so request callers waiting on this flight arm their
       // deadline from lane acquisition, not from queue entry.
@@ -490,9 +522,7 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
   // ── 2. GitHub Copilot token expiry ────────────────────────────────────────
   if (provider === "github") {
     const copilotToken = creds.providerSpecificData?.copilotToken;
-    const copilotExpiresAt = creds.providerSpecificData?.copilotTokenExpiresAt ?
-    creds.providerSpecificData.copilotTokenExpiresAt * 1000 :
-    0;
+    const copilotExpiresAt = copilotSessionExpiryMs(creds.providerSpecificData?.copilotTokenExpiresAt);
     const now = Date.now();
     const remaining = copilotExpiresAt - now;
 

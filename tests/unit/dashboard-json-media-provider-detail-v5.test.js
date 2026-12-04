@@ -1,0 +1,191 @@
+// @vitest-environment happy-dom
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import MediaProviderDetailPage from "@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/page.js";
+
+const nav = vi.hoisted(() => ({ params: {}, push: null }));
+
+// Only the page's own JSON flows are under test; child surfaces own their requests.
+vi.mock("next/navigation", () => ({
+  useParams: () => nav.params,
+  useRouter: () => ({ push: nav.push }),
+  notFound: () => "page-not-found",
+}));
+vi.mock("next/link", () => ({ default: ({ children }) => children }));
+vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
+vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, onClick }) => React.createElement("button", { type: "button", onClick }, children) }));
+vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
+vi.mock("@/shared/ui/components/ConfirmDialog.jsx", () => ({
+  default: ({ open, onConfirm }) => (open ? React.createElement("button", { type: "button", "data-testid": "confirm", onClick: onConfirm }, "Confirm delete") : null),
+}));
+vi.mock("@/shared/ui/components/ProviderLogo.jsx", () => ({ ProviderLogo: () => null }));
+vi.mock("@/shared/components", () => ({ AddCustomEmbeddingModal: () => null, AddSystemoneCompatibleModal: () => null, NoAuthProxyCard: () => null, ProviderInfoCard: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/providers/components/ConnectionsCard", () => ({ default: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/providers/components/ModelsCard", () => ({ default: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/exampleShared", () => ({ KIND_EXAMPLE_CONFIG: {} }));
+vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/EmbeddingExampleCard", () => ({ EmbeddingExampleCard: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/TtsExampleCard", () => ({ TtsExampleCard: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/GenericExampleCard", () => ({ GenericExampleCard: () => null }));
+vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/SttExampleCard", () => ({ SttExampleCard: () => null }));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const ID = "custom-embedding-one";
+const FALLBACK = "Failed to delete custom embedding node";
+const NODES = { nodes: [{ id: ID, name: "My Embedder", prefix: "mine" }] };
+
+/** The part of a Response the page may consume; `text` is parsed like a real body. */
+const reply = (status, text, statusText = "Server Said No") => ({
+  ok: status >= 200 && status < 300,
+  status,
+  statusText,
+  json: vi.fn(() => Promise.resolve().then(() => JSON.parse(text))),
+});
+const json = (status, body) => reply(status, JSON.stringify(body));
+
+let host;
+let root;
+let fetchMock;
+
+beforeEach(() => {
+  nav.params = { kind: "embedding", id: ID };
+  nav.push = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const render = () => act(async () => root.render(React.createElement(MediaProviderDetailPage)));
+const title = () => host.querySelector("h1")?.textContent;
+const button = (label) => [...host.querySelectorAll("button")].find((node) => node.textContent === label);
+const confirm = () => host.querySelector('[data-testid="confirm"]');
+const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+const click = (node) => act(async () => node.click());
+
+describe("media provider detail custom node read", () => {
+  const load = async (response) => {
+    fetchMock.mockResolvedValueOnce(response);
+    await render();
+  };
+
+  it("sends the original no-store read and shows the matching node", async () => {
+    await load(json(200, NODES));
+    expect(fetchMock.mock.calls).toEqual([["/api/provider-nodes", { cache: "no-store" }]]);
+    expect(title()).toBe("My Embedder");
+  });
+
+  it("applies a parsed rejection body the same way as a success", async () => {
+    await load(json(500, NODES));
+    expect(title()).toBe("My Embedder");
+  });
+
+  it.each([
+    ["success without nodes", json(200, {})],
+    ["rejection without nodes", json(401, { error: "Unauthorized" })],
+    ["malformed success body", reply(200, "<html>")],
+    ["malformed rejection body", reply(502, "<html>")],
+    ["JSON null success body", reply(200, "null")],
+    ["JSON null rejection body", reply(500, "null")],
+    ["empty 204 body", reply(204, "")],
+    ["empty 205 body", reply(205, "")],
+  ])("ends loading on not-found for a %s", async (_name, response) => {
+    await load(response);
+    expect(response.json).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toBe("page-not-found");
+  });
+
+  it.each([
+    ["network failure", new TypeError("Failed to fetch")],
+    ["abort", new DOMException("The operation was aborted.", "AbortError")],
+  ])("ends loading on not-found after a %s", async (_name, rejection) => {
+    fetchMock.mockRejectedValueOnce(rejection);
+    await render();
+    expect(host.textContent).toBe("page-not-found");
+  });
+
+  it("stays loading until the read settles and ignores a stale reply", async () => {
+    const pending = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    await render();
+    expect(host.textContent).toBe("Loading...");
+
+    nav.params = { kind: "embedding", id: "custom-embedding-two" };
+    await render();
+    await act(async () => pending[0](json(200, NODES)));
+    expect(host.textContent).toBe("Loading...");
+
+    await act(async () => pending[1](json(200, { nodes: [{ id: "custom-embedding-two", name: "Second", prefix: "two" }] })));
+    expect(title()).toBe("Second");
+  });
+});
+
+describe("media provider detail custom node delete", () => {
+  const openConfirm = async () => {
+    fetchMock.mockResolvedValueOnce(json(200, NODES));
+    await render();
+    await click(button("Delete"));
+  };
+
+  it("sends a bare DELETE and navigates back to the kind list", async () => {
+    await openConfirm();
+    fetchMock.mockResolvedValueOnce(json(200, { success: true }));
+    await click(confirm());
+    expect(fetchMock.mock.calls[1]).toEqual([`/api/provider-nodes/${ID}`, { method: "DELETE" }]);
+    expect(nav.push.mock.calls).toEqual([["/dashboard/media-providers/embedding"]]);
+    expect(alertText()).toBeUndefined();
+    expect(confirm()).toBeNull();
+  });
+
+  it.each([
+    ["malformed", reply(200, "<html>")],
+    ["empty 204", reply(204, "")],
+  ])("treats an accepted delete with a %s body as deleted", async (_name, response) => {
+    await openConfirm();
+    fetchMock.mockResolvedValueOnce(response);
+    await click(confirm());
+    expect(nav.push).toHaveBeenCalledTimes(1);
+    expect(alertText()).toBeUndefined();
+  });
+
+  it.each([
+    ["server message", json(409, { error: "node in use" }), "node in use"],
+    ["body without a message", json(500, {}), FALLBACK],
+    ["JSON null body", reply(500, "null"), FALLBACK],
+    ["malformed body", reply(502, "<html>"), FALLBACK],
+  ])("keeps the page and reports a rejection with a %s, then clears it on retry", async (_name, response, message) => {
+    await openConfirm();
+    fetchMock.mockResolvedValueOnce(response);
+    await click(confirm());
+    expect(alertText()).toBe(message);
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(confirm()).toBeNull();
+    expect(title()).toBe("My Embedder");
+
+    await click(button("Delete"));
+    fetchMock.mockResolvedValueOnce(json(200, { success: true }));
+    await click(confirm());
+    expect(alertText()).toBeUndefined();
+    expect(nav.push).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["network failure", new TypeError("Failed to fetch"), "Failed to fetch"],
+    ["abort", new DOMException("The operation was aborted.", "AbortError"), "The operation was aborted."],
+    ["failure without a message", new TypeError(""), FALLBACK],
+  ])("reports a %s without navigating", async (_name, rejection, message) => {
+    await openConfirm();
+    fetchMock.mockRejectedValueOnce(rejection);
+    await click(confirm());
+    expect(alertText()).toBe(message);
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(confirm()).toBeNull();
+  });
+});

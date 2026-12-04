@@ -8,6 +8,7 @@ import Input from "@/shared/ui/components/Input";
 import Modal from "@/shared/ui/components/Modal";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog";
 import DocsLink from "@/shared/components/DocsLink";
+import api from "@/shared/utils/api";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
@@ -34,18 +35,23 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
   const serverIsWindows = status?.isWin === true;
   const canRunWithoutPassword = serverIsWindows || status?.hasCachedPassword || status?.needsSudoPassword === false;
 
+  /**
+   * Reads server status. A rejected read keeps the last known status without reading its body.
+   * Network failures and unusable OK bodies (malformed, empty, 204/205 or JSON null) show the
+   * stopped fallback.
+   */
   const fetchStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/cli-tools/antigravity-mitm");
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(data);
-        if (data.mitmRouterBaseUrl) {
-          setMitmRouterBaseUrl(data.mitmRouterBaseUrl);
-        }
-        onStatusChange?.(data);
+      const data = await api.get("/api/cli-tools/antigravity-mitm", {
+        defaultHeaders: false, skipErrorBody: true, strictJson: true, parseEmptyJson: true,
+      });
+      setStatus(data);
+      if (data.mitmRouterBaseUrl) {
+        setMitmRouterBaseUrl(data.mitmRouterBaseUrl);
       }
-    } catch {
+      onStatusChange?.(data);
+    } catch (error) {
+      if (error?.status !== undefined) return;
       setStatus({ running: false, certExists: false, dnsStatus: {} });
     }
   }, [onStatusChange]);
@@ -82,6 +88,11 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
     beginAction("trust-cert");
   };
 
+  /**
+   * Trust, start and stop stay on raw fetch. Success is decided by status alone, and a rejected
+   * response gives the fixed label for an unreadable body but surfaces an error for JSON null.
+   * The shared client's mutation verbs report both of those as `error.body === null`.
+   */
   const doAction = async (action, password, forceKillPort443 = false) => {
     if (actionLock.current) return;
     actionLock.current = true;

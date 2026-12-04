@@ -17,6 +17,7 @@ import { ModelSelectModal } from "@/shared/components";
 import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { filterActiveConnections } from "@/shared/utils/connectionStatus";
+import api from "@/shared/utils/api";
 
 // Parse "providerId/model" or just "providerId" → { providerId, model }
 import { isObject, isString } from "../../../../../../shared/utils/typeChecks.js";
@@ -78,6 +79,9 @@ export default function ComboDetailPage() {
   const [deleteError, setDeleteError] = useState("");
   const [saveError, setSaveError] = useState("");
 
+  // Raw reads on purpose: every status arrives first, then bodies parse one at a
+  // time in this order, so a late malformed body keeps what is already shown.
+  // The shared client parses eagerly and would change that.
   const fetchAll = async () => {
     try {
       const [comboRes, settingsRes, logsRes, connsRes, aliasesRes] = await Promise.all([
@@ -114,20 +118,12 @@ export default function ComboDetailPage() {
 
   const saveCombo = async (patch) => {
     try {
-      const res = await fetch(`/api/combos/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch)
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setSaveError(err?.error || "Failed to save");
-        return false;
-      }
+      await api.put(`/api/combos/${id}`, patch);
       setSaveError("");
       return true;
     } catch (err) {
-      setSaveError(err.message || "Failed to save");
+      // HTTP failures carry `body` (null if unparsable); network failures do not.
+      setSaveError((err.body === undefined ? err.message : err.body?.error) || "Failed to save");
       return false;
     }
   };
@@ -187,18 +183,16 @@ export default function ComboDetailPage() {
   const handleDelete = async () => {
     setDeleteError("");
     try {
-      const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
-      if (res.ok) router.push(getListingHref(combo.kind));
-      else {
-        const error = await res.json().catch(() => ({}));
-        setDeleteError(error?.error || "Failed to delete combo");
-      }
+      await api.del(`/api/combos/${id}`, { defaultHeaders: false });
+      router.push(getListingHref(combo.kind));
     } catch (error) {
-      setDeleteError(error.message || "Failed to delete combo");
+      setDeleteError((error.body === undefined ? error.message : error.body?.error) || "Failed to delete combo");
     } finally {
       setShowDeleteConfirm(false);
     }
   };
+  // Raw fetch on purpose: the content type decides whether the response is read
+  // as a binary image or audio blob, or as JSON.
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);

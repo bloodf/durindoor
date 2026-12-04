@@ -12,6 +12,27 @@ import Image from "next/image";
 import ApiKeySelect from "./ApiKeySelect";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { del, get, post } from "@/shared/utils/api";
+
+/** Reads are bare requests that reject on status alone, but report any unreadable success body. */
+const READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
+/** Start/stop must receive a JSON body on every status, including 204/205. */
+const MUTATION_OPTIONS = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Start/stop render the parsed body of a rejected response, so hand it back.
+ * Network and parse failures carry no status and still throw.
+ */
+async function readMitmOutcome(request) {
+  try {
+    await request;
+    return { ok: true };
+  } catch (error) {
+    if (!error.status) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 export default function AntigravityToolCard({
   tool,
@@ -54,17 +75,14 @@ export default function AntigravityToolCard({
 
   const loadSavedMappings = async () => {
     try {
-      const res = await fetch("/api/cli-tools/antigravity-mitm/alias?tool=antigravity");
-      if (res.ok) {
-        const data = await res.json();
-        const aliases = data.aliases || {};
+      const data = await get("/api/cli-tools/antigravity-mitm/alias?tool=antigravity", READ_OPTIONS);
+      const aliases = data.aliases || {};
 
-        if (Object.keys(aliases).length > 0) {
-          setModelMappings(aliases);
-        }
+      if (Object.keys(aliases).length > 0) {
+        setModelMappings(aliases);
       }
     } catch (error) {
-      console.log("Error loading saved mappings:", error);
+      if (!error.status) console.log("Error loading saved mappings:", error);
     }
   };
 
@@ -72,12 +90,10 @@ export default function AntigravityToolCard({
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch("/api/cli-tools/antigravity-mitm");
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(data);
-      }
+      setStatus(await get("/api/cli-tools/antigravity-mitm", READ_OPTIONS));
     } catch (error) {
+      // A rejected status read keeps the last known status.
+      if (error.status) return;
       console.log("Error fetching status:", error);
       setStatus({ running: false });
     }
@@ -114,13 +130,10 @@ export default function AntigravityToolCard({
       const keyToUse = selectedApiKey?.trim()
         || (!cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch("/api/cli-tools/antigravity-mitm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: keyToUse, sudoPassword: password }),
-      });
+      const res = await readMitmOutcome(
+        post("/api/cli-tools/antigravity-mitm", { apiKey: keyToUse, sudoPassword: password }, MUTATION_OPTIONS),
+      );
 
-      const data = await res.json();
       if (res.ok) {
         setStartingStep(null);
         setMessage({ type: "success", text: "MITM started" });
@@ -129,7 +142,7 @@ export default function AntigravityToolCard({
         fetchStatus();
       } else {
         setStartingStep(null);
-        setMessage({ type: "error", text: data.error || "Failed to start" });
+        setMessage({ type: "error", text: res.data.error || "Failed to start" });
       }
     } catch (error) {
       setStartingStep(null);
@@ -143,20 +156,17 @@ export default function AntigravityToolCard({
     setLoading(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/antigravity-mitm", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sudoPassword: password }),
-      });
+      const res = await readMitmOutcome(
+        del("/api/cli-tools/antigravity-mitm", { ...MUTATION_OPTIONS, body: JSON.stringify({ sudoPassword: password }) }),
+      );
 
-      const data = await res.json();
       if (res.ok) {
         setMessage({ type: "success", text: "MITM stopped" });
         setShowPasswordModal(false);
         setSudoPassword("");
         fetchStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to stop" });
+        setMessage({ type: "error", text: res.data.error || "Failed to stop" });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });
@@ -203,6 +213,8 @@ export default function AntigravityToolCard({
     setMessage(null);
 
     try {
+      // Raw fetch on purpose: a success is decided by status with its body unread, while a rejection
+      // must surface its parse error. The shared client has no strict-on-error-only option.
       const res = await fetch("/api/cli-tools/antigravity-mitm/alias", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

@@ -12,9 +12,28 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { loadActiveCliModels } from "./loadActiveCliModels.js";
 import { isString } from "@/shared/utils/typeChecks";
+import api from "@/shared/utils/api";
 import DocsLink from "@/shared/components/DocsLink";
 
 const DEFAULT_MODEL = "provider/model-id";
+
+// The settings route always answers in JSON, so an empty or malformed body is an error on any status.
+const JSON_REPLY = { strictJson: true, parseEmptyJson: true };
+// The status read and the reset send no headers.
+const BARE_JSON_REPLY = { ...JSON_REPLY, defaultHeaders: false };
+
+/**
+ * Settle a settings call into `{ ok, data }`: a non-OK JSON payload is a reply the card renders,
+ * not a failure. Network and parse errors carry no `body` and still reject.
+ */
+const readReply = async (call) => {
+  try {
+    return { ok: true, data: await call };
+  } catch (error) {
+    if (error.body === undefined) throw error;
+    return { ok: false, data: error.body };
+  }
+};
 
 // Pi takes a model list; the other tools take a single default model.
 const isMultiModel = (toolId) => toolId === "pi";
@@ -82,8 +101,7 @@ export default function GenericCliToolCard({
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch(endpointUrl);
-      const data = await res.json();
+      const { data } = await readReply(api.get(endpointUrl, BARE_JSON_REPLY));
       setStatus(data);
       syncModelsFromStatus(data);
     } catch (error) {
@@ -123,13 +141,8 @@ export default function GenericCliToolCard({
       if (multiModel) payload.models = selectedModels.length > 0 ? selectedModels : [DEFAULT_MODEL];
       else payload.model = selectedModel;
 
-      const res = await fetch(endpointUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readReply(api.post(endpointUrl, payload, JSON_REPLY));
+      if (ok) {
         setMessage({ type: "success", text: data.message || "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -146,9 +159,8 @@ export default function GenericCliToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch(endpointUrl, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readReply(api.del(endpointUrl, BARE_JSON_REPLY));
+      if (ok) {
         setMessage({ type: "success", text: data.message || "Settings reset successfully!" });
         checkStatus();
       } else {

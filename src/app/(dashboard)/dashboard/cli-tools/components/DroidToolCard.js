@@ -14,8 +14,24 @@ import { isUndefined } from "../../../../../shared/utils/typeChecks.js";
 import DocsLink from "@/shared/components/DocsLink";
 import { isDurinDoorDroidModel } from "@/shared/utils/droidConfig";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
+const SETTINGS_URL = "/api/cli-tools/droid-settings";
+// This card reads the body of every status, and an unreadable or empty body is a failure.
+const READ_BODY = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Settle a droid-settings call on HTTP status. A rejected status keeps its parsed body
+ * (JSON null included); network, parse and abort errors still reject.
+ */
+const settle = (call) => call.then(
+  (body) => ({ ok: true, body }),
+  (error) => {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return { ok: false, body: error.body };
+  }
+);
 
 export default function DroidToolCard({
   tool,
@@ -95,9 +111,9 @@ export default function DroidToolCard({
   const checkDroidStatus = async () => {
     setCheckingDroid(true);
     try {
-      const res = await fetch("/api/cli-tools/droid-settings");
-      const data = await res.json();
-      setDroidStatus(data);
+      // The status payload renders whatever the HTTP status was.
+      const { body } = await settle(api.get(SETTINGS_URL, { ...READ_BODY, defaultHeaders: false }));
+      setDroidStatus(body);
     } catch (error) {
       setDroidStatus({ installed: false, error: error.message });
     } finally {
@@ -137,22 +153,17 @@ export default function DroidToolCard({
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch("/api/cli-tools/droid-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          models: modelList,
-          activeModel: modelList[0] || ""
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, body } = await settle(api.post(SETTINGS_URL, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        models: modelList,
+        activeModel: modelList[0] || ""
+      }, READ_BODY));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkDroidStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to apply settings" });
+        setMessage({ type: "error", text: body.error || "Failed to apply settings" });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });
@@ -165,14 +176,13 @@ export default function DroidToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/droid-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, body } = await settle(api.del(SETTINGS_URL, { ...READ_BODY, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setModelList([]);
         checkDroidStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to reset settings" });
+        setMessage({ type: "error", text: body.error || "Failed to reset settings" });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });

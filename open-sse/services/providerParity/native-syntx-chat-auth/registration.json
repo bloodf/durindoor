@@ -1,7 +1,10 @@
 {
   "issue": "#1234",
-  "relatedIssues": ["#2034"],
-  "status": "staged-unregistered",
+  "relatedIssues": [
+    "#2034"
+  ],
+  "status": "registered",
+  "liveValidation": "none: closed-network synthetic fixtures only; no live SYNTX request, account or token qualified this path",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -17,17 +20,49 @@
     "notPorted": {
       "open-sse/services/syntxMedia.ts": "media generation; outside this chat/auth unit",
       "open-sse/services/syntxMediaCatalog.ts": "media catalog; outside this chat/auth unit"
-    }
+    },
+    "license": "MIT"
   },
-  "localEquivalence": {
-    "checked": [
-      "open-sse/providers/registry: no `syntx` or `stx` entry",
-      "open-sse/executors/index.js: no `syntx` executor",
-      "docs/providers/syntx.mdx: status unreleased; records a 404 from GET https://api.syntx.ai/api/v1/chat/completions, a route the source executor never calls",
-      "tests/unit/provider-registration-apikey-batch-b.test.js: asserts `syntx` is not registered; unchanged",
-      "no registered native chat/auth path; retry base contains separately staged SYNTX media/upscale work"
+  "localStatus": {
+    "registry": "open-sse/providers/registry/syntx.js registers id `syntx`, alias `stx`, transport.executor `syntx`, format `openai`, from SYNTX_PROVIDER_DEFINITION (config.js) and SYNTX_REGISTRY_MODELS (modelCatalog.js)",
+    "executor": "open-sse/executors/index.js maps `syntx` and `stx` to one process-wide createSyntxChatExecutor() instance",
+    "catalog": "71 registry rows: the 34 chat rows from the pure modelCatalog.js leaf come first, by identity and order; the 37 media rows (upscale excluded) belong to native-syntx-media",
+    "browserBoundary": "the registry entry imports only config.js and modelCatalog.js; models.js (node:crypto discovery cache) stays server-only",
+    "registrationTests": "tests/unit/provider-registration-apikey-batch-b.test.js and tests/unit/syntx-chat-integration.test.js assert the registration; nothing asserts SYNTX is unregistered",
+    "docs": "docs/providers/syntx.mdx documents the registered chat and media adapters as unofficial and not live qualified"
+  },
+  "publicBinding": {
+    "modelPrefixes": [
+      "syntx/",
+      "stx/"
     ],
-    "result": "no existing SYNTX chat path; this module is the whole delta"
+    "resolvedProvider": "syntx",
+    "executorKeys": [
+      "syntx",
+      "stx"
+    ],
+    "callers": [
+      {
+        "route": "POST /v1/chat/completions",
+        "path": "src/sse/handlers/chat.js -> open-sse/handlers/chatCore.js getExecutor(provider)",
+        "format": "openai"
+      },
+      {
+        "route": "POST /v1/messages",
+        "path": "src/sse/handlers/chat/keepalive.js -> chatCore; Claude Messages translated to and from openai",
+        "format": "claude"
+      },
+      {
+        "route": "POST /v1/responses",
+        "path": "src/sse/handlers/chat/keepalive.js -> chatCore; OpenAI Responses translated to and from openai",
+        "format": "openai-responses"
+      }
+    ],
+    "noReplay": "an acceptedTurn failure also carries claudeRequestScoped, so chatCore account fallback, auth refresh, transient retry and combo fallback stop; pre-generate failures and generate 401/403/429/other 4xx keep fallback",
+    "notCallers": [
+      "media routes (images, video, speech, transcription, music) dispatch to native-syntx-media adapters, not this executor",
+      "SyntxChatExecutor#discoverModels has no gateway caller; model listings come from the static registry rows"
+    ]
   },
   "module": "open-sse/services/providerParity/native-syntx-chat-auth/index.js",
   "exports": {
@@ -42,8 +77,12 @@
   },
   "provider": {
     "canonicalId": "syntx",
-    "aliases": ["stx"],
-    "serviceKinds": ["llm"],
+    "aliases": [
+      "stx"
+    ],
+    "serviceKinds": [
+      "llm"
+    ],
     "registryBaseUrl": "https://api.syntx.ai/api/v1",
     "apiBase": "https://api.syntx.ai",
     "streamOrigin": "https://sse.syntx.ai",
@@ -79,10 +118,25 @@
     "quota": "only HTTP 429 from generate; the source parses no other quota condition"
   },
   "integrationPoints": [
-    { "file": "open-sse/providers/registry/syntx.js", "change": "add the provider from SYNTX_PROVIDER_DEFINITION and SYNTX_REGISTRY_MODELS" },
-    { "file": "open-sse/executors/index.js", "change": "map `syntx` (alias `stx`) to one process-wide createSyntxChatExecutor()" },
-    { "file": "tests/unit/provider-registration-apikey-batch-b.test.js", "change": "drop `syntx` from the not-registered list in the same change" },
-    { "file": "docs/providers/syntx.mdx", "change": "replace the unreleased 404 note with the native flow once registered" },
-    { "file": "open-sse/executors/staged.json", "change": "none while staged; the module is outside open-sse/executors" }
+    {
+      "file": "open-sse/providers/registry/syntx.js",
+      "state": "done: provider from SYNTX_PROVIDER_DEFINITION, chat rows from SYNTX_REGISTRY_MODELS first, media rows after"
+    },
+    {
+      "file": "open-sse/executors/index.js",
+      "state": "done: `syntx` and `stx` map to one createSyntxChatExecutor() instance"
+    },
+    {
+      "file": "tests/unit/provider-registration-apikey-batch-b.test.js",
+      "state": "done: asserts SYNTX is registered with its native executor"
+    },
+    {
+      "file": "docs/providers/syntx.mdx",
+      "state": "done: documents the native chat flow and the no-replay contract; keeps the 404 note scoped to the route the adapter never calls"
+    },
+    {
+      "file": "open-sse/executors/staged.json",
+      "state": "none: the module lives outside open-sse/executors"
+    }
   ]
 }

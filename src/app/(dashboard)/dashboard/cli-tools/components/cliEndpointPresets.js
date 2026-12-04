@@ -1,3 +1,4 @@
+import { get } from "../../../../../shared/utils/api.js";
 import { isBrowser, isFunction, isRecord, isString } from "../../../../../shared/utils/typeChecks.js";
 const CUSTOM_LAST_KEY = "durindoor.cliToolEndpointCustom";
 /** Shared with BaseUrlSelect / EndpointPresetControl — never store raw secrets here. */
@@ -204,13 +205,15 @@ export async function resolveEndpointPresetSecret(preset, options = {}) {
   return isString(secret) ? secret : "";
 }
 
-/** On-demand secret fetch used when applying a DurinDoor-backed endpoint preset. */
+/**
+ * On-demand secret fetch used when applying a DurinDoor-backed endpoint preset.
+ * A bare read: rejected responses are never parsed, and every failure
+ * (transport, status or unreadable body) resolves to null without logging.
+ */
 export async function revealDurindoorApiKey(apiKeyId) {
   if (!isString(apiKeyId) || !apiKeyId) return null;
   try {
-    const res = await fetch(`/api/keys/${apiKeyId}/reveal`);
-    if (!res.ok) return null;
-    const body = await res.json();
+    const body = await get(`/api/keys/${apiKeyId}/reveal`, { defaultHeaders: false, skipErrorBody: true });
     return isString(body?.key) ? body.key : null;
   } catch {
     return null;

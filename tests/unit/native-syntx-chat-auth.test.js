@@ -1,4 +1,4 @@
-// SYNTX.ai native chat with Bearer JWT auth, staged and unregistered (#1234,
+// SYNTX.ai native chat with Bearer JWT auth, publicly registered (#1234,
 // #2034). Closed mocks only: every SYNTX call goes through a synthetic
 // transport that fails the test on an unexpected request, DNS is a synthetic
 // lookup, and every JWT, chat uuid and stream URL is synthetic. Wire shapes
@@ -6,6 +6,8 @@
 // syntxExecute.ts, services/syntxAuth.ts, syntxSessions.ts, syntxModels.ts,
 // registry/syntx/index.ts). Passing here says nothing about the live service.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { beforeEach, describe, expect, it } from "vitest";
 import "../translator/registerAll.js";
 
@@ -27,8 +29,12 @@ import {
   readSyntxSse,
   resolveSyntxToken,
 } from "../../open-sse/services/providerParity/native-syntx-chat-auth/index.js";
+import * as serverCatalog from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
+import * as pureCatalog from "../../open-sse/services/providerParity/native-syntx-chat-auth/modelCatalog.js";
+import syntxRegistry from "../../open-sse/providers/registry/syntx.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
-import { hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { parseModel } from "../../open-sse/services/model.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { initState, translateRequest, translateResponse } from "../../open-sse/translator/index.js";
 
@@ -166,14 +172,16 @@ async function expectNoLeak(result, secrets = [JWT_A, JWT_B]) {
 
 beforeEach(resetServer);
 
-// ── staging ──────────────────────────────────────────────────────────────────
-describe("staging", () => {
-  it("is not registered anywhere and the manifest names the pinned source", () => {
-    expect(PROVIDERS.syntx).toBeUndefined();
-    expect(PROVIDERS.stx).toBeUndefined();
-    expect(hasSpecializedExecutor("syntx")).toBe(false);
-    expect(hasSpecializedExecutor("stx")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+// ── registration and provenance ──────────────────────────────────────────────────────────────────
+describe("registration and provenance", () => {
+  it("registers the executor and retains the historical manifest provenance", () => {
+    expect(PROVIDERS.syntx).toMatchObject({ executor: "syntx" });
+    expect(hasSpecializedExecutor("syntx")).toBe(true);
+    expect(hasSpecializedExecutor("stx")).toBe(true);
+    // The manifest records the registered state and keeps live qualification absent.
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.liveValidation).toMatch(/^none: closed-network synthetic fixtures only/);
+    expect(REGISTRATION.source.license).toBe("MIT");
     expect(REGISTRATION.issue).toBe("#1234");
     expect(REGISTRATION.relatedIssues).toContain("#2034");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
@@ -184,6 +192,37 @@ describe("staging", () => {
     ]));
     expect(REGISTRATION.module).toBe("open-sse/services/providerParity/native-syntx-chat-auth/index.js");
     expect(typeof staged.SyntxChatExecutor).toBe("function");
+  });
+
+  // Public binding: a `syntx/` or `stx/` model id from a chat route resolves to the
+  // provider whose registry transport and executor key are this module's one instance.
+  // The manifest's caller map is checked against that runtime state, not against text.
+  it("binds public syntx/ and stx/ model ids to the one registered native executor, as the manifest says", () => {
+    const binding = REGISTRATION.publicBinding;
+    const native = getExecutor(binding.resolvedProvider);
+    expect(native).toBeInstanceOf(SyntxChatExecutor);
+    for (const prefix of binding.modelPrefixes) {
+      const parsed = parseModel(`${prefix}claude-sonnet-4-6`);
+      expect(parsed).toMatchObject({ provider: binding.resolvedProvider, model: "claude-sonnet-4-6" });
+      expect(getExecutor(parsed.provider)).toBe(native);
+    }
+    for (const key of binding.executorKeys) expect(getExecutor(key)).toBe(native);
+    expect(syntxRegistry).toMatchObject({
+      id: SYNTX_PROVIDER_DEFINITION.id,
+      alias: SYNTX_PROVIDER_DEFINITION.alias,
+      transport: {
+        executor: binding.resolvedProvider,
+        baseUrl: SYNTX_PROVIDER_DEFINITION.baseUrl,
+        format: SYNTX_PROVIDER_DEFINITION.format,
+        authType: SYNTX_PROVIDER_DEFINITION.authType,
+        authHeader: SYNTX_PROVIDER_DEFINITION.authHeader,
+      },
+    });
+    // Every chat route converges on the OpenAI shape this executor reads.
+    expect(PROVIDERS.syntx.format).toBe(FORMATS.OPENAI);
+    expect(binding.callers.map((caller) => caller.route)).toEqual([
+      "POST /v1/chat/completions", "POST /v1/messages", "POST /v1/responses",
+    ]);
   });
 
   it("carries the source registry entry and the 34 seed models", () => {
@@ -699,6 +738,83 @@ describe("model discovery (source syntxModels.ts)", () => {
     const map = await ex.catalog.catalogMap({ token: JWT_A, headers: {}, request: async () => ({ ok: false, status: 500 }) });
     expect(map.size).toBe(34);
     await expect(ex.discoverModels({ apiKey: "nope" })).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+// ── browser-safe catalog boundary ────────────────────────────────────────────
+describe("catalog data boundary", () => {
+  const root = new URL("../../", import.meta.url);
+
+  it("serves the same frozen lists from the pure leaf, the server module and the staged index", () => {
+    for (const name of ["SYNTX_FALLBACK_MODELS", "SYNTX_REGISTRY_MODELS"]) {
+      expect(serverCatalog[name]).toBe(pureCatalog[name]);
+      expect(staged[name]).toBe(pureCatalog[name]);
+      expect(Object.isFrozen(pureCatalog[name])).toBe(true);
+      expect(pureCatalog[name].every((row) => Object.isFrozen(row))).toBe(true);
+    }
+    expect(Object.keys(pureCatalog).sort()).toEqual(["SYNTX_FALLBACK_MODELS", "SYNTX_REGISTRY_MODELS"]);
+    expect(pureCatalog.SYNTX_REGISTRY_MODELS).toEqual(pureCatalog.SYNTX_FALLBACK_MODELS.map((model) => ({
+      id: model.id, name: model.name, toolCalling: true, supportsVision: model.vision === true,
+    })));
+    expect(serverCatalog.SYNTX_DEFAULT_MODEL).toBe("gpt-5-nano-2025-08-07");
+  });
+
+  it("keeps the 34 chat rows first, by identity and order, among the 71 registry rows", () => {
+    expect(syntxRegistry.models).toHaveLength(71);
+    const chat = syntxRegistry.models.filter((model) => !model.kind);
+    expect(chat).toHaveLength(34);
+    chat.forEach((model, index) => {
+      expect(model).toBe(pureCatalog.SYNTX_REGISTRY_MODELS[index]);
+      expect(syntxRegistry.models[index]).toBe(model);
+    });
+  });
+
+  it("keeps discovery caches apart per account and per catalog instance", async () => {
+    let clock = 0;
+    const seen = [];
+    const options = (token, id) => ({
+      token,
+      headers: { authorization: `Bearer ${token}` },
+      request: async (url, init) => {
+        seen.push(init.headers.authorization);
+        return json({ models: [{ id }] });
+      },
+    });
+    const catalog = serverCatalog.createSyntxModelCatalog({ ttlMs: 100, now: () => clock });
+    // Same last 16 characters: the source's cache key would have collided.
+    const tokenA = "SYNTHETIC-a-0123456789abcdef";
+    const tokenB = "SYNTHETIC-b-0123456789abcdef";
+    expect([...(await catalog.catalogMap(options(tokenA, "only-a"))).keys()]).toEqual(["only-a"]);
+    expect([...(await catalog.catalogMap(options(tokenB, "only-b"))).keys()]).toEqual(["only-b"]);
+    expect([...(await catalog.catalogMap(options(tokenA, "unused"))).keys()]).toEqual(["only-a"]);
+    expect(seen).toEqual([`Bearer ${tokenA}`, `Bearer ${tokenB}`]);
+
+    const other = serverCatalog.createSyntxModelCatalog({ ttlMs: 100, now: () => clock });
+    expect([...(await other.catalogMap(options(tokenA, "other-a"))).keys()]).toEqual(["other-a"]);
+
+    clock = 100;
+    expect([...(await catalog.catalogMap(options(tokenA, "fresh-a"))).keys()]).toEqual(["fresh-a"]);
+  });
+
+  // The dashboard imports the provider registry, so `node:crypto` under this
+  // entry fails the Next.js build. esbuild rejects `node:` for browsers too. The
+  // whole registry is left to the real build: Next supplies some bare Node
+  // modules (`os`) that a plain bundler does not.
+  it("bundles the real SYNTX registry entry for the browser without the server module", async () => {
+    const result = await build({
+      absWorkingDir: fileURLToPath(root),
+      entryPoints: ["open-sse/providers/registry/syntx.js"],
+      bundle: true,
+      write: false,
+      metafile: true,
+      platform: "browser",
+      format: "esm",
+      logLevel: "silent",
+    });
+    const inputs = Object.keys(result.metafile.inputs);
+    const dir = "open-sse/services/providerParity/native-syntx-chat-auth";
+    expect(inputs).toContain(`${dir}/modelCatalog.js`);
+    expect(inputs).not.toContain(`${dir}/models.js`);
   });
 });
 

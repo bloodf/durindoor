@@ -5,6 +5,24 @@ import Input from "@/shared/ui/components/Input";
 import Modal from "@/shared/ui/components/Modal";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog";
 import ContextWindowSelect from "./ContextWindowSelect";
+import api from "@/shared/utils/api";
+
+const PROFILES_URL = "/api/cli-tools/codex-profiles";
+/** Every status, including 204/205, must carry valid JSON; parse failures reach the user unchanged. */
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Resolve a profile request, labelling HTTP rejections with the server's `error` or the fixed fallback.
+ * Network, parse and abort failures pass through. A JSON `null` error body still fails on property access.
+ */
+async function profileJson(pending, fallback) {
+  try {
+    return await pending;
+  } catch (failure) {
+    if (failure.status === undefined) throw failure;
+    throw Error(failure.body.error || fallback);
+  }
+}
 
 export default function CodexProfileControls() {
   const [profiles, setProfiles] = useState([]);
@@ -29,9 +47,7 @@ export default function CodexProfileControls() {
     setLoading(true); setError("");
     (async () => {
       try {
-        const response = await fetch("/api/cli-tools/codex-profiles", {signal:controller.signal});
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Could not load profiles. Retry.");
+        const data = await profileJson(api.get(PROFILES_URL, {...STRICT_JSON,defaultHeaders:false,signal:controller.signal}), "Could not load profiles. Retry.");
         if (alive.current && version === revision.current) setProfiles(data.profiles || []);
       } catch (failure) {
         if (alive.current && version === revision.current && !controller.signal.aborted) setError(failure.message);
@@ -45,9 +61,9 @@ export default function CodexProfileControls() {
     busy.current = true; setPending(true); setError(""); setNotice("");
     const version = ++revision.current;
     try {
-      const response = await fetch("/api/cli-tools/codex-profiles", {method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error || "Could not save profile. Retry.");
+      // del() takes no data argument, so DELETE passes its body as a request option.
+      const request = method === "DELETE" ? api.del(PROFILES_URL, {...STRICT_JSON,body:JSON.stringify(body)}) : api.post(PROFILES_URL, body, STRICT_JSON);
+      const data = await profileJson(request, "Could not save profile. Retry.");
       if (!alive.current || version !== revision.current) return;
       setProfiles(rows => method === "DELETE" ? rows.filter(row => row.name !== body.name) : [...rows.filter(row => row.name !== data.profile.name), data.profile].sort((a,b)=>a.name.localeCompare(b.name)));
       setDraft(null); setDeleting(null);

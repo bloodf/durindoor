@@ -12,9 +12,30 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { get, post, del } from "@/shared/utils/api";
 
 const ENDPOINT = "/api/cli-tools/grok-build-settings";
 const MODEL_SLOT = "9router";
+
+// The old raw calls parsed every response body before checking `ok`, so parse
+// failures (including empty 204/205 bodies) must reject on any status.
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/** True for api.js HTTP rejections, which carry the parsed non-OK body. */
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
+
+/**
+ * Resolve to `{ ok, data }` like the old `res.ok`/`res.json()` pair: non-OK
+ * JSON payloads are returned for the caller to render; network, abort and
+ * parse failures still reject.
+ */
+const settle = (promise) => promise.then(
+  (data) => ({ ok: true, data }),
+  (error) => {
+    if (isHttpError(error)) return { ok: false, data: error.body };
+    throw error;
+  }
+);
 
 export default function GrokBuildToolCard({
   tool,
@@ -79,8 +100,8 @@ export default function GrokBuildToolCard({
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch(ENDPOINT);
-      const data = await res.json();
+      // Bare one-argument read; non-OK JSON payloads are still shown as status.
+      const { data } = await settle(get(ENDPOINT, { ...STRICT_JSON, defaultHeaders: false }));
       setGrokStatus(data);
     } catch (error) {
       setGrokStatus({ installed: false, error: error.message });
@@ -113,17 +134,12 @@ export default function GrokBuildToolCard({
     try {
       const keyToUse = selectedApiKey?.trim() || "sk_durindoor";
 
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          model: selectedModel
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settle(post(ENDPOINT, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        model: selectedModel
+      }, { ...STRICT_JSON, headers: { "Content-Type": "application/json" } }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -140,9 +156,8 @@ export default function GrokBuildToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch(ENDPOINT, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settle(del(ENDPOINT, { ...STRICT_JSON, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         checkStatus();

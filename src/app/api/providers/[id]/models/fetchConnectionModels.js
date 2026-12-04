@@ -26,6 +26,7 @@ import { credentialFetch } from "open-sse/utils/credentialFetch.js";
 import { classifyUpstreamError, sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { discoverZedHostedModels } from "open-sse/shared/zedHostedAuth.js";
 import { discoverTtokenModels } from "open-sse/services/providerParity/native-ttoken/index.js";
+import { BedrockDiscoveryError, discoverBedrockModels } from "open-sse/services/providerParity/native-bedrock-discovery/index.js";
 import { updateProviderConnection } from "@/lib/localDb";
 import { PROVIDER_MEDIA_CATALOGS, resolveProviderMediaCatalog } from "@/shared/models/modelCatalogSources.js";
 import { isFunction, isString } from "../../../../../shared/utils/typeChecks.js";
@@ -64,6 +65,20 @@ const MODELS_FETCH_TIMEOUT_MS = 8000;
 function discoverySignal(signal) {
   const deadline = AbortSignal.timeout(MODELS_FETCH_TIMEOUT_MS);
   return signal ? AbortSignal.any([signal, deadline]) : deadline;
+}
+
+// Resolved options override stored fields, so they must carry only what resolution decided.
+// A legacy or no-pool result has empty relay, strict and env-proxy defaults: omit them to
+// keep the stored restrictions. A selected HTTP pool has no relay field: clear it so a
+// stored relay cannot replace the pool. Direct and failed bindings pass through unchanged.
+function bedrockProxyOptions(resolved) {
+  if (resolved.source === "pool") return { ...resolved, vercelRelayUrl: "" };
+  if (resolved.source !== "none" && resolved.source !== "legacy") return resolved;
+  const options = { ...resolved };
+  delete options.vercelRelayUrl;
+  delete options.strictProxy;
+  delete options.disableEnvProxy;
+  return options;
 }
 
 async function fetchCompatibleModels(connection, headersFor, proxyOptions) {
@@ -250,6 +265,21 @@ export async function fetchConnectionModels(connection, { requestUrl = null, sig
         source: reused.source,
         routeFingerprint: reused.routeFingerprint
       };
+    }
+  }
+
+  // Bedrock lists models through the AWS control plane. The helper owns the origin,
+  // credential mode, deadline, bounds and redaction. Rows only describe what the
+  // account can see: nothing is invoked, registered or retried on another account.
+  if (connection.provider === "bedrock") {
+    try {
+      const { models, warnings } = await discoverBedrockModels({ credentials: connection, proxyOptions: bedrockProxyOptions(proxyOptions), signal });
+      const result = { provider: connection.provider, connectionId: connection.id, models, source: "provider_api" };
+      if (warnings.length > 0) result.warning = warnings.join("; ");
+      return result;
+    } catch (error) {
+      if (error instanceof BedrockDiscoveryError) return { error: error.message, status: error.status, code: error.code };
+      return { error: "Bedrock model discovery failed", status: 502 };
     }
   }
 

@@ -12,6 +12,26 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { get, post, del } from "@/shared/utils/api";
+
+const SETTINGS_URL = "/api/cli-tools/openclaw-settings";
+// Every status, 204/205 included, must carry readable JSON; a parse failure outranks the HTTP status.
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/** The status read renders any parsed payload, HTTP failures included. Network and parse errors pass through. */
+const keepHttpBody = (error) => {
+  if (error.status === undefined) throw error;
+  return error.body;
+};
+
+/**
+ * Replace an HTTP failure with the server's `error` text or this card's fixed label.
+ * Network and parse errors pass through. A `null` error body still throws its TypeError.
+ */
+const withErrorLabel = (label) => (error) => {
+  if (error.status === undefined) throw error;
+  throw new Error(error.body.error || label);
+};
 
 export default function OpenClawToolCard({
   tool,
@@ -87,8 +107,7 @@ export default function OpenClawToolCard({
   const checkOpenclawStatus = async () => {
     setCheckingOpenclaw(true);
     try {
-      const res = await fetch("/api/cli-tools/openclaw-settings");
-      const data = await res.json();
+      const data = await get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }).catch(keepHttpBody);
       setOpenclawStatus(data);
     } catch (error) {
       setOpenclawStatus({ installed: false, error: error.message });
@@ -123,23 +142,14 @@ export default function OpenClawToolCard({
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch("/api/cli-tools/openclaw-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          model: selectedModel,
-          agentModels
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setMessage({ type: "success", text: "Settings applied successfully!" });
-        checkOpenclawStatus();
-      } else {
-        setMessage({ type: "error", text: data.error || "Failed to apply settings" });
-      }
+      await post(SETTINGS_URL, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        model: selectedModel,
+        agentModels
+      }, STRICT_JSON).catch(withErrorLabel("Failed to apply settings"));
+      setMessage({ type: "success", text: "Settings applied successfully!" });
+      checkOpenclawStatus();
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
@@ -151,16 +161,12 @@ export default function OpenClawToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/openclaw-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        setMessage({ type: "success", text: "Settings reset successfully!" });
-        setSelectedModel("");
-        setSelectedApiKey("");
-        checkOpenclawStatus();
-      } else {
-        setMessage({ type: "error", text: data.error || "Failed to reset settings" });
-      }
+      await del(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false })
+        .catch(withErrorLabel("Failed to reset settings"));
+      setMessage({ type: "success", text: "Settings reset successfully!" });
+      setSelectedModel("");
+      setSelectedApiKey("");
+      checkOpenclawStatus();
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {

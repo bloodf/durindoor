@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 425 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 426 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -371,6 +371,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Suno | `suno` | cookie | 4 | [site](https://suno.ai) |
 | SwiftRouter | `swiftrouter` | apikey | 16 | [site](https://swiftrouter.com) |
 | Synthetic | `synthetic` | apikey | 13 | [site](https://synthetic.new) |
+| SYNTX | `syntx` | apikey | 71 |  |
 | T3 Chat Web | `t3-web` | cookie | 23 | [site](https://t3.chat) |
 | TabiToken | `tabitoken` | apikey | 4 | [site](https://tabitoken.com) |
 | Tavily | `tavily` | apikey | 0 | [site](https://tavily.com) |

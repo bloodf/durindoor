@@ -1,8 +1,100 @@
 # Private MaxAI session import and renewal (#2034)
 
-Private and unregistered. No route, UI, registry, storage activation, chat dispatch
-or image dispatch imports this module. Public integration belongs to
-`register-cookie-repairs-02`; its requirements are in `handoff.json`.
+Private helper: it is not a registry entry or an adapter, and it has no endpoint,
+route or UI of its own. It is no longer unused. The local `maxai` create, Edit
+and chat paths call it. `registration.json` keeps `private-unregistered` and
+`activation: false` for the helper itself; neither says anything about the
+separate `maxai` provider registry entry.
+
+## Current callers
+
+Traced from source at `9e5569476833ada349c80564a4882b339cb41b27`.
+
+| Export | Production caller | Reached from |
+| --- | --- | --- |
+| `normalizeMaxaiSession` | `maxaiSessionCredential` in `src/lib/providers/maxaiSessionCredential.js`; also inside `renewMaxaiSession` | `createProvider` in `src/lib/providerRouteHandlers.js` (`POST /api/providers`) and `PUT`/`PATCH /api/providers/[id]` |
+| `accessTokenExpiry` | `renewBeforeDispatch` in `open-sse/executors/maxai.js` | MaxAI chat execution |
+| `renewMaxaiSession` | `renewBeforeDispatch`, same file | MaxAI chat execution, before the chat send |
+| `exportMaxaiSession` | none | unit test only |
+
+The compare-and-swap is not in this directory. The executor reports a renewed
+tuple through `onCredentialsRefreshed`; `src/sse/handlers/chat/singleModel/dispatch.js`
+passes it to `persistRenewedMaxaiSession` in
+`src/lib/providers/maxaiSessionCredential.js`.
+
+Export is implemented but not wired: no route returns a session secret.
+
+### Import (create and Edit)
+
+The session path runs when the pasted `apiKey` is a string starting with `{`
+(Edit also requires an existing `maxai` row with `authType: "cookie"`). It stores
+the access token in `apiKey` and `accessToken`, the refresh token only in the
+existing encrypted top-level `refreshToken`, the JWT expiry or null in
+`expiresAt`, and `deviceId`/`userId` in `providerSpecificData`. Legacy tuple
+members the row holds are nulled in the same write. Session members supplied
+beside the object are refused (an Edit may echo stored values), and a session
+without a refresh token cannot replace a row that has one.
+
+### Pre-chat renewal
+
+Renewal runs only when all of these hold:
+
+- the row is session-shaped: top-level `accessToken` is the selected token, a
+  top-level `refreshToken` exists, and no `maxai*` tuple member is set;
+- the access JWT states an `exp` no more than 3600 seconds ahead;
+- the persistence hook is present (dispatch installs it for non-OAuth rows);
+- the selected route can be reproduced: a connection proxy URL, or direct with
+  environment proxies unset or disabled. A relay, a no-proxy list, or
+  `strictProxy` without a connection proxy renews nothing.
+
+If a session-shaped row is within the margin but the hook, route or signing
+constants are missing, or renewal fails, an expired session gets a local 401 and
+no chat send; a still-valid token is sent unchanged. A new token is used only
+after the compare-and-swap returns true. Otherwise the executor returns 409 and
+sends no chat.
+
+The compare-and-swap writes `accessToken`, `expiresAt` and, when it held the old
+access token, `apiKey`. It refuses unless the stored row still has the same id,
+provider and enabled state, access and refresh token, `apiKey`, device and user
+ID, no `maxai*` members, and the same proxy fields. It compares values, not a
+revision counter, and does not look inside a referenced proxy pool.
+
+### Cancellation, submit and replay bounds
+
+- One `renewMaxaiSession` call submits at most one POST. This is not a bound
+  across concurrent requests: `serializeRefresh("maxai")` has no rotation group,
+  so it does not serialize anything, and there is no per-connection singleflight.
+  Two requests on one row can both renew; a later compare-and-swap fails (409).
+- The executor checks caller cancellation after loading constants, after renewal
+  and after persistence, and sends no chat once aborted. An abort that arrives
+  while the write is in progress does not undo a committed write.
+- The executor does not renew after a chat 401/418 and never resends the chat
+  request. Unknown outcomes are terminal. Explicit refusals keep the ordinary
+  account-layer fallback, which may try another connection.
+- `trackRefreshPersistence` is not applied, so shutdown does not wait for a MaxAI
+  renewal and its write.
+
+### Not covered by this helper
+
+The connection probe (`validateMaxaiSession`) and the MaxAI image adapter resolve
+the stored tuple without importing this module, and neither renews. Automatic
+capture is unsupported. The legacy Cookie header path remains and never renews.
+
+## Data files
+
+`registration.json` describes the helper: its scope, exports, local consumers and
+transport limits. `handoff.json` keeps the original owner requirements unchanged
+and records how far local code meets each in `localState` (`wired`, `partial` or
+`not-wired`); `publicWork` lists only what remains. No code reads either file.
+Update them with this README when a caller or bound changes.
+
+## Evidence classes
+
+- **Local wiring** (above): read from current source. "Wired" means local code
+  calls it, not that MaxAI accepts the request. No live provider call was made.
+- **Historical lineage** (below): the commits and blob SHAs are as recorded when
+  the helper was staged. They were not refetched or independently reverified for
+  this update, and they add no upstream pin to `registration.json`.
 
 ## Frozen evidence
 
@@ -96,8 +188,11 @@ and static header helpers read-only. The staged image proof helper differs from
 this frozen source formula and is deliberately not reused for the proof. Image
 code and immutable tests are untouched; that discrepancy remains with its owner.
 Constants are supplied explicitly; there are no guessed defaults or network
-discovery in this unit. The owner must load valid constants through bounded
-source-backed discovery on the selected proxy before calling this helper.
+discovery in this unit. The chat executor supplies them from its own loader,
+which prefers constants saved on the row, then a process-wide cache, and only
+then fetches through the request's proxy. Cached constants may have been loaded
+through another route. The fetches have 8-second timeouts and manual redirects
+but no body size limit.
 
 Success accepts `data.access_token` or top-level `access_token` and returns a
 complete replacement tuple with the same device/user/refresh token. Conflicting
@@ -119,12 +214,11 @@ are never logged or returned on failure. Success/export results contain secrets
 and belong only in the authenticated owner's encryption path, never list APIs.
 
 The helper does not persist, select another account, retry, or replay billable
-work. The JSON handoff specifies proactive and explicit-auth-reject behavior and
-requires reconnect-safe CAS before dispatch. The standard serializer currently
-has no MaxAI rotation group; per-connection singleflight and revision checks are
-the public owner's responsibility, not a shared mutable token cache here.
+work. Persistence and the compare-and-swap belong to the callers described above.
 
 ## Scoped verification
+
+Historical record of the staging change, before the callers above existed.
 
 Base: `ff3602026e6e30d1569710efc33f1cfd40349220`. Dependencies were borrowed
 through links to the completed cookie-flow checkout; no dependency files are

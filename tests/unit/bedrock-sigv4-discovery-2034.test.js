@@ -1,7 +1,13 @@
-// Private Bedrock model discovery (#2034). The AWS SDK serializer, signer and deserializer
-// run for real; only the network transport (proxyAwareFetch) and the profile credential
-// resolver (fromIni) are mocked. No request leaves the process, no real AWS profile, SSO
-// cache or instance metadata is read.
+// Bedrock model discovery (#2034). The AWS SDK serializer, signer and deserializer run for
+// real; only the network transport (proxyAwareFetch) and the profile credential resolver
+// (fromIni) are mocked. No request leaves the process, no real AWS profile, SSO cache or
+// instance metadata is read.
+//
+// The last block checks manifest.json against its public callers. The helper is wrapped in a
+// call-through spy (its behavior is unchanged) so the test can see which caller reached it, and
+// the database is a closed mock so a caller cannot write the discovered rows anywhere.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const network = vi.hoisted(() => ({ handler: null, calls: [] }));
@@ -23,6 +29,18 @@ vi.mock("@aws-sdk/credential-provider-ini", () => ({
     if (!profiles.fromIni) throw new Error("unexpected profile resolution");
     return profiles.fromIni(init);
   }),
+}));
+
+vi.mock("../../open-sse/services/providerParity/native-bedrock-discovery/index.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, discoverBedrockModels: vi.fn(actual.discoverBedrockModels) };
+});
+
+vi.mock("@/lib/localDb", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getProxyPoolById: vi.fn(async () => null),
+  updateProviderConnection: vi.fn(),
+  createProviderConnection: vi.fn(),
 }));
 
 const { discoverBedrockModels, BedrockDiscoveryError } = await import(
@@ -540,5 +558,129 @@ describe("Bedrock discovery normalization", () => {
     for (const model of models) {
       expect(Object.keys(model).sort()).toEqual(["id", "name", "provider", "source", "supportsStreaming", "supportsVision"]);
     }
+  });
+});
+
+// manifest.json declares who calls the helper in public code. `publicImports` must reach it with
+// the stored connection and return only its descriptive rows; `readinessGates` must agree with
+// those callers without ever reaching it. Registry and invocation activation stay off.
+describe("Bedrock discovery manifest: public descriptive callers", () => {
+  const MANIFEST = JSON.parse(
+    readFileSync(new URL("../../open-sse/services/providerParity/native-bedrock-discovery/manifest.json", import.meta.url), "utf8")
+  );
+  // Repository-relative paths from the manifest, imported by absolute path so mocks still apply.
+  const repoPath = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+  const loadExport = async ({ module, export: name }) => (await import(/* @vite-ignore */ repoPath(module)))[name];
+  const PROFILE_CREDENTIALS = { accessKeyId: "ASIASYNTHETICPROF004", secretAccessKey: "synthetic-profile-secret-4", sessionToken: "synthetic-profile-session-4" };
+  const BY_MODE = {
+    apiKey: { id: "bedrock-api-key", provider: "bedrock", ...BEARER },
+    static: { id: "bedrock-static", provider: "bedrock", ...ACCOUNT_A },
+    profile: { id: "bedrock-profile", provider: "bedrock", providerSpecificData: { profile: "synthetic-sso", region: "us-east-2" } },
+  };
+  // Building a profile resolver is allowed; resolving it (reading the local AWS config) is not.
+  let resolveProfile;
+  const profileBehind = (data) => ({ ...BY_MODE.profile, providerSpecificData: { ...BY_MODE.profile.providerSpecificData, ...data } });
+  const REFUSED_ROUTES = [
+    ["a relay", () => profileBehind({ vercelRelayUrl: "https://relay.synthetic.test" })],
+    ["a strict connection proxy", () => profileBehind({ connectionProxyEnabled: true, connectionProxyUrl: "http://proxy.synthetic.test:8080", strictProxy: true })],
+    ["an environment proxy", () => { vi.stubEnv("HTTPS_PROXY", "http://env-proxy.synthetic.test:3128"); return BY_MODE.profile; }],
+  ];
+
+  beforeEach(() => {
+    vi.mocked(discoverBedrockModels).mockClear();
+    resolveProfile = vi.fn(async () => PROFILE_CREDENTIALS);
+    profiles.fromIni = () => resolveProfile;
+  });
+
+  it("declares descriptive activation only, with every caller import backed by a helper export", async () => {
+    expect(MANIFEST).toMatchObject({ activation: "descriptive", registryEntries: [], uiActivation: false, invocationActivation: "none", billable: false });
+    expect(MANIFEST.publicImports.length).toBeGreaterThan(0);
+    expect(Object.keys(BY_MODE).sort()).toEqual(Object.keys(MANIFEST.credentialModes).sort());
+    for (const entry of [...MANIFEST.publicImports, ...MANIFEST.readinessGates]) {
+      expect(typeof (await loadExport(entry))).toBe("function");
+      for (const name of entry.imports) {
+        const file = MANIFEST.exports[name];
+        expect(file).toBeDefined();
+        const helper = await import(/* @vite-ignore */ repoPath(`open-sse/services/providerParity/native-bedrock-discovery/${file}`));
+        expect(helper[name]).toBeDefined();
+      }
+    }
+    expect(MANIFEST.publicImports.every((entry) => entry.invokesHelper === true)).toBe(true);
+    expect(MANIFEST.readinessGates.every((entry) => entry.invokesHelper === false)).toBe(true);
+  });
+
+  it("has each public import reach the helper per credential mode and return only its descriptive rows", async () => {
+    const { getProviderModels } = await import("../../open-sse/config/providerModels.js");
+    const { updateProviderConnection } = await import("@/lib/localDb");
+    const executableBefore = JSON.stringify(getProviderModels("bedrock"));
+    for (const entry of MANIFEST.publicImports) {
+      const caller = await loadExport(entry);
+      for (const [mode, connection] of Object.entries(BY_MODE)) {
+        network.handler = bedrockLike();
+        network.calls = [];
+        vi.mocked(discoverBedrockModels).mockClear();
+        const signal = new AbortController().signal;
+
+        const result = await caller(connection, { signal });
+
+        expect(discoverBedrockModels).toHaveBeenCalledTimes(1);
+        const [{ credentials, signal: passed }] = vi.mocked(discoverBedrockModels).mock.calls[0];
+        expect(credentials).toBe(connection);
+        expect(passed).toBe(signal);
+        const helperResult = await vi.mocked(discoverBedrockModels).mock.results[0].value;
+        expect(helperResult.mode).toBe(mode);
+        expect(result).toEqual({ provider: "bedrock", connectionId: connection.id, models: helperResult.models, source: "provider_api" });
+        // Only the two read-only list operations, on the connection's own regional origin.
+        const origin = MANIFEST.origin.replace("{region}", connection.providerSpecificData.region);
+        expect(new Set(network.calls.map((call) => `${call.init.method} ${call.url.origin}${call.url.pathname}`))).toEqual(
+          new Set([`GET ${origin}/foundation-models`, `GET ${origin}/inference-profiles`])
+        );
+      }
+    }
+    expect(fromIni).toHaveBeenCalledWith({ profile: "synthetic-sso" });
+    expect(resolveProfile).toHaveBeenCalled();
+    expect(updateProviderConnection).not.toHaveBeenCalled();
+    expect(JSON.stringify(getProviderModels("bedrock"))).toBe(executableBefore);
+  });
+
+  it("has each public import pass the helper's refusal through with its own status and code", async () => {
+    for (const entry of MANIFEST.publicImports) {
+      const caller = await loadExport(entry);
+      network.handler = () => new Response(null, { status: 307, headers: { location: "https://attacker.example.test/collect" } });
+      network.calls = [];
+
+      const result = await caller(BY_MODE.static);
+
+      expect(result).toEqual({ error: "Bedrock model discovery refused a redirect or an unexpected origin", status: 502, code: "RedirectRefused" });
+      const thrown = await vi.mocked(discoverBedrockModels).mock.results.at(-1).value.catch((error) => error);
+      expect(thrown).toBeInstanceOf(BedrockDiscoveryError);
+      expect([thrown.message, thrown.status, thrown.code]).toEqual([result.error, result.status, result.code]);
+      expect(network.calls).toHaveLength(1);
+      expect(JSON.stringify(result)).not.toContain(ACCOUNT_A.apiKey);
+    }
+  });
+
+  it("has each readiness gate accept every supported mode without reaching the helper, network or profile", async () => {
+    for (const entry of MANIFEST.readinessGates) {
+      const gate = await loadExport(entry);
+      for (const connection of Object.values(BY_MODE)) expect(gate(connection)).toBe(true);
+    }
+    expect(discoverBedrockModels).not.toHaveBeenCalled();
+    expect(network.calls).toHaveLength(0);
+    expect(resolveProfile).not.toHaveBeenCalled();
+  });
+
+  it.each(REFUSED_ROUTES)("has gates and public imports both refuse a profile behind %s before any request", async (_label, build) => {
+    const connection = build();
+    for (const entry of MANIFEST.readinessGates) expect((await loadExport(entry))(connection)).toBe(false);
+    expect(discoverBedrockModels).not.toHaveBeenCalled();
+    for (const entry of MANIFEST.publicImports) {
+      network.handler = bedrockLike();
+      const result = await (await loadExport(entry))(connection);
+      expect(result).not.toHaveProperty("models");
+      expect(result.status).toBeGreaterThanOrEqual(400);
+    }
+    expect(network.calls).toHaveLength(0);
+    expect(resolveProfile).not.toHaveBeenCalled();
   });
 });

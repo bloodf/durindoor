@@ -11,6 +11,25 @@ import BaseUrlSelect from "./BaseUrlSelect";
 import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { del, get, post } from "@/shared/utils/api";
+
+const SETTINGS_URL = "/api/cli-tools/copilot-settings";
+// Malformed and empty bodies (204/205 too) must reject with the parse error, on any status.
+const STRICT = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * The card renders JSON bodies from failed responses, so an HTTP error settles to
+ * `{ ok: false, data }`. Network, abort and parse errors carry no status and still reject.
+ * @param {Promise<unknown>} request A shared-client call made with STRICT.
+ */
+const readReply = async (request) => {
+  try {
+    return { ok: true, data: await request };
+  } catch (error) {
+    if (error.status === undefined) throw error;
+    return { ok: false, data: error.body };
+  }
+};
 
 export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
   const [status, setStatus] = useState(initialStatus || null);
@@ -59,13 +78,10 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
-      await fetch("/api/cli-tools/copilot-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models }),
-      });
+      await post(SETTINGS_URL, { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models });
     } catch (error) {
-      console.log("Error saving models:", error);
+      // Best-effort save: HTTP failures stay silent, only transport failures are logged.
+      if (error.status === undefined) console.log("Error saving models:", error);
     }
   };
 
@@ -90,8 +106,8 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/cli-tools/copilot-settings");
-      const data = await res.json();
+      // Any status: the parsed body is the card status, including JSON null.
+      const { data } = await readReply(get(SETTINGS_URL, { ...STRICT, defaultHeaders: false }));
       setStatus(data);
     } catch (error) {
       setStatus({ error: error.message });
@@ -108,13 +124,10 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
-      const res = await fetch("/api/cli-tools/copilot-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models: selectedModels }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readReply(
+        post(SETTINGS_URL, { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models: selectedModels }, STRICT),
+      );
+      if (ok) {
         setMessage({ type: "success", text: data.message || "Settings applied! Reload VS Code." });
         checkStatus();
       } else {
@@ -131,9 +144,8 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/copilot-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readReply(del(SETTINGS_URL, { ...STRICT, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModels([]);
         checkStatus();

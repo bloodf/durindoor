@@ -8,9 +8,21 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 // Docker / default uses projectRoot so server.js lands at /app/server.js (not nested).
 const tracingRoot = resolveTracingRoot(projectRoot, process.env.NEXT_TRACING_ROOT_MODE);
 const proxyClientMaxBodySize = process.env.NINEROUTER_PROXY_CLIENT_MAX_BODY_SIZE || "128mb";
+/**
+ * Opt-in Next.js build ID for packagers. Unset leaves Next's own ID generation in place.
+ * A set value must be 1-128 characters of [A-Za-z0-9_-], starting with a letter or digit,
+ * otherwise loading this config fails (an empty string counts as set).
+ * It pins only the build ID (the `/_next/static/<id>` segment and the BUILD_ID file);
+ * it does not make the rest of the build output reproducible.
+ */
+const buildId = process.env.DURINDOOR_BUILD_ID;
+if (buildId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(buildId)) {
+  throw new Error("Invalid DURINDOOR_BUILD_ID: expected to match /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/");
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(buildId !== undefined && { generateBuildId: async () => buildId }),
   basePath: process.env.DURINDOOR_BASE_PATH || "",
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",

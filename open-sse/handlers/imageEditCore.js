@@ -7,6 +7,7 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { headerOnlyCancel, mediaAccounting, returnedImageUnits } from "./mediaAccounting.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";
 import { leonardoImageEditAdapter } from "../services/providerParity/native-leonardo-image-edits/index.js";
+import { buildSyntxImageRequest, syntxImageAdapter } from "../services/providerParity/native-syntx-media/index.js";
 
 // Native edit adapters, consulted before any edit config so the OpenAI
 // multipart passthrough never sees these providers. Each one takes the parsed
@@ -16,7 +17,33 @@ export const IMAGE_EDIT_ADAPTERS = createMediaRegistry({
   // Init-image ticket, token-free pinned storage upload, then a polled generation.
   leonardo: leonardoImageEditAdapter,
   leo: leonardoImageEditAdapter,
+  // Unofficial SYNTX web session, not live qualified (OmniRoute c71f0065, MIT):
+  // references are uploaded, then sent as one never-replayed design/generate.
+  syntx: { edit: editWithSyntx },
+  stx: { edit: editWithSyntx },
 });
+
+/**
+ * SYNTX edit entry. References reach the adapter's strict validator exactly as
+ * received: URL/data URL strings, `{ url, type? }` objects and nested arrays of
+ * them. Rewriting them here would drop keys such as `file_id` and submit a
+ * billable edit the adapter refuses. A mask, or a JSON body that validator
+ * rejects, returns `phase: "request"` (no account fault) before any credential
+ * read, upload or submit.
+ */
+async function editWithSyntx(options) {
+  const { model, formData, jsonBody } = options;
+  const refuse = (message) => ({ ...createErrorResult(HTTP_STATUS.BAD_REQUEST, message), phase: "request" });
+  if (jsonBody?.mask != null || formData?.has("mask") || formData?.has("mask[]")) return refuse("SYNTX image edits do not support masks");
+  if (jsonBody) {
+    try {
+      buildSyntxImageRequest(model, jsonBody, { requireReference: true });
+    } catch (error) {
+      return refuse(error.message);
+    }
+  }
+  return syntxImageAdapter.edit(options);
+}
 
 export function getImageEditAdapter(provider) {
   return lookupMediaAdapter(IMAGE_EDIT_ADAPTERS, provider);

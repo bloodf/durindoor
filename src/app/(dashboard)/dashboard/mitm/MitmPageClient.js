@@ -13,6 +13,13 @@ import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { MitmServerCard, MitmToolCard } from "@/app/(dashboard)/dashboard/cli-tools/components";
 import { readModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
+
+// Optional best-effort reads. The former raw fetch only parsed successful bodies,
+// never read an error body and sent no JSON Content-Type, so the bare GET stays
+// bare, every successful body is parsed strictly (204/205 included) and HTTP
+// failures reject on the status alone.
+const OPTIONAL_READ = { defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody: true };
 
 export default function MitmPageClient() {
   const v5 = useUiV5();
@@ -32,21 +39,15 @@ export default function MitmPageClient() {
 
   const fetchConnections = async () => {
     try {
-      const res = await fetch("/api/providers");
-      if (res.ok) {
-        const data = await res.json();
-        setConnections(data.connections || []);
-      }
+      const data = await api.get("/api/providers", OPTIONAL_READ);
+      setConnections(data.connections || []);
     } catch { /* ignore */ }
   };
 
   const fetchApiKeys = async () => {
     try {
-      const res = await fetch("/api/keys");
-      if (res.ok) {
-        const data = await res.json();
-        setApiKeys(data.keys || []);
-      }
+      const data = await api.get("/api/keys", OPTIONAL_READ);
+      setApiKeys(data.keys || []);
     } catch { /* ignore */ }
   };
 
@@ -56,6 +57,12 @@ export default function MitmPageClient() {
     } catch { /* ignore */ }
   };
 
+  /**
+   * Cloud flag read. It stays on the shared settings store: the store owns the
+   * cached settings, its revision guard and its failure mapping, and its own
+   * read already goes through the shared JSON client. Calling `api.get` here
+   * would bypass that store and stop refreshing the shared settings state.
+   */
   const fetchCloudSettings = async () => {
     try {
       const res = await requestSettings();

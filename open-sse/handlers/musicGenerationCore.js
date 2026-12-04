@@ -1,3 +1,4 @@
+import { syntxMusicAdapter } from "../services/providerParity/native-syntx-media/index.js";
 import falMusicAdapter from "../services/providerParity/native-fal-ai-music/adapter.js";
 import { createErrorResult } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
@@ -194,6 +195,11 @@ export async function handleMusicGenerationCore({ provider, model, body, credent
   if (provider === "fal-ai" || provider === "fal") {
     if (requestId) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "fal music has no public request id to poll");
     return falMusicAdapter.generate({ model, body, credentials, signal });
+  }
+  // OmniRoute c71f0065 SYNTX music uses its native audio job, not cookie polling.
+  if (provider === "syntx" || provider === "stx") {
+    if (requestId) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "SYNTX music has no public request id to poll");
+    return syntxMusicAdapter.generate({ model, body, credentials, signal });
   }
   const config = lookupMediaAdapter(MUSIC_ADAPTERS, provider);
   if (!config) return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support music generation`);

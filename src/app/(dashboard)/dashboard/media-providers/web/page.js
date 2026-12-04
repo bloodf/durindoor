@@ -1,6 +1,7 @@
 "use client";
 
 import { requestCollection } from "../../providers/workflowRequests.js";
+import api from "@/shared/utils/api.js";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -129,6 +130,11 @@ export default function WebProvidersPage() {
   const searchCombos = combos.filter((c) => c.kind === "webSearch");
   const fetchCombos = combos.filter((c) => c.kind === "webFetch");
 
+  /**
+   * Create an empty combo and open it. Only an HTTP rejection becomes page feedback (the server's
+   * message, else the fixed label). Network failures and unreadable success bodies, including
+   * 204/205, keep rejecting: they confirm nothing, so there is no combo to open.
+   */
   const handleCreateCombo = async (kind) => {
     // Generate unique default name
     const base = kind === "webSearch" ? "search-combo" : "fetch-combo";
@@ -136,18 +142,15 @@ export default function WebProvidersPage() {
     let i = 1;
     const existing = new Set(combos.map((c) => c.name));
     while (existing.has(name)) {name = `${base}-${i++}`;}
-    const res = await fetch("/api/combos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, models: [], kind })
-    });
-    if (res.ok) {
-      const created = await res.json();
-      router.push(`/dashboard/media-providers/combo/${created.id}`);
-    } else {
-      const err = await res.json().catch(() => ({}));
-      setCreateError(err?.error || "Failed to create combo");
+    let created;
+    try {
+      created = await api.post("/api/combos", { name, models: [], kind }, { strictSuccessJson: true, parseEmptyJson: true });
+    } catch (error) {
+      if (error?.status === undefined) throw error;
+      setCreateError(error.body?.error || "Failed to create combo");
+      return;
     }
+    router.push(`/dashboard/media-providers/combo/${created.id}`);
   };
 
   if (!loaded) return loadError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger"><p>Web providers could not be loaded. {loadError}</p><Button icon="refresh" onClick={fetchAll}>Retry</Button></div> : <p role="status">Loading web providers…</p>;

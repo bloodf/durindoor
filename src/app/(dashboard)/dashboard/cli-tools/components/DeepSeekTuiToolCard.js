@@ -12,8 +12,20 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
 
 const ENDPOINT = "/api/cli-tools/deepseek-tui-settings";
+const JSON_OPTIONS = { strictJson: true, parseEmptyJson: true };
+
+/** These endpoints parse JSON on every status, including failed responses. */
+async function jsonResponse(request) {
+  try {
+    return { ok: true, data: await request() };
+  } catch (error) {
+    if (Object.hasOwn(error, "status")) return { ok: false, data: error.body };
+    throw error;
+  }
+}
 
 export default function DeepSeekTuiToolCard({
   tool,
@@ -79,8 +91,7 @@ export default function DeepSeekTuiToolCard({
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch(ENDPOINT);
-      const data = await res.json();
+      const { data } = await jsonResponse(() => api.get(ENDPOINT, { ...JSON_OPTIONS, defaultHeaders: false }));
       setDeepseekStatus(data);
     } catch (error) {
       setDeepseekStatus({ installed: false, error: error.message });
@@ -110,17 +121,12 @@ export default function DeepSeekTuiToolCard({
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          model: selectedModel
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await jsonResponse(() => api.post(ENDPOINT, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        model: selectedModel
+      }, JSON_OPTIONS));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -137,9 +143,8 @@ export default function DeepSeekTuiToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch(ENDPOINT, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await jsonResponse(() => api.del(ENDPOINT, { ...JSON_OPTIONS, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         checkStatus();

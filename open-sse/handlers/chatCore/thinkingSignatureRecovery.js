@@ -10,7 +10,7 @@
  * These helpers are pure and intentionally NOT applied eagerly: normal requests
  * must retain their thinking history, cache shape, and current-model semantics.
  */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 function isThinkingBlock(block) {
   if (!block || !isObject(block)) return false;

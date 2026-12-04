@@ -1,7 +1,7 @@
 // Mixedbread embeddings request validation and body construction (#2034). Every
 // unsupported input is refused here, before anything billable is sent. See
 // ./config.js for source attribution.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MIXEDBREAD_ENCODING_FORMATS, MIXEDBREAD_MAX_INPUT_CHARS, MIXEDBREAD_MAX_INPUT_ITEMS, mixedbreadEmbeddingModel,
 } from "./config.js";

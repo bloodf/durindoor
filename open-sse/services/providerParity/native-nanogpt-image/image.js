@@ -25,7 +25,7 @@ import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAcco
 import { sniffImageFormat } from "../../../handlers/imageProviders/outputFormat.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NANOGPT_IMAGE_MAX_N, NANOGPT_IMAGE_MODELS, NANOGPT_IMAGE_SIZES, NANOGPT_IMAGE_URL, NANOGPT_MAX_PROMPT_CHARS,
   NANOGPT_MAX_RESULTS, NANOGPT_MAX_SIDE, NANOGPT_MIN_SIDE, NANOGPT_ORIGIN, NANOGPT_OUTPUT_FORMATS,

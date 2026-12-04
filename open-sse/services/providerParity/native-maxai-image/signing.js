@@ -9,7 +9,7 @@
 // Credential selection delegates to the existing account-tuple resolver.
 import { createCipheriv, createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { resolveMaxaiCredential } from "../../../executors/maxaiCredentials.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { MAXAI_WEBAPP_PAGE } from "./config.js";
 
 const CLIENT_DOMAIN = "maxai.co";

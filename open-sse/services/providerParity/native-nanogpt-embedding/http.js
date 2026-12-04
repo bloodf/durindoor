@@ -5,7 +5,7 @@
 import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { NANOGPT_AUTH_HEADER, NANOGPT_AUTH_SCHEME, NANOGPT_ORIGIN, NANOGPT_PROVIDER_ID } from "./config.js";
 
 // Transport failures that happen before a connection exists: nothing was sent.

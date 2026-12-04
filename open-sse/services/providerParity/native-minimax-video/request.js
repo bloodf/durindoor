@@ -9,7 +9,7 @@
 // with a 400 before anything is sent. The caller's `timeout_ms` /
 // `poll_interval_ms` are read as in the source (same ceilings) and never forwarded.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MINIMAX_JOB_TIMEOUT_MS, MINIMAX_MAX_JOB_TIMEOUT_MS, MINIMAX_MAX_POLL_INTERVAL_MS, MINIMAX_MIN_POLL_INTERVAL_MS,
   MINIMAX_POLL_INTERVAL_MS, MINIMAX_VIDEO_MODELS, minimaxVideoModel,

@@ -21,6 +21,7 @@ import {
 "@/shared/utils/googlePseProviderSpecificData";
 import { buildAwsConnectionEdit } from "@/shared/utils/awsConnectionEdit";
 import { providerValidationOutcome } from "@/shared/utils/providerValidationOutcome";
+import api from "@/shared/utils/api";
 import { SESSION_DISPATCH_OPT_IN_KEY, isSessionDispatchProvider } from "@/shared/constants/sessionDispatchProviders";
 import PeakHourProtectionEditor, {
   EMPTY_PEAK_HOUR_PROTECTION,
@@ -28,6 +29,18 @@ import PeakHourProtectionEditor, {
   normalizeForSave as normalizePeakHourProtectionForSave,
   formatPeakHourSummary } from
 "@/shared/components/PeakHourProtectionEditor";
+
+/** Probe bodies must be JSON: an empty (including 204/205) or malformed body rejects. */
+const PROBE_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Credential probes read their outcome from the parsed body on any HTTP status.
+ * Network, abort and parse failures carry no body, so they still reject.
+ */
+const readProbeBody = (request) => request.catch((error) => {
+  if (error?.body === undefined) throw error;
+  return error.body;
+});
 
 export default function EditConnectionModal({ isOpen, connection, proxyPools, onSave, onClose }) {
   const v5 = useUiV5();
@@ -219,8 +232,8 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
     setTestResult(null);
     setTestError(null);
     try {
-      const res = await fetch(`/api/providers/${connection.id}/test`, { method: "POST" });
-      const data = await res.json();
+      // This probe takes no body, so it also sends no Content-Type.
+      const data = await readProbeBody(api.post(`/api/providers/${connection.id}/test`, undefined, { ...PROBE_JSON, defaultHeaders: false }));
       setTestResult(data.skipped ? "skipped" : data.unavailable ? "unavailable" : data.valid ? "success" : "failed");
       if (data.unavailable) setTestError(data.error);
     } catch {
@@ -238,18 +251,13 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
     setValidationResult(null);
     const providerSpecificData = buildProviderSpecificData();
     try {
-      const res = await fetch("/api/providers/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: connection.provider,
-          apiKey: formData.apiKey,
-          sessionToken: awsData.sessionToken.trim() || undefined,
-          connectionId: connection.id,
-          ...(providerSpecificData ? { providerSpecificData } : null)
-        })
-      });
-      const data = await res.json();
+      const data = await readProbeBody(api.post("/api/providers/validate", {
+        provider: connection.provider,
+        apiKey: formData.apiKey,
+        sessionToken: awsData.sessionToken.trim() || undefined,
+        connectionId: connection.id,
+        ...(providerSpecificData ? { providerSpecificData } : null)
+      }, PROBE_JSON));
       setValidationResult(providerValidationOutcome(data));
     } catch {
       setValidationResult("failed");
@@ -279,18 +287,13 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           try {
             setValidating(true);
             setValidationResult(null);
-            const res = await fetch("/api/providers/validate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                provider: connection.provider,
-                apiKey: formData.apiKey,
-                sessionToken: awsData.sessionToken.trim() || undefined,
-                connectionId: connection.id,
-                ...(providerSpecificData ? { providerSpecificData } : null)
-              })
-            });
-            const data = await res.json();
+            const data = await readProbeBody(api.post("/api/providers/validate", {
+              provider: connection.provider,
+              apiKey: formData.apiKey,
+              sessionToken: awsData.sessionToken.trim() || undefined,
+              connectionId: connection.id,
+              ...(providerSpecificData ? { providerSpecificData } : null)
+            }, PROBE_JSON));
             isValid = !!data.valid && !data.skipped;
             skipped = data.skipped === true;
             setValidationResult(providerValidationOutcome(data));

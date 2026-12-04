@@ -1,4 +1,4 @@
-/** Small JSON HTTP client. Empty or non-JSON responses return null. */
+/** Small JSON HTTP client. By default, empty or non-JSON responses return null. */
 
 function throwIfAborted(signal) {
   if (!signal?.aborted) return;
@@ -8,7 +8,7 @@ function throwIfAborted(signal) {
 
 async function request(method, url, requestOptions, data, jsonParseFallback = null, skipErrorBody = false) {
   // Mutation wrappers treat null options as omitted.
-  const { strictJson = false, defaultHeaders = true, ...options } = requestOptions ?? {};
+  const { strictJson = false, strictSuccessJson = false, parseEmptyJson = false, defaultHeaders = true, ...options } = requestOptions ?? {};
   throwIfAborted(options.signal);
   // Normalize every Fetch HeadersInit shape and preserve caller content types.
   const headers = new Headers(options.headers);
@@ -24,8 +24,8 @@ async function request(method, url, requestOptions, data, jsonParseFallback = nu
   const response = Object.keys(init).length ? await fetch(url, init) : await fetch(url);
   throwIfAborted(options.signal);
   let body = null;
-  if ((response.ok || !skipErrorBody) && response.status !== 204 && response.status !== 205) {
-    body = strictJson
+  if ((response.ok || !skipErrorBody) && (parseEmptyJson || (response.status !== 204 && response.status !== 205))) {
+    body = (strictJson || (response.ok && strictSuccessJson))
       ? await response.json()
       : await Promise.resolve().then(() => response.json()).catch(() => jsonParseFallback);
     throwIfAborted(options.signal);
@@ -34,6 +34,7 @@ async function request(method, url, requestOptions, data, jsonParseFallback = nu
     const fallbackMessage = response.statusText || (response.status ? `Request failed (${response.status})` : "Request failed");
     const error = new Error(body?.error || fallbackMessage);
     error.status = response.status;
+    error.statusText = response.statusText;
     error.body = body;
     throw error;
   }
@@ -41,8 +42,14 @@ async function request(method, url, requestOptions, data, jsonParseFallback = nu
 }
 
 /**
- * jsonParseFallback applies to parse failures only. strictJson propagates parse errors (except 204).
- * skipErrorBody rejects on a non-OK status using statusText and a null error body, without reading it.
+ * All verbs accept strictSuccessJson:false and parseEmptyJson:false opt-ins, stripped before fetch.
+ * Precedence: abort guards, GET skipErrorBody on non-OK, skip 204/205 unless parseEmptyJson,
+ * strict/tolerant parsing, then HTTP errors. Existing abort guards also run after fetch and parsing.
+ * strictJson propagates original parse errors on any status; strictSuccessJson does so only on OK.
+ * parseEmptyJson enables json() for 204/205 without making parsing strict by itself.
+ * GET jsonParseFallback applies only to tolerant parse failures; parsed JSON null stays null.
+ * GET skipErrorBody rejects using statusText and a null error body without reading it,
+ * even with strictJson or parseEmptyJson. These two GET controls are not mutation options.
  * `defaultHeaders: false` omits the JSON Content-Type, for reads that must send a bare request.
  */
 export const get = (url, { jsonParseFallback = null, skipErrorBody = false, ...options } = {}) =>

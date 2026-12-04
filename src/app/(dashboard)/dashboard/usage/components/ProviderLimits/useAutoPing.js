@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { requestSettings } from "@/store/settingsStore";
+import { patch } from "@/shared/utils/api";
 import { createLatestIntentQueue } from "@/shared/utils/latestIntentQueue";
 import { AUTO_PING_SETTINGS_KEYS } from "./connectionDisplay";
 
@@ -7,14 +8,18 @@ import { AUTO_PING_SETTINGS_KEYS } from "./connectionDisplay";
 export function useAutoPing(setQuotaVisibility) {
   const [autoPingMaps, setAutoPingMaps] = useState({ claude: {}, codex: {} });
   const [autoPingQueue] = useState(() => createLatestIntentQueue({
+    // The shared client formerly could not express this write: success JSON must be strict
+    // (204/205 included, a parsed null stays valid) while a bad HTTP error body must not
+    // replace the status. strictSuccessJson + parseEmptyJson now provide that policy.
     write: async (_key, enabled, { connectionId }) => {
-      const response = await fetch(`/api/providers/${encodeURIComponent(connectionId)}/auto-ping`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled })
-      });
-      if (!response.ok) throw new Error(`Auto-ping update failed (${response.status})`);
-      return response.json();
+      try {
+        return await patch(`/api/providers/${encodeURIComponent(connectionId)}/auto-ping`, { enabled },
+          { strictSuccessJson: true, parseEmptyJson: true });
+      } catch (error) {
+        // Only HTTP failures carry a status; fetch and success-parse errors pass through.
+        if (error?.status !== undefined) throw new Error(`Auto-ping update failed (${error.status})`);
+        throw error;
+      }
     },
     onOptimistic: (_key, enabled, { connectionId, provider }) => setAutoPingMaps((current) => ({
       ...current,

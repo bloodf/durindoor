@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
+import api from "@/shared/utils/api";
 
 /** Quota buffer controls identify both the provider and quota window to assistive technology. */
 export default function QuotaThresholds({ connection, onSaved }) {
@@ -19,10 +20,13 @@ export default function QuotaThresholds({ connection, onSaved }) {
     setPending(true);
     setError("");
     try {
-      const response = await fetch(`/api/providers/${encodeURIComponent(connection.id)}/quota-threshold`, {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dimensionKey: key, percent }),
+      // Success bodies are ignored; HTTP errors retain the control's fixed label.
+      await api.put(`/api/providers/${encodeURIComponent(connection.id)}/quota-threshold`, { dimensionKey: key, percent }, {
+        defaultHeaders: false, headers: { "Content-Type": "application/json" },
+      }).catch((failure) => {
+        if (failure.status !== undefined) throw new Error("Could not save quota buffer.");
+        throw failure;
       });
-      if (!response.ok) throw new Error("Could not save quota buffer.");
       await onSaved();
     } catch (failure) { setError(failure.message); } finally { setPending(false); }
   }

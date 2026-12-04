@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import api from "@/shared/utils/api";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
@@ -35,7 +36,12 @@ function hasPending(id) {
 }
 
 /** One mounted account/session owns every completion. Only explicit confirmation
- * can consume a card. Unfinished attempts survive closing/reopening the modal. */
+ * can consume a card. Unfinished attempts survive closing/reopening the modal.
+ *
+ * Both requests use `strictJson`, so an unreadable body is never taken as data.
+ * A redeem is a confirmed refusal only when the rejected `error.status` and
+ * `error.body` match a known pre-consumption route envelope. Everything else
+ * (transport loss, parse failure, unknown envelope) is uncertain, never retried. */
 export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
   const [inventory, setInventory] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -57,9 +63,8 @@ export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
     setLoading(true);
     setSelection(null);
     try {
-      const response = await fetch(endpoint, { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok || !Array.isArray(data?.cards) || data.availableCount !== data.cards.length) throw new Error();
+      const data = await api.get(endpoint, { cache: "no-store", defaultHeaders: false, strictJson: true, skipErrorBody: true });
+      if (!Array.isArray(data?.cards) || data.availableCount !== data.cards.length) throw new Error();
       if (active.current && sequence === readSequence.current) {
         setInventory(data);
         return true;
@@ -111,16 +116,15 @@ export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
       let success = false;
       let refusal = null;
       try {
-        const response = await fetch(`${endpoint}/redeem`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ recordId: card.recordId, type: card.type }),
-        });
-        const result = await response.json();
-        success = response.ok && result?.reset === true && result?.uncertain === false;
-        const message = refusalMessages[`${response.status}:${result?.code}`];
-        if (!response.ok && result?.reset === false && result?.uncertain === false &&
+        const result = await api.post(`${endpoint}/redeem`, { recordId: card.recordId, type: card.type }, { strictJson: true });
+        success = result?.reset === true && result?.uncertain === false;
+      } catch (rejection) {
+        // Lost or unreadable responses never prove failure or trigger a replay.
+        const result = rejection?.body;
+        const message = refusalMessages[`${rejection?.status}:${result?.code}`];
+        if (result?.reset === false && result?.uncertain === false &&
             message && result.error === message) refusal = message;
-      } catch { /* Lost responses never prove failure or trigger a replay. */ }
+      }
       if (success || refusal) {
         try { window.localStorage.removeItem(markerKey(connection.id)); } catch { /* Remain blocked if recovery storage fails. */ }
       }

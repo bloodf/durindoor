@@ -38,6 +38,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 describe("released ResetCreditsModal and real connection action hook", () => {
   it("loads → selects → confirms → posts → refreshes inventory and quota, never on startup", async () => {
     expect(fetchMock).not.toHaveBeenCalled(); await open(); expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toEqual(["/api/usage/a/glm-reset-cards", { cache: "no-store" }]);
     expect(button("Use selected card").disabled).toBe(true); await confirm();
     expect(fetchMock).toHaveBeenCalledTimes(1); expect(getByRole(document.body, "dialog", { name: "Reset GLM limits?" }).textContent).toContain("cannot be undone");
     await click(button("Reset limit"));
@@ -121,6 +122,29 @@ describe("released ResetCreditsModal and real connection action hook", () => {
     expect(window.localStorage.getItem("durindoor:glm-reset-pending:a")).not.toBeNull();
     expect(button("Use selected card").disabled).toBe(true);
     expect(fetchMock.mock.calls.filter(([, opts]) => opts?.method === "POST")).toHaveLength(1);
+  });
+  it.each([
+    ["unreadable success", { ok: true, status: 200, json: async () => { throw new SyntaxError("bad JSON"); } }],
+    ["bodiless success", { ok: true, status: 204, json: async () => ({ reset: true, uncertain: false }) }],
+    ["unreadable refusal", { ok: false, status: 403, json: async () => { throw new SyntaxError("bad JSON"); } }],
+    ["refusal envelope on success status", { ok: true, status: 200, json: async () => ({ reset: false, uncertain: false, code: "unauthorized", error: "Operator authorization required." }) }],
+    ["refusal envelope on another status", { ok: false, status: 500, json: async () => ({ reset: false, uncertain: false, code: "unauthorized", error: "Operator authorization required." }) }],
+    ["reset claim on failed status", { ok: false, status: 502, json: async () => ({ reset: true, uncertain: false }) }],
+  ])("treats an %s as uncertain and never retries", async (_name, response) => {
+    fetchMock.mockImplementation(async (_url, options) => options?.method === "POST" ? response : reply(inventory));
+    await open(); await confirm(); await click(button("Reset limit"));
+    expect(getByRole(document.body, "alert").textContent).toContain("unknown");
+    expect(window.localStorage.getItem("durindoor:glm-reset-pending:a")).not.toBeNull();
+    expect(fetchMock.mock.calls.filter(([, opts]) => opts?.method === "POST")).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+  it("rejects a failed inventory status without reading its body", async () => {
+    const read = vi.fn(async () => inventory);
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: read });
+    await open();
+    expect(getByRole(document.body, "alert").textContent).toContain("Could not load");
+    expect(queryByRole(document.body, "radio")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
   });
   it("renders loading, empty, failed load and explicit retry", async () => {
     let finish; fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

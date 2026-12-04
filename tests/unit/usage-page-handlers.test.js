@@ -92,6 +92,7 @@ describe("usage reset", () => {
     expect(dialog.open).toBe(true);
     await click(button(dialog, "Reset"));
     expect(fetch).toHaveBeenCalledWith("/api/usage/reset", expect.objectContaining({ method: "POST", body: JSON.stringify({ period: "all" }) }));
+    expect(fetch.mock.calls.find(([url]) => url === "/api/usage/reset")[1].headers).toEqual({ "Content-Type": "application/json" });
     expect(statsRequests).toHaveLength(beforeReset + 1);
     expect(statsRequests.at(-1).search).toBe(selectedQuery);
     expect(document.body.querySelector("dialog")).toBeNull();

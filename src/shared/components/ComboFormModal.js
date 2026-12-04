@@ -9,6 +9,7 @@ import IconButton from "@/shared/ui/components/IconButton.jsx";
 import Checkbox from "@/shared/ui/components/Checkbox.jsx";
 import ModelSelectModal from "./ModelSelectModal";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import { get, post } from "@/shared/utils/api";
 import { readModelAliases } from "@/shared/utils/modelAliases";
 import "@/shared/ui/v5/combos/combos.css";
 
@@ -117,7 +118,8 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     setStaleModels([]);
     setPrunedSteps(combo?.prunedSteps || []);
     if (combo?.id) {
-      fetch(`/api/combos/${encodeURIComponent(combo.id)}/stale-steps`, { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((data) => {
+      // Best-effort badges: HTTP errors reject on status alone, and every failed read stays silent.
+      get(`/api/combos/${encodeURIComponent(combo.id)}/stale-steps`, { cache: "no-store", defaultHeaders: false, skipErrorBody: true }).then((data) => {
         if (!data) return;
         setStaleModels((data.staleSteps || []).map((step) => step.model));
         setPrunedSteps(data.prunedSteps || []);
@@ -162,12 +164,8 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     if (!combo?.id) return;
     setRestoring(true);
     try {
-      const response = await fetch(`/api/combos/${encodeURIComponent(combo.id)}/restore`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(model ? { models: [model] } : {})
-      });
-      const data = response.ok ? await response.json() : null;
+      // HTTP, network and unreadable-body failures all leave the lists untouched.
+      const data = await post(`/api/combos/${encodeURIComponent(combo.id)}/restore`, model ? { models: [model] } : {});
       if (data?.combo) {
         setModels(data.combo.models || []);
         setPrunedSteps(data.combo.prunedSteps || []);

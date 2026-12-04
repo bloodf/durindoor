@@ -17,6 +17,8 @@ import * as proxyTimelineRepo from "@/lib/db/repos/proxyTimelineRepo.js";
 import * as localDb from "@/lib/localDb.js";
 import * as requestTimeout from "@/lib/providers/requestTimeout";
 import * as usageDb from "@/lib/usageDb.js";
+import * as compressionConfig from "@/shared/utils/compressionConfig.js";
+import * as providerPrefix from "@/shared/utils/providerPrefix.js";
 import * as logger from "../utils/logger.js";
 import { installAppThoughtSignaturePersistence } from "./thoughtSignaturePersistence.js";
 
@@ -34,6 +36,11 @@ export const chatCoreRuntime = Object.freeze({
   getSettings: (...args) => localDb.getSettings(...args),
   resolveConnectionTimeoutMs: (...args) => requestTimeout.resolveConnectionTimeoutMs(...args),
   formatRequestLine: (...args) => logger.formatRequestLine(...args),
+  // The two app policy ports (#2255). The core reaches the settings schema and
+  // the provider-registry prefix policy only through these wrappers, so the
+  // real policy and its defaults stay authoritative here in the app.
+  resolveCompressionConfig: (...args) => compressionConfig.resolveCompressionConfig(...args),
+  resolveProviderPrefix: (...args) => providerPrefix.resolveProviderPrefix(...args),
 });
 
 /**

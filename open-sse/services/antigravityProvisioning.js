@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../utils/typeChecks.js";
 
 // Cloud Code project, tier and operation parsing follows CLIProxyAPI (MIT),
 // internal/auth/antigravity/auth.go at 6eb8554f0ede.

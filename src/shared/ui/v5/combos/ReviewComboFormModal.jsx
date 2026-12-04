@@ -18,6 +18,7 @@ import IconButton from "@/shared/ui/components/IconButton.jsx";
 
 
 import { sortComboModels } from "@/lib/combos/comboSort.js";
+import api from "@/shared/utils/api.js";
 
 
 import { CAPABILITY_LABELS, CAPABILITY_ICONS } from "./model.js";
@@ -179,13 +180,15 @@ export default function ReviewComboFormModal({ isOpen, combo, onClose, onSave, a
     }
   };
 
+  // Best-effort alias read, sent as a bare GET. An HTTP error returns silently with
+  // its body unread; a network failure or an empty (including 204/205), malformed
+  // or null success body is logged. Both keep the previously loaded aliases.
   const fetchModalData = async () => {
     try {
-      const aliasesRes = await fetch("/api/models/alias");
-      if (!aliasesRes.ok) return;
-      const aliasesData = await aliasesRes.json();
+      const aliasesData = await api.get("/api/models/alias", { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true });
       setModelAliases(aliasesData.aliases || {});
     } catch (error) {
+      if (error?.status !== undefined) return;
       console.error("Error fetching modal data:", error);
     }
   };

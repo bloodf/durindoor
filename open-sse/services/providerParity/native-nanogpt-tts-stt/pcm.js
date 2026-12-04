@@ -15,7 +15,7 @@
 // Raw pcm has no signature, so the check is what it cannot be: a typed
 // container, a known container's magic bytes, a JSON or HTML document, or a
 // byte count that does not end on a whole sample frame.
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 
 export const NANOGPT_PCM_DEFAULTS = Object.freeze({ encoding: "s16le", bitsPerSample: 16, sampleRate: 24_000, channels: 1 });
 const PCM_TYPES = new Set(["", "audio/pcm", "application/octet-stream", "binary/octet-stream"]);

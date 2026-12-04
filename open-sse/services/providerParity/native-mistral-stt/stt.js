@@ -40,7 +40,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MISTRAL_MAX_STT_FILE_BYTES, MISTRAL_MAX_TRANSCRIPT_BYTES, MISTRAL_PROVIDER_ID, MISTRAL_STT_MODELS,
   MISTRAL_STT_TIMEOUT_MS, MISTRAL_TRANSCRIPTION_URL, mistralSttModel,

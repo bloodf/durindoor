@@ -7,7 +7,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown } from "../../../handlers/imageProviders/_base.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MINIMAX_AUTH_HEADER, MINIMAX_AUTH_SCHEME, MINIMAX_ORIGIN, MINIMAX_PROVIDER_ID, MINIMAX_REFUSAL_CODES,
 } from "./config.js";

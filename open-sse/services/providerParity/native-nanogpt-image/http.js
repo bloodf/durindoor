@@ -2,7 +2,7 @@
 // with manual redirects, origin checks and bounded body reads, plus the
 // source's dynamic model discovery (GET /api/v1/models with the selected key).
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NANOGPT_DISCOVERY_MAX_BYTES, NANOGPT_DISCOVERY_MAX_MODELS, NANOGPT_DISCOVERY_TIMEOUT_MS, NANOGPT_MODELS_URL,
   NANOGPT_ORIGIN,

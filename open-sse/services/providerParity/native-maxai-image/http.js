@@ -12,7 +12,7 @@
 // caller's signal, redirects are refused, bodies are size bounded, and no
 // credential is ever sent to the web app.
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 import {
   MAXAI_CONSTANTS_MAX_BYTES, MAXAI_CONSTANTS_MAX_CHUNKS, MAXAI_CONSTANTS_REQUEST_TIMEOUT_MS,
   MAXAI_CONSTANTS_TOTAL_TIMEOUT_MS, MAXAI_WEBAPP_ORIGIN, MAXAI_WEBAPP_PAGE,

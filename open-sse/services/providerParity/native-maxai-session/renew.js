@@ -5,7 +5,7 @@ import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { readBoundedResponseText } from "../../../utils/error.js";
 import { serializeRefresh } from "../../refreshSerializer.js";
 import { normalizeMaxaiSession, safeValue, failure } from "./session.js";
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 
 export const MAXAI_REFRESH_PATH = "/oauth/refresh_access_token";
 const URL = `https://api.maxai.me${MAXAI_REFRESH_PATH}`;

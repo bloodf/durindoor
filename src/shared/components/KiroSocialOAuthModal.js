@@ -13,6 +13,78 @@ import {
   createOAuthFlowLifecycle,
   oauthProxySelection,
 } from "@/shared/utils/oauthFlowLifecycle";
+import { post } from "@/shared/utils/api";
+
+/**
+ * A reply the client could not read.
+ *
+ * Where the old code parsed a reply strictly, the shared client parses it
+ * strictly too, so an unreadable body fails with the JSON parse error.
+ * `SyntaxError` names that failure in every runtime: the built-in
+ * `SyntaxError` of `JSON.parse` and the `SyntaxError` DOMException a browser
+ * raises. A transport failure is a `TypeError` and an abort carries its own
+ * reason, so neither is mistaken for an unreadable reply.
+ */
+function isUnreadableReply(error) {
+  return error?.name === "SyntaxError";
+}
+
+/**
+ * Start one social login attempt.
+ *
+ * The reply carries the flow id, the state and the browser URL, so it is read
+ * strictly. An unreadable reply cannot start a flow and is reported with the
+ * fixed initialization label, and a reply that parsed to `null` keeps failing
+ * on the property read instead of gaining a default, exactly like the old code
+ * did. A rejected reply reports the server's own message when it sent one,
+ * else the fixed label.
+ */
+async function authorizeSocialFlow(payload, signal) {
+  try {
+    return await post("/api/oauth/kiro/social-authorize", payload, {
+      signal,
+      strictJson: true,
+      parseEmptyJson: true,
+    });
+  } catch (error) {
+    // Only an HTTP rejection carries a status; a transport failure and an
+    // abort keep their own message.
+    if (Object.hasOwn(error, "status")) {
+      // A JSON `null` error body still fails on this property read instead of gaining a default.
+      throw new Error(error.body.error || "Failed to initialize Kiro authentication");
+    }
+    // The reply could not be read, so the attempt never started.
+    if (isUnreadableReply(error)) {
+      throw new Error("Failed to initialize Kiro authentication");
+    }
+    throw error;
+  }
+}
+
+/**
+ * One social-exchange write.
+ *
+ * The poll read its reply strictly, so an unreadable body failed with the JSON
+ * parse error, while the manual callback read its reply tolerantly, because
+ * it only ever used the body of a rejected reply. A rejected reply reports
+ * the server's own message, else the fixed label, and a JSON `null` body
+ * keeps failing on the property read instead of gaining a default, exactly
+ * like the old code did.
+ */
+async function exchangeSocialCode(payload, signal, { strict = true } = {}) {
+  try {
+    return await post("/api/oauth/kiro/social-exchange", payload, {
+      signal,
+      ...(strict ? { strictJson: true, parseEmptyJson: true } : null),
+    });
+  } catch (error) {
+    // Only an HTTP rejection carries a status; a transport failure and an
+    // abort keep their own message.
+    if (!Object.hasOwn(error, "status")) throw error;
+    // A JSON `null` error body still fails on this property read instead of gaining a default.
+    throw new Error(error.body.error || "Authentication failed");
+  }
+}
 
 /**
  * Kiro Google/GitHub flow with one cancellable browser attempt at a time.
@@ -54,12 +126,7 @@ export default function KiroSocialOAuthModal({
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5_000);
       try {
-        await fetch("/api/oauth/kiro/cancel", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ flowId: flow.flowId, state: flow.expectedState }),
-          signal: controller.signal,
-        });
+        await post("/api/oauth/kiro/cancel", { flowId: flow.flowId, state: flow.expectedState }, { signal: controller.signal });
       } catch {
         // The flow may already have been consumed by a successful exchange.
       } finally {
@@ -98,19 +165,12 @@ export default function KiroSocialOAuthModal({
   const startFlow = useCallback(async (flow) => {
     const lifecycle = lifecycleRef.current;
     try {
-      const response = await fetch("/api/oauth/kiro/social-authorize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: flow.socialProvider,
-          mode: "device",
-          ownerId: flow.ownerId,
-          ...oauthProxySelection(flow.proxyPoolId),
-        }),
-        signal: flow.controller.signal,
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Failed to initialize Kiro authentication");
+      const data = await authorizeSocialFlow({
+        provider: flow.socialProvider,
+        mode: "device",
+        ownerId: flow.ownerId,
+        ...oauthProxySelection(flow.proxyPoolId),
+      }, flow.controller.signal);
       if (!lifecycle.isActive(flow)) return;
       if (!lifecycle.bindFlowId(flow, data.flowId) || !lifecycle.bindState(flow, data.state)) {
         throw new Error("OAuth server returned an incomplete flow");
@@ -124,14 +184,8 @@ export default function KiroSocialOAuthModal({
         if (!lifecycle.isActive(flow)) return;
         if (Date.now() >= data.expiresAt) return finishError(flow, "Authorization expired. Please try again.");
         try {
-          const response = await fetch("/api/oauth/kiro/social-exchange", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ flowId: flow.flowId, state: flow.expectedState }),
-            signal: flow.controller.signal
-          });
-          const result = await response.json();
+          const result = await exchangeSocialCode({ flowId: flow.flowId, state: flow.expectedState }, flow.controller.signal);
           if (!lifecycle.isActive(flow)) return;
-          if (!response.ok) throw new Error(result.error || "Authentication failed");
           if (result.success) {
             lifecycle.settle(flow, () => { setStep("success"); latestRef.current.onSuccess?.(); });
             return;
@@ -208,14 +262,7 @@ export default function KiroSocialOAuthModal({
       }
       if (!lifecycle.claimCallback(flow, { code, state })) return;
 
-      const response = await fetch("/api/oauth/kiro/social-exchange", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, state, flowId: flow.flowId }),
-        signal: flow.controller.signal,
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Authentication failed");
+      await exchangeSocialCode({ code, state, flowId: flow.flowId }, flow.controller.signal, { strict: false });
       if (!lifecycle.isActive(flow)) return;
       if (lifecycle.settle(flow, () => {
         setStep("success");

@@ -10,7 +10,7 @@
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { createErrorResult } from "../../../utils/error.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { createOcrDispatcher, OCR_TIMEOUT_MS, validateOcrRequest } from "../native-ocr-foundation/index.js";
 import { createVertexDeepseekOcrAdapter, isRetiredVertexDeepseekOcrModel } from "./adapter.js";
 import { resolveVertexOcrToken, vertexDeepseekOcrScope } from "./auth.js";

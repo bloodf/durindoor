@@ -9,7 +9,7 @@ import { MINIMAX_V1_JOB_PREFIX, prepareMinimaxVideoRequest, normalizeMinimaxVide
 
 // Upstream fetch deadline for video job submission/polling (the job itself is
 // async upstream — this only bounds the HTTP round-trip, not video rendering).
-import { isFunction, isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isString } from "../utils/typeChecks.js";
 const VIDEO_FETCH_TIMEOUT_MS = Number(process.env.VIDEO_FETCH_TIMEOUT_MS || 120000);
 
 // POST /videos/* creates a billable upstream job. A network error after the

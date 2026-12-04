@@ -108,6 +108,8 @@ let
 
     env = {
       DURINDOOR_BUILD_ID = buildId;
+      # next build exceeds V8's default ~2 GB old-space heap (contract 8.3).
+      NODE_OPTIONS = "--max-old-space-size=6144";
       NEXT_TELEMETRY_DISABLED = "1";
       TZ = "UTC";
       LANG = "C.UTF-8";

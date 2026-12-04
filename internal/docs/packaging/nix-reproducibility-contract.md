@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix; package not built.** `flake.lock` and both pnpm dependency hashes now come from real Nix fetcher output (8.1). No evaluation or build of `node-modules`, `durindoor` or `checks.x86_64-linux.runtime` has run, and nothing has been built offline. Treat the package as unverified until those results are recorded here.
+Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). `durindoor-app`, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3). Treat the package as unverified until those results are recorded.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -342,3 +342,18 @@ Scope: expressions as of `4ba2fc8a6d49663f337637d52d5ab133544522f1` (tree `d3b27
 | `nix build -L --no-link .#node-modules` | none, `--option fallback false` | **124** (timeout) | 312 s |
 
 Evaluation needed no network. The flake ref of a shallow clone needs `?shallow=1`. In the timed-out build, `buildPhase` (offline install plus the `better-sqlite3` node-gyp build) took 3 min 20 s and the generic fixup 1 min 28 s. The install check had printed `node-modules native load OK: better-sqlite3, koffi`, and autoPatchelf reported `0 dependencies could not be satisfied`, but `timeout` stopped Nix before it registered the output, so no store path, size or reference set exists for that attempt. The stage split in section 8 is the response; it was not run here.
+
+### 8.3 Split-stage offline builds at `4086e4149` (2026-12-04)
+
+Scope: `4086e414974a0af9f294fae45bce524895f07a63` (tree `bfa4be4a42baaea748b0db89b959f36bc41e3d25`), BUILD_ID `src-lzxfywknrhp50zzp3iir79z2mh8mc5nc`. Same Cortex image, Nix 2.36.0, container posture and store copy as 8.1, 12 GiB, 4 CPUs, `timeout 300` per command. Offline steps used `--network none --option substitute false --option fallback false`.
+
+| Step | Network | Exit | Time |
+| --- | --- | --- | --- |
+| Evaluate `.drvPath` of all five stages and `durindoor-app.passthru.buildId` | none | 0 | ≤ 9 s each |
+| `durindoor` without the unfree opt-in | none | 1, expected refusal | 1 s |
+| Missing build inputs (`procps` and its libraries only) | bridge | 0, substituted, nothing built, no pnpm store or toolchain refetched | 2 s |
+| `nix build .#node-modules` | none | 0, `/nix/store/s7i86ra6kcvw8zxggrn1vdra0dbbln57-durindoor-node-modules-4.11.0`, 1.3 GiB, `native load OK: koffi` | 45 s |
+| `nix build .#better-sqlite3` | none | 0, `/nix/store/vl8pc3fprpq5xx6j4fryzg3973lm0xgb-durindoor-better-sqlite3-4.11.0`, 49.3 MiB, `better-sqlite3 native load OK` | 122 s |
+| `nix build .#durindoor-app` | none | **1**: `FATAL ERROR: Ineffective mark-compacts near heap limit … JavaScript heap out of memory` in `next build` at ~1.95 GB | 167 s |
+
+`durindoor`, the runtime check and closure inspection were not run. The `durindoor-app` stage now sets `NODE_OPTIONS=--max-old-space-size=6144`. A throwaway copy with that change got past compilation (3.1 min), then failed collecting page data with `uv_os_get_passwd returned ENOENT`: `src/mitm/manager.js` calls `os.userInfo()` at import, and the verification container's uid 1000 had no `/etc/passwd` entry. A sandboxed Nix build and a normal installation both give the build user a passwd entry, so the verification container must provide one too; the package does not change for it.

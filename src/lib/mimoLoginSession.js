@@ -16,8 +16,13 @@
  * Edge-safe: no Node-only APIs (used from both middleware and API routes).
  */
 
-import { isNumber, isObject, isString } from "@/shared/utils/typeChecks";
+import { isNumber, isString } from "@/shared/utils/typeChecks";
+import { logDiagnostic } from "../../open-sse/utils/mimoDiagnostics.js";
 import { assertSocksProxyUrl } from "../../open-sse/utils/socksCredential.js";
+
+// Content-free diagnostics are owned by core (see mimoDiagnostics.js); re-export
+// the same binding so app callers share its per-session correlation.
+export { logDiagnostic };
 
 const ACCOUNT_HOST = "account.xiaomi.com";
 export const SESSION_COOKIE = "dd_mimo_login";
@@ -57,47 +62,6 @@ const MIMO_BASES = {
 const DEFAULT_REGION = "sgp";
 // passToken-prefix -> last failure ts (60s backoff for the service exchange)
 const _exchangeBackoff = new Map();
-
-const diagnosticIds = new WeakMap();
-const TRANSPORT_CODES = new Set([
-  "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
-  "EPIPE", "ENETUNREACH", "EHOSTUNREACH", "ECONNABORTED",
-  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
-  "UND_ERR_SOCKET", "ERR_PROXY_CONNECTION_FAILED",
-]);
-
-/**
- * Content-free diagnostics: events are local literals; only HTTP status, signed
- * 32-bit upstream failure codes and exact allowlisted transport codes survive.
- * Never pass URLs, bodies, cookie inventories, exception messages or raw state
- * to the console. State participates in the credential-release check in the
- * status route, so correlation uses an independently generated random ID per
- * in-memory session, never state or its digest. IDs are not persisted in cookies
- * or accepted from callers; decoded sessions receive fresh diagnostic IDs.
- */
-export function logDiagnostic(sess, event, { status, upstreamCode, error } = {}) {
-  let correlation;
-  if (sess && isObject(sess)) {
-    if (!diagnosticIds.has(sess)) {
-      diagnosticIds.set(sess, crypto.randomUUID());
-    }
-    correlation = diagnosticIds.get(sess);
-  } else {
-    correlation = crypto.randomUUID();
-  }
-  const details = { event, correlation };
-  if (Number.isInteger(status) && status >= 100 && status <= 599) details.status = status;
-  if (Number.isInteger(upstreamCode) && upstreamCode !== 0
-    && upstreamCode >= -2147483648 && upstreamCode <= 2147483647) {
-    details.upstreamCode = upstreamCode;
-  }
-  // Never stringify/coerce unknown codes or forward error objects to loggers.
-  try {
-    const code = error?.code;
-    if (TRANSPORT_CODES.has(code) && isString(code)) details.transportCode = code;
-  } catch { /* A hostile code getter must not interrupt fallback or exchange. */ }
-  console.log("[mimo-login]", details);
-}
 
 export function resolveMimoRegionBase(region) {
   const r = String(region || "").toLowerCase();

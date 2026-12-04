@@ -218,6 +218,24 @@ describe("OrcaRouterAuthModal JSON transport", () => {
     expect(alertText()).not.toBeNull();
   });
 
+  for (const [status, statusText] of [[204, "No Content"], [205, "Reset Content"]]) {
+    it(`keeps the fixed sign-in label when the authorize answer is an empty ${status}`, async () => {
+      installFetch({
+        "/api/providers": jsonResponse(PROVIDERS_EMPTY),
+        // An empty success body: reading it as JSON fails like a real response.
+        "/api/oauth/orcarouter/authorize?redirect_uri=oob": jsonResponse({ status, statusText, malformed: true })
+      });
+      await render();
+
+      await act(async () => buttonByText("Sign in with OrcaRouter").click());
+      await flush();
+
+      expect(alertText()).toBe("Failed to start the OrcaRouter sign-in");
+      expect(testId("orca-authorize-url")).toBeNull();
+      expect(buttonByText("Sign in with OrcaRouter").disabled).toBe(false);
+    });
+  }
+
   it("completes the code exchange and releases the lock", async () => {
     const onSuccess = vi.fn();
     const fetchMock = installFetch({
@@ -284,6 +302,28 @@ describe("OrcaRouterAuthModal JSON transport", () => {
     expect(alertText()).toBe("OrcaRouter did not accept that code");
     expect(testId("orca-code-input")).toBeNull();
   });
+
+  for (const [status, statusText] of [[204, "No Content"], [205, "Reset Content"]]) {
+    it(`keeps the fixed exchange label when the exchange answer is an empty ${status}`, async () => {
+      const onSuccess = vi.fn();
+      installFetch({
+        "/api/providers": jsonResponse(PROVIDERS_EMPTY),
+        "/api/oauth/orcarouter/authorize?redirect_uri=oob": jsonResponse(AUTHORIZE_OK),
+        "/api/oauth/orcarouter/exchange": jsonResponse({ status, statusText, malformed: true })
+      });
+      await render({ onSuccess });
+
+      await act(async () => buttonByText("Sign in with OrcaRouter").click());
+      await flush();
+      await type(testId("orca-code-input"), "code-123");
+      await act(async () => buttonByText("Connect").click());
+      await flush();
+
+      expect(alertText()).toBe("OrcaRouter did not accept that code");
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(testId("orca-code-input")).toBeNull();
+    });
+  }
 
   it("aborts an in-flight sign-in without reporting an error", async () => {
     let capturedSignal = null;

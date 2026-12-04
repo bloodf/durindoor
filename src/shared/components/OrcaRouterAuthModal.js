@@ -191,10 +191,13 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
       // so the browser only ever holds the opaque `flowId` + `state` pair.
       // `defaultHeaders: false` keeps the read bare, and `strictSuccessJson`
       // keeps a malformed success body an error while still capturing the
-      // server's error body on a refused attempt.
+      // server's error body on a refused attempt. `parseEmptyJson` restores the
+      // plain fetch's behaviour on an empty 204/205: its body is still read, so
+      // the parse failure keeps the fixed label instead of a null-read TypeError.
       const data = await api.get("/api/oauth/orcarouter/authorize?redirect_uri=oob", {
         defaultHeaders: false,
         strictSuccessJson: true,
+        parseEmptyJson: true,
         signal: controller.signal,
         cache: "no-store"
       });
@@ -255,7 +258,9 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
         code: trimmed,
         state: authData.state,
         flowId: authData.flowId
-      }, { strictSuccessJson: true, signal: controller.signal });
+        // An empty 204/205 is still read as JSON, as the plain fetch did, so it
+        // fails as a parse error with the fixed label rather than a TypeError.
+      }, { strictSuccessJson: true, parseEmptyJson: true, signal: controller.signal });
       if (attemptRef.current !== attempt || cancelledRef.current) return;
       if (!data.success) {
         throw new Error(data.error || "OrcaRouter did not accept that code");

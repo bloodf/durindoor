@@ -1,4 +1,4 @@
-import { isBrowser, isFunction, isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isBrowser, isFunction, isUndefined } from "./typeChecks.js";
 const GLOBAL_KEY = "__kimchi_ua_state";
 
 // Initialize global state if it doesn't exist to persist across Next.js HMR/re-evaluations

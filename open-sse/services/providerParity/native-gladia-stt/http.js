@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { GLADIA_MAX_JSON_BYTES, GLADIA_PROVIDER_ID } from "./config.js";
 
 const MAX_ERROR_BYTES = 16 * 1024;

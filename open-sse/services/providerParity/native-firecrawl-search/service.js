@@ -1,6 +1,6 @@
 // One bounded submit per call: no refresh, retry, failover or chat fallback.
 // A lost or unreadable POST may already have consumed Firecrawl credits.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

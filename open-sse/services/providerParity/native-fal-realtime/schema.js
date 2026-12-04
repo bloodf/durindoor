@@ -20,7 +20,7 @@
 // `additionalProperties: false`, and `format: "uri"`. Other keywords and
 // formats are not checked. The legacy alias table is not ported: realtime
 // endpoints are always given in full.
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_DOCUMENTED_REALTIME_ENDPOINTS } from "./config.js";
 import bundled from "./realtimeSchema.json" with { type: "json" };
 

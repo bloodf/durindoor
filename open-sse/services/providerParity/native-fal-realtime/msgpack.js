@@ -23,7 +23,7 @@
 // - ext types other than the timestamp (-1, decoded to Date) are refused, and
 //   the encoder refuses values that are not JSON-like or binary.
 
-import { isNumber, isRecord, isString, runtimeTypeName } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString, runtimeTypeName } from "../../../utils/typeChecks.js";
 
 export const FAL_MSGPACK_MAX_DEPTH = 64;
 

@@ -15,7 +15,7 @@
 // `fal` alias and its API-key connection. This bundle adds the video
 // service kind to that provider and does not define another one. Only the
 // video entries of the source's legacy alias table are kept.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 /** The canonical provider id this adapter serves: the existing image connection. */
 export const FAL_VIDEO_PROVIDER_ID = "fal-ai";

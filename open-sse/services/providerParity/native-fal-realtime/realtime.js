@@ -22,7 +22,7 @@
 // Fork deviations: validation happens inside `send` (the source does it in
 // the session registry); the encoded frame is size-bounded; the session's
 // limits come from ./config.js; the MessagePack codec is ./msgpack.js.
-import { isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import { decodeMsgpack, encodeMsgpack } from "./msgpack.js";
 import { FalRealtimeError, compileFalRealtimeInput, falRealtimeUrl } from "./schema.js";
 import { openFalRealtimeSocket } from "./socket.js";

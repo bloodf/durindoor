@@ -18,7 +18,7 @@
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FISH_AUDIO_MAX_VOICES_BYTES, FISH_AUDIO_VOICES_TIMEOUT_MS, FISH_AUDIO_VOICES_URL } from "./config.js";
 import { discard, fishAudioToken, invalid, sendOnce } from "./http.js";
 import { isSafeFishAudioId } from "./tts.js";

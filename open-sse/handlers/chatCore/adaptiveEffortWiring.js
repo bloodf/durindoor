@@ -8,7 +8,7 @@
 // worse, reaches an upstream that rejects unrecognized top-level parameters.
 import { applyAdaptiveEffort, hasExplicitReasoningField, isAdaptiveEffort } from "../../services/adaptiveEffort.js";
 import { FORMATS } from "../../translator/formats.js";
-import { isFunction, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 
 const EFFORT_HEADER = "x-durindoor-effort";
 

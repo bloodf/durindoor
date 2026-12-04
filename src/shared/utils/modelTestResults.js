@@ -1,3 +1,4 @@
+import { get, post } from "./api.js";
 import { isRecord, isString } from "./typeChecks.js";
 
 // Persisted last-test status for routed models. A result belongs to one routed
@@ -100,22 +101,30 @@ export function createBatchResultCollector(signal, connectionId) {
   };
 }
 
-/** Fire-and-forget upsert from the dashboard; the UI never blocks on persistence. */
+/**
+ * Fire-and-forget upsert from the dashboard; the UI never blocks on persistence.
+ * The reply carries nothing the card needs, so a transport failure, a rejected
+ * status or an unreadable body stays silent here.
+ */
 export function persistModelTestResults(results) {
   if (!isRecord(results) || Object.keys(results).length === 0) return;
-  fetch("/api/models/test-results", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ results }),
-  }).catch(() => {});
+  post("/api/models/test-results", { results }, { strictJson: true }).catch(() => {});
 }
 
-/** Load persisted results for one connection, keyed by routed model. */
+/**
+ * Load persisted results for one connection, keyed by routed model.
+ * Best effort by design: the read stays bare (no JSON content type) and never
+ * reads an error body, so a rejected status, an unreadable body or a transport
+ * failure all yield an empty map instead of an error.
+ */
 export async function loadModelTestResults(connectionId) {
   try {
-    const res = await fetch("/api/models/test-results", { cache: "no-store" });
-    if (!res.ok) return {};
-    const data = await res.json();
+    const data = await get("/api/models/test-results", {
+      cache: "no-store",
+      defaultHeaders: false,
+      skipErrorBody: true,
+      strictJson: true,
+    });
     return selectConnectionResults(data.results, connectionId);
   } catch {
     return {};

@@ -12,7 +12,7 @@ import {
   fetchConnectTimeoutError,
   isRelaySseResponse
 } from "../utils/relayStreamLifecycle.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 
 const DURINDOOR_FETCH_PATCH = Symbol.for("durindoor.proxyFetch.patched");
 

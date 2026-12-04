@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 // A deployment URL is an OpenAI base, not a shared Cerebrium service.
 export function cerebriumBaseUrl(value) {

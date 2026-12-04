@@ -27,7 +27,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_MAX_STT_FILE_BYTES, DEAPI_MAX_TRANSCRIPT_BYTES, DEAPI_PROVIDER_ID, DEAPI_STT_MODELS, DEAPI_STT_TIMEOUT_MS,
   DEAPI_TRANSCRIPTION_URL, deapiSttModel,

@@ -1,4 +1,4 @@
-import { isObject } from "../../src/shared/utils/typeChecks.js";
+import { isObject } from "../utils/typeChecks.js";
 import { WebSessionExecutor } from "./webSessionBase.js";
 import { errorResponse } from "../utils/error.js";
 import { cancelDiscardedResponse, requestAbortError } from "./sendRequest.js";

@@ -19,7 +19,7 @@
 import { adaptBodyForCompression } from "../bodyAdapter.js";
 import { createCompressionStats } from "../stats.js";
 import { cachedPrefixEnd } from "../../../translator/concerns/openrouterAnthropicCache.js";
-import { isBoolean, isNumber, isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "../../../utils/typeChecks.js";
 
 const DEFAULT_MAX_TOOL_LENGTH = 2000;
 const MIN_MAX_TOOL_LENGTH = 256;

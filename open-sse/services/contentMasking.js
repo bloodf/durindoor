@@ -17,7 +17,7 @@
 // by reference), "mask" (rewritten copy; caller body never mutated). Results
 // carry per-type counts only, never the matched text.
 
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 export const MASKING_MODES = ["off", "warn", "mask"];
 

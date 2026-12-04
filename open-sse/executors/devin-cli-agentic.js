@@ -9,7 +9,7 @@ import { extractChunkText, isolatedHome, rpc, spawnDevinAcp } from "./devin-acp-
 import registry from "../providers/registry/devin-cli-agentic.js";
 import { FORMATS } from "../translator/formats.js";
 import { CLAUDE_BLOCK, OPENAI_FINISH, ROLE } from "../translator/schema/index.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const ACP_VERSION = 1;
 const TURN_TIMEOUT_MS = 120_000;

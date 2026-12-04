@@ -1,5 +1,6 @@
 "use strict";
-const { isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
+// Core boundary: CommonJS core modules load predicates from open-sse, never from src/.
+const { isObject, isString } = require("../utils/typeChecks.cjs");
 
 // Native execution-model fields only; never descend into prompts or tool schemas.
 function collectNativeModelSlots(body, kind = null) {

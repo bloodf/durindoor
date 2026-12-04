@@ -48,7 +48,7 @@ const estimateCursorUsage = (body, contentLength) =>
   estimateUsage(body, contentLength, FORMATS.OPENAI, { buffer: false });
 
 // Detect cloud environment
-const { isFunction, isObject, isString, isUndefined, isNumber } = require("../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isObject, isString, isUndefined, isNumber } = require("../utils/typeChecks.cjs");
 const isCloudEnv = () => {
   const cachesBinding = "caches" in globalThis ? globalThis.caches : undefined;
   if (!isUndefined(cachesBinding) && isObject(cachesBinding)) return true;

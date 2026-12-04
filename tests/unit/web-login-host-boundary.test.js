@@ -94,8 +94,10 @@ describe("isolated login hostname boundary", () => {
     const staged = mkdtempSync(path.join(tmpdir(), "web-login-package-"));
     try {
       mkdirSync(path.join(staged, "src/shared/utils"), { recursive: true });
+      mkdirSync(path.join(staged, "open-sse/utils"), { recursive: true });
       copyFileSync(new URL("../../web-login-host-boundary.cjs", import.meta.url), path.join(staged, "web-login-host-boundary.cjs"));
       copyFileSync(new URL("../../src/shared/utils/typeChecks.cjs", import.meta.url), path.join(staged, "src/shared/utils/typeChecks.cjs"));
+      copyFileSync(new URL("../../open-sse/utils/typeChecks.cjs", import.meta.url), path.join(staged, "open-sse/utils/typeChecks.cjs"));
       const packagedRequire = createRequire(path.join(staged, "package.json"));
       const packaged = packagedRequire("./web-login-host-boundary.cjs");
       expect(packaged.configuredLoginOrigin("https://gateway.example")).toBe("https://login.gateway.example");

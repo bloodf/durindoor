@@ -32,7 +32,7 @@ function hasValidVectors(normalized) {
  *
  * @returns {Promise<{ success: boolean, response: Response, status?: number, error?: string }>}
  */
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 export async function handleEmbeddingsCore({
   body,
   modelInfo,

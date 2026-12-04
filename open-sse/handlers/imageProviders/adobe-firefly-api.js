@@ -23,7 +23,7 @@ import {
   awaitAdobeFireflyImages,
 } from "../../services/adobeFireflyApi/job.js";
 import { describeAdobeFireflySubmitRefusal } from "../../services/adobeFireflyApi/refusal.js";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 const MODELS = new Set(ADOBE_FIREFLY_API_MODEL_IDS);
 const MAX_PROMPT_LENGTH = 1024;

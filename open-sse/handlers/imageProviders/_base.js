@@ -1,5 +1,5 @@
 // Shared helpers for image provider adapters
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { fetchImageAsBase64, parseDataUri } from "../../translator/concerns/image.js";
 import { FETCH_TIMEOUT_MS, MAX_IMAGE_BYTES } from "../../config/mediaConfig.js";
 

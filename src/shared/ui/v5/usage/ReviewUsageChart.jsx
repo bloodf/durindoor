@@ -15,6 +15,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle } from "@/shared/components/chartTooltip";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
+import api from "@/shared/utils/api.js";
 
 const fmtTokens = (n) => {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
@@ -23,6 +24,29 @@ const fmtTokens = (n) => {
 };
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
+
+/**
+ * A bare same-origin GET. `defaultHeaders: false` keeps the legacy
+ * `fetch(url, { signal })` request byte-for-byte (no JSON Content-Type), and
+ * `skipErrorBody` keeps an HTTP failure from reading a payload the legacy call
+ * never read. `strictJson` + `parseEmptyJson` keep the legacy parse contract:
+ * a successful body must be JSON, including 204/205, whose empty body the
+ * legacy `res.json()` rejected — so malformed and empty bodies stay hard
+ * errors instead of becoming an empty chart.
+ */
+const CHART_READ_OPTIONS = { defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody: true };
+
+/**
+ * Rethrow an HTTP failure under the chart's own fixed label: the shared client
+ * reports `statusText`, while this chart always failed with
+ * `Usage chart request failed: <status>`. Transport, parse and abort errors
+ * carry no status and pass through untouched, so network failures keep their
+ * own identity and aborts are never reported as chart failures.
+ */
+function throwChartRequestError(caught) {
+  if (caught?.status === undefined) throw caught;
+  throw Object.assign(new Error(`Usage chart request failed: ${caught.status}`), { status: caught.status });
+}
 
 /**
  * Review-only transport feedback/retry preserves production chart buckets, axes and interval totals.
@@ -43,9 +67,10 @@ export default function ReviewUsageChart({ period = "7d", refreshKey = 0 }) {
     setError(false);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await fetch(`/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`, { signal });
-      if (!res.ok) throw new Error(`Usage chart request failed: ${res.status}`);
-      const json = await res.json();
+      const json = await api.get(
+        `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`,
+        { ...CHART_READ_OPTIONS, signal },
+      ).catch(throwChartRequestError);
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {

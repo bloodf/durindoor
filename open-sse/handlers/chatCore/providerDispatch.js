@@ -28,7 +28,7 @@ import { isQuotaDispatchUnavailable } from "../../services/quota/dispatch.js";
 import { raceCallerAbort } from "../../executors/base.js";
 import { classifyQuotaTerminalReason } from "../../utils/quotaTerminalReason.js";
 import { parseUpstreamError, formatProviderError, sanitizeErrorMessage } from "../../utils/error.js";
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 import { buildRequestDetail, extractRequestConfig } from "./requestDetail.js";
 import { validateExecutorResult } from "./executorResultGuard.js";
 import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./thinkingSignatureRecovery.js";

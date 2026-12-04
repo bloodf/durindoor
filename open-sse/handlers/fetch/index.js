@@ -2,7 +2,7 @@ import { validateFirecrawlBaseUrl, validateFirecrawlHeaders, parseFirecrawlHeade
 import firecrawl from "../../providers/registry/firecrawl.js";
 import { parseContext7LibraryId } from "../../shared/context7LibraryId.js";
 // Returns normalized shape across all providers
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import {
   OutboundUrlGuardError,
   assertOutboundUrlAllowed,

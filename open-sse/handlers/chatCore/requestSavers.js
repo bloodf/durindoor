@@ -10,7 +10,7 @@ import { isOpenRouterAnthropicModel } from "../../translator/concerns/openrouter
 import { hasMediaBlocks } from "../../translator/concerns/modality.js";
 import { normalizeContextBudgetConfig } from "../../services/compression/adaptiveCompression/types.js";
 import { FORMATS } from "../../translator/formats.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { isCursorProvider } from "../../providers/cursorProviders.js";
 import { formatHeadroomLog, formatHeadroomSizeLog, classifyHeadroomDiagnostic } from "../../rtk/headroom.js";
 import { salvageOrphanedToolResults, fixMissingToolResponses } from "../../translator/concerns/toolCall.js";

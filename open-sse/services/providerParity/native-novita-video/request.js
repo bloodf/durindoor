@@ -7,7 +7,7 @@
 // is sent. The caller's `timeout_ms` / `poll_interval_ms` are read as in the
 // source (clamped by the same ceilings) and never forwarded.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NOVITA_JOB_TIMEOUT_MS, NOVITA_MAX_JOB_TIMEOUT_MS, NOVITA_MAX_POLL_INTERVAL_MS, NOVITA_MIN_POLL_INTERVAL_MS,
   NOVITA_POLL_INTERVAL_MS, NOVITA_VIDEO_MODELS, novitaVideoModel,

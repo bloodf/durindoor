@@ -20,7 +20,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NOVITA_FAILED_STATUSES, NOVITA_JOB_TIMEOUT_MS, NOVITA_MAX_POLL_RETRIES, NOVITA_MAX_RETRY_DELAY_MS,
   NOVITA_POLL_INTERVAL_MS, NOVITA_PROVIDER_ID, NOVITA_REQUEST_TIMEOUT_MS, NOVITA_SUBMIT_TIMEOUT_MS,

@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NANOGPT_EMBEDDINGS_URL, NANOGPT_EMBEDDING_MODELS, NANOGPT_EMBEDDING_TIMEOUT_MS, NANOGPT_MAX_RESPONSE_BYTES, NANOGPT_PROVIDER_ID,
 } from "./config.js";

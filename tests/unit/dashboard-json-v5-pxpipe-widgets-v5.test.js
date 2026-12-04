@@ -196,6 +196,26 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(logsJson).not.toHaveBeenCalled();
   });
 
+  it("never reads a failed health probe body, so a stalled error body cannot block the refresh", async () => {
+    // The original probe was `response.ok ? response.json() : null`: a 503 is
+    // decided by its status alone. A body that never settles must stay unread.
+    const healthJson = vi.fn(() => new Promise(() => {}));
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(windowPayload(4321)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response(null, { status: 503, json: healthJson }),
+    });
+    await render();
+    await transport.release(0);
+
+    expect(healthJson).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Loading PXPIPE");
+    expect(container.textContent).toContain("4,321");
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("PXPIPE stats could not be refreshed.");
+  });
+
   it("treats malformed, null and empty bodies as refresh failures instead of empty successes", async () => {
     const transport = createTransport({
       [STATUS_URL]: () => response({ installed: true, running: true }),

@@ -3,7 +3,7 @@
 // open-sse/handlers/search.ts (tryDuckDuckGoFreeProvider result envelope).
 // Upstream HTML is parsed into a bounded allow-listed shape, never relayed.
 import { isRecord, isString } from "../../../utils/typeChecks.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { DDG_FREE_ID, DDG_LITE_URL, DDG_USER_AGENT, searchConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported DuckDuckGo search request or response"); };

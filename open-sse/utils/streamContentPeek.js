@@ -9,7 +9,7 @@
  * or errors before any content has sent the client nothing.
  */
 import { STREAM_FIRST_CHUNK_TIMEOUT_MS } from "../config/runtimeConfig.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 import { extractStreamErrorPayload } from "./streamLifecycle.js";
 import { isSafetyStopPayload } from "./safetyStopFrame.js";
 import { createNoticeGate, isUnavailableNotice } from "./unavailableNotice.js";

@@ -15,7 +15,7 @@
 // network call. A bare model id that two providers share is ambiguous and
 // refused. The source's Adobe Firefly rows resolve to the precise unavailable
 // disposition in ./adobeFirefly.js.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   ADOBE_FIREFLY_SERVICES_ID, ADOBE_FIREFLY_SOURCE_ALIAS, ADOBE_FIREFLY_SOURCE_ID, ADOBE_FIREFLY_SOURCE_MODELS,
   CREATIVITY_FIELDS, FACTOR_FIELDS, MAX_PROMPT_CHARS, MAX_TIMEOUT_OVERRIDE_MS, OUTPUT_FORMATS, RESPONSE_FORMATS,

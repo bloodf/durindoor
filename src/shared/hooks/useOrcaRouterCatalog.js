@@ -1,9 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import api from "@/shared/utils/api";
 import { mergeOrcaCatalogResults } from "@/shared/utils/orcaCatalogPicker";
 
 const EMPTY_ORCA_CATALOG = { models: [], source: null, degraded: false, loaded: false };
+
+// A bare same-origin read: no default headers, a non-OK body is never read, and
+// an OK body must be JSON (an empty 204/205 body fails like any malformed one).
+const CATALOG_READ_OPTIONS = {
+  cache: "no-store",
+  defaultHeaders: false,
+  skipErrorBody: true,
+  strictSuccessJson: true,
+  parseEmptyJson: true
+};
+
+/**
+ * Read one connection's catalog slice. An HTTP error status only drops that
+ * connection (null); network, abort and parse failures reject the whole load.
+ * Only the shared client's HTTP errors carry a numeric `status`.
+ * @param {string} url - Same-origin catalog URL
+ * @returns {Promise<object|null>}
+ */
+function readCatalog(url) {
+  return api.get(url, CATALOG_READ_OPTIONS).catch((error) => {
+    if (Number.isInteger(error?.status)) return null;
+    throw error;
+  });
+}
 
 /**
  * OrcaRouter's catalog is capability-scoped and can degrade, so it gets its own
@@ -40,9 +65,7 @@ export function useOrcaRouterCatalog(isOpen, connectionIds, capability, modality
       const params = new URLSearchParams({ capability });
       // Multimodal entry points ask the same catalog for a stricter subset.
       if (modality) params.set("modality", modality);
-      const response = await fetch(`/api/providers/${connectionId}/models?${params}`, { cache: "no-store" });
-      if (!response.ok) return null;
-      return response.json();
+      return readCatalog(`/api/providers/${connectionId}/models?${params}`);
     })).
     then((results) => {
       if (cancelled) return;

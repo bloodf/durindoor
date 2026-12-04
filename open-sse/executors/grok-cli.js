@@ -19,7 +19,7 @@ import { normalizeGrokCliToolSchemas } from "./grokCliToolSchema.js";
 import { limitGrokCliTools, normalizeGrokCliHistory, normalizeGrokCliToolChoice } from "./grokCliResponsesCompat.js";
 
 // Server-generated item id prefixes that /responses cannot resolve when store=false.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 const SERVER_ID_PATTERN = /^(rs|fc|resp|msg)_/;
 
 // Grok Build's own reasoning ids look like `rs_<uuid>`; its server-side tool reasoning

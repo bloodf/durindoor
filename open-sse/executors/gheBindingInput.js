@@ -17,7 +17,7 @@
  * Web-safe: no network, filesystem or CLI imports.
  */
 import { isDeepStrictEqual } from "node:util";
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../utils/typeChecks.js";
 
 /** A trimmed string option, or "" when absent. */
 const text = (value) => isString(value) ? value.trim() : "";

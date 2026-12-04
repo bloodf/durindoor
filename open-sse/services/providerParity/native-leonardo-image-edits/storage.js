@@ -17,7 +17,7 @@
 import { promises as dnsPromises } from "node:dns";
 import { isIP } from "node:net";
 import { Agent, buildConnector, fetch as undiciFetch } from "undici";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   LEONARDO_STORAGE_MAX_FIELD_BYTES, LEONARDO_STORAGE_MAX_FIELDS, LEONARDO_STORAGE_MAX_URL_LENGTH,

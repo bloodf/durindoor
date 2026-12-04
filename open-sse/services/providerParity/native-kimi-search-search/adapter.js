@@ -2,7 +2,7 @@
 // open-sse/handlers/search/kimiSearch.ts (buildKimiSearchRequest / normalizeKimiSearchResponse)
 // as dispatched by open-sse/handlers/search.ts. Upstream output is validated and rebuilt, never relayed.
 import { isRecord, isString } from "../../../utils/typeChecks.js";
-import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { classifyHost } from "../../../utils/ssrfGuard.js";
 import { KIMI_SEARCH_ID, KIMI_SEARCH_SOURCE_ALIASES, searchConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported Kimi Search request or response"); };

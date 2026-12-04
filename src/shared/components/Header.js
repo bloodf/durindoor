@@ -12,6 +12,7 @@ import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { translate } from "@/i18n/runtime";
+import api from "@/shared/utils/api";
 
 export const getPageInfo = (pathname) => {
   if (!pathname) return { title: "", description: "", breadcrumbs: [] };
@@ -256,11 +257,20 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   useEffect(() => {
     let cancelled = false;
 
+    /**
+     * Best-effort identity badge read. A non-OK body is never read, and an OK
+     * response must be real JSON (204/205 included); every failure leaves the
+     * badge hidden. `cancelled` drops a response that arrives after cleanup.
+     */
     async function loadAuthStatus() {
       try {
-        const res = await fetch("/api/auth/status", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await api.get("/api/auth/status", {
+          cache: "no-store",
+          defaultHeaders: false,
+          skipErrorBody: true,
+          strictSuccessJson: true,
+          parseEmptyJson: true,
+        });
         if (!cancelled) {
           setDisplayName(data?.displayName || data?.oidcName || data?.oidcEmail || "");
           setLoginMethod(data?.loginMethod || "");
@@ -279,6 +289,8 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     };
   }, []);
 
+  // Raw fetch on purpose: logout is status-only. The api client reads the body
+  // before it settles, which would delay or block the redirect on an OK status.
   const handleLogout = async () => {
     try {
       const res = await fetch("/api/auth/logout", { method: "POST" });

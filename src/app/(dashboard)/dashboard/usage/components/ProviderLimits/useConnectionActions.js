@@ -6,10 +6,15 @@ import { getQuotaCache, QUOTA_CACHE_KEY, reconcileConnectionsPage } from "./util
 /**
  * Row actions: limit resets, reset-credit details, delete, enable/disable, credential refresh and Ultrafast.
  *
- * Transport uses the shared JSON client, except limit resets (see handleResetLimit). It rejects HTTP
- * failures with `error.body` set (possibly null); transport failures have no `error.body`. Each action
- * keeps its own message priority on top of that. Bodiless requests pass `defaultHeaders: false`, so they
- * send no Content-Type.
+ * Transport uses the shared JSON client. It rejects HTTP failures with `error.status` and `error.body`
+ * set (body possibly null); transport failures from fetch have neither. Each action keeps its own message
+ * priority on top of that. Bodiless requests pass `defaultHeaders: false`, so they send no Content-Type.
+ *
+ * Limit resets parse tolerantly, 204/205 included: an unreadable body (a body AbortError too, as no caller
+ * signal is passed) becomes {}, while a parsed JSON null stays null. A successful body is ignored. On an
+ * HTTP failure the label comes from message, error, then code, and a null body surfaces the TypeError from
+ * reading it. Only that request's HTTP rejection is relabelled; fetch and quota refresh errors keep their
+ * own message.
  */
 export function useConnectionActions({
   fetchConnections,
@@ -41,20 +46,17 @@ export function useConnectionActions({
       setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
       try {
-        // Raw fetch on purpose: an unreadable body falls back to {} (generic label), while a JSON null
-        // error body fails on property access and surfaces that TypeError. The shared client's mutation
-        // verbs parse both to null and have no parse fallback option, so they cannot keep this split.
-        const response = provider === "claude" ?
-        await fetch(`/api/usage/${connectionId}/claude-reset`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ grantId })
-        }) :
-        await fetch(`/api/usage/${connectionId}/codex-reset-credits`, { method: "POST" });
-        const result = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error(result.message || result.error || result.code || "Failed to reset limit");
+        const parse = { parseEmptyJson: true, jsonParseFallback: {} };
+        try {
+          if (provider === "claude") {
+            await api.post(`/api/usage/${connectionId}/claude-reset`, { grantId }, parse);
+          } else {
+            await api.post(`/api/usage/${connectionId}/codex-reset-credits`, undefined, { ...parse, defaultHeaders: false });
+          }
+        } catch (error) {
+          // A transport error may carry a body of its own; only the client's HTTP errors have both.
+          if (error.status === undefined || error.body === undefined) throw error;
+          throw new Error(error.body.message || error.body.error || error.body.code || "Failed to reset limit");
         }
 
         await fetchQuota(connectionId, provider, { force: true });

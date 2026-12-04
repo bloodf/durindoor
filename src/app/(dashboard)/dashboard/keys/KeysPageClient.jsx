@@ -581,31 +581,44 @@ export default function KeysPageClient() {
     handleToggleKey(key.id, checked);
   };
 
+  /**
+   * Saves edited key details; resolves true only when the server returned the updated key.
+   * HTTP rejections show the body's `error` (an unreadable body falls back to `{}`, so the
+   * fixed label shows unlogged). A literal JSON `null` rejection body is read as before:
+   * `null.error` throws a TypeError that is logged with the fixed label. Network, abort and
+   * unreadable-success failures are logged too. A 400 naming a group re-reads the catalog.
+   */
   const handleUpdateKeyDetails = async (id, allowedCombos, expiresAt, policyPatch, dailyLimitTokens = null, providerConnectionIds, groupIds, isAdmin) => {
     try {
       const payload = { allowedCombos, expiresAt, dailyLimitTokens, providerConnectionIds, groupIds };
       if (isAdmin !== undefined) payload.isAdmin = isAdmin;
       if (policyPatch) Object.assign(payload, policyPatch);
-      const data = await api.put(`/api/keys/${id}`, payload, { strictSuccessJson: true, parseEmptyJson: true });
-      setKeys((prev) => prev.map((k) => (k.id === id ? data.key : k)));
-      return true;
-    } catch (error) {
-      if (error.status === undefined) {
-        console.log("Error updating key details:", error);
-        setEditKeyStatus({ type: "error", message: "Failed to update API key" });
-        return false;
+      let rejection = null;
+      const data = await api.put(`/api/keys/${id}`, payload, { strictSuccessJson: true, parseEmptyJson: true, jsonParseFallback: {} })
+        .catch((error) => {
+          if (error.status === undefined) throw error;
+          rejection = error;
+          return null;
+        });
+      if (!rejection) {
+        setKeys((prev) => prev.map((k) => (k.id === id ? data.key : k)));
+        return true;
       }
-      const message = error.body?.error;
+      // No optional chaining: a JSON null body must throw here, as it did before.
+      const message = rejection.body.error;
       setEditKeyStatus({ type: "error", message: message || "Failed to update API key" });
       // A rejected group id means this tab is holding a group that someone
       // deleted elsewhere. Nothing was written, but the stale chip is still
       // selected, so every retry would fail the same way. Re-read the catalog
       // and drop what no longer exists, leaving the modal open with the
       // operator's other edits intact.
-      if (error.status === 400 && /group/i.test(message || "")) {
+      if (rejection.status === 400 && /group/i.test(message || "")) {
         const live = await refreshGroupCatalog();
         if (live) setEditKeyGroupIds((prev) => prev.filter((groupId) => live.has(groupId)));
       }
+    } catch (error) {
+      console.log("Error updating key details:", error);
+      setEditKeyStatus({ type: "error", message: "Failed to update API key" });
     }
     return false;
   };

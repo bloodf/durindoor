@@ -130,6 +130,7 @@ export default function UpdatePanel({
       }
 
       try {
+        // Raw fetch: this is the detached updater on its own port, not a same-origin dashboard route.
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
@@ -153,6 +154,7 @@ export default function UpdatePanel({
             const probe = async () => {
               if (cancelledRef.current) return;
               try {
+                // Raw fetch: readiness is the status alone; the body is deliberately never read.
                 const ready = await fetch(`${origin || ""}/api/version`, { cache: "no-store" });
                 if (ready.ok) {
                   clearInterval(reloadRef.current);
@@ -205,6 +207,8 @@ export default function UpdatePanel({
     statusNotBeforeRef.current = 0;
 
     try {
+      // Raw fetch: the stale-status fence below needs the response `Date` header,
+      // and the shared JSON client returns only the parsed body.
       const res = await fetch("/api/version/update", { method: "POST" });
       const data = await res.json().catch(() => ({}));
 
@@ -254,6 +258,8 @@ export default function UpdatePanel({
       if (remaining <= 0) {
         clearInterval(countdownRef.current);
         countdownRef.current = null;
+        // Raw fire-and-forget POST: the server may exit before replying, so the reply body is
+        // never read and every rejection is ignored; the stopped surface does not wait on it.
         fetch("/api/version/shutdown", { method: "POST" }).catch(() => {});
         setIsDisconnected(true);
       }

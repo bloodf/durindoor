@@ -9,7 +9,7 @@ import { resolveCodexAccountId } from "../shared/codexAccountId.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
 import { convertAudio, readBounded, MAX_AUDIO_BYTES } from "./codexSttAudio.js";
 import { createErrorResult } from "../utils/error.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const MAX_CONCURRENT = 2;
 const UPSTREAM_TIMEOUT_MS = 60000;

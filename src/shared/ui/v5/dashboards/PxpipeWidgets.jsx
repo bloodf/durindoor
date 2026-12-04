@@ -24,6 +24,7 @@ import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
 import { formatPxpipeEvent, fmtTokens, PXPIPE_REASON_LABELS as REASON_LABELS } from "@/app/(dashboard)/dashboard/pxpipe/formatPxpipeEvent.js";
 import { getPxpipeStatusView, fetchPxpipeStatus } from "@/app/(dashboard)/dashboard/pxpipe/pxpipeStatus.js";
+import api from "@/shared/utils/api";
 
 const ROW_OPTIONS = [10, 25, 50, 100, "all"];
 
@@ -89,6 +90,29 @@ SummaryCard.propTypes = {
   icon: PropTypes.string,
 };
 
+/**
+ * Best-effort JSON read for a single PXPIPE resource.
+ *
+ * The widget contract is unchanged by the shared client: a failed read yields
+ * no record, so that resource keeps its fixed "could not be refreshed" label
+ * while the other resources still render, and a successful read must carry a
+ * truthy payload to be accepted. Cancellation is not a read failure — an
+ * AbortError is re-thrown so the caller's epoch fence drops the cancelled
+ * batch instead of reporting a false outage.
+ *
+ * @param {() => Promise<unknown>} request The shared-client read to run.
+ * @param {AbortSignal} signal Signal of the batch this read belongs to.
+ * @returns {Promise<unknown>} The parsed payload, or null when the read failed.
+ */
+async function readBestEffort(request, signal) {
+  try {
+    return await request();
+  } catch (error) {
+    if (signal?.aborted || error?.name === "AbortError") throw error;
+    return null;
+  }
+}
+
 export default function PxpipeWidgets({ renderSections, enabled = true }) {
   const [status, setStatus] = useState(null);
   const [health, setHealth] = useState(null);
@@ -109,10 +133,29 @@ export default function PxpipeWidgets({ renderSections, enabled = true }) {
     abortRef.current = abort;
     setLoading(true);
     const [statusResult, statsResult, logsResult, healthResult] = await Promise.allSettled([
+      // Left raw on purpose: the neighbouring pxpipeStatus module owns this
+      // request and renders a parsed non-OK body as the status error.
       fetchPxpipeStatus(),
-      fetch("/api/pxpipe/stats", { signal: abort.signal }).then((response) => (response.ok ? response.json() : null)).catch(() => null),
-      fetch("/api/pxpipe/logs?limit=50", { signal: abort.signal }).then((response) => (response.ok ? response.json() : null)).catch(() => null),
-      fetch("/api/pxpipe/health", { method: "POST", signal: abort.signal }).then((response) => (response.ok ? response.json() : null)).catch(() => null),
+      // Status-first reads: a failed response is rejected on its status alone,
+      // so the error body is never consumed.
+      readBestEffort(
+        () => api.get("/api/pxpipe/stats", { signal: abort.signal, defaultHeaders: false, skipErrorBody: true }),
+        abort.signal,
+      ),
+      readBestEffort(
+        () => api.get("/api/pxpipe/logs?limit=50", { signal: abort.signal, defaultHeaders: false, skipErrorBody: true }),
+        abort.signal,
+      ),
+      // Residual raw read: restores the original bodyless, header-free probe
+      // contract `response.ok ? response.json() : null`. The shared client reads
+      // a failed POST body (skipErrorBody is GET-only), so a 503 whose body never
+      // settled stalled the whole allSettled refresh. A non-OK probe is decided by
+      // its status alone; its body is never read.
+      readBestEffort(
+        () => fetch("/api/pxpipe/health", { method: "POST", signal: abort.signal })
+          .then((response) => (response.ok ? response.json() : null)),
+        abort.signal,
+      ),
     ]);
     if (abort.signal.aborted || epoch !== requestRef.current) return;
     const nextStates = {};

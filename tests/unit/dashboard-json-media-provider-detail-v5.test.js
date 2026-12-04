@@ -144,6 +144,18 @@ describe("media provider detail custom node delete", () => {
     expect(confirm()).toBeNull();
   });
 
+  it("navigates at the accepted response headers without reading a success body that never arrives", async () => {
+    await openConfirm();
+    const hanging = { ok: true, status: 200, statusText: "OK", json: vi.fn(() => new Promise(() => {})), text: vi.fn(() => new Promise(() => {})) };
+    fetchMock.mockResolvedValueOnce(hanging);
+    await click(confirm());
+    expect(nav.push.mock.calls).toEqual([["/dashboard/media-providers/embedding"]]);
+    expect(hanging.json).not.toHaveBeenCalled();
+    expect(hanging.text).not.toHaveBeenCalled();
+    expect(alertText()).toBeUndefined();
+    expect(confirm()).toBeNull();
+  });
+
   it.each([
     ["malformed", reply(200, "<html>")],
     ["empty 204", reply(204, "")],

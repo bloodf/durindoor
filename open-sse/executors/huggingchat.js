@@ -13,7 +13,7 @@ import {
   WEBSESSION_FETCH_TIMEOUT_MS } from
 "./websession-utils.js";
 import huggingchatRegistry from "../providers/registry/huggingchat.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 
 const HUGGINGFACE_BASE = "https://huggingface.co";
 const CONVERSATION_URL = `${HUGGINGFACE_BASE}/chat/conversation`;

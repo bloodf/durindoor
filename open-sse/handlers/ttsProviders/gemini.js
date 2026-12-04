@@ -1,6 +1,6 @@
 // Gemini TTS — generateContent with AUDIO modality returns PCM L16, wrap as WAV
 import { Buffer } from "node:buffer";
-import { isNumber, isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "../../utils/typeChecks.js";
 import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../providers/index.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 

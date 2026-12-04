@@ -357,3 +357,9 @@ Scope: `4086e414974a0af9f294fae45bce524895f07a63` (tree `bfa4be4a42baaea748b0db8
 | `nix build .#durindoor-app` | none | **1**: `FATAL ERROR: Ineffective mark-compacts near heap limit … JavaScript heap out of memory` in `next build` at ~1.95 GB | 167 s |
 
 `durindoor`, the runtime check and closure inspection were not run. The `durindoor-app` stage now sets `NODE_OPTIONS=--max-old-space-size=6144`. A throwaway copy with that change got past compilation (3.1 min), then failed collecting page data with `uv_os_get_passwd returned ENOENT`: `src/mitm/manager.js` calls `os.userInfo()` at import, and the verification container's uid 1000 had no `/etc/passwd` entry. A sandboxed Nix build and a normal installation both give the build user a passwd entry, so the verification container must provide one too; the package does not change for it.
+
+### 8.4 Staged app consumer retired, pending fresh implementation (2026-12-04)
+
+Commit `2be0d355f13a3c3507e052cf18541f393d33dec3` wired the opt-in `--stage` build contract (`cli/scripts/build-cli.js`, `cli/scripts/buildStageMarker.js`, `scripts/build-app.mjs`, [BUILD-STAGES.md](../../../cli/scripts/BUILD-STAGES.md)) into `durindoor-app-compile`, `durindoor-app-materialize` and `durindoor-app-package` derivations. That consumer delta (`flake.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/README.md` and this document) was reverted to its parent `2603e1e5578d5a363899efe45b322518a6030be2` because it could not be reviewed. The build-stage producer stays in the source.
+
+The Nix package therefore still builds `durindoor-app` as one derivation, with the limits recorded in 8.3. The staged Nix consumer is pending a fresh implementation and a runtime proof recorded here. No Nix build, runtime check or acceptance is claimed for it.

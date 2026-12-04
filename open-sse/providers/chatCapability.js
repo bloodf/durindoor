@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import REGISTRY from "./registry/index.js";
 import { SYSTEMONE_COMPATIBLE_PREFIX } from "../config/systemone.js";
 

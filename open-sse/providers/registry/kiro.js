@@ -3,7 +3,7 @@ import {
   buildKiroGpt56Variants,
   buildKiroModelVariants,
 } from "../models/kiroVariants.js";
-import { isFunction, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 
 // Stable IDE release from the official update metadata (2026-11-10):
 // https://prod.download.desktop.kiro.dev/stable/metadata-linux-x64-stable.json

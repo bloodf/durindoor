@@ -28,7 +28,7 @@ import { createExecutorSender, requestAbortError, withBillableDispatch } from ".
 import { settleProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import {
   ZED_HEADERS,
   ZED_HOSTED_CONFIG,

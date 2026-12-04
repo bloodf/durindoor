@@ -5,7 +5,7 @@ import { nowSec } from "./_base.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { CODEX_CLI_VERSION, CODEX_CLI_USER_AGENT } from "../../config/appConstants.js";
 import { resolveCodexAccountId } from "../../shared/codexAccountId.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { readBoundedResponseText, sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 
 const CODEX_RESPONSES_URL = PROVIDERS.codex.baseUrl;

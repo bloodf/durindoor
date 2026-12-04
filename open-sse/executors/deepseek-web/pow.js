@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 // Adapted from cheaper-inference/OmniRoute (MIT), 4265bb2ad5477450a07d3a43ea33a62c6c874878
 // open-sse/lib/deepseek-pow.ts and executors/deepseek-web/pow.ts. See LICENSE.omniroute.
 import { Worker } from "node:worker_threads";

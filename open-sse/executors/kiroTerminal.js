@@ -11,7 +11,7 @@
  * same stop.
  */
 import { OPENAI_FINISH } from "../translator/schema/finishReasons.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const TRUNCATION_STOPS = new Set(["max_tokens", "model_context_window_exceeded"]);
 const CONTENT_FILTER_STOPS = new Set(["content_filtered", "guardrail_intervened"]);

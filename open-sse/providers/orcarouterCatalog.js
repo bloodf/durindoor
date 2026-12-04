@@ -14,7 +14,7 @@
  * @module open-sse/providers/orcarouterCatalog
  */
 
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 export const ORCAROUTER_ID = "orcarouter";
 

@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
   startTimelineTrace: vi.fn(),
   recordTimelineEvent: vi.fn(),
   finishTimelineTrace: vi.fn(),
+  resolveCompressionConfig: vi.fn(),
+  resolveProviderPrefix: vi.fn(),
   handleChatCore: vi.fn(),
+  installPersistence: vi.fn(),
 }));
 
 vi.mock("@/lib/db/repos/proxyTimelineRepo.js", () => ({
@@ -41,6 +44,15 @@ vi.mock("../../src/sse/utils/logger.js", () => ({
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
 }));
+vi.mock("../../src/sse/services/thoughtSignaturePersistence.js", () => ({
+  installAppThoughtSignaturePersistence: mocks.installPersistence,
+}));
+vi.mock("@/shared/utils/compressionConfig.js", () => ({
+  resolveCompressionConfig: mocks.resolveCompressionConfig,
+}));
+vi.mock("@/shared/utils/providerPrefix.js", () => ({
+  resolveProviderPrefix: mocks.resolveProviderPrefix,
+}));
 
 import {
   CHAT_CORE_RUNTIME_MEMBERS,
@@ -61,6 +73,8 @@ const EXPECTED_MEMBERS = [
   "startTimelineTrace",
   "recordTimelineEvent",
   "finishTimelineTrace",
+  "resolveCompressionConfig",
+  "resolveProviderPrefix",
 ];
 
 const completeRuntime = () => Object.fromEntries(EXPECTED_MEMBERS.map((name) => [name, () => {}]));
@@ -130,6 +144,35 @@ describe("chat core runtime contract", () => {
     expect(() => assertChatCoreRuntime(runtime, ["getSettings", "saveRequestDetail"]))
       .toThrow(missingError(["saveRequestDetail"]).message);
   });
+
+  it("lists both app policy resolvers when a runtime omits them", () => {
+    const runtime = completeRuntime();
+    delete runtime.resolveCompressionConfig;
+    delete runtime.resolveProviderPrefix;
+    const error = thrownBy(() => assertChatCoreRuntime(runtime));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      missingError(["resolveCompressionConfig", "resolveProviderPrefix"]).message,
+    );
+  });
+
+  it("treats non-function app policy resolvers as missing", () => {
+    const runtime = {
+      ...completeRuntime(),
+      resolveCompressionConfig: { settings: true },
+      resolveProviderPrefix: "prefix",
+    };
+    const error = thrownBy(() => assertChatCoreRuntime(runtime));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      missingError(["resolveCompressionConfig", "resolveProviderPrefix"]).message,
+    );
+  });
+
+  it("keeps the app policy resolvers out of the required subset when not requested", () => {
+    const runtime = { getSettings: () => {} };
+    expect(assertChatCoreRuntime(runtime, ["getSettings"])).toBe(runtime);
+  });
 });
 
 describe("app chat core runtime adapter", () => {
@@ -160,5 +203,44 @@ describe("app chat core runtime adapter", () => {
     expect(passed.body).toBe(options.body);
     expect(passed.connectionId).toBe("c1");
     expect(options.runtime).toEqual({ stale: true });
+  });
+
+  it("installs app thought-signature persistence before chat core runs", () => {
+    const order = [];
+    mocks.installPersistence.mockImplementation(() => { order.push("install"); });
+    mocks.handleChatCore.mockImplementation(() => { order.push("core"); return "result"; });
+
+    expect(handleAppChatCore({ body: { model: "m" } })).toBe("result");
+    expect(order).toEqual(["install", "core"]);
+    expect(mocks.installPersistence).toHaveBeenCalledOnce();
+  });
+
+  it("overrides a caller runtime that lacks the app policy resolvers", () => {
+    const callerRuntime = { getSettings: () => ({}), formatRequestLine: () => "line" };
+    mocks.handleChatCore.mockReturnValue("result");
+
+    handleAppChatCore({ body: {}, runtime: callerRuntime });
+
+    const [passed] = mocks.handleChatCore.mock.calls[0];
+    expect(passed.runtime).toBe(chatCoreRuntime);
+    expect(passed.runtime).not.toBe(callerRuntime);
+    expect(callerRuntime.resolveCompressionConfig).toBeUndefined();
+    expect(callerRuntime.resolveProviderPrefix).toBeUndefined();
+  });
+
+  it("resolves both app policy members lazily through the adapter", () => {
+    expect(Object.isFrozen(chatCoreRuntime)).toBe(true);
+    expect(chatCoreRuntime.resolveCompressionConfig).not.toBe(mocks.resolveCompressionConfig);
+    expect(chatCoreRuntime.resolveProviderPrefix).not.toBe(mocks.resolveProviderPrefix);
+
+    const settings = { compressionEnabled: true };
+    const input = { providerId: "openai-compatible-chat-1", providerSpecificData: { prefix: "mirai" } };
+    mocks.resolveCompressionConfig.mockReturnValue("config");
+    mocks.resolveProviderPrefix.mockReturnValue("mirai");
+
+    expect(chatCoreRuntime.resolveCompressionConfig(settings)).toBe("config");
+    expect(mocks.resolveCompressionConfig).toHaveBeenCalledExactlyOnceWith(settings);
+    expect(chatCoreRuntime.resolveProviderPrefix(input)).toBe("mirai");
+    expect(mocks.resolveProviderPrefix).toHaveBeenCalledExactlyOnceWith(input);
   });
 });

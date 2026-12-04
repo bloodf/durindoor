@@ -4,7 +4,7 @@ import { BaseExecutor } from "./base.js";
 import { bindsConnectionRoute, createExecutorSender, requestAbortError } from "./sendRequest.js";
 import { errorResponse } from "../utils/error.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 function buildPromptText(messages = []) {
   const lines = [];

@@ -9,7 +9,7 @@
  *
  * @module open-sse/handlers/chatCore/runtime
  */
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 
 /**
  * @typedef {object} ChatCoreRuntime
@@ -64,6 +64,21 @@ import { isFunction } from "../../../src/shared/utils/typeChecks.js";
  *   stream: boolean, messages: number, tools?: number, thinking?: ?string,
  *   account: string }) => string} formatRequestLine
  *   Formats the one-line request summary for the console log.
+ *
+ * @property {(settings: object) => object} resolveCompressionConfig
+ *   Resolves the host's stored compression settings into the one runtime config
+ *   view the core destructures (RTK, headroom, caveman, pxpipe and the
+ *   compression stack). The host owns the settings schema and every default:
+ *   this member is the only way the core reads them, so the core imports no
+ *   settings module itself.
+ *
+ * @property {(input: { providerId?: string, providerSpecificData?: object,
+ *   node?: object }) => string} resolveProviderPrefix
+ *   Resolves the prefix a provider is labelled with in a published model id.
+ *   A custom provider node is labelled with the prefix the operator configured;
+ *   a built-in provider keeps its own id. Display only — it never selects an
+ *   upstream credential and never builds an upstream URL. The host owns the
+ *   provider-registry policy: the core imports no prefix module itself.
  */
 
 /** Names of every function a {@link ChatCoreRuntime} must provide. */
@@ -80,6 +95,8 @@ export const CHAT_CORE_RUNTIME_MEMBERS = Object.freeze([
   "startTimelineTrace",
   "recordTimelineEvent",
   "finishTimelineTrace",
+  "resolveCompressionConfig",
+  "resolveProviderPrefix",
 ]);
 
 /**

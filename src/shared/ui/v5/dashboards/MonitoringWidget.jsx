@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isString } from "@/shared/utils/typeChecks.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import MotionIcon from "../motion/MotionIcon.jsx";
+import api from "@/shared/utils/api.js";
 
 const REFRESH_MS = 10000;
 const num = (value) => value == null ? "—" : Number(value).toLocaleString();
@@ -32,13 +33,16 @@ export default function MonitoringWidget() {
     const epoch = ++state.epoch;
     setLoading(true);
     try {
-      const response = await fetch("/api/monitoring", { cache: "no-store", signal: controller.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const next = await response.json();
+      // A non-OK body is never read. Every 2xx body, including 204/205, is parsed strictly so the
+      // parser's own error surfaces, while JSON null stays null and fails the snapshot check.
+      const next = await api.get("/api/monitoring", {
+        cache: "no-store", signal: controller.signal, defaultHeaders: false,
+        skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true,
+      });
       if (!next?.runtime || !next?.activity) throw new Error("Invalid monitoring snapshot");
       if (!controller.signal.aborted && epoch === state.epoch) { setData(next); setError(""); setLastAt(new Date()); }
     } catch (failure) {
-      if (!controller.signal.aborted && epoch === state.epoch) setError(failure.message || "Failed to load monitoring status");
+      if (!controller.signal.aborted && epoch === state.epoch) setError(failure?.status !== undefined ? `HTTP ${failure.status}` : failure?.message || "Failed to load monitoring status");
     } finally { if (!controller.signal.aborted && epoch === state.epoch) setLoading(false); }
   }, []);
   useEffect(() => { const state = requests.current; load(); return () => { state.epoch++; state.controller?.abort(); }; }, [load]);

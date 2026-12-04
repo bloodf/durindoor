@@ -31,9 +31,19 @@ const empty = (status) => () => new Response(null, { status });
 const offline = () => { throw new TypeError("offline"); };
 const parseMessage = (make) => make().json().then(() => { throw new Error("parsed"); }, (error) => error.message);
 const nullRead = (key) => { try { return null[key]; } catch (error) { return error.message; } };
+// Headers arrive but the body never completes; every body accessor counts into bodyReads.
+const never = () => new Promise(() => {});
+const stalled = (status) => () => {
+  const read = () => { bodyReads += 1; return never(); };
+  return {
+    ok: status >= 200 && status < 300, status, statusText: "", headers: new Headers(),
+    get body() { bodyReads += 1; return new ReadableStream({ pull: never }); },
+    json: read, text: read, blob: read, arrayBuffer: read, formData: read,
+  };
+};
 const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-let root, container, fetchMock, logged, handlers;
+let root, container, fetchMock, logged, handlers, bodyReads;
 
 const settingsCalls = () => fetchMock.mock.calls.filter(([url]) => url.startsWith(URL_SETTINGS));
 const writes = () => settingsCalls().filter((call) => call.length > 1);
@@ -65,6 +75,7 @@ async function mount(read = reply(installed)) {
 
 beforeEach(() => {
   handlers = {};
+  bodyReads = 0;
   fetchMock = vi.fn(async (url, init) => {
     if (url === "/api/models/alias") return reply({ aliases: {} })();
     return handlers[init?.method ?? "GET"]();
@@ -209,6 +220,31 @@ describe.each([
     expect(logged).not.toHaveBeenCalled();
   });
 
+  // The original card branched on res.ok alone; waiting for a reply body it never used could stall the UI forever.
+  it("acts on OK headers without waiting for or reading the body", async () => {
+    await mount();
+    handlers.GET = reply({ installed: true, has9Router: true });
+    handlers[method] = stalled(200);
+    await click(control);
+    expect(writes()).toEqual([call]);
+    expect(activeLine()).toBe(false);
+    expect(chips()).toEqual(remaining);
+    expect(reads()).toHaveLength(2);
+    expect(bodyReads).toBe(0);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("settles a rejection on its headers without reading the body", async () => {
+    await mount();
+    handlers[method] = stalled(500);
+    await click(control);
+    expect(activeLine()).toBe(true);
+    expect(chips()).toEqual(["a/one", "b/two words"]);
+    expect(reads()).toHaveLength(1);
+    expect(bodyReads).toBe(0);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   it("logs a network failure and keeps the selection", async () => {
     await mount();
     handlers[method] = offline;
@@ -233,6 +269,14 @@ describe("save on closing the model picker", () => {
     expect(logged).not.toHaveBeenCalled();
     expect(chips()).toEqual(["a/one", "b/two words"]);
     expect(reads()).toHaveLength(1);
+  });
+
+  // The original save awaited only fetch; the reply body is never consumed.
+  it.each([200, 500])("never reads the body of a %s reply", async (status) => {
+    await save(stalled(status));
+    expect(writes()).toEqual([[URL_SETTINGS, json("POST", applyBody)]]);
+    expect(bodyReads).toBe(0);
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it("logs only a network failure", async () => {

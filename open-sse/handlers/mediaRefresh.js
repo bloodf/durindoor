@@ -1,7 +1,7 @@
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { raceCallerAbort } from "../executors/base.js";
 import { requestAbortError } from "../executors/sendRequest.js";
-import { isFunction } from "../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../utils/typeChecks.js";
 
 /**
  * Reactive 401/403 credential refresh for media handlers.

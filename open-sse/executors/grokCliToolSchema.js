@@ -31,7 +31,7 @@
  *
  * Upstream provenance: diegosouzapw/OmniRoute#14649.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const ROOT_UNION_KEYWORDS = ["anyOf", "oneOf"];
 // Root object keywords that stop Grok from decoding a root union's branches.

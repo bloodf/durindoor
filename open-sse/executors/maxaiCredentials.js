@@ -15,7 +15,7 @@
 //      (`accessToken` / top-level `accessToken`, `deviceId`, `userId`).
 // Incomplete, conflicting or header-unsafe material resolves to a refusal, so the
 // caller can fail before any billed send. Nothing is cached between calls.
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const MAX_VALUE_LENGTH = 8192;
 const COOKIE_KEYS = ["access_token", "device_id", "user_id"];

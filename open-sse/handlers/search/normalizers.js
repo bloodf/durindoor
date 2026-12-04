@@ -4,7 +4,7 @@
  * Ported from OmniRoute open-sse/handlers/search.ts.
  * Each normalizer maps a provider-specific response into the unified SearchResult shape.
  */
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { isValidContext7LibraryId } from "../../shared/context7LibraryId.js";
 import { parseDomainFilter } from "./callers.js";
 

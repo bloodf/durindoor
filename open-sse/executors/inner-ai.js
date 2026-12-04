@@ -5,7 +5,7 @@ import innerAiRegistry from "../providers/registry/inner-ai.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { createExecutorSender } from "./sendRequest.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const DEFAULT_MODEL = innerAiRegistry.models?.[0]?.id || "gpt-4o";
 

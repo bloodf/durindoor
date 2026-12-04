@@ -1,5 +1,5 @@
 // SenseNova Token Plan ceiling: the /v1/chat/completions endpoint rejects
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { SENSENOVA_IMAGE_MODELS } from "../../services/providerParity/native-sensenova-image/config.js";
 // max_tokens / max_completion_tokens above 65536. requestDefaults.maxTokens only
 // fills the field when BOTH are absent, so an explicit client value above the

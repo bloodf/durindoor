@@ -4,7 +4,7 @@ import { getExecutor } from "../executors/index.js";
 import { PROVIDERS, PROVIDER_MEDIA } from "../providers/index.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { mediaAccounting } from "./mediaAccounting.js";
 import { DEEPINFRA_ID, handleDeepinfraNative } from "../services/providerParity/native-deepinfra-embedding-rerank/index.js";
 import { SILICONFLOW_ID, handleSiliconflowRerankNative } from "../services/providerParity/native-siliconflow-rerank/index.js";

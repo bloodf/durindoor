@@ -2,7 +2,7 @@
 // Deepgram's shape wrapped in the usual Cloudflare envelope
 // ({ success, errors, result }), and it does not return utterances, so speaker
 // segments are derived from runs of words that share a speaker label.
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const finite = (value) => isNumber(value) && Number.isFinite(value);
 

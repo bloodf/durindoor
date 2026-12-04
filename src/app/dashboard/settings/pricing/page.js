@@ -8,6 +8,11 @@ import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import StatCard from "@/shared/ui/components/StatCard.jsx";
 import PricingModal from "@/shared/components/PricingModal";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import api from "@/shared/utils/api.js";
+
+const PRICING_ENDPOINT = "/api/pricing";
+// Shared-client HTTP failures carry status and body; parse and network errors do not.
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
 
 export default function PricingSettingsPage() {
   const [showModal, setShowModal] = useState(false);
@@ -23,17 +28,22 @@ export default function PricingSettingsPage() {
   const loadPricing = async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/pricing");
-      if (response.ok) {
-        const data = await response.json();
-        setCurrentPricing(data);
-        setLoadError(false);
-      } else if (uiV5) {
-        setLoadError(true);
-      }
+      // A failed response keeps its HTTP status: the body is never read, so a broken
+      // error payload cannot take over the status branch. Every 2xx body is parsed
+      // strictly, including the empty 204/205 ones, and a JSON null stays null
+      // instead of becoming an empty default.
+      const data = await api.get(PRICING_ENDPOINT, {
+        defaultHeaders: false,
+        skipErrorBody: true,
+        strictSuccessJson: true,
+        parseEmptyJson: true,
+      });
+      setCurrentPricing(data);
+      setLoadError(false);
     } catch (error) {
       if (uiV5) setLoadError(true);
-      else console.error("Failed to load pricing:", error);
+      // Only transport and parse failures were logged before; an HTTP status is not one.
+      else if (!isHttpError(error)) console.error("Failed to load pricing:", error);
     } finally {
       setLoading(false);
     }

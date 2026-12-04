@@ -24,7 +24,7 @@ import {
   VENICE_WEB_MODELS,
   VENICE_WEB_ORIGIN,
 } from "../providers/registry/venice-web.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { readVeniceWebCredential } from "./venice-web/credential.js";
 import { VENICE_WEB_USER_AGENT, createVeniceSessions, findVeniceSessionId } from "./venice-web/session.js";
 import { VeniceWebError, httpFailure, invalidRequest, isAbort, isRedirect, malformedReply, transportFailure } from "./venice-web/errors.js";

@@ -14,7 +14,7 @@ import {
   incrementHeadroomFailures,
   resetHeadroomCircuit } from
 "./headroomCircuit.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 

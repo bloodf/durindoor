@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createIsolatedBuildEnvironment } from "./build-environment.mjs";
@@ -152,18 +153,80 @@ export async function materializeStandaloneDependencies(standaloneDir, distDir, 
 }
 
 if (isMainModule(import.meta.url)) {
+// Opt-in staged build (#1147). No arguments keeps today's full build unchanged,
+// and the marker helper is only loaded once a stage was actually asked for.
+// argv is rejected here, before the disposable build root is created, so a bad
+// invocation never writes anything.
+const stageArgv = process.argv.slice(2);
+let stage = null;
+let stageMarker = null;
+if (stageArgv.length > 0) {
+  stageMarker = require("../cli/scripts/buildStageMarker.js");
+  try {
+    stage = stageMarker.parseStageArgv(stageArgv, stageMarker.APP_STAGES);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(2);
+  }
+  try {
+    stageMarker.requireBuildId(process.env);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+}
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const stagedDistDirName = process.env.NEXT_DIST_DIR || ".next";
+const stagedDistDir = path.resolve(process.cwd(), stagedDistDirName);
+const markerPath = stage === null ? null : stageMarker.markerPathFor(stagedDistDir);
+let consumedMarker = null;
+
+if (stage === "materialize") {
+  // Prove the compile artifact before the first write, then clear the validated
+  // marker so a failure below cannot leave one that authorises a retry.
+  try {
+    stageMarker.assertStagedEnvironment(stagedDistDirName, process.env);
+    consumedMarker = stageMarker.validateConsumedStage(stagedDistDir, stage, {
+      buildId: process.env.DURINDOOR_BUILD_ID,
+      inputFingerprint: stageMarker.computeInputFingerprint(repoRoot),
+      nodeVersion: process.version,
+      distDir: stagedDistDirName,
+      tracingRootMode: process.env.NEXT_TRACING_ROOT_MODE,
+    });
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+  stageMarker.removeMarker(markerPath);
+} else if (stage === "compile") {
+  try {
+    stageMarker.assertStagedEnvironment(stagedDistDirName, process.env);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+  // A compile overwrites the dist dir, so no marker from an earlier run may
+  // survive it and be mistaken for this run's output.
+  stageMarker.removeStaleMarker(markerPath);
+}
+
 const nextBin = require.resolve("next/dist/bin/next");
 const buildRoot = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-build-"));
 
 let status = 1;
 try {
-  const result = spawnSync(process.execPath, [nextBin, "build", "--webpack"], {
-    stdio: "inherit",
-    env: createIsolatedBuildEnvironment(process.env, buildRoot),
-  });
-  if (result.error) throw result.error;
-  status = result.status ?? 1;
-  if (status === 0) {
+  if (stage !== "materialize") {
+    const result = spawnSync(process.execPath, [nextBin, "build", "--webpack"], {
+      stdio: "inherit",
+      env: createIsolatedBuildEnvironment(process.env, buildRoot),
+    });
+    if (result.error) throw result.error;
+    status = result.status ?? 1;
+  } else {
+    status = 0;
+  }
+  if (status === 0 && stage !== "compile") {
     const distDir = process.env.NEXT_DIST_DIR || ".next";
     const standaloneRoot = path.join(process.cwd(), distDir, "standalone");
     const standaloneDir = fs.existsSync(path.join(standaloneRoot, "server.js"))
@@ -237,6 +300,41 @@ try {
       throw new Error(`undici resolves outside the standalone bundle (${undiciResolved})`);
     }
   }
+  // A staged compile proves its own output before recording it, and records it
+  // last, so a marker only ever describes a complete artifact.
+  if (status === 0 && stage === "compile") {
+    const standaloneRel = stageMarker.resolveStandaloneRel(stagedDistDir);
+    stageMarker.assertCompileArtifacts(stagedDistDir, standaloneRel);
+    stageMarker.assertDistBuildId(stagedDistDir, process.env.DURINDOOR_BUILD_ID);
+    stageMarker.writeMarker(markerPath, stageMarker.createMarker(
+      "compile",
+      process.env.DURINDOOR_BUILD_ID,
+      stageMarker.computeInputFingerprint(repoRoot),
+      standaloneRel,
+      process.cwd()
+    ));
+  }
+  if (status === 0 && stage === "materialize") {
+    const standaloneRel = stageMarker.resolveStandaloneRel(stagedDistDir);
+    if (standaloneRel !== consumedMarker.standaloneRel) {
+      throw new Error(
+        `Standalone directory changed during materialization: marker records ${consumedMarker.standaloneRel}, found ${standaloneRel}`
+      );
+    }
+    stageMarker.assertMaterializedArtifacts(stagedDistDir, standaloneRel);
+    stageMarker.writeMarker(markerPath, stageMarker.createMarker(
+      "materialize",
+      process.env.DURINDOOR_BUILD_ID,
+      stageMarker.computeInputFingerprint(repoRoot),
+      standaloneRel,
+      process.cwd()
+    ));
+  }
+} catch (error) {
+  // The default build keeps its existing unhandled-rejection behaviour.
+  if (stage === null) throw error;
+  console.error(`❌ ${error.message}`);
+  status = 1;
 } finally {
   fs.rmSync(buildRoot, { recursive: true, force: true });
 }

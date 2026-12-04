@@ -10,7 +10,7 @@
 // deliberately not referenced anywhere here.
 import { nowSec, urlToBase64 } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const imageConfig = () => PROVIDER_MEDIA["huggingface"]?.imageConfig || {};
 const BASE_URL = imageConfig().baseUrl;

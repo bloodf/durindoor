@@ -16,7 +16,7 @@ import { nowSec } from "./_base.js";
 import { RENDERHOUR_GENERATIONS_URL, RENDERHOUR_IMAGE_MODEL_IDS } from "../../providers/registry/renderhour.js";
 import { renderHourAuthorization } from "../../services/renderhour/media.js";
 import { awaitRenderHourImages, RENDERHOUR_MAX_IMAGES, RENDERHOUR_REQUEST_TIMEOUT_MS } from "../../services/renderhour/job.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 const MODELS = new Set(RENDERHOUR_IMAGE_MODEL_IDS);
 const RATIOS = ["1:1", "3:4", "4:3", "4:5", "9:16", "16:9"];

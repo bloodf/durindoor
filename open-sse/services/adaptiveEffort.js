@@ -15,7 +15,7 @@
 // 1. Explicit client reasoning field of any shape -- always wins; no-op.
 // 2. `X-DurinDoor-Effort: auto` request header (per-request opt-in), read by
 //    open-sse/handlers/chatCore/adaptiveEffortWiring.js.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { estimateTokens } from "../handlers/countTokensCore.js";
 
 export const ADAPTIVE_EFFORT = "auto";

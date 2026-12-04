@@ -17,7 +17,7 @@
  * Upstream contract: https://gisoo.pro/en/docs/quickstart and
  * https://gisoo.pro/api/v1/openapi.json (`GET /models`, `security: []`).
  */
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 /** The public catalog, restricted to chat models. */
 export const GISOO_MODELS_URL = "https://gisoo.pro/api/v1/models?type=chat";

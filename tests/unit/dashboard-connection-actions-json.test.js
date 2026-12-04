@@ -79,7 +79,7 @@ describe("limit reset transport", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it.each([reply(null), unreadable(), unreadable(204), unreadable(205)])("treats a null, unreadable or empty success as done (%#)", async (response) => {
+  it.each([reply(null), unreadable(), unreadable(204), unreadable(205), reply({ error: "text", message: "text" })])("treats a null, unreadable, empty or error-bearing success as done (%#)", async (response) => {
     fetchMock.mockResolvedValue(response);
     await run(() => actions.handleResetLimit("c", "codex"));
     expect(state.errors.c).toBeNull();
@@ -104,6 +104,63 @@ describe("limit reset transport", () => {
     props.fetchQuota.mockRejectedValueOnce(Object.assign(new Error("quota failed"), { body: { message: "not this" } }));
     await run(() => actions.handleResetLimit("c", "codex"));
     expect(state.errors.c).toBe("quota failed");
+  });
+
+  it.each(["codex", "claude"])("holds the %s lock until the body, then the quota refresh, complete", async (provider) => {
+    let finishBody, finishQuota, pending;
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: () => new Promise((resolve) => { finishBody = resolve; }) });
+    props.fetchQuota.mockImplementation(() => new Promise((resolve) => { finishQuota = resolve; }));
+    await act(async () => { pending = actions.handleResetLimit("c", provider, "g"); });
+    expect(props.fetchQuota).not.toHaveBeenCalled();
+    expect(actions.resettingLimitId).toBe("c");
+    await act(async () => { await actions.handleResetLimit("keep", provider, "g"); });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await act(async () => finishBody({}));
+    expect(props.fetchQuota).toHaveBeenCalledExactlyOnceWith("c", provider, { force: true });
+    expect(props.setLastUpdated).not.toHaveBeenCalled();
+    expect(actions.resettingLimitId).toBe("c");
+    await act(async () => { finishQuota(); await pending; });
+    expect(props.setLastUpdated).toHaveBeenCalledOnce();
+    expect(actions.resettingLimitId).toBeNull();
+    expect(state.errors.c).toBeNull();
+  });
+
+  const aborted = () => new DOMException("reset aborted", "AbortError");
+  const abortedBody = (status) => ({ ok: status < 300, status, json: async () => { throw aborted(); } });
+
+  it.each([
+    ["success body", () => Promise.resolve(abortedBody(200)), null, 1],
+    ["error body", () => Promise.resolve(abortedBody(500)), "Failed to reset limit", 0],
+    ["transport", () => Promise.reject(aborted()), "reset aborted", 0],
+  ])("keeps a %s abort on its own path without a caller signal", async (_label, respond, expected, refreshes) => {
+    fetchMock.mockImplementation(respond);
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe(expected);
+    expect(props.fetchQuota).toHaveBeenCalledTimes(refreshes);
+    expect(props.setLastUpdated).toHaveBeenCalledTimes(refreshes);
+    expect(actions.resettingLimitId).toBeNull();
+  });
+
+  it.each([null, {}, { message: "not this", error: "nor this" }])("does not read an HTTP-looking body off a transport or quota refresh rejection (%#)", async (body) => {
+    fetchMock.mockRejectedValueOnce(Object.assign(new TypeError("offline"), { body }));
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe("offline");
+    expect(props.fetchQuota).not.toHaveBeenCalled();
+    props.fetchQuota.mockRejectedValueOnce(Object.assign(new Error("quota failed"), { status: 500, body }));
+    await run(() => actions.handleResetLimit("c", "claude", "g"));
+    expect(state.errors.c).toBe("quota failed");
+    expect(props.setLastUpdated).not.toHaveBeenCalled();
+    expect(actions.resettingLimitId).toBeNull();
+  });
+
+  it.each([
+    [reply(false, 400), "Failed to reset limit"],
+    [reply("text", 400), "Failed to reset limit"],
+    [reply({ message: "", error: 0, code: 7 }, 400), "7"],
+  ])("keeps scalar and truthiness semantics for an error body (%#)", async (response, expected) => {
+    fetchMock.mockResolvedValue(response);
+    await run(() => actions.handleResetLimit("c", "codex"));
+    expect(state.errors.c).toBe(expected);
   });
 });
 

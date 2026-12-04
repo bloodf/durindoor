@@ -4,7 +4,7 @@
 // unrestricted.
 
 import { getComboByName } from "@/lib/localDb";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /**
  * Resolve a combo's routing policy by canonical name. Returns the

@@ -1,7 +1,7 @@
 // The stored credential is the Clerk `__client` cookie, itself a JWT. Parsing
 // follows OmniRoute open-sse/executors/venice-web-auth.ts, but anything that is
 // not exactly one JWT-shaped `__client` value is refused before a send.
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { expiredSession, invalidCredential } from "./errors.js";
 
 const MAX_JWT_LENGTH = 8192;

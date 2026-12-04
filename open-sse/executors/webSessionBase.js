@@ -1,7 +1,7 @@
 import { WebSessionExecutor as WebSessionTransport } from "./web-session-executor.js";
 import { readStreamLines } from "./websession-utils.js";
 import { extractCookieValue, stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /**
  * The base every staged web-session executor extends (#2311). The transport

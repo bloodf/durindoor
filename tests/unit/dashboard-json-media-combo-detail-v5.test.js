@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * Media combo detail page: save and delete go through the shared JSON client
- * (#2305). The load and test-run flows stay on raw fetch; their parse order and
- * binary branch are pinned here too.
+ * Media combo detail page: save and delete stay on raw fetch and decide on the
+ * status line alone, reading a body only to explain a failure, so a success
+ * whose body never finishes still saves or leaves. The load and test-run flows
+ * stay on raw fetch too; their parse order and binary branch are pinned here.
  */
 import React, { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -34,6 +35,12 @@ const reply = (status, text, contentType = "application/json") => ({
   blob: () => Promise.resolve(new Blob([text], { type: contentType })),
 });
 const json = (status, body) => reply(status, JSON.stringify(body));
+/** A response whose status arrives but whose body never finishes streaming. */
+const hanging = (status) => ({
+  ...reply(status, ""),
+  json: vi.fn(() => new Promise(() => {})),
+  text: vi.fn(() => new Promise(() => {})),
+});
 
 let host;
 let root;
@@ -145,6 +152,35 @@ describe("saving the combo", () => {
     expect(alerts()).toEqual([]);
   });
 
+  it("succeeds on the status line alone while the body never finishes", async () => {
+    await mount();
+    write.mockImplementationOnce(() => json(409, { error: "Combo is in use" }));
+    await click(button("Move down"));
+    expect(alerts()).toEqual(["Combo is in use"]);
+
+    const response = hanging(200);
+    write.mockImplementationOnce(() => response);
+    await click(button("Move down"));
+    expect(alerts()).toEqual([]);
+    expect(response.json).not.toHaveBeenCalled();
+    expect(response.text).not.toHaveBeenCalled();
+
+    // The order controls stay usable and keep writing.
+    await click(buttons().find((el) => el.getAttribute("aria-label") === "Move up" && !el.disabled));
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("reloads after a rename answered with a body that never finishes", async () => {
+    await mount();
+    const response = hanging(200);
+    write.mockImplementationOnce(() => response);
+    await rename("renamed");
+    expect(response.json).not.toHaveBeenCalled();
+    expect(comboReads()).toHaveLength(2);
+    expect(alerts()).toEqual([]);
+  });
+
   it("does not reload after a rejected rename", async () => {
     await mount();
     write.mockImplementationOnce(() => json(409, { error: "Name taken" }));
@@ -180,6 +216,29 @@ describe("deleting the combo", () => {
     await confirmDelete();
     expect(push.mock.calls).toEqual([["/dashboard/media-providers/web"]]);
     expect(alerts()).toEqual([]);
+  });
+
+  it("leaves on the status line alone while the body never finishes", async () => {
+    await mount();
+    const response = hanging(200);
+    write.mockImplementationOnce(() => response);
+    await confirmDelete();
+    expect(push.mock.calls).toEqual([["/dashboard/media-providers/web"]]);
+    expect(response.json).not.toHaveBeenCalled();
+    expect(response.text).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([]);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("parses the body only when the delete fails", async () => {
+    await mount();
+    const failed = json(409, { error: "Combo is in use" });
+    const parse = vi.spyOn(failed, "json");
+    write.mockImplementationOnce(() => failed);
+    await confirmDelete();
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(alerts()).toEqual(["Combo is in use"]);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it.each(failures("Failed to delete combo"))("stays after a %s and can retry", async (_name, respond, message) => {

@@ -86,12 +86,26 @@ describe("compression preview failures", () => {
     ["the status label for a body without an error", () => json({}, 500), "Preview failed (500)"],
     ["the status label for a malformed body", () => text("<html>bad gateway</html>", 502), "Preview failed (502)"],
     ["the status label for an empty body", () => text("", 503), "Preview failed (503)"],
-    ["the status label for a JSON null body", () => json(null, 500), "Preview failed (500)"],
   ])("shows %s on an HTTP failure", async (_label, reply, message) => {
     replies.push(reply);
     await mount();
     await run();
     expect(alertText()).toBe(message);
+    expect(host.textContent).toContain("No preview yet");
+    expect(button("Run preview").disabled).toBe(false);
+  });
+
+  it("surfaces the runtime error for a JSON null body on an HTTP failure, unlike a malformed one", async () => {
+    // A parsed null is not unreadable: reading its error throws, as it did before the shared client.
+    const expected = await json(null, 500).json().then((data) => {
+      try { return data.error?.message; } catch (error) { return error.message; }
+    });
+    replies.push(() => json(null, 500));
+    await mount();
+    await run();
+    expect(expected).toEqual(expect.any(String));
+    expect(expected).not.toBe("Preview failed (500)");
+    expect(alertText()).toBe(expected);
     expect(host.textContent).toContain("No preview yet");
     expect(button("Run preview").disabled).toBe(false);
   });

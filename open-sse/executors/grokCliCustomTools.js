@@ -1,5 +1,5 @@
 import { MAX_PENDING_SSE_LINE_BYTES } from "../utils/pendingSseLine.js";
-import { isRecord, isString, isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, isNumber } from "../utils/typeChecks.js";
 
 // Grok CLI uses the Responses wire format directly, so top-level freeform tools
 // need a local function envelope and response restoration. OmniRoute #14738.

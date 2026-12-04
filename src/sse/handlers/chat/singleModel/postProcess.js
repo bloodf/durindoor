@@ -132,12 +132,40 @@ function discardHeld(response) {
  * chatCore sets this server-side result flag on every Tencent/MaxAI stream the vendor
  * accepted with HTTP 2xx (#2034). The streaming handler fills `upstreamWorkEvidence`
  * from a trusted executor failure frame while the peek reads it, so check after the
- * peek. Both are in-process properties, never read from a client request, body or header.
+ * peek. chatCore sets `acceptedTurnScoped` on a SYNTX 200 built after its paid
+ * generate was accepted. All are in-process properties, never read from a client
+ * request, body or header.
  */
 function acceptedUpstreamWork(provider, result) {
   return (OUTCOME_UNKNOWN_CODE_PROVIDERS.has(provider) &&
   (result.upstreamPartialOutput === true || result.response?.upstreamPartialOutput === true)) ||
-  result.upstreamWorkEvidence?.partialOutput === true;
+  result.upstreamWorkEvidence?.partialOutput === true ||
+  result.acceptedTurnScoped === true;
+}
+
+/**
+ * Return a held accepted attempt unchanged (bytes and status) with its
+ * never-replay marker. A SYNTX turn accepted with no output is not partial
+ * output, so it keeps the request-terminal scope marker instead.
+ */
+function acceptedWorkResponse(result, held, headerOptions) {
+  const response = preserveRouteResponse(held, withRouteResponseHeaders(held, headerOptions));
+  if (result.acceptedTurnScoped === true) response.claudeRequestScoped = true;
+  else response.upstreamPartialOutput = true;
+  return terminal(response);
+}
+
+/**
+ * Nothing has reached the client: a caller or member-deadline abort is a local
+ * 499, with no sibling and no account cooldown (OmniRoute #7907/#7908). An
+ * accepted SYNTX turn keeps the abort request-terminal, so a combo member
+ * deadline never starts the next member.
+ */
+function abortedOutcome(result, held) {
+  discardHeld(held);
+  const aborted = errorResponse(499, "Request aborted");
+  if (result.acceptedTurnScoped === true) aborted.claudeRequestScoped = true;
+  return terminal(aborted);
 }
 
 /**
@@ -149,11 +177,7 @@ function acceptedUpstreamWork(provider, result) {
  */
 function ttftOutcome(ctx, state, attempt, result, held, headerOptions) {
   const { provider, model } = ctx;
-  if (acceptedUpstreamWork(provider, result)) {
-    const response = preserveRouteResponse(held, withRouteResponseHeaders(held, headerOptions));
-    response.upstreamPartialOutput = true;
-    return terminal(response);
-  }
+  if (acceptedUpstreamWork(provider, result)) return acceptedWorkResponse(result, held, headerOptions);
   discardHeld(held);
   const timeout = errorResponse(HTTP_STATUS.REQUEST_TIMEOUT, `[${provider}/${model}] upstream sent no bytes before the first-byte timeout`);
   // A sibling that already replaced a failed first attempt is not replaced again.
@@ -174,28 +198,27 @@ async function handleSuccess(ctx, state, attempt, result) {
     response.claudeFast = true;
     return terminal(response);
   }
-  if (preferredConnectionId) return terminal(preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions)));
+  if (preferredConnectionId) {
+    // A pin is never held or replaced, but an abort that already landed after an
+    // accepted 200 (combo member deadline or caller cancel) is checked as below,
+    // so the pinned 200 that the streaming pipe closes with zero bytes is never
+    // returned as a success the combo would treat as an empty answer.
+    if (requestAborted(request, requestSignal)) return abortedOutcome(result, result.response);
+    return terminal(preserveRouteResponse(result.response, withRouteResponseHeaders(result.response, headerOptions)));
+  }
   // The sibling after an early-EOF or TTFT failover is held too, so a header-only
   // sibling never commits a 200, but it is never replaced by a further account.
   const sibling = Boolean(state.earlyEofOriginal);
   const held = await holdForEarlyEof(result.response);
   const start = held.outcome === "timeout" ? await awaitUpstreamStart(ctx, result) : null;
-  // Nothing has reached the client: a caller abort is a local 499, with no
-  // sibling and no account cooldown (OmniRoute #7907/#7908).
-  if (start === "aborted" || requestAborted(request, requestSignal)) {
-    discardHeld(held.response);
-    return terminal(errorResponse(499, "Request aborted"));
-  }
+  // Client bodies and headers cannot set `acceptedTurnScoped`.
+  if (start === "aborted" || requestAborted(request, requestSignal)) return abortedOutcome(result, held.response);
   if (start === "ttft") return ttftOutcome(ctx, state, attempt, result, held.response, headerOptions);
   if (!held.failed || sibling) return terminal(preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, headerOptions)));
-  if (acceptedUpstreamWork(provider, result)) {
-    // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
-    // account replays it, and the flag stops the outer transient and combo retries.
-    // A genuine success above keeps its ordinary unflagged response.
-    const response = preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, headerOptions));
-    response.upstreamPartialOutput = true;
-    return terminal(response);
-  }
+  // An empty or failed accepted stream is uncertain work, not an early EOF: no sibling
+  // account replays it, and the marker stops the outer transient and combo retries.
+  // A genuine success above keeps its ordinary unflagged response.
+  if (acceptedUpstreamWork(provider, result)) return acceptedWorkResponse(result, held.response, headerOptions);
   log.warn("STREAM", `[${provider}/${model}] ACC:${credentials.connectionId.slice(0, 8)} stream ended before any content; trying one sibling`);
   state.earlyEofOriginal = held.response;
   state.excludeConnectionIds.add(credentials.connectionId);

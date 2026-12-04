@@ -3,7 +3,7 @@ import { hasPaidEvidence } from "../../config/freeModelCatalog.js";
 import { readBoundedResponseText } from "../../utils/error.js";
 import { extractLiveModelLimits } from "../modelMetadata.js";
 import { createCatalogCache } from "./catalogCache.js";
-import { isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { LIVE_CATALOG_WAIT_MS } from "../../../src/shared/models/catalogDeadline.js";
 
 /**

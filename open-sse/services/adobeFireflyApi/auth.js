@@ -23,7 +23,7 @@ import {
 } from "../../providers/registry/adobe-firefly-api.js";
 import { resolveCredentialProxyOptions } from "../oauthCredentialManager.js";
 import { readBoundedResponseText } from "../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 export const ADOBE_IMS_REQUEST_TIMEOUT_MS = 15_000;
 // Mint again this long before IMS says the token expires.

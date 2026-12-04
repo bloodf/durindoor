@@ -20,7 +20,7 @@ import { errorResponse } from "../utils/error.js";
 import { isRefusedRedirect } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // Same code as MINIMAX_CODE_OUTCOME_UNKNOWN (minimax-code.js), which singleModel/postProcess.js
 // treats as terminal: the send may have been accepted, so it is never replayed.

@@ -11,7 +11,7 @@
 // bounded error-body reads, and the shared buildErrorBody sanitizer.
 
 import { randomUUID } from "node:crypto";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";

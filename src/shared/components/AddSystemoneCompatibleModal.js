@@ -5,8 +5,35 @@ import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
+import api from "@/shared/utils/api.js";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { isString, isObject } from "@/shared/utils/typeChecks.js";
+
+/**
+ * Same-origin JSON write through the shared client, used by the node save. Model
+ * registration stays on a raw call (see `register`) because it must not read the body
+ * of a success or a conflict.
+ *
+ * The client answers with the parsed body only; an HTTP failure arrives as a
+ * thrown error that carries `status` and the parsed `body`. The status travels
+ * next to the body so the flow keeps reporting the live HTTP status it used to
+ * read from the response, and a transport failure (no `status`) is rethrown so
+ * the caller still reports it as a network error.
+ *
+ * `jsonParseFallback: {}` keeps the old "a malformed or empty body behaves like
+ * an empty object" rule, while a body that really is JSON `null` stays `null`
+ * and fails on the same property access the old code did. `parseEmptyJson`
+ * keeps 204/205 on that same tolerant path instead of answering with a null body.
+ */
+async function writeJson(send, url, payload) {
+  try {
+    const body = await send(url, payload, { jsonParseFallback: {}, parseEmptyJson: true });
+    return { status: null, body };
+  } catch (error) {
+    if (!error?.status) throw error;
+    return { status: error.status, body: error.body };
+  }
+}
 
 export default function AddSystemoneCompatibleModal({ isOpen, onClose, onCreated, onSaved, node }) {
   const v5 = useUiV5();
@@ -35,6 +62,10 @@ export default function AddSystemoneCompatibleModal({ isOpen, onClose, onCreated
     setDiscovery("");
     setModels([]);
     try {
+      // Residual raw call: the failure label below reports the live HTTP status of
+      // the check ("Check failed (200)"), and the shared client answers a successful
+      // request with the parsed body only, so that status is not available here.
+      // Migrating it would freeze the label on a single status code.
       const res = await fetch("/api/provider-nodes/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "systemone-compatible", baseUrl: form.baseUrl, apiKey }) });
       const data = await res.json().catch(() => ({}));
       if (data.valid) {
@@ -52,6 +83,11 @@ export default function AddSystemoneCompatibleModal({ isOpen, onClose, onCreated
     setRegistering(id);
     setError("");
     try {
+      // Residual raw call: registration settles from the status line alone. A success or a
+      // conflict (the model is registered already) never reads the body, so a slow or stalled
+      // body cannot hold the model in the list or keep its button busy; the shared client parses
+      // every non-empty body before answering. Only a rejection reads the body for its message,
+      // with the old fallback: malformed or empty behaves like `{}`, JSON `null` fails on access.
       const res = await fetch("/api/models/custom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ providerAlias: node.prefix, id, name: model.name, type: "systemone" }) });
       if (!res.ok && res.status !== 409) {
         const data = await res.json().catch(() => ({}));
@@ -68,10 +104,14 @@ export default function AddSystemoneCompatibleModal({ isOpen, onClose, onCreated
     setSaving(true);
     setError("");
     try {
-      const res = await fetch(isEdit ? `/api/provider-nodes/${node.id}` : "/api/provider-nodes", { method: isEdit ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isEdit ? form : { ...form, type: "systemone-compatible" }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.error || `Save failed (${res.status})`); return; }
-      if (isEdit) onSaved?.(data.node); else onCreated?.(data.node);
+      const url = isEdit ? `/api/provider-nodes/${node.id}` : "/api/provider-nodes";
+      const payload = isEdit ? form : { ...form, type: "systemone-compatible" };
+      const { status, body } = await writeJson(isEdit ? api.put : api.post, url, payload);
+      if (status !== null) {
+        setError(body.error || `Save failed (${status})`);
+        return;
+      }
+      if (isEdit) onSaved?.(body.node); else onCreated?.(body.node);
     } catch { setError("Network error while saving node"); } finally { setSaving(false); }
   };
 

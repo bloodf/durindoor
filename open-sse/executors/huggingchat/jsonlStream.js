@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 // OmniRoute's pinned JSONL translator limits the entire response, not just a line.
 export const HUGGINGCHAT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_BODY_EXCEEDED_MESSAGE = "HuggingChat response exceeded the maximum supported size before completing";

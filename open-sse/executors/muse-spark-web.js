@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import WebSocket from "ws";
 import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, unpatchedGlobalFetch, withBillableDispatch } from "./sendRequest.js";
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 import { UnsupportedOmniRouteWebSessionExecutor } from "./unsupported-websession.js";
 import { stripCookieInputPrefix } from "./websession-utils.js";
 import { prepareToolMessages, buildToolAwareResult } from "../translator/webTools.js";

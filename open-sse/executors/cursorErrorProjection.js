@@ -1,4 +1,4 @@
-import { isString, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isString, isObject } from "../utils/typeChecks.js";
 import { sanitizeErrorMessage } from "../utils/error.js";
 const ERROR_DETAILS_TYPE = "aiserver.v1.ErrorDetails";
 const MAX_ENVELOPE_BYTES = 128 * 1024;

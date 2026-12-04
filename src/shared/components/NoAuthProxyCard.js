@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
@@ -17,6 +18,23 @@ const STRATEGIES = [
   { value: "session", label: "Session" },
 ];
 
+/**
+ * Active proxy pools for the selector. An HTTP rejection yields an empty list
+ * without reading its body, so saved settings still apply. Transport failures and
+ * unreadable success bodies (malformed, empty, 204/205) reject the whole load.
+ */
+const readActiveProxyPools = () =>
+  api.get("/api/proxy-pools?isActive=true", {
+    cache: "no-store",
+    defaultHeaders: false,
+    skipErrorBody: true,
+    strictSuccessJson: true,
+    parseEmptyJson: true,
+  }).catch((error) => {
+    if (error instanceof Error && Object.hasOwn(error, "status")) return { proxyPools: [] };
+    throw error;
+  });
+
 export default function NoAuthProxyCard({ providerId }) {
   const [proxyPools, setProxyPools] = useState([]);
   const [proxyPoolId, setProxyPoolId] = useState(NONE_PROXY_POOL_VALUE);
@@ -27,7 +45,8 @@ export default function NoAuthProxyCard({ providerId }) {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetch("/api/proxy-pools?isActive=true", { cache: "no-store" }).then((r) => r.ok ? r.json() : { proxyPools: [] }),
+      readActiveProxyPools(),
+      // Settings stay on the store bridge for its cache and revision guard.
       requestSettings({ cache: "no-store" }).then((r) => r.ok ? r.json() : {}),
     ]).then(([poolData, settingsData]) => {
       if (cancelled) return;

@@ -39,7 +39,7 @@ import {
 } from "../../providers/registry/adobe-firefly-api.js";
 import { defaultAdobeTokenCache, refreshAdobeFireflyToken, resolveAdobeFireflyAuth } from "./auth.js";
 import { describeAdobeFireflySubmitRefusal } from "./refusal.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 const PROVIDER = ADOBE_FIREFLY_API_ID;
 

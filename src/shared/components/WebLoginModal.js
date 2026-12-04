@@ -7,21 +7,52 @@ import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
+import { get, post } from "@/shared/utils/api.js";
 
 const API = "/api/providers/web-login";
 
+/**
+ * Same-origin JSON transport for the web-login dashboard endpoints.
+ *
+ * `status` stays a bare read: no JSON content type is advertised and the
+ * response is never cached. Every other action is a JSON POST, and `cancel`
+ * keeps `keepalive` so the session cookie is released even while the page
+ * unloads.
+ *
+ * `strictJson` with `parseEmptyJson` keeps the previous `response.json()`
+ * contract: a malformed or empty body still raises the parse error instead of
+ * degrading into a null result, and a valid JSON `null` body still surfaces as
+ * `null` rather than as an empty default.
+ *
+ * HTTP failures keep the shared client's structured status and parsed body, and
+ * reuse this module's own label when the payload carries no `error` field.
+ */
 async function request(action, provider, extra = {}) {
-  const response = await fetch(`${API}/${action}`, action === "status" ? {
-    cache: "no-store",
-  } : {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, ...extra }),
-    keepalive: action === "cancel",
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Web login request failed.");
-  return data;
+  const url = `${API}/${action}`;
+  try {
+    if (action === "status") {
+      return await get(url, {
+        cache: "no-store",
+        defaultHeaders: false,
+        strictJson: true,
+        parseEmptyJson: true,
+      });
+    }
+    return await post(url, { provider, ...extra }, {
+      keepalive: action === "cancel",
+      strictJson: true,
+      parseEmptyJson: true,
+    });
+  } catch (err) {
+    // The shared client labels HTTP failures with the response status text.
+    // This module always surfaced the payload's `error` field instead, or its
+    // own fixed label when the payload had none. A JSON `null` payload still
+    // raises here while reading `error`, exactly as this call used to.
+    if (err instanceof Error && "body" in err && "status" in err) {
+      err.message = err.body.error || "Web login request failed.";
+    }
+    throw err;
+  }
 }
 
 function isolatedPageUrl(value) {

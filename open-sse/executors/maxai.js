@@ -5,7 +5,7 @@ import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 import { resolveMaxaiCredential } from "./maxaiCredentials.js";
 import { accessTokenExpiry, renewMaxaiSession } from "../services/providerParity/native-maxai-session/index.js";
 

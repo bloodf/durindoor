@@ -14,7 +14,7 @@
  *
  * Ported from OmniRoute open-sse/executors/gemini-web/domReply.ts. MIT.
  */
-import { isFunction } from "../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../utils/typeChecks.js";
 
 const SUBMIT_CONFIRM_MS = 5000;
 const SUBMIT_POLL_MS = 250;

@@ -6,7 +6,7 @@ import { applyOpenRouterRouting } from "../../services/openrouterRouting.js";
 // chat/completions endpoint") is synthesized through the dedicated
 // /audio/speech endpoint instead.
 import { Buffer } from "node:buffer";
-import { isNumber, isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "../../utils/typeChecks.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 const TTS_CFG = PROVIDER_MEDIA["openrouter"]?.ttsConfig || {};

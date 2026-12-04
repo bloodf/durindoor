@@ -8,7 +8,7 @@ import { OPENAI_BLOCK, OPENAI_FINISH, ROLE } from "../translator/schema/index.js
 import { readBoundedResponseText } from "../utils/error.js";
 import { interactionEvent, mapInteractionEvents } from "../utils/interactionEvents.js";
 import { SSE_DONE, SSE_HEADERS } from "../utils/sseConstants.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const streamError = { error: { message: "Gemini Interactions failed or ended before completion", type: "upstream_error" } };
 

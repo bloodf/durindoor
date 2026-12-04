@@ -30,11 +30,10 @@ import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } 
 import { getConcurrencyLimit } from "../services/concurrencyGate.js";
 import { settleProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { applyClaudeResponseModelEcho, applyResponseModelEcho, resolveClaudeEchoModel, resolveResponsesEchoModel } from "../services/responseModelEcho.js";
-import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
 import { routeProviderResponse } from "./chatCore/responseRouting.js";
-import { dispatchProviderRequest } from "./chatCore/providerDispatch.js";
+import { dispatchProviderRequest, isSyntxProvider } from "./chatCore/providerDispatch.js";
 import { acceptRequestsStream, resolveStreamFlag } from "./chatCore/streamFlag.js";
 import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
@@ -54,14 +53,13 @@ import { resolveOllamaLocalHost } from "../config/providers.js";
 import { getOpenRouterModelCapabilities } from "../services/catalogs/openrouterCatalog.js";
 import { estimateTokens, countInputTokens } from "./countTokensCore.js";
 import { runCompressionStage } from "../services/compression/stage.js";
-import { resolveCompressionConfig } from "../../src/shared/utils/compressionConfig.js";
 import { applyResponseMasking } from "../services/responseMasking.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isOpencodeGoProvider, normalizeOpencodeMimoEffort, restoreOpencodeMimoEffort, stripBooleanReasoning } from "../services/opencodeReasoningSanitizer.js";
 import { startTrace, record, finishTrace } from "./chatCore/proxyTimeline.js";
 
-import { isBoolean, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../utils/typeChecks.js";
 
 // A rejected redispatch with one of these says something about the dispatched key.
 const CREDENTIAL_REJECTION_STATUSES = new Set([
@@ -335,9 +333,11 @@ function buildChatProxyOptions(credentials) {
  * @param {object} [options.executorOverride] - Server-bound executor for a scoped dispatch.
  * @param {string} options.sourceFormatOverride - Override detected source format (e.g. "openai-responses")
  * @param {import("./chatCore/runtime.js").ChatCoreRuntime} options.runtime - Required host
- *   bindings for persistence, settings, timeout resolution and the request log line.
- *   There is no default and no fallback: `assertChatCoreRuntime` rejects the call
- *   before any side effect when a member is missing.
+ *   bindings for persistence, settings, timeout resolution, the request log line
+ *   and the two app policy ports (`resolveCompressionConfig`,
+ *   `resolveProviderPrefix`). There is no default and no fallback:
+ *   `assertChatCoreRuntime` rejects the call before any side effect when a
+ *   member is missing.
  */
 
 /**
@@ -647,7 +647,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   ({ rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
     headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
     pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
-    compressionFidelityGate, compressionAdaptive } = resolveCompressionConfig({
+    compressionFidelityGate, compressionAdaptive } = runtime.resolveCompressionConfig({
     rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
     headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
     pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
@@ -874,7 +874,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     // prefix so the log matches the model id the client sent and the one the
     // dashboard advertises. Display only: routing and upstream dispatch still
     // use the provider id.
-    const displayProvider = resolveProviderPrefix({
+    const displayProvider = runtime.resolveProviderPrefix({
       providerId: provider,
       providerSpecificData: credentials?.providerSpecificData
     });
@@ -1228,6 +1228,18 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   let { providerResponse } = dispatch;
   const { finalBody, terminalProvenance, providerResponseFormat, claudeFast, executeProvider } = dispatch;
   const { getLatestProviderAttemptStartedAt } = dispatch;
+  // SYNTX returns its 200 only after its paid generate was accepted, and marks that
+  // result request-scoped. This flag is read from that executor result only, never
+  // from the client body or headers. A success keeps its bytes and status and gets
+  // only the private `acceptedTurnScoped` flag, so an abort while the account loop
+  // still holds the 200 stays request-terminal. A failure or abort after the 200
+  // (buffered body read, stream handling) carries `claudeRequestScoped`, so no
+  // sibling account, outer transient retry or combo member sends the turn again.
+  const syntxAcceptedTurn = isSyntxProvider(provider) && dispatch.claudeRequestScoped === true;
+  const markSyntxAcceptedTurn = (result) => {
+    if (!syntxAcceptedTurn || !result) return result;
+    return result.success ? { ...result, acceptedTurnScoped: true } : { ...result, claudeRequestScoped: true };
+  };
 
   // Antigravity/AGY empty-stream guard — oh-my-pi parity: bytes (thinking included)
   // stream to the client live; emptiness is judged per upstream attempt and an
@@ -1413,7 +1425,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // the result. The cookie accounting flags are read through getters because the
   // stream can still complete them, and the streaming abandon hook is handed
   // back so the disconnect/error callbacks above can finalize the placeholder row.
-  return await routeProviderResponse({
+  return markSyntxAcceptedTurn(await routeProviderResponse({
     runtime,
     sharedCtx,
     providerResponse,
@@ -1447,7 +1459,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     getSelectedAccepted: () => selectedAccepted,
     getCookieCompleted: () => cookieCompleted,
     setAbandonStreamingDetail: (abandon) => { abandonStreamingDetail = abandon; },
-  });
+  }));
 }
 
 // Minimal Claude message the auto-mode classifier parses as ALLOW. Newer

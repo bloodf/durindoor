@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import trustedrouter from "./registry/trustedrouter.js";
 
 /** Discovery is authoritative locally, so retain the curated embedding catalog. */

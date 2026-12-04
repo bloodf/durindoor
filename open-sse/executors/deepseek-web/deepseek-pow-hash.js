@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 // Ported from cheaper-inference/OmniRoute (MIT), 4265bb2ad5477450a07d3a43ea33a62c6c874878
 // Source: open-sse/lib/deepseek-pow-hash.js; see LICENSE.omniroute.
 // Clean-room reference derived from NIST FIPS 202, Algorithms 1-9. FIPS SHA3-256

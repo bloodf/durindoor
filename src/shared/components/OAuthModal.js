@@ -16,6 +16,7 @@ import {
   oauthProxySelection
 } from "@/shared/utils/oauthFlowLifecycle";
 import { parseOAuthResponse, oauthResponseError } from "@/shared/utils/oauthResponse";
+import api from "@/shared/utils/api";
 import { buildOAuthRedirectUri } from "@/lib/oauth/redirectUri";
 
 const DEVICE_CODE_PROVIDERS = new Set([
@@ -47,10 +48,29 @@ function errorMessage(error, fallback = "Authentication failed") {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/**
+ * Read an OAuth JSON reply.
+ *
+ * Residual raw transport: this payload contract belongs to the neighboring
+ * `oauthResponse.js` module, which also renders the plain-text body a proxy
+ * or tunnel can return on an HTTP error. The shared client drops a body it
+ * cannot parse, so the OAuth calls that surface that text keep their own
+ * transport instead of losing the message.
+ */
 async function readJson(response) {
   const data = await parseOAuthResponse(response);
   if (!response.ok) throw new Error(oauthResponseError(response, data));
   return data;
+}
+
+/**
+ * A rejected reply carries the shared client's parsed body; a transport or
+ * abort failure carries no body and must keep propagating instead of turning
+ * into an empty successful read.
+ */
+function httpErrorBody(error) {
+  if (!error || !Object.hasOwn(error, "body")) throw error;
+  return error.body;
 }
 
 /**
@@ -138,15 +158,13 @@ export default function OAuthModal({
       const timeout = setTimeout(() => controller.abort(), 5_000);
       try {
         const action = FIXED_PORT_PROVIDERS.has(flow.provider) ? "stop-proxy" : "cancel";
-        await fetch(`/api/oauth/${flow.provider}/${action}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            flowId: flow.flowId,
-            state: flow.expectedState
-          }),
-          signal: controller.signal
-        });
+        // The stop reply is never read: the shared client normalizes the
+        // transport and a rejected reply is swallowed below, exactly like the
+        // previous inline fetch.
+        await api.post(`/api/oauth/${flow.provider}/${action}`, {
+          flowId: flow.flowId,
+          state: flow.expectedState
+        }, { signal: controller.signal });
       } catch {
 
 
@@ -181,6 +199,7 @@ export default function OAuthModal({
   const exchangeClaimedCallback = useCallback(async (flow, code, state, endpoint = "exchange") => {
     const lifecycle = lifecycleRef.current;
     try {
+      // Residual raw POST: this payload contract belongs to oauthResponse.js.
       const response = await fetch(`/api/oauth/${flow.provider}/${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,6 +240,7 @@ export default function OAuthModal({
     while (lifecycle.isActive(flow) && Date.now() < deadline) {
       if (!(await lifecycle.wait(flow, interval * 1000))) return;
       try {
+        // Residual raw POST: this payload contract belongs to oauthResponse.js.
         const response = await fetch(`/api/oauth/${flow.provider}/poll`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -252,6 +272,7 @@ export default function OAuthModal({
     for (let attempt = 0; attempt < 200 && lifecycle.isActive(flow); attempt += 1) {
       if (!(await lifecycle.wait(flow, 1500))) return;
       try {
+        // Residual raw POST: this payload contract belongs to oauthResponse.js.
         const response = await fetch(`/api/oauth/${flow.provider}/poll-status`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -313,6 +334,7 @@ export default function OAuthModal({
           ...(flow.provider === "codex" ?
           { codexFingerprintMode: options.codexFingerprintMode } : null)
         };
+        // Residual raw POST: this payload contract belongs to oauthResponse.js.
         const response = await fetch(`/api/oauth/${flow.provider}/device-code`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -331,15 +353,27 @@ export default function OAuthModal({
         return;
       }
 
-      const modeResponse = await fetch("/api/deployment-mode", { cache: "no-store", signal: flow.controller.signal });
+      // The hosted flag is an optional read: a rejected or unusable reply
+      // keeps the local flow. `defaultHeaders: false` keeps the bare read and
+      // `skipErrorBody: true` leaves a rejected body unread, so only the status
+      // decides. A transport or abort failure carries no body and keeps
+      // propagating instead of becoming a local flow.
+      const mode = await api
+        .get("/api/deployment-mode", {
+          cache: "no-store",
+          defaultHeaders: false,
+          skipErrorBody: true,
+          signal: flow.controller.signal
+        })
+        .catch(httpErrorBody);
       // Hosted mode is opt-in: anything but an explicit `hosted: true` keeps
       // the local flow. Server routes enforce hosted restrictions themselves.
-      const mode = modeResponse.ok ? await modeResponse.json().catch(() => null) : null;
       const hosted = mode?.hosted === true;
       const appPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
       // Claude uses Anthropic's registered manual-code callback, not the
       // dashboard origin. Other hosted providers use the public dashboard URL.
       const redirectUri = buildOAuthRedirectUri(window.location, flow.provider, hosted);
+      // Residual raw POST: this payload contract belongs to oauthResponse.js.
       const response = await fetch(`/api/oauth/${flow.provider}/authorize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -374,6 +408,7 @@ export default function OAuthModal({
       let fixedProxyActive = false;
       let serverSide = false;
       if (!hosted && FIXED_PORT_PROVIDERS.has(flow.provider) && (flow.provider !== "codex" || browserIsLoopback)) {
+        // Residual raw POST: this payload contract belongs to oauthResponse.js.
         const proxyResponse = await fetch(`/api/oauth/${flow.provider}/start-proxy`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -560,6 +595,7 @@ export default function OAuthModal({
   const listGrokAccounts = async () => {
     setError(null);
     try {
+      // Residual raw POST: this payload contract belongs to oauthResponse.js.
       const response = await fetch("/api/oauth/grok-cli/import-token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -578,6 +614,7 @@ export default function OAuthModal({
   const importGrokAccount = async () => {
     setError(null);
     try {
+      // Residual raw POST: this payload contract belongs to oauthResponse.js.
       const response = await fetch("/api/oauth/grok-cli/import-token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

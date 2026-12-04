@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useEffect, useRef } from "react";
 import { CardSkeleton } from "@/shared/components";
@@ -33,6 +34,19 @@ import { createSettingsQueue } from "@/app/(dashboard)/dashboard/providers/workf
 
 // Validate combo name: only a-z, A-Z, 0-9, -, _
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
+
+// Shared-client HTTP failures carry status and body; parse and network errors do not.
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
+
+/**
+ * True when the delete was accepted, false on an HTTP rejection; network errors still throw.
+ * Restored status-only raw fetch: the response body is never read, so a 2xx whose body
+ * never settles (or is unreadable) still completes, and only `res.ok` decides the outcome.
+ */
+const deleteCombo = async (id) => {
+  const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
+  return res.ok;
+};
 
 export default function CombosPage() {
   const [combos, setCombos] = useState([]);
@@ -95,12 +109,10 @@ export default function CombosPage() {
     const label = source === "cursor" ? "Cursor Default" : "Claude Default";
     setPresetLoading(source);
     try {
-      const previewRes = await fetch(`/api/combos/presets?source=${source}`);
-      const preview = await previewRes.json();
-      if (!previewRes.ok) {
-        alert(preview.error || `Failed to preview ${label}`);
-        return;
-      }
+      // Every status is parsed strictly, 204/205 included.
+      const preview = await api.get(`/api/combos/presets?source=${source}`, {
+        defaultHeaders: false, strictJson: true, parseEmptyJson: true,
+      });
 
       const toCreate = preview.toCreate ?? (preview.items || []).filter((i) => !i.exists).length;
       const toSkip = preview.toSkip ?? (preview.items || []).filter((i) => i.exists).length;
@@ -124,19 +136,16 @@ export default function CombosPage() {
         onConfirm: async () => {
           setConfirmState((prev) => prev ? { ...prev, pending: true, error: "" } : null);
           try {
-            const res = await fetch("/api/combos/presets", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ source }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-              alert(data.error || `Failed to generate ${label}`);
-              return;
-            }
+            await api.post("/api/combos/presets", { source }, { strictJson: true, parseEmptyJson: true });
             await fetchData();
             setConfirmState(null);
           } catch (error) {
+            // An HTTP error with a non-null body keeps the dialog pending; a null body,
+            // parse or network failure takes the reset path below.
+            if (isHttpError(error) && error.body != null) {
+              alert(error.body.error || `Failed to generate ${label}`);
+              return;
+            }
             console.log(`Error generating ${label}:`, error);
             alert(`Failed to generate ${label}`);
             setConfirmState((prev) => prev ? { ...prev, pending: false } : null);
@@ -144,6 +153,10 @@ export default function CombosPage() {
         },
       });
     } catch (error) {
+      if (isHttpError(error) && error.body != null) {
+        alert(error.body.error || `Failed to preview ${label}`);
+        return;
+      }
       console.log(`Error previewing ${label}:`, error);
       alert(`Failed to preview ${label}`);
     } finally {
@@ -155,8 +168,10 @@ export default function CombosPage() {
   // Optional metadata: a failure just leaves the badges off.
   const fetchPrunedCombos = async () => {
     try {
-      const res = await fetch("/api/models/auto-sync", { cache: "no-store" });
-      const data = res?.ok ? await res.json() : null;
+      // An HTTP error body is never read.
+      const data = await api.get("/api/models/auto-sync", {
+        cache: "no-store", defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody: true,
+      });
       setPrunedCombos(data?.prunedReferences?.combos || {});
     } catch {
       setPrunedCombos({});
@@ -167,6 +182,9 @@ export default function CombosPage() {
     const readVersion = strategyVersion.current;
     setLoadError("");
     try {
+      // The three reads stay on raw fetch: the shared client cannot separate headers from
+      // the body. Here every request must settle (so a network rejection wins) before
+      // bodies are read one at a time, and the groups body is read only on success.
       const [combosRes, providersRes, settingsRes, groupsRes] = await Promise.all([
         fetch("/api/combos"),
         fetch("/api/providers"),
@@ -202,6 +220,9 @@ export default function CombosPage() {
     }
   };
 
+  // Create and update stay on raw fetch: a malformed error body shows the fixed label while
+  // a literal null body reports "Network error". The shared client's mutations return a null
+  // body for both unless strict, and strict would also reject an unread success body.
   const handleCreate = async (data) => {
     try {
       setOperationError("");
@@ -268,15 +289,12 @@ export default function CombosPage() {
       onConfirm: async () => {
         setConfirmState((prev) => prev ? { ...prev, pending: true, error: "" } : null);
         try {
-          const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
-          if (res.ok) {
-            if (combo?.name) {
-              await persistComboStrategies((current) => pruneStrategiesForNames([combo.name], current));
-            }
-            setCombos((prev) => prev.filter((c) => c.id !== id));
-            setSelectedIds((prev) => prev.filter((x) => x !== id));
+          if (!(await deleteCombo(id))) throw new Error("Could not delete combo. Try again.");
+          if (combo?.name) {
+            await persistComboStrategies((current) => pruneStrategiesForNames([combo.name], current));
           }
-          if (!res.ok) throw new Error("Could not delete combo. Try again.");
+          setCombos((prev) => prev.filter((c) => c.id !== id));
+          setSelectedIds((prev) => prev.filter((x) => x !== id));
           setOperationMessage(`Deleted ${combo?.name || "combo"}`);
           setConfirmState(null);
         } catch (error) {
@@ -302,10 +320,8 @@ export default function CombosPage() {
         try {
           const ids = selectedCombos.map((c) => c.id);
           const names = selectedCombos.map((c) => c.name);
-          const results = await Promise.all(
-            ids.map((id) => fetch(`/api/combos/${id}`, { method: "DELETE" }))
-          );
-          const deleted = ids.filter((id, index) => results[index].ok);
+          const results = await Promise.all(ids.map(deleteCombo));
+          const deleted = ids.filter((id, index) => results[index]);
           const deletedNames = selectedCombos.filter((combo) => deleted.includes(combo.id)).map((combo) => combo.name);
           const failed = results.length - deleted.length;
           await persistComboStrategies((current) => pruneStrategiesForNames(deletedNames, current));

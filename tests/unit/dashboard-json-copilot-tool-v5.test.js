@@ -208,6 +208,31 @@ describe("copilot card best-effort model save", () => {
     expect(button("Apply").disabled).toBe(false);
   });
 
+  // The save is fire-and-forget (onClose discards its promise), so the original contract is the
+  // header boundary: once fetch resolves the save is done and the reply body is never consumed.
+  // A body read here would park the save forever on a slow or endless reply stream.
+  it.each([200, 500])("finishes at the headers (%i) without ever reading the reply body", async (status) => {
+    const reads = { count: 0 };
+    const never = () => { reads.count += 1; return new Promise(() => {}); };
+    const headersOnly = {
+      ok: status < 400, status, headers: new Headers(JSON_HEADERS),
+      json: never, text: never, arrayBuffer: never, blob: never, formData: never,
+      clone: () => { reads.count += 1; return headersOnly; },
+      get body() { reads.count += 1; return new ReadableStream(); },
+      get bodyUsed() { return false; },
+    };
+    await mountReady();
+    queues.POST.push(() => Promise.resolve(headersOnly));
+    await click("stub close");
+    expect(settingsCalls()).toEqual([[URL_SETTINGS, { method: "POST", headers: JSON_HEADERS, body: SAVE_BODY }]]);
+    expect(reads.count).toBe(0);
+    expect(log).not.toHaveBeenCalled();
+    expect(button("Apply").disabled).toBe(false);
+    queues.POST.push(reply({ message: "applied after save" })); queues.GET.push(reply(CONFIGURED));
+    await click("Apply");
+    expect(text()).toContain("applied after save");
+  });
+
   it("logs only a transport failure", async () => {
     await mountReady();
     queues.POST.push(offline);

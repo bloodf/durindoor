@@ -38,7 +38,7 @@ import {
   resolveMinimaxCodeRetries,
   resolveMinimaxCodeTimeoutMs,
 } from "../services/minimaxCodeBudget.js";
-import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../utils/typeChecks.js";
 
 export const MINIMAX_CODE_OPT_IN_KEY = "enableSessionDispatch";
 /** Error code of an attempt that may have been accepted upstream; never replayed. */

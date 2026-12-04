@@ -5,7 +5,7 @@ import goProvider from "../providers/registry/opencode-go.js";
 import { DefaultExecutor } from "./default.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { floorResponsesOutputCap } from "../translator/concerns/paramSupport.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { readToolStrict } from "../translator/concerns/toolStrict.js";
 import { MAX_TOOL_NAME_LEN } from "../config/appConstants.js";

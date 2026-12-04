@@ -8,6 +8,19 @@ import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Textarea from "@/shared/ui/components/Textarea.jsx";
+import api from "@/shared/utils/api.js";
+
+/** Replies that must be JSON: empty, 204/205 and malformed bodies reject instead of reading as null. */
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Return the body of a non-OK reply so each call site keeps its own status handling.
+ * The shared client sets `body` on HTTP errors only; network and parse errors are rethrown.
+ */
+function httpErrorBody(err) {
+  if (!err || !Object.hasOwn(err, "body")) throw err;
+  return err.body;
+}
 
 /**
  * Cursor Auth Modal
@@ -34,16 +47,20 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     setWindowsManual(false);
 
     try {
-      const modeResponse = await fetch("/api/deployment-mode", { cache: "no-store" });
       // Hosted mode is opt-in: only an explicit `hosted: true` disables
       // auto-import here. The server guard still rejects it when hosted.
-      const mode = modeResponse.ok ? await modeResponse.json().catch(() => null) : null;
+      // A non-OK reply is not read and a malformed one is null; network failures reject.
+      const mode = await api
+        .get("/api/deployment-mode", { cache: "no-store", defaultHeaders: false, skipErrorBody: true })
+        .catch(httpErrorBody);
       if (mode?.hosted === true) {
         setAutoDetectError("Auto-import is local-only. Enter your access token and machine ID below.");
         return;
       }
-      const res = await fetch("/api/oauth/cursor/auto-import");
-      const data = await res.json();
+      // The route's JSON is rendered whatever the status.
+      const data = await api
+        .get("/api/oauth/cursor/auto-import", { ...STRICT_JSON, defaultHeaders: false })
+        .catch(httpErrorBody);
 
       if (data.found) {
         setAccessToken(data.accessToken);
@@ -71,11 +88,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
       const sessionId = loginSessionRef.current;
       loginSessionRef.current = null;
       if (sessionId) {
-        void fetch("/api/oauth/cursor/login/cancel", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId })
-        }).catch(() => {});
+        void api.post("/api/oauth/cursor/login/cancel", { sessionId }).catch(() => {});
       }
       setAccessToken("");
       setMachineId("");
@@ -105,21 +118,15 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     setAutoDetectError(null);
 
     try {
-      const res = await fetch("/api/oauth/cursor/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await api
+        .post("/api/oauth/cursor/import", {
           accessToken: accessToken.trim(),
           machineId: machineId.trim(),
           ...(refreshToken.trim() ? { refreshToken: refreshToken.trim() } : null),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Import failed");
-      }
+        }, STRICT_JSON)
+        .catch((err) => {
+          throw new Error(httpErrorBody(err).error || "Import failed");
+        });
 
       onSuccess?.();
       onClose();
@@ -134,32 +141,31 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
     const sessionId = loginSessionRef.current;
     loginSessionRef.current = null;
     if (!sessionId) return;
-    await fetch("/api/oauth/cursor/login/cancel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId })
-    }).catch(() => {});
+    await api.post("/api/oauth/cursor/login/cancel", { sessionId }).catch(() => {});
   };
 
   const startIdeLogin = async () => {
     setLoginBusy(true);
     setError(null);
     try {
-      const started = await fetch("/api/oauth/cursor/login/start", { method: "POST" });
-      const session = await started.json();
-      if (!started.ok || !session.sessionId || !session.loginUrl) throw new Error(session.error || "Could not start Cursor login");
+      const startFailure = (body) => new Error(body.error || "Could not start Cursor login");
+      // Bodyless POST. A non-OK reply fails even if it carries a session.
+      const session = await api
+        .post("/api/oauth/cursor/login/start", undefined, { ...STRICT_JSON, defaultHeaders: false })
+        .catch((err) => {
+          throw startFailure(httpErrorBody(err));
+        });
+      if (!session.sessionId || !session.loginUrl) throw startFailure(session);
       loginSessionRef.current = session.sessionId;
       window.open(session.loginUrl, "_blank", "noopener,noreferrer");
       const deadline = Date.now() + (session.expiresInSeconds || 60) * 1000;
       while (loginSessionRef.current === session.sessionId && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         if (loginSessionRef.current !== session.sessionId) return;
-        const polled = await fetch("/api/oauth/cursor/login/poll", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: session.sessionId })
-        });
-        const body = await polled.json();
+        // The poll outcome comes from the body, not the status.
+        const body = await api
+          .post("/api/oauth/cursor/login/poll", { sessionId: session.sessionId }, STRICT_JSON)
+          .catch(httpErrorBody);
         if (body.status === "pending") continue;
         if (body.status === "ok" || body.success) {
           loginSessionRef.current = null;

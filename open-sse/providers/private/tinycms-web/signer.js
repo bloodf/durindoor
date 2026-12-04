@@ -5,7 +5,7 @@
 // DOM shims live in tinycmsDomMocks.ts — never alias `window` to the Node
 // global. See that file for why `g.window = g` without `location` poisons
 // Next.js SSR (`getLocationOrigin`) for the rest of the process lifetime.
-import { isFunction, isString, isUndefined } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isString, isUndefined } from "../../../utils/typeChecks.js";
 import { setupDomMocks, withTinyCmsDomMocks, withTinyCmsDomMocksAsync } from "./domMocks.js";
 
 export { setupDomMocks };

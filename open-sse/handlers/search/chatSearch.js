@@ -8,7 +8,7 @@ import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 import { mediaAccounting } from "../mediaAccounting.js";
 
 // Default search model + endpoint derive from registry searchViaChat (single source)
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 const searchModel = (id) => PROVIDER_MEDIA[id]?.searchViaChat?.defaultModel;
 const searchEndpoint = (id, model) =>
 (PROVIDER_MEDIA[id]?.searchViaChat?.endpoint || "").replace("{model}", model || "");

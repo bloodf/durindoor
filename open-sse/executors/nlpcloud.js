@@ -2,7 +2,7 @@
 // 2c4aa9e9af21e2ad27440c4c478c10282154a596 (MIT). The NLP Cloud chatbot
 // endpoint uses input/context/history and returns response or streamed text.
 import { randomUUID } from "node:crypto";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { BaseExecutor } from "./base.js";
 import { ROLE, OPENAI_BLOCK } from "../translator/schema/index.js";
 import { createExecutorSender } from "./sendRequest.js";

@@ -20,7 +20,7 @@ import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { RENDERHOUR_SPEECH_MODEL_IDS } from "../../providers/registry/renderhour.js";
 import { assertRenderHourTask, downloadRenderHourFile, runRenderHourMediaJob } from "../../services/renderhour/media.js";
 import { RENDERHOUR_MAX_MEDIA_OUTPUTS, RENDERHOUR_REQUEST_TIMEOUT_MS } from "../../services/renderhour/job.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const FORMAT = {
   "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",

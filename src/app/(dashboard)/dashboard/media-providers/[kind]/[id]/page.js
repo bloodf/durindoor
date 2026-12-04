@@ -30,12 +30,17 @@ export default function MediaProviderDetailPage() {
   const handleDeleteCustom = async () => {
     setDeleteError("");
     try {
-      await api.del(`/api/provider-nodes/${id}`, { defaultHeaders: false });
-      router.push(`/dashboard/media-providers/${kind}`);
+      // Kept on fetch: success navigates at the response headers without reading the unused body.
+      // A rejection shows only the parsed body's `error` field; malformed/null bodies use the fallback.
+      const res = await fetch(`/api/provider-nodes/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        router.push(`/dashboard/media-providers/${kind}`);
+      } else {
+        const error = await res.json().catch(() => ({}));
+        setDeleteError(error?.error || "Failed to delete custom embedding node");
+      }
     } catch (error) {
-      // An HTTP rejection carries `body`: show only its `error` field, never the status text.
-      const message = error.body === undefined ? error.message : error.body?.error;
-      setDeleteError(message || "Failed to delete custom embedding node");
+      setDeleteError(error.message || "Failed to delete custom embedding node");
     } finally {
       setShowDeleteConfirm(false);
     }

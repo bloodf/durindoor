@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 // Share the executor’s isolated-home validation with automatic routing readiness.
 export function isolatedHome({ env = process.env, fs: fsApi = fs } = {}) {

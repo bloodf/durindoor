@@ -25,7 +25,7 @@
 import { createHash } from "node:crypto";
 import { getProviderValidationGuard, guardedProbeFetch } from "../utils/outboundUrlGuard.js";
 import { hasMediaBlocks } from "../translator/concerns/modality.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 
 const TTL_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 3000;

@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // Only the separately protected operator setting is consulted; legacy strategy
 // fields are deliberately inert. Return a fresh list for each routing branch.

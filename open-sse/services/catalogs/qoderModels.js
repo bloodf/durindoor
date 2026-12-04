@@ -21,7 +21,7 @@ import {
   qoderModelListUrl } from
 "../../shared/qoder/constants.js";
 import { createCatalogCache } from "./catalogCache.js";
-import { isFunction, isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject } from "../../utils/typeChecks.js";
 
 const FETCH_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour

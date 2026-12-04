@@ -1,5 +1,5 @@
 import { createSseFrameReader } from "../../utils/sseFrames.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { InnerAiWebError, malformedReply } from "./errors.js";
 
 const QUOTA_EVENTS = {

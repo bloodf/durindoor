@@ -8,7 +8,7 @@
  */
 import REGISTRY from "../registry/index.js";
 import { deriveModelName } from "./namePatterns.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 function findProvider(providerId, outputAlias) {
   return REGISTRY.find((provider) =>

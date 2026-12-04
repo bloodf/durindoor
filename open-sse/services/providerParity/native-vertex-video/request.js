@@ -16,7 +16,7 @@
 // never forwards an image, so image-to-video and any other media input is
 // refused instead of being silently dropped. Only one video is generated.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { VERTEX_VIDEO_ASPECT_RATIOS, VERTEX_VIDEO_MODEL_IDS, vertexVideoModel } from "./config.js";
 
 // Media inputs the source handler never forwards.

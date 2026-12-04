@@ -23,7 +23,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   FISH_AUDIO_DEFAULT_TTS_MODEL, FISH_AUDIO_FORMATS, FISH_AUDIO_LATENCY, FISH_AUDIO_MAX_AUDIO_BYTES,
   FISH_AUDIO_MAX_REFERENCE_ID_LENGTH, FISH_AUDIO_MAX_REFERENCE_IDS, FISH_AUDIO_MAX_TTS_REQUEST_BYTES,

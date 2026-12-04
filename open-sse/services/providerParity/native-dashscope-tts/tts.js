@@ -39,7 +39,7 @@ import { guardedProbeFetch } from "../../../utils/outboundUrlGuard.js";
 import { createErrorResult } from "../../../utils/error.js";
 import { alibabaVideoResultUrl } from "../../alibabaVideo/job.js";
 import { fetchPublic } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DASHSCOPE_TTS_DEFAULT_MODEL, DASHSCOPE_TTS_DEFAULT_VOICE, DASHSCOPE_TTS_DOWNLOAD_TIMEOUT_MS, DASHSCOPE_TTS_MAX_AUDIO_BYTES,
   DASHSCOPE_TTS_MAX_ENVELOPE_BYTES, DASHSCOPE_TTS_MAX_REQUEST_BYTES, DASHSCOPE_TTS_MODELS, DASHSCOPE_TTS_PROVIDER_ID,

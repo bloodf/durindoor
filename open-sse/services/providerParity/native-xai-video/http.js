@@ -7,7 +7,7 @@ import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } fr
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown } from "../../../handlers/imageProviders/_base.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { XAI_AUTH_HEADER, XAI_AUTH_SCHEME, XAI_ORIGIN, XAI_PROVIDER_ID } from "./config.js";
 

@@ -172,8 +172,9 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
     setLoad(`load-${stepId}`, false);
   };
 
-  // Best-effort capture: neither the result nor a failure affects the flow.
-  const save = (file, content) => post("/api/translator/save", { file, content }).catch(() => {});
+  // Best-effort capture: neither the result nor a failure affects the flow. Raw fetch, so
+  // the unused response body is never read; only a transport rejection is swallowed.
+  const save = (file, content) => fetch("/api/translator/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file, content }) }).catch(() => {});
 
   const handleToOpenAI = async () => {
     setLoad("toOpenAI", true);

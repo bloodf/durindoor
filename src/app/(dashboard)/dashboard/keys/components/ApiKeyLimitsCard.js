@@ -8,6 +8,7 @@ import { formatNumber, formatUsd, meterBarClass } from "@/app/(dashboard)/dashbo
 import { KEY_USAGE_POLL_MS } from "@/app/(dashboard)/dashboard/endpoint/endpointConstants";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import Button from "@/shared/ui/components/Button.jsx";
+import api from "@/shared/utils/api.js";
 
 function formatReset(resetAt) {
   if (!resetAt) return "Rolling 60s";
@@ -60,6 +61,23 @@ function LimitRow({ row }) {
 
 LimitRow.propTypes = { row: PropTypes.object.isRequired };
 
+// A bare same-origin GET. Successful bodies (204/205 too) must be JSON; error bodies are never read.
+const READ_OPTIONS = { cache: "no-store", defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true, skipErrorBody: true };
+
+/**
+ * One of the card's two paired reads. A transport failure rejects at once. An HTTP
+ * status or an unreadable body resolves as `error`, so it cannot end the refresh
+ * while the other read is still waiting for its response. The shared client reads
+ * each body as its response arrives.
+ */
+const readLimits = (url) => api.get(url, READ_OPTIONS).then(
+  (body) => ({ body }),
+  (error) => {
+    if (error.status === undefined && error.name !== "SyntaxError") throw error;
+    return { error };
+  },
+);
+
 /** Keys-page card: each key's configured limits, used and remaining. */
 export default function ApiKeyLimitsCard() {
   const [keys, setKeys] = useState(null);
@@ -73,13 +91,14 @@ export default function ApiKeyLimitsCard() {
     let cancelled = false;
     const load = async () => {
       try {
-        const [keysRes, usageRes] = await Promise.all([
-          fetch("/api/keys", { cache: "no-store" }),
-          fetch("/api/keys/usage", { cache: "no-store" }),
-        ]);
-        const keysData = keysRes.ok ? (await keysRes.json()).keys || [] : null;
-        const usageData = usageRes.ok ? (await usageRes.json()).usage || {} : null;
-        if (uiV5 && (!keysRes.ok || !usageRes.ok)) throw new Error("Unable to load API key limits");
+        const reads = await Promise.all([readLimits("/api/keys"), readLimits("/api/keys/usage")]);
+        // An unreadable body fails the whole refresh; an HTTP status only drops its own read.
+        for (const { error } of reads) if (error && error.status === undefined) throw error;
+        const [keysRead, usageRead] = reads;
+        // A JSON null body throws here instead of becoming an empty result.
+        const keysData = keysRead.error ? null : keysRead.body.keys || [];
+        const usageData = usageRead.error ? null : usageRead.body.usage || {};
+        if (uiV5 && (keysRead.error || usageRead.error)) throw new Error("Unable to load API key limits");
         if (cancelled) return;
         if (keysData) setKeys(keysData);
         if (usageData) setUsage(usageData);

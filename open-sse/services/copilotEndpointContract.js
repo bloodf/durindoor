@@ -23,7 +23,7 @@
  */
 
 import crypto from "crypto";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 export const COPILOT_ENDPOINT_CONTRACT_VERSION = 1;
 

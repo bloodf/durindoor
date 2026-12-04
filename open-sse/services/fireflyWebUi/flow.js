@@ -33,7 +33,7 @@ import { acquireProfile, assertConnectionId, resolveProfile } from "./profile.js
 import { GENERATION_LAUNCH_OPTIONS, launchOwnedContext, playwrightLauncher } from "./browser.js";
 import { detectArtifact, readOwnedArtifact } from "./artifact.js";
 import { defaultFireflyWebUiJournal } from "./journal.js";
-import { isFunction, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../../utils/typeChecks.js";
 
 const RESULT_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const MAX_MARKER_MATCHES = 20;

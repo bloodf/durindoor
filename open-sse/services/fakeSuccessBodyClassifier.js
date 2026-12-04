@@ -23,7 +23,7 @@
 //     fraction of it — a multi-paragraph answer that merely *mentions* the
 //     topic is long, and/or the phrase is a small fraction of it, so a real
 //     answer is never misclassified.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 
 const FAKE_SUCCESS_BODY_ALLOWLIST = new Set(["pollinations", "perplexity-web"]);

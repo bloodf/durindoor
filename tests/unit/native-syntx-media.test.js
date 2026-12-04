@@ -37,6 +37,7 @@ import { getTtsAdapter } from "../../open-sse/handlers/ttsProviders/index.js";
 import { getImageEditAdapter } from "../../open-sse/handlers/imageEditCore.js";
 import { handleSttCore } from "../../open-sse/handlers/sttCore.js";
 import { handleMusicGenerationCore } from "../../open-sse/handlers/musicGenerationCore.js";
+import { REGISTERED_UPSCALE_PROVIDERS } from "../../open-sse/handlers/imageUpscaleCore.js";
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import definition from "../../open-sse/providers/registry/syntx.js";
 import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
@@ -148,10 +149,56 @@ const generateCalls = (calls) => calls.filter((call) => call.url.includes("/gene
 const GATEWAY_KINDS = { image: "image", video: "video", tts: "speech", stt: "transcription", music: "music" };
 const sourceRows = (kind) => SYNTX_MEDIA_MODELS.filter((row) => row.kind === GATEWAY_KINDS[kind]);
 
+// The manifest's readiness record is a claim about the running gateway, not a
+// staging note: each registered operation must name a service kind the registry
+// declares, be dispatched to the module's own adapter under both ids, and serve
+// exactly the routes it lists. Upscale must stay unregistered everywhere the
+// gateway registers media: no kind, no config, no model row, no upscale adapter.
+const READINESS_DISPATCH = {
+  image: (id) => getImageAdapter(id) === staged.syntxImageAdapter,
+  imageEdit: (id) => getImageEditAdapter(id).edit === getImageEditAdapter("syntx").edit,
+  video: (id) => getVideoGenerationAdapter(id) === staged.syntxVideoAdapter,
+  speech: (id) => getTtsAdapter(id) === staged.syntxTtsAdapter,
+};
+const READINESS_MODEL = { image: "flux/flux-pro", imageEdit: "flux/flux-pro", video: "kling/kling-2.1", speech: "elevenlabs/eleven_turbo_v2", transcription: "transcribe", music: "suno/chirp-v4" };
+
 describe("source manifest", () => {
-  it("keeps the historical staging provenance", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+  it("records registration without live qualification at the pinned source", () => {
+    expect(REGISTRATION.status).toBe("registered-not-live-qualified");
+    expect(REGISTRATION.evidence).toMatch(/^synthetic source-shaped fixtures only; no live SYNTX request/);
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
+  });
+
+  it("each recorded operation's readiness matches the registry, dispatch identity and served routes", () => {
+    const operations = REGISTRATION.readiness.operations;
+    expect(Object.keys(operations).sort()).toEqual(Object.keys(REGISTRATION.modalities).sort());
+    const registered = Object.entries(operations).filter(([, op]) => op.state === "registered");
+    expect(registered.map(([name]) => name)).toEqual(["image", "imageEdit", "video", "speech", "transcription", "music"]);
+    expect(new Set(registered.map(([, op]) => op.serviceKind))).toEqual(new Set(definition.serviceKinds.filter((kind) => kind !== "llm")));
+    for (const [name, op] of registered) {
+      expect(definition.serviceKinds, name).toContain(op.serviceKind);
+      expect(PROVIDER_MODELS.stx.some((row) => row.kind === op.serviceKind && row.id === READINESS_MODEL[name]), name).toBe(true);
+      for (const id of ["syntx", "stx"]) {
+        if (READINESS_DISPATCH[name]) expect(READINESS_DISPATCH[name](id), `${name} ${id}`).toBe(true);
+        for (const route of op.routes) expect(mediaEndpointSupport(op.serviceKind, route, id, READINESS_MODEL[name]).supported, `${name} ${route}`).toBe(true);
+        for (const route of op.notServed ?? []) expect(mediaEndpointSupport(op.serviceKind, route, id, READINESS_MODEL[name]).supported, `${name} ${route}`).toBe(false);
+      }
+    }
+    // Transcription and music dispatch inside their cores, driven in "public registration" below.
+    expect(Object.keys(READINESS_DISPATCH).concat("transcription", "music").sort()).toEqual(registered.map(([name]) => name).sort());
+  });
+
+  it("keeps upscale unregistered: no service kind, config block, model row or upscale adapter under either id", () => {
+    expect(REGISTRATION.readiness.operations.upscale).toMatchObject({ state: "unregistered", serviceKind: null });
+    expect(definition.serviceKinds.some((kind) => /upscale/i.test(kind))).toBe(false);
+    expect(Object.keys(definition).some((key) => /upscale/i.test(key))).toBe(false);
+    expect(Object.keys(PROVIDER_MEDIA.syntx).some((key) => /upscale/i.test(key))).toBe(false);
+    for (const id of ["syntx", "stx"]) expect(REGISTERED_UPSCALE_PROVIDERS).not.toContain(id);
+    const ids = PROVIDER_MODELS.stx.map((row) => row.id);
+    for (const row of SYNTX_MEDIA_MODELS.filter((entry) => entry.kind === "upscale")) expect(ids).not.toContain(row.id);
+    // Only the docs point is not plain "done": it is published but not live qualified.
+    expect(REGISTRATION.integrationPoints.filter((point) => point.state !== "done").map((point) => point.file))
+      .toEqual(["docs/providers/syntx.mdx and docs/providers/catalog.mdx"]);
   });
 
   it("manifest model lists match the catalog for every kind, and upscale is handed to its owning unit", () => {

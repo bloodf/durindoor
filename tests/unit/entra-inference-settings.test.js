@@ -1,7 +1,8 @@
 /**
  * Entra inference settings route and service (#1113). The route, service, config
- * parser, dashboard guard and security-critical settings guard are real;
- * persistence and credential primitives are inert mocks. `next/headers`
+ * parser and dashboard guard are real; persistence and credential primitives are
+ * inert mocks.
+ * The security-critical settings guard is real as well; `next/headers`
  * cookies() mirrors the cookie of the request under test.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,14 +118,17 @@ describe.each([
     expect((await call({ host: "gateway.example", "x-9r-cli-token": "cli-proof" })).status).toBe(200);
   });
 
-  it("denies a credential-free loopback caller even when login is disabled", async () => {
+  it("applies the established loopback operator policy only when login is disabled", async () => {
     mocks.hasTrustedPeerHeaders.mockReturnValue(true);
     const local = { "x-9r-real-ip": "127.0.0.1", host: "localhost:20128", origin: "http://localhost:20128" };
     expect((await call(local)).status).toBe(401);
     store.requireLogin = false;
-    expect((await call(local)).status).toBe(401);
+    // requireLogin false alone no longer admits: a credential-free loopback
+    // caller is refused, and the loopback operator still needs a session.
+    expect((await call({ ...local })).status).toBe(401);
     expect(mocks.updateSettings).not.toHaveBeenCalled();
-    expect((await call({ ...local, session: true })).status).toBe(200);
+    local.session = true;
+    expect((await call(local)).status).toBe(200);
   });
 });
 

@@ -1,7 +1,7 @@
 import {
   PROVIDER_QUOTA_DEFAULTS } from
 "../../config/providerQuota.js";
-import { QUOTA_MAX_RETRY_DELAY_MS } from "../../../src/shared/constants/quota.js";
+import { QUOTA_MAX_RETRY_DELAY_MS } from "../../config/quotaVocabulary.js";
 import { isFunction, isString } from "../../utils/typeChecks.js";
 
 const HTTP_OUTCOMES = Object.freeze({

@@ -9,6 +9,7 @@ import Button from "@/shared/ui/components/Button";
 import Input from "@/shared/ui/components/Input";
 import OAuthModal from "./OAuthModal";
 import { isBrowser } from "../utils/typeChecks.js";
+import api from "../utils/api.js";
 
 const GITLAB_COM = "https://gitlab.com";
 
@@ -80,13 +81,17 @@ export default function GitLabAuthModal({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/oauth/gitlab/pat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: providerId, token: pat.trim(), baseUrl: baseUrl.trim() || GITLAB_COM })
+      // strictJson + parseEmptyJson: an unreadable, empty or 204/205 reply is a failure, never a connection.
+      await api.post(
+        "/api/oauth/gitlab/pat",
+        { provider: providerId, token: pat.trim(), baseUrl: baseUrl.trim() || GITLAB_COM },
+        { strictJson: true, parseEmptyJson: true }
+      ).catch((err) => {
+        // Only HTTP rejections carry a status; network and parse errors keep their own message.
+        if (err.status === undefined) throw err;
+        // A JSON `null` error body still fails on this property read instead of gaining a default.
+        throw new Error(err.body.error || "Authentication failed");
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Authentication failed");
       onSuccess?.();
       handleClose();
     } catch (err) {

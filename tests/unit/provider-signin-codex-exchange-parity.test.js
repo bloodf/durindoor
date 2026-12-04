@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { exchangeCodexCode } from "../../src/lib/oauth/providerParity/codex/index.js";
+import { exchangeCodexCode } from "../../open-sse/services/codexProtocol.js";
 import { codexWorkspaceFromMeta, requireCodexWorkspace } from "../../src/lib/oauth/codexWorkspace.js";
 import { normalizeCodexImportRecord } from "../../src/lib/oauth/codexImportRecord.js";
 import { createChatGptPlanProtocol, startChatGptPlanAuthorization } from "../../src/lib/oauth/chatgptPlanProtocol.js";

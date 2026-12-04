@@ -535,14 +535,21 @@ describe("dead Codex CLI service path", () => {
 // production slots it closes; the frozen manifest retains its staging label.
 describe("Codex parity exports and registered web slots", () => {
   it("lists exactly the exports the module provides", async () => {
-    const helper = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    const helper = await import("../../open-sse/services/codexProtocol.js");
     const registration = JSON.parse(readFileSync(new URL("../../src/lib/oauth/providerParity/codex/registration.json", import.meta.url), "utf8"));
     expect(Object.keys(helper).sort()).toEqual([...registration.exports].sort());
     expect(registration.status).toBe("staged");
   });
 
+  it("re-exports the core bindings through the app facade", async () => {
+    const core = await import("../../open-sse/services/codexProtocol.js");
+    const facade = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    expect(Object.keys(facade).sort()).toEqual(Object.keys(core).sort());
+    for (const name of Object.keys(core)) expect(facade[name], name).toBe(core[name]);
+  });
+
   it("adds prompt=login, on production authorize URLs", async () => {
-    const { withCodexAuthorizeDelta } = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    const { withCodexAuthorizeDelta } = await import("../../open-sse/services/codexProtocol.js");
     const { generateAuthData } = await import("../../src/lib/oauth/providers.js");
     const { authUrl } = await generateAuthData("codex", "http://localhost:1455/auth/callback", null, null);
     expect(new URL(authUrl).searchParams.get("prompt")).toBe("login");
@@ -553,7 +560,7 @@ describe("Codex parity exports and registered web slots", () => {
   });
 
   it("builds the form refresh both sources send, through production refresh", async () => {
-    const { buildCodexRefreshRequest } = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    const { buildCodexRefreshRequest } = await import("../../open-sse/services/codexProtocol.js");
     const omni = buildCodexRefreshRequest({ refreshToken: "rt", clientId: CLIENT_ID });
     expect(omni.url).toBe("https://auth.openai.com/oauth/token");
     expect(omni.init.headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
@@ -573,7 +580,7 @@ describe("Codex parity exports and registered web slots", () => {
   });
 
   it("reduces device poll failures to a fixed message, on the public route", async () => {
-    const { codexDevicePollError } = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    const { codexDevicePollError } = await import("../../open-sse/services/codexProtocol.js");
     expect(codexDevicePollError(500)).toEqual({
       error: "device_token_failed", error_description: "Codex device authorization failed (HTTP 500)",
     });
@@ -590,7 +597,7 @@ describe("Codex parity exports and registered web slots", () => {
   });
 
   it("fails unsupported login modes before any network call", async () => {
-    const { assertCodexLoginMode } = await import("../../src/lib/oauth/providerParity/codex/index.js");
+    const { assertCodexLoginMode } = await import("../../open-sse/services/codexProtocol.js");
     expect(assertCodexLoginMode()).toBe("browser");
     expect(assertCodexLoginMode("device")).toBe("device");
     for (const mode of ["siwc", "api_key", 1]) expect(() => assertCodexLoginMode(mode)).toThrow(/Unsupported/);

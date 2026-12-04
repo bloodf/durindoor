@@ -1,6 +1,8 @@
 # DurinDoor server and CLI, built from source with pinned inputs (x86_64-linux).
-# Two derivations: `durindoor-app` runs cli/scripts/build-cli.js; `durindoor`
-# installs that output with its production dependencies and wrappers.
+# The app is built by three derivations, one per opt-in stage of
+# cli/scripts/build-cli.js (compile, materialize, package; the last is exposed as
+# `durindoor-app`). `durindoor` installs that output with its production
+# dependencies and wrappers.
 #
 # Layout of $out/lib/durindoor mirrors the published npm package (cli/package.json
 # "files") plus the production dependencies an npm install would add:
@@ -93,78 +95,200 @@ assert lib.assertMsg deps.recorded
 assert lib.assertMsg (rootManifest.version == cliManifest.version)
   "package.json version ${rootManifest.version} differs from cli/package.json version ${cliManifest.version}";
 let
-  # Stage 1: the Next.js and CLI build (cli/scripts/build-cli.js, unchanged).
-  # Its own derivation so the build and the install/fixup each fit one command.
-  appBuild = stdenv.mkDerivation {
-    pname = "durindoor-app";
-    inherit version src;
+  # The app build is split into the three opt-in stages of the producer
+  # (cli/scripts/BUILD-STAGES.md), one derivation each, so every stage gets its
+  # own command budget. Each stage unpacks the same filtered source into a fresh
+  # build directory, prepares the same writable dependency tree, copies the
+  # immutable dist dir of its predecessor in, runs one `build-cli.js --stage=…`
+  # and publishes the result as its own output. Nothing is written into the
+  # store and no working directory is shared between derivations.
+  #
+  # Shell helpers for that handoff. They are deliberately free of Nix
+  # interpolation and escapes so tests/unit/nix-staged-consumer-v5.test.js runs
+  # this exact text against the real producer scripts.
+  stageHandoff = ''
+    # durindoor-stage-handoff:begin
+    # Copy the immutable dist dir of a predecessor stage into this stage's fresh
+    # workspace and make the copy writable. The producer validates the marker,
+    # BUILD_ID, input fingerprint and artifacts before it writes anything.
+    durindoorRestoreStage() {
+      local from=$1 dist=.next-cli-build
+      if [ -e "$dist" ] || [ -L "$dist" ]; then
+        echo "durindoor: $PWD/$dist already exists; a stage needs a fresh workspace" >&2
+        return 1
+      fi
+      if [ ! -d "$from/$dist" ] || [ ! -f "$from/$dist/durindoor-stage.json" ]; then
+        echo "durindoor: $from holds no $dist stage output" >&2
+        return 1
+      fi
+      cp -R "$from/$dist" "$dist" || return 1
+      chmod -R u+w "$dist"
+    }
 
-    nativeBuildInputs = [
-      nodejs
-      pnpm
-      sqlite
-      zstd
-    ];
+    # Re-read the marker the producer just wrote, with the producer's own
+    # strict parser, and print its standaloneRel. Fails unless the marker
+    # records the expected stage and build ID and its artifacts are present.
+    durindoorCheckStageMarker() {
+      local stage=$1
+      node -e '
+        const [helper, dist, stage, buildId] = process.argv.slice(1);
+        const stages = require(helper);
+        const marker = stages.readStageMarker(stages.markerPathFor(dist));
+        if (marker.stage !== stage) throw new Error("stage marker records " + marker.stage + ", expected " + stage);
+        if (marker.buildId !== buildId) throw new Error("stage marker buildId " + marker.buildId + " is not " + buildId);
+        stages.assertDistBuildId(dist, buildId);
+        if (stage === "materialize") stages.assertMaterializedArtifacts(dist, marker.standaloneRel);
+        else stages.assertCompileArtifacts(dist, marker.standaloneRel);
+        process.stdout.write(marker.standaloneRel);
+      ' "$PWD/cli/scripts/buildStageMarker.js" "$PWD/.next-cli-build" "$stage" "$DURINDOOR_BUILD_ID"
+    }
 
-    env = {
-      DURINDOOR_BUILD_ID = buildId;
-      # next build exceeds V8's default ~2 GB old-space heap (contract 8.3).
-      NODE_OPTIONS = "--max-old-space-size=6144";
-      NEXT_TELEMETRY_DISABLED = "1";
-      TZ = "UTC";
-      LANG = "C.UTF-8";
-      CI = "1";
-      TLS_CLIENT_SKIP_DOWNLOAD = "1";
-      PUPPETEER_SKIP_DOWNLOAD = "1";
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+    # Publish a completed compile or materialize dist dir as an immutable output.
+    durindoorExportStage() {
+      local stage=$1 out=$2 dist=.next-cli-build rel
+      rel=$(durindoorCheckStageMarker "$stage") || return 1
+      if [ "$stage" = compile ]; then
+        # Never read by a later stage: Next's own build cache, and the
+        # standalone node_modules, which materialize deletes and rebuilds
+        # before it reads anything (NFT may leave it as a link into the
+        # workspace dependency pool).
+        rm -rf "$dist/cache" "$dist/$rel/node_modules"
+      fi
+      mkdir -p "$out" || return 1
+      cp -R "$dist" "$out/$dist" || return 1
+      durindoorAssertContainedLinks "$out"
+    }
+
+    # Install the npm "files" layout (cli/package.json) produced by the
+    # terminal package stage.
+    durindoorInstallAppLayout() {
+      local out=$1 dist=.next-cli-build
+      if [ -e "$dist/durindoor-stage.json" ]; then
+        echo "durindoor: the package stage left its materialize marker unconsumed" >&2
+        return 1
+      fi
+      if [ "$(cat "cli/app/$dist/BUILD_ID")" != "$DURINDOOR_BUILD_ID" ]; then
+        echo "durindoor: cli/app/$dist/BUILD_ID does not hold $DURINDOOR_BUILD_ID" >&2
+        return 1
+      fi
+      if [ -n "$(find cli/app -name durindoor-stage.json -print -quit)" ]; then
+        echo "durindoor: a stage marker reached the packaged app" >&2
+        return 1
+      fi
+      mkdir -p "$out" || return 1
+      cp -R cli/cli.js cli/src cli/hooks cli/app cli/package.json cli/README.md cli/LICENSE "$out"/ || return 1
+      test -f "$out/app/custom-server.js" || return 1
+      test -f "$out/app/node_modules/sql.js/dist/sql-wasm.wasm" || return 1
+      durindoorAssertContainedLinks "$out"
+    }
+    # durindoor-stage-handoff:end
+  '';
+  stageHandoffScript = builtins.toFile "durindoor-stage-handoff.sh" stageHandoff;
+
+  # One app stage. `previous` is the predecessor stage derivation, if any.
+  mkAppStage =
+    {
+      stage,
+      previous ? null,
+      installPhase,
+    }:
+    stdenv.mkDerivation {
+      pname = "durindoor-app-${stage}";
+      inherit version src installPhase;
+
+      nativeBuildInputs = [
+        nodejs
+        pnpm
+        sqlite
+        zstd
+      ];
+
+      # Identical in every stage: the marker compares the build ID and the Node
+      # version, and the input fingerprint covers the manifests and Next version.
+      env = {
+        DURINDOOR_BUILD_ID = buildId;
+        # next build exceeds V8's default ~2 GB old-space heap (contract 8.3).
+        NODE_OPTIONS = "--max-old-space-size=6144";
+        NEXT_TELEMETRY_DISABLED = "1";
+        TZ = "UTC";
+        LANG = "C.UTF-8";
+        CI = "1";
+        TLS_CLIENT_SKIP_DOWNLOAD = "1";
+        PUPPETEER_SKIP_DOWNLOAD = "1";
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+      };
+
+      # The same writable dependency tree the unstaged build used, rebuilt in
+      # each stage's own build directory from the same store inputs.
+      configurePhase = ''
+        runHook preConfigure
+        export HOME=$TMPDIR/home
+        mkdir -p "$HOME"
+        source ${./pnpm-offline.sh}
+        source ${stageHandoffScript}
+
+        cp -a ${nodeModules}/node_modules node_modules
+        chmod -R u+w node_modules
+        # The Nix-built better-sqlite3 module, as an npm install would place it.
+        bsDir=$(readlink -f node_modules/better-sqlite3)
+        cp -R ${betterSqlite}/node_modules/better-sqlite3/build "$bsDir"/
+        chmod -R u+w "$bsDir/build"
+
+        # cli/ needs its dev dependencies (esbuild) for the MITM bundle.
+        (cd cli && durindoorPnpmInstall ${deps.cli} "$TMPDIR/pnpm-store-cli")
+        ${lib.optionalString (previous != null) "durindoorRestoreStage ${previous}"}
+        runHook postConfigure
+      '';
+
+      buildPhase = ''
+        runHook preBuild
+        # Compiled-in values stay at their defaults; a different value is a different package.
+        unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL
+        (cd cli && node scripts/build-cli.js --stage=${stage})
+        runHook postBuild
+      '';
+
+      # Intermediate output; the final derivation patches the ELF files in its copy.
+      dontFixup = true;
+      passthru = { inherit buildId stage; } // lib.optionalAttrs (previous != null) { inherit previous; };
+      inherit meta;
     };
 
-    configurePhase = ''
-      runHook preConfigure
-      export HOME=$TMPDIR/home
-      mkdir -p "$HOME"
-      source ${./pnpm-offline.sh}
-
-      cp -a ${nodeModules}/node_modules node_modules
-      chmod -R u+w node_modules
-      # The Nix-built better-sqlite3 module, as an npm install would place it.
-      bsDir=$(readlink -f node_modules/better-sqlite3)
-      cp -R ${betterSqlite}/node_modules/better-sqlite3/build "$bsDir"/
-      chmod -R u+w "$bsDir/build"
-
-      # cli/ needs its dev dependencies (esbuild) for the MITM bundle.
-      (cd cli && durindoorPnpmInstall ${deps.cli} "$TMPDIR/pnpm-store-cli")
-      runHook postConfigure
-    '';
-
-    buildPhase = ''
-      runHook preBuild
-      # Compiled-in values stay at their defaults; a different value is a different package.
-      unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL
-      (cd cli && node scripts/build-cli.js)
-      test "$(cat cli/app/.next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
-      runHook postBuild
-    '';
-
-    # The npm "files" layout (cli/package.json). Loader patching, wrappers and the
-    # production dependencies are added by the final derivation.
+  # Stage 1: `next build` only. Output: the dist dir with its compile marker.
+  appCompile = mkAppStage {
+    stage = "compile";
     installPhase = ''
       runHook preInstall
-      mkdir -p $out
-      cp -R cli/cli.js cli/src cli/hooks cli/app cli/package.json cli/README.md cli/LICENSE $out/
-      test -f $out/app/custom-server.js
-      test -f $out/app/node_modules/sql.js/dist/sql-wasm.wasm
-      durindoorAssertContainedLinks $out
+      durindoorExportStage compile "$out"
       runHook postInstall
     '';
+  };
 
-    # Intermediate output; the final derivation patches the ELF files in its copy.
-    dontFixup = true;
-    passthru = { inherit buildId; };
-    inherit meta;
+  # Stage 2: standalone materialization in a fresh workspace.
+  appMaterialize = mkAppStage {
+    stage = "materialize";
+    previous = appCompile;
+    installPhase = ''
+      runHook preInstall
+      durindoorExportStage materialize "$out"
+      runHook postInstall
+    '';
+  };
+
+  # Stage 3: CLI packaging. Output: the npm "files" layout (cli/package.json),
+  # as the unstaged build produced. Loader patching, wrappers and the
+  # production dependencies are added by the final derivation.
+  appBuild = mkAppStage {
+    stage = "package";
+    previous = appMaterialize;
+    installPhase = ''
+      runHook preInstall
+      durindoorInstallAppLayout "$out"
+      runHook postInstall
+    '';
   };
 in
-# Stage 2: install layout, production dependencies, loader patching, wrappers.
+# Final derivation: install layout, production dependencies, loader patching, wrappers.
 stdenv.mkDerivation {
   pname = "durindoor";
   inherit version;
@@ -250,6 +374,11 @@ stdenv.mkDerivation {
 
   passthru = {
     app = appBuild;
+    appStages = {
+      compile = appCompile;
+      materialize = appMaterialize;
+      package = appBuild;
+    };
     inherit buildId nodeModules betterSqlite tlsClientLibrary;
   };
 

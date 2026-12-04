@@ -35,6 +35,9 @@
         pnpm-deps-cli = deps.cli;
         node-modules = nodeModules;
         better-sqlite3 = nodeModules.passthru.betterSqlite;
+        # The app build in its three opt-in stages (cli/scripts/BUILD-STAGES.md).
+        durindoor-app-compile = durindoor.passthru.appStages.compile;
+        durindoor-app-materialize = durindoor.passthru.appStages.materialize;
         durindoor-app = durindoor.passthru.app;
       };
 

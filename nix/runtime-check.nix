@@ -2,6 +2,8 @@
 # private HOME and DATA_DIR in the build directory, loopback only, no
 # providers, no browser, no network. It proves:
 # - `durindoor --version` / `--help` run from the store
+# - the app came out of the staged build: its BUILD_ID is the content-derived
+#   build ID and no stage marker reached the package
 # - both wrappers force DURINDOOR_INSTALL_METHOD=nix and the pinned TLS library
 # - the Nix-built better-sqlite3, koffi (+ the pinned tls-client library) and
 #   the wreq-js binding load from inside the package, never from elsewhere
@@ -77,6 +79,11 @@ runCommand "durindoor-runtime-check-${durindoor.version}"
     test "$(${durindoor}/bin/durindoor --version)" = "${durindoor.version}"
     ${durindoor}/bin/durindoor --help > help.txt
     grep -q -- "--foreground" help.txt
+
+    # 1b. Staged app build (compile, materialize, package): content-derived
+    #     BUILD_ID, and every stage marker consumed before installation.
+    test "$(cat ${app}/app/.next-cli-build/BUILD_ID)" = "${durindoor.passthru.buildId}"
+    test -z "$(find ${app} -name durindoor-stage.json -print -quit)"
 
     # 2. Managed-install contract in both wrappers.
     for w in durindoor durindoor-server; do

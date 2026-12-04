@@ -272,7 +272,7 @@ Public installation documentation under `docs/` is added only after a build and 
 
 ## 8. Package implementation
 
-Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Build stages, each its own derivation for the 300-second ceiling: `node-modules` (offline install, prebuilt ELF files patched), `better-sqlite3` (node-gyp build), `durindoor-app` (`build-cli.js`), `durindoor` (install layout, production dependencies, wrappers) and `checks.x86_64-linux.runtime`. A first offline `node-modules` build that also compiled `better-sqlite3` and ran the generic fixup exceeded 300 seconds (8.2), which is why those steps are split. Maintainer notes: [nix/README.md](../../../nix/README.md).
+Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Build stages, each its own derivation for the 300-second ceiling: `node-modules` (offline install, prebuilt ELF files patched), `better-sqlite3` (node-gyp build), `durindoor-app-compile`, `durindoor-app-materialize` and `durindoor-app` (`build-cli.js --stage=compile|materialize|package`, section 8.5), `durindoor` (install layout, production dependencies, wrappers) and `checks.x86_64-linux.runtime`. A first offline `node-modules` build that also compiled `better-sqlite3` and ran the generic fixup exceeded 300 seconds (8.2), which is why those steps are split. Maintainer notes: [nix/README.md](../../../nix/README.md).
 
 It consumes the three prerequisite runtime contracts:
 
@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). `durindoor-app`, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3). Treat the package as unverified until those results are recorded.
+Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; staged app derivations and package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). The three staged app derivations, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3, 8.5). Treat the package as unverified until those results are recorded.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -362,4 +362,31 @@ Scope: `4086e414974a0af9f294fae45bce524895f07a63` (tree `bfa4be4a42baaea748b0db8
 
 Commit `2be0d355f13a3c3507e052cf18541f393d33dec3` wired the opt-in `--stage` build contract (`cli/scripts/build-cli.js`, `cli/scripts/buildStageMarker.js`, `scripts/build-app.mjs`, [BUILD-STAGES.md](../../../cli/scripts/BUILD-STAGES.md)) into `durindoor-app-compile`, `durindoor-app-materialize` and `durindoor-app-package` derivations. That consumer delta (`flake.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/README.md` and this document) was reverted to its parent `2603e1e5578d5a363899efe45b322518a6030be2` because it could not be reviewed. The build-stage producer stays in the source.
 
-The Nix package therefore still builds `durindoor-app` as one derivation, with the limits recorded in 8.3. The staged Nix consumer is pending a fresh implementation and a runtime proof recorded here. No Nix build, runtime check or acceptance is claimed for it.
+At the time of that revert the Nix package built `durindoor-app` as one derivation, with the limits recorded in 8.3. Section 8.5 replaces that with a fresh implementation; nothing from the reverted commit or its branch was merged, cherry-picked or copied.
+
+### 8.5 Staged app consumer, fresh implementation (2026-12-04)
+
+`nix/package.nix` now builds the app with the shipped producer contract ([BUILD-STAGES.md](../../../cli/scripts/BUILD-STAGES.md)) in three derivations, written from current `main` (`a221e7f6a`):
+
+| Derivation (flake attribute) | Runs | Consumes | Output |
+| --- | --- | --- | --- |
+| `durindoor-app-compile` | `build-cli.js --stage=compile` | source only | `.next-cli-build` with the compile marker, minus `cache/` and `<standaloneRel>/node_modules` |
+| `durindoor-app-materialize` | `build-cli.js --stage=materialize` | copy of the compile output | `.next-cli-build` with the materialize marker |
+| `durindoor-app` | `build-cli.js --stage=package` | copy of the materialize output | npm `files` layout, as the unstaged derivation produced |
+
+What stays as before: the filtered source and its exclusions, `DURINDOOR_BUILD_ID` (`src-` plus the store hash of that source, shared by all three stages), the pinned toolchain, both pnpm dependency hashes, the `node-modules` and `better-sqlite3` derivations, the offline installs, the default-value `unset`, the final `durindoor` derivation (layout, production dependencies, ELF patching, wrappers, link checks, unfree opt-in) and the runtime check. `build-cli.js` with no argument is unchanged and still the npm and Docker build; the flake no longer calls it.
+
+How the handoff stays immutable and relocatable:
+
+- Each stage unpacks the source into its own build directory and rebuilds the writable dependency tree there from store inputs. A predecessor's output is only read: its `.next-cli-build` is copied in and made writable. No stage writes into the store or shares a mutable directory with another derivation.
+- The producer performs all marker validation (predecessor stage, build ID against the environment and the `BUILD_ID` file, input fingerprint, Node version, dist dir, tracing mode, `standaloneRel` containment, required artifacts). The consumer adds only fail-closed checks around it: a non-fresh workspace or a predecessor without a marker is refused; a published stage must carry a marker for that stage and build ID, re-read with the producer's parser; the package stage must have consumed its marker, and no marker may reach the installed app. Every output must keep its symlinks inside itself.
+- The two items pruned from the compile output are never read later. `cache/` is Next's build cache. `<standaloneRel>/node_modules` is deleted and rebuilt by materialize before anything reads it, and NFT may leave it as a link into the build directory's dependency pool, which must not reach the store.
+
+Regression: `tests/unit/nix-staged-consumer-v5.test.js` extracts the `stageHandoff` shell text from `nix/package.nix` and runs it, with the real `nix/pnpm-offline.sh` helpers, around the real `build-cli.js`, `build-app.mjs` and `buildStageMarker.js`. Inert fixtures replace `next build`, the dependency pool and the MITM bundler. Each stage runs in a different directory against a read-only predecessor copy. The test covers relocation (a relative trace resolved in the new directory, predecessor trees unchanged), refusal of missing, non-fresh, wrong-stage, re-run, other-build-ID, changed-input and missing-artifact predecessors, a failed producer stage publishing nothing, and the final installed layout. Recorded run: `npx vitest run unit/nix-staged-consumer-v5.test.js` from `tests/`, 13 of 13 passed. This is evidence for the handoff mechanics only, not for a Nix or Next.js build.
+
+Unproven, and owed before #1147 can be accepted, after all source changes are final:
+
+- Nix evaluation of the new derivations, and offline builds of all three app stages, each within the 300-second command ceiling. `next build` alone took about 3.1 minutes in 8.3 before page-data collection; staging does not make it cheaper, so the compile stage may still be capacity-blocked.
+- That `next build` under Nix leaves `<standaloneRel>/node_modules` in a shape materialize rebuilds as expected, and that the materialized and packaged output equals what the unstaged build produced.
+- `durindoor`: ELF patching, production dependencies, wrappers, and `checks.x86_64-linux.runtime` (now also asserting the content-derived `BUILD_ID` and the absence of stage markers in the package).
+- Closure contents and references (the compile output keeps the absolute build-directory paths Next writes, as BUILD-STAGES.md records), and any reproducibility claim.

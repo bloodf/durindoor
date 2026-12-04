@@ -24,6 +24,7 @@
 }:
 let
   rootManifest = lib.importJSON ../package.json;
+  inherit (nodeModules.passthru) betterSqlite;
   cliManifest = lib.importJSON ../cli/package.json;
   version = cliManifest.version;
 
@@ -124,6 +125,10 @@ let
 
       cp -a ${nodeModules}/node_modules node_modules
       chmod -R u+w node_modules
+      # The Nix-built better-sqlite3 module, as an npm install would place it.
+      bsDir=$(readlink -f node_modules/better-sqlite3)
+      cp -R ${betterSqlite}/node_modules/better-sqlite3/build "$bsDir"/
+      chmod -R u+w "$bsDir/build"
 
       # cli/ needs its dev dependencies (esbuild) for the MITM bundle.
       (cd cli && durindoorPnpmInstall ${deps.cli} "$TMPDIR/pnpm-store-cli")
@@ -151,7 +156,7 @@ let
       runHook postInstall
     '';
 
-    # Intermediate output; the final derivation runs the fixup on its copy.
+    # Intermediate output; the final derivation patches the ELF files in its copy.
     dontFixup = true;
     passthru = { inherit buildId; };
     inherit meta;
@@ -203,19 +208,14 @@ stdenv.mkDerivation {
     test -e "$app/node_modules/wreq-js/package.json"
 
     # Nix-built better-sqlite3 plus its runtime-only dependencies.
-    bs=$(readlink -f ${nodeModules}/node_modules/better-sqlite3)
-    bindings=$(readlink -f "$(dirname "$bs")/bindings")
-    fileUri=$(readlink -f "$(dirname "$bindings")/file-uri-to-path")
-    mkdir -p "$app/node_modules/better-sqlite3/build/Release"
-    cp -R "$bs/package.json" "$bs/lib" "$bs/LICENSE" "$app/node_modules/better-sqlite3"/
-    cp "$bs/build/Release/better_sqlite3.node" "$app/node_modules/better-sqlite3/build/Release"/
-    cp -R "$bindings" "$app/node_modules/bindings"
-    cp -R "$fileUri" "$app/node_modules/file-uri-to-path"
-    chmod -R u+w "$app/node_modules/better-sqlite3" "$app/node_modules/bindings" "$app/node_modules/file-uri-to-path"
+    cp -R ${betterSqlite}/node_modules/. "$app/node_modules"/
+    chmod -R u+w "$app/node_modules"
 
     test -f "$app/app/custom-server.js"
     test -f "$app/app/node_modules/sql.js/dist/sql-wasm.wasm"
     durindoorAssertContainedLinks "$out"
+    durindoorAssertNoBrokenLinks "$out"
+    durindoorPatchElfs "$app"
 
     # Wrappers force the managed-install contract: no npm self-update, and the
     # pinned tls-client library instead of a runtime download.
@@ -234,7 +234,10 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  dontStrip = true;
+  # Replaced by durindoorPatchElfs and the link checks above: the generic fixup
+  # over the whole tree does not fit the 300 s command limit. No shebangs are
+  # patched; both wrappers start node explicitly.
+  dontFixup = true;
 
   doInstallCheck = true;
   installCheckPhase = ''
@@ -245,7 +248,7 @@ stdenv.mkDerivation {
 
   passthru = {
     app = appBuild;
-    inherit buildId nodeModules tlsClientLibrary;
+    inherit buildId nodeModules betterSqlite tlsClientLibrary;
   };
 
   inherit meta;

@@ -47,3 +47,46 @@ durindoorAssertContainedLinks() {
         esac
     done < <(find "$root" -type l -print0)
 }
+
+# Print every regular ELF file under the given directories (no symlinks followed).
+# Used to patch only the prebuilt binaries instead of running the generic
+# fixup over a tree of ~80k files, which does not fit one 300 s command.
+durindoorElfFiles() {
+    node -e '
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const magic = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
+      const buf = Buffer.alloc(4);
+      const walk = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const file = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(file);
+          else if (entry.isFile()) {
+            const fd = fs.openSync(file, "r");
+            const n = fs.readSync(fd, buf, 0, 4, 0);
+            fs.closeSync(fd);
+            if (n === 4 && buf.equals(magic)) console.log(file);
+          }
+        }
+      };
+      for (const root of process.argv.slice(1)) walk(root);
+    ' "$@"
+}
+
+# Run nixpkgs autoPatchelf on the ELF files under the given directories only.
+durindoorPatchElfs() {
+    local -a elfs
+    mapfile -t elfs < <(durindoorElfFiles "$@")
+    echo "durindoor: patching ${#elfs[@]} ELF files"
+    if [ "${#elfs[@]}" -gt 0 ]; then
+        autoPatchelf -- "${elfs[@]}"
+    fi
+}
+
+# Fail if any symlink under $1 is dangling.
+durindoorAssertNoBrokenLinks() {
+    local root=$1 link
+    while IFS= read -r -d '' link; do
+        [ -e "$link" ] || { echo "dangling symlink: $link -> $(readlink "$link")" >&2; return 1; }
+    done < <(find "$root" -type l -print0)
+}

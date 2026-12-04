@@ -13,10 +13,12 @@ Maintainer notes for the optional DurinDoor flake (#1147). The npm package `duri
 | `pnpm` | `@pnpm/exe.linux-x64@12.18.0`, patched for the Nix loader |
 | `tlsClientLibrary` | `bogdanfinn/tls-client` 1.18.1 shared library |
 | `pnpm-deps-root`, `pnpm-deps-cli` | Fixed-output pnpm stores (`fetchPnpmDeps`, `fetcherVersion = 5`) |
-| `node-modules` | Root `node_modules`, installed offline, with the native steps below |
+| `node-modules` | Root `node_modules`, installed offline, prebuilt binaries patched for the Nix loader |
+| `better-sqlite3` | `better-sqlite3` compiled from the locked source in `node-modules`, with its runtime dependencies |
+| `durindoor-app` | Output of `cli/scripts/build-cli.js` (Next.js and CLI build); intermediate |
 | `checks.x86_64-linux.runtime` | Package-local runtime check (below) |
 
-Each stage is its own derivation so it can be realized and timed separately against the 300-second command ceiling.
+Each stage is its own derivation so it can be realized and timed separately against the 300-second command ceiling. Build them in order: `node-modules`, `better-sqlite3`, `durindoor-app`, `durindoor`, then the runtime check. The large stages skip the generic Nix fixup (about 90 seconds over the ~80k-file dependency tree) and instead patch only the ELF files with `autoPatchelf`, then check that every symlink stays inside the output (and, in `durindoor`, that none dangles). No shebangs are patched; both wrappers start `node` explicitly.
 
 ## Pins
 
@@ -64,7 +66,7 @@ The flake does not accept that license on the user's behalf.
    - `tls-client-node`: no download (`TLS_CLIENT_SKIP_DOWNLOAD=1`); the wrappers point it at the pinned library.
    - `puppeteer` and Playwright browsers: never downloaded.
    - Other prebuilt optional binaries (`@next/swc-*`, `lightningcss-*`, `@tailwindcss/oxide-*`, `@esbuild/*`, `@wreq-js/binding-*`) come from the locked packages and are patched by `autoPatchelfHook`.
-3. Runs `cli/scripts/build-cli.js` unchanged, then installs the npm `files` layout plus the CLI production dependencies (including optional `wreq-js`) and the Nix-built `better-sqlite3` in `lib/durindoor/node_modules`, where `app/` resolves them.
+3. Runs `cli/scripts/build-cli.js` unchanged (`durindoor-app`), then installs the npm `files` layout plus the CLI production dependencies (including optional `wreq-js`) and the Nix-built `better-sqlite3` in `lib/durindoor/node_modules`, where `app/` resolves them.
 4. Fails if any symlink in an output points outside it.
 
 ## Wrappers

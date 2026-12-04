@@ -272,7 +272,7 @@ Public installation documentation under `docs/` is added only after a build and 
 
 ## 8. Package implementation
 
-Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Maintainer notes: [nix/README.md](../../../nix/README.md).
+Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Build stages, each its own derivation for the 300-second ceiling: `node-modules` (offline install, prebuilt ELF files patched), `better-sqlite3` (node-gyp build), `durindoor-app` (`build-cli.js`), `durindoor` (install layout, production dependencies, wrappers) and `checks.x86_64-linux.runtime`. A first offline `node-modules` build that also compiled `better-sqlite3` and ran the generic fixup exceeded 300 seconds (8.2), which is why those steps are split. Maintainer notes: [nix/README.md](../../../nix/README.md).
 
 It consumes the three prerequisite runtime contracts:
 
@@ -328,3 +328,17 @@ Results:
 - No expression changed. Only `flake.lock` and the two values in `nix/pnpm-deps-hashes.json` are new.
 
 Not verified here: sandboxed builds (the fixed-output hashes do not depend on the sandbox), evaluation or builds with `--network none`, `node-modules`, `durindoor`, the runtime check, closure contents, bit-for-bit reproducibility, peak memory of the root fetch, and any system other than `x86_64-linux`. Changing `package.json`, either lockfile, `pnpm-workspace.yaml` or `patches/` invalidates the matching hash, which must then be regenerated the same way.
+
+### 8.2 Offline evaluation and first node-modules attempt (2026-12-04)
+
+Scope: expressions as of `4ba2fc8a6d49663f337637d52d5ab133544522f1` (tree `d3b27a7f49b9d9aaed2c78b594e9aed38c3cef5c`), before the stage split. Same Cortex image, Nix 2.36.0, container posture and store copy as 8.1. Memory cap 12 GiB, 4 CPUs, `timeout 300` on every command. Network-none steps also passed `--option substitute false`.
+
+| Step | Network | Exit | Time |
+| --- | --- | --- | --- |
+| `nix eval --raw .#node-modules.drvPath` | none | 0 | 3 s |
+| `NIXPKGS_ALLOW_UNFREE=1 nix eval --impure --raw .#durindoor.drvPath`, and `checks.x86_64-linux.runtime.drvPath` | none | 0, 0 | 6 s, 6 s |
+| `nix eval --raw .#durindoor.drvPath` without the opt-in | none | 1, expected: `Refusing to evaluate package 'durindoor-4.11.0' … because it has an unfree license` | 1 s |
+| Build-time inputs of `node-modules` and `durindoor`, `^*` | bridge | 0; 19 paths substituted from `cache.nixos.org`, nothing built, no pnpm store refetched | 18 s |
+| `nix build -L --no-link .#node-modules` | none, `--option fallback false` | **124** (timeout) | 312 s |
+
+Evaluation needed no network. The flake ref of a shallow clone needs `?shallow=1`. In the timed-out build, `buildPhase` (offline install plus the `better-sqlite3` node-gyp build) took 3 min 20 s and the generic fixup 1 min 28 s. The install check had printed `node-modules native load OK: better-sqlite3, koffi`, and autoPatchelf reported `0 dependencies could not be satisfied`, but `timeout` stopped Nix before it registered the output, so no store path, size or reference set exists for that attempt. The stage split in section 8 is the response; it was not run here.

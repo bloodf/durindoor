@@ -7,10 +7,26 @@ import Input from "@/shared/ui/components/Input.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import { translate } from "@/i18n/runtime";
+import api from "@/shared/utils/api";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
+
+// Every response must carry JSON: an empty (204/205 included) or malformed body is a failure.
+const JSON_OPTIONS = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Both flows parse the body before looking at the status, so an HTTP rejection
+ * resolves with its parsed body. Network and parse errors still reject.
+ */
+const readAnyStatus = (pending) => pending.then(
+  (data) => ({ ok: true, data }),
+  (error) => {
+    if (error?.status === undefined) throw error;
+    return { ok: false, data: error.body };
+  },
+);
 
 // Dual-mode modal: edit when `node` provided, add otherwise
 export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, onSaved, node }) {
@@ -48,7 +64,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
     setSubmitting(true);
     try {
       const url = isEdit ? `/api/provider-nodes/${node.id}` : "/api/provider-nodes";
-      const method = isEdit ? "PUT" : "POST";
+      const send = isEdit ? api.put : api.post;
       const payload = {
         name: formData.name,
         prefix: formData.prefix,
@@ -56,13 +72,8 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
       };
       if (!isEdit) payload.type = "custom-embedding";
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readAnyStatus(send(url, payload, JSON_OPTIONS));
+      if (ok) {
         if (isEdit) onSaved?.(data.node);
         else onCreated?.(data.node);
       }
@@ -76,17 +87,13 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
   const handleValidate = async () => {
     setValidating(true);
     try {
-      const res = await fetch("/api/provider-nodes/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: formData.baseUrl,
-          apiKey: checkKey,
-          type: "custom-embedding",
-          modelId: checkModelId.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
+      // A rejected check still renders the server's { valid, error } body.
+      const { data } = await readAnyStatus(api.post("/api/provider-nodes/validate", {
+        baseUrl: formData.baseUrl,
+        apiKey: checkKey,
+        type: "custom-embedding",
+        modelId: checkModelId.trim() || undefined,
+      }, JSON_OPTIONS));
       setValidationResult(data);
     } catch {
       setValidationResult({ valid: false, error: "Network error" });

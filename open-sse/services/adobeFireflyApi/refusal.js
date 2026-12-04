@@ -21,7 +21,7 @@
 // level never reaches another connection: the gateway cannot tell which
 // connections share an organization.
 import { parseRateLimitEvidence } from "../../utils/error.js";
-import { isFunction, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../../utils/typeChecks.js";
 
 export const ADOBE_FIREFLY_ACCESS_ERRORS = Object.freeze(["quota_exhausted", "user_non_entitled", "user_profile_denied", "invalid_ims_scope"]);
 export const ADOBE_FIREFLY_RATE_LIMIT_LEVELS = Object.freeze({ org: "organization", account: "technical account" });

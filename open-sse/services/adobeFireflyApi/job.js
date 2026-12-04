@@ -21,7 +21,7 @@ import {
 import { defaultAdobeTokenCache } from "./auth.js";
 import { resolveCredentialProxyOptions } from "../oauthCredentialManager.js";
 import { readBoundedResponseText } from "../../utils/error.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 export const ADOBE_FIREFLY_POLL_INTERVAL_MS = 2_000;
 export const ADOBE_FIREFLY_POLL_TIMEOUT_MS = 300_000;

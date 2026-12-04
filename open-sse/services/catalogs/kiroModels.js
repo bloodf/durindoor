@@ -41,7 +41,7 @@ import {
   buildKiroModelVariants,
   stripKiroSyntheticSuffixes } from
 "../../providers/models/kiroVariants.js";
-import { isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 const FETCH_TIMEOUT_MS = 30_000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes per credential

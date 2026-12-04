@@ -1,11 +1,20 @@
 /**
- * Singleton cache for real Claude Code client headers.
- * Captures headers from authentic Claude Code requests and makes them available
- * for forwarding to api.anthropic.com, replacing static hardcoded values.
+ * Request-scoped selector for Claude Code client identity headers.
+ *
+ * Boundary: this module holds no state. The only input is the current
+ * request's client headers (`requestContext.clientHeaders`, built by chatCore
+ * after capture-control headers are removed). Nothing captured from one
+ * request may reach another request, principal, connection or provider.
+ *
+ * The user agent / `x-app` check is a compatibility hint that decides whether
+ * the client's fingerprint is worth forwarding. It is not authentication and
+ * grants nothing: auth comes only from the stored connection credentials.
+ * Authorization, cookies, API keys, forwarding and capture-control headers are
+ * never on the whitelist.
  */
-import { isObject } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 
-const CLAUDE_IDENTITY_HEADERS = [
+const CLAUDE_IDENTITY_HEADERS = Object.freeze([
 "user-agent",
 "anthropic-beta",
 "anthropic-version",
@@ -24,47 +33,34 @@ const CLAUDE_IDENTITY_HEADERS = [
 "package-version",
 "runtime-version",
 "os",
-"arch"];
+"arch"]);
 
-let cachedHeaders = null;
+// Header values must be non-empty strings without CR/LF/NUL.
+function isUsableValue(value) {
+  return isString(value) && value.trim() !== "" && !/[\r\n\0]/.test(value);
+}
 
-/**
- * Detect if request headers look like a real Claude Code client.
- * @param {object} headers - Lowercase header key/value object
- */
+// Compatibility hint only; malformed or absent values fail closed.
 function isClaudeCodeClient(headers) {
-  const ua = (headers["user-agent"] || "").toLowerCase();
-  const xApp = (headers["x-app"] || "").toLowerCase();
+  const ua = isUsableValue(headers["user-agent"]) ? headers["user-agent"].toLowerCase() : "";
+  const xApp = isUsableValue(headers["x-app"]) ? headers["x-app"].toLowerCase() : "";
   return ua.includes("claude-cli") || ua.includes("claude-code") || xApp === "cli";
 }
 
 /**
- * Store Claude Code identity headers if this looks like a real client request.
- * Called at the entry point before any translation/forwarding.
- * @param {object} headers - Lowercase header key/value object (from request.headers.entries())
+ * Select the whitelisted Claude Code identity headers from one request.
+ * Pure: never reads or writes shared state and never mutates its input.
+ * @param {object|null|undefined} clientHeaders - Lowercase header key/value object of the current request
+ * @returns {object|null} A fresh object with the usable whitelisted headers, or
+ *   null when the request carries no usable Claude Code identity (callers then
+ *   keep their static defaults).
  */
-export function cacheClaudeHeaders(headers) {
-  if (!headers || !isObject(headers)) return;
-  if (!isClaudeCodeClient(headers)) return;
-
-  const captured = {};
+export function selectClaudeIdentityHeaders(clientHeaders) {
+  if (!isRecord(clientHeaders)) return null;
+  if (!isClaudeCodeClient(clientHeaders)) return null;
+  const selected = {};
   for (const key of CLAUDE_IDENTITY_HEADERS) {
-    if (headers[key] !== undefined && headers[key] !== null) {
-      captured[key] = headers[key];
-    }
+    if (Object.hasOwn(clientHeaders, key) && isUsableValue(clientHeaders[key])) selected[key] = clientHeaders[key];
   }
-
-  if (Object.keys(captured).length > 0) {
-    cachedHeaders = captured;
-    console.log(`[ClaudeHeaders] Cached ${Object.keys(captured).length} identity headers from Claude Code client`);
-  }
-}
-
-/**
- * Get the most recently cached Claude Code identity headers.
- * Returns null if no authentic client request has been seen yet (cold start).
- * @returns {object|null}
- */
-export function getCachedClaudeHeaders() {
-  return cachedHeaders;
+  return Object.keys(selected).length > 0 ? selected : null;
 }

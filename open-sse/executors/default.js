@@ -14,7 +14,7 @@ import { ANTHROPIC_API_VERSION, FORWARDABLE_CLIENT_BETAS, OPENAI_COMPAT_BASE, AN
 import { OAUTH_ENDPOINTS, buildKimiHeaders, buildKimiDeviceHeaders, NOUS_ATTRIBUTION, CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
 import { buildKimiDeviceIdentityHeaders, resolveKimiDeviceId } from "../../src/lib/oauth/providerParity/kimi/identity.js";
 import { buildClineHeaders } from "../shared/clineAuth.js";
-import { getCachedClaudeHeaders } from "../utils/claudeHeaderCache.js";
+import { selectClaudeIdentityHeaders } from "../utils/claudeHeaderCache.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { applyDeepSeekV4ProAlias, injectReasoningContent } from "../utils/reasoningContentInjector.js";
@@ -352,20 +352,30 @@ const HEADER_HOOKS = {
   },
   clineHeaders: (h, c) => Object.assign(h, buildClineHeaders(c.apiKey || c.accessToken)),
   kilocodeOrg: (h, c) => {if (c.providerSpecificData?.orgId) h["X-Kilocode-OrganizationID"] = c.providerSpecificData.orgId;},
-  claudeOverlay: (h) => {
-    const cached = getCachedClaudeHeaders();
-    if (!cached) return;
-    for (const lcKey of Object.keys(cached)) {
+  /**
+   * Overlay the current request's Claude Code identity headers onto the static
+   * registry defaults. Only `request.clientHeaders` (this request's context) is
+   * read; no cache or other request can contribute. Without a usable current
+   * identity the static defaults stay untouched. The client beta list is unioned
+   * with the static one into a new value; inputs are never mutated.
+   */
+  claudeOverlay: (h, _c, { clientHeaders } = {}) => {
+    const selected = selectClaudeIdentityHeaders(clientHeaders);
+    if (!selected) return;
+    const overlay = {};
+    for (const [lcKey, value] of Object.entries(selected)) {
       const titleKey = lcKey.replace(/(^|-)([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
       if (lcKey === "anthropic-beta") {
         const staticBetaStr = h[titleKey] || h[lcKey] || "";
         const flags = new Set(staticBetaStr.split(",").map((f) => f.trim()).filter(Boolean));
-        for (const f of cached[lcKey].split(",").map((f) => f.trim()).filter(Boolean)) flags.add(f);
-        cached[lcKey] = Array.from(flags).join(",");
+        for (const f of value.split(",").map((f) => f.trim()).filter(Boolean)) flags.add(f);
+        overlay[lcKey] = Array.from(flags).join(",");
+      } else {
+        overlay[lcKey] = value;
       }
       if (titleKey !== lcKey && h[titleKey] !== undefined) delete h[titleKey];
     }
-    Object.assign(h, cached);
+    Object.assign(h, overlay);
   }
 };
 
@@ -847,7 +857,7 @@ export class DefaultExecutor extends BaseExecutor {
       return headers;
     }
     const desc = rt?.auth || AUTH_DESCRIPTORS[this.provider] || this.resolveAuthDescriptor();
-    // Hooks run BEFORE auth so dynamic overlays (claude cached headers) can't clobber the token.
+    // Hooks run BEFORE auth so request-scoped overlays (claudeOverlay) can't clobber the token.
     for (const hook of desc.hooks || []) {
       if (hook !== "clineHeaders") HEADER_HOOKS[hook]?.(headers, credentials, { clientHeaders: requestContext?.clientHeaders, body });
     }
@@ -864,8 +874,8 @@ export class DefaultExecutor extends BaseExecutor {
       const betaKey = headers["anthropic-beta"] !== undefined ? "anthropic-beta" : "Anthropic-Beta";
       headers[betaKey] = buildClaudeOAuthAnthropicBeta(headers[betaKey]);
       const flags = new Set(headers[betaKey].split(",").map((beta) => beta.trim()).filter(Boolean));
-      // Fast mode belongs to this request. An earlier client's cached beta
-      // must not enable it on unrelated requests.
+      // Fast mode belongs to this request: drop it from the overlay/static set
+      // and re-add it only when this request negotiates it below.
       flags.delete(CLAUDE_FAST_MODE_BETA);
       for (const flag of claudeRequestedBetas(body, requestContext?.clientHeaders, FORWARDABLE_CLIENT_BETAS)) flags.add(flag);
       for (const flag of claudeFunctionalBetas(wireBody)) flags.add(flag);

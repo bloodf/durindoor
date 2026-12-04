@@ -6,7 +6,6 @@ import { CAPTURE_CONSENT_HEADER, CAPTURE_SESSION_HEADER, prepareMessageCapture }
 import { usageAttributionFromHeaders } from "@/lib/usageAttribution.js";
 import { normalizeModelReference, parseModel } from "open-sse/services/model.js";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
-import { cacheClaudeHeaders } from "open-sse/utils/claudeHeaderCache.js";
 import { getApiKeyByKey, getApiKeyById, getApiKeyUsageLimitStatus, getComboForModel } from "@/lib/localDb";
 import { getComboCanonicalName, createRoutableModelIdChecker } from "../services/model.js";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
@@ -87,7 +86,6 @@ async function handleChatHandler(request, clientRawRequest = null, requestId = g
     delete headers[CAPTURE_SESSION_HEADER];
     clientRawRequest.headers = headers;
   }
-  cacheClaudeHeaders(clientRawRequest.headers);
 
   const sourceFormat = detectFormatByEndpoint(
     clientRawRequest?.endpoint || new URL(request.url).pathname,

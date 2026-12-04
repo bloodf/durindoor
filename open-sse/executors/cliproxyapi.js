@@ -1,7 +1,7 @@
 import { BaseExecutor } from "./base.js";
 import { getProviderPluginManifestHeader } from "../config/providerPluginManifestUrl.js";
 import { createExecutorSender } from "./sendRequest.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = "8317";

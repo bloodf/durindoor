@@ -34,10 +34,11 @@ const ROUTES_ENDPOINT = "/api/media-providers/routes";
 const LOAD_OPTIONS = { cache: "no-store", defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {} };
 
 /**
- * A successful write must carry JSON, so its parse error reaches the card. An HTTP failure with an
- * unreadable body stays tolerant and keeps the fixed label.
+ * Matches the original `res.json().catch(() => ({}))`: an unreadable body, including 204/205, reads
+ * as `{}` on any status, so a success hands `onSaved` an undefined route and a failure keeps the fixed
+ * label. A literal JSON `null` stays `null`, so reading a property from it still fails.
  */
-const SAVE_OPTIONS = { strictSuccessJson: true, parseEmptyJson: true };
+const SAVE_OPTIONS = { parseEmptyJson: true, jsonParseFallback: {} };
 
 /** HTTP failures carry `body`; network, abort and parse errors do not and pass through unchanged. */
 const loadRouteSnapshot = () => api.get(ROUTES_ENDPOINT, LOAD_OPTIONS).catch((e) => {
@@ -48,8 +49,8 @@ const loadRouteSnapshot = () => api.get(ROUTES_ENDPOINT, LOAD_OPTIONS).catch((e)
 
 const saveRoute = (kind, models) => api.put(ROUTES_ENDPOINT, { kind, models }, SAVE_OPTIONS).catch((e) => {
   if (e.body === undefined) throw e;
-  // The client reports an unreadable error body as `null`, hence the guard.
-  throw new Error(e.body?.error || `Save failed (${e.status})`);
+  // Unguarded on purpose: a JSON `null` error body is a failure of its own, not a missing message.
+  throw new Error(e.body.error || `Save failed (${e.status})`);
 });
 
 const providersPageFor = (kind) => (kind === "webSearch" || kind === "webFetch"

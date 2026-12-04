@@ -31,7 +31,6 @@ const thrownBy = (fn) => {
 };
 /** The engine's own message for reading a property of a JSON `null` body. */
 const nullRead = (property) => thrownBy(() => null[property]);
-const parseFailure = (text) => thrownBy(() => JSON.parse(text));
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
@@ -213,10 +212,8 @@ describe("media routes save", () => {
     ["server error message", json(409, { error: "Route is locked" }), "Route is locked"],
     ["error without a message", json(500, {}), "Save failed (500)"],
     ["unreadable error body", reply(502, "<html>"), "Save failed (502)"],
-    ["JSON null error body", reply(500, "null"), "Save failed (500)"],
-    ["malformed success body", reply(200, "<html>"), parseFailure("<html>")],
-    ["empty 204 response", reply(204, ""), parseFailure("")],
-    ["empty 205 response", reply(205, ""), parseFailure("")],
+    ["empty error body", reply(500, ""), "Save failed (500)"],
+    ["JSON null error body", reply(500, "null"), nullRead("error")],
     ["JSON null success body", reply(200, "null"), nullRead("route")],
   ])("keeps the draft after a %s", async (_name, response, message) => {
     await mountDirty();
@@ -228,6 +225,73 @@ describe("media routes save", () => {
     expect(button("Save").disabled).toBe(false);
     expect(button("Discard")).toBeTruthy();
     expect(host.querySelector(`[aria-label="Remove ${SAVED[1]}"]`)).toBeNull();
+  });
+
+  /**
+   * An unreadable success body reads as `{}`, so `onSaved` receives `undefined` exactly as the
+   * original `res.json().catch(() => ({}))` flow did. Replacing the route with it fails while the
+   * page renders: no card error, and the uncaught render error (rethrown by `act`) unmounts the root.
+   */
+  it.each([
+    ["malformed", 200, "<html>"],
+    ["empty", 200, ""],
+    ["204", 204, ""],
+    ["205", 205, ""],
+  ])("hands the page an undefined route for a %s success body", async (_name, status, text) => {
+    await mountDirty();
+    const response = reply(status, text);
+    fetchMock.mockResolvedValueOnce(response);
+
+    const crash = await click(button("Save")).then(() => null, (error) => error);
+
+    expect(response.json).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.at(-1)).toEqual(write([SAVED[0]]));
+    expect(crash).toBeInstanceOf(TypeError);
+    expect(crash.message).toBe(thrownBy(() => undefined.id));
+    expect(host.innerHTML).toBe("");
+  });
+
+  it("reports a JSON null body on either status in the card and never replaces the route", async () => {
+    await mountDirty();
+
+    for (const [status, property] of [[200, "route"], [500, "error"]]) {
+      const pending = deferred();
+      fetchMock.mockReturnValueOnce(pending.promise);
+      await click(button("Save"));
+      // Loading starts and the previous error clears before the reply arrives.
+      expect(button("Save").getAttribute("aria-busy")).toBe("true");
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+
+      pending.resolve(reply(status, "null"));
+      await settle();
+      expect(alertText()).toBe(nullRead(property));
+      expect(button("Save").getAttribute("aria-busy")).toBeNull();
+      expect(button("Discard")).toBeTruthy();
+      expect(host.querySelector(`[aria-label="Remove ${SAVED[1]}"]`)).toBeNull();
+    }
+  });
+
+  it("clears a prior error, replaces the route, then stops loading on success", async () => {
+    await mountDirty();
+    fetchMock.mockResolvedValueOnce(reply(500, "null"));
+    await click(button("Save"));
+    expect(alertText()).toBe(nullRead("error"));
+
+    const pending = deferred();
+    fetchMock.mockReturnValueOnce(pending.promise);
+    await click(button("Save"));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button("Save").getAttribute("aria-busy")).toBe("true");
+    expect(button("Discard")).toBeTruthy();
+
+    pending.resolve(json(200, { route: trimmedRoute }));
+    await settle();
+    // The remounted card holds the saved order, so it is clean, idle and error-free.
+    expect(button("Discard")).toBeUndefined();
+    expect(button("Save").disabled).toBe(true);
+    expect(button("Save").getAttribute("aria-busy")).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector(`[aria-label="Remove ${SAVED[0]}"]`)).toBeTruthy();
   });
 
   it("clears the error and saves on a second attempt after a network failure", async () => {

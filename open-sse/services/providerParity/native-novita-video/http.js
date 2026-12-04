@@ -6,7 +6,7 @@ import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } fr
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown } from "../../../handlers/imageProviders/_base.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { NOVITA_AUTH_HEADER, NOVITA_AUTH_SCHEME, NOVITA_ORIGIN, NOVITA_PROVIDER_ID } from "./config.js";
 

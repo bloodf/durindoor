@@ -23,7 +23,7 @@ import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MAXAI_API_ORIGIN, MAXAI_IMAGE_DEFAULT_SIZE, MAXAI_IMAGE_DEFAULT_STYLE, MAXAI_IMAGE_MAX_N, MAXAI_IMAGE_MODEL_ALIASES,

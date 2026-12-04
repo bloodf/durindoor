@@ -4,7 +4,7 @@
  * Every function returns new values and leaves its input untouched.
  */
 import { ROLE, RESPONSES_ITEM } from "../translator/schema/index.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 // Codex CLI bookkeeping that is not part of the Responses wire format.
 const CLIENT_METADATA_FIELD = "internal_chat_message_metadata_passthrough";

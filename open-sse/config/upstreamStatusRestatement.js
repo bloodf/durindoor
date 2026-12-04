@@ -30,7 +30,7 @@ import { parseRateLimitEvidence } from "../utils/error.js";
  * them as markers here.
  *
  */
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 
 const AGENTROUTER_RULES = [
 {

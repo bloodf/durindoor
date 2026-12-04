@@ -8,7 +8,7 @@
 // one the adapter declares.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { OCR_MAX_DOCUMENT_URL_CHARS, OCR_MAX_INLINE_DOCUMENT_BYTES, OCR_MAX_MODEL_CHARS } from "./config.js";
 
 /** A refusal of the caller's input, turned into a local 400 by the dispatcher. */

@@ -11,7 +11,9 @@ vi.mock("node:dns", () => ({
   promises: { lookup: lookupMock },
 }));
 
-const { fetchPublic } = await import("../../src/shared/utils/ssrfGuard.js");
+const core = await import("../../open-sse/utils/ssrfGuard.js");
+const facade = await import("../../src/shared/utils/ssrfGuard.js");
+const { fetchPublic } = core;
 
 const redirect = (location) => new Response(null, { status: 302, headers: { location } });
 const ok = () => new Response("ok", { status: 200 });
@@ -55,5 +57,14 @@ describe("fetchPublic fetchImpl (DurinDoor proxy routing)", () => {
     const fetchImpl = vi.fn(async () => redirect("http://169.254.169.254/latest/meta-data"));
     await expect(fetchPublic("https://example.com/", {}, { fetchImpl })).rejects.toThrow(/Blocked URL/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SSRF guard core boundary", () => {
+  it("re-exports every core binding unchanged through the app facade", () => {
+    const names = ["assertPublicUrl", "assertPublicUrlResolved", "classifyHost", "fetchPublic", "isBlockedHost"];
+    expect(Object.keys(core).sort()).toEqual(names);
+    expect(Object.keys(facade).sort()).toEqual(names);
+    for (const name of names) expect(facade[name]).toBe(core[name]);
   });
 });

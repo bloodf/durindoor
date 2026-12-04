@@ -15,7 +15,7 @@
  * Ported from OmniRoute #18377.
  */
 import { FORMATS } from "../../translator/formats.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 /** A `data: [DONE]` sentinel glued to the closing brace of the document. */
 const TRAILING_DONE_SENTINEL = /data:[ \t]*\[DONE\]\s*$/;

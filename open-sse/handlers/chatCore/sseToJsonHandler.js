@@ -37,7 +37,7 @@ import { resolvedModelHeaders } from "../../utils/routeResponseHeaders.js";
 import { CLAUDE_BLOCK, CLAUDE_STOP } from "../../translator/schema/index.js";
 
 // Responses-API providers (e.g. codex) may emit SSE without content-type + use Responses output shape
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPONSES;
 
 // Claude Code classifier compat: detect classifier-shaped requests by the

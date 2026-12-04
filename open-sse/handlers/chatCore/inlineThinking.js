@@ -2,7 +2,7 @@ import { INLINE_THINKING_FORMATS } from "../../providers/schema.js";
 import { appendReasoningText } from "../../translator/concerns/reasoning.js";
 import { extractThinkTags } from "../../utils/thinkStripper.js";
 
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { resolveInlineThinkingFormat } from "../../utils/inlineThinking.js";
 export { resolveInlineThinkingFormat } from "../../utils/inlineThinking.js";
 

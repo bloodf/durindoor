@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { FORMATS } from "../../translator/formats.js";
 import { CLAUDE_BLOCK } from "../../translator/schema/index.js";
 

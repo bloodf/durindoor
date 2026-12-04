@@ -6,7 +6,7 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { getExecutor } from "../executors/index.js";
 import { getImageAdapter } from "./imageProviders/index.js";
 import { fetchImageAsBase64, detectImageMime } from "../translator/concerns/image.js";
-import { isFunction, isString, isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString, isUndefined } from "../utils/typeChecks.js";
 import { normalizeImageOutput } from "./imageProviders/outputFormat.js";
 import { cancelledAccounting, headerOnlyCancel, imageToolUsage, mediaAccounting, returnedImageUnits } from "./mediaAccounting.js";
 

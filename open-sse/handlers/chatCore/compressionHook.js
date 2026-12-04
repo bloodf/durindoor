@@ -40,7 +40,7 @@ import { deriveDefaultPlan as realDeriveDefaultPlan } from "../../services/compr
 import { resolveAdaptivePlan as realResolveAdaptivePlan } from "../../services/compression/adaptiveCompression/resolveAdaptivePlan.js";
 import { estimateCompressionTokens } from "../../services/compression/stats.js";
 import { runCompressionStage } from "../../services/compression/stage.js";
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 import { serializeCachedPrefix } from "../../translator/concerns/openrouterAnthropicCache.js";
 
 try {

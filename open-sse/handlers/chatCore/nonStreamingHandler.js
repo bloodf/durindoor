@@ -53,7 +53,7 @@ import { evictResponseDispatcher } from "../../utils/proxyFetch.js";
 // Upstream #10258: reject parsed JSON that isn't a plain record (primitives,
 // arrays, null) before any envelope unwrap or property access can throw or
 // silently coerce garbage into a "coherent" response.
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 function isJsonRecord(value) {
   return !!value && isObject(value) && !Array.isArray(value);
 }

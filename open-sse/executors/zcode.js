@@ -29,7 +29,7 @@ import { bindsConnectionRoute, abortable, createExecutorSender, requestAbortErro
 import { settleProviderAttemptDispatch, transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { buildErrorBody } from "../utils/error.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 export const ZCODE_URL = "zcode://app-server/stdio";
 export const ZCODE_OPT_IN_KEY = "enableSessionDispatch";

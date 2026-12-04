@@ -19,7 +19,7 @@
 // delta. `wan2.7-i2v` is listed by the source but cannot work through the
 // source body (it never sends an image), so it is kept in the source list and
 // refused before submit here.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const SEGMIND_PROVIDER_ID = "segmind";
 /** The source connection's alias is the id itself, so there is no other alias. */

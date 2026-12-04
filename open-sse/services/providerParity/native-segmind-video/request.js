@@ -12,7 +12,7 @@
 // `stream`, and any field the source would drop that changes the output
 // (input media, size, resolution, fps, OpenAI `seconds`) is refused with a 400
 // before submit, so a billable request never runs without the caller's input.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { segmindVideoSlug, segmindVideoUrl } from "./config.js";
 
 export const SEGMIND_VIDEO_MAX_PROMPT_LENGTH = 10_000;

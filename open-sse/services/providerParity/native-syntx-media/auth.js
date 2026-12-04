@@ -5,7 +5,7 @@
 // JWT-shaped value. The source handlers refuse a non-JWT with 401 before any
 // request; so does this module.
 import { SYNTX_SITE, SYNTX_SITE_ORIGIN, SYNTX_USER_AGENT } from "./config.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 const TOKEN_KEYS = ["accessToken", "access_token", "token", "jwt", "idToken", "id_token", "apiKey"];
 const MAX_TOKEN_CHARS = 16 * 1024;

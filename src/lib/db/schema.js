@@ -479,6 +479,12 @@ export const TABLES = {
       shadowApiKeyId: "TEXT UNIQUE NOT NULL",
       templateApiKeyId: "TEXT NOT NULL",
       fingerprint: "TEXT NOT NULL",
+      // Full template fingerprint and expiry baseline at the last provision.
+      templateFingerprint: "TEXT NOT NULL",
+      // JSON: null (no expiry) or a canonical ISO timestamp.
+      templateExpiresAt: "TEXT NOT NULL",
+      // JSON, monotonic: the latest shadow expiry admission will accept.
+      shadowExpiresAtCeiling: "TEXT NOT NULL",
       lastGroups: "TEXT NOT NULL",
       createdAt: "TEXT NOT NULL",
       updatedAt: "TEXT NOT NULL",

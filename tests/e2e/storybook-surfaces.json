@@ -33800,6 +33800,26 @@
       ]
     },
     {
+      "id": "src/app/(dashboard)/dashboard/settings/entra/page.jsx#EntraSettingsPage",
+      "sourcePath": "src/app/(dashboard)/dashboard/settings/entra/page.jsx",
+      "symbol": "EntraSettingsPage",
+      "sourceSha256": "bd29ea8a2f31e1a80f7f6aab12c99c3c420030fba35b60f50ec1557951ff63d9",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [],
+      "storyScenarios": [],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
+    },
+    {
       "id": "src/app/(dashboard)/dashboard/skills/page.js#CopyButton",
       "sourcePath": "src/app/(dashboard)/dashboard/skills/page.js",
       "symbol": "CopyButton",
@@ -108050,7 +108070,7 @@
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
     "sourceCensusSha256": "54cbe8165cc032e81709b04c3350a86d66f61ab89abdaffdd826533114b6b9c0",
-    "pendingRows": 502,
+    "pendingRows": 503,
     "retainedApprovedRows": 179,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"

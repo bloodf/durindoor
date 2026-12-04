@@ -50,6 +50,8 @@ describe("review r origin helpers", () => {
     // cannot silently inherit a policy by omission.
     const defaultSessionRoutes = [
       "/api/[...catchAll]",
+      "/api/auth/entra-settings",
+      "/api/auth/entra-settings/principals",
       "/api/auth/mfa/disable",
       "/api/auth/mfa/enable",
       "/api/auth/mfa/setup",

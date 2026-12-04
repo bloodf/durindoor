@@ -1,0 +1,121 @@
+---
+title: Entra ID inference authentication
+description: Let people call the gateway with their own Microsoft Entra ID access token, each through a per-person key that copies one template API key.
+---
+
+Entra ID inference authentication is off by default. When an operator turns it on, a person can call the inference API (`/v1/...`) with a Microsoft Entra ID access token instead of a DurinDoor API key. The gateway checks the token's signature and claims, picks one template API key from the token's signed groups, and admits the person through their own per-person API key. That key copies the template's restrictions. Static API keys keep working exactly as before.
+
+## What it supports, and what it does not
+
+- Microsoft commercial cloud only, one tenant, v2.0 access tokens. Sovereign clouds (US Government, China) are not supported.
+- Delegated tokens for a signed-in person. App-only tokens, ID tokens, and tokens whose `idtyp` is `app` are denied.
+- Group membership comes only from the signed `groups` claim. The gateway never calls Microsoft Graph. A token with a groups overage (`_claim_names` or `hasgroups`) or more than 256 groups is denied, so configure the app registration to emit security group IDs and keep people below the overage limit.
+- The JWKS URL, issuer, tenant, audience, scope and client allowlist come only from the saved settings, never from the token. Signing keys are fetched from `https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys` and cached for five minutes. Tokens and authorization decisions are not cached.
+- The feature has unit tests that use locally signed tokens and mocked key downloads. It has not been validated against a live Entra tenant.
+
+## Set up the app registration
+
+1. Register an API (or reuse one) in your tenant and expose a delegated scope, for example `access_as_user`. Note the Application ID URI or client ID: it is the access token's `aud`.
+2. Set `accessTokenAcceptedVersion` to `2` in the API's manifest, so tokens carry `ver: "2.0"`.
+3. Add the `groups` optional claim to access tokens, emitting security group object IDs.
+4. Register the client application people sign in with and grant it the delegated scope.
+
+## Configure the gateway
+
+Open **Dashboard → Settings → Entra ID inference** (`/dashboard/settings/entra`). Saving needs a dashboard login or the machine CLI token. An open local dashboard (`requireLogin: false`) without a login cannot read or change these settings. The same rule applies to `GET` and `PUT /api/auth/entra-settings`.
+
+| Field | Meaning |
+| --- | --- |
+| Directory (tenant) ID | Your tenant GUID. The token's `tid` must match it. |
+| Token audience | The exact `aud` value of the access tokens. |
+| Required scope | One word that must appear in the token's `scp` claim. |
+| Allowed client IDs | Optional. Application GUIDs allowed as the token's `azp`. Leave blank to allow any client. |
+| Group to template key mappings | Each row maps one Entra group ID to one template API key ID. |
+
+### Templates: one explicit non-admin key per group
+
+A mapping target is the ID of an existing API key, never its secret. That key must be active, unexpired, non-admin, and must not be a per-person Entra key. It is a policy template: the gateway does not use its secret for Entra callers.
+
+A person's signed groups must select exactly one template. Groups that are not mapped are ignored. Several groups may map to the same template. If no mapped group matches, or the groups map to two different templates, the request is denied. There is no default template.
+
+These mappings are separate from DurinDoor's API key groups, which are organizational labels only and are never consulted when a request is admitted.
+
+### Per-person keys, budgets and usage
+
+On a person's first admitted request, the gateway creates one per-person API key for that person (tenant ID plus object ID). The key is a non-admin copy of the template: model and combo restrictions, limits, schedule, daily token limit, expiry and provider connection scope. It is named `Entra <object id>` in the key list. Its stored `key` value is an internal `entra:` placeholder, not a credential. It cannot be rotated and never authenticates a request, whether or not Entra is enabled (see below).
+
+Budgets, rate limits, daily token limits and usage history belong to each person's key. They are not shared with the template or with other people mapped to it. Later requests from the same person reuse the same key, so their usage and history accumulate there.
+
+## How a request is admitted
+
+The gateway reads the `Authorization: Bearer` value, `x-api-key`, `x-goog-api-key` and the `key` query parameter.
+
+1. A value starting with `entra:` (also with NUL characters removed) never authenticates. It is ignored as a credential, so a valid static key or Entra token in another place of the same request still wins. A request that has no other valid credential is denied, even when `requireApiKey` is off, and is never treated as a local placeholder. An operator CLI request with such a value receives no API key identity. An operator CLI request also never receives a token-shaped first value as its API key identity, whatever the Entra setting. The gateway does not verify or store that value.
+2. A valid stored API key in any of those places is used, as before. A valid static key wins over an Entra token in the same request.
+3. If no stored key matched and Entra is enabled, every distinct token-shaped value is tried in order, so a stale Bearer token beside a valid one in `x-api-key` still works. The same token in two headers is checked once.
+4. If a token was presented and none was admitted, the request is denied with `401 Invalid API key`. This holds even when `requireApiKey` is off: a failed token never falls back to anonymous or placeholder access.
+
+A request is denied when the signature, issuer, tenant, audience, scope, client, lifetime (`exp`, `nbf`, `iat`) or groups check fails, when the per-person key is disabled, expired or deleted, or when the template changed (see below). The response does not say which check failed. An aborted request is denied before any per-person key is created.
+
+If the saved settings have Entra enabled but are invalid, every token is denied. Requests without a token keep the existing static and local behavior. If Entra is off, nothing changes for any request.
+
+Each admitted request carries the per-person key's ID for policy, limits and usage, and the billing generation captured when the request arrived. The raw token is not returned to downstream code, stored, logged, or written to usage.
+
+### Batches
+
+A batch created by an Entra caller runs its rows as that person's key. Before each internal row runs, the gateway re-checks the local authority behind that key:
+
+- the key is active and unexpired, and Entra is still enabled with valid settings;
+- the person's record still exists and belongs to the configured tenant, so switching tenants denies rows of the old tenant;
+- the groups from the person's last verified token still select the same template under the current group mappings, so a removed, remapped or ambiguous mapping denies;
+- the template still exists, is active, unexpired and not an admin key, and neither it nor the per-person key drifted in policy, combos, daily token limit, provider scope or expiry, including the expiry ceiling described below.
+
+These checks use only data stored in DurinDoor. Rows do not re-verify, store or replay the original token, and they do not learn about group or account changes in Entra itself: the groups are those of the last verified token. A row that fails a check is denied; the check never creates, re-provisions or re-enables a key, and never changes its groups or counters. Work a provider already accepted for an earlier row is neither replayed nor cancelled. To stop a running batch for one person, disable their key.
+
+## Template changes, expiry and re-provisioning
+
+Each per-person key records the template's full policy fingerprint, including its expiry, and that expiry as a baseline. Every request compares the live template and the per-person key with these records. Any change to the template's policy, combos, daily token limit, provider scope or expiry is drift: the people created from it are denied. Disabling, expiring or deleting the template denies them too. A person whose groups now select a different template is also denied.
+
+To accept a template change, re-provision each affected person. In the dashboard, use **Re-provision a person** with their tenant ID and object ID. The same action is `POST /api/auth/entra-settings/principals` with the body `{"tid": "<guid>", "oid": "<guid>"}`, which needs the same Origin and dashboard login or CLI token as the settings route. The response is `{"apiKeyId": "..."}` only. Re-provisioning:
+
+- uses the template that the person's last signed groups select under the saved, enabled settings;
+- updates the existing key in place: its ID, internal placeholder, active flag, usage and history are unchanged;
+- never creates a key: an unknown person, or one whose key was deleted, is refused with a `409` and an `ENTRA_*` code.
+
+Expiry only ever moves earlier. The per-person key also keeps an expiry ceiling. An operator may shorten a person's expiry; the next request lowers the ceiling to match. Extending or removing the expiry later, beyond the ceiling, is denied as drift. Re-provisioning sets the expiry to the earliest of the ceiling, the key's current expiry and the template's expiry, so an expired key stays expired.
+
+## Revocation and its limits
+
+- To cut off one person at once, disable their per-person key. Every later request, including batch rows, is denied. Re-provisioning does not re-enable it.
+- Deleting a person's key denies them permanently. The gateway never recreates it, and re-provisioning refuses it.
+- Removing someone from an Entra group affects only new tokens. An issued token keeps its groups until it expires.
+- Turning Entra off, or saving invalid Entra settings, stops Entra admission and denies batch rows that run as per-person keys. Static API keys are not affected.
+- With Entra turned off, a token is treated like any unknown key, as before the feature existed: denied when `requireApiKey` is on, accepted as a local placeholder without a key identity when it is off.
+- With Entra settings saved as turned on but invalid, or when the settings cannot be read, a token-shaped value is denied even when `requireApiKey` is off. It never falls back to a local placeholder.
+- The gateway does not check Entra sign-in state, account disablement or token revocation. Use your tenant's token lifetime and Conditional Access policies for that.
+
+## Getting a token: the SSO helper
+
+The source repository includes a standalone helper, `scripts/cli/durindoor-sso.mjs`. It is not installed by the npm package. It runs on Node 20+ on macOS or Linux; Windows is not supported.
+
+```bash
+node scripts/cli/durindoor-sso.mjs login   --config /absolute/path/config.json
+node scripts/cli/durindoor-sso.mjs token   --config /absolute/path/config.json
+node scripts/cli/durindoor-sso.mjs install --config /absolute/path/config.json
+node scripts/cli/durindoor-sso.mjs logout  --config /absolute/path/config.json
+```
+
+The config file has `baseUrl`, `tenantId`, `clientId`, `audience`, `requiredScope`, `scope` (one fully qualified delegated scope, for example `api://<app>/access_as_user`) and optionally `credentialStorage: "opaque-refresh-file"`.
+
+- `login` runs an authorization code flow with PKCE through the system browser and a one-time `127.0.0.1` callback.
+- Without `credentialStorage`, login keeps nothing, and `token` cannot be used.
+- With `credentialStorage: "opaque-refresh-file"`, the refresh token is stored in plain text in a private file under `~/.durindoor-sso`. Access tokens are never stored. Each `token` call spends the stored refresh token once and writes the access token to stdout.
+- `install` points Claude Code at the gateway: it sets `apiKeyHelper` and `ANTHROPIC_BASE_URL` in `~/.claude/settings.json`.
+- `logout` deletes the local file only. It does not revoke the grant at Microsoft.
+- Failures never retry or start a login on their own. Run `login` again.
+
+The helper checks claims only as a sanity check. The gateway does the signature verification.
+
+## Provenance
+
+The design follows OmniRoute pull request 14665 (commit `d221a73cb335e4c68899b842837ab41cc737ec85`), copyright 2026 diegosouzapw, under the MIT License. DurinDoor's implementation is a local adaptation built for this gateway, not a copy of that change. Source files derived from that design keep its MIT notice. This page makes no claim that the two projects behave the same.

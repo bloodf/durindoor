@@ -142,31 +142,22 @@ export default function CombosPage() {
     const writesInFlight = strategyWrites.current;
     const isCurrent = () => loadRequest.current === request;
     try {
-      // Formerly raw fetch: bare one-argument reads, strict JSON on success (204/205 too),
-      // tolerant error bodies, and an unread connection-groups error body. The helper now
-      // keeps that via strictSuccessJson, parseEmptyJson, jsonParseFallback and skipErrorBody.
-      // Each read settles to a result so failures still surface in the old parse order:
-      // combos, then providers, then groups. Providers and groups HTTP errors stay optional.
-      const read = (url, options) => api.get(url, {
-        defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true, ...options,
-      }).then((data) => ({ ok: true, data }), (error) => ({ ok: false, error }));
-      const [combosResult, providersResult, settingsRes, groupsResult] = await Promise.all([
-        read("/api/combos", { jsonParseFallback: {} }),
-        read("/api/providers", { jsonParseFallback: {} }),
+      // These three reads stay on raw fetch on purpose. The shared client returns a parsed
+      // body, so it cannot split headers from JSON. This flow needs that split: all requests
+      // start in parallel, and any network rejection wins before a body is read. Bodies are
+      // then read one at a time: combos, providers, groups. A combos HTTP error stops the
+      // load before the optional providers and groups bodies are read.
+      const [combosRes, providersRes, settingsRes, groupsRes] = await Promise.all([
+        fetch("/api/combos"),
+        fetch("/api/providers"),
         useSettingsStore.getState().fetchSettings({ force: true }),
-        read("/api/connection-groups", { skipErrorBody: true }),
+        fetch("/api/connection-groups"),
       ]);
-      if (!combosResult.ok) {
-        const { error } = combosResult;
-        if (!isHttpError(error)) throw error;
-        throw new Error(error.body?.error || `Failed to load combos (${error.status})`);
-      }
-      const combosData = combosResult.data;
-      if (!providersResult.ok && !isHttpError(providersResult.error)) throw providersResult.error;
-      const providersData = providersResult.ok ? providersResult.data : {};
+      const combosData = combosRes.ok ? await combosRes.json() : await combosRes.json().catch(() => ({}));
+      if (!combosRes.ok) throw new Error(combosData?.error || `Failed to load combos (${combosRes.status})`);
+      const providersData = providersRes.ok ? await providersRes.json() : await providersRes.json().catch(() => ({}));
       const settingsData = settingsRes || {};
-      if (!groupsResult.ok && !isHttpError(groupsResult.error)) throw groupsResult.error;
-      const groupsData = groupsResult.ok ? groupsResult.data : {};
+      const groupsData = groupsRes.ok ? await groupsRes.json() : {};
       if (!isCurrent()) return;
       // Show every non-media combo here (llm, embedding, tts, ...); media/web
       // combos belong to media-providers/web (#2686).
@@ -178,12 +169,12 @@ export default function CombosPage() {
       setCombos(visibleCombos);
       const alive = new Set(visibleCombos.map((combo) => combo.id));
       setSelectedIds((prev) => prev.filter((id) => alive.has(id)));
-      if (providersResult.ok) {
+      if (providersRes.ok) {
         const connections = providersData.connections || [];
         setProviderConnections(connections);
         setActiveProviders(filterActiveConnections(connections));
       }
-      if (groupsResult.ok) setGroups(groupsData.groups || []);
+      if (groupsRes.ok) setGroups(groupsData.groups || []);
       setGlobalComboStrategy(settingsData.comboStrategy || "fallback");
       // A read overlapping a strategy write may contain the pre-write map.
       if (!v5 || (!writesInFlight && !strategyWrites.current && version === strategyVersion.current)) {

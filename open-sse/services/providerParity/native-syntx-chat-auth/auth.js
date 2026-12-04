@@ -8,7 +8,7 @@
 // a token head/tail slice), so a re-pasted token for another account never
 // inherits the previous account's chat_uuid, and no token fragment is held.
 import { createHash } from "node:crypto";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { SYNTX_ORIGIN, SYNTX_SITE, SYNTX_USER_AGENT } from "./config.js";
 
 export function stripBearerPrefix(raw) {

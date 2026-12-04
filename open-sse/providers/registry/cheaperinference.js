@@ -14,7 +14,7 @@
 // a missing or client-supplied store:true returns HTTP 400 upstream, so
 // clampRequestBody forces it on Responses-shaped bodies only (Chat
 // Completions rejects unknown params, so it never gets a store field).
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 // Claude Code's billing line changes every request and sits ahead of the cache
 // breakpoints, so it would invalidate the cached prefix on the Messages route.

@@ -50,7 +50,7 @@ Budgets, rate limits, daily token limits and usage history belong to each person
 
 The gateway reads the `Authorization: Bearer` value, `x-api-key`, `x-goog-api-key` and the `key` query parameter.
 
-1. A value starting with `entra:` (also with NUL characters removed) never authenticates. It is ignored as a credential, so a valid static key or Entra token in another place of the same request still wins. A request that has no other valid credential is denied, even when `requireApiKey` is off, and is never treated as a local placeholder. An operator CLI request with such a value receives no API key identity.
+1. A value starting with `entra:` (also with NUL characters removed) never authenticates. It is ignored as a credential, so a valid static key or Entra token in another place of the same request still wins. A request that has no other valid credential is denied, even when `requireApiKey` is off, and is never treated as a local placeholder. An operator CLI request with such a value receives no API key identity. An operator CLI request also never receives a token-shaped first value as its API key identity, whatever the Entra setting. The gateway does not verify or store that value.
 2. A valid stored API key in any of those places is used, as before. A valid static key wins over an Entra token in the same request.
 3. If no stored key matched and Entra is enabled, every distinct token-shaped value is tried in order, so a stale Bearer token beside a valid one in `x-api-key` still works. The same token in two headers is checked once.
 4. If a token was presented and none was admitted, the request is denied with `401 Invalid API key`. This holds even when `requireApiKey` is off: a failed token never falls back to anonymous or placeholder access.
@@ -89,7 +89,9 @@ Expiry only ever moves earlier. The per-person key also keeps an expiry ceiling.
 - To cut off one person at once, disable their per-person key. Every later request, including batch rows, is denied. Re-provisioning does not re-enable it.
 - Deleting a person's key denies them permanently. The gateway never recreates it, and re-provisioning refuses it.
 - Removing someone from an Entra group affects only new tokens. An issued token keeps its groups until it expires.
-- Turning Entra off, or saving invalid Entra settings, stops Entra admission and denies batch rows that run as per-person keys. A token is then treated like any unknown key: denied when `requireApiKey` is on, accepted as a local placeholder without a key identity when it is off. Static API keys are not affected.
+- Turning Entra off, or saving invalid Entra settings, stops Entra admission and denies batch rows that run as per-person keys. Static API keys are not affected.
+- With Entra turned off, a token is treated like any unknown key, as before the feature existed: denied when `requireApiKey` is on, accepted as a local placeholder without a key identity when it is off.
+- With Entra settings saved as turned on but invalid, or when the settings cannot be read, a token-shaped value is denied even when `requireApiKey` is off. It never falls back to a local placeholder.
 - The gateway does not check Entra sign-in state, account disablement or token revocation. Use your tenant's token lifetime and Conditional Access policies for that.
 
 ## Getting a token: the SSO helper

@@ -18,7 +18,7 @@
 // payload read is byte-bounded; `lastError` is a fixed short message, never a
 // raw transport error. The catalog is public and anonymous: it never takes,
 // sends or stores a credential.
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const AI_HORDE_API_BASE = "https://aihorde.net/api";
 export const AI_HORDE_ANONYMOUS_KEY = "0000000000";

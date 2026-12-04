@@ -7,7 +7,7 @@
 // fetched with no credentials of any kind, only over https, only to hosts that
 // classify and resolve as public, with each redirect re-checked and a byte cap.
 import dns from "node:dns";
-import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { classifyHost } from "../../../utils/ssrfGuard.js";
 import { isFunction, isString } from "../../../utils/typeChecks.js";
 import {
   SYNTX_IDLE_TIMEOUT_MS, SYNTX_MAX_ERROR_BYTES, SYNTX_MAX_EVENT_BYTES, SYNTX_MAX_IMAGE_DOWNLOAD_BYTES,

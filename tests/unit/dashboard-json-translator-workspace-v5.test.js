@@ -198,6 +198,26 @@ describe.each([
     expect(alertText()).toBeNull();
   });
 
+  it("sends each capture as a bare request and never reads its body", async () => {
+    // The capture body never settles: the flow must neither read nor wait on it.
+    const body = vi.fn(() => new Promise(() => {}));
+    routes[SAVE] = () => ({ ok: true, status: 200, json: body, text: body });
+    routes[TRANSLATE] = translated(result);
+    await open();
+    await click(button(action));
+    expect(JSON.parse(editor())).toEqual(shown);
+    expect(alertText()).toBeNull();
+    expect(button(action).disabled).toBe(false);
+    expect(body).not.toHaveBeenCalled();
+    const captures = fetchMock.mock.calls.filter(([url]) => url === SAVE);
+    expect(captures.map(([, options]) => JSON.parse(options.body).file)).toEqual(saved);
+    for (const [url, options] of captures) {
+      expect([url, options]).toEqual(posted(SAVE, JSON.parse(options.body)));
+    }
+    const sent = Object.keys(props.initialContents)[0];
+    expect(JSON.parse(captures[0][1].body).content).toBe(props.initialContents[sent]);
+  });
+
   it.each([
     ["network failure", () => Promise.reject(new TypeError("Failed to fetch"))],
     ["HTTP error", () => json(500, { success: false, error: "disk full" })],

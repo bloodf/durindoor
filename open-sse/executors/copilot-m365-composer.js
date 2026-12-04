@@ -5,7 +5,7 @@
  * Ported from OmniRoute (cheaper-inference/OmniRoute, MIT) `open-sse/executors/m365Protocol/composer.ts`
  * at 5ffa68e835442a12ed1204a2eebf4076c298aecb.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { M365CitationLedger, renderM365Citations } from "./copilot-m365-citations.js";
 
 export const M365_COMPOSER_MAX_TEXT_LENGTH = 1_000_000;

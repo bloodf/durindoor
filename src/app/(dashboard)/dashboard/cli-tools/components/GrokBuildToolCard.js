@@ -22,7 +22,7 @@ const MODEL_SLOT = "9router";
 const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
 
 /** True for api.js HTTP rejections, which carry the parsed non-OK body. */
-const isHttpError = (error) => typeof error?.status === "number" && "body" in error;
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
 
 /**
  * Resolve to `{ ok, data }` like the old `res.ok`/`res.json()` pair: non-OK

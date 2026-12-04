@@ -7,7 +7,9 @@ import {
   buildGitLabDirectGatewayUrl,
   parseGitLabDirectAccess,
   readCachedGitLabDirectAccess
-} from "../../src/lib/oauth/providerParity/gitlab/directAccess.js";
+} from "../../open-sse/shared/gitlabDirectAccess.js";
+import * as coreDirectAccess from "../../open-sse/shared/gitlabDirectAccess.js";
+import * as appDirectAccess from "../../src/lib/oauth/providerParity/gitlab/directAccess.js";
 
 const storage = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@/lib/localDb", () => ({ createProviderConnection: storage.create }));
@@ -418,6 +420,24 @@ describe("GitLab Duo OAuth direct access", () => {
 });
 
 describe("GitLab direct-access helper contract", () => {
+  it("keeps the app path as a facade over the same core bindings", () => {
+    const names = Object.keys(coreDirectAccess).sort();
+    expect(names).toEqual([
+      "GITLAB_DIRECT_ACCESS_MIN_VALIDITY_MS",
+      "buildGitLabDirectGatewayUrl",
+      "buildGitLabDirectHeaders",
+      "gitlabDirectAccessUrl",
+      "gitlabRequestError",
+      "isCacheableGitLabDirectAccess",
+      "isGitLabDirectAccessRejection",
+      "normalizeGitLabRoot",
+      "parseGitLabDirectAccess",
+      "readCachedGitLabDirectAccess"
+    ]);
+    expect(Object.keys(appDirectAccess).sort()).toEqual(names);
+    for (const name of names) expect(appDirectAccess[name], name).toBe(coreDirectAccess[name]);
+  });
+
   it("derives the gateway URL exactly as the OmniRoute source does", () => {
     expect(buildGitLabDirectGatewayUrl("https://g.example.net")).toBe("https://g.example.net/ai/v2/completions");
     expect(buildGitLabDirectGatewayUrl("https://g.example.net/ai/v2")).toBe("https://g.example.net/ai/v2/completions");

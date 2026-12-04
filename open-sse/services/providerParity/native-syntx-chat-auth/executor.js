@@ -18,7 +18,16 @@
 //     account token is never sent there (as in the source);
 //   - no replay: generate is sent once; a failure after it carries
 //     `acceptedTurn` (`uncertain` when SYNTX's acceptance is unknown,
-//     `accepted` once a valid stream_url came back) and is never retried here;
+//     `accepted` once a valid stream_url came back) and is never retried here.
+//     The same result also carries the gateway's existing request-terminal
+//     marker `claudeRequestScoped` (read by chatCore/providerDispatch.js,
+//     singleModel/postProcess.js, transientBackendRetry.js and combo.js), so
+//     auth refresh, account fallback, the outer transient retry and combo
+//     fallback do not send the turn again. Failures proven before generate,
+//     and generate 401/403/429/other 4xx refusals, do not carry it;
+//   - a turn that completes with no text and no tool call is an accepted
+//     failure (502 syntx_empty_output), not an empty 200 the gateway would
+//     treat as a retryable empty answer;
 //   - a stream commits to a 200 only after SYNTX's first delta or the end of
 //     the turn; a failure after output ends with finish_reason "error";
 //   - an SSE body that ends without `[DONE]` or `usage_final` is a truncation;
@@ -117,6 +126,11 @@ function readFailure(read) {
     case "read-error": return { status: 502, code: "syntx_stream_failed", message: SYNTX_MESSAGES.streamFailed };
     default: return { status: 502, code: "syntx_truncated", message: SYNTX_MESSAGES.truncated };
   }
+}
+
+/** SYNTX accepted the turn and ended it with no text and no tool call. */
+function emptyOutputFailure() {
+  return { status: 502, code: "syntx_empty_output", message: "SYNTX accepted the turn but returned no answer" };
 }
 
 function generateFailure(status, text) {
@@ -226,7 +240,11 @@ export class SyntxChatExecutor extends BaseExecutor {
         headers: { authorization: "Bearer <redacted>" },
         transformedBody: ctx.generateBody,
       };
-      if (acceptedTurn) result.acceptedTurn = acceptedTurn;
+      if (acceptedTurn) {
+        result.acceptedTurn = acceptedTurn;
+        // Existing in-process request-terminal marker; never derived from the client request.
+        result.claudeRequestScoped = true;
+      }
       return result;
     };
 
@@ -371,8 +389,9 @@ export class SyntxChatExecutor extends BaseExecutor {
         log?.warn?.("SYNTX", `stream ${read.outcome}`);
         return fail(readFailure(read), accepted(read.outcome));
       }
-      persist(read.text);
       const parsed = hasTools ? parseSyntxToolCalls(read.text) : { calls: [], content: read.text };
+      if (!read.text.trim()) return fail(emptyOutputFailure(), accepted("empty"));
+      persist(read.text);
       const completion = completionOf(meta, parsed.calls.length > 0 ? parsed.content || null : read.text, parsed.calls, read.usage);
       return ok(input.stream
         ? new Response(bufferedStream(meta, completion), { status: 200, headers: SSE_HEADERS })
@@ -388,6 +407,7 @@ export class SyntxChatExecutor extends BaseExecutor {
       log?.warn?.("SYNTX", `stream ${first.outcome}`);
       return fail(readFailure(first), accepted(first.outcome));
     }
+    if (first?.outcome === "complete" && !first.text.trim()) return fail(emptyOutputFailure(), accepted("empty"));
     return ok(new Response(this.liveStream({ meta, hub, turn, turnAbort, persist, secrets, log }), { status: 200, headers: SSE_HEADERS }));
   }
 

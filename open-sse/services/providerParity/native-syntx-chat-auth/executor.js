@@ -26,7 +26,11 @@
 //     fallback do not send the turn again. An abort once generate may have
 //     been sent (caller or combo member deadline) is still thrown as an
 //     AbortError, but carries the same marker. Failures proven before generate,
-//     and generate 401/403/429/other 4xx refusals, do not carry it;
+//     and generate 401/403/429/other 4xx refusals, do not carry it. A 200
+//     built after a valid stream_url came back also carries `acceptedTurn`
+//     and the marker: the gateway keeps them off the success and stamps the
+//     marker only if the 200 later ends in an abort or failure before it
+//     reaches the client (chatCore.js, singleModel/postProcess.js);
 //   - a turn that completes with no text and no tool call is an accepted
 //     failure (502 syntx_empty_output), not an empty 200 the gateway would
 //     treat as a retryable empty answer;
@@ -427,7 +431,12 @@ export class SyntxChatExecutor extends BaseExecutor {
     const hasTools = (Array.isArray(bodyObj.tools) && bodyObj.tools.length > 0) || messagesHaveSyntxToolTraffic(messages);
     const persist = (assistantText) => this.persistSession({ session, modelId, chatUuid, generated, assistantText });
     const readOptions = { signal, deadline, idleMs: this.bounds.idleTimeoutMs, maxBytes: this.bounds.maxStreamBytes };
-    const ok = (response) => ({ response, url: ctx.url, headers: { authorization: "Bearer <redacted>" }, transformedBody: ctx.generateBody });
+    // Only reached after generate returned a valid stream_url (accepted). The marker is private
+    // in-process metadata: it changes no byte or status of the 200.
+    const ok = (response) => ({
+      response, url: ctx.url, headers: { authorization: "Bearer <redacted>" }, transformedBody: ctx.generateBody,
+      acceptedTurn: accepted("complete"), claudeRequestScoped: true,
+    });
 
     if (hasTools || !input.stream) {
       const read = await readSyntxSse(upstream, readOptions);

@@ -181,10 +181,15 @@ async function handleSuccess(ctx, state, attempt, result) {
   const held = await holdForEarlyEof(result.response);
   const start = held.outcome === "timeout" ? await awaitUpstreamStart(ctx, result) : null;
   // Nothing has reached the client: a caller abort is a local 499, with no
-  // sibling and no account cooldown (OmniRoute #7907/#7908).
+  // sibling and no account cooldown (OmniRoute #7907/#7908). chatCore sets
+  // `acceptedTurnScoped` in-process on a SYNTX 200 built after its paid generate
+  // was accepted; that abort stays request-terminal so a combo member deadline
+  // never starts the next member. Client bodies and headers cannot set it.
   if (start === "aborted" || requestAborted(request, requestSignal)) {
     discardHeld(held.response);
-    return terminal(errorResponse(499, "Request aborted"));
+    const aborted = errorResponse(499, "Request aborted");
+    if (result.acceptedTurnScoped === true) aborted.claudeRequestScoped = true;
+    return terminal(aborted);
   }
   if (start === "ttft") return ttftOutcome(ctx, state, attempt, result, held.response, headerOptions);
   if (!held.failed || sibling) return terminal(preserveRouteResponse(held.response, withRouteResponseHeaders(held.response, headerOptions)));

@@ -15,6 +15,7 @@ import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import { CardSkeleton } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
+import api from "@/shared/utils/api.js";
 
 const ROUTE_NOTES = {
   embedding: "Only the first available model runs. Embeddings never switch models, because vectors from different models are not comparable.",
@@ -23,6 +24,33 @@ const ROUTE_NOTES = {
 };
 
 const AUTO_PREVIEW = 5;
+
+const ROUTES_ENDPOINT = "/api/media-providers/routes";
+
+/**
+ * A bare GET (no Content-Type). An unreadable body, including 204/205, reads as `{}` on any status;
+ * a literal JSON `null` stays `null`, so reading a property from it still fails.
+ */
+const LOAD_OPTIONS = { cache: "no-store", defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {} };
+
+/**
+ * A successful write must carry JSON, so its parse error reaches the card. An HTTP failure with an
+ * unreadable body stays tolerant and keeps the fixed label.
+ */
+const SAVE_OPTIONS = { strictSuccessJson: true, parseEmptyJson: true };
+
+/** HTTP failures carry `body`; network, abort and parse errors do not and pass through unchanged. */
+const loadRouteSnapshot = () => api.get(ROUTES_ENDPOINT, LOAD_OPTIONS).catch((e) => {
+  if (e.body === undefined) throw e;
+  // Unguarded on purpose: a JSON `null` error body is a failure of its own, not a missing message.
+  throw new Error(e.body.error || `Load failed (${e.status})`);
+});
+
+const saveRoute = (kind, models) => api.put(ROUTES_ENDPOINT, { kind, models }, SAVE_OPTIONS).catch((e) => {
+  if (e.body === undefined) throw e;
+  // The client reports an unreadable error body as `null`, hence the guard.
+  throw new Error(e.body?.error || `Save failed (${e.status})`);
+});
 
 const providersPageFor = (kind) => (kind === "webSearch" || kind === "webFetch"
   ? "/dashboard/media-providers/web"
@@ -76,13 +104,7 @@ function RouteCard({ route, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/media-providers/routes", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: route.id, models })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`);
+      const data = await saveRoute(route.id, models);
       onSaved(data.route);
     } catch (e) {
       setError(e.message);
@@ -217,23 +239,15 @@ export default function MediaRoutesPage() {
   const loadRoutes = () => {
     setError("");
     setRoutes(null);
-    return fetch("/api/media-providers/routes", { cache: "no-store" })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Load failed (${res.status})`);
-        setRoutes(data.routes || []);
-      })
+    return loadRouteSnapshot()
+      .then((data) => { setRoutes(data.routes || []); })
       .catch((e) => { setError(e.message); });
   };
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/media-providers/routes", { cache: "no-store" })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Load failed (${res.status})`);
-        if (!cancelled) setRoutes(data.routes || []);
-      })
+    loadRouteSnapshot()
+      .then((data) => { if (!cancelled) setRoutes(data.routes || []); })
       .catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, []);

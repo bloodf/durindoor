@@ -27,7 +27,7 @@ import { credentialFetch } from "../utils/credentialFetch.js";
 import { createExecutorSender, requestAbortError } from "./sendRequest.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 export const DEVIN_DESKTOP_BASE_URL = "https://server.codeium.com";
 export const DEVIN_DESKTOP_CHAT_URL = `${DEVIN_DESKTOP_BASE_URL}/exa.api_server_pb.ApiServerService/GetChatMessage`;

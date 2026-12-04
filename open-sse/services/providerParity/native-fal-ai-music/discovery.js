@@ -21,7 +21,7 @@
 // alternatives' shared `type` when they agree. Discovery errors carry the HTTP
 // status only, never the catalog body.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_CATALOG_ORIGIN } from "./config.js";
 import { discard, falRead, readJsonObject } from "./transport.js";
 

@@ -30,7 +30,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_MUSIC_PROVIDER_ID, FAL_QUEUE_ORIGIN } from "./config.js";
 import { discard, falAuthHeader, falRead, falTrackingUrl, isFalRequestId, readJsonObject } from "./transport.js";
 

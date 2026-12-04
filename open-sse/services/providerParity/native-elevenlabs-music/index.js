@@ -23,7 +23,7 @@ import { createErrorResult } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   ELEVENLABS_MUSIC_BASE_URL,
   ELEVENLABS_MUSIC_CONFIG,

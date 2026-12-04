@@ -7,7 +7,7 @@ import { WebSessionExecutor } from "./webSessionBase.js";
 import { cancelDiscardedResponse } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { PROVIDERS } from "../config/providers.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const BASE = "https://chat.deepseek.com/api";
 const HEADERS = {

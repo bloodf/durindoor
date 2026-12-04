@@ -348,3 +348,51 @@ export async function reprovisionEntraPrincipal(principal, { config, now = Date.
     throw sanitize(error);
   }
 }
+
+/**
+ * Re-check the LOCAL authority of an already bound shadow key, for durable
+ * internal rows (batch items) that run long after the original token was
+ * verified. No token is read, verified, stored or replayed: the principal's
+ * tenant must match the current config, and its last verified groups must
+ * still select, under the current mapping, the template the binding was made
+ * from. The same admission as {@link resolveEntraPrincipal} then rechecks the
+ * shadow and template (active, non-admin, existing, full fingerprints,
+ * provider scope, expiry ceiling) inside one synchronous transaction.
+ *
+ * Nothing is provisioned, re-provisioned, recreated or reset, and the stored
+ * groups are not changed. The only write is the admission's monotonic expiry
+ * ceiling, which is committed even when a later check denies.
+ *
+ * @param {string} apiKeyId Shadow apiKeys row id.
+ * @param {{config: {tenantId: string, groupMappings: {groupId: string, apiKeyId: string}[]}, now?: number}} options
+ * @returns {Promise<{apiKeyId: string, key: string}>}
+ */
+export async function revalidateEntraPrincipalKey(apiKeyId, { config, now = Date.now() } = {}) {
+  try {
+    const at = readNow(now);
+    const settings = readConfig(config);
+    if (!isRowId(apiKeyId)) throw deny("ENTRA_BINDING_INVALID");
+    const db = await getAdapter();
+    let outcome = null;
+    db.transaction(() => {
+      const stored = db.get("SELECT * FROM entraPrincipals WHERE shadowApiKeyId = ?", [apiKeyId]);
+      if (!stored) throw deny("ENTRA_BINDING_MISSING");
+      if (!isRecord(stored)) throw bindingInvalid();
+      // A tenant switch strands every binding of the old tenant.
+      const identity = readIdentity({ tid: stored.tid, oid: stored.oid }, settings);
+      const binding = readBinding(stored, identity.tid, identity.oid);
+      if (binding.shadowApiKeyId !== apiKeyId) throw bindingInvalid();
+      try {
+        const templateId = selectEntraTemplateId(binding.lastGroups, settings.groupMappings);
+        outcome = { shadow: admit(db, binding, templateId, at) };
+      } catch (error) {
+        outcome = { error };
+      }
+    });
+    if (outcome.error) throw outcome.error;
+    if (outcome.shadow.apiKeyId !== apiKeyId) throw bindingInvalid();
+    return outcome.shadow;
+  } catch (error) {
+    throw sanitize(error);
+  }
+}

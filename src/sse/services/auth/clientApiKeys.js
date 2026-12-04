@@ -5,7 +5,13 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { timingSafeCompare } from "@/shared/utils/timingSafeCompare";
 import { captureRequestBillingEpoch } from "../../utils/requestCorrelation.js";
 import { getBatchRequestKeyId, rememberAdmittedRequestKey } from "../../services/batchKeyIdentity.js";
-import { getEntraInferenceState, isEntraTokenCandidate, isReservedEntraCredential, resolveEntraCredential } from "../entraAuth.js";
+import {
+  getEntraInferenceState,
+  isEntraTokenCandidate,
+  isReservedEntraCredential,
+  resolveEntraCredential,
+  revalidateEntraBatchKey,
+} from "../entraAuth.js";
 
 const CLI_AUTH_SALT = "9r-cli-auth";
 
@@ -65,8 +71,11 @@ export function extractApiKeyCandidates(request) {
  * token is never returned. If a JWT was presented and none was admitted, or
  * the stored config is enabled but invalid, the request is denied and never
  * falls back to the placeholder path. A presented `entra:` value (also after
- * NUL removal) is always denied, whatever the setting. With Entra disabled,
- * the previous behavior is unchanged.
+ * NUL removal) never authenticates, whatever the setting: an independent
+ * valid static key, Entra token or CLI proof beside it still wins, but the
+ * sentinel alone is denied even when an API key is optional. A trusted batch
+ * row bound to an Entra shadow re-checks that shadow's local authority on
+ * every internal row. With Entra disabled, the previous behavior is unchanged.
  *
  * @param {Request} request
  * @param {{ required?: boolean, now?: number }} options
@@ -78,20 +87,28 @@ export async function resolveClientApiKey(request, { required = false, now = Dat
   if (batchKeyId) {
     const record = await getApiKeyById(batchKeyId);
     let valid = record?.isActive === true && !isApiKeyExpired(record.expiresAt, now);
-    // A batch row admitted through Entra keeps the shadow identity, but only
-    // while Entra inference itself is still enabled with a valid config.
-    if (valid && isReservedEntraCredential(record.key)) valid = (await getEntraInferenceState()).state === "enabled";
+    // A batch row admitted through Entra keeps the shadow identity only while
+    // Entra stays enabled with a valid config and the shadow's LOCAL authority
+    // (binding, tenant, current mapping, template, expiry ceiling) still holds.
+    // The original token is never re-verified or replayed.
+    if (valid && isReservedEntraCredential(record.key)) {
+      const admitted = await revalidateEntraBatchKey(batchKeyId, { now });
+      valid = admitted?.apiKeyId === batchKeyId && admitted.key === record.key;
+    }
     return { apiKey: valid ? record.key : null, auth: { ok: valid, reason: valid ? null : "invalid", stored: true, apiKeyId: valid ? batchKeyId : undefined, billingEpoch } };
   }
-  const candidates = extractApiKeyCandidates(request);
-  if (candidates.some(isReservedEntraCredential)) {
-    return { apiKey: null, auth: { ok: false, reason: "invalid", stored: false, billingEpoch } };
-  }
+  const presented = extractApiKeyCandidates(request);
+  // The `entra:` sentinel (also as a NUL alias) never authenticates. It is
+  // dropped from the candidates so an independent valid proof still wins, and
+  // its presence alone forbids the placeholder fallback below.
+  const reserved = presented.some(isReservedEntraCredential);
+  const candidates = presented.filter((value) => !isReservedEntraCredential(value));
   const jwtCandidates = candidates.filter(isEntraTokenCandidate);
   const entra = jwtCandidates.length ? await getEntraInferenceState() : null;
   if (await hasValidCliToken(request)) {
-    // Never hand a raw Entra token downstream as the operator's credential.
-    const apiKey = entra?.attempting && isEntraTokenCandidate(candidates[0]) ? null : candidates[0] || null;
+    // Never hand a sentinel or a raw Entra token downstream as the operator's credential.
+    const first = presented[0];
+    const apiKey = isReservedEntraCredential(first) || (entra?.attempting && isEntraTokenCandidate(first)) ? null : first || null;
     return { apiKey, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch } };
   }
   for (const apiKey of candidates) {
@@ -116,6 +133,7 @@ export async function resolveClientApiKey(request, { required = false, now = Dat
     }
     return { apiKey: null, auth: { ok: false, reason: "invalid", stored: false, billingEpoch } };
   }
+  if (reserved) return { apiKey: null, auth: { ok: false, reason: "invalid", stored: false, billingEpoch } };
   const apiKey = candidates[0] || null;
   return { apiKey, auth: { ...await evaluateApiKeyCredential(apiKey, { required, now }), billingEpoch } };
 }

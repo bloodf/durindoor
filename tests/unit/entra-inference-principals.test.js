@@ -33,7 +33,7 @@ const { MIGRATIONS, latestVersion } = await import("../../src/lib/db/migrations/
 const pgIndex = await import("../../src/lib/db/migrations/postgres/index.js");
 const pg041 = (await import("../../src/lib/db/migrations/postgres/041-entra-principals.js")).default;
 const { translateCreateTable } = await import("../../src/lib/db/dialects/postgres/translate.js");
-const { resolveEntraPrincipal, reprovisionEntraPrincipal } = await import("../../src/lib/db/repos/entraPrincipalsRepo.js");
+const { resolveEntraPrincipal, reprovisionEntraPrincipal, revalidateEntraPrincipalKey } = await import("../../src/lib/db/repos/entraPrincipalsRepo.js");
 const apiKeys = await import("../../src/lib/db/repos/apiKeysRepo.js");
 
 const NOW = Date.parse("2026-06-01T00:00:00.000Z");
@@ -573,5 +573,121 @@ describe("apiKeysRepo shadow guard", () => {
     expect(rotated.status).toBe("rotated");
     expect(rotated.key.id).toBe("tpl-b");
     expect(rotated.key.key).not.toBe("sk-tpl-b-secret");
+  });
+});
+
+describe("batch revalidation of local authority", () => {
+  const json = (value) => JSON.stringify(value);
+  const revalidate = (id, options = {}) => revalidateEntraPrincipalKey(id, { config: config(), now: NOW, ...options });
+  const tables = () => ["apiKeys", "apiKeyProviderConnections", "apiKeyUsageTotals", "usageHistory", "entraPrincipals"]
+    .map((name) => state.db.prepare(`SELECT * FROM ${name}`).all());
+
+  it("re-admits an unchanged shadow without writing, provisioning or touching counters", async () => {
+    const shadow = await resolve();
+    state.db.prepare("INSERT INTO apiKeyUsageTotals(apiKeyId, totalTokens, totalCost, totalRequests, unknownCostRequests, updatedAt) VALUES(?, 9, 1, 2, 0, 'then')").run(shadow.apiKeyId);
+    const before = tables();
+    expect(await revalidate(shadow.apiKeyId)).toEqual(shadow);
+    expect(await revalidate(shadow.apiKeyId)).toEqual(shadow);
+    expect(tables()).toEqual(before);
+  });
+
+  it.each([
+    ["template disabled", () => setKey("tpl-a", "isActive", 0), "ENTRA_TEMPLATE_INACTIVE"],
+    ["template deleted", () => state.db.prepare("DELETE FROM apiKeys WHERE id = 'tpl-a'").run(), "ENTRA_TEMPLATE_MISSING"],
+    ["template promoted to admin", () => setKey("tpl-a", "isAdmin", 1), "ENTRA_TEMPLATE_ADMIN"],
+    ["template expired", () => setKey("tpl-a", "expiresAt", "2026-05-01T00:00:00.000Z"), "ENTRA_TEMPLATE_EXPIRED"],
+    ["template models drift", () => setKey("tpl-a", "policy", JSON.stringify({ ...policyA, allowedModels: ["openai/gpt-b"] })), "ENTRA_POLICY_DRIFT"],
+    ["template policy drift", () => setKey("tpl-a", "policy", JSON.stringify({ ...policyA, rpmLimit: 99 })), "ENTRA_POLICY_DRIFT"],
+    ["template combos drift", () => setKey("tpl-a", "allowedCombos", JSON.stringify(["fast", "smart"])), "ENTRA_POLICY_DRIFT"],
+    ["template budget drift", () => setKey("tpl-a", "dailyLimitTokens", 6000), "ENTRA_POLICY_DRIFT"],
+    ["template provider scope drift", () => state.db.prepare("DELETE FROM apiKeyProviderConnections WHERE apiKeyId = 'tpl-a' AND connectionId = 'conn-2'").run(), "ENTRA_POLICY_DRIFT"],
+    ["template expiry drift", () => setKey("tpl-a", "expiresAt", "2028-01-01T00:00:00.000Z"), "ENTRA_POLICY_DRIFT"],
+    ["shadow policy drift", (id) => setKey(id, "policy", JSON.stringify({ ...policyA, rpmLimit: 1 })), "ENTRA_POLICY_DRIFT"],
+    ["shadow provider scope drift", (id) => state.db.prepare("INSERT INTO apiKeyProviderConnections(apiKeyId, connectionId) VALUES(?, 'conn-9')").run(id), "ENTRA_POLICY_DRIFT"],
+    ["shadow manually disabled", (id) => setKey(id, "isActive", 0), "ENTRA_SHADOW_DISABLED"],
+    ["shadow escalated to admin", (id) => setKey(id, "isAdmin", 1), "ENTRA_SHADOW_ADMIN"],
+    ["shadow deleted", (id) => state.db.prepare("DELETE FROM apiKeys WHERE id = ?").run(id), "ENTRA_SHADOW_MISSING"],
+    ["binding deleted", () => state.db.prepare("DELETE FROM entraPrincipals").run(), "ENTRA_BINDING_MISSING"],
+    ["binding groups malformed", () => state.db.prepare("UPDATE entraPrincipals SET lastGroups = '{'").run(), "ENTRA_BINDING_INVALID"],
+  ])("denies when the %s, never repairing or recreating", async (_label, mutate, code) => {
+    const shadow = await resolve();
+    state.db.pragma("foreign_keys = OFF");
+    mutate(shadow.apiKeyId);
+    const before = tables();
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied(code));
+    expect(tables()).toEqual(before);
+  });
+
+  it.each([
+    ["mapping removed", [{ groupId: groupB, apiKeyId: "tpl-b" }], "ENTRA_GROUP_UNMAPPED"],
+    ["group remapped to another template", [{ groupId: groupA, apiKeyId: "tpl-b" }], "ENTRA_POLICY_DRIFT"],
+    ["mapping ambiguous", [{ groupId: groupA, apiKeyId: "tpl-a" }, { groupId: unrelated, apiKeyId: "tpl-b" }], "ENTRA_GROUP_AMBIGUOUS"],
+  ])("denies when the %s, from the last verified groups", async (_label, mappings, code) => {
+    const shadow = await resolve();
+    const before = tables();
+    await expect(revalidate(shadow.apiKeyId, { config: config(mappings) })).rejects.toThrow(denied(code));
+    expect(tables()).toEqual(before);
+    expect(await revalidate(shadow.apiKeyId)).toEqual(shadow);
+  });
+
+  it("follows the groups last recorded by a verified admission, without updating them itself", async () => {
+    const shadow = await resolve();
+    await expect(resolve(principal({ groups: [groupB] }))).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(bindingRow().lastGroups).toBe(JSON.stringify([groupB]));
+  });
+
+  it("denies the old tenant's binding after a tenant switch", async () => {
+    const shadow = await resolve();
+    const switched = { ...config(), tenantId: "99999999-aaaa-4aaa-8aaa-999999999999" };
+    await expect(revalidate(shadow.apiKeyId, { config: switched })).rejects.toThrow(denied("ENTRA_PRINCIPAL_INVALID"));
+    expect(bindingCount()).toBe(1);
+  });
+
+  it("lowers the ceiling monotonically, even when a later check denies", async () => {
+    const shadow = await resolve();
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await revalidate(shadow.apiKeyId)).toEqual(shadow);
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-09-01T00:00:00.000Z"));
+    setKey(shadow.apiKeyId, "expiresAt", "2026-10-01T00:00:00.000Z");
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    setKey(shadow.apiKeyId, "expiresAt", null);
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+
+    setKey(shadow.apiKeyId, "expiresAt", "2026-08-01T00:00:00.000Z");
+    setKey("tpl-a", "dailyLimitTokens", 6000);
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-08-01T00:00:00.000Z"));
+    setKey("tpl-a", "dailyLimitTokens", 5000);
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-08-01T00:00:00.000Z"));
+
+    // An expired shadow stays expired: the shorter ceiling is the only write.
+    setKey(shadow.apiKeyId, "expiresAt", "2026-05-01T00:00:00.000Z");
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_SHADOW_EXPIRED"));
+    expect(bindingRow().shadowExpiresAtCeiling).toBe(json("2026-05-01T00:00:00.000Z"));
+    setKey(shadow.apiKeyId, "expiresAt", "2026-08-01T00:00:00.000Z");
+    await expect(revalidate(shadow.apiKeyId)).rejects.toThrow(denied("ENTRA_POLICY_DRIFT"));
+    expect(keyRow(shadow.apiKeyId).isActive).toBe(1);
+  });
+
+  it("refuses non-shadow rows, malformed ids, configs and clocks", async () => {
+    const shadow = await resolve();
+    for (const id of ["tpl-a", "unknown", "", " ", `${shadow.apiKeyId}\0`, null, 7]) {
+      await expect(revalidate(id)).rejects.toThrow(expect.objectContaining({ status: 403 }));
+    }
+    await expect(revalidate(shadow.apiKeyId, { config: null })).rejects.toThrow(denied("ENTRA_CONFIG_INVALID"));
+    await expect(revalidate(shadow.apiKeyId, { config: { ...config(), tenantId: "common" } })).rejects.toThrow(denied("ENTRA_CONFIG_INVALID"));
+    await expect(revalidate(shadow.apiKeyId, { now: Number.NaN })).rejects.toThrow(denied("ENTRA_CLOCK_INVALID"));
+    expect(shadowCount()).toBe(1);
+  });
+
+  it("sanitizes storage faults to a generic 503", async () => {
+    const shadow = await resolve();
+    state.fail = true;
+    const error = await revalidate(shadow.apiKeyId).catch((caught) => caught);
+    expect(error).toMatchObject({ code: "ENTRA_PRINCIPAL_UNAVAILABLE", status: 503 });
+    expect(String(error.message)).not.toMatch(/secret|disk|sk-/);
   });
 });

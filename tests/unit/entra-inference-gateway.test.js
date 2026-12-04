@@ -11,13 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
-const state = vi.hoisted(() => ({ db: null, fail: false, settings: {}, cookie: undefined }));
+const state = vi.hoisted(() => ({ db: null, fail: false, failOn: null, settings: {}, cookie: undefined }));
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), proxy: vi.fn(), verifyDashboardAuthToken: vi.fn(), hasTrustedPeerHeaders: vi.fn() }));
 
 vi.mock("@/lib/db/driver.js", async () => {
   const { withNullByteSafeParams } = await import("../../src/lib/db/helpers/nullBytes.js");
   const guard = (fn) => (...args) => {
-    if (state.fail) throw new Error("disk I/O error at /secret/path sk-raw-value");
+    if (state.fail || state.failOn?.test(args[0])) throw new Error("disk I/O error at /secret/path sk-raw-value");
     return fn(...args);
   };
   return {
@@ -116,6 +116,7 @@ function databaseText() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.fail = false;
+  state.failOn = null;
   state.cookie = undefined;
   state.settings = { requireLogin: true };
   state.db = new Database(":memory:");
@@ -182,7 +183,14 @@ describe("Entra disabled (default)", () => {
       state.settings.entraInference = settings;
       for (const required of [false, true]) {
         expect(await resolve(inference(bearer(sentinel)), { required })).toEqual(DENIED);
-        expect(await resolve(inference({ ...bearer(STATIC), "x-api-key": sentinel }), { required })).toEqual(DENIED);
+        // The sentinel never authenticates, but an independent valid static key beside it wins.
+        for (const headers of [{ ...bearer(STATIC), "x-api-key": sentinel }, { ...bearer("entra:unused"), "x-api-key": STATIC }]) {
+          expect(await resolve(inference(headers), { required })).toEqual({
+            apiKey: STATIC, auth: { ok: true, reason: null, stored: true, apiKeyId: "tpl", billingEpoch: "epoch-1" },
+          });
+        }
+        expect(await resolve(inference({ ...bearer(sentinel), "x-api-key": "local-placeholder" }), { required })).toEqual(DENIED);
+        expect(await resolve(inference({ ...bearer("entra:unused"), "x-api-key": "sk-unknown" }), { required })).toEqual(DENIED);
         expect(await resolve(inference({}, { query: `?key=${encodeURIComponent(`en\0tra:${sentinel.slice(6)}`)}` }), { required })).toEqual(DENIED);
         expect(await resolve(inference({ "x-api-key": "entra:unknown" }), { required })).toEqual(DENIED);
       }
@@ -470,5 +478,137 @@ describe("POST /api/auth/entra-settings/principals", () => {
     const text = await response.text();
     expect(JSON.parse(text)).toEqual({ error: "Entra re-provision unavailable" });
     expect(text).not.toContain("secret");
+  });
+});
+
+describe("sentinel beside independent proofs", () => {
+  beforeEach(() => {
+    state.settings.entraInference = entraConfig();
+  });
+
+  it("lets a valid Entra token or CLI proof win, but never the sentinel itself", async () => {
+    const token = await sign();
+    const admitted = await resolve(inference({ ...bearer("entra:unused"), "x-api-key": token }));
+    expect(admitted.apiKey).toMatch(SHADOW_KEY);
+    expect(admitted.apiKey).not.toBe("entra:unused");
+    expect(admitted.auth).toMatchObject({ ok: true, stored: true, entra: { tid: TENANT, oid: OID, clientId: CLIENT } });
+
+    const operator = { apiKey: null, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch: "epoch-1" } };
+    for (const headers of [{ ...bearer("entra:unused") }, { ...bearer(token), "x-api-key": admitted.apiKey }]) {
+      expect(await resolve(inference({ ...headers, "x-9r-cli-token": "cli-proof" }))).toEqual(operator);
+    }
+    const nulAlias = `?key=${encodeURIComponent(`en\0tra:${admitted.apiKey.slice(6)}`)}`;
+    expect(await resolve(inference({ "x-9r-cli-token": "cli-proof" }, { query: nulAlias }))).toEqual(operator);
+    for (const required of [false, true]) expect(await resolve(inference({}, { query: nulAlias }), { required })).toEqual(DENIED);
+    // A sentinel beside an invalid token is still denied, never a placeholder fallback.
+    expect(await resolve(inference({ ...bearer("entra:unused"), "x-api-key": "abc.def.ghi" }))).toEqual(DENIED);
+  });
+});
+
+describe("batch rows bound to an Entra shadow", () => {
+  let shadow;
+  beforeEach(async () => {
+    state.settings.entraInference = entraConfig();
+    const { apiKey, auth } = await resolve(inference(bearer(await sign())));
+    shadow = { apiKey, apiKeyId: auth.apiKeyId };
+    verifyEntraAccessToken.mockClear();
+  });
+  const batchRequest = (keyId = shadow.apiKeyId, headers = {}) => {
+    const request = inference(headers);
+    bindBatchRequestKey(request, keyId);
+    return request;
+  };
+  const ACCEPTED = () => ({ apiKey: shadow.apiKey, auth: { ok: true, reason: null, stored: true, apiKeyId: shadow.apiKeyId, billingEpoch: "epoch-1" } });
+  const BATCH_DENIED = { apiKey: null, auth: { ok: false, reason: "invalid", stored: true, apiKeyId: undefined, billingEpoch: "epoch-1" } };
+  const binding = () => state.db.prepare("SELECT * FROM entraPrincipals").get();
+
+  it("keeps an unchanged row admitted with its captured billing epoch and no token reverification", async () => {
+    const request = batchRequest();
+    expect(await resolve(request)).toEqual(ACCEPTED());
+    state.db.prepare("UPDATE kv SET value = ? WHERE scope = 'billing' AND key = 'epoch'").run(JSON.stringify("epoch-2"));
+    expect(await resolve(request)).toEqual(ACCEPTED());
+    expect(getAdmittedRequestKeyId(request)).toBeNull();
+    expect(verifyEntraAccessToken).not.toHaveBeenCalled();
+    expect(mocks.proxy).not.toHaveBeenCalled();
+    expect((await resolve(batchRequest())).auth.billingEpoch).toBe("epoch-2");
+  });
+
+  it.each([
+    ["template disabled", () => setKey("tpl", "isActive", 0)],
+    ["template deleted", () => state.db.prepare("DELETE FROM apiKeys WHERE id = 'tpl'").run()],
+    ["template promoted to admin", () => setKey("tpl", "isAdmin", 1)],
+    ["template models drift", () => setKey("tpl", "policy", JSON.stringify({ ...policy, allowedModels: ["openai/gpt-b"] }))],
+    ["template policy drift", () => setKey("tpl", "policy", JSON.stringify({ ...policy, rpmLimit: 99 }))],
+    ["template budget drift", () => setKey("tpl", "dailyLimitTokens", 1000)],
+    ["template provider scope drift", () => state.db.prepare("DELETE FROM apiKeyProviderConnections WHERE apiKeyId = 'tpl'").run()],
+    ["template expiry drift", () => setKey("tpl", "expiresAt", "2028-01-01T00:00:00.000Z")],
+    ["mapping removed", () => { state.settings.entraInference = entraConfig({ groupMappings: [{ groupId: "dddddddd-4444-4444-8444-444444444444", apiKeyId: "tpl" }] }); }],
+    ["group remapped", () => { insertKey("tpl2"); state.settings.entraInference = entraConfig({ groupMappings: [{ groupId: GROUP, apiKeyId: "tpl2" }] }); }],
+    ["mapping ambiguous", () => { insertKey("tpl2"); state.settings.entraInference = entraConfig({ groupMappings: [{ groupId: GROUP, apiKeyId: "tpl" }, { groupId: UNMAPPED, apiKeyId: "tpl2" }] }); }],
+    ["tenant switched", () => { state.settings.entraInference = entraConfig({ tenantId: OTHER_TENANT }); }],
+    ["enabled config invalid", () => { state.settings.entraInference = { ...entraConfig(), tenantId: "common" }; }],
+    ["Entra disabled", () => { state.settings.entraInference = { enabled: false }; }],
+    ["binding missing", () => state.db.prepare("DELETE FROM entraPrincipals").run()],
+    ["shadow manually disabled", () => setKey(shadow.apiKeyId, "isActive", 0)],
+    ["shadow provider scope drift", () => state.db.prepare("DELETE FROM apiKeyProviderConnections WHERE apiKeyId = ?").run(shadow.apiKeyId)],
+  ])("denies an internal row when the %s, without fallback or token output", async (_name, mutate) => {
+    mutate();
+    for (const headers of [{}, { "x-api-key": STATIC }, { "x-9r-cli-token": "cli-proof" }]) {
+      const result = await resolve(batchRequest(shadow.apiKeyId, headers));
+      expect(result).toEqual(BATCH_DENIED);
+    }
+    expect(verifyEntraAccessToken).not.toHaveBeenCalled();
+    // Nothing was provisioned, recreated or re-enabled.
+    expect(state.db.prepare("SELECT COUNT(*) AS n FROM apiKeys WHERE key LIKE 'entra:%'").get().n).toBe(1);
+  });
+
+  it("denies a deleted shadow row without recreating it", async () => {
+    state.db.prepare("DELETE FROM apiKeys WHERE id = ?").run(shadow.apiKeyId);
+    expect(await resolve(batchRequest())).toEqual(BATCH_DENIED);
+    expect(keyRow(shadow.apiKeyId)).toBeUndefined();
+  });
+
+  it("lowers the expiry ceiling monotonically and denies a later extension", async () => {
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await resolve(batchRequest())).toEqual(ACCEPTED());
+    expect(binding().shadowExpiresAtCeiling).toBe(JSON.stringify("2026-09-01T00:00:00.000Z"));
+    setKey(shadow.apiKeyId, "expiresAt", "2026-10-01T00:00:00.000Z");
+    expect(await resolve(batchRequest())).toEqual(BATCH_DENIED);
+    setKey(shadow.apiKeyId, "expiresAt", "2026-09-01T00:00:00.000Z");
+    expect(await resolve(batchRequest())).toEqual(ACCEPTED());
+    // A shortening seen while another check denies is still remembered.
+    setKey(shadow.apiKeyId, "expiresAt", "2026-08-01T00:00:00.000Z");
+    setKey("tpl", "dailyLimitTokens", 1000);
+    expect(await resolve(batchRequest())).toEqual(BATCH_DENIED);
+    expect(binding().shadowExpiresAtCeiling).toBe(JSON.stringify("2026-08-01T00:00:00.000Z"));
+  });
+
+  it("sanitizes a binding storage failure to a plain denial", async () => {
+    state.failOn = /entraPrincipals/;
+    const result = await resolve(batchRequest());
+    expect(result).toEqual(BATCH_DENIED);
+    expect(JSON.stringify(result)).not.toMatch(/secret|disk|sk-raw/);
+    state.failOn = null;
+    expect(await resolve(batchRequest())).toEqual(ACCEPTED());
+  });
+
+  it("keeps ordinary static batch rows on the static path, with active and expiry checks", async () => {
+    const token = await sign();
+    const request = batchRequest("tpl", bearer(token));
+    const expected = { apiKey: STATIC, auth: { ok: true, reason: null, stored: true, apiKeyId: "tpl", billingEpoch: "epoch-1" } };
+    expect(await resolve(request)).toEqual(expected);
+    state.db.prepare("UPDATE kv SET value = ? WHERE scope = 'billing' AND key = 'epoch'").run(JSON.stringify("epoch-2"));
+    expect(await resolve(request)).toEqual(expected);
+    expect(getAdmittedRequestKeyId(request)).toBeNull();
+    // Static batch rows ignore the Entra settings entirely.
+    state.settings.entraInference = { ...entraConfig(), tenantId: "common" };
+    expect((await resolve(batchRequest("tpl"))).auth).toMatchObject({ ok: true, apiKeyId: "tpl" });
+    setKey("tpl", "expiresAt", "2026-05-01T00:00:00.000Z");
+    expect(await resolve(batchRequest("tpl"))).toEqual({ ...BATCH_DENIED, auth: { ...BATCH_DENIED.auth, billingEpoch: "epoch-2" } });
+    setKey("tpl", "expiresAt", "2027-01-01T00:00:00.000Z");
+    setKey("tpl", "isActive", 0);
+    expect((await resolve(batchRequest("tpl"))).auth.ok).toBe(false);
+    expect(verifyEntraAccessToken).not.toHaveBeenCalled();
+    expect(bindingCount()).toBe(1);
   });
 });

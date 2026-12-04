@@ -41,7 +41,7 @@ import { getEntraSettings } from "@/lib/entra/settings.js";
 import { parseEntraConfig } from "@/lib/entra/config.js";
 import { verifyEntraAccessToken } from "@/lib/entra/verifyToken.js";
 import { isEntraShadowKey } from "@/lib/db/repos/apiKeysRepo.js";
-import { resolveEntraPrincipal } from "@/lib/db/repos/entraPrincipalsRepo.js";
+import { resolveEntraPrincipal, revalidateEntraPrincipalKey } from "@/lib/db/repos/entraPrincipalsRepo.js";
 import { isNumber, isRecord, isString } from "@/shared/utils/typeChecks.js";
 
 // Compact JWS: three base64url segments. Static DurinDoor keys never contain a dot.
@@ -117,6 +117,33 @@ export async function resolveEntraCredential(token, { request = null, now = Date
       key: shadow.key,
       identity: { tid: principal.tid, oid: principal.oid, clientId: principal.clientId },
     };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Re-admit a durable internal row (a batch item) bound to an Entra shadow key.
+ *
+ * The original token is not read, re-verified, persisted or replayed. Only
+ * LOCAL authority is rechecked: Entra must still be enabled with a valid
+ * config, and the repository revalidates the binding, tenant, current group
+ * mapping of the last verified groups, template, shadow and expiry ceiling.
+ * Returns `null` on any denial; the reason is deliberately not returned.
+ *
+ * @param {string} apiKeyId Shadow apiKeys row id bound to the batch.
+ * @param {{now?: number, entra?: object}} options
+ *   `entra` is a state from {@link getEntraInferenceState}; read when omitted.
+ * @returns {Promise<null | {apiKeyId: string, key: string}>}
+ */
+export async function revalidateEntraBatchKey(apiKeyId, { now = Date.now(), entra = null } = {}) {
+  try {
+    if (!isString(apiKeyId) || !isNumber(now) || !Number.isFinite(now)) return null;
+    const state = entra ?? await getEntraInferenceState();
+    if (state.state !== "enabled") return null;
+    const shadow = await revalidateEntraPrincipalKey(apiKeyId, { config: state.config, now });
+    if (!isRecord(shadow) || shadow.apiKeyId !== apiKeyId || !isEntraShadowKey(shadow.key)) return null;
+    return { apiKeyId: shadow.apiKeyId, key: shadow.key };
   } catch {
     return null;
   }

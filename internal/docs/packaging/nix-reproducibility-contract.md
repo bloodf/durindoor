@@ -1,6 +1,6 @@
 # Nix packaging: reproducibility contract (#1147)
 
-Research recorded 2026-12-04 for [#1147](https://github.com/bloodf/durindoor/issues/1147) (P3), amended the same day with ORQ ask2 advice. This is a source review and a design. **No Nix package exists in this repository, and nothing here was evaluated, built or run with Nix.** The npm package `durindoor` and the Docker image remain the supported installation paths.
+Research recorded 2026-12-04 for [#1147](https://github.com/bloodf/durindoor/issues/1147) (P3), amended the same day with ORQ ask2 advice. Sections 1 to 7 are the source review and design. Section 8 records the package that followed (`flake.nix`, `nix/`) and its verification state. The npm package `durindoor` and the Docker image remain the supported installation paths.
 
 Defaults marked as recommended come from that advice. They are recommendations only, not binding owner policy.
 
@@ -9,7 +9,7 @@ Baseline: `10cb93aae0e0229ba6927e530d4b470e731f1f8e` (tree `d396c8cde54f66db67cb
 - `pnpm-lock.yaml`: `6abb56ca665e379d8902783db3f50d5c8ba27ced950ffe3d20d85e21e716dfaa`
 - `cli/pnpm-lock.yaml`: `d1fd808f114a3f7893bdbcdee346d3be0c02abfde76227603a474640a4eae7d3`
 
-Decision: **do not add a flake yet.** No Nix capability exists where this review ran, and several behaviors below need a code change before a package can be called working.
+Decision at review time: **do not add a flake yet.** No Nix capability existed where this review ran, and several behaviors below needed a code change first. Those three product changes have since landed (section 8).
 
 ## 1. Upstream state
 
@@ -269,3 +269,23 @@ Public installation documentation under `docs/` is added only after a build and 
 - Are the pnpm dependency hashes identical across systems? Unknown.
 - Does any module read or write relative to the install tree at runtime beyond those listed? This was a targeted review, not a whole-repository audit.
 - Is there an owner for ongoing nixpkgs updates and a binary cache? Not decided.
+
+## 8. Package implementation
+
+Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Maintainer notes: [nix/README.md](../../../nix/README.md).
+
+It consumes the three prerequisite runtime contracts:
+
+| Contract | Source | Package use |
+| --- | --- | --- |
+| Managed installs refuse the npm updater | `src/app/api/version/update/route.js` | Both wrappers set `DURINDOOR_INSTALL_METHOD=nix` |
+| Pinned TLS library | `open-sse/services/tlsClientDownloadDir.js` | Both wrappers set `DURINDOOR_TLS_NATIVE_LIBRARY_PATH` to the tls-client 1.18.1 store file |
+| Opt-in build ID | `next.config.mjs` | `DURINDOOR_BUILD_ID` is `src-` plus the store hash of the filtered source tree |
+
+Choices that differ from section 3.1:
+
+- Node is the official 24.22.2 linux-x64 binary (hash from `SHASUMS256.txt`), patched with `autoPatchelfHook`, instead of a nixpkgs revision that packages 24.22.2. This keeps one nixpkgs pin and avoids an uncached Node source build. Provenance is "prebuilt binary".
+- pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
+- The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
+
+Verification state: **not verified with Nix.** No Nix evaluation, build, closure or runtime check has run for this source yet. `flake.lock` and both pnpm dependency hashes do not exist until the Nix fetcher generates them; `nix/pnpm-deps-hashes.json` holds `null` and the consumers refuse to evaluate until then. Results, commands and source identity get recorded here only after they run.

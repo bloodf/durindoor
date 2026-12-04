@@ -212,7 +212,7 @@ function runCli(repo, argv = []) {
     execSync: vi.fn(() => { throw new Error("redundant npm build dispatcher"); }),
     execFileSync: vi.fn((...args) => { observed.execFileSync.push(args); }),
   };
-  const module = { exports: {} };
+  const cliModule = { exports: {} };
   const requireMock = Object.assign((name) => {
     observed.required.push(name);
     if (name === "fs") return fsMock;
@@ -222,7 +222,7 @@ function runCli(repo, argv = []) {
     if (name === "./standaloneSidecars") return { copyRequiredStandaloneSidecars: () => [] };
     if (name === "./buildStageMarker") return marker;
     throw new Error(`Unexpected require: ${name}`);
-  }, { main: module });
+  }, { main: cliModule });
   const processMock = {
     execPath: process.execPath,
     version: process.version,
@@ -234,7 +234,7 @@ function runCli(repo, argv = []) {
   try {
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, "cli", "scripts", "build-cli.js"), "utf8"), {
       require: requireMock,
-      module,
+      module: cliModule,
       __dirname: path.join(cliDir, "scripts"),
       process: processMock,
       console: { log: vi.fn(), error: vi.fn((...args) => { observed.errors.push(args.join(" ")); }) },
@@ -350,15 +350,15 @@ describe("the default build is unchanged", () => {
     const distBefore = fs.existsSync(path.join(ROOT, DIST));
     const exported = require("../../cli/scripts/build-cli.js");
     expect(Object.keys(exported)).toEqual(["copyRecursive"]);
-    expect(typeof exported.copyRecursive).toBe("function");
+    expect(exported.copyRecursive).toBeInstanceOf(Function);
     expect(fs.existsSync(path.join(ROOT, "cli", ".build-home"))).toBe(homeBefore);
     expect(fs.existsSync(path.join(ROOT, DIST))).toBe(distBefore);
   });
 
   it("keeps importing build-app.mjs inert", async () => {
     const before = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("durindoor-build-")).sort();
-    const module = await import("../../scripts/build-app.mjs");
-    expect(typeof module.materializeStandaloneDependencies).toBe("function");
+    const appModule = await import("../../scripts/build-app.mjs");
+    expect(appModule.materializeStandaloneDependencies).toBeInstanceOf(Function);
     const after = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("durindoor-build-")).sort();
     expect(after).toEqual(before);
   });
@@ -777,11 +777,14 @@ describe("a compiled artifact relocates into a different working directory", () 
 });
 
 describe("build-cli.js stage dispatch", () => {
-  it("forwards compile, wipes the dist dir and never writes a marker itself", () => {
+  it("forwards compile, wipes the dist dir, never writes a marker itself and stops before packaging", () => {
     const repo = makeRepo();
     makeDist(repo);
     const run = runCli(repo, ["--stage=compile"]);
-    expect(run.observed.exits).toEqual([]);
+    expect(run.observed.exits).toEqual([0]);
+    expect(run.stopped).toBe(run.exit);
+    expect(run.observed.markerAtStep2).toBe(null);
+    expect(fs.existsSync(run.markerPath)).toBe(false);
     expect(run.observed.rmSync.map((args) => args[0])).toContain(path.join(repo, DIST));
     expect(run.observed.execFileSync).toHaveLength(1);
     expect(run.observed.execFileSync[0][1]).toEqual([path.join(repo, "scripts", "build-app.mjs"), "--stage=compile"]);
@@ -789,12 +792,14 @@ describe("build-cli.js stage dispatch", () => {
     expect(run.observed.execFileSync[0][2].env.NEXT_TRACING_ROOT_MODE).toBe("workspace");
   });
 
-  it("materializes without wiping the dist dir or rewriting a manifest", () => {
+  it("materializes without wiping the dist dir, rewriting a manifest or packaging", () => {
     const repo = makeRepo();
     const dist = makeDist(repo);
     writeMarker(dist, { stage: "compile" });
     const run = runCli(repo, ["--stage=materialize"]);
-    expect(run.observed.exits).toEqual([]);
+    expect(run.observed.exits).toEqual([0]);
+    expect(run.stopped).toBe(run.exit);
+    expect(run.observed.markerAtStep2).toBe(null);
     expect(run.observed.rmSync.map((args) => args[0])).not.toContain(dist);
     expect(run.observed.writeFileSync).toEqual([]);
     expect(run.observed.execFileSync[0][1]).toEqual([path.join(repo, "scripts", "build-app.mjs"), "--stage=materialize"]);
@@ -861,11 +866,11 @@ describe("build-cli.js stage dispatch", () => {
   });
 
   it("still syncs the version in the default and compile paths", () => {
-    for (const argv of [[], ["--stage=compile"]]) {
+    for (const [argv, exits] of [[[], []], [["--stage=compile"], [0]]]) {
       const repo = makeRepo({ appVersion: "9.9.8" });
       makeDist(repo);
       const run = runCli(repo, argv);
-      expect(run.observed.exits).toEqual([]);
+      expect(run.observed.exits).toEqual(exits);
       expect(run.observed.writeFileSync).toHaveLength(1);
       expect(run.observed.writeFileSync[0][0]).toBe(path.join(repo, "package.json"));
       expect(JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")).version).toBe("9.9.9");

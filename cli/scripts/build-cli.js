@@ -214,7 +214,7 @@ if (require.main === module) {
 // byte, and the marker helper is only loaded once a stage was actually asked
 // for. argv is rejected here, before the build-home mkdir, the version sync or
 // the dist removal below, so a bad invocation never writes anything.
-const stageArgv = Array.isArray(process.argv) ? process.argv.slice(2) : [];
+const stageArgv = process.argv.slice(2);
 let stage = null;
 let stageMarker = null;
 if (stageArgv.length > 0) {
@@ -316,6 +316,12 @@ if (stage !== "package") {
   } catch (error) {
     console.error("❌ Next.js build failed");
     process.exit(1);
+  }
+  // compile and materialize end at their own marker; packaging is a separate
+  // --stage=package run that consumes the materialize marker.
+  if (stage !== null) {
+    console.log(`✅ Stage ${stage} completed`);
+    process.exit(0);
   }
 }
 

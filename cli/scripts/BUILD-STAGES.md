@@ -26,12 +26,14 @@ runs at the top of each main-entry guard, so it happens before the build-home
 - `compile` runs the existing version sync and the existing dist cleanup, then
   the existing `next build --webpack` child spawn with the existing child
   environment (`HOME`, `NEXT_DIST_DIR`, `NEXT_TRACING_ROOT_MODE`). No Next
-  internals are called directly. It writes the marker last.
+  internals are called directly. It writes the marker last. `build-cli.js`
+  exits after this step; it does not package.
 - `materialize` validates the `compile` marker and the compile artifacts,
   clears the validated marker, then runs the existing materialization block
   unchanged: standalone dependency materialization, static, public, the
   packaging-manifest sidecars, the sql.js assets and the undici resolution
-  check. It writes a `materialize` marker last.
+  check. It writes a `materialize` marker last. `build-cli.js` exits after
+  this step; it does not package.
 - `package` validates the `materialize` marker, the materialized artifacts and
   the version equality, clears the validated marker, then runs the existing
   packaging steps 2 onward. It never wipes the dist dir and never rebuilds.
@@ -128,7 +130,18 @@ the Nix store and never keep a fixed mutable work directory between derivations.
 - The staged contract does not reduce the cost of `next build` itself. If the
   compile stage alone does not fit the admitted resources, the build stays
   capacity-blocked; splitting does not waive that.
-- `next build` writes some absolute compile-cwd values into its own output.
-  Those are Next's, not this contract's, and are not rewritten here. See
-  `internal/docs/packaging/nix-reproducibility-contract.md` for the recorded
-  findings.
+- `next build` (16.4.5) writes absolute compile-cwd values into its own output,
+  and this contract does not rewrite them:
+  - `.next-cli-build/required-server-files.json`: `appDir` and
+    `config.outputFileTracingRoot` (and the copy Next places under the
+    standalone directory).
+  - `.next-cli-build/<standaloneRel>/server.js`: the inlined `nextConfig`,
+    including `outputFileTracingRoot`.
+
+  Neither the materialize stage nor the package stage reads these values.
+  Materialization resolves the `.nft.json` traces, which hold paths relative to
+  each trace file, against the current dist dir, and resolves runtime packages
+  from the current working directory. The full build ships the same values
+  today, so a relocated staged build packages the same kind of output as an
+  unstaged one. A consumer that needs those two files free of the compile cwd
+  must handle them itself.

@@ -11,7 +11,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { PROVIDER_OAUTH } from "../../providers/index.js";
 import { buildCursorHeaders } from "../../utils/cursorChecksum.js";
 import { appendBoundedCursorChunk, decodeMessage } from "../../utils/cursorProtobuf.js";
-import { isNumber, isString, isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isString, isObject } from "../../utils/typeChecks.js";
 import { connectHttp2, cursorProxyUrl } from "../../utils/http2Connect.js";
 import { createCatalogCache } from "./catalogCache.js";
 

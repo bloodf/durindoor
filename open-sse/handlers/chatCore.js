@@ -34,7 +34,7 @@ import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
 import { routeProviderResponse } from "./chatCore/responseRouting.js";
-import { dispatchProviderRequest } from "./chatCore/providerDispatch.js";
+import { dispatchProviderRequest, isSyntxProvider } from "./chatCore/providerDispatch.js";
 import { acceptRequestsStream, resolveStreamFlag } from "./chatCore/streamFlag.js";
 import { createEmptyRetryStream } from "./chatCore/emptyStreamGuard.js";
 import { evictResponseDispatcher } from "../utils/proxyFetch.js";
@@ -1228,6 +1228,18 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   let { providerResponse } = dispatch;
   const { finalBody, terminalProvenance, providerResponseFormat, claudeFast, executeProvider } = dispatch;
   const { getLatestProviderAttemptStartedAt } = dispatch;
+  // SYNTX returns its 200 only after its paid generate was accepted, and marks that
+  // result request-scoped. This flag is read from that executor result only, never
+  // from the client body or headers. A success keeps its bytes and status and gets
+  // only the private `acceptedTurnScoped` flag, so an abort while the account loop
+  // still holds the 200 stays request-terminal. A failure or abort after the 200
+  // (buffered body read, stream handling) carries `claudeRequestScoped`, so no
+  // sibling account, outer transient retry or combo member sends the turn again.
+  const syntxAcceptedTurn = isSyntxProvider(provider) && dispatch.claudeRequestScoped === true;
+  const markSyntxAcceptedTurn = (result) => {
+    if (!syntxAcceptedTurn || !result) return result;
+    return result.success ? { ...result, acceptedTurnScoped: true } : { ...result, claudeRequestScoped: true };
+  };
 
   // Antigravity/AGY empty-stream guard — oh-my-pi parity: bytes (thinking included)
   // stream to the client live; emptiness is judged per upstream attempt and an
@@ -1413,7 +1425,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   // the result. The cookie accounting flags are read through getters because the
   // stream can still complete them, and the streaming abandon hook is handed
   // back so the disconnect/error callbacks above can finalize the placeholder row.
-  return await routeProviderResponse({
+  return markSyntxAcceptedTurn(await routeProviderResponse({
     runtime,
     sharedCtx,
     providerResponse,
@@ -1447,7 +1459,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     getSelectedAccepted: () => selectedAccepted,
     getCookieCompleted: () => cookieCompleted,
     setAbandonStreamingDetail: (abandon) => { abandonStreamingDetail = abandon; },
-  });
+  }));
 }
 
 // Minimal Claude message the auto-mode classifier parses as ALLOW. Newer

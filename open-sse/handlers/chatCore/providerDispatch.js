@@ -33,6 +33,19 @@ import { buildRequestDetail, extractRequestConfig } from "./requestDetail.js";
 import { validateExecutorResult } from "./executorResultGuard.js";
 import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./thinkingSignatureRecovery.js";
 import { finalizeUpstreamFailure } from "./upstreamFailure.js";
+import { SYNTX_PROVIDER_ALIAS, SYNTX_PROVIDER_ID } from "../../services/providerParity/native-syntx-chat-auth/config.js";
+
+/**
+ * SYNTX under its canonical id or its registered alias. The SYNTX executor is
+ * the only one whose request-terminal marker this stage keeps on an abort 499:
+ * it sets the marker only once its paid generate may have been accepted.
+ *
+ * @param {string} provider
+ * @returns {boolean}
+ */
+export function isSyntxProvider(provider) {
+  return provider === SYNTX_PROVIDER_ID || provider === SYNTX_PROVIDER_ALIAS;
+}
 
 /**
  * @typedef {object} ProviderDispatchReturned
@@ -363,7 +376,7 @@ export async function dispatchProviderRequest({
       const aborted = createErrorResult(499, "Request aborted");
       if (provider === "minimax-code" && error?.minimaxOutcomeUnknown === true) aborted.response.upstreamPartialOutput = true;
       // SYNTX marks an abort after its paid generate may have been sent; keep it request-terminal.
-      if (provider === "syntx" && error?.claudeRequestScoped === true) aborted.claudeRequestScoped = true;
+      if (isSyntxProvider(provider) && error?.claudeRequestScoped === true) aborted.claudeRequestScoped = true;
       return earlyReturn({ ...aborted, attemptStartedAt: latestProviderAttemptStartedAt });
     }
     const errMsg = formatProviderError(error, provider, requestedModel, failureStatus);
@@ -427,7 +440,11 @@ export async function dispatchProviderRequest({
       finishProviderRequest();
       finishActiveDashboardSession("error");
       finishTimeline("aborted", "abort", "error-body parse aborted");
-      return earlyReturn({ ...createErrorResult(499, "Request aborted"), attemptStartedAt: latestProviderAttemptStartedAt });
+      const aborted = createErrorResult(499, "Request aborted");
+      // The SYNTX executor already marked this non-OK answer request-scoped (an
+      // uncertain or accepted paid turn); an abort while it is parsed keeps that.
+      if (isSyntxProvider(provider) && claudeRequestScoped) aborted.claudeRequestScoped = true;
+      return earlyReturn({ ...aborted, attemptStartedAt: latestProviderAttemptStartedAt });
     }
   }
 

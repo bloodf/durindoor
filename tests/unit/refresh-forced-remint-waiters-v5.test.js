@@ -289,3 +289,22 @@ describe("request caller behind a forced remint that published nothing", () => {
     expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
   });
 });
+
+
+describe("forced remint without a caller connection snapshot", () => {
+  it.each(["rotation", "dead grant"])("binds %s to the canonical durable row", async (result) => {
+    const connection = await createConnection("codex");
+    mocks.refreshProviderCredentials.mockResolvedValue(result === "rotation" ?
+      { accessToken: "A2", refreshToken: "R2", expiresIn: 3600 } : { error: "invalid_grant" });
+    const remint = proactive.checkAndRefreshToken("codex",
+      { ...connection, connectionId: connection.id, accessToken: null }, null, { force: true });
+    if (result === "rotation") await expect(remint).resolves.toMatchObject({ accessToken: "A2", refreshToken: "R2" });
+    else await expect(remint).rejects.toMatchObject({ code: "PROVIDER_REAUTH_REQUIRED" });
+    expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1);
+    const sending = mocks.refreshProviderCredentials.mock.calls[0][1];
+    expect(sending.accessToken).toBeNull();
+    expect(sending._connection).toEqual(connection);
+    expect(await stored(connection.id)).toMatchObject(result === "rotation" ?
+      { accessToken: "A2", refreshToken: "R2" } : { testStatus: "reauth_required", errorCode: "REAUTH" });
+  });
+});

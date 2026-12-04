@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as log from "../utils/logger.js";
 import { getProviderConnectionById } from "../../lib/localDb.js";
-import { isObject, isString } from "../../shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../shared/utils/typeChecks.js";
 import {
   getProjectIdForConnection,
   removeConnection } from
@@ -370,8 +370,24 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
     // adopts a newer published credential instead of presenting the same
     // refresh token again; otherwise it refreshes with its own policy.
     const runRefresh = async (onLaneAcquired) => {
+      // Omitted access tokens are a provider-request policy, not a durable CAS
+      // identity. Reload even without _connection; never trust a stale snapshot.
+      if (!creds.accessToken && creds.connectionId) {
+        const stored = await getProviderConnectionById(creds.connectionId);
+        if (!stored || stored.provider !== provider) throw providerConnectionNotFoundError();
+        if (storedCredentialsSuperseded(stored, creds)) {
+          return { done: true, creds: storedWinnerCredentials(creds, stored) };
+        }
+        if (!isDeepStrictEqual(_resolveCredentialProxyOptions(stored), _resolveCredentialProxyOptions(creds))) {
+          proxyOptions = await resolveConnectionProxyConfig(stored.providerSpecificData || {});
+        }
+        const omittedAccessToken = creds.accessToken;
+        creds = { ...storedWinnerCredentials(creds, stored), _connection: stored, accessToken: omittedAccessToken };
+        expectedRefreshContext = providerRefreshContext(stored);
+        effectiveProxyOptions = _resolveCredentialProxyOptions(creds, proxyOptions);
+      }
       const presentedRefreshToken = creds.refreshToken;
-      const presentedAccessToken = creds.accessToken;
+      const presentedAccessToken = creds.accessToken || expectedRefreshContext.accessToken;
       // Observe (never take) the rotation lane that refreshProviderCredentials
       // serializes on, so request callers waiting on this flight arm their
       // deadline from lane acquisition, not from queue entry.
@@ -478,7 +494,7 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
         // other sending fields and the persistence/session guards from storage.
         if (!creds.accessToken) winner.accessToken = creds.accessToken;
         creds = winner;
-        expectedRefreshContext = providerRefreshContext(creds);
+        expectedRefreshContext = providerRefreshContext(stored);
         return undefined;
       }
     });
@@ -490,9 +506,15 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
   // ── 2. GitHub Copilot token expiry ────────────────────────────────────────
   if (provider === "github") {
     const copilotToken = creds.providerSpecificData?.copilotToken;
-    const copilotExpiresAt = creds.providerSpecificData?.copilotTokenExpiresAt ?
-    creds.providerSpecificData.copilotTokenExpiresAt * 1000 :
-    0;
+    // Request-path storage uses ISO text; legacy rows use Unix seconds.
+    // Invalid persisted expiry must renew rather than produce a NaN comparison.
+    const expiry = creds.providerSpecificData?.copilotTokenExpiresAt;
+    const seconds = isNumber(expiry) ? expiry :
+      isString(expiry) && expiry.trim() ? Number(expiry) : NaN;
+    const parsed = isCopilotExpiry(seconds, Date.now()) ? seconds * 1000 :
+      isString(expiry) && /^\d{4}-\d{2}-\d{2}T/.test(expiry) ? Date.parse(expiry) : NaN;
+    const copilotExpiresAt = Number.isFinite(parsed) && parsed > 0 &&
+      parsed <= Date.now() + MAX_COPILOT_EXPIRY_AHEAD_MS ? parsed : 0;
     const now = Date.now();
     const remaining = copilotExpiresAt - now;
 

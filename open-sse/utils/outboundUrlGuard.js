@@ -46,7 +46,7 @@
 import { lookup as dnsLookup } from "node:dns";
 import { isIP } from "node:net";
 import { Agent, buildConnector } from "undici";
-import { classifyHost } from "../../src/shared/utils/ssrfGuard.js";
+import { classifyHost } from "./ssrfGuard.js";
 import {
   PRIVATE_PROVIDER_URLS_ENV,
   LOCAL_PROVIDER_URLS_ENV,

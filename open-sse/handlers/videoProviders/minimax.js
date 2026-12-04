@@ -1,6 +1,6 @@
 import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { isBoolean, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../../utils/typeChecks.js";
 
 const STATUS_MAP = {
   queued: "pending",

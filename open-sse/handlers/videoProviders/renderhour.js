@@ -18,7 +18,7 @@ import { createErrorResult } from "../../utils/error.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { assertRenderHourTask, runRenderHourMediaJob } from "../../services/renderhour/media.js";
 import { RENDERHOUR_MAX_MEDIA_OUTPUTS, RENDERHOUR_REQUEST_TIMEOUT_MS } from "../../services/renderhour/job.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 /** Aspect ratios every RenderHour video model takes (the source's RENDERHOUR_VIDEO_RATIOS). */
 export const RENDERHOUR_VIDEO_RATIOS = Object.freeze(["16:9", "9:16", "1:1"]);

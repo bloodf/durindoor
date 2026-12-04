@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { readProviderStream } from "./readProviderStream.js";
+import { get, post } from "@/shared/utils/api.js";
 import dynamic from "next/dynamic";
 import { loader } from "@monaco-editor/react";
 import { isString } from "../../../../shared/utils/typeChecks.js";
@@ -57,6 +58,25 @@ const EDITOR_OPTIONS = {
   wordWrap: "on",
   automaticLayout: true,
 };
+
+// Parse the body on every status, and let empty or malformed bodies reject.
+const PARSE_ALWAYS = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Translator routes describe failures in the body (`success`, `error`), so an HTTP
+ * error resolves to its parsed payload (JSON null included). Network, abort and
+ * parse failures carry no `body` and still reject.
+ */
+async function payloadOf(request) {
+  try {
+    return await request;
+  } catch (caught) {
+    if (!Object.hasOwn(Object(caught), "body")) throw caught;
+    return caught.body;
+  }
+}
+
+const translate = (step, body) => payloadOf(post("/api/translator/translate", { step, body }, PARSE_ALWAYS));
 
 function TranslatorNotice({ error, onDismiss, v5 }) {
   if (!error) return null;
@@ -133,8 +153,7 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
   const detectMeta = async (rawContent) => {
     try {
       const body = isString(rawContent) ? JSON.parse(rawContent) : rawContent;
-      const response = await fetch("/api/translator/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: 1, body }) });
-      const data = await response.json();
+      const data = await translate(1, body);
       if (data.success) setMeta(data.result);
     } catch {}
   };
@@ -143,8 +162,7 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
     const step = STEPS.find((item) => item.id === stepId);
     setLoad(`load-${stepId}`, true);
     try {
-      const response = await fetch(`/api/translator/load?file=${step.file}`);
-      const data = await response.json();
+      const data = await payloadOf(get(`/api/translator/load?file=${step.file}`, { ...PARSE_ALWAYS, defaultHeaders: false }));
       if (!data.success) reportError(data.error || "File not found");
       else {
         setContent(stepId, data.content);
@@ -154,7 +172,8 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
     setLoad(`load-${stepId}`, false);
   };
 
-  const save = (file, content) => fetch("/api/translator/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file, content }) }).catch(() => {});
+  // Best-effort capture: neither the result nor a failure affects the flow.
+  const save = (file, content) => post("/api/translator/save", { file, content }).catch(() => {});
 
   const handleToOpenAI = async () => {
     setLoad("toOpenAI", true);
@@ -163,8 +182,7 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
       const body = JSON.parse(raw);
       save("1_req_client.json", raw);
       save("2_req_source.json", JSON.stringify({ timestamp: new Date().toISOString(), headers: {}, body: body.body || body }, null, 2));
-      const response = await fetch("/api/translator/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: 2, body }) });
-      const data = await response.json();
+      const data = await translate(2, body);
       if (!data.success) reportError(data.error);
       else { setContent(3, JSON.stringify(data.result.body, null, 2)); openNext(3); }
     } catch (caught) { reportError(caught.message); }
@@ -177,8 +195,7 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
       const raw = contents[3];
       const openaiBody = JSON.parse(raw);
       save("3_req_openai.json", raw);
-      const response = await fetch("/api/translator/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: 3, body: { ...openaiBody, provider: meta?.provider, model: meta?.model } }) });
-      const data = await response.json();
+      const data = await translate(3, { ...openaiBody, provider: meta?.provider, model: meta?.model });
       if (!data.success) reportError(data.error);
       else { setContent(4, JSON.stringify({ ...data.result, provider: meta?.provider, model: meta?.model }, null, 2)); openNext(4); }
     } catch (caught) { reportError(caught.message); }
@@ -197,12 +214,14 @@ export function TranslatorWorkspace({ initialContents = {}, initialMeta = null }
       const model = step4.model || meta?.model;
       save("4_req_target.json", raw);
       if (!provider || !model) throw new Error("Missing provider or model. Load a request first.");
+      // Raw fetch: the success body is a stream, and only a failure is parsed as JSON.
       const response = await fetch("/api/translator/send", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ provider, model, body: step4.body || step4 }) });
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `Send failed (${response.status})`);
       setContent(5, ""); openNext(5); setSendStatus("Streaming");
       const full = await readProviderStream(response, { signal: controller.signal, onChunk: (content) => {
         if (sendRequest.current === controller) setContent(5, content);
       } });
+      // Raw fetch: only the status matters; the client would also wait on the unused body.
       const saved = await fetch("/api/translator/save", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ file: "5_res_provider.txt", content: full }) });
       if (!saved.ok) throw new Error("Response received, but saving the capture failed. Copy the response to keep it.");
       if (sendRequest.current === controller) setSendStatus("Complete");

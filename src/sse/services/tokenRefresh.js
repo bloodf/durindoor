@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as log from "../utils/logger.js";
 import { getProviderConnectionById } from "../../lib/localDb.js";
-import { isNumber, isObject, isString } from "../../shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../../open-sse/utils/typeChecks.js";
 import {
   getProjectIdForConnection,
   removeConnection } from

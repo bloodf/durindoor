@@ -36,7 +36,7 @@ import { antigravityClientBindingBlocks } from "./antigravityClientBinding.js";
 import { requestAbortError } from "../executors/sendRequest.js";
 
 // Re-export all provider refresh functions (preserves public API for all consumers)
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 export {
   refreshAccessToken,
   refreshClaudeOAuthToken,

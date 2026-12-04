@@ -61,7 +61,7 @@ import { encodeDataUri } from "../translator/concerns/image.js";
  * Hoist role:"system" messages out of the messages array (Qoder rejects
  * system in messages) and preserve supported image blocks in user content.
  */
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 function normalizeMessages(messages) {
   if (!Array.isArray(messages) || messages.length === 0) {
     return { messages: [], systemText: "" };

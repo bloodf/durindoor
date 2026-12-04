@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isString, isNumber, isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isString, isNumber, isRecord } from "../utils/typeChecks.js";
 import { BaseExecutor, waitForRetryDelay } from "./base.js";
 import { createExecutorSender } from "./sendRequest.js";
 import { errorJson, jsonResponse } from "./websession-utils.js";

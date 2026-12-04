@@ -8,7 +8,7 @@ import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } fr
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown } from "../../../handlers/imageProviders/_base.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GROK_CLI_CLIENT_IDENTIFIER, GROK_CLI_CLIENT_MODE, GROK_CLI_CLIENT_VERSION, GROK_CLI_ORIGIN, GROK_CLI_PROVIDER_ID,

@@ -12,7 +12,7 @@
 // `timeout_ms`, `poll_interval_ms` and `max_polls` keep the source ranges and
 // are never forwarded.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GROK_CLI_JOB_TIMEOUT_MS, GROK_CLI_MAX_JOB_TIMEOUT_MS, GROK_CLI_MAX_POLLS, GROK_CLI_MIN_POLL_INTERVAL_MS,

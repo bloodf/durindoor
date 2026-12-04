@@ -27,7 +27,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown, readJobBody, sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_API_ORIGIN, FAL_QUEUE_ORIGIN, FAL_VIDEO_PROVIDER_ID, falAuthorization } from "./config.js";
 import { discoverFalVideoDefinition, falVideoCompatibilityInput } from "./schema.js";

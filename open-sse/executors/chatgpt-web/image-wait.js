@@ -1,7 +1,7 @@
 /** ChatGPT Web async image wait: celsius WebSocket with a conversation-poll fallback. */
 import { resolveWebSocketProxyRoute } from "../../utils/proxyFetch.js";
 import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookieAuth.js";
-import { isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { tlsFetchChatGpt, proxyAgentForWebSocket, CHATGPT_BASE, browserHeaders, oaiHeaders } from "./session.js";
 import { delayWithAbort, fetchConversationDetail } from "./conversation.js";
 import { isImagePointer, extractMessageImagePointers, imagePointerEntry } from "./image-pointers.js";

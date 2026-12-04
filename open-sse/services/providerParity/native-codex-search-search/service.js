@@ -1,7 +1,7 @@
 // One bounded fixed-origin submit per call: no token refresh, retry, replay, chat fallback
 // or failover. The POST spends ChatGPT subscription quota (~10k input tokens per source),
 // so a submit whose outcome is uncertain is reported as an accepted job and never resent.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

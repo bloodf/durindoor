@@ -6,7 +6,7 @@
  * (typical non-streaming JSON, where the whole body arrives at once), omit
  * the field rather than guessing.
  */
-import { isObject, isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isNumber, isString } from "./typeChecks.js";
 
 /** Shorter generation windows are too sensitive to buffering and timer jitter. */
 export const MIN_GENERATION_WINDOW_MS = 250;

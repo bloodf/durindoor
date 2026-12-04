@@ -5,7 +5,7 @@
  * into standard OpenAI-compatible Server-Sent Events.
  */
 
-import { isString, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isString, isObject } from "./typeChecks.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
 import { normalizeKiroRegion } from "../config/kiroRegions.js";
 

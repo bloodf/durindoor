@@ -7,7 +7,7 @@
  * frame so the stream peek judges it by the same rules as any other frame.
  */
 import { CLAUDE_BLOCK, CLAUDE_STOP, OPENAI_FINISH, RESPONSES_ITEM } from "../translator/schema/index.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 import { hasResponsesContentItem } from "./responsesContent.js";
 
 const joinText = (parts, key) => parts.map((part) => (isString(part?.[key]) ? part[key] : "")).join("");

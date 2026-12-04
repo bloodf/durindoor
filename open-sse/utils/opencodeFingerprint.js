@@ -21,7 +21,7 @@
  * FreeUsageLimitError regardless of headers. See `applyEnvFingerprint`.
  */
 
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 // Verbatim from the OpenCode v2.0.26 CLI. Upstream compares description and
 // parameters, so do not reword or reformat these.

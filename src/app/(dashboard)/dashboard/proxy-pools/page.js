@@ -18,10 +18,19 @@ import { V5NativeSelect } from "@/shared/ui/v5/NativeSelect.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { useNotificationStore } from "@/store/notificationStore";
-import { del, post, put } from "@/shared/utils/api.js";
+import { post } from "@/shared/utils/api.js";
 
-/** Bodiless writes send no headers. */
+/** Bodiless api calls send no headers. */
 const BARE = { defaultHeaders: false };
+/**
+ * Status-only writes (save, deletes, active switches, batch import) use raw fetch and finish at the
+ * response headers: success bodies are never read, and only save and single delete read an error body.
+ */
+const putActive = (id, isActive) => fetch(`/api/proxy-pools/${id}`, {
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ isActive }),
+});
 /** For callers that read the result: empty (including 204/205) and malformed bodies reject on any status. */
 const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
 
@@ -31,16 +40,16 @@ const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
  */
 const hasErrorBody = (error) => error?.status !== undefined && error.body != null;
 
-/** Delete pools one at a time, counting bound (409) pools apart from other failures. */
+/** Delete pools one at a time by status alone, counting bound (409) pools apart from other failures. */
 async function deletePools(ids) {
   let ok = 0; let blocked = 0; let failed = 0;
   for (const id of ids) {
     try {
-      await del(`/api/proxy-pools/${id}`, BARE);
-      ok += 1;
-    } catch (error) {
-      if (error?.status === 409) blocked += 1; else failed += 1;
-    }
+      const res = await fetch(`/api/proxy-pools/${id}`, { method: "DELETE" });
+      if (res.ok) ok += 1;
+      else if (res.status === 409) blocked += 1;
+      else failed += 1;
+    } catch { failed += 1; }
   }
   return `Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`;
 }
@@ -168,15 +177,23 @@ export default function ProxyPoolsPage() {
     setSaving(true);
     try {
       const isEdit = !!editingProxyPool;
-      if (isEdit) await put(`/api/proxy-pools/${editingProxyPool.id}`, payload);
-      else await post("/api/proxy-pools", payload);
-      await fetchProxyPools();
-      setShowFormModal(false);
-      resetForm();
-      notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
+      const res = await fetch(isEdit ? `/api/proxy-pools/${editingProxyPool.id}` : "/api/proxy-pools", {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        await fetchProxyPools();
+        setShowFormModal(false);
+        resetForm();
+        notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
+      } else {
+        const data = await res.json();
+        notify.error(data.error || "Failed to save proxy pool");
+      }
     } catch (error) {
-      if (hasErrorBody(error)) notify.error(error.body.error || "Failed to save proxy pool");
-      else console.log("Error saving proxy pool:", error);
+      console.log("Error saving proxy pool:", error);
     } finally {
       saveInFlight.current = false;
       setSaving(false);
@@ -190,15 +207,18 @@ export default function ProxyPoolsPage() {
       confirmLabel: "Delete proxy pool",
       onConfirm: async () => {
         try {
-          await del(`/api/proxy-pools/${proxyPool.id}`, BARE);
-          setProxyPools((prev) => prev.filter((item) => item.id !== proxyPool.id));
-          notify.success("Proxy pool deleted");
+          const res = await fetch(`/api/proxy-pools/${proxyPool.id}`, { method: "DELETE" });
+          if (res.ok) {
+            setProxyPools((prev) => prev.filter((item) => item.id !== proxyPool.id));
+            notify.success("Proxy pool deleted");
+            return;
+          }
+          const data = await res.json();
+          if (res.status === 409) notify.warning(`Cannot delete: ${data.boundConnectionCount || 0} connection(s) are still using this pool.`);
+          else notify.error(data.error || "Failed to delete proxy pool");
         } catch (error) {
-          if (!hasErrorBody(error)) {
-            console.log("Error deleting proxy pool:", error);
-            notify.error("Failed to delete proxy pool");
-          } else if (error.status === 409) notify.warning(`Cannot delete: ${error.body.boundConnectionCount || 0} connection(s) are still using this pool.`);
-          else notify.error(error.body.error || "Failed to delete proxy pool");
+          console.log("Error deleting proxy pool:", error);
+          notify.error("Failed to delete proxy pool");
         }
       },
     });
@@ -231,11 +251,14 @@ export default function ProxyPoolsPage() {
     const next = !pool.isActive;
     setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: next } : p));
     try {
-      await put(`/api/proxy-pools/${pool.id}`, { isActive: next });
+      const res = await putActive(pool.id, next);
+      if (!res.ok) {
+        setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: pool.isActive } : p));
+        notify.error("Failed to update active state");
+      }
     } catch (error) {
+      console.log("Error toggling active:", error);
       setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: pool.isActive } : p));
-      if (error?.status !== undefined) notify.error("Failed to update active state");
-      else console.log("Error toggling active:", error);
     }
   };
 
@@ -266,8 +289,8 @@ export default function ProxyPoolsPage() {
       let ok = 0; let failed = 0;
       for (const id of targets) {
         try {
-          await put(`/api/proxy-pools/${id}`, { isActive });
-          ok += 1;
+          const res = await putActive(id, isActive);
+          if (res.ok) ok += 1; else failed += 1;
         } catch { failed += 1; }
       }
       await fetchProxyPools();
@@ -340,7 +363,7 @@ export default function ProxyPoolsPage() {
           try {
             for (const id of deadIds) {
               try {
-                await put(`/api/proxy-pools/${id}`, { isActive: false });
+                await putActive(id, false);
               } catch {}
             }
             await fetchProxyPools();
@@ -523,18 +546,22 @@ export default function ProxyPoolsPage() {
           continue;
         }
 
-        try {
-          await post("/api/proxy-pools", {
+        // Counted by status alone; a transport failure aborts the batch.
+        const res = await fetch("/api/proxy-pools", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             name: entry.name,
             proxyUrl: entry.proxyUrl,
             noProxy: "",
             isActive: true,
-          });
+          }),
+        });
+
+        if (res.ok) {
           created += 1;
           existingKeys.add(dedupeKey);
-        } catch (error) {
-          // A rejected line is counted; a transport failure still aborts the batch.
-          if (error?.status === undefined) throw error;
+        } else {
           failed += 1;
         }
       }

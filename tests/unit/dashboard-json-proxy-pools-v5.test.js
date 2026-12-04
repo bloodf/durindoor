@@ -313,3 +313,140 @@ describe.each([
     expect(logs.mock.calls.flat().map((entry) => `${entry?.message ?? entry}${JSON.stringify(entry?.body ?? null)}`).join()).not.toContain("token-secret");
   });
 });
+
+/**
+ * Status-only mutations finish at the response headers, as the pre-migration page did: these
+ * bodies never end, so any action that read one would never settle. Each hanging response is
+ * kept so the test can also prove which bodies were (not) read.
+ */
+describe("status-only actions settle at response headers", () => {
+  let opened;
+  const hanging = (status = 200) => {
+    const response = new Response(new ReadableStream({ start() {} }), { status });
+    opened.push(response);
+    return response;
+  };
+  const unread = () => opened.every((response) => response.bodyUsed === false);
+  const pools = ["a", "b", "c"].map((id) => makePool(id, `Pool ${id}`));
+  const byId = (answers) => (url) => answers[url.split("/")[3]]();
+  const selectAll = () => click([...host.querySelectorAll("label")].find((node) => node.textContent.includes("Select all")).querySelector("input"));
+
+  beforeEach(() => { opened = []; });
+
+  it("creates and updates without reading the success body", async () => {
+    const page = await mount(() => hanging(201));
+    await click(exact("Add proxy pool"));
+    const [name, url] = dialog().querySelectorAll("input");
+    await setValue(name, "Beta");
+    await setValue(url, "http://beta.example:8080");
+    await click(exact("Save", dialog()));
+    expect(toasts()).toEqual([["success", "Proxy pool created"]]);
+    expect(page.reloads()).toBe(1);
+    expect(dialog()).toBeNull();
+
+    await clearToasts();
+    await click(labelled("Edit Alpha"));
+    await click(exact("Save", dialog()));
+    expect(toasts()).toEqual([["success", "Proxy pool updated"]]);
+    expect(page.writes().map(([path, init]) => [path, init.method])).toEqual([["/api/proxy-pools", "POST"], ["/api/proxy-pools/a", "PUT"]]);
+    expect(opened).toHaveLength(2);
+    expect(unread()).toBe(true);
+  });
+
+  it("still reads a save rejection body for its message", async () => {
+    const rejection = asJson({ error: "Proxy endpoint rejected" }, 400);
+    await mount(() => rejection);
+    await click(labelled("Edit Alpha"));
+    await click(exact("Save", dialog()));
+    expect(toasts()).toEqual([["error", "Proxy endpoint rejected"]]);
+    expect(rejection.bodyUsed).toBe(true);
+  });
+
+  it("removes a single pool without reading the success body, but reads a 409 body", async () => {
+    await mount(() => hanging(200));
+    await click(labelled("Delete Alpha"));
+    await click(exact("Delete proxy pool"));
+    expect(toasts()).toEqual([["success", "Proxy pool deleted"]]);
+    expect(host.textContent).not.toContain("Alpha");
+    expect(unread()).toBe(true);
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await clearToasts();
+    const bound = asJson({ boundConnectionCount: 3 }, 409);
+    await mount(() => bound);
+    await click(labelled("Delete Alpha"));
+    await click(exact("Delete proxy pool"));
+    expect(toasts()).toEqual([["warning", "Cannot delete: 3 connection(s) are still using this pool."]]);
+    expect(bound.bodyUsed).toBe(true);
+  });
+
+  it.each([
+    ["success", 200, [], "Enable Alpha"],
+    ["rejection", 500, [["error", "Failed to update active state"]], "Disable Alpha"],
+  ])("settles the active switch on a %s without reading the body", async (_name, status, expected, label) => {
+    const page = await mount(() => hanging(status));
+    await click(labelled("Disable Alpha"));
+    expect(page.writes()).toEqual([["/api/proxy-pools/a", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isActive: false }) }]]);
+    expect(toasts()).toEqual(expected);
+    expect(labelled(label)).toBeTruthy();
+    expect(unread()).toBe(true);
+  });
+
+  it("counts bulk activation by status alone", async () => {
+    const page = await mount(byId({ a: () => hanging(200), b: () => hanging(500), c: () => hanging(200) }), pools);
+    await selectAll();
+    await click(exact("Activate"));
+    expect(page.writes()).toHaveLength(3);
+    expect(toasts()).toEqual([["success", "Activated 2, failed 1"]]);
+    expect(unread()).toBe(true);
+  });
+
+  it("counts a bulk 409 as bound without reading its body", async () => {
+    const page = await mount(byId({ a: () => hanging(200), b: () => hanging(409), c: () => hanging(500) }), pools);
+    await selectAll();
+    await click(exact("Delete"));
+    await click(exact("Delete proxy pools"));
+    expect(page.writes()).toEqual(pools.map(({ id }) => [`/api/proxy-pools/${id}`, { method: "DELETE" }]));
+    expect(toasts()).toEqual([["success", "Deleted 1, 1 bound, 1 failed"]]);
+    expect(page.reloads()).toBe(1);
+    expect(unread()).toBe(true);
+  });
+
+  it("counts the delete-dead dialog by status alone and closes it", async () => {
+    const dead = pools.map((pool) => ({ ...pool, testStatus: "error" }));
+    await mount(byId({ a: () => hanging(200), b: () => hanging(409), c: () => hanging(500) }), dead);
+    await click(buttons(host).find((node) => node.textContent.includes("Delete dead (3)")));
+    await click(exact("Delete 3", dialog()));
+    expect(toasts()).toEqual([["success", "Deleted 1, 1 bound, 1 failed"]]);
+    expect(dialog()).toBeNull();
+    expect(unread()).toBe(true);
+  });
+
+  it("disables dead proxies without reading the update bodies", async () => {
+    let updates = 0;
+    const page = await mount((url, init) => {
+      if (init.method === "PUT") { updates += 1; return hanging(updates === 1 ? 200 : 500); }
+      return asJson({ ok: false });
+    }, pools.slice(0, 2));
+    await click(buttons(host).find((node) => node.textContent.includes("Health check")));
+    await click(exact("Disable dead proxies"));
+    expect(updates).toBe(2);
+    expect(page.writes().at(-1)[1]).toEqual({ method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isActive: false }) });
+    expect(toasts()).toEqual([["success", "Disabled 2 dead proxies"]]);
+    expect(unread()).toBe(true);
+  });
+
+  it("imports lines counted by status alone", async () => {
+    const answers = [() => hanging(201), () => hanging(400), () => hanging(201)];
+    const page = await mount(() => answers.shift()());
+    await click(exact("Batch import"));
+    await setValue(dialog().querySelector("textarea"), "one.example:80\ntwo.example:80\nthree.example:80");
+    await click(exact("Import", dialog()));
+    expect(page.writes()).toHaveLength(3);
+    expect(toasts()).toEqual([["success", "Batch import completed: Created 2, Skipped 0, Failed 1"]]);
+    expect(page.reloads()).toBe(1);
+    expect(dialog()).toBeNull();
+    expect(unread()).toBe(true);
+  });
+});

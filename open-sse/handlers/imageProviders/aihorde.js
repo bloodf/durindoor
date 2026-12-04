@@ -38,7 +38,7 @@ import { mediaAccounting } from "../mediaAccounting.js";
 import { sniffImageFormat } from "../../utils/imageSniff.js";
 import { fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
 import { guardedProbeFetch } from "../../utils/outboundUrlGuard.js";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 import {
   AI_HORDE_ANONYMOUS_KEY,
   AI_HORDE_API_BASE,

@@ -3,7 +3,7 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getExecutor } from "../executors/index.js";
 import { mediaAccounting } from "./mediaAccounting.js";
 import { getVideoConfig } from "./videoCore.js";
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 import { getVideoGenerationAdapter, VIDEO_GENERATION_RESPONSE_FORMATS } from "./videoProviders/index.js";
 
 /** Providers /v1/video/generations can run (async job APIs use /v1/videos). */

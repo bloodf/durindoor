@@ -23,7 +23,41 @@ function fetchLatestVersion() {
   });
 }
 
+/**
+ * Whether the in-app npm updater may act on this install.
+ *
+ * `DURINDOOR_INSTALL_METHOD` unset, empty or exactly `npm` is an npm install.
+ * Exactly `nix` (forced by the package wrappers) and every other non-empty value
+ * mean something else owns the installed files, so the check fails closed. The
+ * match is exact: no trimming or case folding.
+ */
+function isSelfUpdatableInstall() {
+  const method = process.env.DURINDOOR_INSTALL_METHOD;
+  return method === undefined || method === "" || method === "npm";
+}
+
+/**
+ * POST /api/version/update: stop the app and hand off to the detached updater.
+ *
+ * A managed install (see `isSelfUpdatableInstall`) gets 403 before the request
+ * body is read, with no registry lookup, process cleanup or updater spawn.
+ * Otherwise a non-production run gets 403 and a malformed `version` gets 400.
+ * The updater always receives an exact version: the requested one, or the one
+ * resolved from the registry (502 if that fails). A failed process cleanup
+ * returns 500 and spawns nothing.
+ */
 export async function POST(request) {
+  if (!isSelfUpdatableInstall()) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Auto-update is disabled because this install is not managed by npm. Update DurinDoor with the tool that installed it.",
+      },
+      { status: 403 }
+    );
+  }
+
   if (process.env.NODE_ENV !== "production") {
     return NextResponse.json(
       {

@@ -1,7 +1,7 @@
 // Venice answers with newline-delimited JSON, served as text/html. Event shape
 // from OmniRoute open-sse/executors/venice-web.ts (MIT):
 // {kind: "content", content?, reasoning_content?}; other kinds carry no text.
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { VeniceWebError, malformedReply } from "./errors.js";
 
 const MAX_LINE_CHARS = 1_000_000;

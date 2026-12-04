@@ -1,5 +1,6 @@
 "use client";
 
+import api from "@/shared/utils/api";
 import { requestSettings } from "@/store/settingsStore";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +25,14 @@ export function matchesTraceFilters(trace, query) {
     if (value && trace[field] !== value) return false;
   }
   return !query.get("q") || String(trace.id).includes(query.get("q"));
+}
+
+/** Timeline JSON GET: bare request, non-OK body left unread, and every 2xx body
+ * (204/205 included) must parse. HTTP failures carry `status`; network, parse
+ * and abort errors do not.
+ */
+function getTimelineJson(url, options) {
+  return api.get(url, { ...options, defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true });
 }
 
 /** Load the newest 100, then reconcile every notified ID authoritatively.
@@ -64,9 +73,22 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
       params.set("endDate", new Date(now).toISOString());
       params.set("page", "1");
       params.set("pageSize", "100");
-      const response = await fetch(`/api/timeline?${params}`, options);
-      if (!response.ok) throw new Error("Failed to load timeline");
-      return (await response.json()).traces || [];
+      try {
+        return (await getTimelineJson(`/api/timeline?${params}`, options)).traces || [];
+      } catch (err) {
+        if (err.status !== undefined) throw new Error("Failed to load timeline");
+        throw err;
+      }
+    }
+    // A 404 means the trace is gone; any other HTTP failure keeps the rows.
+    async function readMeta(id) {
+      try {
+        return { id, trace: (await getTimelineJson(`/api/timeline/${encodeURIComponent(id)}/meta`, options)).trace };
+      } catch (err) {
+        if (err.status === 404) return { id, trace: null };
+        if (err.status !== undefined) throw new Error("Failed to load trace update");
+        throw err;
+      }
     }
     const schedule = () => {
       if (!busy && (pending.size || resyncWindow) && !controller.signal.aborted && !timer) {
@@ -84,12 +106,7 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
       try {
         const [windowRows, updates] = await Promise.all([
           reloadWindow ? readWindow(Date.now()) : [],
-          Promise.all(ids.map(async (id) => {
-            const response = await fetch(`/api/timeline/${encodeURIComponent(id)}/meta`, options);
-            if (response.status === 404) return { id, trace: null };
-            if (!response.ok) throw new Error("Failed to load trace update");
-            return { id, trace: (await response.json()).trace };
-          })),
+          Promise.all(ids.map(readMeta)),
         ]);
         if (controller.signal.aborted) return;
         const now = Date.now();

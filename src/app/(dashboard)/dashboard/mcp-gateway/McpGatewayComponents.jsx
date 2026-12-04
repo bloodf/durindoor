@@ -22,6 +22,7 @@ import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import Tooltip from "@/shared/ui/components/Tooltip.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import { get } from "@/shared/utils/api.js";
 import { emptyInstance } from "./shared.js";
 import { MCP_SERVER_PRESET_OPTIONS, getMcpServerPreset, presetSaveError } from "./mcpServerPresets.js";
 
@@ -117,6 +118,21 @@ function PresetGuidance({ preset, error }) {
 }
 export function FormSelect({ label, value, options, onChange }) { return <label className="flex flex-col gap-1.5 text-xs font-medium text-dd-muted">{label}<Select value={value} options={options} onChange={onChange} aria-label={label} /></label>; }
 /**
+ * The label a failed grants read shows.
+ *
+ * An HTTP refusal carries the parsed body and the status, so the server's own
+ * message wins and the fixed status label is the fallback — the same priority
+ * the raw fetch had. A transport failure carries no body and keeps the raw
+ * network message, so a dropped connection is never reported as an HTTP status.
+ */
+function grantsFailureMessage(caught) {
+  if (caught instanceof Error && caught.body !== undefined) {
+    return caught.body?.error ?? `Failed to load grants (${caught.status})`;
+  }
+  return caught instanceof Error ? caught.message : "Failed to load grants";
+}
+
+/**
  * `instancesLoading` and `instancesError` are separate from this modal's own
  * grants fetch because the two race: the keys page loads instances when the
  * modal opens, so a fast grants response can arrive while the instance list is
@@ -133,7 +149,29 @@ export function GrantsModal({ keyId, allInstances, instancesLoading = false, ins
   // A failed grants read is the dangerous one: it leaves the checkbox set
   // empty, which looks exactly like "this key grants nothing", and saving that
   // would PUT an empty list and revoke every instance the key could reach.
-  useEffect(() => { let live = true; (async () => { try { const response = await fetch(`/api/mcp-gateway/keys/${keyId}`); const body = await response.json().catch(() => ({})); if (!live) return; if (!response.ok) { setGrantsError(body.error ?? `Failed to load grants (${response.status})`); return; } setGrants(new Set(Array.isArray(body.grants) ? body.grants : [])); } catch (caught) { if (live) setGrantsError(caught instanceof Error ? caught.message : "Failed to load grants"); } finally { if (live) setGrantsLoading(false); } })(); return () => { live = false; }; }, [keyId]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        // A bare read: the endpoint takes no JSON body, so the request keeps
+        // its single-argument shape and sends no Content-Type.
+        // Only parse failures (including empty 204/205 bodies) fall back to {}.
+        // A JSON null body stays null, so the property read below fails into
+        // the error state, exactly as the original raw fetch did.
+        const body = await get(`/api/mcp-gateway/keys/${keyId}`, {
+          defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {}
+        });
+        if (!live) return;
+        setGrants(new Set(Array.isArray(body.grants) ? body.grants : []));
+      } catch (caught) {
+        if (!live) return;
+        setGrantsError(grantsFailureMessage(caught));
+      } finally {
+        if (live) setGrantsLoading(false);
+      }
+    })();
+    return () => { live = false; };
+  }, [keyId]);
   const loading = grantsLoading || instancesLoading;
   const loadError = grantsError || instancesError;
   function toggle(id) { setGrants((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }

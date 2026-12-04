@@ -12,7 +12,7 @@ import { resolveChatGptModel, resolveChatGptSystemHints } from "./models.js";
 import { resumeChatGptHandoff } from "./handoff.js";
 import { runWithTlsProxyOptions } from "../../services/tlsClientBase.js";
 import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookieAuth.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { tlsFetchChatGpt, redirectPolicy, SEND_DEADLINE_MS, CHATGPT_BASE, SESSION_URL, SENTINEL_PREPARE_URL, CONV_URL, CHATGPT_USER_AGENT, OAI_CLIENT_VERSION, deviceIdFor, browserHeaders, oaiHeaders, tokenCache, cookieKey, exchangeSession, SessionAuthError, runSessionWarmup, configuredProPollTimeoutMs, prepareChatRequirements, SentinelBlockedError, fetchDpl, randomHex, buildPrekeyConfig, solveProofOfWork } from "./session.js";
 import { parseOpenAIMessages, looksLikeImageGenRequest, looksLikeImageEditRequest, buildConversationBody, pollForFinalAssistantAnswer } from "./conversation.js";
 import { extractContent, derivePublicBaseUrl, pollForAsyncImage, makeImageResolver } from "./images.js";

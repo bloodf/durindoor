@@ -1,5 +1,5 @@
 /** ChatGPT Web image asset pointer helpers shared by the SSE reader and the async wait. */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 
 // ChatGPT can announce a `file_upload` placeholder before the real image id.

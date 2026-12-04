@@ -1,5 +1,5 @@
 /** Current web protocol only; no endpoint discovery, retries, or shared token cache. */
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 export const CHATPLAYGROUND_API = "https://web.chatplayground.ai/api";
 const WEB = "https://web.chatplayground.ai";

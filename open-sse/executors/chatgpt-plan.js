@@ -1,5 +1,5 @@
 import { authorizeChatgptPlan, listChatgptPlanModels } from "../providers/chatgpt-plan/index.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 // Request normalization adapted from OmniRoute b748429cf5b3aeb142a708fd3e8751b6918b9dc8,
 // open-sse/executors/chatgpt.ts. This adapter is intentionally not registered.

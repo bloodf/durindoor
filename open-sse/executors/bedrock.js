@@ -16,7 +16,7 @@ import {
   resolveBedrockRegion } from
 "../config/bedrock.js";
 import { buildBedrockClientAuth } from "../shared/awsCredentials.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const encoder = new TextEncoder();
 

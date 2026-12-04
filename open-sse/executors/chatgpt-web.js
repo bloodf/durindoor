@@ -28,7 +28,7 @@ import { createExecutorSender, requestAbortError } from "./sendRequest.js";
 import { settleProviderAttemptDispatch, transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { ChatGptWebHttpExecutor } from "./chatgpt-web-http.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const CHATGPT_WEB_URL = "https://chatgpt.com";
 export const CHATGPT_WEB_TRANSPORTS = ["auto", "browser", "http"];

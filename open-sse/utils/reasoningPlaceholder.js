@@ -6,7 +6,7 @@
  *
  * Ported from OmniRoute #7912.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 export const NON_ANTHROPIC_THINKING_PLACEHOLDER = "(prior reasoning summary unavailable)";
 
 export function isInternalReasoningPlaceholder(value) {

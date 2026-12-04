@@ -1,7 +1,7 @@
 // Wire contract from OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad:
 // open-sse/handlers/rerank.ts (default Cohere-compatible branch used by `together`).
 // Text documents only; upstream output is validated and rebuilt, never relayed.
-import { isRecord, isString, isBoolean } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, isBoolean } from "../../../utils/typeChecks.js";
 import { rerankConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported Together rerank request or response"); };

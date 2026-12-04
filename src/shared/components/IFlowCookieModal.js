@@ -7,10 +7,15 @@ import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal";
 import Button from "@/shared/ui/components/Button";
 import Textarea from "@/shared/ui/components/Textarea";
+import api from "@/shared/utils/api";
 
 /**
  * iFlow Cookie Authentication Modal
  * User pastes browser cookie to get fresh API key
+ *
+ * The import reply is parsed strictly on every status, 204/205 included: an
+ * empty or malformed body is an error, never a success. A successful JSON
+ * `null` is still a success.
  */
 export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
   const uiV5 = useUiV5();
@@ -38,17 +43,12 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }) {
     setError(null);
 
     try {
-      const res = await fetch("/api/oauth/iflow/cookie", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cookie: cookie.trim() }),
+      await api.post("/api/oauth/iflow/cookie", { cookie: cookie.trim() }, { strictJson: true, parseEmptyJson: true }).catch((err) => {
+        // Only HTTP failures carry `body`; transport and parse errors keep their own message.
+        if (err.body === undefined) throw err;
+        // No `?.`: a rejected `null` body has always surfaced as its property-read error.
+        throw new Error(err.body.error || "Authentication failed");
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Authentication failed");
-      }
 
       setSuccess(true);
       successTimerRef.current = setTimeout(() => {

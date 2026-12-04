@@ -1,7 +1,7 @@
 // Pure model-mapping / thinking-effort resolution for the ChatGPT-web executor.
 // Used by the HTTP fallback transport (chatgpt-web-http.js); static maps + pure resolvers.
 
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 export const MODEL_MAP = {
   // ChatGPT backend slugs are also accepted directly for power users / tests.

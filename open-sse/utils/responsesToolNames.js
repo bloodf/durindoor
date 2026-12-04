@@ -1,5 +1,5 @@
 // Request-side tool-name limit for OpenAI Responses upstreams (9router#4545).
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 import { MAX_TOOL_NAME_LEN } from "../config/appConstants.js";
 import { createToolNameAliaser } from "../translator/concerns/toolCall.js";
 

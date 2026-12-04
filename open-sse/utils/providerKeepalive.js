@@ -11,7 +11,7 @@
  * gateway-generated keepalives are different frames and are never touched.
  */
 
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 // SSE event names are exact and case-sensitive.
 const PROVIDER_KEEPALIVE_EVENT_RE = /^event: ?keepalive$/;

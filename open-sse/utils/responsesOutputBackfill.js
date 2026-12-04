@@ -1,7 +1,7 @@
 // Rebuild `response.output` on a Responses passthrough stream whose final event
 // carries none, so clients that read only the terminal snapshot see every item.
 import { MAX_PROVIDER_BODY_BYTES, MAX_RESPONSES_OUTPUT_ITEMS } from "../config/runtimeConfig.js";
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "./typeChecks.js";
 
 const TOOL_CALL_TYPES = new Set(["function_call", "custom_tool_call"]);
 const itemKey = (index, id) => isNumber(index) ? index : id;

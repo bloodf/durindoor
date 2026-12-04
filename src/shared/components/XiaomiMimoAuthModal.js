@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
+import { get, post } from "@/shared/utils/api";
 
 /**
  * Xiaomi MiMo account auth modal (the "OAuth" entry of the dual-auth provider).
@@ -32,14 +33,51 @@ const POLL_MS = 2500;
 const LOGIN_TIMEOUT_MS = 14 * 60 * 1000;
 const POPUP = ["mimo-session-login", "width=500,height=760"];
 
+const AUTO_IMPORT_URL = "/api/oauth/xiaomi-mimo/auto-import";
+const LOGIN_START_URL = "/api/oauth/xiaomi-mimo/login/start";
+const LOGIN_STATUS_URL = "/api/oauth/xiaomi-mimo/login/status";
+const CREDENTIALS_URL = "/api/oauth/xiaomi-mimo/api-key";
+
+/**
+ * Reads stay bare GETs (no JSON Content-Type) and parse the body on every
+ * status: /login/status answers a missing session with 404 plus a JSON body
+ * (`{ status: "expired" }`), and that body carries the reason the operator
+ * sees. parseEmptyJson keeps the old behavior for an empty 204/205 body,
+ * which used to fail inside `res.json()`.
+ */
+const READ_OPTIONS = { strictJson: true, parseEmptyJson: true, defaultHeaders: false };
+
+/** The login start call parsed its body strictly too. */
+const START_OPTIONS = { strictJson: true, parseEmptyJson: true };
+
+/** True for api.js HTTP rejections, which carry the parsed non-OK body. */
+const isHttpError = (error) =>
+  error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
+
+/**
+ * The old raw calls read the JSON body first and only then branched on
+ * `res.ok`, so a non-OK response still carried its parsed payload. Resolve to
+ * `{ ok, data }` with that payload; network, abort and parse failures keep
+ * rejecting so they are never mistaken for an HTTP failure.
+ */
+async function jsonResponse(request) {
+  try {
+    return { ok: true, data: await request() };
+  } catch (error) {
+    if (isHttpError(error)) return { ok: false, data: error.body };
+    throw error;
+  }
+}
+
+/**
+ * Store the credentials. The old call tolerated a malformed body
+ * (`res.json().catch(() => ({}))`), so the parse stays tolerant and the fixed
+ * "Failed to save credentials" label is kept whenever the server sends no
+ * error string of its own.
+ */
 async function postCredentials(payload) {
-  const res = await fetch("/api/oauth/xiaomi-mimo/api-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) throw new Error(data.error || "Failed to save credentials");
+  const { ok, data } = await jsonResponse(() => post(CREDENTIALS_URL, payload));
+  if (!ok || !data?.success) throw new Error(data?.error || "Failed to save credentials");
   return data.connection;
 }
 
@@ -75,11 +113,12 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     }
     let cancelled = false;
     setPhase("detecting");
-    fetch("/api/oauth/xiaomi-mimo/auto-import", { signal: AbortSignal.timeout(5000) })
-      .then((r) => r.json())
-      .then((data) => {
+    // The old call ignored the status and read the parsed payload anyway, so
+    // a failed detection keeps its body (e.g. `{ found: false, error }`).
+    jsonResponse(() => get(AUTO_IMPORT_URL, { ...READ_OPTIONS, signal: AbortSignal.timeout(5000) }))
+      .then(({ data }) => {
         if (cancelled) return;
-        if (data.found && data.apiKey) {
+        if (data?.found && data.apiKey) {
           setDetected(data);
           setPhase("found");
         } else {
@@ -122,17 +161,19 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       return;
     }
     try {
-      const res = await fetch(`/api/oauth/xiaomi-mimo/login/status?state=${encodeURIComponent(state)}`);
-      const status = await res.json();
-      if (status.status === "pending") return;
+      // The old call ignored the status: a 404 `{ status: "expired" }` is the
+      // normal end of a session, not a transport failure, so the parsed body
+      // decides the outcome.
+      const { data } = await jsonResponse(() => get(`${LOGIN_STATUS_URL}?state=${encodeURIComponent(state)}`, READ_OPTIONS));
+      if (data?.status === "pending") return;
       stopPoll();
-      if (status.status !== "done") throw new Error(status.error || "Login session expired — please retry.");
+      if (data?.status !== "done") throw new Error(data?.error || "Login session expired — please retry.");
       finish(await postCredentials({
-        uid: status.userId || null,
-        mimoPassToken: status.passToken,
-        mimoUserId: status.userId || null,
-        mimoCUserId: status.cUserId || null,
-        region: status.region || region,
+        uid: data.userId || null,
+        mimoPassToken: data.passToken,
+        mimoUserId: data.userId || null,
+        mimoCUserId: data.cUserId || null,
+        region: data.region || region,
       }));
     } catch (err) {
       stopPoll();
@@ -145,13 +186,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await fetch("/api/oauth/xiaomi-mimo/login/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.pageUrl) throw new Error(data.error || "Failed to start login");
+      const { ok, data } = await jsonResponse(() => post(LOGIN_START_URL, { region }, START_OPTIONS));
+      if (!ok || !data?.pageUrl) throw new Error(data?.error || "Failed to start login");
       setLoginPageUrl(data.pageUrl);
       window.open(data.pageUrl, ...POPUP);
       pollRef.current = setInterval(pollLogin(data.state, region, Date.now()), POLL_MS);

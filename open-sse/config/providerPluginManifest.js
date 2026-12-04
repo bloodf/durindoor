@@ -1,4 +1,4 @@
-import { isFunction, isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber } from "../utils/typeChecks.js";
 const SIDECAR_COMPATIBLE_EXECUTORS = new Set(["default"]);
 
 function compactObject(value) {

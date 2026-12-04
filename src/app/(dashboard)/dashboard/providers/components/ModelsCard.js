@@ -15,6 +15,12 @@ import { createBatchResultCollector, loadModelTestResults, modelTestResultKey, p
 
 import useModelProbeErrors from "../[id]/hooks/useModelProbeErrors.js";
 
+/**
+ * For replies whose body is rendered or applied: an unreadable or empty body (204/205 too)
+ * must reject, never become `null` and then an empty list.
+ */
+const REQUIRE_JSON = { strictJson: true, parseEmptyJson: true };
+
 // ── ModelRow ───────────────────────────────────────────────────
 export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, testDisabled, checkbox }) {
   const borderColor = deleteStatus === "deleting" ? "border-dd-warning/40" : testStatus === "ok" ? "border-dd-success/40" : testStatus === "error" ? "border-dd-danger/40" : testStatus === "testing" ? "border-dd-info/40" : "border-dd-border";
@@ -174,18 +180,24 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   const effectiveType = kindFilter || "llm";
 
   const refreshGeneration = useRef(0);
+  /**
+   * A readable HTTP error skips only its own list. An unreadable body or network failure keeps
+   * all three; JSON null throws on access, keeping that list and the ones applied after it.
+   */
   const fetchData = useCallback(async () => {
     const generation = ++refreshGeneration.current;
+    const read = (url, options) => api.get(url, { ...options, ...REQUIRE_JSON, defaultHeaders: false })
+      .catch((error) => { if (error.status) return undefined; throw error; });
     try {
       const [aliasData, connData, customData] = await Promise.all([
-        api.get("/api/models/alias", { defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
-        api.get("/api/providers", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
-        api.get("/api/models/custom", { cache: "no-store", defaultHeaders: false }).catch((error) => { if (error.status) return undefined; throw error; }),
+        read("/api/models/alias"),
+        read("/api/providers", { cache: "no-store" }),
+        read("/api/models/custom", { cache: "no-store" }),
       ]);
       if (generation !== refreshGeneration.current) return;
-      if (aliasData !== undefined) setModelAliases(aliasData?.aliases || {});
-      if (connData !== undefined) setConnections((connData?.connections || []).filter((c) => c.provider === providerId));
-      if (customData !== undefined) setCustomModels(customData?.models || []);
+      if (aliasData !== undefined) setModelAliases(aliasData.aliases || {});
+      if (connData !== undefined) setConnections((connData.connections || []).filter((c) => c.provider === providerId));
+      if (customData !== undefined) setCustomModels(customData.models || []);
     } catch (e) { console.log("ModelsCard fetch error:", e); }
   }, [providerId]);
 
@@ -274,8 +286,9 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
     setTestingModelIds((prev) => new Set(prev).add(modelId));
     const connectionId = activeConnectionId;
     try {
-      const data = await api.post("/api/models/test", { model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }).catch((error) => {
-        if (error.body) return error.body;
+      // A readable HTTP error body is a probe result; only transport and parse failures are network errors.
+      const data = await api.post("/api/models/test", { model: `${providerAlias}/${modelId}`, kind: kindFilter, connectionId }, REQUIRE_JSON).catch((error) => {
+        if (error.status) return error.body;
         throw error;
       });
       const outcome = probeOutcome(data);
@@ -466,7 +479,8 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
         kind: model.type || "llm",
       }));
 
-      // SSE streaming requires the raw response body.
+      // Stays on raw fetch: success is an SSE stream, and api.post would consume it as JSON.
+      // The JSON error read below belongs to the same response.
       const res = await fetch("/api/models/test/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

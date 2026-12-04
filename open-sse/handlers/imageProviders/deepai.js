@@ -3,7 +3,7 @@
 // Unverified: no live call was made; response and error bodies follow the docs only.
 import { nowSec } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const BASE_URL = PROVIDER_MEDIA.deepai?.imageConfig?.baseUrl;
 // Documented width/height range: 128-1536 in multiples of 32.

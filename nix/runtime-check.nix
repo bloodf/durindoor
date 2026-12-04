@@ -73,8 +73,10 @@ runCommand "durindoor-runtime-check-${durindoor.version}"
     mkdir -p "$HOME" "$DATA_DIR"
     touch "$TMPDIR/start-marker"
 
-    # 1. CLI fast paths from the store.
+    # 1. CLI fast paths and staged artifact identity from the store.
     test "$(${durindoor}/bin/durindoor --version)" = "${durindoor.version}"
+    test "$(cat ${app}/app/.next-cli-build/BUILD_ID)" = "${durindoor.passthru.buildId}"
+    test ! -e ${app}/app/.next-cli-build/durindoor-stage.json
     ${durindoor}/bin/durindoor --help > help.txt
     grep -q -- "--foreground" help.txt
 

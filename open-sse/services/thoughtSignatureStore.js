@@ -28,7 +28,7 @@
 // through `installThoughtSignaturePersistence` before chat-core runs. Until then
 // the store is RAM-only: writes stay pending (bounded, never acknowledged) and
 // are drained once a port is installed; persisted reads find nothing else.
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 
 const MAX_SIGNATURES = 2000;
 const MAX_PERSISTED_SIGNATURES = 10_000;
@@ -81,8 +81,8 @@ const stringifyJson = (value) => (persistence ? persistence.stringifyJson(value)
 export function installThoughtSignaturePersistence(port) {
   if (persistence === port) return false;
   if (persistence) throw new Error("thought-signature persistence is already installed");
-  const valid = port && ["getAdapter", "getAdapterSync", "parseJson", "stringifyJson"].every((name) => typeof port[name] === "function") &&
-  port.kv && typeof port.kv.get === "function" && typeof port.kv.remove === "function";
+  const valid = isRecord(port) && ["getAdapter", "getAdapterSync", "parseJson", "stringifyJson"].every((name) => isFunction(port[name])) &&
+  isRecord(port.kv) && isFunction(port.kv.get) && isFunction(port.kv.remove);
   if (!valid) throw new TypeError("invalid thought-signature persistence port");
   persistence = port;
   for (const [key, entry] of unpersisted) {

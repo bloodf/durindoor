@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 export const MUSE_CODE_USER_AGENT = "muse-code/1.0.2";
 export const MUSE_CODE_INFERENCE_USER_AGENT =

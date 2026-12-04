@@ -1,5 +1,5 @@
 import github from "./github.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /**
  * Validate and normalize a GHE instance URL to its origin.

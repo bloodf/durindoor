@@ -1,5 +1,5 @@
 import { extractReasoningText } from "../../translator/concerns/reasoning.js";
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 
 // The free lane's MiMo route streams thinking as `reasoning` +
 // `reasoning_details[]`, not reasoning_content (upstream b8331283). Add the

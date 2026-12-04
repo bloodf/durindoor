@@ -75,7 +75,10 @@ async function exchangeSocialCode(payload, signal, { strict = true } = {}) {
   try {
     return await post("/api/oauth/kiro/social-exchange", payload, {
       signal,
-      ...(strict ? { strictJson: true, parseEmptyJson: true } : null),
+      // The old manual callback read `response.json().catch(() => ({}))`, so an
+      // empty or non-JSON error body fell back to "Authentication failed". The
+      // `{}` fallback restores that; a parsed JSON `null` still stays `null`.
+      ...(strict ? { strictJson: true, parseEmptyJson: true } : { jsonParseFallback: {} }),
     });
   } catch (error) {
     // Only an HTTP rejection carries a status; a transport failure and an

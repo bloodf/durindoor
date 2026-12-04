@@ -7,7 +7,7 @@
 // COMPLETED / FAILED. Fork deviation: returns the generated image URLs like
 // the other async adapters (runwayml) instead of downloading them here, so no
 // upstream-supplied URL is fetched by this adapter.
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { sleep, nowSec, POLL_INTERVAL_MS, POLL_TIMEOUT_MS, fetchJobStatus, jobOutcomeUnknown, readJobBody } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { readBoundedResponseText } from "../../utils/error.js";

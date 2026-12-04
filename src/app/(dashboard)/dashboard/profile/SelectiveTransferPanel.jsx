@@ -5,8 +5,14 @@ import Button from "@/shared/ui/components/Button";
 import Checkbox from "@/shared/ui/components/Checkbox";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog";
 import PromptDialog from "@/shared/ui/components/PromptDialog";
+import api from "@/shared/utils/api";
 
 const TRANSFER_URL = "/api/settings/database/selective";
+// The transfer endpoint always answers with JSON. A successful body is parsed strictly, so
+// a malformed or empty (204/205) payload surfaces its parse error instead of passing as an
+// empty success, while a JSON `null` body stays null. A failed body keeps the tolerant
+// parse so the panel can still read the server's `error` field off the structured body.
+const TRANSFER_OPTIONS = { strictSuccessJson: true, parseEmptyJson: true };
 
 function download(bundle) {
   const anchor = document.createElement("a");
@@ -37,9 +43,17 @@ export default function SelectiveTransferPanel() {
   const fileRef = useRef(null);
   const bundleRef = useRef(null);
 
-  // `selectionOverride === null` omits the `selection` field entirely (bundle
-  // import derives its own row IDs server-side); `undefined` sends the
-  // operator's current catalog checkboxes.
+  /**
+   * `selectionOverride === null` omits the `selection` field entirely (bundle
+   * import derives its own row IDs server-side); `undefined` sends the
+   * operator's current catalog checkboxes.
+   *
+   * Single JSON transport for every selective-transfer action: the shared client sends the
+   * same POST body and `Content-Type` this panel sent before, so the request contract with
+   * `/api/settings/database/selective` is unchanged. An HTTP failure keeps the endpoint's
+   * structured body and the panel's own label; network and parse failures keep their own
+   * message instead of being folded into an empty success.
+   */
   async function call(password, action, extra = {}, selectionOverride) {
     const payload = { action, password, ...extra };
     if (selectionOverride === null) {
@@ -49,10 +63,15 @@ export default function SelectiveTransferPanel() {
     } else {
       payload.selection = selection;
     }
-    const response = await fetch(TRANSFER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Selective transfer failed");
-    return data;
+    try {
+      return await api.post(TRANSFER_URL, payload, TRANSFER_OPTIONS);
+    } catch (error) {
+      // HTTP failures carry the parsed error body: show the server message, or the panel's
+      // fixed label when the body carries no `error`. Network, abort and parse failures are
+      // re-thrown untouched so they never masquerade as a successful transfer.
+      if (Object.hasOwn(error, "status")) throw new Error(error.body?.error || "Selective transfer failed");
+      throw error;
+    }
   }
   function toggle(kind, id, checked) {
     setPreview(null);

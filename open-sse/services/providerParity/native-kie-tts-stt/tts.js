@@ -26,7 +26,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { guardedProbeFetch } from "../../../utils/outboundUrlGuard.js";
 import { fetchPublic, isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   KIE_DEFAULT_VOICE, KIE_DOWNLOAD_TIMEOUT_MS, KIE_EXCLUDED_MODELS, KIE_MAX_AUDIO_BYTES, KIE_MAX_TTS_REQUEST_BYTES,
   KIE_PLACEHOLDER_CALLBACK_URL, KIE_PROVIDER_ID, KIE_TTS_MODELS, KIE_TTS_TIMEOUT_MS, KIE_VOICE_ALIASES, kieTtsModel,

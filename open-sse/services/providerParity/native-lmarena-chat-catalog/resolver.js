@@ -21,7 +21,7 @@
 //     Arena UUID). Nothing is guessed.
 //   - a UUID that matches a chat row maps to that row's canonical lowercase id.
 // Refusals never echo the requested value and never read credentials.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { resolveLmarenaImageModel } from "../native-lmarena-image/config.js";
 import { LMARENA_CHAT_MODELS } from "./config.js";
 

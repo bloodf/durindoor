@@ -22,7 +22,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   LEONARDO_DEFAULT_IMAGE_MODEL, LEONARDO_IMAGE_DEFAULT_SIDE, LEONARDO_IMAGE_MAX_SIDE, LEONARDO_IMAGE_MIN_SIDE,
   LEONARDO_IMAGE_MODEL_IDS, LEONARDO_IMAGE_MODELS, LEONARDO_IMAGE_SIZES, LEONARDO_IMAGE_SUBMIT_URL,

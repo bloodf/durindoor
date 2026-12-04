@@ -7,7 +7,7 @@ import { containsMediaKind } from "../utils/mediaParts.js";
 import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { resolvePlaywrightProxy } from "../services/browserPool.js";
 import { parseCfToolReply, prepareCfToolRequest } from "../translator/cloudflarePlaygroundTools.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 function makeErrorResult(status, message, body, url) {
   return { response: errorResponse(status, message), url, headers: {}, transformedBody: body };

@@ -27,7 +27,7 @@ import { isOfficialAnthropicBaseUrl } from "../utils/anthropicHost.js";
 import { stripUnsupportedChatExtensions, stripUnsupportedParams, applyParamRenames } from "../translator/concerns/paramSupport.js";
 import { FORMATS } from "../translator/formats.js";
 import { CLAUDE_BLOCK } from "../translator/schema/index.js";
-import { isNumber, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isRecord, isString } from "../utils/typeChecks.js";
 // Official API keys must not identify as Claude Code; OAuth and gateways retain their own identity.
 function isOfficialAnthropicApiKey(provider, credentials) {
   if (provider !== "anthropic" && !provider?.startsWith("anthropic-compatible-")) return false;

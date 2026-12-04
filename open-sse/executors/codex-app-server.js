@@ -1,7 +1,7 @@
 import { BaseExecutor } from "./base.js";
 import { createExecutorSender } from "./sendRequest.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { CodexAppServerClient, resolveAppServerConfig, resolveTurnPolicy } from "./codex-app-server/client.js";
 
 const SSE_HEADERS = {

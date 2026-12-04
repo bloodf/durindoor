@@ -4,7 +4,7 @@
  * These functions are transport-free so tests can pin the wire shape without
  * opening a live Microsoft socket.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 export const RECORD_SEPARATOR = String.fromCharCode(0x1e);
 export const HANDSHAKE_REQUEST = { protocol: "json", version: 1 };
 export const KEEPALIVE_PING = { type: 6 };

@@ -8,6 +8,7 @@ import { USAGE_PERIOD_OPTIONS } from "@/lib/usagePeriods.js";
 import { createLatestRequestGuard, mergeUsageResponse } from "@/shared/utils/requestFreshness";
 import { allocateUsageCost } from "@/shared/utils/usageCostAllocation";
 import { buildUsageProviders } from "@/shared/utils/usageProviders";
+import { get } from "@/shared/utils/api.js";
 
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
@@ -109,6 +110,21 @@ const TABLE_OPTIONS = [
 
 const PERIODS = USAGE_PERIOD_OPTIONS;
 
+/** Fixed wording for a failed usage statistics read. */
+const USAGE_STATS_ERROR = "Usage statistics could not be refreshed.";
+
+/**
+ * Best-effort read: an HTTP failure means "no data here" (the previous
+ * `r.ok ? r.json() : null` branch), while a network, abort or parse failure
+ * stays a rejection. Only the shared client's HTTP errors carry a status.
+ */
+function optionalRead(request) {
+  return request.catch((error) => {
+    if (error?.status === undefined) throw error;
+    return null;
+  });
+}
+
 /** Review-only composition of production usage handlers; all API/SSE and grouping contracts remain intact. */
 export default function ReviewUsageStats({ renderSections, period: periodProp, setPeriod: setPeriodProp, customRange = null, isCustomRange = false, hidePeriodSelector = false, enabled = true, resetNonce = 0 } = {}) {
   const router = useRouter();
@@ -145,8 +161,11 @@ export default function ReviewUsageStats({ renderSections, period: periodProp, s
     if (!enabled) return undefined;
     const controller = new AbortController();
     Promise.all([
-    fetch("/api/providers", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
-    fetch("/api/provider-nodes", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
+    optionalRead(get("/api/providers", { signal: controller.signal, defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody: true })),
+    optionalRead(get("/api/provider-nodes", { signal: controller.signal, defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody: true })),
+    // The settings store owns this read (shared cache and revision guard); it
+    // already answers through the shared JSON client, so it keeps its
+    // response-shaped contract instead of a second raw read.
     requestSettings({ signal: controller.signal }).then((r) => r.ok ? r.json() : null)]
     ).
     then(([d, nodesData, settings]) => {
@@ -179,10 +198,15 @@ export default function ReviewUsageStats({ renderSections, period: periodProp, s
     const rangeParams = customRange?.startDate && customRange?.endDate ?
     `&startDate=${encodeURIComponent(customRange.startDate)}&endDate=${encodeURIComponent(customRange.endDate)}` :
     "";
-    fetch(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, { signal: controller.signal }).
-    then((r) => { if (!r.ok) throw new Error("Usage statistics could not be refreshed."); return r.json(); }).
+    get(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, {
+      signal: controller.signal,
+      defaultHeaders: false,
+      strictJson: true,
+      parseEmptyJson: true,
+      skipErrorBody: true,
+    }).
     then((data) => {
-      if (!data) throw new Error("Usage statistics could not be refreshed.");
+      if (!data) throw new Error(USAGE_STATS_ERROR);
       if (data && !controller.signal.aborted && requestToken.isCurrent()) {
         setStats((prev) => mergeUsageResponse(prev, data, liveOverlayRef.current));
         setSnapshot({ key: snapshotKey, label: periodLabel });
@@ -190,8 +214,10 @@ export default function ReviewUsageStats({ renderSections, period: periodProp, s
       }
     }).
     catch((error) => {
+      // A non-OK response fails inside the shared client without its body being
+      // read; parse, network and abort failures keep their own identity here.
       if (error?.name !== "AbortError" && !controller.signal.aborted && requestToken.isCurrent()) {
-        setRequestError("Usage statistics could not be refreshed.");
+        setRequestError(USAGE_STATS_ERROR);
       }
     }).
     finally(() => {

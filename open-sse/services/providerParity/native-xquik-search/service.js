@@ -1,6 +1,6 @@
 // One bounded fixed-origin GET; no refresh, retry, replay, pagination or failover.
 // Xquik meters per returned post, so a lost GET may already be billed and is never resent.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

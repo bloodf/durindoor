@@ -1,7 +1,7 @@
 // Upstage embeddings request validation and body construction (#2034). Every
 // unsupported input is refused here, before anything billable is sent. See
 // ./config.js for source attribution.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   UPSTAGE_ENCODING_FORMATS, UPSTAGE_MAX_INPUT_CHARS, UPSTAGE_MAX_INPUT_ITEMS, upstageEmbeddingModel,
 } from "./config.js";

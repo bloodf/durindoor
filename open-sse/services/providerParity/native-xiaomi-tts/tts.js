@@ -29,7 +29,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   XIAOMI_MIMO_DEFAULT_TTS_MODEL, XIAOMI_MIMO_DEFAULT_VOICE, XIAOMI_MIMO_DISCOVERY_TIMEOUT_MS, XIAOMI_MIMO_MAX_AUDIO_BYTES,
   XIAOMI_MIMO_MAX_CATALOG_BYTES, XIAOMI_MIMO_MAX_TTS_REQUEST_BYTES, XIAOMI_MIMO_MODELS_URL, XIAOMI_MIMO_PROVIDER_ID,

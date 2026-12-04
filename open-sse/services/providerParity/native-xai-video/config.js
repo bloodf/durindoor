@@ -21,7 +21,7 @@
 // covers native create, edit, extend and retrieve byte-for-byte. What it lacks
 // is a synchronous `/v1/video/generations` adapter; that is staged here.
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const XAI_PROVIDER_ID = "xai";
 export const XAI_ALIAS = "xai";

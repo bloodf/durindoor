@@ -17,7 +17,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { XAI_REQUEST_TIMEOUT_MS, XAI_VIDEO_MODELS, xaiVideoModel } from "./config.js";
 import { xaiCredential, xaiErrorCode, xaiPublicUrl, xaiSecrets } from "./http.js";
 import { XAI_REQUEST_ID_RE, fetchXaiVideoStatus, settleXaiStatus, xaiVideoSeconds } from "./job.js";

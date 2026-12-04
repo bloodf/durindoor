@@ -14,8 +14,15 @@ import { matchKnownEndpoint } from "./cliEndpointMatch";
 import useSettingsStore from "@/store/settingsStore";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
+const CLAUDE_SETTINGS_URL = "/api/cli-tools/claude-settings";
+// Every status must carry parseable JSON; an empty 204/205 body is an error, not "no data".
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/** True for the api client's non-2xx rejection, as opposed to a network, abort or parse failure. */
+const isHttpError = (error) => Object.hasOwn(error ?? {}, "body");
 
 // Context window presets. UI shows the round number; the value written is nudged
 // down 2K to stay safely under the upstream hard cap.
@@ -155,11 +162,10 @@ export default function ClaudeToolCard({
   const checkClaudeStatus = async () => {
     setCheckingClaude(true);
     try {
-      const res = await fetch("/api/cli-tools/claude-settings");
-      const data = await res.json();
-      setClaudeStatus(data);
+      setClaudeStatus(await api.get(CLAUDE_SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
     } catch (error) {
-      setClaudeStatus({ installed: false, error: error.message });
+      // The status payload is rendered whatever the HTTP status was.
+      setClaudeStatus(isHttpError(error) ? error.body : { installed: false, error: error.message });
     } finally {
       setCheckingClaude(false);
     }
@@ -173,6 +179,21 @@ export default function ClaudeToolCard({
   const getDisplayUrl = () => {
     const url = customBaseUrl || baseUrl;
     return url.endsWith("/v1") ? url : `${url}/v1`;
+  };
+
+  /**
+   * Run a settings write. An HTTP rejection shows the server's `error` or `fallback`.
+   * Network and parse failures, and a JSON `null` rejection body, throw to the caller.
+   */
+  const writeClaudeSettings = async (send, fallback, onSaved) => {
+    try {
+      await send();
+    } catch (error) {
+      if (!isHttpError(error)) throw error;
+      setMessage({ type: "error", text: error.body.error || fallback });
+      return;
+    }
+    onSaved();
   };
 
   const handleApplySettings = async () => {
@@ -198,18 +219,14 @@ export default function ClaudeToolCard({
         env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = maxContextTokens;
       }
 
-      const res = await fetch("/api/cli-tools/claude-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ env, maxContextTokens }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setMessage({ type: "success", text: "Settings applied successfully!" });
-        setClaudeStatus(prev => ({ ...prev, hasBackup: true, settings: { ...prev?.settings, env } }));
-      } else {
-        setMessage({ type: "error", text: data.error || "Failed to apply settings" });
-      }
+      await writeClaudeSettings(
+        () => api.post(CLAUDE_SETTINGS_URL, { env, maxContextTokens }, STRICT_JSON),
+        "Failed to apply settings",
+        () => {
+          setMessage({ type: "success", text: "Settings applied successfully!" });
+          setClaudeStatus(prev => ({ ...prev, hasBackup: true, settings: { ...prev?.settings, env } }));
+        },
+      );
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
@@ -221,16 +238,16 @@ export default function ClaudeToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/claude-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        setMessage({ type: "success", text: "Settings reset successfully!" });
-        setMaxContextTokens("");
-        tool.defaultModels.forEach((model) => onModelMappingChange(model.alias, model.defaultValue || ""));
-        setSelectedApiKey("");
-      } else {
-        setMessage({ type: "error", text: data.error || "Failed to reset settings" });
-      }
+      await writeClaudeSettings(
+        () => api.del(CLAUDE_SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }),
+        "Failed to reset settings",
+        () => {
+          setMessage({ type: "success", text: "Settings reset successfully!" });
+          setMaxContextTokens("");
+          tool.defaultModels.forEach((model) => onModelMappingChange(model.alias, model.defaultValue || ""));
+          setSelectedApiKey("");
+        },
+      );
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {

@@ -11,4 +11,4 @@ allowBuilds:
 # Keep this compatibility exception scoped to the reviewed parent, never global.
 # minimatch 11.0.8 (GHSA-c859-jr93-m5j4 escape() fix) still exports that named function.
 overrides:
-  'nodemon@3.1.14>minimatch': 11.0.8
+  'nodemon@3.1.14>minimatch': 11.0.10

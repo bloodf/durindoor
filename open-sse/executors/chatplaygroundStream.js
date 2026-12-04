@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { sanitizeErrorMessage } from "../utils/error.js";
 import { createSseFrameReader } from "../utils/sseFrames.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 export const MAX_MESSAGE_CHARS = 15_000;
 const TRUNCATED = "ChatPlayground stream ended before its finish event";

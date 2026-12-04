@@ -6,7 +6,7 @@ import { isQuotaDispatchUnavailable } from '../services/quota/dispatch.js';
 import { errorResponse } from '../utils/error.js';
 import { readBodyWithTimeout } from '../utils/bodyTimeout.js';
 import { MAX_PROVIDER_BODY_BYTES, RESPONSE_BODY_TIMEOUT_MS } from '../config/runtimeConfig.js';
-import { isString } from '../../src/shared/utils/typeChecks.js';
+import { isString } from '../utils/typeChecks.js';
 import { POE_WEB_MODELS } from '../providers/registry/poe-web.js';
 
 export const POE_WEB_URL = 'https://www.poe.com/api/gql_POST';

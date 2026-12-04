@@ -1,7 +1,7 @@
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { MAX_PROVIDER_BODY_BYTES, RESPONSE_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { createHash } from "node:crypto";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { promptqlCookieProfile } from "../providers/registry/promptql.js";
 import { BaseExecutor } from "./base.js";
 import { cancelDiscardedResponse, createExecutorSender, isRefusedRedirect, unpatchedGlobalFetch, withBillableDispatch } from "./sendRequest.js";

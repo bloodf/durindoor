@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
-const state = vi.hoisted(() => ({ db: null, fail: false, failOn: null, settings: {}, cookie: undefined }));
+const state = vi.hoisted(() => ({ db: null, fail: false, failOn: null, settingsFail: false, settings: {}, cookie: undefined }));
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), proxy: vi.fn(), verifyDashboardAuthToken: vi.fn(), hasTrustedPeerHeaders: vi.fn() }));
 
 vi.mock("@/lib/db/driver.js", async () => {
@@ -34,7 +34,7 @@ vi.mock("@/lib/db/driver.js", async () => {
 vi.mock("@/lib/db/repos/settingsRepo.js", async (original) => ({
   ...(await original()),
   getSettings: async () => {
-    if (state.fail) throw new Error("private settings detail");
+    if (state.fail || state.settingsFail) throw new Error("private settings detail");
     return structuredClone(state.settings);
   },
 }));
@@ -117,6 +117,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.fail = false;
   state.failOn = null;
+  state.settingsFail = false;
   state.cookie = undefined;
   state.settings = { requireLogin: true };
   state.db = new Database(":memory:");
@@ -369,6 +370,69 @@ describe("Entra enabled", () => {
     expect((await resolve(inference({}))).auth.ok).toBe(true);
     expect(verifyEntraAccessToken).not.toHaveBeenCalled();
     expect(await resolveEntraCredential(token, { now: NOW })).toBeNull();
+  });
+});
+
+describe("operator CLI requests with a JWT-shaped first credential", () => {
+  const OPERATOR = { apiKey: null, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch: "epoch-1" } };
+  const CONFIG_STATES = [
+    ["disabled (default)", () => { delete state.settings.entraInference; }],
+    ["disabled with leftover fields", () => { state.settings.entraInference = { enabled: false, tenantId: TENANT }; }],
+    ["enabled and valid", () => { state.settings.entraInference = entraConfig(); }],
+    ["enabled but invalid", () => { state.settings.entraInference = { ...entraConfig(), tenantId: "common" }; }],
+    ["unreadable settings", () => { state.settings.entraInference = entraConfig(); state.settingsFail = true; }],
+  ];
+  const cli = (headers = {}, options) => inference({ ...headers, "x-9r-cli-token": "cli-proof" }, options);
+
+  it.each(CONFIG_STATES)("returns no API key for a JWT-shaped first value when Entra is %s", async (_label, configure) => {
+    const token = await sign();
+    configure();
+    for (const required of [false, true]) {
+      for (const jwt of ["abc.def.ghi", token]) {
+        for (const request of [
+          cli(bearer(jwt)),
+          cli({ "x-api-key": jwt }),
+          cli({}, { query: `?key=${encodeURIComponent(jwt)}` }),
+          cli({ ...bearer(jwt), "x-api-key": STATIC }),
+          cli({ ...bearer(jwt), "x-api-key": "local-placeholder" }),
+        ]) {
+          const result = await resolve(request, { required });
+          expect(result).toEqual(OPERATOR);
+          const text = JSON.stringify(result);
+          expect(text).not.toContain(jwt);
+          expect(text).not.toContain(STATIC);
+          expect(text).not.toMatch(/entra:/);
+        }
+      }
+      // The reserved sentinel and its NUL alias stay null too.
+      expect(await resolve(cli(bearer("entra:unused")), { required })).toEqual(OPERATOR);
+      expect(await resolve(cli({}, { query: `?key=${encodeURIComponent("en\0tra:unused")}` }), { required })).toEqual(OPERATOR);
+    }
+    expect(verifyEntraAccessToken).not.toHaveBeenCalled();
+    expect(mocks.proxy).not.toHaveBeenCalled();
+    expect(mocks.guard).not.toHaveBeenCalled();
+    state.settingsFail = false;
+    expect(bindingCount()).toBe(0);
+    expect(databaseText()).not.toContain(token);
+    expect(databaseText()).not.toContain("abc.def.ghi");
+  });
+
+  it.each(CONFIG_STATES)("keeps ordinary static and placeholder operator values when Entra is %s", async (_label, configure) => {
+    configure();
+    for (const value of [STATIC, "local-placeholder", "sk-unknown"]) {
+      expect(await resolve(cli({ "x-api-key": value }))).toEqual({ ...OPERATOR, apiKey: value });
+      // A later JWT-shaped value does not change the first ordinary value.
+      expect(await resolve(cli({ ...bearer(value), "x-api-key": "abc.def.ghi" }))).toEqual({ ...OPERATOR, apiKey: value });
+    }
+    expect(await resolve(cli({}))).toEqual(OPERATOR);
+    expect(verifyEntraAccessToken).not.toHaveBeenCalled();
+    state.settingsFail = false;
+    expect(bindingCount()).toBe(0);
+  });
+
+  it("requires the real CLI proof: a wrong proof never takes the operator path", async () => {
+    const result = await resolve(inference({ ...bearer("abc.def.ghi"), "x-9r-cli-token": "wrong-proof" }));
+    expect(result.auth.operator).toBeUndefined();
   });
 });
 

@@ -75,7 +75,9 @@ export function extractApiKeyCandidates(request) {
  * valid static key, Entra token or CLI proof beside it still wins, but the
  * sentinel alone is denied even when an API key is optional. A trusted batch
  * row bound to an Entra shadow re-checks that shadow's local authority on
- * every internal row. With Entra disabled, the previous behavior is unchanged.
+ * every internal row. An operator CLI request never receives a JWT-shaped
+ * first credential as `apiKey`, in any Entra state. Otherwise, with Entra
+ * disabled, the previous behavior is unchanged.
  *
  * @param {Request} request
  * @param {{ required?: boolean, now?: number }} options
@@ -106,9 +108,10 @@ export async function resolveClientApiKey(request, { required = false, now = Dat
   const jwtCandidates = candidates.filter(isEntraTokenCandidate);
   const entra = jwtCandidates.length ? await getEntraInferenceState() : null;
   if (await hasValidCliToken(request)) {
-    // Never hand a sentinel or a raw Entra token downstream as the operator's credential.
+    // Never hand a sentinel or a JWT-shaped value downstream as the operator's
+    // credential, whatever the Entra setting. Neither is verified or stored here.
     const first = presented[0];
-    const apiKey = isReservedEntraCredential(first) || (entra?.attempting && isEntraTokenCandidate(first)) ? null : first || null;
+    const apiKey = isReservedEntraCredential(first) || isEntraTokenCandidate(first) ? null : first || null;
     return { apiKey, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch } };
   }
   for (const apiKey of candidates) {

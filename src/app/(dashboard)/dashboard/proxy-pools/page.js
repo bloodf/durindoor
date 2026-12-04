@@ -18,7 +18,32 @@ import { V5NativeSelect } from "@/shared/ui/v5/NativeSelect.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { useNotificationStore } from "@/store/notificationStore";
+import { del, post, put } from "@/shared/utils/api.js";
 
+/** Bodiless writes send no headers. */
+const BARE = { defaultHeaders: false };
+/** For callers that read the result: empty (including 204/205) and malformed bodies reject on any status. */
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * True for an HTTP rejection that carries a parsed body. Transport and parse failures have no status;
+ * a malformed or JSON `null` error body arrives as `null`. Both take the caller's failure path.
+ */
+const hasErrorBody = (error) => error?.status !== undefined && error.body != null;
+
+/** Delete pools one at a time, counting bound (409) pools apart from other failures. */
+async function deletePools(ids) {
+  let ok = 0; let blocked = 0; let failed = 0;
+  for (const id of ids) {
+    try {
+      await del(`/api/proxy-pools/${id}`, BARE);
+      ok += 1;
+    } catch (error) {
+      if (error?.status === 409) blocked += 1; else failed += 1;
+    }
+  }
+  return `Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`;
+}
 
 function getStatusTone(status) {
   if (status === "active") return "success";
@@ -143,23 +168,15 @@ export default function ProxyPoolsPage() {
     setSaving(true);
     try {
       const isEdit = !!editingProxyPool;
-      const res = await fetch(isEdit ? `/api/proxy-pools/${editingProxyPool.id}` : "/api/proxy-pools", {
-        method: isEdit ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        await fetchProxyPools();
-        setShowFormModal(false);
-        resetForm();
-        notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
-      } else {
-        const data = await res.json();
-        notify.error(data.error || "Failed to save proxy pool");
-      }
+      if (isEdit) await put(`/api/proxy-pools/${editingProxyPool.id}`, payload);
+      else await post("/api/proxy-pools", payload);
+      await fetchProxyPools();
+      setShowFormModal(false);
+      resetForm();
+      notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
     } catch (error) {
-      console.log("Error saving proxy pool:", error);
+      if (hasErrorBody(error)) notify.error(error.body.error || "Failed to save proxy pool");
+      else console.log("Error saving proxy pool:", error);
     } finally {
       saveInFlight.current = false;
       setSaving(false);
@@ -173,18 +190,15 @@ export default function ProxyPoolsPage() {
       confirmLabel: "Delete proxy pool",
       onConfirm: async () => {
         try {
-          const res = await fetch(`/api/proxy-pools/${proxyPool.id}`, { method: "DELETE" });
-          if (res.ok) {
-            setProxyPools((prev) => prev.filter((item) => item.id !== proxyPool.id));
-            notify.success("Proxy pool deleted");
-            return;
-          }
-          const data = await res.json();
-          if (res.status === 409) notify.warning(`Cannot delete: ${data.boundConnectionCount || 0} connection(s) are still using this pool.`);
-          else notify.error(data.error || "Failed to delete proxy pool");
+          await del(`/api/proxy-pools/${proxyPool.id}`, BARE);
+          setProxyPools((prev) => prev.filter((item) => item.id !== proxyPool.id));
+          notify.success("Proxy pool deleted");
         } catch (error) {
-          console.log("Error deleting proxy pool:", error);
-          notify.error("Failed to delete proxy pool");
+          if (!hasErrorBody(error)) {
+            console.log("Error deleting proxy pool:", error);
+            notify.error("Failed to delete proxy pool");
+          } else if (error.status === 409) notify.warning(`Cannot delete: ${error.body.boundConnectionCount || 0} connection(s) are still using this pool.`);
+          else notify.error(error.body.error || "Failed to delete proxy pool");
         }
       },
     });
@@ -193,21 +207,19 @@ export default function ProxyPoolsPage() {
   const handleTest = async (proxyPoolId) => {
     setTestingId(proxyPoolId);
     try {
-      const res = await fetch(`/api/proxy-pools/${proxyPoolId}/test`, { method: "POST" });
-      const data = await res.json();
-
-      if (!res.ok) {
-        notify.error(data.error || "Failed to test proxy");
-        return;
-      }
+      const data = await post(`/api/proxy-pools/${proxyPoolId}/test`, undefined, { ...BARE, ...STRICT_JSON });
 
       await fetchProxyPools();
-        if (data.ok) {
-          notify.success("Proxy test passed");
-        } else {
-          notify.error("Proxy test failed");
-        }
+      if (data.ok) {
+        notify.success("Proxy test passed");
+      } else {
+        notify.error("Proxy test failed");
+      }
     } catch (error) {
+      if (hasErrorBody(error)) {
+        notify.error(error.body.error || "Failed to test proxy");
+        return;
+      }
       console.log("Error testing proxy pool:", error);
       notify.error("Failed to test proxy");
     } finally {
@@ -219,18 +231,11 @@ export default function ProxyPoolsPage() {
     const next = !pool.isActive;
     setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: next } : p));
     try {
-      const res = await fetch(`/api/proxy-pools/${pool.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: next }),
-      });
-      if (!res.ok) {
-        setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: pool.isActive } : p));
-        notify.error("Failed to update active state");
-      }
+      await put(`/api/proxy-pools/${pool.id}`, { isActive: next });
     } catch (error) {
-      console.log("Error toggling active:", error);
       setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: pool.isActive } : p));
+      if (error?.status !== undefined) notify.error("Failed to update active state");
+      else console.log("Error toggling active:", error);
     }
   };
 
@@ -261,12 +266,8 @@ export default function ProxyPoolsPage() {
       let ok = 0; let failed = 0;
       for (const id of targets) {
         try {
-          const res = await fetch(`/api/proxy-pools/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ isActive }),
-          });
-          if (res.ok) ok += 1; else failed += 1;
+          await put(`/api/proxy-pools/${id}`, { isActive });
+          ok += 1;
         } catch { failed += 1; }
       }
       await fetchProxyPools();
@@ -285,18 +286,10 @@ export default function ProxyPoolsPage() {
       onConfirm: async () => {
         setBulkBusy(true);
         try {
-          let ok = 0; let blocked = 0; let failed = 0;
-          for (const id of selectedIds) {
-            try {
-              const res = await fetch(`/api/proxy-pools/${id}`, { method: "DELETE" });
-              if (res.ok) ok += 1;
-              else if (res.status === 409) blocked += 1;
-              else failed += 1;
-            } catch { failed += 1; }
-          }
+          const summary = await deletePools(selectedIds);
           await fetchProxyPools();
           clearSelection();
-          notify.success(`Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`);
+          notify.success(summary);
         } finally {
           setBulkBusy(false);
         }
@@ -321,9 +314,8 @@ export default function ProxyPoolsPage() {
         const pool = queue.shift();
         if (!pool) break;
         try {
-          const res = await fetch(`/api/proxy-pools/${pool.id}/test`, { method: "POST" });
-          const data = await res.json();
-          if (res.ok && data.ok) alive += 1; else deadIds.push(pool.id);
+          const data = await post(`/api/proxy-pools/${pool.id}/test`, undefined, BARE);
+          if (data?.ok) alive += 1; else deadIds.push(pool.id);
         } catch {
           deadIds.push(pool.id);
         } finally {
@@ -348,11 +340,7 @@ export default function ProxyPoolsPage() {
           try {
             for (const id of deadIds) {
               try {
-                await fetch(`/api/proxy-pools/${id}`, {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ isActive: false }),
-                });
+                await put(`/api/proxy-pools/${id}`, { isActive: false });
               } catch {}
             }
             await fetchProxyPools();
@@ -406,20 +394,15 @@ export default function ProxyPoolsPage() {
     if (!vercelForm.vercelToken.trim()) return;
     setDeploying(true);
     try {
-      const res = await fetch("/api/proxy-pools/vercel-deploy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(vercelForm),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        await fetchProxyPools();
-        setShowVercelModal(false);
-        notify.success(`Deployed: ${data.deployUrl}`);
-      } else {
-        notify.error(data.error || "Deploy failed");
-      }
+      const data = await post("/api/proxy-pools/vercel-deploy", vercelForm, STRICT_JSON);
+      await fetchProxyPools();
+      setShowVercelModal(false);
+      notify.success(`Deployed: ${data.deployUrl}`);
     } catch (error) {
+      if (hasErrorBody(error)) {
+        notify.error(error.body.error || "Deploy failed");
+        return;
+      }
       console.log("Error deploying Vercel relay:", error);
       notify.error("Deploy failed");
     } finally {
@@ -431,20 +414,15 @@ export default function ProxyPoolsPage() {
     if (!cloudflareForm.accountId.trim() || !cloudflareForm.apiToken.trim()) return;
     setDeploying(true);
     try {
-      const res = await fetch("/api/proxy-pools/cloudflare-deploy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cloudflareForm),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        await fetchProxyPools();
-        setShowCloudflareModal(false);
-        notify.success(`Deployed: ${data.deployUrl}`);
-      } else {
-        notify.error(data.error || "Deploy failed");
-      }
+      const data = await post("/api/proxy-pools/cloudflare-deploy", cloudflareForm, STRICT_JSON);
+      await fetchProxyPools();
+      setShowCloudflareModal(false);
+      notify.success(`Deployed: ${data.deployUrl}`);
     } catch (error) {
+      if (hasErrorBody(error)) {
+        notify.error(error.body.error || "Deploy failed");
+        return;
+      }
       console.log("Error deploying Cloudflare relay:", error);
       notify.error("Deploy failed");
     } finally {
@@ -545,21 +523,18 @@ export default function ProxyPoolsPage() {
           continue;
         }
 
-        const res = await fetch("/api/proxy-pools", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        try {
+          await post("/api/proxy-pools", {
             name: entry.name,
             proxyUrl: entry.proxyUrl,
             noProxy: "",
             isActive: true,
-          }),
-        });
-
-        if (res.ok) {
+          });
           created += 1;
           existingKeys.add(dedupeKey);
-        } else {
+        } catch (error) {
+          // A rejected line is counted; a transport failure still aborts the batch.
+          if (error?.status === undefined) throw error;
           failed += 1;
         }
       }
@@ -603,7 +578,7 @@ export default function ProxyPoolsPage() {
     <Modal open={showVercelModal} onClose={closeVercelModal} pending={deploying} title="Deploy Vercel relay" footer={modalFooter(closeVercelModal, handleVercelDeploy, "Deploy", !vercelForm.vercelToken.trim() || deploying, deploying)}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys an edge relay function to Vercel. Requests route through Vercel&apos;s edge network; deployment token is used once and not stored.</div><Input label="Vercel API token" type="password" value={vercelForm.vercelToken} onChange={(event) => setVercelForm((form) => ({ ...form, vercelToken: event.target.value }))} /><Input label="Project name" value={vercelForm.projectName} onChange={(event) => setVercelForm((form) => ({ ...form, projectName: event.target.value }))} hint="Leave empty for an auto-generated name." /></div></Modal>
     <Modal open={showCloudflareModal} onClose={closeCloudflareModal} pending={deploying} title="Deploy Cloudflare relay" footer={modalFooter(closeCloudflareModal, handleCloudflareDeploy, "Deploy worker", !cloudflareForm.accountId.trim() || !cloudflareForm.apiToken.trim() || deploying, deploying)}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys a Cloudflare Worker relay. Requires Account ID and a Workers API token with Edit permission.</div><Input label="Account ID" value={cloudflareForm.accountId} onChange={(event) => setCloudflareForm((form) => ({ ...form, accountId: event.target.value }))} /><Input label="API token" type="password" value={cloudflareForm.apiToken} onChange={(event) => setCloudflareForm((form) => ({ ...form, apiToken: event.target.value }))} /><Input label="Worker name" value={cloudflareForm.projectName} onChange={(event) => setCloudflareForm((form) => ({ ...form, projectName: event.target.value }))} /></div></Modal>
     <Modal open={showFormModal} onClose={closeFormModal} pending={saving} title={editingProxyPool ? "Edit proxy pool" : "Add proxy pool"} footer={modalFooter(closeFormModal, handleSave, "Save", !formData.name.trim() || !formData.proxyUrl.trim() || saving, saving, "Creating…")}><div className="space-y-4"><Input label="Name" value={formData.name} onChange={(event) => setFormData((form) => ({ ...form, name: event.target.value }))} /><Input label="Proxy URL" value={formData.proxyUrl} onChange={(event) => setFormData((form) => ({ ...form, proxyUrl: event.target.value }))} /><Input label="No proxy" value={formData.noProxy} onChange={(event) => setFormData((form) => ({ ...form, noProxy: event.target.value }))} hint="Comma-separated hosts/domains to bypass proxy." /><Toggle label="Active" description="Inactive pools are ignored by runtime resolution." checked={formData.isActive} onChange={(isActive) => setFormData((form) => ({ ...form, isActive }))} disabled={saving} /><Toggle label="Strict proxy" description="Fail when proxy is unreachable instead of falling back to direct." checked={formData.strictProxy} onChange={(strictProxy) => setFormData((form) => ({ ...form, strictProxy }))} disabled={saving} /></div></Modal>
-    <Modal open={showDeleteDeadModal} onClose={() => { if (!bulkBusy) setShowDeleteDeadModal(false); }} pending={bulkBusy} title="Delete dead proxies" footer={modalFooter(() => setShowDeleteDeadModal(false), async () => { setBulkBusy(true); try { let ok = 0; let blocked = 0; let failed = 0; for (const id of pendingDeleteIds) { try { const res = await fetch(`/api/proxy-pools/${id}`, { method: "DELETE" }); if (res.ok) ok += 1; else if (res.status === 409) blocked += 1; else failed += 1; } catch { failed += 1; } } await fetchProxyPools(); clearSelection(); setShowDeleteDeadModal(false); notify.success(`Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`); } finally { setBulkBusy(false); } }, `Delete ${pendingDeleteIds.size}`, !pendingDeleteIds.size || bulkBusy, bulkBusy)}><div className="space-y-2"><p className="text-[13px] text-dd-muted">Remove any proxy to keep before deleting selected failures.</p>{deadProxiesList.map((proxy) => { const selected = pendingDeleteIds.has(proxy.id); return <div key={proxy.id} className="flex items-center justify-between gap-3 rounded-dd border border-dd-border-subtle p-3"><div className="min-w-0"><p className={selected ? "truncate text-[13px] font-medium text-dd-text" : "truncate text-[13px] text-dd-subtle line-through"}>{proxy.name}</p><p className="truncate font-mono text-xs text-dd-muted">{proxy.proxyUrl}</p></div><IconButton icon={selected ? "close" : "undo"} label={selected ? `Keep ${proxy.name}` : `Delete ${proxy.name}`} disabled={bulkBusy} onClick={() => setPendingDeleteIds((ids) => { const next = new Set(ids); if (selected) next.delete(proxy.id); else next.add(proxy.id); return next; })} /></div>; })}</div></Modal>
+    <Modal open={showDeleteDeadModal} onClose={() => { if (!bulkBusy) setShowDeleteDeadModal(false); }} pending={bulkBusy} title="Delete dead proxies" footer={modalFooter(() => setShowDeleteDeadModal(false), async () => { setBulkBusy(true); try { const summary = await deletePools(pendingDeleteIds); await fetchProxyPools(); clearSelection(); setShowDeleteDeadModal(false); notify.success(summary); } finally { setBulkBusy(false); } }, `Delete ${pendingDeleteIds.size}`, !pendingDeleteIds.size || bulkBusy, bulkBusy)}><div className="space-y-2"><p className="text-[13px] text-dd-muted">Remove any proxy to keep before deleting selected failures.</p>{deadProxiesList.map((proxy) => { const selected = pendingDeleteIds.has(proxy.id); return <div key={proxy.id} className="flex items-center justify-between gap-3 rounded-dd border border-dd-border-subtle p-3"><div className="min-w-0"><p className={selected ? "truncate text-[13px] font-medium text-dd-text" : "truncate text-[13px] text-dd-subtle line-through"}>{proxy.name}</p><p className="truncate font-mono text-xs text-dd-muted">{proxy.proxyUrl}</p></div><IconButton icon={selected ? "close" : "undo"} label={selected ? `Keep ${proxy.name}` : `Delete ${proxy.name}`} disabled={bulkBusy} onClick={() => setPendingDeleteIds((ids) => { const next = new Set(ids); if (selected) next.delete(proxy.id); else next.add(proxy.id); return next; })} /></div>; })}</div></Modal>
     <ConfirmDialog open={!!confirmState} title={confirmState?.title || "Confirm"} message={confirmState?.message} confirmLabel={confirmState?.confirmLabel || "Confirm"} pendingLabel="Deleting…" tone={confirmState?.tone || "danger"} pending={confirmPending} onConfirm={async () => { if (saveInFlight.current) return; saveInFlight.current = true; setConfirmPending(true); try { await confirmState?.onConfirm?.(); setConfirmState(null); } finally { saveInFlight.current = false; setConfirmPending(false); } }} onCancel={() => { if (!confirmPending) setConfirmState(null); }} />
   </div>;
 }

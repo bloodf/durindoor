@@ -13,7 +13,7 @@
 // native Arena image request. This bundle records that state and does NOT
 // claim a working provider.
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const LMARENA_IMAGE_PROVIDER_ID = "lmarena";
 export const LMARENA_IMAGE_PROVIDER_ALIASES = Object.freeze(["lma"]);

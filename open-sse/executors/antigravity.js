@@ -17,7 +17,7 @@ import { antigravityCatalogUserAgent } from "../services/catalogs/antigravityCat
 import { isAntigravityCapacityError } from "../services/accountFallback.js";
 import { createGeminiToolNameAliaser } from "../translator/concerns/toolCall.js";
 import { normalizeToolSchema } from "../translator/concerns/toolSchema.js";
-import { isObject, isString, isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString, isNumber } from "../utils/typeChecks.js";
 import { getProvenThoughtSignature, getProvenThoughtSignatureSync, signatureFamily } from "../services/thoughtSignatureStore.js";
 import { isGeminiTrailingModelTurnRejectingModel } from "../translator/concerns/geminiTrailingModelTurn.js";
 

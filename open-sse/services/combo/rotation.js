@@ -5,7 +5,7 @@
  * runtimeState.js).
  */
 
-import { isNumber } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../../utils/typeChecks.js";
 import { getComboRuntimeState } from "./runtimeState.js";
 import {
   affinityKeyFor,

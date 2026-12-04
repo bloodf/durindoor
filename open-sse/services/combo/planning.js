@@ -13,7 +13,7 @@
  */
 
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./contextRequirements.js";
 import { getRotatedModels, hasWeightedRotation } from "./rotation.js";
 import { getSmartScoredModels } from "./scoring.js";

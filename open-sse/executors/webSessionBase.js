@@ -1,6 +1,6 @@
 import { WebSessionExecutor as WebSessionTransport } from "./web-session-executor.js";
 import { readStreamLines } from "./websession-utils.js";
-import { extractCookieValue, stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
+import { extractCookieValue, stripCookieInputPrefix } from "../utils/cookieValue.js";
 import { isString } from "../utils/typeChecks.js";
 
 /**

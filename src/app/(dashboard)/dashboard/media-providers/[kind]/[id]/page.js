@@ -3,6 +3,7 @@
 import { useParams, notFound, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect } from "react";
+import api from "@/shared/utils/api.js";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
@@ -29,15 +30,12 @@ export default function MediaProviderDetailPage() {
   const handleDeleteCustom = async () => {
     setDeleteError("");
     try {
-      const res = await fetch(`/api/provider-nodes/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        router.push(`/dashboard/media-providers/${kind}`);
-      } else {
-        const error = await res.json().catch(() => ({}));
-        setDeleteError(error?.error || "Failed to delete custom embedding node");
-      }
+      await api.del(`/api/provider-nodes/${id}`, { defaultHeaders: false });
+      router.push(`/dashboard/media-providers/${kind}`);
     } catch (error) {
-      setDeleteError(error.message || "Failed to delete custom embedding node");
+      // An HTTP rejection carries `body`: show only its `error` field, never the status text.
+      const message = error.body === undefined ? error.message : error.body?.error;
+      setDeleteError(message || "Failed to delete custom embedding node");
     } finally {
       setShowDeleteConfirm(false);
     }
@@ -52,8 +50,13 @@ export default function MediaProviderDetailPage() {
   useEffect(() => {
     if (!isCustom) return;
     let cancelled = false;
-    fetch("/api/provider-nodes", { cache: "no-store" })
-      .then((r) => r.json())
+    // This read ignores the HTTP status: a parsed rejection body is handled like a success.
+    // Strict parsing keeps malformed and empty bodies (204/205 included) as failures.
+    api.get("/api/provider-nodes", { cache: "no-store", defaultHeaders: false, strictJson: true, parseEmptyJson: true })
+      .catch((error) => {
+        if (error.body === undefined) throw error;
+        return error.body;
+      })
       .then((d) => {
         if (cancelled) return;
         setCustomNode((d.nodes || []).find((n) => n.id === id) || null);

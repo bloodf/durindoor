@@ -1,5 +1,5 @@
 // Codex review models require provider catalog or quota-contract evidence.
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 export const CODEX_REVIEW_SUFFIX = "-review";
 const CODEX_REVIEW_UNSUPPORTED = new Set(["gpt-6.1-sol", "gpt-6.1-terra"]);

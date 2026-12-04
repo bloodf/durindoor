@@ -10,7 +10,7 @@ import { applyGeminiStopSequences, applyGeminiToolChoice, geminiTurnRole } from 
 
 // Convert Antigravity request to OpenAI format
 // Antigravity body: { project, model, userAgent, requestType, requestId, request: { contents, systemInstruction, tools, toolConfig, generationConfig, sessionId } }
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 export function antigravityToOpenAIRequest(model, body, stream) {
   const req = body.request || body;
   const result = {

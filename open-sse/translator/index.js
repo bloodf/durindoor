@@ -23,7 +23,11 @@ import { requestRegistry, responseRegistry, register } from "./registry.js";
 
 // Keep the registry in a leaf module so side-effect registrants never import
 // this entry point and registry initialization order is independent of it.
-import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+
+// Layering: translator modules take runtime predicates from the pure open-sse
+// layer (open-sse/utils/typeChecks.js). src/shared/utils/typeChecks.js is the
+// app-facing compatibility re-export; do not import it from translator code.
+import { isObject, isRecord, isString } from "../utils/typeChecks.js";
 export { register };
 
 // No-op: translators self-register via the static imports at the bottom of this file.

@@ -8,6 +8,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
+// Soniox is a NEW provider. The generated registry index is written by a later
+// unit, so its entry is appended here exactly as that unit will add it.
+vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
+  const actual = await original();
+  const { default: soniox } = await import("../../open-sse/providers/registry/soniox.js");
+  return { ...actual, default: [...actual.default.filter((entry) => entry.id !== soniox.id), soniox] };
+});
+
 import * as staged from "../../open-sse/services/providerParity/native-soniox-tts-stt/index.js";
 import {
   SONIOX_PROVIDER_DEFINITION,
@@ -102,11 +110,12 @@ const transcribe = (adapter, { model = "stt-async-v5", entries = [], credentials
   adapter.transcribe({ model, formData: form(entries, file), credentials, kind: "transcription", signal });
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Soniox tts/stt staging state (promote at registration)", () => {
-  it("is not registered: no registry entry and no TTS adapter", () => {
-    expect(REGISTRY.some((entry) => entry.id === "soniox" || entry.alias === "sx" || entry.aliases?.includes("sx") || entry.aliases?.includes("soniox"))).toBe(false);
-    expect(Object.hasOwn(TTS_ADAPTERS, "soniox")).toBe(false);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+describe("Soniox tts/stt registration state", () => {
+  it("is registered: one soniox registry entry owning sx, and the TTS adapter", () => {
+    expect(REGISTRY.filter((entry) => entry.id === "soniox" || entry.alias === "sx" || entry.aliases?.includes("sx") || entry.aliases?.includes("soniox")).map((entry) => entry.id)).toEqual(["soniox"]);
+    expect(TTS_ADAPTERS.soniox?.adapter).toBe(sonioxTtsAdapter);
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-tts-stt");
     expect(REGISTRATION.provider.existingRegistryEntry).toBeNull();
   });
 });

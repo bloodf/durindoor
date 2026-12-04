@@ -1,5 +1,5 @@
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 function imageUrl(part) {
   return isString(part.image_url) ? part.image_url : part.image_url?.url;

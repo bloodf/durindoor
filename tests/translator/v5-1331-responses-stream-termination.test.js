@@ -6,7 +6,7 @@
  * Mirrors the reachable #1322 matrix Chat→Responses terminal rows (now on main;
  * this file's coverage matches those flipped assertions).
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "./registerAll.js";
 import { translateNonStreamingResponse } from "../../open-sse/handlers/chatCore/nonStreamingHandler.js";
 import { initState, translateResponse } from "../../open-sse/translator/index.js";
@@ -14,6 +14,13 @@ import { FORMATS } from "../../open-sse/translator/formats.js";
 import { responsesIncompleteDetailsOrOmit } from "../../open-sse/translator/concerns/finishReason.js";
 import { responsesApiToOpenAICompletion } from "../../open-sse/translator/response/completionProjector.js";
 import { OPENAI_BLOCK, OPENAI_FINISH, ROLE } from "../../open-sse/translator/schema/index.js";
+
+// Exercise the owned layers together with the registered facade on the same state.
+import * as responsesFacade from "../../open-sse/translator/response/openai-responses.js";
+import { createEventEmitter, completedUsage } from "../../open-sse/translator/response/openai-responses/eventsUsage.js";
+import { startReasoning, emitReasoningDelta, closeReasoning } from "../../open-sse/translator/response/openai-responses/itemLifecycle.js";
+import { emitToolCall } from "../../open-sse/translator/response/openai-responses/toolLifecycle.js";
+import { openaiResponsesToOpenAIResponse as inboundResponse } from "../../open-sse/translator/response/openai-responses/inboundEvents.js";
 
 const CHAT = FORMATS.OPENAI;
 const RESPONSES = FORMATS.OPENAI_RESPONSES;
@@ -584,5 +591,84 @@ describe("#1374 Responses→Chat [Error] delta redacts upstream text", () => {
     expect(content).not.toContain("fixture-bearer-1374");
     expect(content).toContain("[redacted]");
     expect(content.startsWith(`[Error] ${CREDENTIAL_REDACTED}`)).toBe(true);
+  });
+});
+
+
+describe("Responses response layer boundaries", () => {
+  it("preserves facade exports and inbound function identity", () => {
+    expect(Object.keys(responsesFacade).sort()).toEqual([
+      "createResponsesToolNameResolver", "openaiResponsesToOpenAIResponse",
+      "openaiToOpenAIResponsesResponse", "resolveResponsesToolName", "restoreResponsesToolName",
+    ]);
+    expect(responsesFacade.openaiResponsesToOpenAIResponse).toBe(inboundResponse);
+  });
+
+  it("shares sequence, output identity and deferred usage across item, tool and facade layers", () => {
+    const state = initState(RESPONSES);
+    const { events, emit } = createEventEmitter(state);
+    startReasoning(state, emit, 0);
+    emitReasoningDelta(state, emit, "thought");
+    state.reasoningEncryptedContent = "signature";
+    closeReasoning(state, emit);
+    // Arguments precede the name/id and must replay after the tool announcement.
+    emitToolCall(state, emit, { index: 0, function: { arguments: '{"x":1}' } });
+    emitToolCall(state, emit, { index: 0, id: "call-boundary", function: { name: "lookup" } });
+    const toolAdded = events.find(e => e.data.item?.call_id === "call-boundary");
+    expect(events[events.indexOf(toolAdded) + 1].data.delta).toBe('{"x":1}');
+    const closing = responsesFacade.openaiToOpenAIResponsesResponse(textChunk("answer", OPENAI_FINISH.TOOL_CALLS), state);
+    expect(terminalEvents(closing)).toEqual([]);
+    expect(state.awaitingTrailingUsage).toBe(true);
+    const usage = { prompt_tokens: 3, completion_tokens: 2, total_tokens: 999 };
+    const terminal = responsesFacade.openaiToOpenAIResponsesResponse({ choices: [], usage }, state);
+    const all = [...events, ...closing, ...terminal];
+    expect(all.map(e => e.data.sequence_number)).toEqual(all.map((_, i) => i + 1));
+    const output = terminal[0].data.response.output;
+    expect(output.map(item => item.type)).toEqual(["reasoning", "function_call", "message"]);
+    expect(output[0].encrypted_content).toBe("signature");
+    expect(output[1].arguments).toBe('{"x":1}');
+    output.forEach((item, i) => expect(item).toBe(state.finalOutputItems[i]));
+    expect(terminal[0].data.response.usage).toEqual(completedUsage(usage));
+    expect(terminal[0].data.response.usage.total_tokens).toBe(5);
+    expect(responsesFacade.openaiToOpenAIResponsesResponse(null, state)).toEqual([]);
+  });
+
+  it("flushes inbound custom input before sanitized failure using the facade's original state", () => {
+    const state = initState(CHAT);
+    const header = inboundResponse({ type: "response.output_item.added", output_index: 2,
+      item: { id: "ctc-boundary", call_id: "call-boundary", type: "custom_tool_call", name: "patch" } }, state);
+    expect(header.choices[0].delta.role).toBe(ROLE.ASSISTANT);
+    const identities = state.respToolChatIndex;
+    expect(responsesFacade.openaiResponsesToOpenAIResponse({ type: "response.custom_tool_call_input.delta",
+      item_id: "ctc-boundary", delta: "raw patch" }, state)).toBeNull();
+    const chunks = responsesFacade.openaiResponsesToOpenAIResponse({ type: "response.failed",
+      response: { error: { message: CREDENTIAL_UPSTREAM } } }, state);
+    expect(state.respToolChatIndex).toBe(identities);
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0].choices[0].delta.tool_calls).toEqual([
+      { index: 0, function: { arguments: JSON.stringify({ input: "raw patch" }) } },
+    ]);
+    expect(chunks[1].choices[0].delta.content).toContain(CREDENTIAL_REDACTED);
+    expect(JSON.stringify(chunks)).not.toContain(CREDENTIAL_SENTINEL);
+    expect(responsesFacade.openaiResponsesToOpenAIResponse(null, state)).toBeNull();
+  });
+
+  it("charges item and tool retained data to one stream budget", () => {
+    vi.stubEnv("STREAM_MAX_RETAINED_BYTES", "10");
+    try {
+      const state = initState(RESPONSES);
+      const { emit } = createEventEmitter(state);
+      startReasoning(state, emit, 0);
+      emitReasoningDelta(state, emit, "123456");
+      // Name + id consumes the remaining four units; arguments must fail closed.
+      emitToolCall(state, emit, { index: 0, id: "id", function: { name: "fn" } });
+      expect(() => responsesFacade.openaiToOpenAIResponsesResponse({
+        choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "x" } }] } }],
+      }, state)).toThrow("retained size limit");
+      expect(state.funcArgsBuf[0]).toBe("");
+      expect(state.reasoningBuf).toBe("123456");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

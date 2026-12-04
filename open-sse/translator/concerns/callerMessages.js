@@ -1,4 +1,4 @@
-import { isRecord } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../utils/typeChecks.js";
 
 function copyToolCall(toolCall) {
   if (!isRecord(toolCall)) return toolCall;

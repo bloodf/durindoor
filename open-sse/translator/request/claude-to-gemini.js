@@ -3,7 +3,7 @@ import { FORMATS } from "../formats.js";
 import { applyGemini4RequestRules, DEFAULT_SAFETY_SETTINGS, tryParseJSON, sanitizeFunctionResponseResult, normalizeGeminiParameterRoot, liftGeminiNonStringEnums } from "../formats/gemini.js";
 import { ROLE, GEMINI_ROLE, CLAUDE_BLOCK, DEFAULT_IMAGE_MIME } from "../schema/index.js";
 import { buildGeminiThoughtSignatureKey, resolveGeminiThoughtSignature } from "../../services/geminiThoughtSignatureStore.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { createGeminiToolNameAliaser } from "../concerns/toolCall.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { normalizeToolSchema } from "../concerns/toolSchema.js";

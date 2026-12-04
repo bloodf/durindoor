@@ -6,7 +6,7 @@ import { fetchImageAsBase64, parseDataUri } from "./image.js";
 import { MAX_IMAGE_BYTES } from "../../config/mediaConfig.js";
 
 // Targets that require inline base64 images (cannot accept remote URLs).
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 const TARGETS_NEED_BASE64 = new Set([
 FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.VERTEX,
 FORMATS.ANTIGRAVITY, FORMATS.OLLAMA, FORMATS.KIRO,

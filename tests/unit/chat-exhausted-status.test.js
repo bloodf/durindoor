@@ -51,6 +51,9 @@ const { resolveConnectionTimeoutMs } = await import("@/lib/providers/requestTime
 const { formatRequestLine } = await import("../../src/sse/utils/logger.js");
 
 const runtime = {
+  startTimelineTrace: () => null,
+  recordTimelineEvent: () => {},
+  finishTimelineTrace: () => {},
   trackPendingRequest: usageDb.trackPendingRequest,
   finishActiveSession: usageDb.finishActiveSession,
   appendRequestLog: usageDb.appendRequestLog,

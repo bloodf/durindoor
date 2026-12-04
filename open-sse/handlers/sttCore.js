@@ -19,6 +19,10 @@ import { mistralSttAdapter } from "../services/providerParity/native-mistral-stt
 import { openrouterSttAdapter } from "../services/providerParity/native-openrouter-stt/index.js";
 import { revaiSttAdapter } from "../services/providerParity/native-revai-stt/index.js";
 import { speechmaticsSttAdapter } from "../services/providerParity/native-speechmatics-stt/index.js";
+import { grokCliSttAdapter } from "../services/providerParity/native-grok-cli-tts-stt/index.js";
+import { nanogptDocumentedSttAdapter } from "../services/providerParity/native-nanogpt-tts-stt/index.js";
+import { pollinationsSttAdapter } from "../services/providerParity/native-pollinations-tts-stt/index.js";
+import { sonioxSttAdapter } from "../services/providerParity/native-soniox-tts-stt/index.js";
 
 // OpenAI-compatible transcription path appended to a user-supplied origin. The
 // resolver deliberately returns only the origin, so the route stays fixed and a
@@ -505,6 +509,23 @@ export async function handleSttCore({ provider, model, formData, credentials, st
   // adapter checks every field, refuses translations and marks billable outcomes.
   if (provider === "deapi") {
     return deapiSttAdapter.transcribe({ model, formData, credentials, kind, signal, log });
+  }
+
+  // register-wave2-tts-stt. Grok CLI sends only the OAuth access token (never
+  // an API key) with the Grok CLI identity to https://api.x.ai; NanoGPT,
+  // Pollinations and Soniox send the selected key to their fixed origins. None
+  // of them reaches the generic token switch or the xai-stt / openai branches.
+  if (provider === "grok-cli" && cfg.format === "grok-stt") {
+    return await grokCliSttAdapter.transcribe({ model, formData, credentials, kind, signal });
+  }
+  if (provider === "nanogpt") {
+    return await nanogptDocumentedSttAdapter.transcribe({ model, formData, credentials, kind, signal });
+  }
+  if (provider === "pollinations" || provider === "pol") {
+    return await pollinationsSttAdapter.transcribe({ model, formData, credentials, kind, signal });
+  }
+  if (provider === "soniox") {
+    return await sonioxSttAdapter.transcribe({ model, formData, credentials, kind, signal });
   }
 
   // Native transcription adapters (#2034, register-native-07-stt). Each one

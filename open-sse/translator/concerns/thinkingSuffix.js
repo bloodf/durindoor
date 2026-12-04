@@ -14,7 +14,7 @@ import { supportsServiceTier } from "../../config/serviceTier.js";
  * @param {unknown} model
  * @returns {{ cleanModel: unknown, override: null | { mode: "none" | "auto" } | { mode: "budget", budget: number } | { mode: "level", level: string } }}
  */
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 function parseThinkingSuffix(model) {
   if (!isString(model)) return { cleanModel: model, override: null };
   const match = model.match(/^(.*)\(([^()]+)\)\s*$/);

@@ -1,7 +1,7 @@
 // UC Direct native video generation: POST
 // https://api.uncensored.com/api/v1/videos/generations, then a bounded poll of
-// the returned status_url on the same origin. Staged for /v1/video/generations
-// under the VIDEO_GENERATION_ADAPTERS contract and not registered (see
+// the returned status_url on the same origin. Registered for
+// /v1/video/generations under the VIDEO_GENERATION_ADAPTERS contract (see
 // ./registration.json).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):

@@ -62,6 +62,9 @@ import { formatRequestLine } from "../../src/sse/utils/logger.js";
 // chatCore persists, reads settings and formats its request line only through
 // the injected runtime; the usageDb members stay the mocked ones.
 const runtime = {
+  startTimelineTrace: () => null,
+  recordTimelineEvent: () => {},
+  finishTimelineTrace: () => {},
   trackPendingRequest,
   finishActiveSession,
   appendRequestLog,

@@ -33,17 +33,18 @@ const encoder = new TextEncoder();
 
 /** Run a passthrough stream over the given chunks and return the client bytes. */
 async function runPassthrough(chunks, targetFormat, provider = "openai", onComplete = null) {
-  const stream = createPassthroughStreamWithLogger(
+  const stream = createPassthroughStreamWithLogger({
     provider,
-    null,                    // reqLogger
-    null,                    // toolNameMap
-    "gpt-4.1-mini",          // model
-    "connection-1",          // connectionId
-    {},                      // body
-    onComplete,              // onStreamComplete
-    null,                    // apiKey
-    targetFormat, undefined, undefined, undefined, undefined, chatCoreRuntime,
-  );
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-4.1-mini",
+    connectionId: "connection-1",
+    body: {},
+    onStreamComplete: onComplete,
+    apiKey: null,
+    targetFormat,
+    runtime: chatCoreRuntime
+  });
 
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();

@@ -9,7 +9,7 @@
  * declared.
  */
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
-import { isBoolean, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../../utils/typeChecks.js";
 
 const NUMERIC_KEYWORDS = new Set([
 "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",

@@ -3,6 +3,8 @@ import { createDisconnectAwareStream, pipeWithDisconnect } from "../../open-sse/
 import { attachClientFrameTap } from "../../open-sse/handlers/chatCore/proxyTimeline.js";
 import * as timeline from "@/lib/db/repos/proxyTimelineRepo.js";
 
+const runtime = { recordTimelineEvent: (...args) => timeline.record(...args) };
+
 async function drain(readable) {
   const reader = readable.getReader();
   const output = [];
@@ -19,7 +21,7 @@ describe("attachClientFrameTap", () => {
   it("frames raw bytes into sse_chunk timeline events and flushes trailing data on end", () => {
     const recorded = [];
     const spy = vi.spyOn(timeline, "record").mockImplementation((traceId, event) => recorded.push({ traceId, ...event }));
-    const tap = attachClientFrameTap("trace-1", "sse-lines");
+    const tap = attachClientFrameTap("trace-1", "sse-lines", runtime);
     tap.onClientBytes(Buffer.from("data: one\n"));
     tap.onClientBytes(Buffer.from("data: two\n"));
     tap.onClientBytes(Buffer.from("data: leftover"));
@@ -32,7 +34,7 @@ describe("attachClientFrameTap", () => {
   it("flushes a trailing partial record on abort too", () => {
     const recorded = [];
     const spy = vi.spyOn(timeline, "record").mockImplementation((traceId, event) => recorded.push(event));
-    const tap = attachClientFrameTap("trace-2", "ndjson");
+    const tap = attachClientFrameTap("trace-2", "ndjson", runtime);
     tap.onClientBytes(Buffer.from('{"a":1}\n{"a":2'));
     tap.onClientAbort();
     expect(recorded.map((e) => e.payload)).toEqual(['{"a":1}', '{"a":2']);
@@ -41,7 +43,7 @@ describe("attachClientFrameTap", () => {
 
   it("fails open when record throws", () => {
     const spy = vi.spyOn(timeline, "record").mockImplementation(() => { throw new Error("boom"); });
-    const tap = attachClientFrameTap("trace-3", "ndjson");
+    const tap = attachClientFrameTap("trace-3", "ndjson", runtime);
     expect(() => tap.onClientBytes(Buffer.from('{"a":1}\n'))).not.toThrow();
     expect(() => tap.onClientEnd()).not.toThrow();
     expect(() => tap.onClientAbort()).not.toThrow();

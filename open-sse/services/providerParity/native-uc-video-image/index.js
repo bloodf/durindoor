@@ -1,6 +1,5 @@
-// Staged, unregistered UC Direct native image and video adapters (#2034).
-// Nothing in production imports this module yet; ./registration.json
-// describes the serial registration step. Source attribution is in ./config.js.
+// Registered UC Direct native image and video adapters (#2034). Contract:
+// ./registration.json. Source attribution is in ./config.js.
 import { createUcImageAdapter } from "./image.js";
 import { createUcVideoAdapter } from "./video.js";
 

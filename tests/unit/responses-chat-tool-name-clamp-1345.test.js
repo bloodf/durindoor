@@ -50,21 +50,22 @@ async function streamChatToResponses(requestBody, toolNameMap, payloads) {
       controller.close();
     },
   });
-  const output = stream.pipeThrough(createSSETransformStreamWithLogger(
-    FORMATS.OPENAI,
-    FORMATS.OPENAI_RESPONSES,
-    "test",
-    null,
+  const output = stream.pipeThrough(createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI,
+    sourceFormat: FORMATS.OPENAI_RESPONSES,
+    provider: "test",
+    reqLogger: null,
     toolNameMap,
-    "m",
-    null,
-    requestBody,
-    null,
-    null,
-    "off",
-    null,
-    requestBody, undefined, undefined, undefined, chatCoreRuntime,
-  ));
+    model: "m",
+    connectionId: null,
+    body: requestBody,
+    onStreamComplete: null,
+    apiKey: null,
+    claudeClassifierCompat: "off",
+    onCoherentTerminal: null,
+    providerBody: requestBody,
+    runtime: chatCoreRuntime
+  }));
   const reader = output.getReader();
   let text = "";
   while (true) {

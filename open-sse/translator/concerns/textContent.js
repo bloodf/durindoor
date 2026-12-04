@@ -1,5 +1,5 @@
 import { OPENAI_BLOCK } from "../schema/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 // Extract only text parts from OpenAI-compatible structured content.
 export function extractTextContent(content) {

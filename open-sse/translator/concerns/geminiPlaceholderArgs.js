@@ -21,7 +21,7 @@
  */
 import { GEMINI_PLACEHOLDER_KEY, buildGeminiToolParameters } from "../formats/gemini.js";
 import { normalizeToolParameters, normalizeToolSchema, sanitizeToolSchemaParameters } from "./toolSchema.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 const isRecord = (value) => value !== null && isObject(value) && !Array.isArray(value);
 const hasOwn = (record, key) => Object.prototype.hasOwnProperty.call(record, key);

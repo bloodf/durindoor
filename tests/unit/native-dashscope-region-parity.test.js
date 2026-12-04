@@ -1,4 +1,4 @@
-// #2034 DashScope regional parity for the staged native image, video and
+// #2034 DashScope regional parity for the registered native image, video and
 // speech adapters. Source: OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad
 // src/shared/constants/alibabaProviderRegions.ts (region values, spellings,
 // chat presets, media roots), open-sse/handlers/imageGeneration/providers/alibabaImage.ts,
@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as image from "../../open-sse/services/providerParity/native-dashscope-image/index.js";
 import * as video from "../../open-sse/services/providerParity/native-dashscope-video/index.js";
 import * as tts from "../../open-sse/services/providerParity/native-dashscope-tts/index.js";
+import { resolveProviderId } from "../../src/shared/constants/providers.js";
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
 import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
@@ -126,15 +127,15 @@ describe("region map (alibabaProviderRegions.ts parity)", () => {
   });
 });
 
-describe("staging stays inert", () => {
-  it("activates no production registration", () => {
+describe("regional registration", () => {
+  it("activates the production regional adapters", () => {
     for (const id of IMAGE_IDS) {
-      expect(getImageAdapter(id), id).toBeNull();
-      expect(getImageAdapter(ALIASES[id]), id).toBeNull();
+      expect(getImageAdapter(id), id).toBe(image.dashscopeRegionalImageAdapters[id]);
+      expect(getImageAdapter(resolveProviderId(ALIASES[id])), id).toBe(image.dashscopeRegionalImageAdapters[id]);
     }
-    for (const id of VIDEO_IDS) expect(getVideoGenerationAdapter(id), id).toBeNull();
+    for (const id of VIDEO_IDS) expect(getVideoGenerationAdapter(id), id).toBe(video.dashscopeRegionalVideoAdapters[id]);
     for (const path of ["native-dashscope-image/registration.json", "native-dashscope-video/registration.json", "native-dashscope-tts/registration.json"]) {
-      expect(readJson(path).status).toBe("staged-unregistered");
+      expect(readJson(path).status).toBe("registered");
     }
   });
 

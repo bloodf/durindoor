@@ -28,7 +28,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 import { ANTIGRAVITY_IDE_USER_AGENT } from "../../providers/shared.js";
 import { normalizeCloudCodeProjectId } from "../usage/shared.js";
 

@@ -1,4 +1,4 @@
-import { isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { readBoundedResponseText } from "../../utils/error.js";
 import { requestAbortError } from "../../executors/sendRequest.js";

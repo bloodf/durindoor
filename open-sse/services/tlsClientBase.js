@@ -36,7 +36,7 @@ import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { resolveTlsClientProxyUrl } from "./tlsClientProxy.js";
 import { carriesCredential } from "../executors/sendRequest.js";
 import { buildNativeTlsClientOptions } from "./tlsClientDownloadDir.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -864,6 +864,7 @@ export function createTlsClientModule(config) {
     }
   }
 
+  // eslint-disable-next-line @next/next/no-assign-module-variable -- local test-export object, not Next's module
   const module = {
     tlsFetch,
     __setTlsFetchOverrideForTesting(fn) {

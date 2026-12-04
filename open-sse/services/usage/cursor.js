@@ -6,7 +6,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { readBoundedResponseText } from "../../utils/error.js";
 import { buildCursorHeaders } from "../../utils/cursorChecksum.js";
 import { parseResetTime, toFiniteNumber } from "./shared.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 const CURSOR_USAGE_CONFIG = {
   currentPeriodUsageUrl: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",

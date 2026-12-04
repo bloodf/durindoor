@@ -17,7 +17,7 @@
  *
  * Upstream provenance: diegosouzapw/OmniRoute#14596.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 function isRecord(value) {
   return Boolean(value) && isObject(value) && !Array.isArray(value);

@@ -146,11 +146,14 @@ export default function PxpipeWidgets({ renderSections, enabled = true }) {
         () => api.get("/api/pxpipe/logs?limit=50", { signal: abort.signal, defaultHeaders: false, skipErrorBody: true }),
         abort.signal,
       ),
-      // Bodyless probe: the original request carried no body and no headers.
-      // Mutations have no GET-only skipErrorBody control, so the shared client
-      // reads a failed probe body; the widget discards it like before.
+      // Residual raw read: restores the original bodyless, header-free probe
+      // contract `response.ok ? response.json() : null`. The shared client reads
+      // a failed POST body (skipErrorBody is GET-only), so a 503 whose body never
+      // settled stalled the whole allSettled refresh. A non-OK probe is decided by
+      // its status alone; its body is never read.
       readBestEffort(
-        () => api.post("/api/pxpipe/health", undefined, { signal: abort.signal, defaultHeaders: false }),
+        () => fetch("/api/pxpipe/health", { method: "POST", signal: abort.signal })
+          .then((response) => (response.ok ? response.json() : null)),
         abort.signal,
       ),
     ]);

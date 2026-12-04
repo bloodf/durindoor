@@ -183,6 +183,24 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(host.textContent).toContain("Running");
   });
 
+  it("never reads a failed health probe body, so a stalled error body cannot block the refresh", async () => {
+    // The original probe was `response.ok ? response.json() : null`: a 503 is
+    // decided by its status alone. A body that never settles must stay unread.
+    const healthError = reply(503, () => new Promise(() => {}));
+    script[STATUS] = [serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [event()] })];
+    script[HEALTH] = [() => healthError];
+    await mount();
+
+    expect(healthError.json).not.toHaveBeenCalled();
+    // The allSettled batch completes: the other panels render their payloads.
+    expect(statValue("Requests")).toBe("12");
+    expect(eventsText()).toContain("anthropic/claude-sonnet-4");
+    expect(host.textContent).not.toContain("Healthy");
+    expect(host.textContent).toContain("Running");
+  });
+
   it("treats a malformed, empty or null body as an empty panel", async () => {
     script[STATUS] = [serve(200, statusPayload())];
     script[STATS] = [broken(200)];

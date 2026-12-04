@@ -130,8 +130,13 @@ export default function PxpipeClient({ embedded = false }) {
       // `defaultHeaders: false` keeps both reads a bare single-argument fetch.
       readPanel(() => api.get("/api/pxpipe/stats", { defaultHeaders: false, skipErrorBody: true })),
       readPanel(() => api.get("/api/pxpipe/logs?limit=50", { defaultHeaders: false, skipErrorBody: true })),
-      // The health probe is a bodyless, header-free POST.
-      readPanel(() => api.post("/api/pxpipe/health", undefined, { defaultHeaders: false })),
+      // Residual raw read: restores the original bodyless, header-free probe
+      // contract `response.ok ? response.json() : null`. The shared client reads
+      // a failed POST body (skipErrorBody is GET-only), so a 503 whose body never
+      // settled stalled the whole allSettled refresh. A non-OK probe is decided by
+      // its status alone; its body is never read.
+      readPanel(() => fetch("/api/pxpipe/health", { method: "POST" })
+        .then((response) => (response.ok ? response.json() : null))),
     ]);
     if (statusResult.status === "fulfilled" && statusResult.value) setStatus(statusResult.value);
     if (statsResult.status === "fulfilled") setStats(statsResult.value || null);

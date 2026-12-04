@@ -567,7 +567,7 @@ async function resolveKiroProfileArnPatch(providerSpecificData, accessToken, ref
   if (providerSpecificData?.profileArn) return {};
   let profileArn = refreshedArn?.trim?.() || null;
   if (!profileArn) {
-    const { fetchKiroProfileArn } = await import("../../../src/lib/oauth/providers.js");
+    const { fetchKiroProfileArn } = await import("../oauthProfiles.js");
     const region = providerSpecificData?.region || KIRO_DEFAULT_REGION;
     profileArn = await fetchKiroProfileArn(accessToken, region, proxyOptions);
   }

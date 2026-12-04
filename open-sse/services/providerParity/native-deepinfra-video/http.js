@@ -5,7 +5,7 @@
 import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isString } from "../../../utils/typeChecks.js";
 import { DEEPINFRA_AUTH_HEADER, DEEPINFRA_AUTH_SCHEME, DEEPINFRA_ORIGIN, DEEPINFRA_PROVIDER_ID } from "./config.js";
 

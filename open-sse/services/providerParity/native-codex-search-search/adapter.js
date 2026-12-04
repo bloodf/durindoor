@@ -2,7 +2,7 @@
 // open-sse/handlers/search/codexSearch.ts (buildCodexSearchRequest / parseCodexSearchSse)
 // as dispatched by open-sse/handlers/search.ts. Upstream output is validated and rebuilt, never relayed.
 import { isRecord, isString } from "../../../utils/typeChecks.js";
-import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { classifyHost } from "../../../utils/ssrfGuard.js";
 import { extractCompleteSseFrames, parseSseFrame } from "../../../utils/sseFrames.js";
 import { resolveCodexAccountId } from "../../../shared/codexAccountId.js";
 import {

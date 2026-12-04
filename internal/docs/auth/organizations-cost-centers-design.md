@@ -1,12 +1,12 @@
 # Organization isolation and cost centers: design (#1114)
 
-Status: research and design for [#1114](https://github.com/bloodf/durindoor/issues/1114) (P3, parent #1059). Nothing here is implemented or approved product policy. Written 2026-12-04.
+Status: research and design for [#1114](https://github.com/bloodf/durindoor/issues/1114) (P3, parent #1059). Nothing here is implemented, authorized for implementation or owner-binding policy. Written 2026-12-04; amended the same day with the resolved defaults in section 12.
 
 Reading guide:
 
 - **Observed** statements come from reading source at the pins below. Nothing was executed, tested or called live.
 - **Recommendation** statements are this report's proposal.
-- **Owner decision** items (section 12) are binding only after the owner answers them.
+- **Resolved default** items (section 12) are design recommendations from ORQ ask1 advice. They are not an owner decision and not binding owner policy.
 
 ## 1. Baseline
 
@@ -143,13 +143,13 @@ Started mainly from `src/shared/services/initializeApp.js`: background token ref
 
 ## 4. Recommended model
 
-**Recommendation: ship cost centers first, as attribution inside today's single trust domain. Build organizations only if the owner confirms a real multi-user need (D1).** Cost centers are useful alone; tenancy touches every surface above and is only as strong as its weakest one.
+**Recommendation: ship cost centers first, as attribution inside today's single trust domain, then build organizations (D1).** This is sequencing, not a scope cut: the full #1114 design stays required, as part of the full v5 scope of all 106 issues including P3. It does not authorize implementation. Cost centers are useful alone and ship first because tenancy touches every surface above and is only as strong as its weakest one.
 
 Terms:
 
 - **Instance**: one deployment, database, master key and process.
 - **Organization**: the **only security boundary**. Owns keys, connections, combos, usage and stored objects.
-- **Principal**: a durable local identity with a random id. External identities (OIDC issuer plus subject, passkey credential) are linked to it. Email is never an identity key.
+- **Principal**: a durable local identity with a random id. External identities (OIDC issuer plus subject, passkey credential) are linked to it. Email is never an identity key. The existing dashboard JWT (section 3.1) is not a durable identity and is never mapped to a principal by itself.
 - **Membership**: `(orgId, principalId)` with a role, **unique per pair**.
 - **Cost center**: a label with optional budget **inside one organization**. It grants and denies no access. It is not `apiKeyGroups` and not `connectionGroups`.
 
@@ -158,6 +158,8 @@ Proposed tables: `principals`, `principalIdentities` (`UNIQUE(provider, issuer, 
 Ownership rules:
 
 - A key and a connection each belong to exactly one organization, and the value is immutable. "Moving" means revoke and create.
+- Organizations never share a provider connection or hold identical provider credentials (D4). Each uses separately issued credentials, from separate upstream accounts. A copied credential keeps the upstream coupling: quota, rate limits, billing, bans, revocation, token refresh and provider-side history stay common to both copies.
+- The operational cost is accepted: each organization needs its own provider accounts or keys, possibly extra subscriptions, and its own setup, reconnect and rotation work; spare capacity cannot be pooled. A provider that allows only one account can serve only one organization.
 - Cross-row references (key to connection, group member, combo connection list, MCP grant) require equal `orgId`, checked in the repository inside the write transaction.
 - API keys belong to the organization, optionally recording a creator principal. Removing the creator does not silently delete or transfer keys; the removal flow lists them for revocation.
 
@@ -181,18 +183,18 @@ Provider secrets are write-only for every org role. The existing reveal paths st
 
 ### 4.2 Owner invariants
 
-- Every active organization has **at least one active owner**. Several owners are allowed (D3).
+- Every active organization has **at least one active owner**. Several owners are allowed (D3). Last-owner protection is enforced inside the write transaction.
 - Remove, demote, disable or delete of the last active owner is refused, including self-service and principal disable.
 - Transfer is one transaction: promote the target (an active member), then demote the source.
 - Concurrency: take a per-organization write lock first (SQLite: the existing writer-lock pattern in `quotaSql.js`; PostgreSQL: `SELECT ... FOR UPDATE` on the organization row), then count and write. Two owners demoting each other must leave one.
 - Lost-owner recovery is an explicit, audited instance-operator action. Nothing promotes anyone automatically.
-- Archive revokes access and keeps data. Hard delete is a separate, later decision (D9).
+- Lifecycle is archive-only (D9). Archive revokes access and keeps data and usage. No hard delete is part of this design; erasure needs its own definition.
 
 ### 4.3 Instance operator
 
-The operator (today's dashboard password, CLI token, host access) manages infrastructure, creates or suspends organizations and recovers ownership. The operator is **not** an implicit member: reading tenant content through the application should require selecting the organization with a recorded reason (D5).
+The operator (today's dashboard password, CLI token, host access) manages infrastructure, creates or suspends organizations and recovers ownership. The operator is **not** an implicit member (D5). Application access to tenant content requires an explicit organization selection, a recorded reason and an audit event. The server enforces this on every UI, API and CLI path; a hidden control or a client-side prompt is not enforcement. A missing selection or reason is denied. This includes the CLI token path that has `allowAllOwners` today (section 3.1).
 
-State this limit plainly to users: with one process, database and master key, organizations protect tenants **from each other, not from the operator**, and not from a code-execution compromise of the process. Hostile tenants need separate instances.
+State this limit plainly to users: with one process, database and master key, organizations protect tenants **from each other, not from the operator**, and not from a code-execution compromise of the process. A host or database administrator remains technically privileged: they can read the database, backups and master key without passing through the application, so the selection and audit rule cannot bind them. Hostile tenants need separate instances.
 
 ## 5. Server-derived organization context
 
@@ -203,7 +205,8 @@ One immutable value, `{ orgId, principalId | null, apiKeyId | null, role | null,
 | Inference key | The authenticated key row. Never a header, body field, query, model prefix or cookie |
 | Dashboard | Verified session principal plus a requested org id **checked against membership** on each request |
 | Background job or batch | `orgId` stored on the job at creation, rechecked against current key and org status |
-| CLI token | No default tenant. Tenant operations name the org explicitly and are audited |
+| CLI token | No default tenant. Tenant operations name the org explicitly and are audited; tenant-content access also records a reason |
+| Instance operator reading tenant content | Explicit org selection plus reason, checked and audited on the server (section 4.3) |
 | Missing, ambiguous or `NULL` | Deny |
 
 With organizations enabled: `requireApiKey` is forced on; `requireLogin=false`, loopback keyless inference and loopback MCP-key bypass are refused. Do **not** adopt upstream's `<org>/<route>` model syntax: it collides with `provider/model` and lets request text choose the scope.
@@ -215,7 +218,7 @@ Repository functions for T tables take `orgId` as a required argument. Do not re
 | Area | Rule |
 | --- | --- |
 | Keys | Lookup by secret stays global (secrets are unique); everything after is org-scoped. `isAdmin` becomes admin of **that org**; existing admin keys keep instance rights only through an explicit, audited operator flag |
-| Provider connections | Candidate set is filtered by `orgId` **first**, then intersected with key, combo and quota lists. Empty means deny, never "unrestricted" (`getProviderCredentials` already does this for restrictions) |
+| Provider connections | Candidate set is filtered by `orgId` **first**, then intersected with key, combo and quota lists. Empty means deny, never "unrestricted" (`getProviderCredentials` already does this for restrictions). No connection or provider credential is common to two orgs |
 | Routing | Combos, aliases, visibility and custom models resolve in the org. Fallback, auto combos, Vision Bridge and media fallbacks use the same candidate set |
 | Keyless and `noAuth` providers | Shared infrastructure; off per org until enabled |
 | Quota and reservations | Provider quota follows the connection. Org and cost-center budgets are separate. Reservations never span orgs |
@@ -233,10 +236,12 @@ These stay shared and must be listed in user documentation:
 1. One process, event loop, database, master key, JWT secret, outbound IP and proxy pools. Resource exhaustion and upstream IP bans affect everyone.
 2. Provider catalog, registry, default pricing, `sharedModelMetadata`, model capability defaults.
 3. Settings, tunnel, updater, Headroom, pxpipe, MITM, CLI tool configuration, stdio MCP servers (they run commands on the host).
-4. `providerNodes` and `proxyPools` (outbound destinations): operator-managed and granted to orgs in phase 1.
+4. `providerNodes` and `proxyPools` (outbound destinations): operator-managed and granted to orgs in phase 1. A node whose headers carry a provider credential is granted to one org only.
 5. Whole-database backup, restore, engine cutover, retention and usage reset: operator only. Restore affects every tenant.
 6. Operator webhooks, console buffer and health metrics: operator only.
-7. Free no-auth providers and any connection the operator deliberately shares (D4; recommended: none in phase 1).
+7. Free no-auth providers, once enabled for an org. They involve no stored provider credential.
+
+Provider connections and provider credentials are not on this list: they are never shared across organizations (D4).
 
 ## 7. Migration and compatibility
 
@@ -247,7 +252,7 @@ Schema migrations (next free version at baseline is above `SCHEMA_VERSION = 40`;
 1. Add new tables and nullable `orgId` columns. No `DEFAULT` on `orgId`, so a writer that forgets it is detectable.
 2. In the same transaction: create `default` and set `orgId = 'default'` on existing T and D rows. Assert row counts and zero `NULL`; any failure rolls back. `applyVersionedMigrations` already wraps each migration in `adapter.transaction`.
 3. Rebuild unique keys that must include `orgId` (`combos.name`, group names, usage aggregate keys, affected `kv` keys). SQLite needs table rebuilds; `syncSchemaFromTables` only adds, and is skipped on PostgreSQL, so every change needs a versioned migration plus generated PostgreSQL migrations (`scripts/check-postgres-migrations.mjs`).
-4. **No principal, membership or owner is created by migration.** The operator claims the default organization by an explicit action (authenticated dashboard setup that names the identity, or CLI). First login, first OIDC subject or first request never claims anything. Until claimed, the flag cannot be turned on.
+4. **No principal, membership or owner is created by migration.** The operator claims the default organization by an explicit bootstrap action (authenticated dashboard setup that names the identity, or CLI). First login, first OIDC subject or first request never claims anything. Until claimed, the flag cannot be turned on.
 
 Retained without change: API key bytes (including legacy `sk-<8 hex>`), key ids, connection ids, ciphertext and AAD, `DATA_DIR` layout, usage amounts and timestamps. `orgId` is deliberately not added to AAD in phase 1, so no re-encryption happens.
 
@@ -262,16 +267,18 @@ Rollback:
 - **After a second organization exists, neither flag-off nor an older binary is safe**: both would serve all rows as one tenant. Refuse to disable, and document that downgrade means restoring the pre-upgrade backup. An older binary cannot be made to refuse by new code, so say so in release notes.
 - Rows written by an older binary after downgrade have `NULL` `orgId`: deny and surface them to the operator; do not auto-assign when more than one organization exists.
 
-Parity: every repository behavior, partial unique index, lock and negative test runs on SQLite and PostgreSQL. The engine cutover (`src/lib/db/cutover.js`), full export/import and backup validation must carry the new tables and columns; an import lacking `orgId` goes to `default` only when the target has no other organization.
+Parity: both engines are supported with a single process (D6). Every repository behavior, partial unique index, lock and negative test runs on SQLite and PostgreSQL. The engine cutover (`src/lib/db/cutover.js`), full export/import and backup validation must carry the new tables and columns; an import lacking `orgId` goes to `default` only when the target has no other organization.
 
 ## 8. Cost centers
 
 - Phase A (no tenancy needed): `costCenters`, temporal key assignment, usage snapshot, reports and export. Management authentication always required, as #10409 does.
 - One active cost center per key. Transfer closes and opens the assignment in one transaction. Archive keeps history.
 - Costs are catalog **estimates**, not invoices. Label unknown prices; never count them as zero.
-- Budgets: soft first, clearly named. A hard cap needs atomic reserve, commit and release; the current token reservations are in-process memory and cannot provide it across restarts or processes.
+- Budgets are soft admission control, clearly named as such (D7). A new request is refused once recorded spend reaches the budget, but spend can overshoot: concurrent requests pass the same check, in-flight and streaming requests finish after it, and accounting arrives late. A hard cap would need atomic reserve, commit and release; the current token reservations are in-process memory and cannot provide it across restarts or processes.
+- An unknown price blocks a request only when a budget is configured for it. Without a budget the request proceeds and its cost is recorded as unknown, not zero.
+- Attribution is immutable: the `costCenterId` captured at admission is never rewritten by a later reassignment or archive.
 - Retention must roll up per cost center before raw rows are deleted (`usageDailyRollups`, `src/lib/db/repos/usage/retention.js`).
-- If organizations come later, `costCenters.orgId` is `default` for existing rows.
+- When the organization slices land, `costCenters.orgId` is `default` for existing rows, under the migration safeguards in section 7.
 
 ## 9. Relation to #1113 (Entra)
 
@@ -324,20 +331,22 @@ Proposed exact new files. Run only the files a slice adds or changes, from `test
 
 The flag must stay impossible to turn on until slices 0 and 2 to 6 are complete. Slice 5 should include a route inventory test that fails when a new `route.js` has no declared tenancy class.
 
-## 12. Owner decisions to ask through ORQ
+## 12. Resolved recommended defaults (ORQ ask1)
 
-| ID | Question | Recommendation |
-| --- | --- | --- |
-| D1 | Build multi-tenant organizations, or only cost centers? | Cost centers now; organizations only with a stated multi-user need |
-| D2 | Where do principals come from? | Local principals with linked OIDC subject and passkey. No built-in email, SMTP or social login in phase 1 |
-| D3 | One owner or several? | At least one, several allowed |
-| D4 | May organizations share a provider connection? | No in phase 1. Duplicate the connection where provider terms allow |
-| D5 | May the instance operator read tenant content in the UI? | Only with explicit org selection, reason and audit |
-| D6 | Are organizations supported on SQLite, or PostgreSQL only? | Both, single process |
-| D7 | Budget enforcement and unknown price? | Soft limit; unknown price blocks only when a budget is set, as upstream does |
-| D8 | Which features are unavailable to org roles? | Everything in section 6.1, including stdio MCP, custom nodes, proxies and cookie capture |
-| D9 | What happens to data on organization archive or delete? | Archive only; keep usage; define erasure separately |
-| D10 | Are four roles enough, and may members add personal connections? | Four roles; no personal connections in phase 1 |
+These defaults are **design recommendations, not binding owner policy**. They apply the ORQ ask1 advice (`codex/gpt-6-astra`, decision thread `mcp:db4bb0f2-16f0-41ec-986a-a6147e7715f5`). Design work needs no further answer on them, the owner may override any of them, and none of them authorizes implementation.
+
+| ID | Topic | Recommended default | Tradeoff |
+| --- | --- | --- | --- |
+| D1 | Cost centers and organizations | Cost centers first, then organizations. Sequencing only: full #1114 stays required | Isolation arrives later than attribution |
+| D2 | Principals | Local principals linked to OIDC issuer plus subject and to passkeys. No built-in email, SMTP or social login in phase 1. The existing dashboard JWT is not durable identity | Sign-in and sessions must change; invitations get no built-in email delivery |
+| D3 | Owners | Several allowed, at least one, with transactional last-owner protection and explicit operator bootstrap | Needs a per-organization write lock and a manual bootstrap step |
+| D4 | Provider connections across organizations | No shared connection and no identical provider credentials. Separate credentials and accounts per organization | More accounts, cost and setup; no pooled capacity |
+| D5 | Operator access to tenant content | Explicit organization selection, reason and audit, server-enforced across UI, API and CLI | Slower support work; does not bind a host or database administrator |
+| D6 | Database engines | SQLite and PostgreSQL at parity, single process | Double migration and test work; no multi-process or horizontal scaling guarantee |
+| D7 | Budgets and unknown price | Soft admission control. Unknown price blocks only when a budget is configured, otherwise record unknown, not zero | Spend can overshoot; budgeted traffic can be refused for a missing price |
+| D8 | Features unavailable to org roles | Everything operator-only in section 6.1, including OS execution (stdio MCP), custom nodes, proxies and cookie capture | Organizations depend on the operator for these; some workflows are unavailable |
+| D9 | Organization lifecycle | Archive only; keep data and usage; define erasure separately | Storage grows; erasure requests are not covered by this design |
+| D10 | Roles and personal connections | The four roles in section 4.1; no member personal connections initially | No custom roles; members cannot bring their own provider accounts |
 
 ## 13. Limits of this report
 
@@ -345,4 +354,7 @@ The flag must stay impossible to turn on until slices 0 and 2 to 6 are complete.
 - The route table groups routes by prefix; individual handlers were not each audited. Section 3.3 lists the caches found by bounded search and is not proof that no other exists. Redo both inventories at the implementation baseline.
 - Upstream findings in section 2.2 are static observations at one pin, not reproduced.
 - Documentation checks establish link and docs integrity only.
+- No method is specified for detecting identical credentials across organizations (D4). Different tokens for one upstream account may not be detectable, and a duplicate error must not reveal another organization.
+- How the D5 rule applies to instance-wide surfaces that cannot be limited to one organization (full export, backups, console buffer, operator webhooks) is not designed.
+- The matrix in section 10 has no dedicated row for D4 or D5.
 - This file is not yet linked from `internal/docs/README.md`; that path was outside the allowed edit.

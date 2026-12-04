@@ -1,7 +1,7 @@
 /** ChatGPT Web conversation helpers. The HTTP entry preserves the public transport API. */
 import { randomUUID } from "node:crypto";
 import { getChatGptImageConversationContext } from "../../services/chatgptImageCache.js";
-import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookieAuth.js";
+import { buildNextAuthSessionCookie } from "../../utils/webCookieAuth.js";
 import { isObject, isString } from "../../utils/typeChecks.js";
 import { tlsFetchChatGpt, CHATGPT_BASE, browserHeaders, oaiHeaders, configuredProPollTimeoutMs, configuredProPollIntervalMs } from "./session.js";
 

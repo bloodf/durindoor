@@ -1,6 +1,6 @@
 /** ChatGPT Web image download and resolution into DurinDoor's short-lived image cache. */
 import { storeChatGptImage } from "../../services/chatgptImageCache.js";
-import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookieAuth.js";
+import { buildNextAuthSessionCookie } from "../../utils/webCookieAuth.js";
 import { tlsFetchChatGpt, CHATGPT_BASE, browserHeaders, oaiHeaders } from "./session.js";
 
 

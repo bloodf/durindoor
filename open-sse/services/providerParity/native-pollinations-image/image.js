@@ -37,7 +37,7 @@ import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { prepareImageOutputOptions } from "../../../handlers/imageProviders/outputFormat.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   POLLINATIONS_IMAGE_MAX_N, POLLINATIONS_IMAGE_MODELS, POLLINATIONS_IMAGE_SIZES, POLLINATIONS_IMAGE_TIMEOUT_MS,
   POLLINATIONS_IMAGE_URL, POLLINATIONS_PROVIDER_ID, POLLINATIONS_RESPONSE_FORMATS, pollinationsImageModel,

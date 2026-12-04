@@ -7,7 +7,7 @@ import {
   OPENCODE_SERVER_ID,
   resolveOpenCodeServer,
 } from "../services/opencodeServer.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const ALLOWED_ROLES = new Set([ROLE.SYSTEM, ROLE.DEVELOPER, ROLE.USER, ROLE.ASSISTANT]);
 const GENERATION_TIMEOUT_MS = 120_000;

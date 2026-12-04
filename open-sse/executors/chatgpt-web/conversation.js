@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { getChatGptImageConversationContext } from "../../services/chatgptImageCache.js";
 import { buildNextAuthSessionCookie } from "../../../src/lib/providers/webCookieAuth.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { tlsFetchChatGpt, CHATGPT_BASE, browserHeaders, oaiHeaders, configuredProPollTimeoutMs, configuredProPollIntervalMs } from "./session.js";
 
 

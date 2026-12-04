@@ -2,7 +2,7 @@
 // open-sse/handlers/search/xquikSearch.ts (buildXquikSearchRequest / extractXquikSearchHits /
 // normalizeXquikSearchResponse) as dispatched by open-sse/handlers/search.ts.
 // Upstream output is validated and rebuilt into canonical x.com citations, never relayed.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   XQUIK_SEARCH_ID, XQUIK_SEARCH_ALIASES, XQUIK_QUERY_TYPES, XQUIK_TIME_RANGES, searchConfig,
 } from "./config.js";

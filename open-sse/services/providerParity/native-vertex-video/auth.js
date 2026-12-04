@@ -20,7 +20,7 @@
 // - token minting is bounded and abortable by the caller.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { classifyVertexCredential, refreshGoogleToken, refreshVertexToken, VERTEX_CREDENTIAL } from "../../tokenRefresh.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { VERTEX_VIDEO_DEFAULT_LOCATION } from "./config.js";
 
 /** The Express-mode origin (project-less publisher endpoint). */

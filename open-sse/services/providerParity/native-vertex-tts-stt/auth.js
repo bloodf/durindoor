@@ -22,7 +22,7 @@
 // - project ids must match Google's project id shape;
 // - token minting is bounded by the caller's signal and a deadline.
 import { classifyVertexCredential, refreshGoogleToken, refreshVertexToken, VERTEX_CREDENTIAL } from "../../tokenRefresh.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { VERTEX_AUDIO_DEFAULT_LOCATION, VERTEX_AUDIO_TOKEN_TIMEOUT_MS } from "./config.js";
 
 export const VERTEX_GLOBAL_ORIGIN = "https://aiplatform.googleapis.com";

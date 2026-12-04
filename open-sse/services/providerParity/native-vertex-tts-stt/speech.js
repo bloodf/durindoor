@@ -26,7 +26,7 @@ import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
 import { fetchGeminiVoices } from "../../../handlers/ttsProviders/gemini.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   VERTEX_AUDIO_REQUEST_TIMEOUT_MS, VERTEX_TTS_DEFAULT_VOICE, VERTEX_TTS_MAX_INPUT_CHARS, VERTEX_TTS_MAX_RESPONSE_BYTES,
   VERTEX_TTS_MAX_STYLE_CHARS, VERTEX_TTS_MODEL_IDS, VERTEX_TTS_RESPONSE_FORMATS,

@@ -15,7 +15,7 @@
 import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { VERTEX_AUDIO_PROVIDER_ID } from "./config.js";
 
 // Transport failures before a connection exists: nothing reached Google.

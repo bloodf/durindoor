@@ -22,7 +22,7 @@ import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   HYPERBOLIC_API_ORIGIN, HYPERBOLIC_IMAGE_BACKEND, HYPERBOLIC_IMAGE_FORMAT, HYPERBOLIC_IMAGE_DEFAULT_SIZE, HYPERBOLIC_IMAGE_MODELS,
   HYPERBOLIC_IMAGE_SIZES, HYPERBOLIC_IMAGE_URL, HYPERBOLIC_MAX_IMAGE_B64_CHARS, HYPERBOLIC_MAX_PROMPT_CHARS,

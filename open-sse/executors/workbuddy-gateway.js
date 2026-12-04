@@ -1,4 +1,4 @@
-import { isString, isObject, isNumber, isBoolean, isFunction, runtimeTypeName } from "../../src/shared/utils/typeChecks.js";
+import { isString, isObject, isNumber, isBoolean, isFunction, runtimeTypeName } from "../utils/typeChecks.js";
 // Ported from OmniRoute release/v3.8.55, open-sse/utils/workbuddyGateway.ts.
 import { createHash, randomBytes } from "node:crypto";
 const WORKBUDDY_UA_VERSION = "5.5.6";

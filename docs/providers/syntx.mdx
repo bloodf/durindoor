@@ -61,10 +61,12 @@ Cost is always recorded as unknown. The adapter has no prices or quota readings,
 
 ## Chat
 
-The chat adapter sends its generate request once and does not retry it itself. This does not stop gateway account or combo fallback: after a failure that follows the generate request, another account or model can be tried, even though SYNTX may already have accepted the first turn.
+The chat adapter sends its generate request once. Once SYNTX might have received that request, a failure ends the request. This covers a lost connection, a timeout, a 5xx answer, a missing or unsafe stream URL, and a stream that breaks, reports an error, ends without `[DONE]` or finishes with no answer (`syntx_empty_output`). No other account, credential refresh, transient retry or combo model is tried, so check SYNTX before sending the turn again. If a stream fails after text has reached you, it ends with `finish_reason: "error"`.
+
+Failures before the generate request still fall back to another account or combo model. Examples are a failed chat creation, a failed history-file upload or a token that is not a JWT. So do 401, 403, 429 and other 4xx answers to the generate request. Client request fields or headers cannot change this.
 
 ## What has been verified
 
-The adapters follow the unofficial web-session flow in OmniRoute commit [c71f0065a7efe9230ec23b96a12253b050c4d7ad](https://github.com/cheaper-inference/OmniRoute/tree/c71f0065a7efe9230ec23b96a12253b050c4d7ad) (MIT). The tests use synthetic tokens and responses only. No live SYNTX request or account was used to qualify chat or media, so this is not evidence of an officially supported API, of provider health or of current compatibility. A listed model may be unavailable to your account.
+The adapters follow the unofficial web-session flow in OmniRoute commit [c71f0065a7efe9230ec23b96a12253b050c4d7ad](https://github.com/cheaper-inference/OmniRoute/tree/c71f0065a7efe9230ec23b96a12253b050c4d7ad) (MIT). The tests use synthetic tokens and responses only. A closed-network test drives the gateway's account fallback, combo and retry paths with the real chat adapter. It shows one generate request for each failure above and fallback for the refusals. That shows gateway behavior only. It does not show how SYNTX bills or answers a live turn. No live SYNTX request or account was used to qualify chat or media, so this is not evidence of an officially supported API, of provider health or of current compatibility. A listed model may be unavailable to your account.
 
 A single unauthenticated GET to `https://api.syntx.ai/api/v1/chat/completions` returned HTTP 404 on 2026-11-21. That observation concerns only that request and route; the native adapters use different routes. The [SYNTX public help](https://docs.syntx.ai/en/%F0%9F%92%A1-Text/%F0%9F%92%A1-Text) describes in-app usage.

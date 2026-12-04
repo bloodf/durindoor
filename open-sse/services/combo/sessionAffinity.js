@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 /**
  * Success-committed combo member pin (#5316 slice).

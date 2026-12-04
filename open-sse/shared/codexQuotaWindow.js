@@ -1,4 +1,4 @@
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const WEEKLY_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 

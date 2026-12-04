@@ -26,7 +26,7 @@
 // yields no credentials. No upstream body text and no parser text reaches the
 // caller or the log.
 
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { OAUTH_ENDPOINTS } from "../../config/appConstants.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";

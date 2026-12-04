@@ -23,7 +23,7 @@ import { transferProviderAttemptDispatch } from "../services/providerAttemptCont
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { buildErrorBody } from "../utils/error.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "../config/errorConfig.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import {
   FREEBUFF_AGENT_BY_MODEL,
   FREEBUFF_API_BASE,

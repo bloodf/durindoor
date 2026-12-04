@@ -35,7 +35,7 @@ import { errorResponse, sanitizeErrorMessage } from "../utils/error.js";
 import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { getProviderValidationGuard, guardedProbeFetch, OutboundUrlGuardError } from "../utils/outboundUrlGuard.js";
 import { resolvePlaywrightProxy } from "../services/browserPool.js";
-import { isFunction, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../utils/typeChecks.js";
 
 const isObject = isRecord;
 

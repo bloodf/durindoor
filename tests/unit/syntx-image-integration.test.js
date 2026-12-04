@@ -2,7 +2,7 @@
 // Closed mocks only: API calls go through a mocked proxyAwareFetch, downloads
 // through a mocked global fetch and DNS answer, and anything unexpected fails.
 // Wire shapes follow OmniRoute c71f0065. Synthetic fixtures; passing here says
-// nothing about the live service or about public catalog activation.
+// nothing about the live service.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const net = vi.hoisted(() => {
@@ -24,7 +24,8 @@ vi.mock("node:dns", async (importOriginal) => {
 import { handleImageGenerationCore } from "../../open-sse/handlers/imageGenerationCore.js";
 import { getImageEditAdapter, handleImageEditCore } from "../../open-sse/handlers/imageEditCore.js";
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
-import { buildSyntxVideoRequest, syntxImageAdapter } from "../../open-sse/services/providerParity/native-syntx-media/index.js";
+import { buildSyntxVideoRequest, syntxImageAdapter, syntxModelsForKind } from "../../open-sse/services/providerParity/native-syntx-media/index.js";
+import { SYNTX_REGISTRY_MODELS } from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
 import { PROVIDER_MEDIA } from "../../open-sse/providers/index.js";
 import definition from "../../open-sse/providers/registry/syntx.js";
 
@@ -88,7 +89,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("SYNTX image dispatch", () => {
   // Runs first: nothing above has dispatched yet, only imported.
-  it("maps syntx and stx onto the staged adapter without load-time network or capability activation", () => {
+  it("maps syntx and stx onto the staged adapter with the registered image rows and no load-time network", () => {
     expect(net.globalFetch).not.toHaveBeenCalled();
     expect(net.api).not.toHaveBeenCalled();
     expect(net.lookup).not.toHaveBeenCalled();
@@ -96,9 +97,13 @@ describe("SYNTX image dispatch", () => {
       expect(getImageAdapter(provider)).toBe(syntxImageAdapter);
       expect(getImageEditAdapter(provider).edit).toBeTypeOf("function");
     }
-    expect(definition.serviceKinds).toEqual(["llm"]);
-    expect(definition.models.every((model) => (model.kind || model.type || "llm") === "llm")).toBe(true);
-    expect(PROVIDER_MEDIA.syntx?.imageConfig).toBeUndefined();
+    expect(definition.serviceKinds).toContain("image");
+    expect(definition.models.filter((model) => !model.kind)).toEqual(SYNTX_REGISTRY_MODELS);
+    expect(definition.models.filter((model) => model.kind === "image").map((model) => model.id))
+      .toEqual(syntxModelsForKind("image").map((model) => model.id));
+    // No config block: an imageConfig would add an OpenAI-style route beside the native adapters.
+    expect(PROVIDER_MEDIA.syntx.imageConfig).toBeUndefined();
+    expect(PROVIDER_MEDIA.syntx.imageEditConfig).toBeUndefined();
   });
 
   it.each(["syntx", "stx"])("generates through the %s core path with unknown cost", async (provider) => {

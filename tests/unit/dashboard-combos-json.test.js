@@ -251,6 +251,79 @@ describe("combo collection reads", () => {
       expect(fetch.mock.calls.filter(([url]) => url === "/api/connection-groups")).toHaveLength(1);
     } finally { page.cleanup(); }
   });
+
+  const collectionUrls = ["/api/combos", "/api/providers", "/api/connection-groups"];
+  // Bare one-argument calls are this page's load; ComboUsageReport makes its own providers read.
+  const collectionCalls = () => fetch.mock.calls.filter((call) => call.length === 1 && collectionUrls.includes(call[0]));
+
+  it("reports a providers network rejection before any combos HTTP error body", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const combosBody = vi.fn(async () => ({ error: "Combos down" }));
+    const page = await mountPage({
+      "/api/combos": () => ({ ok: false, status: 500, json: combosBody }),
+      "/api/providers": () => { throw new TypeError("providers offline"); },
+    });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toBe("providers offline");
+      // The rejected fetch wins before any body is read, and nothing is retried.
+      expect(combosBody).not.toHaveBeenCalled();
+      expect(page.responses["/api/connection-groups"][0].json).not.toHaveBeenCalled();
+      expect(collectionCalls()).toEqual(collectionUrls.map((url) => [url]));
+    } finally { page.cleanup(); }
+  });
+
+  it("shows a combos HTTP error without waiting on optional bodies", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const pending = () => ({ ok: true, status: 200, json: vi.fn(() => new Promise(() => {})) });
+    const page = await mountPage({
+      "/api/combos": () => ({ ok: false, status: 500, json: vi.fn(async () => ({ error: "Combos down" })) }),
+      "/api/providers": pending,
+      "/api/connection-groups": pending,
+    });
+    try {
+      expect(page.container.querySelector("p.text-dd-danger").textContent).toBe("Combos down");
+      expect(page.responses["/api/providers"][0].json).not.toHaveBeenCalled();
+      expect(page.responses["/api/connection-groups"][0].json).not.toHaveBeenCalled();
+      expect(collectionCalls()).toEqual(collectionUrls.map((url) => [url]));
+    } finally { page.cleanup(); }
+  });
+
+  it("starts every read in parallel, then reads bodies one at a time in order", async () => {
+    const reads = [];
+    let releaseCombos;
+    const combosGate = new Promise((resolve) => { releaseCombos = resolve; });
+    // Only the first response per URL is the page's load read; later ones belong to other readers.
+    const tracked = (name, body, gate) => {
+      let first = true;
+      return () => {
+        const log = first;
+        first = false;
+        return {
+          ok: true, status: 200,
+          json: vi.fn(async () => {
+            if (log) reads.push(`${name}:start`);
+            await gate;
+            if (log) reads.push(`${name}:end`);
+            return body;
+          }),
+        };
+      };
+    };
+    const page = await mountPage({
+      "/api/combos": tracked("combos", { combos: [{ id: "1", name: "example", models: [] }] }, combosGate),
+      "/api/providers": tracked("providers", { connections: [] }),
+      "/api/connection-groups": tracked("groups", { groups: [] }),
+    });
+    try {
+      expect(collectionCalls()).toEqual(collectionUrls.map((url) => [url]));
+      expect(fetch.mock.calls.some(([url]) => url === "/api/settings")).toBe(true);
+      expect(reads).toEqual(["combos:start"]);
+      await act(async () => { releaseCombos(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+      expect(reads).toEqual(["combos:start", "combos:end", "providers:start", "providers:end", "groups:start", "groups:end"]);
+      expect(within(page.container).getByText("example")).toBeTruthy();
+      expect(collectionCalls()).toHaveLength(3);
+    } finally { page.cleanup(); }
+  });
 });
 
 describe("preset confirm transport", () => {

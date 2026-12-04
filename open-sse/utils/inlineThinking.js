@@ -1,5 +1,5 @@
 import { PROVIDERS } from "../config/providers.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 import { replaceRetained, retainedSize } from "./streamRetainedBudget.js";
 
 /**

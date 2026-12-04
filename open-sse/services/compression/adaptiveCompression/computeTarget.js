@@ -7,7 +7,7 @@
  * @param {object} config            reserves / margin / pct / absoluteBudget
  * @returns {number} the maximum prompt-token target the compressed request should fit within
  */
-import { isNumber } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../../../utils/typeChecks.js";
 export function computeTarget(policy, modelContextLimit, requestMaxTokens, config) {
   if (policy === "absolute") {
     return Math.max(0, Math.floor(config.absoluteBudget));

@@ -8,6 +8,7 @@ import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Textarea from "@/shared/ui/components/Textarea.jsx";
+import api from "@/shared/utils/api";
 
 /**
  * Kiro Auth Method Selection Modal
@@ -24,6 +25,45 @@ function LoadingState({ title, message }) {
 // Amazon Q shares Kiro's AWS device login; the Kiro-only import, API-key and
 // social paths create Kiro connections, so they are hidden for it.
 const DEVICE_METHODS = new Set(["builder-id", "idc"]);
+
+/**
+ * The import writes answer with a JSON body the operator never reads, but an
+ * unreadable, empty or 204/205 reply must stay a failure instead of a silent
+ * connection, so the body is parsed strictly.
+ */
+const WRITE_OPTIONS = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * The auto-import probe answers with the payload the operator reads, and that
+ * payload was rendered whatever the HTTP status was. The shared client rejects
+ * a non-OK reply, so the structured body is read back out of that rejection; a
+ * transport or parse failure carries no body and stays a detection failure.
+ */
+async function readAutoImport() {
+  try {
+    // A bare same-origin read: no JSON Content-Type, like the old call.
+    return await api.get("/api/oauth/kiro/auto-import", { defaultHeaders: false, strictJson: true, parseEmptyJson: true });
+  } catch (err) {
+    if (!Object.hasOwn(err, "status") || err.body === null || err.body === undefined) throw err;
+    return err.body;
+  }
+}
+
+/**
+ * One import write: a rejected reply reports the server's own message under a
+ * fixed label, while a transport or parse failure keeps its own message, so a
+ * malformed body is never reported as a successful import.
+ */
+async function postImport(url, payload, label) {
+  try {
+    await api.post(url, payload, WRITE_OPTIONS);
+  } catch (err) {
+    // Only an HTTP rejection carries a status; network and parse errors keep their own message.
+    if (!Object.hasOwn(err, "status")) throw err;
+    // A JSON `null` error body still fails on this property read instead of gaining a default.
+    throw new Error(err.body.error || label);
+  }
+}
 
 export default function KiroAuthModal({ isOpen, onMethodSelect, onClose, provider = "kiro" }) {
   const deviceOnly = provider !== "kiro";
@@ -70,8 +110,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose, provide
       setIdcCredentials(null);
 
       try {
-        const res = await fetch("/api/oauth/kiro/auto-import");
-        const data = await res.json();
+        const data = await readAutoImport();
 
         if (data.found) {
           setRefreshToken(data.refreshToken);
@@ -119,20 +158,11 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose, provide
     setError(null);
 
     try {
-      const res = await fetch("/api/oauth/kiro/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          refreshToken: refreshToken.trim(),
-          ...(idcCredentials || {}),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Import failed");
-      }
+      await postImport(
+        "/api/oauth/kiro/import",
+        { refreshToken: refreshToken.trim(), ...(idcCredentials || {}) },
+        "Import failed",
+      );
 
       // Success - notify parent to refresh connections
       onMethodSelect("import");
@@ -153,17 +183,11 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose, provide
     setError(null);
 
     try {
-      const res = await fetch("/api/oauth/kiro/import-cli-proxy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ json: cliProxyJson.trim() }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "CLIProxyAPI import failed");
-      }
+      await postImport(
+        "/api/oauth/kiro/import-cli-proxy",
+        { json: cliProxyJson.trim() },
+        "CLIProxyAPI import failed",
+      );
 
       onMethodSelect("import-cli-proxy");
     } catch (err) {
@@ -191,20 +215,14 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose, provide
     setError(null);
 
     try {
-      const res = await fetch("/api/oauth/kiro/api-key", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await postImport(
+        "/api/oauth/kiro/api-key",
+        {
           apiKey: apiKey.trim(),
           region: apiKeyRegion.trim() || "auto",
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Import failed");
-      }
+        },
+        "Import failed",
+      );
 
       // Success - notify parent to refresh connections
       onMethodSelect("api-key");

@@ -17,7 +17,7 @@ import { register } from "../registry.js";
 import { FORMATS } from "../formats.js";
 import { OPENAI_FINISH, CLAUDE_STOP } from "../schema/finishReasons.js";
 import { resolveToolCallSlot } from "../concerns/toolCall.js";
-import { isNumber, isObject, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { chargeRetained, replaceRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 
 function stopThinkingBlock(state, results) {

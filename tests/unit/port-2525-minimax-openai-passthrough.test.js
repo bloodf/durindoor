@@ -28,17 +28,18 @@ async function runPassthrough({ provider, model, frames }) {
       controller.close();
     },
   });
-  const transformed = input.pipeThrough(createPassthroughStreamWithLogger(
+  const transformed = input.pipeThrough(createPassthroughStreamWithLogger({
     provider,
-    null,
-    null,
+    reqLogger: null,
+    toolNameMap: null,
     model,
-    null,
-    { model, messages: [{ role: "user", content: "hello" }] },
-    null,
-    null,
-    FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime,
-  ));
+    connectionId: null,
+    body: { model, messages: [{ role: "user", content: "hello" }] },
+    onStreamComplete: null,
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI,
+    runtime: chatCoreRuntime
+  }));
   return new Response(transformed).text();
 }
 

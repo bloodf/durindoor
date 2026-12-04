@@ -1,5 +1,5 @@
 // Build OpenAI usage object. Caller computes prompt/completion/total (provider math).
-import { isNumber, isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "../../utils/typeChecks.js";
 // Optional details added only when > 0 (matches existing claude/gemini/codex behavior).
 export function buildUsage({ promptTokens, completionTokens, totalTokens, cachedTokens = 0, cacheCreationTokens = 0, reasoningTokens = 0, outputTokensDetails }) {
   const usage = { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: totalTokens };

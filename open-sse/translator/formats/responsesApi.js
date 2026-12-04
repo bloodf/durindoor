@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 
 /** Lower image references only when a URL is available; scoped file IDs need native Responses. */

@@ -137,3 +137,80 @@ describe("live usage sessions (#3273)", () => {
     expect(global._pendingRequests.byModel["gpt-5.6 (codex)"]).toBeUndefined();
   });
 });
+
+describe("usage runtime state concern boundary", () => {
+  beforeEach(() => {
+    global._activeSessions.clear();
+    global._pendingRequests.byKey = {};
+    global._pendingRequests.byModel = {};
+    global._pendingRequests.byAccount = {};
+    for (const key of Object.keys(global._pendingTimers)) {
+      clearTimeout(global._pendingTimers[key]);
+      delete global._pendingTimers[key];
+    }
+    global._pendingCalls.clear();
+    global._connectionMapCache.map = { "conn-1": "Primary account" };
+    global._connectionMapCache.ts = Date.now();
+  });
+
+  it("shares one set of process globals between the facade and every concern module", async () => {
+    const repo = await import("../../src/lib/db/repos/usageRepo.js");
+    const state = await import("../../src/lib/db/repos/usage/runtimeState.js");
+    const tracking = await import("../../src/lib/db/repos/usage/requestTracking.js");
+    expect(repo.statsEmitter).toBe(global._statsEmitter);
+    expect(state.statsEmitter).toBe(repo.statsEmitter);
+    expect(state.pendingRequests).toBe(global._pendingRequests);
+    expect(state.pendingCalls).toBe(global._pendingCalls);
+    expect(state.pendingTimers).toBe(global._pendingTimers);
+    expect(state.recentRing).toBe(global._recentRing);
+    expect(state.connCache).toBe(global._connectionMapCache);
+    expect(state.statsEmitTimers).toBe(global._statsEmitTimers);
+    expect(state.activeSessions).toBe(global._activeSessions);
+    expect(state.activeSessionTimers).toBe(global._activeSessionTimers);
+    expect(state.lastErrorProvider).toBe(global._lastErrorProvider);
+    // The facade re-exports the implementing functions, not wrappers.
+    expect(repo.trackPendingRequest).toBe(tracking.trackPendingRequest);
+    expect(repo.finishActiveSession).toBe(tracking.finishActiveSession);
+    expect(repo.getActiveRequests).toBe(tracking.getActiveRequests);
+  });
+
+  it("times out a pending call exactly once and ignores its late completion", async () => {
+    vi.useFakeTimers();
+    const first = trackPendingRequest("gpt-5.6", "codex", "conn-1", true, false, { requestId: "timed-out" });
+    trackPendingRequest("gpt-5.6", "codex", "conn-1", true, false, { requestId: "fresh" });
+    expect(global._pendingTimers[first]).toBe(global._pendingCalls.get(first).timer);
+    await vi.advanceTimersByTimeAsync(30_000);
+    trackPendingRequest("gpt-5.6", "codex", "conn-1", true, false, { requestId: "late" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    // The first two timed out; the late one keeps its own timer.
+    expect(global._pendingCalls.has(first)).toBe(false);
+    expect(global._pendingTimers[first]).toBeUndefined();
+    expect(global._pendingRequests.byModel["gpt-5.6 (codex)"]).toBe(1);
+    // A completion after the timeout must not decrement the still-running call.
+    expect(trackPendingRequest("gpt-5.6", "codex", "conn-1", false, true, { requestId: first })).toBe(false);
+    expect(global._pendingRequests.byModel["gpt-5.6 (codex)"]).toBe(1);
+    expect(global._pendingRequests.byAccount["conn-1"]["gpt-5.6 (codex)"]).toBe(1);
+  });
+
+  it("records the failing provider and coalesces pending events through the shared emitter", async () => {
+    vi.useFakeTimers();
+    const { statsEmitter } = await import("../../src/lib/db/repos/usageRepo.js");
+    const onPending = vi.fn();
+    // Drop a debounce slot armed by an earlier real-timer test.
+    clearTimeout(global._statsEmitTimers.pending);
+    global._statsEmitTimers.pending = null;
+    statsEmitter.on("pending", onPending);
+    try {
+      const requestId = trackPendingRequest("gpt-5.6", "Codex", "conn-1", true, false, { requestId: "burst" });
+      trackPendingRequest("gpt-5.6", "Codex", "conn-1", false, true, { requestId });
+      expect(global._lastErrorProvider.provider).toBe("codex");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onPending).toHaveBeenCalledTimes(1);
+      const { errorProvider, activeRequests } = await getActiveRequests();
+      expect(errorProvider).toBe("codex");
+      expect(activeRequests).toEqual([]);
+    } finally {
+      statsEmitter.off("pending", onPending);
+    }
+  });
+});

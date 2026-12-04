@@ -45,7 +45,7 @@ async function runTranslate(targetFormat, sourceFormat, text) {
     },
   });
   const output = input.pipeThrough(
-    createSSETransformStreamWithLogger(targetFormat, sourceFormat, "codex", null, null, "gpt-5", null, null, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime),
+    createSSETransformStreamWithLogger({ targetFormat, sourceFormat, provider: "codex", reqLogger: null, toolNameMap: null, model: "gpt-5", connectionId: null, body: null, onStreamComplete, runtime: chatCoreRuntime }),
   );
   const clientText = await new Response(output).text();
   return { onStreamComplete, clientText };

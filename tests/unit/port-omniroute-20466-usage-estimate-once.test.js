@@ -35,7 +35,7 @@ describe("OmniRoute #20466 estimates the request body once per stream", () => {
       "data: [DONE]\n\n",
     ].join("");
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-x", null, body, onComplete, null, "openai", undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-x", connectionId: null, body, onStreamComplete: onComplete, apiKey: null, targetFormat: "openai", runtime: chatCoreRuntime });
     const out = await new Response(new Blob([sseText]).stream().pipeThrough(transform)).text();
 
     const expected = estimateUsage(plain, 300, "openai");

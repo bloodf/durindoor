@@ -81,17 +81,18 @@ async function runWire(clientFormat, events) {
       controller.close();
     }
   });
-  const transform = createSSETransformStreamWithLogger(
-    FORMATS.OPENAI,
-    clientFormat,
-    "openai",
-    null,
-    null,
-    "gpt-4.1",
-    null,
-    { messages: [{ role: "user", content: "hi" }] },
-    () => {}
-  , undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI,
+    sourceFormat: clientFormat,
+    provider: "openai",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-4.1",
+    connectionId: null,
+    body: { messages: [{ role: "user", content: "hi" }] },
+    onStreamComplete: () => {},
+    runtime: chatCoreRuntime
+  });
   return parseFrames(await new Response(source.pipeThrough(transform)).text());
 }
 

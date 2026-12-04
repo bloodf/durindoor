@@ -599,3 +599,45 @@ describe("extractReasoningText (response shapes)", () => {
     expect(extractReasoningText({ content: "hello" })).toBe("");
   });
 });
+
+
+describe("thinking helper boundaries", () => {
+  it("keeps facade exports identical to their owning helpers", async () => {
+    const facade = await import("../../open-sse/translator/concerns/thinkingUnified.js");
+    const intent = await import("../../open-sse/translator/concerns/thinkingUnified/intent.js");
+    const tiers = await import("../../open-sse/translator/concerns/thinkingUnified/effortTiers.js");
+    for (const owner of [intent, tiers]) {
+      for (const [name, value] of Object.entries(owner)) expect(facade[name]).toBe(value);
+    }
+  });
+
+  it("captures without mutation, then lets suffix override captured and current intent", async () => {
+    const { captureThinking } = await import("../../open-sse/translator/concerns/thinkingUnified.js");
+    const body = { reasoning_effort: "low", reasoning: { summary: "detailed", mode: "trace" } };
+    const originalReasoning = body.reasoning;
+    const captured = captureThinking(body);
+    expect(body).toEqual({ reasoning_effort: "low", reasoning: { summary: "detailed", mode: "trace" } });
+    body.reasoning_effort = "medium";
+    const caps = { reasoning: true, thinkingFormat: "openai-responses", thinkingEfforts: ["low", "medium", "high"] };
+    expect(applyThinking(FORMATS.OPENAI_RESPONSES, "custom(high)", body, null, captured, caps)).toBe(body);
+    expect(body.reasoning).toEqual({ summary: "detailed", mode: "trace", effort: "high" });
+    expect(body.reasoning).not.toBe(originalReasoning);
+    expect(originalReasoning).toEqual({ summary: "detailed", mode: "trace" });
+    expect(captured).toEqual({ mode: "level", level: "low" });
+  });
+
+  it("refuses declared none-only intent before stripping body state", async () => {
+    const { captureThinking } = await import("../../open-sse/translator/concerns/thinkingUnified.js");
+    const caps = { reasoning: true, thinkingFormat: "gemini-level", thinkingEfforts: ["none"] };
+    const body = { thinkingConfig: { thinkingLevel: "future-tier" }, reasoning: { summary: "detailed" } };
+    const captured = captureThinking(body, "custom", null, caps);
+    expect(captured).toEqual({ mode: "level", level: "future-tier" });
+    const before = structuredClone(body);
+    let error;
+    try { applyThinking(FORMATS.GEMINI, "custom", body, null, captured, caps); } catch (caught) { error = caught; }
+    expect(error).toBeInstanceOf(Error);
+    expect(error.statusCode).toBe(400);
+    expect(error.unsupportedReasoningEffort).toBe(true);
+    expect(body).toEqual(before);
+  });
+});

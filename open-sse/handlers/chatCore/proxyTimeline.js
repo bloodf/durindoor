@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  finishTrace as finishTraceRepo,
-  record as recordRepo,
-  startTrace as startTraceRepo,
-} from "@/lib/db/repos/proxyTimelineRepo.js";
+import { assertChatCoreRuntime } from "./runtime.js";
 import { createTimelineFrameObserver } from "./timelineFrameObserver.js";
 import { isOtelEnabled, isOtelOnlySpan, otelEvent, otelFinish, otelFirstByte, otelStart } from "../../services/otelTracing.js";
 
@@ -13,36 +9,41 @@ import { isOtelEnabled, isOtelOnlySpan, otelEvent, otelFinish, otelFirstByte, ot
 
 /**
  * Start a proxy-timeline trace and, when OTLP export is configured, a routing
- * span (#1128). `ctx.requestId` (the client request id) becomes the OTel trace
- * id so fallback attempts share a trace; it is never written to the timeline.
+ * span (#1128). Persistence is supplied by the request runtime.
+ * `ctx.requestId` (the client request id) becomes the OTel trace id so fallback
+ * attempts share a trace; it is never written to the timeline.
  */
-export function startTrace(fields, ctx = {}) {
-  const repoId = startTraceRepo(fields);
+export function startTrace(fields, ctx = {}, runtime) {
+  assertChatCoreRuntime(runtime, ["startTimelineTrace"]);
+  const repoId = runtime.startTimelineTrace(fields);
   if (!isOtelEnabled()) return repoId;
   const id = repoId || randomUUID();
   otelStart(id, fields, { ...ctx, otelOnly: !repoId });
   return id;
 }
 
-export const record = (traceId, event) => {
+export const record = (traceId, event, runtime) => {
+  assertChatCoreRuntime(runtime, ["recordTimelineEvent"]);
   const otelOnly = isOtelOnlySpan(traceId);
   otelEvent(traceId, event);
-  if (!otelOnly) recordRepo(traceId, event);
+  if (!otelOnly) runtime.recordTimelineEvent(traceId, event);
 };
 
-export const finishTrace = (traceId, fields) => {
+export const finishTrace = (traceId, fields, runtime) => {
+  assertChatCoreRuntime(runtime, ["finishTimelineTrace"]);
   const otelOnly = isOtelOnlySpan(traceId);
   otelFinish(traceId, fields);
-  if (!otelOnly) finishTraceRepo(traceId, fields);
+  if (!otelOnly) runtime.finishTimelineTrace(traceId, fields);
 };
 
-export function attachClientFrameTap(traceId, format) {
+export function attachClientFrameTap(traceId, format, runtime) {
+  assertChatCoreRuntime(runtime, ["recordTimelineEvent"]);
   if (isOtelOnlySpan(traceId)) {
     return { onClientBytes() { otelFirstByte(traceId); }, onClientEnd() {}, onClientAbort() {} };
   }
   const framer = createTimelineFrameObserver({
     format,
-    onFrame: (payload) => record(traceId, { type: "sse_chunk", direction: "out", payload }),
+    onFrame: (payload) => record(traceId, { type: "sse_chunk", direction: "out", payload }, runtime),
   });
   return {
     onClientBytes(chunk, batch) { try { framer.push(chunk, batch); } catch {} },

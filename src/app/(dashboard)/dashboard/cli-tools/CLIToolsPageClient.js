@@ -9,8 +9,12 @@ import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { CLI_TOOLS, MITM_TOOLS } from "@/shared/constants/cliTools";
 import { MitmLinkCard } from "./components";
 import ToolSummaryCard from "./components/ToolSummaryCard";
+import { get } from "@/shared/utils/api";
 
 const ALL_STATUSES_URL = "/api/cli-tools/all-statuses";
+const LOAD_ERROR = "Could not load tool statuses.";
+// Bare GET: a non-OK body is never read; an OK body, including 204/205, must parse as JSON.
+const STATUS_READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
 
 export default function CLIToolsPageClient({ machineId }) {
   const v5 = useUiV5();
@@ -23,13 +27,13 @@ export default function CLIToolsPageClient({ machineId }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch(ALL_STATUSES_URL);
-      if (!res.ok) throw new Error("Could not load tool statuses.");
-      const data = await res.json();
+      const data = await get(ALL_STATUSES_URL, STATUS_READ_OPTIONS);
       if (mountedRef.current) setToolStatuses(data);
     } catch (error) {
-      console.log("Error fetching tool statuses:", error);
-      if (mountedRef.current) setLoadError(error?.message || "Could not load tool statuses.");
+      // Only HTTP errors carry a status; they get the fixed label. Network and parse errors keep their own.
+      const failure = error?.status === undefined ? error : new Error(LOAD_ERROR);
+      console.log("Error fetching tool statuses:", failure);
+      if (mountedRef.current) setLoadError(failure?.message || LOAD_ERROR);
     } finally {
       if (mountedRef.current) setLoading(false);
     }

@@ -1,5 +1,5 @@
 import zlib from "node:zlib";
-import { isFunction } from "../../src/shared/utils/typeChecks.js";
+import { isFunction } from "./typeChecks.js";
 
 // zstd decoding only exists from Node 22.15 (zlib.createZstdDecompress). Advertising zstd
 // on an older runtime hands back a body undici cannot inflate — raw bytes where JSON/SSE is

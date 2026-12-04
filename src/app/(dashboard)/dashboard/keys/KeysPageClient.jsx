@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { requestJSON } from "../providers/workflowRequests.js";
+import api from "@/shared/utils/api";
 import PropTypes from "prop-types";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -214,6 +215,14 @@ ApiKeyRow.propTypes = {
   policyUsage: PropTypes['shape']({ tokens: PropTypes.string, cost: PropTypes.string, tokensExceeded: PropTypes.bool, costExceeded: PropTypes.bool }),
 };
 
+/**
+ * Shared-client read options matching a bare status-first fetch: no added
+ * headers, and 2xx bodies (204/205 included) parse strictly so JSON null stays
+ * distinct from an unreadable body. HTTP errors carry `status`; network and
+ * parse errors do not.
+ */
+const STRICT_READ = { defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true };
+
 function emptyAddKeyPolicy() {
   return emptyApiKeyPolicyDraft();
 }
@@ -269,9 +278,7 @@ export default function KeysPageClient() {
 
   const fetchKeyUsage = useCallback(async () => {
     try {
-      const res = await fetch("/api/keys/usage", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api.get("/api/keys/usage", { ...STRICT_READ, cache: "no-store", skipErrorBody: true });
       setKeyUsage(data.usage || {});
     } catch { /* usage meters are best-effort */ }
   }, []);
@@ -284,6 +291,11 @@ export default function KeysPageClient() {
     return () => clearInterval(timer);
   }, [fetchKeyUsage]);
 
+  /*
+   * Raw fetch on purpose here and in the group save and rotate writes: an
+   * unreadable body reads as `{}` while a literal JSON null error body reaches
+   * the property access. Shared mutation verbs cannot keep those two apart.
+   */
   const handleSaveLimits = async (id, limits) => {
     const res = await fetch(`/api/keys/${id}`, {
       method: "PUT",
@@ -301,6 +313,8 @@ export default function KeysPageClient() {
     setKeys((prev) => prev.map((k) => (k.id === updatedKey.id ? { ...k, ...updatedKey } : k)));
   };
 
+  // Raw fetch on purpose: both requests start together, a network failure of
+  // either wins before any body is read, and bodies are then read lazily in order.
   const fetchData = async () => {
     setLoadError("");
     setKeysReadFailed(false);
@@ -338,9 +352,7 @@ export default function KeysPageClient() {
    */
   const refreshGroupCatalog = async () => {
     try {
-      const res = await fetch("/api/keys");
-      if (!res.ok) return null;
-      const data = await res.json();
+      const data = await api.get("/api/keys", { ...STRICT_READ, skipErrorBody: true });
       const live = data.groups || [];
       setGroups(live);
       setKeys(data.keys || []);
@@ -389,6 +401,8 @@ export default function KeysPageClient() {
     }
   };
 
+  // Raw fetch on purpose here and in key deletion: success is decided by status
+  // alone and its body is never read; the shared client would await it first.
   const removeGroup = async (group) => {
     setGroupConfirm(null);
     try {
@@ -414,18 +428,18 @@ export default function KeysPageClient() {
   };
   async function fetchPolicyCatalog() {
     try {
-      const response = await fetch("/api/keys/policy-catalog");
-      if (response.ok) {
-        const data = await response.json();
-        setPolicyCatalog(data.models || []);
-      }
+      const data = await api.get("/api/keys/policy-catalog", { ...STRICT_READ, skipErrorBody: true });
+      setPolicyCatalog(data.models || []);
     } catch (error) {
-      console.log("Error fetching API-key policy catalog:", error);
+      // An HTTP rejection stays silent; only network and body failures are logged.
+      if (error.status === undefined) console.log("Error fetching API-key policy catalog:", error);
     } finally {
       setPolicyCatalogLoading(false);
     }
   }
 
+  // Creation stays on raw fetch: tests/unit/review-b-dashboard.test.js pins this
+  // status-first parse line, so the secret-issuing write is left as it was.
   const handleCreateKey = async () => {
     if (!newKeyName.trim()) return;
 
@@ -474,15 +488,14 @@ export default function KeysPageClient() {
 
   const revealAndCopyKey = async (id) => {
     try {
-      const res = await fetch(`/api/keys/${id}/reveal`);
-      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
-      if (res.ok && data.key) {
+      const data = await api.get(`/api/keys/${id}/reveal`, STRICT_READ);
+      if (data.key) {
         copy(data.key, `reveal_${id}`);
       } else {
         setKeyStatus({ type: "error", message: data.error || "Failed to reveal key" });
       }
-    } catch {
-      setKeyStatus({ type: "error", message: "Failed to reveal key" });
+    } catch (error) {
+      setKeyStatus({ type: "error", message: error.body?.error || "Failed to reveal key" });
     }
   };
 
@@ -573,29 +586,26 @@ export default function KeysPageClient() {
       const payload = { allowedCombos, expiresAt, dailyLimitTokens, providerConnectionIds, groupIds };
       if (isAdmin !== undefined) payload.isAdmin = isAdmin;
       if (policyPatch) Object.assign(payload, policyPatch);
-      const res = await fetch(`/api/keys/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
-      if (res.ok) {
-        setKeys((prev) => prev.map((k) => (k.id === id ? data.key : k)));
-        return true;
+      const data = await api.put(`/api/keys/${id}`, payload, { strictSuccessJson: true, parseEmptyJson: true });
+      setKeys((prev) => prev.map((k) => (k.id === id ? data.key : k)));
+      return true;
+    } catch (error) {
+      if (error.status === undefined) {
+        console.log("Error updating key details:", error);
+        setEditKeyStatus({ type: "error", message: "Failed to update API key" });
+        return false;
       }
-      setEditKeyStatus({ type: "error", message: data.error || "Failed to update API key" });
+      const message = error.body?.error;
+      setEditKeyStatus({ type: "error", message: message || "Failed to update API key" });
       // A rejected group id means this tab is holding a group that someone
       // deleted elsewhere. Nothing was written, but the stale chip is still
       // selected, so every retry would fail the same way. Re-read the catalog
       // and drop what no longer exists, leaving the modal open with the
       // operator's other edits intact.
-      if (res.status === 400 && /group/i.test(data.error || "")) {
+      if (error.status === 400 && /group/i.test(message || "")) {
         const live = await refreshGroupCatalog();
         if (live) setEditKeyGroupIds((prev) => prev.filter((groupId) => live.has(groupId)));
       }
-    } catch (error) {
-      console.log("Error updating key details:", error);
-      setEditKeyStatus({ type: "error", message: "Failed to update API key" });
     }
     return false;
   };

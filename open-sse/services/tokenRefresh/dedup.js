@@ -1,6 +1,6 @@
 import { MEMORY_CONFIG } from "../../config/runtimeConfig.js";
 import { digestMemoryKey } from "../../utils/memoryKey.js";
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 
 const refreshDedupCache = new Map();
 const permanentRefreshErrors = new Set([

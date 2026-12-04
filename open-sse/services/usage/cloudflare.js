@@ -1,6 +1,6 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { toFiniteNumber } from "./shared.js";
-import { isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../../utils/typeChecks.js";
 
 const GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
 const DAILY_ALLOCATION = 10_000;

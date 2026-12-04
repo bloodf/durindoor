@@ -13,7 +13,7 @@ import { buildKiroOidcEndpoint, KIRO_DEFAULT_REGION } from "../../config/kiroReg
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
 import { readBoundedResponseText, sanitizeErrorMessage } from "../../utils/error.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { getClineAccessToken } from "../../shared/clineAuth.js";
 import { digestMemoryKey } from "../../utils/memoryKey.js";
 import { resolveCodexAccountId } from "../../shared/codexAccountId.js";

@@ -12,7 +12,7 @@ import { CODEX_CLI_USER_AGENT } from "../../config/appConstants.js";
 import { codexCredentialBindingMismatch } from "./codexCredentialBinding.js";
 
 // Codex (OpenAI) API config
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 const CODEX_CONFIG = {
   usageUrl: U("codex").url,
   modelsUrl: U("codex").modelsUrl,

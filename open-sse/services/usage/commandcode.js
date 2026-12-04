@@ -7,7 +7,7 @@
 
 import commandcodeProvider from "../../providers/registry/commandcode.js";
 import { sanitizeErrorMessage } from "../../utils/error.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { fetchTextWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const API_BASE = "https://api.commandcode.ai/alpha";

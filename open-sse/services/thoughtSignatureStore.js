@@ -50,7 +50,7 @@
 // The fencing orders work within this process; another process sharing the
 // SQLite file is not fenced. A stale read falls back to RAM only, so a newer
 // capture already evicted from RAM is found by the next cold read instead.
-import { isFunction, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../utils/typeChecks.js";
 
 const MAX_SIGNATURES = 2000;
 const MAX_PERSISTED_SIGNATURES = 10_000;

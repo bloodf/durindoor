@@ -34,7 +34,7 @@
 //     (the shared commit only writes explicit replacements).
 
 import { dedupRefresh } from "../tokenRefresh/dedup.js";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 export const RENDERHOUR_OAUTH_ORIGIN = "https://renderhour.com";
 export const RENDERHOUR_OAUTH_ENDPOINTS = Object.freeze({

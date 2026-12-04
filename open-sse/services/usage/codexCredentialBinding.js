@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 // JWT payloads here are consistency hints, not authenticated identity claims.
 // Opaque and claim-light tokens remain usable; the backend validates signatures.

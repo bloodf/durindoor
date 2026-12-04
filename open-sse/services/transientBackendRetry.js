@@ -14,7 +14,7 @@
  * single-model (non-combo) chat path — the combo loop has its own cooldown/
  * fallback semantics already (open-sse/services/combo.js).
  */
-import { isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../utils/typeChecks.js";
 
 
 export const TRANSIENT_BACKEND_STATUS_CODES = new Set([502, 503, 504]);

@@ -12,6 +12,30 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
+
+const SETTINGS_URL = "/api/cli-tools/opencode-settings";
+
+// response.json() stays authoritative: malformed and empty replies (204/205 included) reject.
+const STRICT_REPLY = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Settles a settings request with the parsed payload on any HTTP status, because the card
+ * renders rejection bodies too. Transport and parse failures carry no status and still reject.
+ */
+async function readSettingsReply(request) {
+  try {
+    return { ok: true, data: await request };
+  } catch (error) {
+    if (error.status === undefined) throw error;
+    return { ok: false, data: error.body };
+  }
+}
+
+/** For writes that never report an HTTP rejection: log only failures without a status. */
+function logTransportError(label, error) {
+  if (error.status === undefined) console.log(label, error);
+}
 
 export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
   const [status, setStatus] = useState(initialStatus || null);
@@ -70,19 +94,15 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
       const validActiveModel = models.includes(activeModel) ? activeModel : (models[0] || "");
-      await fetch("/api/cli-tools/opencode-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          models,
-          activeModel: validActiveModel,
-          subagentModel,
-        }),
+      await api.post(SETTINGS_URL, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        models,
+        activeModel: validActiveModel,
+        subagentModel,
       });
     } catch (error) {
-      console.log("Error saving models:", error);
+      logTransportError("Error saving models:", error);
     }
   };
 
@@ -106,8 +126,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/cli-tools/opencode-settings");
-      const data = await res.json();
+      const { data } = await readSettingsReply(api.get(SETTINGS_URL, { ...STRICT_REPLY, defaultHeaders: false }));
       setStatus(data);
     } catch (error) {
       setStatus({ installed: false, error: error.message });
@@ -124,19 +143,14 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
-      const res = await fetch("/api/cli-tools/opencode-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          models: selectedModels,
-          activeModel: activeModel === "" ? "" : (activeModel || selectedModels[0]),
-          subagentModel: subagentModel
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readSettingsReply(api.post(SETTINGS_URL, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        models: selectedModels,
+        activeModel: activeModel === "" ? "" : (activeModel || selectedModels[0]),
+        subagentModel: subagentModel
+      }, STRICT_REPLY));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -153,9 +167,8 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/opencode-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readSettingsReply(api.del(SETTINGS_URL, { ...STRICT_REPLY, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         setSubagentModel("");
@@ -319,17 +332,11 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                               onClick={async () => {
                                 if (model === activeModel) {
                                   try {
-                                    const res = await fetch("/api/cli-tools/opencode-settings", {
-                                      method: "PATCH",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ clearActiveModel: true }),
-                                    });
-                                    if (res.ok) {
-                                      setActiveModel("");
-                                      checkStatus();
-                                    }
+                                    await api.patch(SETTINGS_URL, { clearActiveModel: true });
+                                    setActiveModel("");
+                                    checkStatus();
                                   } catch (error) {
-                                    console.log("Error clearing active model:", error);
+                                    logTransportError("Error clearing active model:", error);
                                   }
                                 } else {
                                   setActiveModel(model);
@@ -347,17 +354,15 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                               size="sm"
                               onClick={async () => {
                                 try {
-                                  const res = await fetch(`/api/cli-tools/opencode-settings?model=${encodeURIComponent(model)}`, { method: "DELETE" });
-                                  if (res.ok) {
-                                    const newModels = selectedModels.filter((m) => m !== model);
-                                    setSelectedModels(newModels);
-                                    if (activeModel === model) {
-                                      setActiveModel("");
-                                    }
-                                    checkStatus();
+                                  await api.del(`${SETTINGS_URL}?model=${encodeURIComponent(model)}`, { defaultHeaders: false });
+                                  const newModels = selectedModels.filter((m) => m !== model);
+                                  setSelectedModels(newModels);
+                                  if (activeModel === model) {
+                                    setActiveModel("");
                                   }
+                                  checkStatus();
                                 } catch (error) {
-                                  console.log("Error removing model:", error);
+                                  logTransportError("Error removing model:", error);
                                 }
                               }}
                               className="mr-0.5 hover:text-dd-danger"

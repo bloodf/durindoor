@@ -18,6 +18,18 @@
  * - a request caller that waited behind a remint and is cancelled or superseded
  *   while reloading never dispatches.
  *
+ * The same CAS binding applies with no waiter at all: the owner of the flight
+ * reloads the durable row before dispatch and binds only the omitted
+ * access-token slot of its fingerprint to it. Every other slot stays the
+ * caller's, so a concurrent refresh-token winner still refuses the write; a row
+ * that is gone fails closed before any provider call.
+ *
+ * The proactive Copilot session check reads the stored expiry in the format it
+ * was written: legacy Unix seconds (number or digit text) or the ISO instant
+ * the request path publishes. Anything else counts as missing and renews.
+ * refresh-copilot-waiters-v5.test.js owns the waiter adoption cases; only the
+ * format boundary is pinned here.
+ *
  * refresh-coordinator-2313.test.js covers waiters that still present their
  * access token, and request-waiter abort and deadline while the flight runs;
  * those cases are not repeated here.
@@ -30,11 +42,16 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ refreshProviderCredentials: vi.fn() }));
+const mocks = vi.hoisted(() => ({ refreshProviderCredentials: vi.fn(), refreshCopilotToken: vi.fn() }));
 
 vi.mock("../../open-sse/services/oauthCredentialManager.js", async (importOriginal) => ({
   ...(await importOriginal()),
   refreshProviderCredentials: mocks.refreshProviderCredentials
+}));
+
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshCopilotToken: mocks.refreshCopilotToken
 }));
 
 const originalDataDir = process.env.DATA_DIR;
@@ -70,6 +87,7 @@ afterAll(() => {
 
 beforeEach(() => {
   mocks.refreshProviderCredentials.mockReset();
+  mocks.refreshCopilotToken.mockReset();
   closedFetch.mockClear();
   vi.stubGlobal("fetch", closedFetch);
 });
@@ -89,7 +107,7 @@ function deferred() {
 }
 
 let sequence = 0;
-function createConnection(provider = "claude") {
+function createConnection(provider = "claude", extra = {}) {
   sequence += 1;
   return repo.createProviderConnection({
     provider,
@@ -97,7 +115,8 @@ function createConnection(provider = "claude") {
     email: `remint${sequence}@example.invalid`,
     accessToken: "A0",
     refreshToken: "R0",
-    expiresAt: new Date(Date.now() + 60_000).toISOString()
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    ...extra
   });
 }
 
@@ -287,5 +306,103 @@ describe("request caller behind a forced remint that published nothing", () => {
     expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1);
     expect(await stored(connection.id)).toMatchObject({ accessToken: "A0", refreshToken: "R0" });
     expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
+  });
+});
+
+describe("forced remint that owns the flight (no waiter)", () => {
+  it("codex: publishes its own rotation instead of losing it to a null access-token fingerprint", async () => {
+    const connection = await createConnection("codex");
+    mocks.refreshProviderCredentials.mockResolvedValueOnce({ accessToken: "A2", refreshToken: "R2", expiresIn: 3600 });
+
+    const value = await forcedRemint(connection);
+
+    const [, sending] = mocks.refreshProviderCredentials.mock.calls[0];
+    expect(sending.accessToken).toBeNull();
+    expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1);
+    expect(await stored(connection.id)).toMatchObject({ accessToken: "A2", refreshToken: "R2" });
+    expect(value).toMatchObject({ accessToken: "A2", refreshToken: "R2" });
+    expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
+  });
+
+  it("codex: a refresh-token winner that lands during the call still refuses the write", async () => {
+    const connection = await createConnection("codex");
+    const network = deferred();
+    mocks.refreshProviderCredentials.mockImplementationOnce(() => network.promise);
+    const remint = forcedRemint(connection);
+    await vi.waitFor(() => expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1));
+    await repo.updateProviderConnection(connection.id, { accessToken: "A-external", refreshToken: "R-external" });
+    network.resolve({ accessToken: "A2", refreshToken: "R2", expiresIn: 3600 });
+
+    const value = await remint;
+    expect(await stored(connection.id)).toMatchObject({ accessToken: "A-external", refreshToken: "R-external" });
+    expect(value).toMatchObject({ accessToken: "A-external", refreshToken: "R-external" });
+  });
+
+  it.each(["claude", "codex"])("%s: pins reauth_required on a dead grant", async (provider) => {
+    const connection = await createConnection(provider);
+    mocks.refreshProviderCredentials.mockResolvedValueOnce({ error: "invalid_grant" });
+
+    await expect(forcedRemint(connection)).rejects.toMatchObject({ code: "PROVIDER_REAUTH_REQUIRED" });
+    expect(await stored(connection.id)).toMatchObject({
+      accessToken: "A0",
+      refreshToken: "R0",
+      testStatus: "reauth_required",
+      errorCode: "REAUTH"
+    });
+  });
+
+  it("a dead grant does not pin reauth_required over a refresh-token winner", async () => {
+    const connection = await createConnection();
+    const network = deferred();
+    mocks.refreshProviderCredentials.mockImplementationOnce(() => network.promise);
+    const remint = forcedRemint(connection).then(() => null, (error) => error.code);
+    await vi.waitFor(() => expect(mocks.refreshProviderCredentials).toHaveBeenCalledTimes(1));
+    await repo.updateProviderConnection(connection.id, { accessToken: "A-external", refreshToken: "R-external" });
+    network.resolve({ error: "invalid_grant" });
+
+    expect(await remint).toBe("PROVIDER_REAUTH_REQUIRED");
+    const row = await stored(connection.id);
+    expect(row).toMatchObject({ accessToken: "A-external", refreshToken: "R-external" });
+    expect(row.testStatus).not.toBe("reauth_required");
+  });
+
+  it("fails closed without dispatch when the stored row is gone", async () => {
+    const connection = await createConnection();
+    await repo.deleteProviderConnection(connection.id);
+
+    await expect(forcedRemint(connection)).rejects.toMatchObject({ code: "PROVIDER_CONNECTION_NOT_FOUND" });
+    expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+    expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
+  });
+});
+
+describe("proactive Copilot session expiry format", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  it.each([
+    { name: "ISO instant about to expire", expiry: () => new Date(Date.now() + 30_000).toISOString(), renews: true },
+    { name: "ISO instant an hour away", expiry: () => new Date(Date.now() + 3_600_000).toISOString(), renews: false },
+    { name: "legacy epoch seconds an hour away", expiry: () => nowSeconds() + 3600, renews: false },
+    { name: "legacy epoch-seconds text an hour away", expiry: () => String(nowSeconds() + 3600), renews: false },
+    { name: "unparseable text", expiry: () => "next tuesday", renews: true }
+  ])("$name: renews=$renews", async ({ expiry, renews }) => {
+    const copilotTokenExpiresAt = expiry();
+    const connection = await createConnection("github", {
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      providerSpecificData: { copilotToken: "S0", copilotTokenExpiresAt }
+    });
+    expect(connection.providerSpecificData.copilotTokenExpiresAt).toBe(copilotTokenExpiresAt);
+    const renewedExpiry = nowSeconds() + 1800;
+    mocks.refreshCopilotToken.mockResolvedValue({ token: "S1", expiresAt: renewedExpiry });
+
+    const value = await proactive.checkAndRefreshToken(
+      "github", { ...connection, connectionId: connection.id, _connection: connection }, null);
+
+    expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+    expect(mocks.refreshCopilotToken).toHaveBeenCalledTimes(renews ? 1 : 0);
+    const row = await stored(connection.id);
+    expect(row.providerSpecificData).toMatchObject(renews ?
+      { copilotToken: "S1", copilotTokenExpiresAt: renewedExpiry } :
+      { copilotToken: "S0", copilotTokenExpiresAt });
+    expect(value.providerSpecificData.copilotToken).toBe(renews ? "S1" : "S0");
   });
 });

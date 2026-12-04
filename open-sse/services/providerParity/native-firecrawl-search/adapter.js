@@ -3,7 +3,7 @@
 // collectFirecrawlSearchHits) and open-sse/handlers/search.ts (makeResult shape,
 // computeSearchCostUsd with resultBlockSize). Fixed hosted origin only; the source's
 // FIRECRAWL_BASE_URL / caller baseUrl overrides are not ported (self-hosted stays firecrawl_custom).
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
 import { FIRECRAWL_ID, FIRECRAWL_SEARCH_TYPES, FIRECRAWL_TIME_RANGES, searchConfig } from "./config.js";
 

@@ -69,6 +69,20 @@ const CLIENT_CLOSED = 499;
 const encoder = new TextEncoder();
 const str = (value) => (isString(value) ? value : "");
 
+/**
+ * Stop waiting for a pre-generate step when the turn aborts, even if its transport
+ * ignores the signal, so a cancelled turn settles before anything billable is sent.
+ */
+function untilAborted(pending, signal) {
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    Promise.resolve(pending).then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 class SyntxStepError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -275,7 +289,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     // 1. chat_uuid
     let chatUuid = session.chatUuid;
     try {
-      if (!chatUuid) chatUuid = await this.ensureChat({ session, token, bodyObj, text, modelId, aux });
+      if (!chatUuid) chatUuid = await untilAborted(this.ensureChat({ session, token, bodyObj, text, modelId, aux }), turnSignal);
       if (chatUuid && !session.isolated && !session.sessionReset) {
         this.sessions.rememberPending(session.fingerprint, modelId, session.sessionMessages, chatUuid);
       }
@@ -293,7 +307,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     const lastUser = lastUserMessage(session.sessionMessages) || lastUserMessage(messages);
     for (const source of collectSyntxImageSources(lastUser?.content).slice(0, SYNTX_MAX_IMAGES)) {
       try {
-        const url = await this.uploadImage(token, source, aux);
+        const url = await untilAborted(this.uploadImage(token, source, aux), turnSignal);
         if (url) files.push({ object_type: "image", object_url: url });
       } catch {
         const timedOut = abortedOrNull();
@@ -304,11 +318,11 @@ export class SyntxChatExecutor extends BaseExecutor {
     if (historyFile) {
       let uploaded = null;
       try {
-        uploaded = await this.uploadBytes(token, {
+        uploaded = await untilAborted(this.uploadBytes(token, {
           bytes: new TextEncoder().encode(historyFile),
           mime: "text/plain; charset=utf-8",
           name: str(bodyObj.syntx_history_filename) || "tmp.txt",
-        }, aux);
+        }, aux), turnSignal);
       } catch {
         const timedOut = abortedOrNull();
         if (timedOut) return fail(timedOut);
@@ -352,6 +366,11 @@ export class SyntxChatExecutor extends BaseExecutor {
       sender.clearHeaderTimer?.();
     }
     if (!generateResponse.ok) {
+      // Aborted meanwhile: a 5xx may have been accepted (request-terminal); a refusal sent nothing billable.
+      if (signal?.aborted) {
+        if (generateResponse.status >= 500) throw scopedAbort({ state: "uncertain", outcome: "aborted" });
+        throw requestAbortError(signal.reason);
+      }
       const errText = await readErrorText(generateResponse);
       const failure = generateFailure(generateResponse.status, errText);
       if (failure.status === 429) failure.retryAfter = generateResponse.headers.get("retry-after") ?? undefined;
@@ -362,7 +381,8 @@ export class SyntxChatExecutor extends BaseExecutor {
     try {
       streamUrl = str((await readBoundedJson(generateResponse))?.stream_url);
     } catch {
-      // handled below as an invalid stream URL
+      // An abort while reading the accepted generate body stays an abort; anything else is an invalid stream URL.
+      if (signal?.aborted) throw scopedAbort({ state: "accepted", outcome: "aborted" });
     }
     if (!isSyntxStreamUrl(streamUrl)) {
       return fail({ status: 502, code: "syntx_invalid_stream_url", message: SYNTX_MESSAGES.invalidStreamUrl }, { state: "accepted", outcome: "invalid-stream-url" });

@@ -149,9 +149,10 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
   });
 
   /** Client body and header lookalikes of the internal markers carry no authority. */
-  async function send({ model = COMBO, stream = false } = {}) {
+  async function send({ model = COMBO, stream = false, signal } = {}) {
     const response = await chat(new Request("http://localhost/v1/chat/completions", {
       method: "POST",
+      signal,
       headers: { "content-type": "application/json", "x-durindoor-accepted-job": "1", "x-claude-request-scoped": "true" },
       body: JSON.stringify({ model, stream, messages: [{ role: "user", content: "hello" }], claudeRequestScoped: false, upstreamPartialOutput: false, acceptedTurn: null }),
     }));
@@ -256,6 +257,8 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     })],
     // Bounded cleanup: the combo stops waiting for a send that never settles.
     ["a transport that never settles", () => new Promise(() => {})],
+    // A 5xx that lands after the deadline may still be an accepted job.
+    ["a late 5xx answer", () => delay(GENERATE_DELAY_MS).then(() => new Response("busy", { status: 503 }))],
   ])("combo deadline after the paid generate was sent (%s) ends the turn without sibling or next member", async (_label, generate) => {
     await useMemberDeadline();
     plan.a = { generate };
@@ -276,9 +279,24 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     expect(text).not.toContain("Request aborted");
   }, 60000);
 
-  it("positive control: a combo deadline before generate still falls to the next member", async () => {
+  it("caller cancellation after the deadline, while generate never settles, keeps the 499 and sends nothing else", async () => {
     await useMemberDeadline();
-    plan.a = { chat: () => delay(GENERATE_DELAY_MS).then(() => Response.json({ uuid: "synthetic-chat-late" })) };
+    plan.a = { generate: () => new Promise(() => {}) };
+    const client = new AbortController();
+    setTimeout(() => client.abort(), MEMBER_DEADLINE_MS + 100);
+    const { response, text } = await send({ signal: client.signal });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(499);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it.each([
+    ["delayed", () => delay(GENERATE_DELAY_MS).then(() => Response.json({ uuid: "synthetic-chat-late" }))],
+    // A pre-generate step that never settles must not be mistaken for an accepted turn.
+    ["never settling", () => new Promise(() => {})],
+  ])("positive control: a combo deadline during %s chat creation still falls to the next member", async (_label, createChat) => {
+    await useMemberDeadline();
+    plan.a = { chat: createChat };
     const { response, text } = await send();
     await delay(GENERATE_DELAY_MS + 100);
     expect(response.status).toBe(200);

@@ -1560,6 +1560,8 @@ export async function handleComboChat({
               const settled = await Promise.race([pending, unsettled]);
               if (settled !== null) return settled;
               pending.catch(() => {});
+              // Caller cancellation keeps its 499 (the members loop returns abortedResponse).
+              if (signal?.aborted) return new Response(JSON.stringify({ error: { message: "Request aborted" } }), { status: 499, headers: { "Content-Type": "application/json" } });
               log.warn("COMBO", `Model ${modelStr} did not settle after its ${comboTimeoutMs}ms deadline; not retrying`);
               return comboDeadlineOutcomeUnknownResponse(comboTimeoutMs);
             } finally {

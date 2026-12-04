@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // NVIDIA asymmetric embedding models require input_type; query is the safe
 // default for retrieval. Clients indexing documents can explicitly send passage.

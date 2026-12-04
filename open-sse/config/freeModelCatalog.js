@@ -19,7 +19,7 @@
 // paid even when some ancillary rate happens to be 0.
 
 import { FREE_MODEL_BUDGETS } from "./freeModelCatalog.data.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 // A `discontinued` row records an ended offer and grants no free access (OmniRoute #21096).
 const FREE_BUDGETS = FREE_MODEL_BUDGETS.filter((m) => m.freeType !== "discontinued");

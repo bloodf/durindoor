@@ -9,7 +9,7 @@
  *
  * Source: decolua/9router#2332 @ 005d970f49.
  */
-import { isBoolean, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "./typeChecks.js";
 
 /**
  * Unwrap a ClinePass `{success, data}` envelope.

@@ -411,3 +411,78 @@ describe("the stale reply fence", () => {
     expect(alertText()).toBeNull();
   });
 });
+
+/**
+ * The manual callback step is internal state the modal keeps for a pasted
+ * callback URL. Nothing in the device flow switches to it, so the test moves
+ * the real modal's own `step` state hook from "polling" to "input" and then
+ * drives the real form: the pasted URL, the Connect button and the exchange.
+ */
+const enterManualStep = async () => {
+  const field = authUrlField();
+  expect(field).toBeTruthy();
+  const fiberKey = Object.keys(field).find((key) => key.startsWith("__reactFiber$"));
+  let fiber = field[fiberKey];
+  while (fiber && fiber.type !== KiroSocialOAuthModal) fiber = fiber.return;
+  expect(fiber).toBeTruthy();
+  let hook = fiber.memoizedState;
+  while (hook && hook.memoizedState !== "polling") hook = hook.next;
+  expect(hook?.queue?.dispatch).toBeTypeOf("function");
+  await act(async () => { hook.queue.dispatch("input"); });
+  expect(screen()).toContain("2. Paste callback URL");
+};
+
+const pasteCallback = async (value) => {
+  const input = document.querySelector('input[placeholder^="kiro://"]');
+  expect(input).toBeTruthy();
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  await act(async () => {
+    setValue.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+const CALLBACK_URL = `kiro://kiro.kiroAgent/authenticate-success?code=synthetic-code&state=${STATE}`;
+
+describe("the manual callback", () => {
+  const submitManual = async (reply) => {
+    queue.push(() => authorized());
+    await open();
+    await enterManualStep();
+    await pasteCallback(CALLBACK_URL);
+    queue.push(reply);
+    await click(button("Connect"));
+    await settle();
+  };
+
+  it("exchanges the pasted code with the flow id and the state", async () => {
+    await submitManual(() => json({ success: true }));
+
+    const exchangeCalls = callsTo(EXCHANGE);
+    expect(exchangeCalls).toHaveLength(1);
+    expect(JSON.parse(exchangeCalls[0][1].body)).toEqual({ code: "synthetic-code", state: STATE, flowId: FLOW_ID });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(screen()).toContain("Connected successfully");
+  });
+
+  it.each([
+    ["the server's error", () => json({ error: "Invalid authorization code" }, 400), "Invalid authorization code"],
+    ["a body without an error", () => json({}, 502), "Authentication failed"],
+    ["a JSON null body", () => json(null, 400), "Cannot read properties of null (reading 'error')"],
+    ["a malformed HTML body", () => text("<html>bad gateway</html>", 502, "Bad Gateway"), "Authentication failed"],
+    ["an empty body", () => empty(502), "Authentication failed"],
+  ])("reports %s of a rejected manual exchange", async (_label, reply, message) => {
+    await submitManual(reply);
+
+    expect(alertText()).toBe(message);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(screen()).toContain("Connection failed");
+  });
+
+  it("accepts an unreadable accepted reply like the old tolerant read", async () => {
+    await submitManual(() => text("<html>ok</html>"));
+
+    expect(alertText()).toBeNull();
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+});

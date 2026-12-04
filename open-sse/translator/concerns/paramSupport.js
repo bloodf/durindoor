@@ -7,7 +7,7 @@ import { ROLE } from "../schema/roles.js";
 
 // Each rule: optional provider string/regex, regex match on model, list of params to drop.
 // A param is removed only when it is present (!== undefined).
-import { isBoolean, isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 /**
  * Legacy OpenAI reasoning models that reject the standard sampling controls.

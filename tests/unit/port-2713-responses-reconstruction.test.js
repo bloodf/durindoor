@@ -38,9 +38,15 @@ async function runResponsesStream(events) {
       controller.close();
     },
   });
-  const transform = createSSETransformStreamWithLogger(
-    FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, "codex", null, null, "gpt-5.5", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime,
-  );
+  const transform = createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI_RESPONSES,
+    sourceFormat: FORMATS.OPENAI_RESPONSES,
+    provider: "codex",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-5.5",
+    runtime: chatCoreRuntime
+  });
   return new Response(source.pipeThrough(transform)).text();
 }
 

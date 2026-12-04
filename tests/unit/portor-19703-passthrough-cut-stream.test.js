@@ -14,7 +14,7 @@ const chunk = (delta, finishReason = null) =>
 
 async function run(frames) {
   const completions = [];
-  const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", null, {}, (content) => completions.push(content), null, "openai", undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-test", connectionId: null, body: {}, onStreamComplete: (content) => completions.push(content), apiKey: null, targetFormat: "openai", runtime: chatCoreRuntime });
   const upstream = new ReadableStream({
     start(controller) {
       for (const frame of frames) controller.enqueue(new TextEncoder().encode(frame));

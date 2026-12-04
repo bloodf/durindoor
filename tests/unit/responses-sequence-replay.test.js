@@ -31,38 +31,40 @@ async function pipe(stream, text) {
 }
 
 function passthroughResponses(frames, onComplete = null) {
-  const stream = createPassthroughStreamWithLogger(
-    "codex",
-    null,
-    null,
-    "gpt-test",
-    "connection-1",
-    {},
-    onComplete,
-    null,
-    FORMATS.OPENAI_RESPONSES, undefined, undefined, undefined, undefined, chatCoreRuntime,
-  );
+  const stream = createPassthroughStreamWithLogger({
+    provider: "codex",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-test",
+    connectionId: "connection-1",
+    body: {},
+    onStreamComplete: onComplete,
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI_RESPONSES,
+    runtime: chatCoreRuntime
+  });
   return pipe(stream, frames.map((frame) => sse(frame.type, frame)).join("") + "data: [DONE]\n\n");
 }
 
 function translateResponses(frames, clientFormat, onComplete = null) {
-  const stream = createSSETransformStreamWithLogger(
-    FORMATS.OPENAI_RESPONSES,
-    clientFormat,
-    "codex",
-    null,
-    null,
-    "gpt-test",
-    null,
-    { messages: [{ role: "user", content: "hello" }] },
-    onComplete,
-    null,
-    "off",
-    null,
-    null,
-    null,
-    false, undefined, chatCoreRuntime,
-  );
+  const stream = createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI_RESPONSES,
+    sourceFormat: clientFormat,
+    provider: "codex",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "gpt-test",
+    connectionId: null,
+    body: { messages: [{ role: "user", content: "hello" }] },
+    onStreamComplete: onComplete,
+    apiKey: null,
+    claudeClassifierCompat: "off",
+    onCoherentTerminal: null,
+    providerBody: null,
+    credentials: null,
+    claudeCloaked: false,
+    runtime: chatCoreRuntime
+  });
   return pipe(stream, frames.map((frame) => sse(frame.type, frame)).join("") + "data: [DONE]\n\n");
 }
 
@@ -275,17 +277,18 @@ describe("Responses sequence replay suppression", () => {
   });
 
   it("leaves another provider protocol unchanged", async () => {
-    const stream = createPassthroughStreamWithLogger(
-      "openai",
-      null,
-      null,
-      "gpt-test",
-      "connection-1",
-      {},
-      null,
-      null,
-      FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime,
-    );
+    const stream = createPassthroughStreamWithLogger({
+      provider: "openai",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: "connection-1",
+      body: {},
+      onStreamComplete: null,
+      apiKey: null,
+      targetFormat: FORMATS.OPENAI,
+      runtime: chatCoreRuntime
+    });
     const frame = {
       id: "chatcmpl-1",
       object: "chat.completion.chunk",
@@ -302,23 +305,24 @@ describe("Responses sequence replay suppression", () => {
 
   it("does not report a completion twice when the client disconnects", async () => {
     const onComplete = vi.fn();
-    const stream = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI_RESPONSES,
-      FORMATS.OPENAI,
-      "codex",
-      null,
-      null,
-      "gpt-test",
-      null,
-      { messages: [{ role: "user", content: "hello" }] },
-      onComplete,
-      null,
-      "off",
-      null,
-      null,
-      null,
-      false, undefined, chatCoreRuntime,
-    );
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI_RESPONSES,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "codex",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-test",
+      connectionId: null,
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      runtime: chatCoreRuntime
+    });
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
     const frames = [

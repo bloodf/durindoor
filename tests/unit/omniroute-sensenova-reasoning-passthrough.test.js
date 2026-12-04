@@ -8,16 +8,17 @@ describe("OmniRoute #6330 — SenseNova reasoning passthrough (Thread 3)", () =>
     const chunks = [];
     const encoder = new TextEncoder();
 
-    const stream = createPassthroughStreamWithLogger(
-      "sensenova",
-      null, // reqLogger
-      null, // toolNameMap
-      "sensenova-6.7-flash-lite",
-      null, // connectionId
-      null, // body
-      () => {}, // onStreamComplete
-      null, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime, // apiKey
-    );
+    const stream = createPassthroughStreamWithLogger({
+      provider: "sensenova",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "sensenova-6.7-flash-lite",
+      connectionId: null,
+      body: null,
+      onStreamComplete: () => {},
+      apiKey: null,
+      runtime: chatCoreRuntime
+    });
 
     const reader = stream.readable.getReader();
     const writer = stream.writable.getWriter();

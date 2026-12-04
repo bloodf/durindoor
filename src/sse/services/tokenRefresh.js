@@ -1,7 +1,7 @@
 // Re-export from open-sse with local logger
 import { isDeepStrictEqual } from "node:util";
 import * as log from "../utils/logger.js";
-import { getProviderConnectionById, updateProviderConnection } from "../../lib/localDb.js";
+import { getProviderConnectionById } from "../../lib/localDb.js";
 import { isObject, isString } from "../../shared/utils/typeChecks.js";
 import {
   getProjectIdForConnection,
@@ -34,6 +34,18 @@ import { refreshCapabilities } from "open-sse/services/tokenRefresh/capabilities
 import { hasCodexIdentityClaims } from "open-sse/services/usage/codexCredentialBinding.js";
 import { providerRefreshContext } from "../../shared/utils/providerCredentialContext.js";
 import { resolveConnectionProxyConfig } from "../../lib/network/connectionProxy.js";
+import {
+  MAX_REFRESH_LIFETIME_MS,
+  MAX_REFRESH_CLOCK_SKEW_MS,
+  commitCredentialRefresh,
+  isAbsentRefreshValue,
+  isOptionalRefreshSecret,
+  isRefreshTimeWithin,
+  isStorableRefreshSecret,
+  persistReauthRequiredState,
+  positiveRefreshLifetimeSeconds,
+  providerReauthorizationError } from
+"../../shared/services/credentialRefreshPersistence.js";
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 
@@ -92,33 +104,21 @@ export function releaseConnection(connectionId) {
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
-const MAX_REFRESH_SECRET_LENGTH = 64 * 1024;
-// Same limits refreshAndUpdateCredentials applies to the request-path refresh.
-const MAX_REFRESH_LIFETIME_MS = 366 * 24 * 60 * 60 * 1000;
-const MAX_REFRESH_CLOCK_SKEW_MS = 5 * 60 * 1000;
+// Secret and time limits, the durable reauth marker and the guarded commit
+// primitive are shared with the request-path refresh; see
+// ../../shared/services/credentialRefreshPersistence.js for the profile
+// boundary. This module keeps its own Copilot ceiling because Copilot expiries
+// are Unix seconds, not ISO instants.
 // ponytail: Copilot expiries are Unix seconds and are stored as seconds; a
 // ten-year ceiling rejects millisecond or garbage values without rejecting
 // long-lived fixtures. Tighten to MAX_REFRESH_LIFETIME_MS if storage moves to ISO.
 const MAX_COPILOT_EXPIRY_AHEAD_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
-/** A refresh secret that is safe to store and to send back in a header. */
-function isStorableSecret(value) {
-  return isString(value) && value.trim() !== "" &&
-  value.length <= MAX_REFRESH_SECRET_LENGTH && !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-const isAbsent = (value) => value === null || value === undefined || value === "";
-const isOptionalSecret = (value) => isAbsent(value) || isStorableSecret(value);
 const isRecord = (value) => value !== null && isObject(value) && !Array.isArray(value);
 
-function isTimeWithin(value, nowMs, maxAheadMs) {
-  const iso = toIsoTime(value);
-  return iso !== null && Date.parse(iso) <= nowMs + maxAheadMs;
-}
-
 function isRefreshLifetime(value) {
-  const seconds = isString(value) && /^[1-9]\d{0,9}$/.test(value) ? Number(value) : value;
-  return Number.isSafeInteger(seconds) && seconds > 0 && seconds * 1000 <= MAX_REFRESH_LIFETIME_MS;
+  const seconds = positiveRefreshLifetimeSeconds(value);
+  return seconds !== null && seconds * 1000 <= MAX_REFRESH_LIFETIME_MS;
 }
 
 function isCopilotExpiry(value, nowMs) {
@@ -126,7 +126,7 @@ function isCopilotExpiry(value, nowMs) {
 }
 
 function isValidCopilotFields(token, expiresAt, nowMs) {
-  return isOptionalSecret(token) && (isAbsent(expiresAt) || isCopilotExpiry(expiresAt, nowMs));
+  return isOptionalRefreshSecret(token) && (isAbsentRefreshValue(expiresAt) || isCopilotExpiry(expiresAt, nowMs));
 }
 
 /**
@@ -134,11 +134,13 @@ function isValidCopilotFields(token, expiresAt, nowMs) {
  * returned. One malformed field rejects the result, as in refreshAndUpdateCredentials.
  */
 function isValidRefreshResult(result, nowMs = Date.now()) {
-  if (!isRecord(result) || !isStorableSecret(result.accessToken)) return false;
-  if (!["refreshToken", "idToken", "apiKey"].every((field) => isOptionalSecret(result[field]))) return false;
-  if (!isAbsent(result.lastRefreshAt) && !isTimeWithin(result.lastRefreshAt, nowMs, MAX_REFRESH_CLOCK_SKEW_MS)) return false;
-  if (!isAbsent(result.expiresIn) && !isRefreshLifetime(result.expiresIn)) return false;
-  if (!isAbsent(result.expiresAt) && !isTimeWithin(result.expiresAt, nowMs, MAX_REFRESH_LIFETIME_MS)) return false;
+  if (!isRecord(result) || !isStorableRefreshSecret(result.accessToken)) return false;
+  if (!["refreshToken", "idToken", "apiKey"].every((field) => isOptionalRefreshSecret(result[field]))) return false;
+  if (!isAbsentRefreshValue(result.lastRefreshAt) &&
+      !isRefreshTimeWithin(toIsoTime(result.lastRefreshAt), nowMs, MAX_REFRESH_CLOCK_SKEW_MS)) return false;
+  if (!isAbsentRefreshValue(result.expiresIn) && !isRefreshLifetime(result.expiresIn)) return false;
+  if (!isAbsentRefreshValue(result.expiresAt) &&
+      !isRefreshTimeWithin(toIsoTime(result.expiresAt), nowMs, MAX_REFRESH_LIFETIME_MS)) return false;
   if (!isValidCopilotFields(result.copilotToken, result.copilotTokenExpiresAt, nowMs)) return false;
   const specific = result.providerSpecificData;
   if (specific === null || specific === undefined) return true;
@@ -147,8 +149,8 @@ function isValidRefreshResult(result, nowMs = Date.now()) {
 
 /** A Copilot token exchange result that is safe to store and return. */
 function isValidCopilotTokenResult(result) {
-  return isRecord(result) && isStorableSecret(result.token) &&
-  (isAbsent(result.expiresAt) || isCopilotExpiry(result.expiresAt, Date.now()));
+  return isRecord(result) && isStorableRefreshSecret(result.token) &&
+  (isAbsentRefreshValue(result.expiresAt) || isCopilotExpiry(result.expiresAt, Date.now()));
 }
 
 /**
@@ -197,6 +199,13 @@ function _refreshProjectId(provider, connectionId, accessToken, proxyOptions) {
  * Only fields that are present in `newCredentials` are written. Malformed
  * tokens and times are skipped so the valid fields beside them still persist.
  *
+ * This is the intentional counterpart to the request path's whole-result
+ * rejection: a provider that already rotated a one-time refresh token must not
+ * lose that rotation because it also returned an unusable expiry, so a bad
+ * field is filtered out rather than rejecting the write. Guard composition and
+ * the write itself go through the shared commit primitive in
+ * ../../shared/services/credentialRefreshPersistence.js.
+ *
  * @param {string} connectionId
  * @param {object} newCredentials
  * @param {object} [options]
@@ -213,20 +222,19 @@ export async function updateProviderCredentials(connectionId, newCredentials, { 
   const rotatedApiKey = newCredentials?.rotatedApiKey;
   try {
     // Persist only the cookie, and only while the sending session is current.
+    // The cookie write stays isolated: no presented-token guard, no rotation
+    // flag and no success log, so it cannot be mistaken for an OAuth rotation.
     if (isString(rotatedApiKey) && rotatedApiKey) {
       if (expectedRefreshContext?.authType !== "cookie" ||
           expectedRefreshContext.id !== connectionId || !expectedRefreshContext.apiKey) return false;
-      const result = await updateProviderConnection(connectionId, { apiKey: rotatedApiKey }, {
-        expectedRefreshContext,
-        returnCommitResult: true
-      });
+      const { result } = await commitCredentialRefresh(connectionId, { apiKey: rotatedApiKey }, { expectedRefreshContext });
       return result?.applied === true;
     }
 
     const updates = {};
 
     for (const field of ["accessToken", "refreshToken", "idToken"]) {
-      if (isStorableSecret(newCredentials[field])) updates[field] = newCredentials[field];
+      if (isStorableRefreshSecret(newCredentials[field])) updates[field] = newCredentials[field];
     }
     const lastRefreshAt = toIsoTime(newCredentials.lastRefreshAt);
     if (lastRefreshAt) updates.lastRefreshAt = lastRefreshAt;
@@ -255,32 +263,18 @@ export async function updateProviderCredentials(connectionId, newCredentials, { 
       };
     }
     if (newCredentials.projectId) updates.projectId = newCredentials.projectId;
-    let guard = null;
-    if (expectedRefreshContext) {
-      guard = { expectedRefreshContext };
-    } else if (presentedRefreshToken) {
-      // Compare only the tokens: request credentials do not mirror the stored row.
-      const rotated = Boolean(updates.refreshToken) && updates.refreshToken !== presentedRefreshToken;
-      guard = {
-        shouldCommitConnection: (stored) => rotated ?
-        (stored.refreshToken === presentedRefreshToken || stored.refreshToken === updates.refreshToken) &&
-        (stored.lastRefreshAt ?? null) === (presentedLastRefreshAt ?? null) :
-        stored.refreshToken === presentedRefreshToken &&
-        (!presentedAccessToken || !stored.accessToken || stored.accessToken === presentedAccessToken)
-      };
-    }
-    // Apply exchange-specific snapshots under the same lock as the OAuth guard.
-    if (shouldCommitConnection) {
-      const oauthGuard = guard?.shouldCommitConnection;
-      guard = { ...guard, shouldCommitConnection: (stored) =>
-        (!oauthGuard || oauthGuard(stored)) && shouldCommitConnection(stored) };
-    }
-    // The repo compares rotated identity claims with the stored row under its write lock.
-    if (hasCodexIdentityClaims(updates)) guard = { ...guard, refreshRotation: true };
-    const result = guard ?
-    await updateProviderConnection(connectionId, updates, { ...guard, returnCommitResult: true }) :
-    await updateProviderConnection(connectionId, updates);
-    const applied = guard ? result?.applied === true : !!result;
+    // Shared guard composition: CAS fingerprint, else presented-token comparison,
+    // then the exchange-specific snapshot ANDed in, then the Codex identity flag
+    // that makes the repo compare rotated identity claims under its write lock.
+    const { guarded, result } = await commitCredentialRefresh(connectionId, updates, {
+      expectedRefreshContext,
+      presentedRefreshToken,
+      presentedAccessToken,
+      presentedLastRefreshAt,
+      shouldCommitConnection,
+      refreshRotation: hasCodexIdentityClaims(updates)
+    });
+    const applied = guarded ? result?.applied === true : !!result;
     log.info("TOKEN_REFRESH", "Credentials updated in localDb", {
       connectionId,
       success: applied
@@ -362,27 +356,19 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
     // path writes, then surface the error (the tick swallows it).
     if (isUnrecoverableRefreshError(newCreds)) {
       if (creds.connectionId) {
-        try {
-          await updateProviderConnection(
-            creds.connectionId,
-            {
-              testStatus: "reauth_required",
-              lastError: "OAuth session expired. Reconnect this account.",
-              errorCode: "REAUTH",
-              lastErrorAt: new Date().toISOString()
-            },
-            { expectedRefreshContext }
-          );
-        } catch (persistErr) {
-          log.warn("TOKEN_REFRESH", "Failed to pin reauth_required after unrecoverable refresh", {
-            connectionId: creds.connectionId,
-            error: persistErr?.message ?? String(persistErr)
-          });
-        }
+        // Shared durable marker: same patch, same CAS fingerprint and same
+        // best-effort contract as the request path; only the failure report is
+        // local, because this path has a logger the request path does not.
+        await persistReauthRequiredState(creds.connectionId, expectedRefreshContext, {
+          onPersistError: (persistErr) => {
+            log.warn("TOKEN_REFRESH", "Failed to pin reauth_required after unrecoverable refresh", {
+              connectionId: creds.connectionId,
+              error: persistErr?.message ?? String(persistErr)
+            });
+          }
+        });
       }
-      const err = new Error("Failed to refresh credentials. Please re-authorize the connection.");
-      err.code = "PROVIDER_REAUTH_REQUIRED";
-      throw err;
+      throw providerReauthorizationError();
     }
 
     if (newCreds && !isValidRefreshResult(newCreds)) {

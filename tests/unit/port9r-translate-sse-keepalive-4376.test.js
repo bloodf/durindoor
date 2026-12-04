@@ -20,7 +20,7 @@ function controlled() {
 }
 
 function translate(sourceFormat) {
-  return createSSETransformStreamWithLogger(FORMATS.OPENAI, sourceFormat, "openrouter", null, null, "m", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  return createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI, sourceFormat, provider: "openrouter", reqLogger: null, toolNameMap: null, model: "m", runtime: chatCoreRuntime });
 }
 
 describe("decolua/9router#4376 - translate mode relays SSE comment heartbeats", () => {

@@ -40,21 +40,22 @@ async function translateOpenAIStream(body, providerBody, payloads, toolNameMap =
     },
   });
 
-  const output = stream.pipeThrough(createSSETransformStreamWithLogger(
-    FORMATS.OPENAI,
-    FORMATS.OPENAI_RESPONSES,
-    "test",
-    null,
+  const output = stream.pipeThrough(createSSETransformStreamWithLogger({
+    targetFormat: FORMATS.OPENAI,
+    sourceFormat: FORMATS.OPENAI_RESPONSES,
+    provider: "test",
+    reqLogger: null,
     toolNameMap,
-    "test-model",
-    null,
+    model: "test-model",
+    connectionId: null,
     body,
-    null,
-    null,
-    "off",
-    null,
-    providerBody, undefined, undefined, undefined, chatCoreRuntime,
-  ));
+    onStreamComplete: null,
+    apiKey: null,
+    claudeClassifierCompat: "off",
+    onCoherentTerminal: null,
+    providerBody,
+    runtime: chatCoreRuntime
+  }));
   const reader = output.getReader();
   let text = "";
   while (true) {

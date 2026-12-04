@@ -17,7 +17,7 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { COMMANDCODE_MAX_TOKENS } from "../../config/commandcode.js";
 import { stripThinkingSuffix } from "../concerns/thinkingUnified.js";
 import { encodeDataUri, parseDataUri } from "../concerns/image.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
 
 function flattenText(content) {

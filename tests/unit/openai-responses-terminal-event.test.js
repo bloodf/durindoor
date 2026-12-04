@@ -15,14 +15,15 @@ async function runTransform(input) {
   });
 
   const output = stream.pipeThrough(
-    createSSETransformStreamWithLogger(
-      FORMATS.OPENAI_RESPONSES,
-      FORMATS.OPENAI_RESPONSES,
-      "codex",
-      null,
-      null,
-      "gpt-5.5", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime,
-    ),
+    createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI_RESPONSES,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "codex",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gpt-5.5",
+      runtime: chatCoreRuntime
+    }),
   );
 
   const reader = output.getReader();

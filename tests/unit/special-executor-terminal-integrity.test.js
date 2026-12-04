@@ -117,9 +117,19 @@ function compressedCursorFrame(payload) {
 
 async function terminalCount(sseText, format) {
   const terminal = vi.fn();
-  const transform = createPassthroughStreamWithLogger(
-    "test-provider", null, null, "test-model", "conn", {}, null, null, format, terminal,
-   undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createPassthroughStreamWithLogger({
+    provider: "test-provider",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "test-model",
+    connectionId: "conn",
+    body: {},
+    onStreamComplete: null,
+    apiKey: null,
+    targetFormat: format,
+    onCoherentTerminal: terminal,
+    runtime: chatCoreRuntime
+  });
   await new Response(new Response(sseText).body.pipeThrough(transform)).text();
   return terminal.mock.calls.length;
 }

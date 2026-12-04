@@ -1,5 +1,5 @@
 import { ROLE, CLAUDE_BLOCK, GEMINI_FINISH, GEMINI_ROLE, RESPONSES_ITEM, MODEL_FALLBACK } from "../schema/index.js";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { toResponsesUsage } from "../concerns/usage.js";
 
 function n(value) {

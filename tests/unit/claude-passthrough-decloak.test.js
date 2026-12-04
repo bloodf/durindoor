@@ -28,22 +28,22 @@ const runtime = {
 };
 
 async function runPassthrough(toolNameMap, chunks, targetFormat = null, claudeCloaked = true) {
-  const stream = createPassthroughStreamWithLogger(
-    "claude",           // provider
-    null,               // reqLogger
-    toolNameMap,        // toolNameMap
-    "claude-opus-4",    // model
-    "conn-1",           // connectionId
-    {},                 // body
-    null,               // onStreamComplete
-    "sk-ant-oat-test",  // apiKey
+  const stream = createPassthroughStreamWithLogger({
+    provider: "claude",
+    reqLogger: null,
+    toolNameMap,
+    model: "claude-opus-4",
+    connectionId: "conn-1",
+    body: {},
+    onStreamComplete: null,
+    apiKey: "sk-ant-oat-test",
     targetFormat,
-    null,               // onCoherentTerminal
-    null,               // providerBody
+    onCoherentTerminal: null,
+    providerBody: null,
     claudeCloaked,
-    null,               // credentials
+    credentials: null,
     runtime
-  );
+  });
 
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();

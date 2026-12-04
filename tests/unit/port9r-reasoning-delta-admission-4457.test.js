@@ -26,11 +26,18 @@ const sse = (...chunks) => `${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`
 async function runPassthrough(input) {
   let completion = null;
   let summary = null;
-  const transform = createPassthroughStreamWithLogger(
-    "cline", null, null, "m", null, null,
-    (result, _usage, _ttft, detail) => { completion = result; summary = detail; },
-    null, FORMATS.OPENAI,
-    undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createPassthroughStreamWithLogger({
+    provider: "cline",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "m",
+    connectionId: null,
+    body: null,
+    onStreamComplete: (result, _usage, _ttft, detail) => { completion = result; summary = detail; },
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI,
+    runtime: chatCoreRuntime
+  });
   const text = await new Response(new Response(input).body.pipeThrough(transform)).text();
   const deltas = text
     .split("\n")

@@ -125,3 +125,54 @@ describe("stored per-request cost split", () => {
     expect(legacyAccount).toMatchObject({ requests: 1, inputCost: 0, unsplitCost: legacyCost(flatTokens, flat) });
   });
 });
+
+// Reporting, chart and cost-breakdown concerns behind the usageRepo facade.
+describe("usage reporting concerns", () => {
+  it("serves stats and chart totals from the same daily rollups", async () => {
+    const repo = await import("@/lib/db/repos/usageRepo.js");
+    const reporting = await import("@/lib/db/repos/usage/reporting.js");
+    const chart = await import("@/lib/db/repos/usage/chart.js");
+    expect(repo.getUsageStats).toBe(reporting.getUsageStats);
+    expect(db.getUsageStats).toBe(reporting.getUsageStats);
+    expect(repo.getChartData).toBe(chart.getChartData);
+    const stats = await repo.getUsageStats("7d");
+    const buckets = await repo.getChartData("7d");
+    expect(buckets).toHaveLength(7);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.cost, 0)).toBeCloseTo(stats.totalCost, 12);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.tokens, 0)).toBe(stats.totalPromptTokens + stats.totalCompletionTokens);
+    const today = await repo.getChartData("today");
+    const todayStats = await repo.getUsageStats("today");
+    expect(today.reduce((sum, bucket) => sum + bucket.cost, 0)).toBeCloseTo(todayStats.totalCost, 12);
+    expect(todayStats.totalRequests).toBe(3);
+  });
+
+  it("prices an exact unsplit remainder and reports an unpriceable one as not split", async () => {
+    const { applyCostBreakdowns } = await import("@/lib/db/repos/usageRepo.js");
+    const bucket = () => ({
+      rawProvider: "openai", rawModel: "gpt-flat", cost: 1.5,
+      inputCost: 0.5, cachedCost: 0, cacheCreationCost: 0, outputCost: 0, reasoningCost: 0,
+      unsplit: { promptTokens: 1000, completionTokens: 1000, cachedTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0, cost: 1 },
+    });
+    const stats = () => ({ byProvider: { openai: { cost: 1.5 } }, byModel: { m: bucket() }, byAccount: { a: bucket() }, byApiKey: {}, byEndpoint: {} });
+
+    const priced = stats();
+    const lookup = vi.fn(async () => ({ input: 1, output: 3 }));
+    await applyCostBreakdowns(priced, lookup);
+    expect(lookup).toHaveBeenCalledTimes(1); // cached per provider|model
+    for (const entry of [priced.byModel.m, priced.byAccount.a]) {
+      expect(entry.unsplit).toBeUndefined();
+      expect(entry.unsplitCost).toBe(0);
+      expect(entry.inputCost).toBeCloseTo(0.75, 12);
+      expect(entry.outputCost).toBeCloseTo(0.75, 12);
+    }
+    expect(priced.byProvider.openai.inputCost).toBeCloseTo(0.75, 12);
+
+    const unpriced = stats();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await applyCostBreakdowns(unpriced, async () => { throw new Error("pricing offline"); });
+    expect(unpriced.byModel.m).toMatchObject({ inputCost: 0.5, outputCost: 0, unsplitCost: 1 });
+    expect(unpriced.byProvider.openai.unsplitCost).toBe(1);
+    expect(error).toHaveBeenCalledWith("[usage] pricing lookup failed for openai|gpt-flat:", "pricing offline");
+    error.mockRestore();
+  });
+});

@@ -5,9 +5,18 @@ import { createPassthroughStreamWithLogger } from "../../open-sse/utils/stream.j
 import { FORMATS } from "../../open-sse/translator/formats.js";
 
 async function runPassthrough(toolNameMap, chunk) {
-  const stream = createPassthroughStreamWithLogger(
-    "openai", null, toolNameMap, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime
-  );
+  const stream = createPassthroughStreamWithLogger({
+    provider: "openai",
+    reqLogger: null,
+    toolNameMap,
+    model: "gpt-4.1",
+    connectionId: "conn-1",
+    body: {},
+    onStreamComplete: null,
+    apiKey: "sk-test",
+    targetFormat: FORMATS.OPENAI,
+    runtime: chatCoreRuntime
+  });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const encoder = new TextEncoder();

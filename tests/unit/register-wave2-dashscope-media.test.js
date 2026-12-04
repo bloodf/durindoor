@@ -171,12 +171,12 @@ const REGISTRIES = {
 const imageCases = [
   { provider: "alibaba", alias: "ali", registry: alibabaRegistry, kinds: ["llm", "video", "image"], models: ["alibaba/qwen-image-3.0-pro", "ali/qwen-image-2.0"] },
   { provider: "qwen-cloud", alias: "qwc", registry: qwenCloudRegistry, kinds: ["llm", "image", "video"], models: ["qwen-cloud/wan2.7-image-pro", "qwc/z-image-turbo"] },
-  { provider: "qwen-cloud-token-plan", alias: "qct", registry: qwenCloudTokenPlanRegistry, kinds: ["llm", "image", "video"], models: ["qwen-cloud-token-plan/wan2.7-image", "qct/wan2.7-image-pro"] },
+  { provider: "qwen-cloud-token-plan", alias: "qct", registry: qwenCloudTokenPlanRegistry, kinds: ["llm", "image", "video", "tts"], models: ["qwen-cloud-token-plan/wan2.7-image", "qct/wan2.7-image-pro"] },
   { provider: "bailian-coding-plan", alias: "bcp", registry: bailianRegistry, kinds: ["llm", "image", "video"], models: ["bailian-coding-plan/qwen-image-2.0", "bcp/qwen-image-2.0-pro"] },
 ];
 const videoCases = [
   { provider: "qwen-cloud", alias: "qwc", registry: qwenCloudRegistry, kinds: ["llm", "image", "video"], models: ["qwen-cloud/happyhorse-1.1-t2v", "qwc/wan2.7-t2v"] },
-  { provider: "qwen-cloud-token-plan", alias: "qct", registry: qwenCloudTokenPlanRegistry, kinds: ["llm", "image", "video"], models: ["qwen-cloud-token-plan/happyhorse-1.1-t2v", "qct/happyhorse-1.1-t2v"] },
+  { provider: "qwen-cloud-token-plan", alias: "qct", registry: qwenCloudTokenPlanRegistry, kinds: ["llm", "image", "video", "tts"], models: ["qwen-cloud-token-plan/happyhorse-1.1-t2v", "qct/happyhorse-1.1-t2v"] },
   { provider: "bailian-coding-plan", alias: "bcp", registry: bailianRegistry, kinds: ["llm", "image", "video"], models: ["bailian-coding-plan/happyhorse-1.1-t2v", "bcp/happyhorse-1.1-t2v"] },
 ];
 const IMAGE_IDS = imageCases.map((c) => c.provider);

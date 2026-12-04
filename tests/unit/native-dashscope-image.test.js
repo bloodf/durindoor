@@ -134,7 +134,7 @@ describe("registration state", () => {
     }
     expect(alibabaRegistry.serviceKinds).toEqual(["llm", "video", "image"]);
     expect(qwenCloudRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
-    expect(qwenCloudTokenPlanRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
+    expect(qwenCloudTokenPlanRegistry.serviceKinds).toEqual(["llm", "image", "video", "tts"]);
     expect(bailianRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
     for (const [registry, id] of [[alibabaRegistry, "alibaba"], [qwenCloudRegistry, "qwen-cloud"], [qwenCloudTokenPlanRegistry, "qwen-cloud-token-plan"], [bailianRegistry, "bailian-coding-plan"]]) {
       // Each identity keeps its own rows only, and its image rows sit behind the

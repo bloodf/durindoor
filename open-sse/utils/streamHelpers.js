@@ -12,7 +12,7 @@ const sharedEncoder = new TextEncoder();
 // gc/ (Gemini Cloud Code Assist) occasionally prepends terminal control chars
 // (cursor-up, clear-line, carriage-return) to SSE frames before the "data:" prefix,
 // which masks the prefix and causes strict client SSE parsers to crash or hang.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[A-Z\[\]\\^_`])|[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 
 /**

@@ -30,7 +30,7 @@ function terminalUsage(raw) {
 }
 
 // Create log directory for responses (Node.js only)
-import { isFunction, isNumber, isObject, isRecord, isString, isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isRecord, isString, isUndefined } from "../utils/typeChecks.js";
 export function createResponsesLogger(model, logsDir = null) {
   // Skip logging in worker environment (no fs)
   if (!isFunction(fs.mkdirSync)) {

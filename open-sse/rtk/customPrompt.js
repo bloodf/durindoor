@@ -5,7 +5,7 @@
 // and text, so it works whether or not those are enabled.
 
 import { injectSystemPrompt } from "./systemInject.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export function injectCustomPrompt(body, format, text) {
   if (!isString(text) || !text.trim()) return false;

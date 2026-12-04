@@ -1,5 +1,5 @@
 // Port of apply_filter (rtk/src/cmds/system/pipe_cmd.rs) — catch_unwind equivalent
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 // On panic/error: passthrough raw output + warn to stderr
 export function safeApply(fn, text) {
   if (!isFunction(fn)) return text;

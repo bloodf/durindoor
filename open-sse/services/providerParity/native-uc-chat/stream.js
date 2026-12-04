@@ -17,7 +17,7 @@
 // non-JSON keepalive; error events carry their code; upstream text in an
 // error event is capped at 300 characters (source) and redacted by the caller.
 import { Buffer } from "node:buffer";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { UC_MAX_CARRY_BYTES } from "./config.js";
 
 export const UC_FRAME_TYPES = Object.freeze({

@@ -24,6 +24,23 @@ describe("Kiro external_idp (CLIProxyAPI) import and refresh", () => {
     global.fetch = originalFetch;
   });
 
+  it("keeps the app module as an identity facade over the core helpers", async () => {
+    const core = await import("../../open-sse/services/kiroExternalIdp.js");
+    const facade = await import("../../src/lib/oauth/kiroExternalIdp.js");
+
+    expect(Object.keys(core).sort()).toEqual([
+      "buildExternalIdpRefreshParams",
+      "decodeJwtPayload",
+      "normalizeKiroExternalIdpAuth",
+      "normalizeScope",
+      "validateMicrosoftTokenEndpoint",
+    ]);
+    expect(Object.keys(facade).sort()).toEqual(Object.keys(core).sort());
+    for (const name of Object.keys(core)) {
+      expect(facade[name], name).toBe(core[name]);
+    }
+  });
+
   it("refreshes Microsoft external_idp tokens with form-encoded OAuth body", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

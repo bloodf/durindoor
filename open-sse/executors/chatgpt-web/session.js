@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tlsFetchChatGpt as tlsFetchChatGptRaw } from "../../services/chatgptTlsClient.js";
 import { __resetChatGptImageCacheForTesting } from "../../services/chatgptImageCache.js";
-import { buildNextAuthSessionCookie, mergeRefreshedCookie } from "../../../src/lib/providers/webCookieAuth.js";
+import { buildNextAuthSessionCookie, mergeRefreshedCookie } from "../../utils/webCookieAuth.js";
 import { sha3_512Hex } from "../../utils/sha3-512.js";
 import { buildPrekeyConfig } from "./sentinel-prekey.js";
 

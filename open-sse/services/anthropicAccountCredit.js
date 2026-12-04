@@ -9,7 +9,7 @@
 //    YYYY-MM-DD at HH:MM UTC."
 // It also accepts the `claude` provider identity. The stated reset is the
 // authoritative end of the pause; `parseAnthropicRegainAccessResetMs` reads it.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const CREDIT_PHRASES = Object.freeze([
   "your credit balance is too low",

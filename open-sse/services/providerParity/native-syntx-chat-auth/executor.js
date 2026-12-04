@@ -23,7 +23,9 @@
 //     marker `claudeRequestScoped` (read by chatCore/providerDispatch.js,
 //     singleModel/postProcess.js, transientBackendRetry.js and combo.js), so
 //     auth refresh, account fallback, the outer transient retry and combo
-//     fallback do not send the turn again. Failures proven before generate,
+//     fallback do not send the turn again. An abort once generate may have
+//     been sent (caller or combo member deadline) is still thrown as an
+//     AbortError, but carries the same marker. Failures proven before generate,
 //     and generate 401/403/429/other 4xx refusals, do not carry it;
 //   - a turn that completes with no text and no tool call is an accepted
 //     failure (502 syntx_empty_output), not an empty 200 the gateway would
@@ -263,6 +265,12 @@ export class SyntxChatExecutor extends BaseExecutor {
       if (signal?.aborted) throw requestAbortError(signal.reason);
       return deadline.aborted ? { status: 504, code: "syntx_timeout", message: SYNTX_MESSAGES.timeout } : null;
     };
+    // A caller or combo-deadline abort once generate may have been sent: still an
+    // abort (same 499 accounting), but request-terminal, so no layer replays the turn.
+    const scopedAbort = (acceptedTurn) => Object.assign(new DOMException("Provider request aborted", "AbortError"), {
+      claudeRequestScoped: true,
+      acceptedTurn,
+    });
 
     // 1. chat_uuid
     let chatUuid = session.chatUuid;
@@ -313,6 +321,9 @@ export class SyntxChatExecutor extends BaseExecutor {
       if (session.isolated || session.wantContinue) text = str(bodyObj.syntx_history_prompt) || SYNTX_FILE_COMPACT_PROMPT;
     }
     if (!text) return fail({ status: 400, code: "syntx_empty_request", message: SYNTX_MESSAGES.empty });
+    // Last pre-submit point: an abort or deadline here has sent nothing billable.
+    const preSubmitTimeout = abortedOrNull();
+    if (preSubmitTimeout) return fail(preSubmitTimeout);
 
     // 3. generate (the one quota-bearing send; never repeated)
     const emptyClientTools = Array.isArray(bodyObj.tools) && bodyObj.tools.length === 0;
@@ -332,7 +343,7 @@ export class SyntxChatExecutor extends BaseExecutor {
       generateResponse = await billed(await sender.sendRequest(ctx.url, init, proxyOptions,
         this.fetchImpl ? { transport: (options) => this.fetchImpl(ctx.url, { ...init, ...options, redirect: "error" }) } : {}));
     } catch (error) {
-      if (signal?.aborted) throw requestAbortError(signal.reason);
+      if (signal?.aborted) throw scopedAbort({ state: "uncertain", outcome: "aborted" });
       const timedOut = deadline.aborted || sender.timeoutReason;
       log?.warn?.("SYNTX", `generate ${timedOut ? "timed out" : "failed"}`);
       return fail({ status: timedOut ? 504 : 502, code: "syntx_generate_uncertain", message: SYNTX_MESSAGES.generateUncertain },
@@ -358,6 +369,9 @@ export class SyntxChatExecutor extends BaseExecutor {
     }
     this.sessions.markGeneratePosted(chatUuid);
     const accepted = (outcome) => ({ state: "accepted", outcome });
+    // A late generate answer (a transport that ignored the abort) opens no stream.
+    if (signal?.aborted) throw scopedAbort(accepted("aborted"));
+    if (deadline.aborted) return fail({ status: 504, code: "syntx_timeout", message: SYNTX_MESSAGES.timeout }, accepted("timeout"));
 
     // 4. stream_url (no auth header, as in the source)
     const turnAbort = new AbortController();
@@ -366,7 +380,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     try {
       upstream = await this.openStream(streamUrl, streamSignal, proxyOptions);
     } catch {
-      if (signal?.aborted) throw requestAbortError(signal.reason);
+      if (signal?.aborted) throw scopedAbort(accepted("aborted"));
       const timedOut = abortedOrNull();
       return fail(timedOut ?? { status: 502, code: "syntx_stream_failed", message: SYNTX_MESSAGES.streamFailed }, accepted("stream-open-failed"));
     }
@@ -385,7 +399,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     if (hasTools || !input.stream) {
       const read = await readSyntxSse(upstream, readOptions);
       if (read.outcome !== "complete") {
-        if (read.outcome === "aborted" && signal?.aborted) throw requestAbortError(signal.reason);
+        if (read.outcome === "aborted" && signal?.aborted) throw scopedAbort(accepted("aborted"));
         log?.warn?.("SYNTX", `stream ${read.outcome}`);
         return fail(readFailure(read), accepted(read.outcome));
       }
@@ -403,7 +417,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     const turn = readSyntxSse(upstream, { ...readOptions, signal: streamSignal, onDelta: (delta) => hub.push(delta) });
     const first = await Promise.race([hub.ready.then(() => null), turn]);
     if (first && !hub.hasOutput && first.outcome !== "complete") {
-      if (first.outcome === "aborted" && signal?.aborted) throw requestAbortError(signal.reason);
+      if (first.outcome === "aborted" && signal?.aborted) throw scopedAbort(accepted("aborted"));
       log?.warn?.("SYNTX", `stream ${first.outcome}`);
       return fail(readFailure(first), accepted(first.outcome));
     }

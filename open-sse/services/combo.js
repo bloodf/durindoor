@@ -1397,6 +1397,21 @@ export async function planComboRequest(options) {
   return planComboModels(options, PLANNING_HELPERS);
 }
 
+// SYNTX can accept a paid generate before a member deadline fires. Its executor
+// marks an abort after that send as request-scoped, so the combo waits for the
+// cancelled attempt to settle, bounded for a transport that ignores the abort.
+const SYNTX_CANCELLATION_SETTLE_MS = 5000;
+
+/** A deadline that left a SYNTX turn unsettled or possibly accepted: terminal, never replayed. */
+function comboDeadlineOutcomeUnknownResponse(comboTimeoutMs) {
+  const response = errorResponse(
+    HTTP_STATUS.GATEWAY_TIMEOUT,
+    `Combo member deadline (${comboTimeoutMs}ms) expired after the provider may have accepted the request; it was not retried`
+  );
+  response.claudeRequestScoped = true;
+  return response;
+}
+
 export async function handleComboChat({
   body,
   models,
@@ -1532,6 +1547,25 @@ export async function handleComboChat({
             timeoutTimer = setTimeout(() => attemptController.abort(), comboTimeoutMs);
             return await dispatch(attemptBody, modelStr, attemptSignal);
           }
+          if (resolveProviderId(splitModelString(modelStr).provider) === "syntx") {
+            let settleTimer = null;
+            const unsettled = new Promise((resolve) => {
+              timeoutTimer = setTimeout(() => {
+                attemptController.abort();
+                settleTimer = setTimeout(() => resolve(null), SYNTX_CANCELLATION_SETTLE_MS);
+              }, comboTimeoutMs);
+            });
+            const pending = dispatch(attemptBody, modelStr, attemptSignal);
+            try {
+              const settled = await Promise.race([pending, unsettled]);
+              if (settled !== null) return settled;
+              pending.catch(() => {});
+              log.warn("COMBO", `Model ${modelStr} did not settle after its ${comboTimeoutMs}ms deadline; not retrying`);
+              return comboDeadlineOutcomeUnknownResponse(comboTimeoutMs);
+            } finally {
+              if (settleTimer) clearTimeout(settleTimer);
+            }
+          }
           return await Promise.race([
             dispatch(attemptBody, modelStr, attemptSignal),
             new Promise((_, reject) => {
@@ -1565,6 +1599,13 @@ export async function handleComboChat({
         return finishMember(result);
       }
 
+      // A deadline abort after a request-scoped send (SYNTX paid generate) is
+      // terminal: the provider may have accepted the turn, so no next member.
+      if (result?.status === 499 && attemptSignal?.aborted && result.claudeRequestScoped === true && !signal?.aborted) {
+        releaseFailedAffinity(modelStr, i);
+        log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms after a request-scoped send; not retrying`);
+        return finishMember(comboDeadlineOutcomeUnknownResponse(comboTimeoutMs));
+      }
       // A timed-out attempt may return a 499 Response; treat it as a deadline miss
       // rather than a genuine failure and fall back to the next model.
       if (result?.status === 499 && attemptSignal?.aborted) {

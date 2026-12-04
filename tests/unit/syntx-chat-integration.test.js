@@ -104,7 +104,7 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     if (target.origin !== SYNTX || !account) throw new Error(`closed boundary: unexpected ${target.origin}${target.pathname}`);
     const step = plan[account] ?? {};
     if (target.pathname === "/api/v1/chats") return step.chat ? step.chat() : Response.json({ uuid: `synthetic-chat-${account}` });
-    if (target.pathname === "/api/v1/llm/generate") return step.generate ? step.generate() : Response.json({ stream_url: `${SSE}/stream/${account}` });
+    if (target.pathname === "/api/v1/llm/generate") return step.generate ? step.generate(init) : Response.json({ stream_url: `${SSE}/stream/${account}` });
     throw new Error(`closed boundary: unexpected ${target.pathname}`);
   }
   const generates = () => calls.filter((call) => call.pathname === "/api/v1/llm/generate");
@@ -230,6 +230,57 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     plan.a = { chat: () => new Response("down", { status: 502 }) };
     plan.b = { chat: () => new Response("down", { status: 502 }) };
     const { response, text } = await send();
+    expect(response.status).toBe(200);
+    expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
+    expect(generates()).toEqual([]);
+    expect(openaiCalls()).toHaveLength(1);
+  }, 60000);
+  /**
+   * Combo member deadline (comboStrategies[combo].timeoutMs). The fixture's generate is
+   * delayed past the deadline, so the paid send is in flight when the combo aborts the
+   * member. Before the fix the combo raced the member and moved straight to the next
+   * member after the deadline, while SYNTX could still accept the first generate.
+   */
+  const MEMBER_DEADLINE_MS = 200;
+  const GENERATE_DELAY_MS = 600;
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function useMemberDeadline() {
+    const { updateSettings } = await import("../../src/lib/db/repos/settingsRepo.js");
+    await updateSettings({ comboStrategies: { [COMBO]: { timeoutMs: MEMBER_DEADLINE_MS } } });
+  }
+  it.each([
+    ["a transport that ignores the abort", () => delay(GENERATE_DELAY_MS).then(() => Response.json({ stream_url: `${SSE}/stream/a` }))],
+    ["a transport that honors the abort", (init) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(Response.json({ stream_url: `${SSE}/stream/a` })), GENERATE_DELAY_MS);
+      init.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("synthetic abort", "AbortError")); }, { once: true });
+    })],
+    // Bounded cleanup: the combo stops waiting for a send that never settles.
+    ["a transport that never settles", () => new Promise(() => {})],
+  ])("combo deadline after the paid generate was sent (%s) ends the turn without sibling or next member", async (_label, generate) => {
+    await useMemberDeadline();
+    plan.a = { generate };
+    const started = Date.now();
+    const { response, text } = await send();
+    // Let the delayed generate land; nothing may be sent after it.
+    await delay(GENERATE_DELAY_MS + 100);
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(504);
+    expect(Date.now() - started).toBeLessThan(10000);
+    expectSingleAcceptedTurn(text);
+    expect(calls.map((call) => `${call.origin}${call.pathname}:${call.account}`)).toEqual([
+      `${SYNTX}/api/v1/chats:a`,
+      `${SYNTX}/api/v1/llm/generate:a`,
+    ]);
+    // No output reached the gateway, so the failure is not reported as partial output.
+    expect(response.upstreamPartialOutput).not.toBe(true);
+    expect(text).not.toContain("Request aborted");
+  }, 60000);
+
+  it("positive control: a combo deadline before generate still falls to the next member", async () => {
+    await useMemberDeadline();
+    plan.a = { chat: () => delay(GENERATE_DELAY_MS).then(() => Response.json({ uuid: "synthetic-chat-late" })) };
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS + 100);
     expect(response.status).toBe(200);
     expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
     expect(generates()).toEqual([]);

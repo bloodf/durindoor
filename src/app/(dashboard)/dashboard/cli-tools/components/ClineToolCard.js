@@ -12,6 +12,26 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
+
+const SETTINGS_URL = "/api/cli-tools/cline-settings";
+// The card has always parsed every response, including empty 204/205 ones, and surfaced parse errors.
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Send a settings change. Resolves to null on success, or to the label to show for an
+ * HTTP rejection. Network and parse failures throw, and so does a JSON `null` error body.
+ */
+async function sendSettings(send, fallback) {
+  try {
+    await send();
+    return null;
+  } catch (error) {
+    // Only HTTP rejections from the shared client carry a parsed `body`.
+    if (!Object.hasOwn(error, "body")) throw error;
+    return error.body.error || fallback;
+  }
+}
 
 export default function ClineToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
   const [status, setStatus] = useState(initialStatus || null);
@@ -63,11 +83,10 @@ export default function ClineToolCard({ tool, isExpanded, onToggle, baseUrl, api
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/cli-tools/cline-settings");
-      const data = await res.json();
-      setStatus(data);
+      setStatus(await api.get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
     } catch (error) {
-      setStatus({ installed: false, error: error.message });
+      // A non-OK response with readable JSON is still the status payload.
+      setStatus(Object.hasOwn(error, "body") ? error.body : { installed: false, error: error.message });
     } finally {
       setChecking(false);
     }
@@ -81,17 +100,15 @@ export default function ClineToolCard({ tool, isExpanded, onToggle, baseUrl, api
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
-      const res = await fetch("/api/cli-tools/cline-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, model: selectedModel }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const rejection = await sendSettings(
+        () => api.post(SETTINGS_URL, { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, model: selectedModel }, STRICT_JSON),
+        "Failed to apply settings",
+      );
+      if (rejection === null) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to apply settings" });
+        setMessage({ type: "error", text: rejection });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });
@@ -104,14 +121,16 @@ export default function ClineToolCard({ tool, isExpanded, onToggle, baseUrl, api
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/cline-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const rejection = await sendSettings(
+        () => api.del(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }),
+        "Failed to reset settings",
+      );
+      if (rejection === null) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         checkStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to reset settings" });
+        setMessage({ type: "error", text: rejection });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });

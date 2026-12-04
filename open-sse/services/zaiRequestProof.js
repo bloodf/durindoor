@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const proofKeys = ["captcha_verify_param", "captchaVerifyParam", "zaiCaptchaVerifyParam"];
 const REDACTED = "[REDACTED]";

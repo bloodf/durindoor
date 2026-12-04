@@ -12,7 +12,7 @@
 import { parseResetTime, toFiniteNumber, fetchTextWithTimeout } from "./shared.js";
 import { buildKimiHeaders } from "../../config/appConstants.js";
 import { KIMI_CODING_USAGE_URL, KIMI_PLANS } from "../../providers/shared.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 const QUOTA_PAGE = "https://www.kimi.com/membership/subscription?tab=quota";
 const PRICING_PAGE = "https://www.kimi.com/membership/pricing?from=server_k3_error";

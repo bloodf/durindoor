@@ -1,6 +1,6 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { U } from "./shared.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 export function formatNanUsage(report) {
   const unavailable = { plan: "NaN", message: "NaN quota unavailable: missing or invalid model counters" };

@@ -1,7 +1,7 @@
 // Adapted from decolua/9router open-sse/services/usage/tokenrouter.js (MIT),
 // frozen source c088ba7e1175b425f30e14227781aa80c750d719. Public activation is separate.
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
-import { isBoolean, isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isString } from "../../utils/typeChecks.js";
 
 const BASE = "https://api.tokenrouter.com/api/management";
 const unavailable = (message) => ({ plan: "TokenRouter", quotas: {}, message });

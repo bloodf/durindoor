@@ -14,7 +14,7 @@
  * trailing dots are rejected, so no segment can traverse or escape its path
  * position.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // One path-safe segment: alphanumeric start, then word characters, hyphens
 // and single interior dots.

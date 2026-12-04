@@ -24,7 +24,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { sniffImageFormat } from "../../../handlers/imageProviders/outputFormat.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SENSENOVA_IMAGE_MAX_N, SENSENOVA_IMAGE_MODELS, SENSENOVA_IMAGE_ORIGIN, SENSENOVA_IMAGE_SIZES, SENSENOVA_IMAGE_URL,

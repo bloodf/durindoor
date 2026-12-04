@@ -8,7 +8,7 @@
  * failure and an error envelope are separate cases and never match here.
  * The non-stream equivalent lives in the combo empty-body check.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 import { CLAUDE_STOP, GEMINI_CONTENT_FILTER_FINISH_REASONS, OPENAI_FINISH } from "../translator/schema/finishReasons.js";
 
 function nonEmptyString(value) {

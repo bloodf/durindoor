@@ -15,7 +15,6 @@ import {
   isUpdaterStatusCurrent,
   isUpdaterSuccess,
 } from "@/shared/utils/updaterStatus";
-import api from "@/shared/utils/api";
 import { isBrowser } from "../utils/typeChecks.js";
 
 /**
@@ -259,8 +258,9 @@ export default function UpdatePanel({
       if (remaining <= 0) {
         clearInterval(countdownRef.current);
         countdownRef.current = null;
-        // Best effort: the server may exit before replying, so every rejection is ignored.
-        api.post("/api/version/shutdown", undefined, { defaultHeaders: false }).catch(() => {});
+        // Raw fire-and-forget POST: the server may exit before replying, so the reply body is
+        // never read and every rejection is ignored; the stopped surface does not wait on it.
+        fetch("/api/version/shutdown", { method: "POST" }).catch(() => {});
         setIsDisconnected(true);
       }
     }, 1000);

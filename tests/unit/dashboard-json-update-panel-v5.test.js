@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 /**
  * Behavioral contract for the update panel's dashboard HTTP calls (#2305).
- * The manual shutdown goes through the shared JSON client; the update POST stays on raw fetch
- * because it reads the response `Date` header, as do the status poll and readiness probe.
+ * The manual shutdown stays a bare fire-and-forget raw fetch whose reply is never read (parity with
+ * 0b27c4d28); the update POST stays on raw fetch because it reads the response `Date` header, as do
+ * the status poll and readiness probe.
  */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UpdatePanel from "../../src/shared/components/UpdatePanel.js";
-import api from "../../src/shared/utils/api.js";
 import { UPDATER_CONFIG } from "../../src/shared/constants/config";
 import { getUpdaterStatusUrl } from "../../src/shared/utils/updaterStatus.js";
 
@@ -89,16 +89,17 @@ afterEach(async () => {
 });
 
 describe("manual shutdown", () => {
-  it("posts once through the shared client with no headers or body, only after the countdown", async () => {
-    const post = vi.spyOn(api, "post");
-    const fetchMock = stubFetch({ [SHUTDOWN_URL]: [jsonReply({ success: true })] });
+  it("posts once as a bare raw POST with no headers or body, only after the countdown", async () => {
+    const shutdownReply = jsonReply({ success: true });
+    const fetchMock = stubFetch({ [SHUTDOWN_URL]: [shutdownReply] });
     await startShutdown();
     await advance(COUNTDOWN_MS - 1);
     expect(fetchMock).not.toHaveBeenCalled();
 
     await advance(1);
-    expect(post.mock.calls).toEqual([[SHUTDOWN_URL, undefined, { defaultHeaders: false }]]);
     expect(fetchMock.mock.calls).toStrictEqual([[SHUTDOWN_URL, { method: "POST" }]]);
+    expect(shutdownReply.json).not.toHaveBeenCalled();
+    expect(shutdownReply.bodyUsed).toBe(false);
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${INSTALL_CMD} && ${UPDATER_CONFIG.npmPackageName}`);
     expect(button("Reload Page")).toBeDefined();
 
@@ -128,6 +129,53 @@ describe("manual shutdown", () => {
     await startShutdown();
     await advance(COUNTDOWN_MS);
     expect(button("Reload Page")).toBeDefined();
+  });
+
+  it("never reads a reply whose body never settles and shows the stopped surface immediately", async () => {
+    let pulls = 0;
+    // highWaterMark 0: the stream is pulled only when something actually reads the body.
+    const neverEnding = new ReadableStream(
+      { pull: () => { pulls += 1; return new Promise(() => {}); } },
+      { highWaterMark: 0 },
+    );
+    const shutdownReply = reply(neverEnding, 200, { "Content-Type": "application/json" });
+    vi.spyOn(shutdownReply, "text");
+    vi.spyOn(shutdownReply, "arrayBuffer");
+    const fetchMock = stubFetch({ [SHUTDOWN_URL]: [shutdownReply] });
+    await startShutdown();
+    await advance(COUNTDOWN_MS);
+
+    expect(button("Reload Page")).toBeDefined();
+    expect(host.textContent).toContain("Server stopped. Paste the command into a terminal to install.");
+    expect(host.querySelector('[role="status"]').textContent).toBe("Server stopped");
+    expect(fetchMock.mock.calls).toStrictEqual([[SHUTDOWN_URL, { method: "POST" }]]);
+    expect(shutdownReply.json).not.toHaveBeenCalled();
+    expect(shutdownReply.text).not.toHaveBeenCalled();
+    expect(shutdownReply.arrayBuffer).not.toHaveBeenCalled();
+    expect(shutdownReply.bodyUsed).toBe(false);
+    expect(pulls).toBe(0);
+
+    await advance(COUNTDOWN_MS * 2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(pulls).toBe(0);
+  });
+
+  it("swallows a rejected shutdown without an unhandled rejection or a second send", async () => {
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const fetchMock = stubFetch({ [SHUTDOWN_URL]: [new TypeError("Failed to fetch")] });
+      await startShutdown();
+      await advance(COUNTDOWN_MS);
+      expect(button("Reload Page")).toBeDefined();
+      expect(alertText()).toBeNull();
+      await advance(COUNTDOWN_MS);
+      expect(fetchMock.mock.calls).toStrictEqual([[SHUTDOWN_URL, { method: "POST" }]]);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 
   it("sends nothing when the panel unmounts during the countdown", async () => {

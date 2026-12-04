@@ -8,6 +8,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import { USAGE_PERIOD_OPTIONS } from "@/lib/usagePeriods.js";
 import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle } from "@/shared/components/chartTooltip";
+import { get } from "@/shared/utils/api.js";
 
 export const formatBytes = (value) => { const n = Number(value) || 0; return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`; };
 const number = (value) => new Intl.NumberFormat().format(Number(value) || 0);
@@ -28,6 +29,8 @@ export default function SaverWidgets({ renderSections, period: periodProp, setPe
     if (!enabled) return undefined;
     setLoading(true); setError("");
     let active = true;
+    // The metrics feed stays a raw EventSource: it is a server-sent event
+    // stream, not a JSON request, so the shared JSON client does not apply.
     const stream = new EventSource(`/api/token-saver/stream?period=${period}`);
     stream.onerror = () => { if (!active) return; setLoading(false); setError("Token Saver stream is unavailable. Retry to reconnect."); };
     stream.onmessage = (event) => {
@@ -40,7 +43,23 @@ export default function SaverWidgets({ renderSections, period: periodProp, setPe
   useEffect(() => {
     if (!enabled) return undefined;
     const abort = new AbortController();
-    fetch("/api/headroom/status", { headers: { "Cache-Control": "no-store" }, signal: abort.signal }).then((res) => res.ok ? res.json() : null).then((data) => { if (!abort.signal.aborted) setDiagnostic(data?.ok === false ? data.diagnostic : null); }).catch(() => {});
+    // Same-origin JSON read of the Headroom setup status. defaultHeaders keeps
+    // the JSON Content-Type off this request, skipErrorBody keeps the old
+    // "read the payload only on a 2xx" branch, and strictSuccessJson with
+    // parseEmptyJson keep a malformed or empty 2xx body an error rather than
+    // an empty default.
+    get("/api/headroom/status", { headers: { "Cache-Control": "no-store" }, signal: abort.signal, defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true })
+      .then((data) => { if (!abort.signal.aborted) setDiagnostic(data?.ok === false ? data.diagnostic : null); })
+      .catch((error) => {
+        // Cancellation is not a failure: the effect was torn down, so the
+        // last diagnostic stays and nothing is reported.
+        if (abort.signal.aborted || error?.name === "AbortError") return;
+        // An HTTP failure carries a status and no body: the old branch read
+        // the payload only on a 2xx, so the card is cleared without it.
+        if (error?.status !== undefined) { setDiagnostic(null); return; }
+        // A transport failure or a malformed/empty body leaves the card as it
+        // was instead of pretending the setup check succeeded.
+      });
     return () => abort.abort();
   }, [enabled]);
   const rtk = stats?.rtk || {};

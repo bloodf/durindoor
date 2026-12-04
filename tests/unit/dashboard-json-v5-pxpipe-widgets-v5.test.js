@@ -1,0 +1,268 @@
+// @vitest-environment happy-dom
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import PxpipeWidgets from "@/shared/ui/v5/dashboards/PxpipeWidgets.jsx";
+
+vi.mock("@/shared/ui/v5/motion/MotionIcon.jsx", () => ({ default: () => null }));
+vi.mock("recharts", () => {
+  const group = ({ children }) => React.createElement("div", null, children);
+  const leaf = () => null;
+  return {
+    AreaChart: group, Area: leaf, XAxis: leaf, YAxis: leaf, CartesianGrid: leaf,
+    Tooltip: leaf, ResponsiveContainer: group, Legend: leaf, BarChart: group,
+    Bar: leaf, LineChart: group, Line: leaf,
+  };
+});
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const STATUS_URL = "/api/pxpipe/status";
+const STATS_URL = "/api/pxpipe/stats";
+const LOGS_URL = "/api/pxpipe/logs?limit=50";
+const HEALTH_URL = "/api/pxpipe/health";
+
+/** Minimal same-origin response double: `json` can be overridden to fail. */
+const response = (body, { status = 200, json } = {}) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  statusText: "",
+  headers: new Headers(),
+  json: json ?? (async () => body),
+});
+
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
+const windowPayload = (requests) => ({
+  timeline: [], recent: [],
+  windows: {
+    last7d: {
+      requests, compressed: 0, bypassed: 0, tokensBeforeEst: 0, tokensAfterEst: 0,
+      tokensSavedEst: 0, savedPct: 0, imagesGenerated: 0, avgCompressionMs: 0, errors: 0,
+    },
+  },
+});
+
+/**
+ * Transport double for the widget's own requests.
+ *
+ * Every request parks on a gate so the test decides when a batch lands, the
+ * handler is told which batch it answers (the n-th request of a URL belongs to
+ * batch n), and an aborted signal rejects with the abort reason the way a
+ * real fetch does.
+ */
+function createTransport(handlers = {}) {
+  const calls = [];
+  const gates = new Map();
+  const fetchMock = vi.fn((url, options = {}) => new Promise((resolve, reject) => {
+    const key = String(url);
+    calls.push({ url: key, options });
+    const batch = gates.get(key)?.length ?? 0;
+    const gate = deferred();
+    gates.set(key, [...(gates.get(key) ?? []), gate]);
+    const signal = options?.signal;
+    const onAbort = () => reject(signal?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    gate.promise.then(
+      (value) => { signal?.removeEventListener?.("abort", onAbort); resolve(value); },
+      (error) => { signal?.removeEventListener?.("abort", onAbort); reject(error); },
+    );
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  return {
+    fetchMock,
+    callsFor: (url) => calls.filter((call) => call.url === url),
+    /** Release one request per URL of the given batch and let React settle. */
+    async release(batch = 0) {
+      for (const [url, list] of gates) {
+        const gate = list[batch];
+        const handler = handlers[url];
+        if (!gate || !handler) continue;
+        gate.resolve(await handler(batch));
+      }
+      await flush();
+    },
+  };
+}
+
+let root;
+let container;
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+  });
+}
+
+async function render(props = {}) {
+  if (!root) {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  }
+  await act(async () => root.render(React.createElement(PxpipeWidgets, props)));
+  await flush();
+}
+
+afterEach(async () => {
+  if (root) await act(async () => root.unmount());
+  container?.remove();
+  root = null;
+  container = null;
+  vi.unstubAllGlobals();
+});
+
+describe("PXPIPE dashboard JSON flows", () => {
+  it("reads the four PXPIPE resources over the shared JSON client and renders the parsed payloads", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true, version: "2.1.0" }),
+      [STATS_URL]: () => response({
+        timeline: [{ date: "2026-12-01", tokensSavedEst: 600 }],
+        recent: [{
+          id: "ev-1", ts: "2026-12-01T10:00:00.000Z", provider: "openai", model: "gpt-5",
+          applied: true, tokensBeforeEst: 900, tokensAfterEst: 300, tokensSavedEst: 600,
+          savedPct: 67, durationMs: 12, imageCount: 2,
+        }],
+        windows: {
+          last7d: {
+            requests: 4321, compressed: 21, bypassed: 3, tokensBeforeEst: 900,
+            tokensAfterEst: 300, tokensSavedEst: 600, savedPct: 67, imagesGenerated: 4,
+            avgCompressionMs: 12, errors: 0,
+          },
+        },
+      }),
+      [LOGS_URL]: () => response({ events: [{
+        id: "ev-1", ts: "2026-12-01T10:00:00.000Z", provider: "openai", model: "gpt-5",
+        applied: true, tokensBeforeEst: 900, tokensAfterEst: 300, tokensSavedEst: 600,
+        savedPct: 67, durationMs: 12, imageCount: 2,
+      }] }),
+      [HEALTH_URL]: () => response({ healthy: true, checks: [] }),
+    });
+    await render();
+    expect(container.textContent).toContain("Loading PXPIPE");
+
+    await transport.release(0);
+
+    // The reads keep their original wire shape: no default JSON content type,
+    // no body on the probe, and the query string of the event log.
+    const stats = transport.callsFor(STATS_URL)[0];
+    expect(Object.keys(stats.options).sort()).toEqual(["signal"]);
+    expect(stats.options.headers).toBeUndefined();
+    const logs = transport.callsFor(LOGS_URL)[0];
+    expect(Object.keys(logs.options).sort()).toEqual(["signal"]);
+    expect(logs.options.headers).toBeUndefined();
+    const health = transport.callsFor(HEALTH_URL)[0];
+    expect(Object.keys(health.options).sort()).toEqual(["method", "signal"]);
+    expect(health.options.method).toBe("POST");
+    expect(health.options.body).toBeUndefined();
+    expect(health.options.headers).toBeUndefined();
+
+    expect(container.textContent).not.toContain("Loading PXPIPE");
+    expect(container.textContent).not.toContain("could not be refreshed");
+    expect(container.textContent).toContain("4,321");
+    expect(container.textContent).toContain("Healthy");
+    expect(container.textContent).toContain("openai/gpt-5");
+    expect(container.textContent).toContain("compressed 2 img");
+  });
+
+  it("keeps one failure label per resource and never renders the rejected payload", async () => {
+    const statsJson = vi.fn(async () => ({ error: "pxpipe offline" }));
+    const logsJson = vi.fn(async () => ({ error: "pxpipe offline" }));
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(null, { status: 503, json: statsJson }),
+      [LOGS_URL]: () => response(null, { status: 503, json: logsJson }),
+      [HEALTH_URL]: () => response(null, { status: 503 }),
+    });
+    await render();
+    await transport.release(0);
+
+    expect(container.textContent).toContain("PXPIPE stats could not be refreshed.");
+    expect(container.textContent).toContain("PXPIPE events could not be refreshed.");
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("pxpipe offline");
+    // A failed resource stays unknown instead of claiming an empty result.
+    expect(container.textContent).not.toContain("No estimated savings recorded");
+    expect(container.textContent).not.toContain("No transform events yet");
+    expect(container.textContent).toContain("Running");
+    // A failed read is rejected on its status alone, so the body stays unread.
+    expect(statsJson).not.toHaveBeenCalled();
+    expect(logsJson).not.toHaveBeenCalled();
+  });
+
+  it("treats malformed, null and empty bodies as refresh failures instead of empty successes", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(null, { json: async () => { throw new SyntaxError("Unexpected token"); } }),
+      [LOGS_URL]: () => response(null, { json: async () => null }),
+      [HEALTH_URL]: () => response(null, { status: 204, json: async () => null }),
+    });
+    await render();
+    await transport.release(0);
+
+    expect(container.textContent).toContain("PXPIPE stats could not be refreshed.");
+    expect(container.textContent).toContain("PXPIPE events could not be refreshed.");
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("No estimated savings recorded");
+    expect(container.textContent).not.toContain("No transform events yet");
+  });
+
+  it("recovers a failed resource on retry and clears its failure label", async () => {
+    let healthFailing = true;
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(windowPayload(10)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response({ healthy: true, checks: [] }, { status: healthFailing ? 503 : 200 }),
+    });
+    await render();
+    await transport.release(0);
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("Healthy");
+
+    healthFailing = false;
+    const retry = [...container.querySelectorAll("button")]
+      .find((button) => button.textContent.includes("Retry PXPIPE status"));
+    expect(retry).toBeTruthy();
+    await act(async () => retry.click());
+    await flush();
+    await transport.release(1);
+
+    expect(container.textContent).not.toContain("could not be refreshed");
+    expect(container.textContent).toContain("Healthy");
+  });
+
+  it("drops a cancelled batch instead of reporting a false outage or stale records", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: (batch) => response({ installed: true, running: true, version: batch === 0 ? "stale-1" : "fresh-2" }),
+      [STATS_URL]: (batch) => response(windowPayload(batch === 0 ? 9999 : 4321)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response({ healthy: true, checks: [] }),
+    });
+    await render();
+    const firstSignal = transport.callsFor(STATS_URL)[0].options.signal;
+    expect(firstSignal.aborted).toBe(false);
+
+    // Disabling the widget cancels the in-flight batch.
+    await render({ enabled: false });
+    expect(firstSignal.aborted).toBe(true);
+    await transport.release(0);
+
+    // The cancelled batch neither reports an outage nor lands its records.
+    await render({ enabled: true });
+    expect(container.textContent).toContain("Loading PXPIPE");
+    expect(container.textContent).not.toContain("could not be refreshed");
+
+    await transport.release(1);
+    expect(container.textContent).toContain("4,321");
+    expect(container.textContent).not.toContain("9,999");
+    expect(container.textContent).toContain("vfresh-2");
+    expect(container.textContent).not.toContain("vstale-1");
+  });
+});

@@ -24,7 +24,7 @@ import { Buffer } from "node:buffer";
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { guardedProbeFetch } from "../../../utils/outboundUrlGuard.js";
-import { fetchPublic, isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { fetchPublic, isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {

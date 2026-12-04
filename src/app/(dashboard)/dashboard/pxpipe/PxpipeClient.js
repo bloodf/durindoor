@@ -22,6 +22,7 @@ import Pagination from "@/shared/ui/components/Pagination.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
+import api from "@/shared/utils/api";
 import { formatPxpipeEvent, fmtTokens, PXPIPE_REASON_LABELS as REASON_LABELS } from "./formatPxpipeEvent.js";
 import { getPxpipeStatusView, fetchPxpipeStatus } from "./pxpipeStatus.js";
 
@@ -89,6 +90,25 @@ SummaryCard.propTypes = {
   icon: PropTypes.string,
 };
 
+/**
+ * Best-effort panel read.
+ *
+ * The raw reads this replaced (`fetch(...).then(r => (r.ok ? r.json() : null)).catch(() => null)`)
+ * resolved to `null` for every failure mode: a network error, a non-OK status and
+ * an unparsable body all left the panel empty instead of raising. The shared client
+ * rejects on HTTP errors, so the rejection is absorbed here to keep that contract.
+ * `AbortError` is not a panel failure and keeps propagating, so an aborted read is
+ * never turned into an empty successful result.
+ */
+async function readPanel(request) {
+  try {
+    return await request();
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    return null;
+  }
+}
+
 export default function PxpipeClient({ embedded = false }) {
   const v5 = useUiV5();
   const [status, setStatus] = useState(null);
@@ -101,10 +121,17 @@ export default function PxpipeClient({ embedded = false }) {
   const refresh = useCallback(async () => {
     setLoading(true);
     const [statusResult, statsResult, logsResult, healthResult] = await Promise.allSettled([
+      // Residual raw read: the status payload contract (the `Cache-Control: no-store`
+      // probe and the `error`/`loading` shape) belongs to the neighboring
+      // `pxpipeStatus.js` module, so this call keeps its own transport.
       fetchPxpipeStatus(),
-      fetch("/api/pxpipe/stats").then((response) => (response.ok ? response.json() : null)).catch(() => null),
-      fetch("/api/pxpipe/logs?limit=50").then((response) => (response.ok ? response.json() : null)).catch(() => null),
-      fetch("/api/pxpipe/health", { method: "POST" }).then((response) => (response.ok ? response.json() : null)).catch(() => null),
+      // Status-first reads: a non-OK answer is decided by its status alone and its
+      // body is never read, like the raw `response.ok ? response.json() : null`.
+      // `defaultHeaders: false` keeps both reads a bare single-argument fetch.
+      readPanel(() => api.get("/api/pxpipe/stats", { defaultHeaders: false, skipErrorBody: true })),
+      readPanel(() => api.get("/api/pxpipe/logs?limit=50", { defaultHeaders: false, skipErrorBody: true })),
+      // The health probe is a bodyless, header-free POST.
+      readPanel(() => api.post("/api/pxpipe/health", undefined, { defaultHeaders: false })),
     ]);
     if (statusResult.status === "fulfilled" && statusResult.value) setStatus(statusResult.value);
     if (statsResult.status === "fulfilled") setStats(statsResult.value || null);

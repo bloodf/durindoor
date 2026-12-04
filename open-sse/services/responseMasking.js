@@ -21,7 +21,7 @@
 import { maskText, normalizeMaskingMode } from "./contentMasking.js";
 import { extractCompleteSseFrames } from "../utils/streamHelpers.js";
 import { MAX_PENDING_SSE_LINE_BYTES } from "../utils/pendingSseLine.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 // Raw text held back per stream key. 128 chars covers the length at which
 // every rule becomes recognisable; a match still straddling the cut keeps the

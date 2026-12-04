@@ -1,4 +1,4 @@
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { BEDROCK_EMBEDDING_MODELS } from "../../services/providerParity/native-bedrock-embedding/config.js";
 
 export const BEDROCK_DEFAULT_REGION = "us-east-1";

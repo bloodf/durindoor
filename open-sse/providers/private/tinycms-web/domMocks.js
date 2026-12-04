@@ -26,7 +26,7 @@
 // 3. Production callers restore via `withTinyCmsDomMocks*` so a successful
 //    TinyCMS request does not leave `window` installed for the process lifetime.
 
-import { isFunction, isObject, isString, isUndefined } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString, isUndefined } from "../../../utils/typeChecks.js";
 
 function isRecord(value) {
   return isObject(value) && value !== null;

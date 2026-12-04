@@ -8,7 +8,7 @@ import { PROVIDER_MEDIA } from "../providers/index.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { assertOutboundUrlAllowed, guardedProbeFetch } from "../utils/outboundUrlGuard.js";
 import { SYSTEMONE_COMPATIBLE_PREFIX, systemoneEndpoint } from "../config/systemone.js";
-import { isObject } from "../../src/shared/utils/typeChecks.js";
+import { isObject } from "../utils/typeChecks.js";
 
 function isRecord(value) {
   return value !== null && isObject(value) && !Array.isArray(value);

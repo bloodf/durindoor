@@ -19,4 +19,12 @@ describe("realtime upgrade module extraction", () => {
     const build = readFileSync(path.join(root, "scripts/packaging-manifest.json"), "utf8");
     expect(build).toContain('"realtime-upgrade.cjs"');
   });
+
+  it("standalone build ships the core realtime limits beside the app facade", () => {
+    const manifest = JSON.parse(readFileSync(path.join(root, "scripts/packaging-manifest.json"), "utf8"));
+    expect(manifest).toContainEqual({ path: "open-sse", directory: true });
+    expect(manifest.map((entry) => entry.path)).toContain("src/shared/utils/realtimeConfig.js");
+    expect(require(path.join(root, "src/shared/utils/realtimeConfig.js")))
+      .toBe(require(path.join(root, "open-sse/config/realtimeLimits.cjs")));
+  });
 });

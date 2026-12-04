@@ -14,7 +14,7 @@
  * scaled horizontally the gate would need to be backed by a shared store
  * (Redis, SQLite), but for the typical 9router deployment this is sufficient.
  */
-import { isNumber, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "../utils/typeChecks.js";
 import { recordAdmissionFailure } from "./operationalMetrics.js";
 
 /** @type {Map<string, {current: number, queue: Array<{resolve, reject, timer}>}>} */

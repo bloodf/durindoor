@@ -10,7 +10,7 @@
 // There are no default Adobe selectors. The mapping is the operator's own,
 // validated by them against their current Firefly UI (validatedBy "operator"
 // plus validatedAt); this module only checks its shape.
-import { isBoolean, isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 export const FIREFLY_WEB_UI_KEY = "fireflyWebUi";
 export const PROFILE_HANDLE_PATTERN = /^[0-9a-f]{32}$/;

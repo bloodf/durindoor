@@ -10,7 +10,7 @@
 // Each call owns the persistent context it launched and closes it exactly
 // once. Nothing here reads cookies, storage state or tokens.
 
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 
 // The complete launch options. Tests assert these exact objects.
 export const GENERATION_LAUNCH_OPTIONS = Object.freeze({ headless: true, acceptDownloads: true });

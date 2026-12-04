@@ -1,4 +1,4 @@
-import { isBoolean, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isRecord, isString } from "./typeChecks.js";
 
 // An odd backslash run introduces \p{...}/\P{...}; an even run leaves literal text.
 const UNICODE_PROPERTY_ESCAPE = /(^|[^\\])(\\\\)*\\[pP]\{/;

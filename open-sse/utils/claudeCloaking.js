@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "crypto";
 import { CLAUDE_TOOL_SUFFIX, CC_DEFAULT_TOOLS } from "../config/appConstants.js";
 import { CLAUDE_BLOCK } from "../translator/schema/blocks.js";
 import { CLAUDE_CLI_VERSION } from "../providers/shared.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 const CC_ENTRYPOINT = "sdk-cli";
 

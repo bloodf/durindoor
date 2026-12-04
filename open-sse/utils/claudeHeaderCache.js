@@ -12,7 +12,7 @@
  * Authorization, cookies, API keys, forwarding and capture-control headers are
  * never on the whitelist.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 
 const CLAUDE_IDENTITY_HEADERS = Object.freeze([
 "user-agent",

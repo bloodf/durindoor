@@ -14,7 +14,7 @@ import { v5 as uuidv5 } from "uuid";
  * @param {string} salt - Optional salt
  * @returns {string} - 64-character hex string
  */
-import { isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isUndefined } from "./typeChecks.js";
 export function generateHashed64Hex(input, salt = "") {
   return crypto.createHash("sha256").update(input + salt).digest("hex");
 }

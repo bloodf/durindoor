@@ -11,7 +11,7 @@
 // report usage as the sum of every hop (what the SDK reports).
 
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
-import { isNumber, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "./typeChecks.js";
 
 export const GEMINI_HOP_OUTPUT_TOKENS = 65536;
 export const GEMINI_LONG_DECODE_MAX_OUTPUT = 1048576;

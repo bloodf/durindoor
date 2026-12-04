@@ -62,7 +62,7 @@ describe("R4: SYNTX paid acceptance survives a post-headers abort", () => {
   const SETTLE_MS = 600;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  let root, repos, chat, calls, plan, refreshes;
+  let root, repos, chat, calls, plan, refreshes, connectionIds;
 
   const sse = (body) => new Response(body, { headers: { "content-type": "text/event-stream" } });
   const answer = (label) => `data: {"type":"content","content":"${label}"}\n\ndata: [DONE]\n\n`;
@@ -120,8 +120,10 @@ describe("R4: SYNTX paid acceptance survives a post-headers abort", () => {
     const { SyntxChatExecutor } = await import("../../open-sse/services/providerParity/native-syntx-chat-auth/executor.js");
     refreshes = vi.spyOn(SyntxChatExecutor.prototype, "refreshCredentials");
     chat = (await import("../../src/app/api/v1/chat/completions/route.js")).POST;
-    await repos.connections.createProviderConnection({ provider: "syntx", authType: "apikey", name: "syntx-a", apiKey: tokens.a, priority: 1, isActive: true });
-    await repos.connections.createProviderConnection({ provider: "syntx", authType: "apikey", name: "syntx-b", apiKey: tokens.b, priority: 2, isActive: true });
+    connectionIds = {
+      a: (await repos.connections.createProviderConnection({ provider: "syntx", authType: "apikey", name: "syntx-a", apiKey: tokens.a, priority: 1, isActive: true })).id,
+      b: (await repos.connections.createProviderConnection({ provider: "syntx", authType: "apikey", name: "syntx-b", apiKey: tokens.b, priority: 2, isActive: true })).id,
+    };
     await repos.connections.createProviderConnection({ provider: "openai", authType: "apikey", name: "openai", apiKey: OPENAI_KEY, priority: 1, isActive: true });
   }, 60000);
 
@@ -291,6 +293,120 @@ describe("R4: SYNTX paid acceptance survives a post-headers abort", () => {
     expectSinglePaidTurn(text, { streamOpened: true });
     expect(response.status).toBe(504);
     expect(JSON.parse(text).error.message).toContain("was not retried");
+  }, 60000);
+
+  // --- R5: a connection pin (x-connection-id header or body connectionId) ---
+  //
+  // The pin must not bypass the post-headers abort check: once SYNTX accepted the
+  // paid generate, a member deadline or caller cancel that lands before the 200
+  // leaves the account loop stays request-terminal. Two SYNTX members (canonical,
+  // then the stx alias) make a replay observable as a second generate on the
+  // pinned account.
+
+  const SECOND_SYNTX_MODEL = SYNTX_REGISTRY_MODELS[1].id;
+  const PIN_MODES = ["x-connection-id header", "body connectionId"];
+
+  async function pinnedSyntxCombo(name = "r5-pinned-syntx-combo") {
+    await repos.combos.createCombo({ name, models: [`syntx/${MODEL_ID}`, `stx/${SECOND_SYNTX_MODEL}`] });
+    return name;
+  }
+
+  /** `send()` pinned to account a; the same client marker lookalikes ride along. */
+  async function sendPinned({ model, stream = false, signal, pin }) {
+    const headers = { "content-type": "application/json", "x-durindoor-accepted-job": "1", "x-claude-request-scoped": "true" };
+    const body = { model, stream, messages: [{ role: "user", content: "hello" }], claudeRequestScoped: false, upstreamPartialOutput: false, acceptedTurn: null };
+    if (pin === "x-connection-id header") headers["x-connection-id"] = connectionIds.a;
+    else body.connectionId = connectionIds.a;
+    const response = await chat(new Request("http://localhost/v1/chat/completions", { method: "POST", signal, headers, body: JSON.stringify(body) }));
+    const text = await response.text();
+    await delay(50);
+    return { response, text };
+  }
+
+  const pinnedCases = PIN_MODES.flatMap((pin) => [[`${pin}, buffered`, pin, false], [`${pin}, streamed`, pin, true]]);
+
+  it.each(pinnedCases)("pinned two-SYNTX combo: the member deadline after acceptance (%s) ends the turn with no second generate", async (_label, pin, stream) => {
+    const combo = await pinnedSyntxCombo();
+    await useMemberDeadline(combo, HELD_DEADLINE_MS);
+    const fireDeadline = holdMemberDeadline();
+    plan.stream = turnWithCancelHook("accepted answer", fireDeadline);
+    const { response, text } = await sendPinned({ model: combo, stream, pin });
+    await delay(SETTLE_MS);
+    // No second generate, no sibling, no refresh/re-mint and no re-upload: checked first.
+    expectSinglePaidTurn(text, { streamOpened: true });
+    expect(response.status).toBe(504);
+    expect(JSON.parse(text).error.message).toContain("was not retried");
+    expect(response.upstreamPartialOutput).not.toBe(true);
+  }, 60000);
+
+  it.each(pinnedCases)("pinned direct model: a caller cancel after acceptance (%s) is a terminal 499", async (_label, pin, stream) => {
+    const client = new AbortController();
+    plan.stream = turnWithCancelHook("accepted answer", () => client.abort());
+    const { response, text } = await sendPinned({ model: `syntx/${MODEL_ID}`, stream, signal: client.signal, pin });
+    await delay(SETTLE_MS);
+    expect(response.status).toBe(499);
+    expect(JSON.parse(text).error.message).toBe("Request aborted");
+    expect(response.upstreamPartialOutput).not.toBe(true);
+    expectSinglePaidTurn(text, { streamOpened: true });
+  }, 60000);
+
+  it.each(pinnedCases)("pinned two-SYNTX combo: an accepted success (%s) keeps its normal bytes and status", async (_label, pin, stream) => {
+    const combo = await pinnedSyntxCombo();
+    const { response, text } = await sendPinned({ model: combo, stream, pin });
+    expect(response.status).toBe(200);
+    expect(text).toContain("answer a");
+    expect(response.headers.get("x-claude-request-scoped")).toBeNull();
+    expect(text).not.toContain("acceptedTurn");
+    expectSinglePaidTurn(text, { streamOpened: true });
+  }, 60000);
+
+  // --- R5: the account loop's accepted-stream hold (empty, failed, TTFT) ---
+  //
+  // The real executor commits its SYNTX 200 stream only after a first delta or a
+  // completed turn with text, so these holds are not produced by the route
+  // fixtures above. They are driven here against the account-loop stage itself
+  // with the in-process result chatCore builds: a SYNTX success carrying the
+  // private `acceptedTurnScoped` flag. An accepted turn never starts a sibling.
+
+  const ROLE_ONLY = 'data: {"choices":[{"index":0,"delta":{"role":"assistant"}}]}\n\ndata: [DONE]\n\n';
+  const heldStreams = {
+    empty: () => sse(ROLE_ONLY),
+    failed: () => sse(new ReadableStream({ start(controller) { controller.error(new Error("upstream connection lost")); } })),
+    ttft: () => sse(new ReadableStream({ start() {} })),
+  };
+
+  async function accountLoopOutcome(kind, extra) {
+    const { processAttemptResult } = await import("../../src/sse/handlers/chat/singleModel/postProcess.js");
+    const ctx = { provider: "syntx", model: MODEL_ID, request: new Request("http://localhost/v1/chat/completions", { method: "POST" }), requestSignal: null, preferredConnectionId: null, comboRouting: null };
+    const state = { accountAttempts: 1, excludeConnectionIds: new Set(), earlyEofOriginal: null };
+    const attempt = { credentials: { connectionId: connectionIds.a } };
+    const result = { success: true, response: heldStreams[kind](), ...extra };
+    if (kind !== "ttft") return { outcome: await processAttemptResult(ctx, state, attempt, result), state };
+    // The peek window elapses on the faked clock; the pipe's watchdog already reported "ttft".
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    result.upstreamStart = { outcome: "ttft", settled: Promise.resolve("ttft") };
+    const pending = processAttemptResult(ctx, state, attempt, result);
+    await vi.advanceTimersByTimeAsync(60000);
+    return { outcome: await pending, state };
+  }
+
+  it.each(["empty", "failed", "ttft"])("account loop: an accepted SYNTX %s stream is request-terminal, never a sibling replay", async (kind) => {
+    const { outcome, state } = await accountLoopOutcome(kind, { acceptedTurnScoped: true });
+    expect(outcome.kind).toBe("terminal");
+    expect(state.excludeConnectionIds.size).toBe(0);
+    expect(outcome.response.claudeRequestScoped).toBe(true);
+    // Not fabricated as partial output, and the held 200 keeps its status.
+    expect(outcome.response.upstreamPartialOutput).not.toBe(true);
+    expect(outcome.response.status).toBe(200);
+    if (kind === "empty") expect(await outcome.response.text()).toBe(ROLE_ONLY);
+    else outcome.response.body?.cancel().catch(() => {});
+  }, 60000);
+
+  it.each(["empty", "ttft"])("negative control: an unscoped %s stream keeps its one-sibling failover", async (kind) => {
+    const { outcome, state } = await accountLoopOutcome(kind, {});
+    expect(outcome.kind).toBe("retry");
+    expect([...state.excludeConnectionIds]).toEqual([connectionIds.a]);
+    state.earlyEofOriginal?.body?.cancel().catch(() => {});
   }, 60000);
 
   // --- positive success stays ordinary ---

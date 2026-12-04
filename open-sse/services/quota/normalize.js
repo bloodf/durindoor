@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { normalizeQuotaIdentifier } from "../../../src/shared/utils/quotaSnapshot.js";
+import { normalizeQuotaIdentifier } from "./snapshot.js";
 import { isBoolean, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 const METADATA_TEXT_MAX = 128;

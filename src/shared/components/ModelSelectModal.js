@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
@@ -68,6 +69,24 @@ const KIND_TO_SLUG = {
 // Web provider-as-model rows are routed by providerId but cataloged as
 // `<alias>/search` and `<alias>/fetch`; map the UI kind to its catalog suffix.
 const WEB_KIND_SUFFIX = { webSearch: "search", webFetch: "fetch" };
+
+/**
+ * Read one same-origin dashboard JSON endpoint through the shared client.
+ * The request stays bare (no default Content-Type). A non-OK status rejects
+ * before its body is read, as an Error that keeps `status` and is labelled
+ * `${httpLabel}${status}`. Every 2xx body, 204/205 included, must parse: an
+ * empty or malformed reply rejects, while a literal JSON null is returned as is.
+ * Network, abort and parse errors propagate unchanged and carry no `status`.
+ * Settings are not read here; they stay on the shared `requestSettings` store.
+ */
+async function readJson(url, httpLabel, options) {
+  try {
+    return await api.get(url, { ...options, defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true });
+  } catch (error) {
+    if (!error?.status) throw error;
+    throw Object.assign(new Error(`${httpLabel}${error.status}`), { status: error.status });
+  }
+}
 
 /** V5 presents the same catalog and selection callbacks as rows; empty-search feedback remains announced. */
 export default function ModelSelectModal({
@@ -176,9 +195,7 @@ export default function ModelSelectModal({
         setVisibleModelIds(new Set());
         const slug = kindFilter ? KIND_TO_SLUG[kindFilter] : null;
         const url = slug ? `/api/v1/models/${slug}` : "/api/v1/models";
-        const modelsRes = await fetch(url, { signal: controller.signal });
-        if (!modelsRes.ok) throw new Error(`models ${modelsRes.status}`);
-        const modelsData = await modelsRes.json();
+        const modelsData = await readJson(url, "models ", { signal: controller.signal });
         if (!Array.isArray(modelsData?.data) || ignore) return;
         const ids = modelsData.data.
         map((m) => m.id).
@@ -198,9 +215,7 @@ export default function ModelSelectModal({
 
   const fetchCombos = async () => {
     try {
-      const res = await fetch("/api/combos");
-      if (!res.ok) throw new Error(`Failed to fetch combos: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/combos", "Failed to fetch combos: ");
       setCombos(data.combos || []);
     } catch (error) {
       console.error("Error fetching combos:", error);
@@ -216,9 +231,7 @@ export default function ModelSelectModal({
     setDiscoveryPending(true);
     setCatalogError("");
     try {
-      const res = await fetch("/api/provider-nodes");
-      if (!res.ok) throw new Error(`Failed to fetch provider nodes: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/provider-nodes", "Failed to fetch provider nodes: ");
       setProviderNodes(data.nodes || []);
     } catch (error) {
       console.error("Error fetching provider nodes:", error);
@@ -235,9 +248,7 @@ export default function ModelSelectModal({
 
   const fetchCustomModels = async () => {
     try {
-      const res = await fetch("/api/models/custom");
-      if (!res.ok) throw new Error(`Failed to fetch custom models: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/models/custom", "Failed to fetch custom models: ");
       setCustomModels(data.models || []);
     } catch (error) {
       console.error("Error fetching custom models:", error);
@@ -256,15 +267,11 @@ export default function ModelSelectModal({
       const connection = activeProviders.find((p) => p.provider === providerId);
       if (!connection?.id) return null;
 
-      const res = await fetch(`/api/providers/${connection.id}/models`);
-      if (!res.ok) {
-        console.log(`Failed to fetch models for ${providerId}:`, res.status);
-        return null;
-      }
-      const data = await res.json();
+      const data = await readJson(`/api/providers/${connection.id}/models`, "models ");
       return data.models || [];
     } catch (error) {
-      console.error(`Error fetching models for ${providerId}:`, error);
+      if (error?.status) console.log(`Failed to fetch models for ${providerId}:`, error.status);
+      else console.error(`Error fetching models for ${providerId}:`, error);
       return null;
     }
   };
@@ -278,15 +285,11 @@ export default function ModelSelectModal({
 
     const catalogs = await Promise.all(connections.map(async (connection) => {
       try {
-        const res = await fetch(`/api/providers/${connection.id}/models`);
-        if (!res.ok) {
-          console.log(`Failed to fetch live models for ${providerId}:`, res.status);
-          return [];
-        }
-        const data = await res.json();
+        const data = await readJson(`/api/providers/${connection.id}/models`, "models ");
         return Array.isArray(data.models) ? data.models : [];
       } catch (error) {
-        console.error(`Error fetching live models for ${providerId}:`, error);
+        if (error?.status) console.log(`Failed to fetch live models for ${providerId}:`, error.status);
+        else console.error(`Error fetching live models for ${providerId}:`, error);
         return [];
       }
     }));
@@ -336,9 +339,7 @@ export default function ModelSelectModal({
 
   const fetchDisabledModels = async () => {
     try {
-      const res = await fetch("/api/models/disabled");
-      if (!res.ok) throw new Error(`Failed to fetch disabled models: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/models/disabled", "Failed to fetch disabled models: ");
       setDisabledModels(data.disabled || {});
     } catch (error) {
       console.error("Error fetching disabled models:", error);
@@ -353,8 +354,12 @@ export default function ModelSelectModal({
   useEffect(() => {
     if (!isOpen) return;
     let ignore = false;
-    fetch("/api/models/auto-sync", { cache: "no-store" }).
-    then((res) => res.ok ? res.json() : null).
+    // An HTTP failure clears the synced lists; a network or parse failure keeps them.
+    readJson("/api/models/auto-sync", "auto-sync ", { cache: "no-store" }).
+    catch((error) => {
+      if (!error?.status) throw error;
+      return null;
+    }).
     then((data) => {
       if (ignore) return;
       const lists = {};
@@ -766,13 +771,14 @@ export default function ModelSelectModal({
     const version = ++planRequestVersion.current;
     setPlanStatus("Loading models…");
     try {
-      const response = await fetch(`/api/providers/${encodeURIComponent(planConnection)}/models`, {
+      // The typed key travels only in this header; failures never read or surface the error body.
+      const data = await readJson(`/api/providers/${encodeURIComponent(planConnection)}/models`, "Unavailable ", {
         headers: { Authorization: `Bearer ${planKey}` }, cache: "no-store",
       });
-      if (!response.ok) throw new Error("Unavailable");
-      const data = await response.json();
       if (version !== planRequestVersion.current) return;
-      setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": data.models || [] }));
+      // Read here, not in the updater: a JSON null reply must reach this catch instead of crashing render.
+      const models = data.models || [];
+      setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": models }));
       setPlanStatus("Models loaded for the selected connection.");
     } catch {
       if (version !== planRequestVersion.current) return;

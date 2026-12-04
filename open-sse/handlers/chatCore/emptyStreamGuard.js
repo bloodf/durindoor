@@ -36,7 +36,7 @@ import { isQuotaDispatchUnavailable } from "../../services/quota/dispatch.js";
 import { createSseFrameReader, parseResponsesSseData } from "../../utils/sseFrames.js";
 
 // Mirrors oh-my-pi's empty-response policy: 2 retries, 500ms * 2^attempt backoff.
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 export const EMPTY_STREAM_MAX_RETRIES = 2;
 export const EMPTY_STREAM_BASE_DELAY_MS = 500;
 

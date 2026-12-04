@@ -1,4 +1,4 @@
-import { isObject, isString, isBigInt, isNumber } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString, isBigInt, isNumber } from "../../utils/typeChecks.js";
 /**
  * OpenDesign Go usage — coding-plan credit windows plus the workspace wallet.
  *

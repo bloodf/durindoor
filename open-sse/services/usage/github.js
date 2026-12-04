@@ -5,7 +5,7 @@
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { PROVIDER_OAUTH } from "../../providers/index.js";
 import { U, parseResetTime } from "./shared.js";
-import { isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../../utils/typeChecks.js";
 
 // GitHub API config — single source from registry oauth block
 const GITHUB_CONFIG = {

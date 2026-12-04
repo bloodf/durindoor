@@ -62,8 +62,11 @@ describe("offline staged artifact compatibility (#1143)", () => {
     const dir = fixture();
     copyRequiredStandaloneSidecars(root, dir);
     const shared = path.join("src", "shared", "utils", "typeChecks.cjs");
-    fs.mkdirSync(path.dirname(path.join(dir, shared)), { recursive: true });
-    fs.copyFileSync(path.join(root, shared), path.join(dir, shared));
+    const core = path.join("open-sse", "utils", "typeChecks.cjs");
+    for (const helper of [shared, core]) {
+      fs.mkdirSync(path.dirname(path.join(dir, helper)), { recursive: true });
+      fs.copyFileSync(path.join(root, helper), path.join(dir, helper));
+    }
     const entry = path.join(dir, "custom-server.js");
     expect(validateArtifact(entry)).toBe(fs.realpathSync(dir));
     const probe = 'const g = require("./head-response-guard.cjs"); require("./web-login-host-boundary.cjs"); if (!g.isHeadRequest({method:"HEAD"})) process.exit(1)';

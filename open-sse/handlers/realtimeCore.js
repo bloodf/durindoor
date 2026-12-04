@@ -19,7 +19,7 @@
  */
 
 "use strict";
-const { isFunction, isNumber, isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isNumber, isObject, isString } = require("../utils/typeChecks.cjs");
 const { randomUUID } = require("crypto");
 const { MAX_SESSION_ITEMS } = require("../../src/shared/utils/realtimeConfig");
 

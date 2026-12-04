@@ -1,7 +1,7 @@
 // Ported from OmniRoute 4265bb2ad5477450a07d3a43ea33a62c6c874878 (MIT).
 // DurinDoor #2034: the browser leg uses the selected connection's egress route.
 import { createHash } from "node:crypto";
-import { isFunction, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../../utils/typeChecks.js";
 import { acquireBrowserContext, getBrowserPoolStatus, openPage, releaseBrowserContext } from "../../services/browserPool.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";

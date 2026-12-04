@@ -2,6 +2,8 @@
  * Entra inference settings route and service (#1113). The route, service, config
  * parser and dashboard guard are real; persistence and credential primitives are
  * inert mocks.
+ * The security-critical settings guard is real as well; `next/headers`
+ * cookies() mirrors the cookie of the request under test.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getApiKeyByKey: vi.fn(),
   verifyDashboardAuthToken: vi.fn(),
   hasTrustedPeerHeaders: vi.fn(),
+  cookie: undefined,
 }));
 
 vi.mock("@/lib/db/repos/settingsRepo.js", () => ({ getSettings: mocks.getSettings, updateSettings: mocks.updateSettings }));
@@ -26,6 +29,9 @@ vi.mock("@/lib/localDb", () => ({
 vi.mock("@/shared/utils/machineId", () => ({ getConsistentMachineId: vi.fn(async () => "cli-proof") }));
 vi.mock("@/lib/auth/dashboardSession", () => ({ verifyDashboardAuthToken: mocks.verifyDashboardAuthToken }));
 vi.mock("@/lib/auth/trustedPeer", () => ({ hasTrustedPeerHeaders: mocks.hasTrustedPeerHeaders }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (name) => (name === "auth_token" && mocks.cookie ? { value: mocks.cookie } : undefined) }),
+}));
 
 const { GET, PUT } = await import("../../src/app/api/auth/entra-settings/route.js");
 const { getEntraSettings } = await import("../../src/lib/entra/settings.js");
@@ -61,6 +67,7 @@ function request(method, { session = false, body, raw, ...headers } = {}) {
   });
   Object.defineProperty(result, "nextUrl", { value: new URL(url) });
   Object.defineProperty(result, "cookies", { value: { get: () => (session ? { value: "session-cookie" } : undefined) } });
+  mocks.cookie = session ? "session-cookie" : undefined;
   return result;
 }
 const put = (body, headers = SESSION) => PUT(request("PUT", { ...headers, body }));
@@ -116,6 +123,11 @@ describe.each([
     const local = { "x-9r-real-ip": "127.0.0.1", host: "localhost:20128", origin: "http://localhost:20128" };
     expect((await call(local)).status).toBe(401);
     store.requireLogin = false;
+    // requireLogin false alone no longer admits: a credential-free loopback
+    // caller is refused, and the loopback operator still needs a session.
+    expect((await call({ ...local })).status).toBe(401);
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+    local.session = true;
     expect((await call(local)).status).toBe(200);
   });
 });

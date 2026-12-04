@@ -5,6 +5,7 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { timingSafeCompare } from "@/shared/utils/timingSafeCompare";
 import { captureRequestBillingEpoch } from "../../utils/requestCorrelation.js";
 import { getBatchRequestKeyId, rememberAdmittedRequestKey } from "../../services/batchKeyIdentity.js";
+import { getEntraInferenceState, isEntraTokenCandidate, isReservedEntraCredential, resolveEntraCredential } from "../entraAuth.js";
 
 const CLI_AUTH_SALT = "9r-cli-auth";
 
@@ -56,6 +57,17 @@ export function extractApiKeyCandidates(request) {
  * this Request across retries. Pass it unchanged into every usage event and
  * durable job; completion must never look up the current billing generation.
  *
+ * Entra ID inference (#1113, opt-in): a stored static key still wins. When no
+ * candidate is a valid stored key and Entra is enabled, every distinct
+ * JWT-shaped candidate is tried in order; the first admitted principal
+ * authenticates through its per-person shadow key, whose opaque `entra:`
+ * sentinel is returned as `apiKey` for downstream policy lookups. The raw
+ * token is never returned. If a JWT was presented and none was admitted, or
+ * the stored config is enabled but invalid, the request is denied and never
+ * falls back to the placeholder path. A presented `entra:` value (also after
+ * NUL removal) is always denied, whatever the setting. With Entra disabled,
+ * the previous behavior is unchanged.
+ *
  * @param {Request} request
  * @param {{ required?: boolean, now?: number }} options
  * @returns {Promise<{apiKey: string | null, auth: { apiKeyId?: string, ok: boolean, billingEpoch: string | null }}>}
@@ -65,12 +77,22 @@ export async function resolveClientApiKey(request, { required = false, now = Dat
   const batchKeyId = getBatchRequestKeyId(request);
   if (batchKeyId) {
     const record = await getApiKeyById(batchKeyId);
-    const valid = record?.isActive === true && !isApiKeyExpired(record.expiresAt, now);
+    let valid = record?.isActive === true && !isApiKeyExpired(record.expiresAt, now);
+    // A batch row admitted through Entra keeps the shadow identity, but only
+    // while Entra inference itself is still enabled with a valid config.
+    if (valid && isReservedEntraCredential(record.key)) valid = (await getEntraInferenceState()).state === "enabled";
     return { apiKey: valid ? record.key : null, auth: { ok: valid, reason: valid ? null : "invalid", stored: true, apiKeyId: valid ? batchKeyId : undefined, billingEpoch } };
   }
   const candidates = extractApiKeyCandidates(request);
+  if (candidates.some(isReservedEntraCredential)) {
+    return { apiKey: null, auth: { ok: false, reason: "invalid", stored: false, billingEpoch } };
+  }
+  const jwtCandidates = candidates.filter(isEntraTokenCandidate);
+  const entra = jwtCandidates.length ? await getEntraInferenceState() : null;
   if (await hasValidCliToken(request)) {
-    return { apiKey: candidates[0] || null, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch } };
+    // Never hand a raw Entra token downstream as the operator's credential.
+    const apiKey = entra?.attempting && isEntraTokenCandidate(candidates[0]) ? null : candidates[0] || null;
+    return { apiKey, auth: { ok: true, reason: null, stored: false, operator: true, billingEpoch } };
   }
   for (const apiKey of candidates) {
     const auth = await evaluateApiKeyCredential(apiKey, { required: true, now });
@@ -78,6 +100,21 @@ export async function resolveClientApiKey(request, { required = false, now = Dat
       if (auth.apiKeyId) rememberAdmittedRequestKey(request, auth.apiKeyId);
       return { apiKey, auth: { ...auth, billingEpoch } };
     }
+  }
+  if (entra?.attempting) {
+    if (entra.state === "enabled") {
+      for (const token of jwtCandidates) {
+        const admitted = await resolveEntraCredential(token, { request, now, entra });
+        if (admitted) {
+          rememberAdmittedRequestKey(request, admitted.apiKeyId);
+          return {
+            apiKey: admitted.key,
+            auth: { ok: true, reason: null, stored: true, apiKeyId: admitted.apiKeyId, entra: admitted.identity, billingEpoch },
+          };
+        }
+      }
+    }
+    return { apiKey: null, auth: { ok: false, reason: "invalid", stored: false, billingEpoch } };
   }
   const apiKey = candidates[0] || null;
   return { apiKey, auth: { ...await evaluateApiKeyCredential(apiKey, { required, now }), billingEpoch } };
@@ -103,6 +140,8 @@ async function evaluateApiKeyCredential(apiKey, { required, now }) {
   if (!apiKey) {
     return { ok: !required, reason: required ? "missing" : null, stored: false };
   }
+  // The Entra shadow sentinel resolves a stored row but is never a credential.
+  if (isReservedEntraCredential(apiKey)) return { ok: false, reason: "invalid", stored: false };
   const record = await getApiKeyByKey(apiKey);
   if (!record) {
     return { ok: !required, reason: required ? "invalid" : null, stored: false };

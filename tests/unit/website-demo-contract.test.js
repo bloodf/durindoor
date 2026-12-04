@@ -17,6 +17,7 @@ function files(dir) {
 // These real endpoints are deliberately unavailable in the public demo.
 const unsupported = new Set([
   // Authentication enrollment and external callbacks are unavailable in the demo.
+  "/api/auth/entra-settings", "/api/auth/entra-settings/principals",
   "/api/auth/mfa/disable", "/api/auth/mfa/enable", "/api/auth/mfa/setup", "/api/auth/mfa/verify", "/api/auth/oidc/callback",
   "/api/auth/passkey/credentials", "/api/auth/passkey/credentials/:param",
   "/api/auth/passkey/register/options", "/api/auth/passkey/register/verify",

@@ -35,6 +35,9 @@
         pnpm-deps-cli = deps.cli;
         node-modules = nodeModules;
         better-sqlite3 = nodeModules.passthru.betterSqlite;
+        durindoor-app-compile = durindoor.passthru.appCompile;
+        durindoor-app-materialize = durindoor.passthru.appMaterialize;
+        durindoor-app-package = durindoor.passthru.appPackage;
         durindoor-app = durindoor.passthru.app;
       };
 

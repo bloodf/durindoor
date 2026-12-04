@@ -1,6 +1,10 @@
 # DurinDoor server and CLI, built from source with pinned inputs (x86_64-linux).
-# Two derivations: `durindoor-app` runs cli/scripts/build-cli.js; `durindoor`
-# installs that output with its production dependencies and wrappers.
+# Four derivations split the build across the opt-in stage contract
+# (cli/scripts/BUILD-STAGES.md):
+#   1. `durindoor-app-compile`: cli/scripts/build-cli.js --stage=compile
+#   2. `durindoor-app-materialize`: cli/scripts/build-cli.js --stage=materialize
+#   3. `durindoor-app-package`: cli/scripts/build-cli.js --stage=package
+#   4. `durindoor`: installs that output with production dependencies and wrappers
 #
 # Layout of $out/lib/durindoor mirrors the published npm package (cli/package.json
 # "files") plus the production dependencies an npm install would add:
@@ -93,11 +97,11 @@ assert lib.assertMsg deps.recorded
 assert lib.assertMsg (rootManifest.version == cliManifest.version)
   "package.json version ${rootManifest.version} differs from cli/package.json version ${cliManifest.version}";
 let
-  # Stage 1: the Next.js and CLI build (cli/scripts/build-cli.js, unchanged).
-  # Its own derivation so the build and the install/fixup each fit one command.
-  appBuild = stdenv.mkDerivation {
-    pname = "durindoor-app";
-    inherit version src;
+  # Shared declared inputs for the three staged build derivations so compile,
+  # materialize and package always see the exact same source, toolchain,
+  # dependency setup and content-derived DURINDOOR_BUILD_ID.
+  stageCommon = {
+    inherit version src meta;
 
     nativeBuildInputs = [
       nodejs
@@ -137,32 +141,145 @@ let
       runHook postConfigure
     '';
 
-    buildPhase = ''
-      runHook preBuild
-      # Compiled-in values stay at their defaults; a different value is a different package.
-      unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL
-      (cd cli && node scripts/build-cli.js)
-      test "$(cat cli/app/.next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
-      runHook postBuild
-    '';
-
-    # The npm "files" layout (cli/package.json). Loader patching, wrappers and the
-    # production dependencies are added by the final derivation.
-    installPhase = ''
-      runHook preInstall
-      mkdir -p $out
-      cp -R cli/cli.js cli/src cli/hooks cli/app cli/package.json cli/README.md cli/LICENSE $out/
-      test -f $out/app/custom-server.js
-      test -f $out/app/node_modules/sql.js/dist/sql-wasm.wasm
-      durindoorAssertContainedLinks $out
-      runHook postInstall
-    '';
-
-    # Intermediate output; the final derivation patches the ELF files in its copy.
+    # Intermediate output; the final derivation patches ELF files in its copy.
     dontFixup = true;
-    passthru = { inherit buildId; };
-    inherit meta;
   };
+
+  # Stage 1a: Next.js compile only (cli/scripts/build-cli.js --stage=compile).
+  # Emits the immutable .next-cli-build tree and its validated compile marker.
+  appCompile = stdenv.mkDerivation (
+    stageCommon
+    // {
+      pname = "durindoor-app-compile";
+
+      buildPhase = ''
+        runHook preBuild
+        # Compiled-in values stay at their defaults; a different value is a different package.
+        unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL DURINDOOR_CLI_APP_DIR
+        (cd cli && node scripts/build-cli.js --stage=compile)
+        test "$(cat .next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
+        test -f .next-cli-build/durindoor-stage.json
+        test ! -L .next-cli-build/durindoor-stage.json
+        runHook postBuild
+      '';
+
+      installPhase = ''
+        runHook preInstall
+        mkdir -p $out
+        mv .next-cli-build $out/.next-cli-build
+        test -f $out/.next-cli-build/BUILD_ID
+        test -f $out/.next-cli-build/required-server-files.json
+        test -f $out/.next-cli-build/durindoor-stage.json
+        test ! -L $out/.next-cli-build/durindoor-stage.json
+        node -e '
+          const marker = require("./cli/scripts/buildStageMarker.js").readStageMarker(process.argv[1]);
+          if (marker.stage !== "compile") throw new Error("unexpected stage: " + marker.stage);
+          if (marker.buildId !== process.env.DURINDOOR_BUILD_ID) throw new Error("marker buildId mismatch");
+        ' "$out/.next-cli-build/durindoor-stage.json"
+        durindoorAssertContainedLinks $out
+        runHook postInstall
+      '';
+
+      passthru = {
+        inherit buildId;
+        stage = "compile";
+      };
+    }
+  );
+
+  # Stage 1b: standalone materialization only (cli/scripts/build-cli.js --stage=materialize).
+  # Copies the immutable compile output into a fresh private writable workspace
+  # and chmods only that copy; build-cli.js and build-app.mjs validate the compile
+  # marker, BUILD_ID, input fingerprint and artifacts fail-closed before mutating.
+  appMaterialize = stdenv.mkDerivation (
+    stageCommon
+    // {
+      pname = "durindoor-app-materialize";
+
+      buildPhase = ''
+        runHook preBuild
+        unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL DURINDOOR_CLI_APP_DIR
+        test ! -e .next-cli-build
+        test -d ${appCompile}/.next-cli-build
+        test -f ${appCompile}/.next-cli-build/durindoor-stage.json
+        test ! -L ${appCompile}/.next-cli-build/durindoor-stage.json
+        cp -a ${appCompile}/.next-cli-build .next-cli-build
+        chmod -R u+w .next-cli-build
+        (cd cli && node scripts/build-cli.js --stage=materialize)
+        test "$(cat .next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
+        test -f .next-cli-build/durindoor-stage.json
+        test ! -L .next-cli-build/durindoor-stage.json
+        runHook postBuild
+      '';
+
+      installPhase = ''
+        runHook preInstall
+        mkdir -p $out
+        mv .next-cli-build $out/.next-cli-build
+        test -f $out/.next-cli-build/BUILD_ID
+        test -f $out/.next-cli-build/durindoor-stage.json
+        test ! -L $out/.next-cli-build/durindoor-stage.json
+        node -e '
+          const marker = require("./cli/scripts/buildStageMarker.js").readStageMarker(process.argv[1]);
+          if (marker.stage !== "materialize") throw new Error("unexpected stage: " + marker.stage);
+          if (marker.buildId !== process.env.DURINDOOR_BUILD_ID) throw new Error("marker buildId mismatch");
+        ' "$out/.next-cli-build/durindoor-stage.json"
+        durindoorAssertContainedLinks $out
+        runHook postInstall
+      '';
+
+      passthru = {
+        inherit buildId appCompile;
+        stage = "materialize";
+      };
+    }
+  );
+
+  # Stage 1c: CLI packaging only (cli/scripts/build-cli.js --stage=package).
+  # Copies the immutable materialize output into a fresh private writable
+  # workspace; build-cli.js validates and clears the materialize marker before
+  # running packaging steps 2 onward (no compile, no materialization).
+  appPackage = stdenv.mkDerivation (
+    stageCommon
+    // {
+      pname = "durindoor-app-package";
+
+      buildPhase = ''
+        runHook preBuild
+        unset DURINDOOR_BASE_PATH NEXT_PUBLIC_BASE_URL NEXT_PUBLIC_CLOUD_URL DURINDOOR_CLI_APP_DIR
+        test ! -e .next-cli-build
+        test -d ${appMaterialize}/.next-cli-build
+        test -f ${appMaterialize}/.next-cli-build/durindoor-stage.json
+        test ! -L ${appMaterialize}/.next-cli-build/durindoor-stage.json
+        cp -a ${appMaterialize}/.next-cli-build .next-cli-build
+        chmod -R u+w .next-cli-build
+        (cd cli && node scripts/build-cli.js --stage=package)
+        test ! -e .next-cli-build/durindoor-stage.json
+        test ! -e cli/app/.next-cli-build/durindoor-stage.json
+        test "$(cat cli/app/.next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
+        runHook postBuild
+      '';
+
+      # The npm "files" layout (cli/package.json). Loader patching, wrappers and the
+      # production dependencies are added by the final derivation.
+      installPhase = ''
+        runHook preInstall
+        mkdir -p $out
+        cp -R cli/cli.js cli/src cli/hooks cli/app cli/package.json cli/README.md cli/LICENSE $out/
+        test -f $out/app/custom-server.js
+        test -f $out/app/node_modules/sql.js/dist/sql-wasm.wasm
+        test "$(cat $out/app/.next-cli-build/BUILD_ID)" = "$DURINDOOR_BUILD_ID"
+        test ! -e $out/app/.next-cli-build/durindoor-stage.json
+        durindoorAssertContainedLinks $out
+        runHook postInstall
+      '';
+
+      passthru = {
+        inherit buildId appCompile appMaterialize;
+        stage = "package";
+      };
+    }
+  );
 in
 # Stage 2: install layout, production dependencies, loader patching, wrappers.
 stdenv.mkDerivation {
@@ -197,7 +314,7 @@ stdenv.mkDerivation {
 
     app=$out/lib/durindoor
     mkdir -p "$app"
-    cp -R ${appBuild}/. "$app"/
+    cp -R ${appPackage}/. "$app"/
     chmod -R u+w "$app"
 
     # CLI production dependencies only, from the same fixed-output store.
@@ -215,6 +332,8 @@ stdenv.mkDerivation {
 
     test -f "$app/app/custom-server.js"
     test -f "$app/app/node_modules/sql.js/dist/sql-wasm.wasm"
+    test "$(cat "$app/app/.next-cli-build/BUILD_ID")" = "${buildId}"
+    test ! -e "$app/app/.next-cli-build/durindoor-stage.json"
     durindoorAssertContainedLinks "$out"
     durindoorAssertNoBrokenLinks "$out"
     durindoorPatchElfs "$app"
@@ -249,8 +368,16 @@ stdenv.mkDerivation {
   '';
 
   passthru = {
-    app = appBuild;
-    inherit buildId nodeModules betterSqlite tlsClientLibrary;
+    inherit
+      appCompile
+      appMaterialize
+      appPackage
+      buildId
+      nodeModules
+      betterSqlite
+      tlsClientLibrary
+      ;
+    app = appPackage;
   };
 
   inherit meta;

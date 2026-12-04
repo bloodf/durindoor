@@ -272,15 +272,16 @@ Public installation documentation under `docs/` is added only after a build and 
 
 ## 8. Package implementation
 
-Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Build stages, each its own derivation for the 300-second ceiling: `node-modules` (offline install, prebuilt ELF files patched), `better-sqlite3` (node-gyp build), `durindoor-app` (`build-cli.js`), `durindoor` (install layout, production dependencies, wrappers) and `checks.x86_64-linux.runtime`. A first offline `node-modules` build that also compiled `better-sqlite3` and ran the generic fixup exceeded 300 seconds (8.2), which is why those steps are split. Maintainer notes: [nix/README.md](../../../nix/README.md).
+Files: `flake.nix`, `nix/toolchain.nix`, `nix/deps.nix`, `nix/node-modules.nix`, `nix/package.nix`, `nix/runtime-check.nix`, `nix/pnpm-offline.sh`, `nix/pnpm-deps-hashes.json`. Build stages, each its own derivation for the 300-second ceiling: `node-modules` (offline install, prebuilt ELF files patched), `better-sqlite3` (node-gyp build), `durindoor-app-compile` (`build-cli.js --stage=compile`), `durindoor-app-materialize` (`build-cli.js --stage=materialize`), `durindoor-app-package` (`build-cli.js --stage=package`, also aliased as `durindoor-app`), `durindoor` (install layout, production dependencies, wrappers) and `checks.x86_64-linux.runtime`. A first offline `node-modules` build that also compiled `better-sqlite3` and ran the generic fixup exceeded 300 seconds (8.2), and the combined `durindoor-app` build exceeded 300 seconds under 4 CPUs / 12 GiB (8.4), which is why those steps are split. Maintainer notes: [nix/README.md](../../../nix/README.md).
 
-It consumes the three prerequisite runtime contracts:
+It consumes the four prerequisite runtime and build contracts:
 
 | Contract | Source | Package use |
 | --- | --- | --- |
 | Managed installs refuse the npm updater | `src/app/api/version/update/route.js` | Both wrappers set `DURINDOOR_INSTALL_METHOD=nix` |
 | Pinned TLS library | `open-sse/services/tlsClientDownloadDir.js` | Both wrappers set `DURINDOOR_TLS_NATIVE_LIBRARY_PATH` to the tls-client 1.18.1 store file |
 | Opt-in build ID | `next.config.mjs` | `DURINDOOR_BUILD_ID` is `src-` plus the store hash of the filtered source tree |
+| Opt-in staged build (`--stage`) | `cli/scripts/build-cli.js`, `scripts/build-app.mjs`, `cli/scripts/buildStageMarker.js`, [BUILD-STAGES.md](../../../cli/scripts/BUILD-STAGES.md) (`88d51c1ccc7933c025cee1939dc12e32900e331b`) | Separate `durindoor-app-compile`, `durindoor-app-materialize` and `durindoor-app-package` derivations sharing identical source, configure, toolchain and `DURINDOOR_BUILD_ID`, copying each immutable `.next-cli-build` store output into a fresh private writable workspace (`chmod -R u+w` on that copy only) and consuming the producer's fail-closed marker/predecessor/`BUILD_ID`/fingerprint/artifact checks |
 
 Choices that differ from section 3.1:
 
@@ -288,7 +289,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). `durindoor-app`, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3). Treat the package as unverified until those results are recorded.
+Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline at `4086e4149`; pre-split `durindoor-app` failed at `4086e4149` (heap OOM) and `1b4894a66` (timeout); staged app derivations, `durindoor`, and runtime check have no passing build yet.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed on the pre-split expressions (8.2, 8.3). Final immutable runtime and closure proof is still owed after all tracked-source-producing units integrate; treat the package as unverified until those final results are recorded (8.4).
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -356,4 +357,28 @@ Scope: `4086e414974a0af9f294fae45bce524895f07a63` (tree `bfa4be4a42baaea748b0db8
 | `nix build .#better-sqlite3` | none | 0, `/nix/store/vl8pc3fprpq5xx6j4fryzg3973lm0xgb-durindoor-better-sqlite3-4.11.0`, 49.3 MiB, `better-sqlite3 native load OK` | 122 s |
 | `nix build .#durindoor-app` | none | **1**: `FATAL ERROR: Ineffective mark-compacts near heap limit … JavaScript heap out of memory` in `next build` at ~1.95 GB | 167 s |
 
-`durindoor`, the runtime check and closure inspection were not run. The `durindoor-app` stage now sets `NODE_OPTIONS=--max-old-space-size=6144`. A throwaway copy with that change got past compilation (3.1 min), then failed collecting page data with `uv_os_get_passwd returned ENOENT`: `src/mitm/manager.js` calls `os.userInfo()` at import, and the verification container's uid 1000 had no `/etc/passwd` entry. A sandboxed Nix build and a normal installation both give the build user a passwd entry, so the verification container must provide one too; the package does not change for it.
+`durindoor`, the runtime check and closure inspection were not run. The `durindoor-app` stage then added `NODE_OPTIONS=--max-old-space-size=6144`. A throwaway copy with that change got past compilation (3.1 min), then failed collecting page data with `uv_os_get_passwd returned ENOENT`: `src/mitm/manager.js` calls `os.userInfo()` at import, and the verification container's uid 1000 had no `/etc/passwd` entry. A sandboxed Nix build and a normal installation both give the build user a passwd entry, so the verification container must provide one too; the package does not change for it.
+
+### 8.4 Pre-split timeout at `1b4894a66` and staged consumer wiring (2026-12-04)
+
+Scope of recorded failure: `1b4894a66bf62a7d3440458e9c5f11f4cf8bf886` (tree `7254898f4398ecbb7312f3559ae6957b6b66649f`), with `NODE_OPTIONS=--max-old-space-size=6144` and synthetic read-only `/etc/passwd` in the Cortex verification container (4 CPUs, 12 GiB, `timeout 300`, offline `--network none`).
+
+| Step | Network | Exit | Time |
+| --- | --- | --- | --- |
+| `nix build .#durindoor-app` (monolithic pre-split) | none | **124** (timeout, no output registered) | 302.56 s |
+| `durindoor`, `checks.x86_64-linux.runtime`, closure inspection | — | not run | — |
+
+This timeout is retained as a real failure, not flakiness or PASS. A later 8-CPU recovery run was never admitted due to real Cortex headroom (no extra failed run exists). Splitting into `durindoor-app-compile`, `durindoor-app-materialize` and `durindoor-app-package` separates Next.js compilation, standalone materialization and CLI packaging into three derivations with identical declared source, configure, toolchain and `DURINDOOR_BUILD_ID`, but **does not waive the 300-second ceiling**: if `durindoor-app-compile` (`next build`) alone reaches or exceeds 300 seconds under admitted resources, it remains capacity-blocked.
+
+Dependency reuse constraint: `nix/toolchain.nix`, `nix/deps.nix`, `nix/pnpm-deps-hashes.json`, `nix/pnpm-offline.sh`, `nix/node-modules.nix` and `flake.lock` stay unchanged so the passed outputs from 8.3 (`/nix/store/s7i86ra6kcvw8zxggrn1vdra0dbbln57-durindoor-node-modules-4.11.0` and `/nix/store/vl8pc3fprpq5xx6j4fryzg3973lm0xgb-durindoor-better-sqlite3-4.11.0`) may be reused **only** after verifying actual derivation identity equality on the evaluated flake.
+
+Relocation and compile-cwd metadata inspection: `cli/scripts/buildStageMarker.js` records `originCwd` as provenance only and never compares it across stages. Next.js 16.4.5 writes informational compile-cwd values into `.next-cli-build/required-server-files.json` (`appDir` and `config.outputFileTracingRoot`), its standalone copy, and the inlined `nextConfig` in `.next-cli-build/<standaloneRel>/server.js`. Source inspection of the actual consumers found no nonrelocatable dependency on those fields:
+
+- `scripts/build-app.mjs` (`materializeStandaloneDependencies`) resolves `.nft.json` entries relative to each trace file inside the current workspace `distDir` and resolves runtime packages from the current working directory.
+- `cli/scripts/build-cli.js` (`--stage=package`) and `cli/scripts/buildStageMarker.js` check that `required-server-files.json` exists and never read its `appDir` or `outputFileTracingRoot` fields.
+- `custom-server.js` sets `DURINDOOR_STANDALONE_ROOT` from `fs.realpathSync(__dirname)` and loads `./server.js`.
+- Next.js 16.4.5's generated `server.js` (`next/dist/build/utils.js`) sets `dir = path.join(__dirname)` and `process.chdir(__dirname)` at runtime and passes `process.env.__NEXT_PRIVATE_STANDALONE_CONFIG`; `next/dist/server/config.js` returns that config directly without using `outputFileTracingRoot`, and `next/dist/server/next.js` reads only `serializedConfig.experimental.isExperimentalCompile` from `required-server-files.json` relative to runtime `dir`. (`outputFileTracingRoot` is used only at build time and in dev-only `hot-reloader-turbopack.js`.)
+
+Accordingly, `nix/package.nix` neither rewrites those metadata files nor demands their total absence.
+
+Remaining proof and shipping gate: **final immutable runtime and closure proof is still owed by primary** after all tracked-source-producing units integrate into the joined final source. That proof must verify each actual stage `<= 300 s`, registered outputs, `durindoor`, `--version`/`--help`, `better-sqlite3`/`koffi`/pinned TLS/`wreq-js` native loads, foreground synthetic `/api/health`, zero `npm`/`npx`/downloads/`HOME`-file/store writes, and closure contents, recording exact SHA, tree, `BUILD_ID`, environment, resources, exits, times and sandbox/network limits. No older input PASS transfers to a changed final source, and shipping remains paused over the open HIGH SYNTX finding and unverified Nix runtime.

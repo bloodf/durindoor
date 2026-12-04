@@ -38,15 +38,14 @@ const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
 // Shared-client HTTP failures carry status and body; parse and network errors do not.
 const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
 
-/** True when the delete was accepted, false on an HTTP rejection; network errors still throw. */
+/**
+ * True when the delete was accepted, false on an HTTP rejection; network errors still throw.
+ * Restored status-only raw fetch: the response body is never read, so a 2xx whose body
+ * never settles (or is unreadable) still completes, and only `res.ok` decides the outcome.
+ */
 const deleteCombo = async (id) => {
-  try {
-    await api.del(`/api/combos/${id}`, { defaultHeaders: false });
-    return true;
-  } catch (error) {
-    if (isHttpError(error)) return false;
-    throw error;
-  }
+  const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
+  return res.ok;
 };
 
 export default function CombosPage() {

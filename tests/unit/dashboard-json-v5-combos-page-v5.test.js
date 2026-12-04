@@ -32,6 +32,8 @@ const unreadable = (status = 200) => ({
   json: vi.fn(async () => { throw new SyntaxError("Unexpected token <"); }),
 });
 const offline = () => { throw new TypeError("Offline"); };
+/** A 200 whose body never settles: only a status-only delete can complete. */
+const stalled = () => ({ ok: true, status: 200, json: vi.fn(() => new Promise(() => {})) });
 
 const first = { id: "a", name: "combo-a", models: [], allowedConnectionIds: ["conn"] };
 const second = { id: "b", name: "combo-b", models: [] };
@@ -238,6 +240,18 @@ describe("single delete", () => {
     expect(row("combo-a")).toBeNull();
     expect(calls("/api/settings", "PATCH")).toHaveLength(1);
   });
+
+  it("completes a 200 whose body never settles without reading it", async () => {
+    routes["DELETE /api/combos/a"] = stalled;
+    await open();
+    await click(button("Confirm", dialog()));
+    expect(dialog()).toBeNull();
+    expect(row("combo-a")).toBeNull();
+    expect(row("combo-b")).toBeTruthy();
+    expect(calls("/api/settings", "PATCH")).toHaveLength(1);
+    expect(sent["DELETE /api/combos/a"][0].json).not.toHaveBeenCalled();
+    expect(calls("/api/combos/a", "DELETE")).toEqual([["/api/combos/a", { method: "DELETE" }]]);
+  });
 });
 
 describe("bulk delete", () => {
@@ -257,6 +271,19 @@ describe("bulk delete", () => {
     expect(within(container).getByRole("alert").textContent)
       .toBe("1 combo could not be deleted. They remain in the list. Try again.");
     expect(dialog()).toBeNull();
+  });
+
+  it("completes 200s whose bodies never settle without reading them", async () => {
+    routes["DELETE /api/combos/a"] = stalled;
+    routes["DELETE /api/combos/b"] = stalled;
+    await run();
+    expect(dialog()).toBeNull();
+    expect(row("combo-a")).toBeNull();
+    expect(row("combo-b")).toBeNull();
+    expect(within(container).queryByRole("alert")).toBeNull();
+    expect(calls("/api/settings", "PATCH")).toHaveLength(1);
+    expect(sent["DELETE /api/combos/a"][0].json).not.toHaveBeenCalled();
+    expect(sent["DELETE /api/combos/b"][0].json).not.toHaveBeenCalled();
   });
 
   it("keeps every row and writes no strategy when a delete rejects on the network", async () => {

@@ -7,7 +7,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   POLLINATIONS_DEFAULT_CONTAINER, POLLINATIONS_DEFAULT_SPEED, POLLINATIONS_DEFAULT_VOICE, POLLINATIONS_MAX_AUDIO_BYTES,
   POLLINATIONS_MAX_TTS_REQUEST_BYTES, POLLINATIONS_PROVIDER_ID, POLLINATIONS_SPEECH_URL, POLLINATIONS_TTS_MODELS, POLLINATIONS_TTS_TIMEOUT_MS,

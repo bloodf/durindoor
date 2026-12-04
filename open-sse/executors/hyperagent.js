@@ -4,7 +4,7 @@ import { createExecutorSender, requestAbortError, withBillableDispatch } from ".
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
 import { createErrorResult } from "../utils/error.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const ORIGIN = "https://hyperagent.com";
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";

@@ -37,7 +37,7 @@ import { JEV_STATE_CHAR_BUDGET, JEV_TIER_TO_TASK_LEVEL } from "../config/jev.js"
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
 // stripped). Must be prioritized. Soft (e.g. search) only degrades a feature.
 import { isBoolean, isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
-import { isCustomProviderId } from "../../src/shared/utils/providerPrefix.js";
+import { isCustomProviderId } from "../utils/providerPrefix.js";
 const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
 const SSE_CONTENT_TYPE = "text/event-stream";

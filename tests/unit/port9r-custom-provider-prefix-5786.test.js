@@ -91,7 +91,11 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
-const { resolveProviderPrefix, isCustomProviderId } = await import("@/shared/utils/providerPrefix.js");
+const { resolveProviderPrefix, isCustomProviderId } = await import("../../open-sse/utils/providerPrefix.js");
+const appProviderPrefix = await import("@/shared/utils/providerPrefix.js");
+const coreProviderIds = await import("../../open-sse/config/providerIds.js");
+const appProviders = await import("@/shared/constants/providers.js");
+const coreSystemone = await import("../../open-sse/config/systemone.js");
 const { normalizeLiveModel, normalizeStaticModel, groupModelsByProvider } =
   await import("@/app/(dashboard)/dashboard/playground/playgroundHelpers.js");
 const { buildModelIndex, resolveSavedModel } =
@@ -176,6 +180,32 @@ describe("resolveProviderPrefix", () => {
       providerId: legacyId,
       providerSpecificData: { prefix: PREFIX },
     })).toBe(PREFIX);
+  });
+});
+
+describe("core boundary", () => {
+  it("keeps the app prefix path bound to the core functions", () => {
+    expect(appProviderPrefix.isCustomProviderId).toBe(isCustomProviderId);
+    expect(appProviderPrefix.resolveProviderPrefix).toBe(resolveProviderPrefix);
+  });
+
+  it("re-exports the exact core provider-id bindings from the app providers module", () => {
+    const names = [
+      "OPENAI_COMPATIBLE_PREFIX",
+      "ANTHROPIC_COMPATIBLE_PREFIX",
+      "CUSTOM_EMBEDDING_PREFIX",
+      "SYSTEMONE_COMPATIBLE_PREFIX",
+      "isOpenAICompatibleProvider",
+      "isAnthropicCompatibleProvider",
+      "isLocalOllamaProvider",
+      "isCustomEmbeddingProvider",
+      "isSystemoneCompatibleProvider",
+    ];
+    expect(Object.keys(coreProviderIds).sort()).toEqual([...names].sort());
+    for (const name of names) expect(appProviders[name], name).toBe(coreProviderIds[name]);
+    expect(coreProviderIds.SYSTEMONE_COMPATIBLE_PREFIX).toBe(coreSystemone.SYSTEMONE_COMPATIBLE_PREFIX);
+    expect(coreProviderIds.isLocalOllamaProvider("ollama-local")).toBe(true);
+    expect(coreProviderIds.isLocalOllamaProvider("ollama")).toBe(false);
   });
 });
 

@@ -5,6 +5,7 @@ import { Card, CardHeader, CardContent } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
+import { post, patch, del } from "@/shared/utils/api.js";
 
 export const passkeyCeremony = {
   async startRegistration(options) {
@@ -13,6 +14,14 @@ export const passkeyCeremony = {
     return browser.startRegistration(options);
   },
 };
+
+const REQUEST_FAILED = "Passkey request failed. Please retry.";
+
+// These endpoints answer with JSON on every status, so the body is parsed
+// strictly on success and on failure. `parseEmptyJson` keeps a content-less
+// 204/205 a parse failure instead of a silent null, and `strictJson` keeps a
+// malformed body an error instead of an empty default.
+const JSON_OPTIONS = { strictJson: true, parseEmptyJson: true };
 
 // Only public credential metadata is retained. Reauthentication stays in memory
 // for this dialog and uses the existing password/MFA API fields.
@@ -36,20 +45,50 @@ export default function PasskeysCard({ mfaEnabled = false }) {
     return () => clearTimeout(timer);
   }, [retryAfter]);
 
-  async function request(path, method = "GET", body, signal) {
-    const options = { method, signal };
-    if (body !== undefined) {
-      options.headers = { "Content-Type": "application/json" };
-      options.body = JSON.stringify(body);
-    }
-    const res = await fetch(path, options);
+  /**
+   * A rejected request still carries its parsed payload. Reauthentication and
+   * rate-limit hints are read from it before the module's own message is
+   * raised, exactly as the previous inline fetch did.
+   */
+  function fail(error) {
+    const data = error.body;
+    if (data?.code === "REAUTH_REQUIRED") setNeedsMfa(data.mfaRequired === true);
+    if (data?.retryAfter) setRetryAfter(Number(data.retryAfter));
+    throw new Error(data?.error || REQUEST_FAILED);
+  }
+
+  /**
+   * Raw read on purpose: the shared client omits the explicit GET method, and
+   * this module's credential read is contracted to send it, so the read keeps
+   * a direct fetch with the same parsed-body rules.
+   */
+  async function read(path, signal) {
+    const res = await fetch(path, { method: "GET", signal });
     const data = await res.json();
     if (!res.ok) {
-      if (data.code === "REAUTH_REQUIRED") setNeedsMfa(data.mfaRequired === true);
-      if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
-      throw new Error(data.error || "Passkey request failed. Please retry.");
+      const error = new Error(REQUEST_FAILED);
+      error.status = res.status;
+      error.body = data;
+      throw error;
     }
     return data;
+  }
+
+  async function request(path, method = "GET", body, signal) {
+    try {
+      if (method === "GET") return await read(path, signal);
+      if (method === "POST") return await post(path, body, { ...JSON_OPTIONS, signal });
+      if (method === "PATCH") return await patch(path, body, { ...JSON_OPTIONS, signal });
+      // The credential removal carries no body, so it keeps sending no JSON
+      // content type, exactly as the previous inline fetch did.
+      if (method === "DELETE") return await del(path, { ...JSON_OPTIONS, defaultHeaders: false, signal });
+      throw new Error(`Unsupported passkey request method: ${method}`);
+    } catch (error) {
+      // A network failure or an unreadable body keeps its own message; only a
+      // rejected response carries the parsed payload.
+      if (!Object.hasOwn(error, "status")) throw error;
+      fail(error);
+    }
   }
   async function refresh(signal) {
     const data = await request("/api/auth/passkey/credentials", "GET", undefined, signal);

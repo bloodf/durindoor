@@ -230,7 +230,9 @@ describe("API Keys page key update", () => {
 
   it.each([
     ["the server error", () => reply({ error: "Not allowed" }, 403), "Not allowed", false],
-    ["a JSON null rejection", () => reply(null, 400), "Failed to update API key", false],
+    // Predecessor parity: a literal null error body made `data.error` throw, so
+    // the write was logged; an unreadable one fell back to {} and was not.
+    ["a JSON null rejection", () => reply(null, 400), "Failed to update API key", true],
     ["an unreadable rejection", () => unreadable(400), "Failed to update API key", false],
     ["an unreadable success", () => unreadable(), "Failed to update API key", true],
     ["an empty 204", () => unreadable(204), "Failed to update API key", true],
@@ -248,6 +250,20 @@ describe("API Keys page key update", () => {
     routes[`PUT ${url}`] = () => reply({ key });
     await save();
     expect(dialog()).toBeNull();
+  });
+
+  it("logs the engine TypeError for a JSON null rejection, as reading its error did before", async () => {
+    let expected;
+    try { null.error; } catch (error) { expected = error; }
+    await edit(() => reply(null, 400));
+    await save();
+
+    const logged = log.mock.calls.filter(([line]) => line === "Error updating key details:");
+    expect(logged).toHaveLength(1);
+    expect(logged[0][1]).toBeInstanceOf(TypeError);
+    expect(logged[0][1].message).toBe(expected.message);
+    expect(alerts()).toEqual(["Failed to update API key"]);
+    expect(calls("/api/keys")).toHaveLength(1);
   });
 
   it("drops a deleted group after a 400 and retries without it", async () => {

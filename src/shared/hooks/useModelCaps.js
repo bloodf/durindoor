@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import api from "@/shared/utils/api";
 import { aggregateComboCapabilities, getCapabilitiesForModel, overlayComboCapabilities, resolveModelLimits } from "open-sse/providers/capabilities.js";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import { isString } from "@/shared/utils/typeChecks";
@@ -93,6 +94,28 @@ export function buildDashboardCapsIndex({
   return { byFull, byId, byCombo };
 }
 
+/**
+ * Capability reads are bare same-origin GETs: the HTTP status decides before
+ * the body is read, so a failed read leaves its body unread, and every
+ * successful body — 204/205 included — must parse as JSON. A literal JSON
+ * `null` body stays null and fails on property access, as it did before.
+ */
+const CAPS_READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
+/**
+ * Optional capability read. An HTTP failure falls back to the empty shape the
+ * old `res.ok ? res.json() : { models: [] }` branch used; a network or parse
+ * failure still rejects, so one broken read leaves the whole load unapplied.
+ */
+async function readOptionalCaps(url, fallback) {
+  try {
+    return await api.get(url, CAPS_READ_OPTIONS);
+  } catch (error) {
+    if (error?.status !== undefined) return fallback;
+    throw error;
+  }
+}
+
 // Fetch model capabilities and expose a lookup by fullModel ("provider/model"), bare model id, or combo name.
 // `enabled` lets persistent modals reload local capability data each time they open.
 export function useModelCaps(enabled = true) {
@@ -105,17 +128,18 @@ export function useModelCaps(enabled = true) {
     let alive = true;
     (async () => {
       try {
-        const [res, customRes, combosRes, nodesRes] = await Promise.all([
-          fetch("/api/models"),
-          fetch("/api/models/custom"),
-          fetch("/api/combos"),
-          fetch("/api/provider-nodes"),
+        // The four reads stay parallel, as before. The primary read decides the
+        // load: an HTTP failure ends it, like the old `if (!res.ok) return`.
+        // The three optional reads fall back to their empty shapes on an HTTP
+        // failure, while a network or parse failure still ends the whole load.
+        const [data, customData, combosData, nodeData] = await Promise.all([
+          api.get("/api/models", CAPS_READ_OPTIONS),
+          readOptionalCaps("/api/models/custom", { models: [] }),
+          readOptionalCaps("/api/combos", { combos: [] }),
+          readOptionalCaps("/api/provider-nodes", { nodes: [] }),
         ]);
-        if (!res.ok) return;
-        const data = await res.json();
-        const customData = customRes?.ok ? await customRes.json() : { models: [] };
-        const combosData = combosRes?.ok ? await combosRes.json() : { combos: [] };
-        const nodeData = nodesRes?.ok ? await nodesRes.json() : { nodes: [] };
+        // A literal JSON null body is not masked with an empty default here:
+        // it fails on property access and ends the load, as it did before.
         const index = buildDashboardCapsIndex({
           models: data.models || [],
           customModels: customData.models || [],

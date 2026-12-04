@@ -4,7 +4,7 @@ import { readBoundedResponseText } from "../../utils/error.js";
 import { extractLiveModelLimits } from "../modelMetadata.js";
 import { createCatalogCache } from "./catalogCache.js";
 import { isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
-import { LIVE_CATALOG_WAIT_MS } from "../../../src/shared/models/catalogDeadline.js";
+import { LIVE_CATALOG_WAIT_MS } from "./catalogDeadline.js";
 
 /**
  * OpenRouter's public model catalogs:
@@ -28,7 +28,7 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 const FAILURE_TTL_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
 // Model-list callers give the whole OpenRouter lookup LIVE_CATALOG_WAIT_MS
-// (3s, src/shared/models/catalogDeadline.js) and fall back to static rows when
+// (3s, ./catalogDeadline.js) and fall back to static rows when
 // it runs out. A merged lookup therefore waits for the secondary decisions
 // listing only while both limits hold: at most DECISIONS_WAIT_MS after the
 // primary catalog is ready, and never past the lookup budget, which is measured

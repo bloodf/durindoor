@@ -249,7 +249,15 @@ export class SyntxChatExecutor extends BaseExecutor {
     const token = resolveSyntxToken({ apiKey: credentials?.apiKey, accessToken: credentials?.accessToken, providerSpecificData: credentials?.providerSpecificData });
     const secrets = syntxSecrets(credentials, token);
     const ctx = { url: SYNTX_GENERATE_PATH, generateBody: null };
+    // A caller or combo-deadline abort once generate may have been sent: still an
+    // abort (same 499 accounting), but request-terminal, so no layer replays the turn.
+    const scopedAbort = (acceptedTurn) => Object.assign(new DOMException("Provider request aborted", "AbortError"), {
+      claudeRequestScoped: true,
+      acceptedTurn,
+    });
     const fail = (failure, acceptedTurn = null) => {
+      // The dispatcher turns any failure on an aborted signal into a plain 499; keep the scope.
+      if (acceptedTurn && signal?.aborted) throw scopedAbort(acceptedTurn);
       const result = {
         response: errorResponse(failure, secrets),
         url: ctx.url,
@@ -279,12 +287,6 @@ export class SyntxChatExecutor extends BaseExecutor {
       if (signal?.aborted) throw requestAbortError(signal.reason);
       return deadline.aborted ? { status: 504, code: "syntx_timeout", message: SYNTX_MESSAGES.timeout } : null;
     };
-    // A caller or combo-deadline abort once generate may have been sent: still an
-    // abort (same 499 accounting), but request-terminal, so no layer replays the turn.
-    const scopedAbort = (acceptedTurn) => Object.assign(new DOMException("Provider request aborted", "AbortError"), {
-      claudeRequestScoped: true,
-      acceptedTurn,
-    });
 
     // 1. chat_uuid
     let chatUuid = session.chatUuid;
@@ -351,11 +353,13 @@ export class SyntxChatExecutor extends BaseExecutor {
       headers: { ...syntxAuthHeaders(token), "content-type": "application/json" },
       body: JSON.stringify(ctx.generateBody),
       signal: turnSignal,
+      // The paid POST is never re-sent directly after a proxy failure.
+      noTransportReplay: true,
     };
     let generateResponse;
     try {
-      generateResponse = await billed(await sender.sendRequest(ctx.url, init, proxyOptions,
-        this.fetchImpl ? { transport: (options) => this.fetchImpl(ctx.url, { ...init, ...options, redirect: "error" }) } : {}));
+      generateResponse = await billed(await untilAborted(sender.sendRequest(ctx.url, init, proxyOptions,
+        this.fetchImpl ? { transport: (options) => this.fetchImpl(ctx.url, { ...init, ...options, redirect: "error" }) } : {}), turnSignal));
     } catch (error) {
       if (signal?.aborted) throw scopedAbort({ state: "uncertain", outcome: "aborted" });
       const timedOut = deadline.aborted || sender.timeoutReason;
@@ -367,11 +371,16 @@ export class SyntxChatExecutor extends BaseExecutor {
     }
     if (!generateResponse.ok) {
       // Aborted meanwhile: a 5xx may have been accepted (request-terminal); a refusal sent nothing billable.
+      let errText = "";
+      try {
+        errText = await untilAborted(readErrorText(generateResponse), turnSignal);
+      } catch {
+        // a stalled or aborted error body: classified below
+      }
       if (signal?.aborted) {
         if (generateResponse.status >= 500) throw scopedAbort({ state: "uncertain", outcome: "aborted" });
         throw requestAbortError(signal.reason);
       }
-      const errText = await readErrorText(generateResponse);
       const failure = generateFailure(generateResponse.status, errText);
       if (failure.status === 429) failure.retryAfter = generateResponse.headers.get("retry-after") ?? undefined;
       log?.warn?.("SYNTX", `generate HTTP ${generateResponse.status}`);
@@ -379,7 +388,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     }
     let streamUrl = "";
     try {
-      streamUrl = str((await readBoundedJson(generateResponse))?.stream_url);
+      streamUrl = str((await untilAborted(readBoundedJson(generateResponse), turnSignal))?.stream_url);
     } catch {
       // An abort while reading the accepted generate body stays an abort; anything else is an invalid stream URL.
       if (signal?.aborted) throw scopedAbort({ state: "accepted", outcome: "aborted" });
@@ -398,7 +407,7 @@ export class SyntxChatExecutor extends BaseExecutor {
     const streamSignal = AbortSignal.any([turnSignal, turnAbort.signal]);
     let upstream;
     try {
-      upstream = await this.openStream(streamUrl, streamSignal, proxyOptions);
+      upstream = await untilAborted(this.openStream(streamUrl, streamSignal, proxyOptions), streamSignal);
     } catch {
       if (signal?.aborted) throw scopedAbort(accepted("aborted"));
       const timedOut = abortedOrNull();

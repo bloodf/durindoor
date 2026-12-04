@@ -1547,7 +1547,9 @@ export async function handleComboChat({
             timeoutTimer = setTimeout(() => attemptController.abort(), comboTimeoutMs);
             return await dispatch(attemptBody, modelStr, attemptSignal);
           }
-          if (resolveProviderId(splitModelString(modelStr).provider) === "syntx") {
+          // An unqualified member (nested combo or bare alias) may also route to SYNTX.
+          const memberProvider = splitModelString(modelStr).provider;
+          if (!memberProvider || resolveProviderId(memberProvider) === "syntx") {
             let settleTimer = null;
             const unsettled = new Promise((resolve) => {
               timeoutTimer = setTimeout(() => {
@@ -1560,8 +1562,8 @@ export async function handleComboChat({
               const settled = await Promise.race([pending, unsettled]);
               if (settled !== null) return settled;
               pending.catch(() => {});
-              // Caller cancellation keeps its 499 (the members loop returns abortedResponse).
-              if (signal?.aborted) return new Response(JSON.stringify({ error: { message: "Request aborted" } }), { status: 499, headers: { "Content-Type": "application/json" } });
+              // Caller cancellation keeps its 499: the catch below returns abortedResponse.
+              if (signal?.aborted) throw new DOMException("Request aborted", "AbortError");
               log.warn("COMBO", `Model ${modelStr} did not settle after its ${comboTimeoutMs}ms deadline; not retrying`);
               return comboDeadlineOutcomeUnknownResponse(comboTimeoutMs);
             } finally {
@@ -1603,7 +1605,8 @@ export async function handleComboChat({
 
       // A deadline abort after a request-scoped send (SYNTX paid generate) is
       // terminal: the provider may have accepted the turn, so no next member.
-      if (result?.status === 499 && attemptSignal?.aborted && result.claudeRequestScoped === true && !signal?.aborted) {
+      if (result?.status === 499 && attemptSignal?.aborted && result.claudeRequestScoped === true) {
+        if (signal?.aborted) return abortedResponse();
         releaseFailedAffinity(modelStr, i);
         log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms after a request-scoped send; not retrying`);
         return finishMember(comboDeadlineOutcomeUnknownResponse(comboTimeoutMs));

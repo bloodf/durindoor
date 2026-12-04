@@ -245,10 +245,12 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
   const MEMBER_DEADLINE_MS = 200;
   const GENERATE_DELAY_MS = 600;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  async function useMemberDeadline() {
+  async function useMemberDeadline(combo = COMBO) {
     const { updateSettings } = await import("../../src/lib/db/repos/settingsRepo.js");
-    await updateSettings({ comboStrategies: { [COMBO]: { timeoutMs: MEMBER_DEADLINE_MS } } });
+    await updateSettings({ comboStrategies: { [combo]: { timeoutMs: MEMBER_DEADLINE_MS } } });
   }
+  // Headers arrive before the deadline; the body never ends and ignores cancellation.
+  const stalledBody = (status) => () => new Response(new ReadableStream({ start() {} }), { status });
   it.each([
     ["a transport that ignores the abort", () => delay(GENERATE_DELAY_MS).then(() => Response.json({ stream_url: `${SSE}/stream/a` }))],
     ["a transport that honors the abort", (init) => new Promise((resolve, reject) => {
@@ -259,6 +261,8 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     ["a transport that never settles", () => new Promise(() => {})],
     // A 5xx that lands after the deadline may still be an accepted job.
     ["a late 5xx answer", () => delay(GENERATE_DELAY_MS).then(() => new Response("busy", { status: 503 }))],
+    ["a 5xx whose error body stalls", stalledBody(503)],
+    ["a 200 whose body stalls", stalledBody(200)],
   ])("combo deadline after the paid generate was sent (%s) ends the turn without sibling or next member", async (_label, generate) => {
     await useMemberDeadline();
     plan.a = { generate };
@@ -279,11 +283,33 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     expect(text).not.toContain("Request aborted");
   }, 60000);
 
-  it("caller cancellation after the deadline, while generate never settles, keeps the 499 and sends nothing else", async () => {
-    await useMemberDeadline();
+  it("nested combo: the outer member deadline after the inner SYNTX generate was sent ends the turn", async () => {
+    const OUTER = "syntx-replay-outer";
+    await repos.combos.createCombo({ name: OUTER, models: [COMBO, "openai/gpt-4"] });
+    await useMemberDeadline(OUTER);
     plan.a = { generate: () => new Promise(() => {}) };
+    const { response, text } = await send({ model: OUTER });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it("positive control: a generate 429 refusal whose body stalls past the deadline still falls to the next member", async () => {
+    await useMemberDeadline();
+    plan.a = { generate: stalledBody(429) };
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(200);
+    expect(JSON.parse(text).choices[0].message.content).toBe("next member answer");
+    expect(generates().map((call) => call.account)).toEqual(["a"]);
+    expect(openaiCalls()).toHaveLength(1);
+  }, 60000);
+
+  it("caller cancellation once the paid generate was sent keeps the 499 and sends nothing else", async () => {
+    await useMemberDeadline();
     const client = new AbortController();
-    setTimeout(() => client.abort(), MEMBER_DEADLINE_MS + 100);
+    plan.a = { generate: () => { client.abort(); return new Promise(() => {}); } };
     const { response, text } = await send({ signal: client.signal });
     await delay(GENERATE_DELAY_MS);
     expect(response.status).toBe(499);

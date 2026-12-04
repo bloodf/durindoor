@@ -1,0 +1,113 @@
+---
+title: Entra ID operator recovery
+description: Practical runbook for denied Entra ID tokens, static-key fallback, per-person key re-provisioning, SSO refresh-token recovery, and the limits of JWKS and revocation.
+---
+
+Use this page when Entra ID inference is already set up and something has gone wrong. For first-time setup, read [Entra ID inference authentication](./entra-inference.mdx). Every rule below comes from the current gateway and SSO helper code. The feature has unit tests with locally signed tokens and mocked key downloads. It has not been validated against a live Entra tenant, so confirm each step in your own environment.
+
+## Before you start
+
+- Changing Entra settings, or re-provisioning a person, needs a dashboard login or the machine CLI token. Writes also need a same-origin `Origin` header. An open local dashboard (`requireLogin: false`) grants nothing here.
+- Static API keys are the fallback. They keep working whenever Entra is off, its saved settings are invalid, or a token fails. Keep at least one working static key before you change Entra settings.
+- Never paste an access token, refresh token, or per-person key secret into a ticket, chat, or log. The gateway never stores or logs the raw token, and neither should you.
+
+## Triage: what the response means
+
+A denied token gets `401 Invalid API key`. The response does not say which check failed, so work through the causes below in order.
+
+| Symptom | Likely cause | Action |
+| --- | --- | --- |
+| Every token is denied, static keys work | Saved Entra settings are invalid, or the settings cannot be read | Open **Dashboard → Settings → Entra ID inference** and fix or disable it. See [Static-key fallback](#static-key-fallback). |
+| Token denied, from a different tenant | Issuer drift: the token's `iss` must be `https://login.microsoftonline.com/<tenant>/v2.0` for the saved Directory (tenant) ID | Confirm the token came from the intended tenant. Do not change the tenant ID to match a foreign token. |
+| Token denied, `ver` is not `2.0` | The API still issues v1 tokens | Set `accessTokenAcceptedVersion` to `2` in the API manifest, then obtain a new token. |
+| Token denied, `aud` mismatch | Audience drift: the saved **Token audience** must equal the token's `aud` exactly | If the app's Application ID URI changed in Entra, update the saved audience. Otherwise fix the client that requests the token. |
+| Token denied, `scp` or `azp` mismatch | Required scope missing, or the client is not in **Allowed client IDs** | Request the delegated scope, or add the client ID only if it is meant to be allowed. |
+| Token denied, groups overage or no mapped group | More than 256 groups, a `_claim_names` or `hasgroups` overage, a group with no mapping, or groups that select two templates | Keep the group claim to security group IDs, keep the person below the overage limit, and fix the mappings. See [Mapping drift](#mapping-drift). |
+| Token denied, key disabled, expired, or deleted | The per-person key was disabled or expired, or deleted (which is permanent) | Decide whether the person should have access. See [Re-provisioning](#re-provisioning-a-person). |
+
+Only public signing-key sets are cached. Tokens and authorization decisions are checked on every request.
+
+## Static-key fallback
+
+Use a static API key when Entra is blocking people and you need inference to keep working.
+
+1. Confirm a static key still authenticates. Entra denials never fall back to anonymous or placeholder access, but a valid static key in the request still wins.
+2. Open **Dashboard → Settings → Entra ID inference** with a dashboard login or the CLI token and turn Entra inference off. With Entra off, a bearer token is treated like any unknown key: it is denied when `requireApiKey` is on, and it is accepted as a local placeholder without a key identity when `requireApiKey` is off. Static keys are not affected.
+3. Turning Entra off also denies batch rows that run as per-person keys, so batches for Entra callers stop until Entra is turned back on.
+4. After the fix, turn Entra inference back on, then send one test request with a token you are allowed to use.
+
+Do not use a template key's secret as a substitute for Entra admission. A template key is a policy copy source. Its secret is never used for Entra callers, and people should not be given it to bypass denials.
+
+## Mapping drift
+
+A person's per-person key is bound to the template chosen when it was created. If the group mapping changes so that the person's signed groups now select a different template, or no template, or two different templates, the next request is denied as policy drift.
+
+- Confirm the intended mapping. Each row maps one group ID to one template key ID, and several groups may map to the same template.
+- If the new mapping is correct, re-provision the person (below). Re-provisioning updates the same key in place.
+- If the new mapping is wrong, restore it. A denied request never creates a key. It does record the groups from the token it presented, and it can lower a person's expiry ceiling, as described in [Template changes, expiry and re-provisioning](./entra-inference.mdx#template-changes-expiry-and-re-provisioning).
+- A person's group membership in Entra only takes effect on the next token they present, because the gateway uses the groups from their last verified token.
+
+## Re-provisioning a person
+
+Re-provisioning is the accepted way to apply a deliberate template change to an existing person. It is not a repair for a disabled or deleted key.
+
+- In the dashboard, use **Re-provision a person** with the tenant ID and object ID.
+- Or send `POST /api/auth/entra-settings/principals` with the body `{"tid": "<guid>", "oid": "<guid>"}` and the same dashboard login or CLI token and same-origin `Origin` as the settings route. The success response is `{"apiKeyId": "..."}` only.
+- Re-provisioning needs Entra inference enabled with valid settings. Otherwise the route refuses with `409` and `ENTRA_CONFIG_UNAVAILABLE`.
+
+What re-provisioning preserves:
+
+- the per-person key's ID, internal `entra:` placeholder, and usage and history;
+- the active flag. A key you disabled stays disabled. Re-provisioning never re-enables it, so re-enabling is a separate, deliberate change in key management;
+- the expiry. The new expiry is the earliest of the person's expiry ceiling, the key's current expiry, and the template's expiry. An expired key stays expired, and a ceiling lowered by an operator stays lowered.
+
+What re-provisioning refuses:
+
+- a person with no stored binding, or a per-person key that was deleted, which returns `409` with a fixed `ENTRA_*` code. Re-provisioning never creates a new key for them;
+- a template that is missing, inactive, expired, or an admin key, which returns `409` with an `ENTRA_TEMPLATE_*` code;
+- a storage fault, which returns `503`. Retry later and do not assume a change was made.
+
+Re-provisioning does not check sign-in state, account disablement, or token revocation in Entra.
+
+## SSO refresh-token recovery
+
+This section applies only to the `durindoor-sso.mjs` helper with `credentialStorage: "opaque-refresh-file"`. The helper runs on macOS or Linux only. Its state lives under `~/.durindoor-sso`, is private to your user, and holds the refresh token with a binding to the config. It never stores access tokens. Each `token` call spends the stored refresh token once. The helper never retries, refreshes on its own, or starts a login.
+
+When `token` fails with `SSO operation failed; run login explicitly`, one of these has happened:
+
+- **The grant is invalid, expired, or revoked.** The helper cannot recover it. Run `login`.
+- **A previous `token` call crashed after it spent the refresh token.** The record is left with a `consumed` marker and no usable refresh token. `token` fails, and only `login` can replace it.
+- **A crashed process left a lock.** The helper creates an exclusive lock file for each operation and removes it in a `finally` block, so a hard kill leaves it behind. While the lock exists, `login` and `token` fail. The helper never steals a lock.
+- **A stored token could not be committed.** If the directory sync failed after the replacement was written, the helper removes the record and fails closed.
+
+Recovery steps:
+
+1. Confirm no `durindoor-sso.mjs` process is still running for this config.
+2. Only if the process is dead, remove the stale `.lock` file for that config from `~/.durindoor-sso`. Do not remove other files by hand.
+3. Run `node scripts/cli/durindoor-sso.mjs login --config /absolute/path/config.json`. A successful login replaces the old record, including the `consumed` marker.
+4. Do not retry `token` blindly. If a refresh response was received but never stored, that new refresh token is lost, and `login` is the only recovery.
+
+`logout` deletes the local file only. It does not revoke the grant at Microsoft. To end a grant, revoke the sign-in through your tenant's Entra administration tools, since the helper cannot do it for you.
+
+## JWKS outages and key rollover
+
+The gateway fetches signing keys from `https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys` and caches them for five minutes per tenant, audience, scope, and client allowlist. The fetch has a five-second deadline, the response is limited to 128 KiB, and redirects are refused.
+
+- **Fetch failure or timeout:** when the cached key set is missing or has expired, the gateway must fetch a new one. If that fetch fails, the token is denied. Tokens verified against a still-cached key set keep working until that set expires.
+- **Key rollover:** there is no retry for an unknown key ID. A key that Microsoft adds or rotates may cause denials for up to five minutes, until the cached set expires.
+- **Response:** there is no setting to change for an outage. Confirm outbound access to `login.microsoftonline.com`, use static keys for urgent traffic, and wait for the next fetch. Do not disable signature checks or hard-code keys. The gateway has no setting for either.
+
+## Revocation limits
+
+The gateway does not call Microsoft Graph and does not check sign-in state, account disablement, or token revocation.
+
+- Removing a person from an Entra group changes only the groups in their next token. A token already issued keeps its groups until it expires. Use token lifetime and Conditional Access in the tenant to bound this.
+- To cut off one person immediately, disable their per-person key in key management. The next request is denied, including any batch rows that run as that key.
+- Deleting the per-person key denies that person permanently. The gateway never recreates it, and re-provisioning refuses it.
+- Turning Entra off, or saving invalid settings, denies all Entra tokens at once and leaves static keys working.
+
+## After recovery
+
+- Confirm the settings page shows valid Entra settings, or that Entra is intentionally off.
+- Confirm a static key still authenticates, and confirm one Entra request succeeds with a token you are allowed to use.
+- Record the change in your operations log without tokens or secrets. Remember that the gateway's checks are local to DurinDoor and your tenant's policies still apply.

@@ -22,7 +22,7 @@
 // status path. `n` other than 1, `mask`, `image(s)` and `stream` are
 // refused rather than mapped or dropped. A cached definition belongs to the
 // connection that discovered it and is never shared with another.
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_API_ORIGIN, canonicalFalEndpoint } from "./config.js";
 import { badRequest, falAspectRatio, falImageReference } from "./request.js";
 

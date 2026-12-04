@@ -6,15 +6,33 @@ import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
+import api from "@/shared/utils/api";
 
 const STEP_PASSWORD = "password";
 const STEP_VERIFY = "verify";
 const STEP_BACKUP_CODES = "backup-codes";
 const STEP_DISABLE = "disable";
 
-async function readJson(res) {
-  return res.json().catch(() => ({}));
-}
+// The MFA endpoints answer with JSON on every status, so each body is parsed
+// strictly: a body that cannot be read must reject instead of turning into an
+// empty successful enrollment.
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/** True for api.js HTTP rejections, which carry the parsed non-OK body. */
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
+
+/**
+ * Resolve to `{ ok, data }` like the old `res.ok`/`res.json()` pair: a non-OK
+ * JSON payload comes back for the caller to render, while network, abort and
+ * parse failures still reject.
+ */
+const settle = (promise) => promise.then(
+  (data) => ({ ok: true, data }),
+  (error) => {
+    if (isHttpError(error)) return { ok: false, data: error.body };
+    throw error;
+  },
+);
 
 /**
  * Two-factor authentication card for the dashboard profile page (upstream
@@ -50,13 +68,11 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
     setPending(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/mfa/setup", {
-        method: "POST",
+      const { ok, data } = await settle(api.post("/api/auth/mfa/setup", { password }, {
+        ...STRICT_JSON,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = await readJson(res);
-      if (!res.ok) {
+      }));
+      if (!ok) {
         setError(data.error || "Failed to start setup");
         return;
       }
@@ -75,13 +91,11 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
     setPending(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/mfa/enable", {
-        method: "POST",
+      const { ok, data } = await settle(api.post("/api/auth/mfa/enable", { password, secret, code }, {
+        ...STRICT_JSON,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, secret, code }),
-      });
-      const data = await readJson(res);
-      if (!res.ok) {
+      }));
+      if (!ok) {
         setError(data.error || "Invalid code");
         return;
       }
@@ -100,13 +114,11 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
     setPending(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/mfa/disable", {
-        method: "POST",
+      const { ok, data } = await settle(api.post("/api/auth/mfa/disable", { password, code }, {
+        ...STRICT_JSON,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, code }),
-      });
-      const data = await readJson(res);
-      if (!res.ok) {
+      }));
+      if (!ok) {
         setError(data.error || "Invalid password or code");
         return;
       }

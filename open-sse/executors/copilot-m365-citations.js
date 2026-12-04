@@ -12,7 +12,7 @@
  * Markers never reach a client: a resolved source becomes a numbered Markdown link plus a
  * `url_citation` annotation covering it, and a source that never arrives is dropped.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const OPEN = "";
 const SEPARATOR = "";

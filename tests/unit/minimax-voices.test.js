@@ -3,6 +3,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("../../src/lib/localDb.js", () => ({
   getProviderConnections: vi.fn(),
 }));
+// Operator caller; ownership scoping is covered in minimax-catalog-ownership-2814.test.js.
+vi.mock("@/dashboardGuard", () => ({
+  hasValidCliToken: async () => false,
+  isOperatorRequest: async () => true,
+  isAdminScopedKey: async () => false,
+}));
+vi.mock("@/sse/services/auth.js", () => ({
+  extractApiKeyCandidates: () => [],
+  projectProviderCredentials: async (connection) => ({ apiKey: connection.apiKey, connectionId: connection.id, providerSpecificData: {} }),
+}));
+vi.mock("@/lib/db/repos/usageRepo.js", () => ({ getBillingEpoch: async () => null }));
+vi.mock("@/sse/services/nativeResourceOwners.js", () => ({ readNativeResourceOwner: async () => null }));
+vi.mock("open-sse/utils/proxyFetch.js", () => ({
+  proxyAwareFetch: (url, options) => global.fetch(url, options),
+}));
 
 import { getProviderConnections } from "../../src/lib/localDb.js";
 import { GET } from "../../src/app/api/media-providers/tts/minimax/voices/route.js";
@@ -20,7 +35,7 @@ describe("MiniMax voices API", () => {
   });
 
   it("fetches global MiniMax voices with stored API key", async () => {
-    getProviderConnections.mockResolvedValueOnce([{ apiKey: "test-key" }]);
+    getProviderConnections.mockResolvedValueOnce([{ id: "conn-1", apiKey: "test-key" }]);
     global.fetch.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -61,7 +76,7 @@ describe("MiniMax voices API", () => {
   });
 
   it("fetches China MiniMax voices when provider=minimax-cn", async () => {
-    getProviderConnections.mockResolvedValueOnce([{ apiKey: "test-key" }]);
+    getProviderConnections.mockResolvedValueOnce([{ id: "conn-1", apiKey: "test-key" }]);
     global.fetch.mockResolvedValueOnce(
       new Response(
         JSON.stringify({

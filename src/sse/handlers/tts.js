@@ -7,7 +7,7 @@ import {
 import { getSettings, getApiKeyByKey, getComboForModel } from "@/lib/localDb";
 import { getModelInfo, getComboModels, getComboCanonicalName } from "../services/model.js";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
-import { handleTtsCore } from "open-sse/handlers/ttsCore.js";
+import { handleTtsCore, MINIMAX_DISPATCH_GUARD } from "open-sse/handlers/ttsCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
@@ -18,6 +18,10 @@ import { checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 import { runMediaAccounts, runMediaEndpoint } from "./media/pipeline.js";
+import { resolveResourceOwner } from "../services/resourceOwnership.js";
+import {
+  authorizeMinimaxVoices, collectMinimaxVoiceIds, isMinimaxVoicePolicyError, MinimaxVoicePolicyError,
+} from "../services/minimaxVoicePolicy.js";
 
 // Derived from providers.js: any TTS provider not noAuth requires stored credentials
 const CREDENTIALED_PROVIDERS = new Set(
@@ -42,10 +46,57 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour", "grok-cli"]);
 // container against their documented list and refuse the rest before submit.
 // register-wave3-uc-tts: UC answers mp3 only and refuses another named
 // container before the session-token mint.
-// Grok CLI speech uses the named container as its codec (mp3/wav/pcm/mulaw/alaw).
 // SYNTX speech is mp3 only: its adapter accepts mp3 or no named format and
 // refuses any other (json included) before chat creation or the billable job.
+// Grok CLI speech uses the named container as its codec (mp3/wav/pcm/mulaw/alaw).
 const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "syntx", "uc", "ucn", "grok-cli"]);
+
+/*
+ * Shared MiniMax speech voice ownership (#2814).
+ *
+ * MiniMax cloned/designed voices live on the shared provider account, so one
+ * API key could otherwise speak with a voice another key recorded. For these
+ * providers the route attaches a trusted callback (Symbol key, after every body
+ * spread, so client JSON cannot supply or replace it). The MiniMax adapter calls
+ * it with the final serialized payload, after model-suffix/default voice,
+ * voice_setting and timber_weights normalization, immediately before the fetch.
+ * It checks every voice_id in that payload against the selected connection
+ * (credentials.connectionId), the canonical owner from resolveResourceOwner on
+ * the original admitted auth, and the admission billing epoch (never refreshed),
+ * reading the system catalog with the selected credential, proxy and signal.
+ *
+ * A denial (400/403, 499 abort, 502 catalog unavailable, 500 misuse) is local
+ * admission validation of this request on this route: nothing was sent, and the
+ * same payload would be refused for every account or combo member that shares
+ * the policy, so it is terminal. It is returned from the attempt directly (no
+ * account cooldown, no next account) and marked with the existing local
+ * terminal-validation marker so combo routing returns it without trying other
+ * members. This says nothing about whether MiniMax would accept the voice.
+ */
+const MINIMAX_SPEECH_PROVIDERS = new Set(["minimax", "minimax-cn"]);
+const LOCAL_TERMINAL_VALIDATION = Symbol.for("durindoor.localSchemaError");
+
+function minimaxVoiceGuard({ provider, credentials, owner, billingEpoch, signal, onDenied }) {
+  return async (payload) => {
+    try {
+      await authorizeMinimaxVoices({
+        provider, connectionId: credentials?.connectionId, owner, billingEpoch, credentials, signal,
+        voiceIds: collectMinimaxVoiceIds(payload),
+      });
+    } catch (error) {
+      onDenied(isMinimaxVoicePolicyError(error)
+        ? error
+        : new MinimaxVoicePolicyError(HTTP_STATUS.SERVER_ERROR, "MiniMax voice policy failed", "voice_policy_failed"));
+      throw error;
+    }
+  };
+}
+
+function voicePolicyDenialResponse(error) {
+  const response = errorResponse(error.status, error.message);
+  response[LOCAL_TERMINAL_VALIDATION] = true;
+  return response;
+}
 
 async function handleTtsHandler(request) {
   await captureRequestBillingEpoch(request);
@@ -72,6 +123,8 @@ async function handleTtsHandler(request) {
 async function handleAdmittedTts(request, body, { modelStr, responseFormat, language }, { settings, apiKey, auth: apiKeyAuth }) {
   // Capture once for combo retries and delayed stream EOF, preserving null.
   const { billingEpoch } = apiKeyAuth;
+  // The full admission identity reaches every default/combo/single attempt.
+  const identity = Object.freeze({ apiKeyId: apiKeyAuth.apiKeyId, billingEpoch, auth: apiKeyAuth });
   const authenticatedKeyRecord = apiKey ? await getApiKeyByKey(apiKey) : null;
   if (authenticatedKeyRecord && isAutoComboId(modelStr) && authenticatedKeyRecord.policy?.allowAutoCombos === false) {
     return errorResponse(HTTP_STATUS.FORBIDDEN, "Access denied: auto combos are not allowed for this API key");
@@ -98,7 +151,7 @@ async function handleAdmittedTts(request, body, { modelStr, responseFormat, lang
       apiKeyId: apiKeyAuth.apiKeyId,
       body,
       models: route.models,
-      handleSingleModel: (b, m, _signal, attemptOptions) => handleSingleModelTts(b, m, responseFormat, language, request, apiKey, apiKeyAuth.apiKeyId, billingEpoch, null, attemptOptions?.reportComboPolicyRejections),
+      handleSingleModel: (b, m, _signal, attemptOptions) => handleSingleModelTts(b, m, responseFormat, language, request, apiKey, identity, null, attemptOptions?.reportComboPolicyRejections),
       log,
       ...defaultRouteComboOptions("tts")
     });
@@ -125,7 +178,7 @@ async function handleAdmittedTts(request, body, { modelStr, responseFormat, lang
       apiKeyId: apiKeyAuth.apiKeyId,
       body,
       models: comboModels,
-      handleSingleModel: (b, m, _signal, attemptOptions) => handleSingleModelTts(b, m, responseFormat, language, request, apiKey, apiKeyAuth.apiKeyId, billingEpoch, comboRouting, attemptOptions?.reportComboPolicyRejections),
+      handleSingleModel: (b, m, _signal, attemptOptions) => handleSingleModelTts(b, m, responseFormat, language, request, apiKey, identity, comboRouting, attemptOptions?.reportComboPolicyRejections),
       log,
       comboName,
       comboStrategy,
@@ -133,10 +186,11 @@ async function handleAdmittedTts(request, body, { modelStr, responseFormat, lang
       comboMembers: combo?.members || []
     });
   }
-  return handleSingleModelTts(body, modelStr, responseFormat, language, request, apiKey, apiKeyAuth.apiKeyId, billingEpoch);
+  return handleSingleModelTts(body, modelStr, responseFormat, language, request, apiKey, identity);
 }
 
-async function handleSingleModelTts(body, modelStr, responseFormat, language, request, apiKey, apiKeyId, billingEpoch, comboRouting = null, reportComboPolicyRejections = false) {
+async function handleSingleModelTts(body, modelStr, responseFormat, language, request, apiKey, identity, comboRouting = null, reportComboPolicyRejections = false) {
+  const { apiKeyId, billingEpoch } = identity;
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
   const { provider, model } = modelInfo;
@@ -221,6 +275,14 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
   };
   log.info("ROUTING", `Provider: ${provider}, Voice: ${model}`);
 
+  // MiniMax shared-account voices: owner from the admitted auth, never request data.
+  const voiceOwner = MINIMAX_SPEECH_PROVIDERS.has(provider) ? await resolveResourceOwner(request, identity.auth) : null;
+  /** Core options plus the trusted guard, set after every body spread. */
+  const guardedCoreOptions = (coreOptions, credentials, onDenied) => (voiceOwner ? {
+    ...coreOptions,
+    [MINIMAX_DISPATCH_GUARD]: minimaxVoiceGuard({ provider, credentials, owner: voiceOwner, billingEpoch, signal: request.signal, onDenied }),
+  } : coreOptions);
+
   // Local/no-auth execution remains unrestricted only for keys with zero
   // provider-account relations.
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
@@ -240,8 +302,10 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
         credentials?.lastError || `No credentials for provider: ${provider}`,
       );
     }
-    const coreOptions = { ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal };
+    let denied = null;
+    const coreOptions = guardedCoreOptions({ ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal }, credentials, (error) => { denied = error; });
     return handleTtsCore(coreOptions).then((result) => {
+      if (denied) return voicePolicyDenialResponse(denied);
       if (result.success) return recordSuccess(result, credentials);
       // A keyless-capable provider (Pollinations) may still have sent the text
       // on the selected key: record that once and stop combo replay.
@@ -287,8 +351,11 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, re
     // A RenderHour plan sign-in and a Grok CLI OAuth token are refreshed before submit.
     const credentials = REFRESHED_BEFORE_DISPATCH.has(provider) ? await checkAndRefreshToken(provider, selected) : selected;
     const dispatch = credentialDispatchSnapshot(credentials);
-    const result = await handleTtsCore({ ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal });
+    let denied = null;
+    const result = await handleTtsCore(guardedCoreOptions({ ...body, provider, requestProvider: body.provider, routingPolicy: (await getSettings()).openrouterRouting, model, input: body.input, credentials, responseFormat, ...(NAMED_FORMAT_PROVIDERS.has(provider) ? { requestedResponseFormat } : null), language, signal: request.signal }, credentials, (error) => { denied = error; }));
 
+    // Terminal local denial: nothing was sent; no cooldown, next account or replay.
+    if (denied) return { response: voicePolicyDenialResponse(denied) };
     if (result.success) return { response: await recordSuccess(result, credentials) };
     // A job the provider may bill is recorded once, on this account, and never resubmitted elsewhere.
     if (request.signal?.aborted && result.acceptedJob) return { response: await recordAcceptedTts(result, credentials) };

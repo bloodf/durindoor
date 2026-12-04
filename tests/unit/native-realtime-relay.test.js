@@ -201,3 +201,128 @@ describe("native realtime authorization", () => {
     expect(webSocketFactory).not.toHaveBeenCalled();
   });
 });
+
+describe("native realtime app-side frame authorization (#2814)", () => {
+  const MINIMAX = { wsUrl: "wss://api.minimax.io/ws/v1/t2a_v2", requireClientFrameAuthorization: true };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("fails closed before connecting when a required callback is missing", async () => {
+    const client = Object.assign(new EventEmitter(), { readyState: 1, OPEN: 1 });
+    const webSocketFactory = vi.fn();
+    await expect(createNativeRealtimeRelay({ client, ...MINIMAX, authorization: "Bearer vendor-fixture", webSocketFactory })).rejects.toThrow("missing native realtime frame authorization");
+    await expect(createNativeRealtimeRelay({ client, ...MINIMAX, authorization: "Bearer vendor-fixture", authorizeClientFrame: "not-a-function", webSocketFactory })).rejects.toThrow("missing native realtime frame authorization");
+    expect(webSocketFactory).not.toHaveBeenCalled();
+  });
+
+  it("passes the raw outgoing text after model authorization and forwards the original bytes", async () => {
+    const order = [];
+    const authorizeModel = vi.fn(async (model) => { order.push(`model:${model}`); });
+    const authorizeClientFrame = vi.fn(async (text, { signal }) => { order.push("frame"); expect(signal.aborted).toBe(false); });
+    const { relay, upstream } = await fixture({ ...MINIMAX, authorizeModel, authorizeClientFrame });
+    upstream.send.mockImplementation(() => order.push("send"));
+    const raw = String.raw`{"event":"task_start","model":"speech-2.8-hd","n":9007199254740993,"voice_setting":{"voice_id":"voice-a","voice_id":"voice-b","VOICE_ID":"voice-a"}}`;
+    const frame = Buffer.from(raw);
+    await relay.handleClientEvent(frame, false);
+    expect(order).toEqual(["model:speech-2.8-hd", "frame", "send"]);
+    expect(authorizeClientFrame).toHaveBeenCalledWith(raw, { signal: expect.any(AbortSignal) });
+    expect(upstream.send).toHaveBeenCalledWith(frame, { binary: false });
+    relay.dispose();
+  });
+
+  it("authorizes the rewritten provider text when a prefixed model slot is stripped", async () => {
+    const authorizeClientFrame = vi.fn(async () => {});
+    const { relay, upstream } = await fixture({ ...MINIMAX, authorizeModel: async () => {}, authorizeClientFrame });
+    await relay.handleClientEvent('{"event":"task_start","model":"minimax/speech-2.8-hd","voice_setting":{"voice_id":"voice-a"}}', false);
+    const sent = '{"event":"task_start","model":"speech-2.8-hd","voice_setting":{"voice_id":"voice-a"}}';
+    expect(authorizeClientFrame.mock.calls[0][0]).toBe(sent);
+    expect(upstream.send).toHaveBeenCalledWith(sent, { binary: false });
+    relay.dispose();
+  });
+
+  it.each([
+    [{ status: 403 }, 4001, "native realtime voice access denied"],
+    [{ status: 400 }, 1007, "invalid native realtime event"],
+    [{ status: 502 }, 1011, "native realtime voice catalog unavailable"],
+    [new Error("unexpected"), 4001, "native realtime voice access denied"],
+  ])("closes without forwarding when frame authorization rejects %#", async (failure, code, reason) => {
+    const { relay, upstream, client } = await fixture({ ...MINIMAX, authorizeClientFrame: async () => { throw failure; } });
+    await relay.handleClientEvent('{"event":"task_continue","text":"hi"}', false);
+    expect(client.close).toHaveBeenCalledWith(code, reason);
+    expect(upstream.send).not.toHaveBeenCalled();
+    relay.dispose();
+  });
+
+  it("refuses binary frames and does not consult model authorization after a denial", async () => {
+    const authorizeClientFrame = vi.fn(async () => {});
+    const { relay, upstream, client } = await fixture({ ...MINIMAX, authorizeClientFrame });
+    await relay.handleClientEvent(Buffer.from('{"voice_setting":{"voice_id":"voice-a"}}'), true);
+    expect(client.close).toHaveBeenCalledWith(1007, "invalid native realtime event");
+    expect(authorizeClientFrame).not.toHaveBeenCalled();
+    expect(upstream.send).not.toHaveBeenCalled();
+    relay.dispose();
+  });
+
+  it("keeps frame order while the first guard is stalled", async () => {
+    let release;
+    const stalled = new Promise((resolve) => { release = resolve; });
+    const authorizeClientFrame = vi.fn(async (text) => { if (text.includes('"first"')) await stalled; });
+    const { relay, upstream } = await fixture({ ...MINIMAX, authorizeClientFrame });
+    const first = relay.handleClientEvent('{"event":"first"}', false);
+    const second = relay.handleClientEvent('{"event":"second"}', false);
+    await tick();
+    expect(authorizeClientFrame).toHaveBeenCalledTimes(1);
+    expect(upstream.send).not.toHaveBeenCalled();
+    release();
+    await Promise.all([first, second]);
+    expect(upstream.send.mock.calls.map(([data]) => data)).toEqual(['{"event":"first"}', '{"event":"second"}']);
+    relay.dispose();
+  });
+
+  it("aborts the guard signal and drops queued frames on dispose", async () => {
+    let seen;
+    let release;
+    const stalled = new Promise((resolve) => { release = resolve; });
+    const authorizeClientFrame = vi.fn(async (_text, { signal }) => { seen = signal; await stalled; });
+    const { relay, upstream } = await fixture({ ...MINIMAX, authorizeClientFrame });
+    const first = relay.handleClientEvent('{"event":"first"}', false);
+    const second = relay.handleClientEvent('{"event":"second"}', false);
+    await tick();
+    await relay.dispose();
+    expect(seen.aborted).toBe(true);
+    release();
+    await Promise.all([first, second]);
+    expect(authorizeClientFrame).toHaveBeenCalledTimes(1);
+    expect(upstream.send).not.toHaveBeenCalled();
+  });
+
+  it("propagates client-socket cancellation to the guard signal", async () => {
+    const controller = new AbortController();
+    let seen;
+    const { relay } = await fixture({ ...MINIMAX, signal: controller.signal, authorizeClientFrame: async (_text, { signal }) => { seen = signal; } });
+    await relay.handleClientEvent('{"event":"task_continue"}', false);
+    expect(seen.aborted).toBe(false);
+    controller.abort();
+    expect(seen.aborted).toBe(true);
+    relay.dispose();
+  });
+
+  it("bounds queued client frames behind a stalled guard", async () => {
+    const authorizeClientFrame = vi.fn(() => new Promise(() => {}));
+    const { relay, upstream, client } = await fixture({ ...MINIMAX, authorizeClientFrame });
+    for (let index = 0; index < 32; index++) void relay.handleClientEvent(`{"n":${index}}`, false);
+    expect(client.close).not.toHaveBeenCalled();
+    await relay.handleClientEvent('{"n":32}', false);
+    expect(client.close).toHaveBeenCalledWith(1013, "native realtime client buffer exceeded");
+    expect(upstream.send).not.toHaveBeenCalled();
+    relay.dispose();
+  });
+
+  it("bounds queued client bytes behind a stalled guard", async () => {
+    const { relay, client } = await fixture({ ...MINIMAX, authorizeClientFrame: () => new Promise(() => {}) });
+    void relay.handleClientEvent('{"n":0}', false);
+    await relay.handleClientEvent(JSON.stringify({ text: "x".repeat(1024 * 1024) }), false);
+    expect(client.close).toHaveBeenCalledWith(1013, "native realtime client buffer exceeded");
+    relay.dispose();
+  });
+});
+

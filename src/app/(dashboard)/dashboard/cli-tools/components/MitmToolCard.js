@@ -9,6 +9,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
+import api from "@/shared/utils/api";
 import Image from "next/image";
 
 export default function MitmToolCard({
@@ -40,11 +41,11 @@ export default function MitmToolCard({
   const mitmHosts = TOOL_HOSTS[tool.id] ?? [];
   const canRunWithoutPassword = isWin || hasCachedPassword || needsSudoPassword === false;
 
+  // Best-effort bare read: failed responses are not parsed and any failure keeps the current mappings.
   useEffect(() => {
     if (!isExpanded) return;
     let cancelled = false;
-    fetch(`/api/cli-tools/antigravity-mitm/alias?tool=${tool.id}`)
-      .then((res) => res.ok ? res.json() : null)
+    api.get(`/api/cli-tools/antigravity-mitm/alias?tool=${tool.id}`, { defaultHeaders: false, skipErrorBody: true })
       .then((data) => {
         if (!cancelled && data) setModelMappings(data.aliases || {});
       })
@@ -53,12 +54,9 @@ export default function MitmToolCard({
   }, [isExpanded, tool.id]);
 
   const saveMappings = useCallback(async (mappings) => {
+    // Silent save: the reply is unused, and HTTP, parse and network failures keep the local edit.
     try {
-      await fetch("/api/cli-tools/antigravity-mitm/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: tool.id, mappings }),
-      });
+      await api.put("/api/cli-tools/antigravity-mitm/alias", { tool: tool.id, mappings });
     } catch { /* ignore */ }
   }, [tool.id]);
 
@@ -103,13 +101,13 @@ export default function MitmToolCard({
     setLoading(true);
     setWarning(null);
     try {
-      const res = await fetch("/api/cli-tools/antigravity-mitm", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: tool.id, action, sudoPassword: password }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to toggle DNS");
+      // Only a readable success may close the prompt, so an empty 204/205 must fail to parse.
+      // A readable JSON null passes through. Failures stay silent: the body carries the sudo password.
+      const data = await api.patch(
+        "/api/cli-tools/antigravity-mitm",
+        { tool: tool.id, action, sudoPassword: password },
+        { strictSuccessJson: true, parseEmptyJson: true },
+      );
 
       if (action === "enable") {
         setWarning(`Restart ${tool.name} to apply changes`);

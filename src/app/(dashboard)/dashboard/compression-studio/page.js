@@ -18,7 +18,7 @@ import ModelSelectModal from "@/shared/components/ModelSelectModal";
 import { filterActiveConnections } from "@/shared/utils/connectionStatus";
 import { ENGINE_IDS, isEngineAvailable, engineMeta } from "open-sse/services/compression/engineCatalog.js";
 import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
-import { get } from "@/shared/utils/api.js";
+import { get, post } from "@/shared/utils/api.js";
 
 const PRESETS = [
   { label: "Simple chat", icon: "chat_bubble", value: { model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] } },
@@ -32,6 +32,23 @@ function buildPayload(useAdvanced, model, inputText, parsedJSON) {
   if (model || inputText) return { model: model || "openai/gpt-4o", messages: [{ role: "user", content: inputText || "" }] };
   return null;
 }
+
+/**
+ * POST a Test Savers preview. Success must be valid JSON (204/205 included), so
+ * an empty or malformed body stays an error. HTTP failures show the body's
+ * `error.message`, otherwise the fixed status label (also for a JSON `null`
+ * body, which the shared client reports like a malformed one). Network and
+ * success-parse errors propagate unchanged.
+ */
+async function requestPreview(body) {
+  try {
+    return await post("/api/compression/preview", body, { strictSuccessJson: true, parseEmptyJson: true });
+  } catch (failure) {
+    if (failure?.status === undefined) throw failure;
+    throw new Error(failure.body?.error?.message || `Preview failed (${failure.status})`);
+  }
+}
+
 function RawOutput({ id, raw }) {
   return <section aria-label={`${id} raw output`} className="rounded-dd border border-dd-border-subtle bg-dd-surface-2 p-3"><h3 className="mb-1 text-xs font-semibold text-dd-muted">{id} raw output</h3><pre tabIndex={0} className="max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-dd-text">{isString(raw) ? raw : JSON.stringify(raw, null, 2)}</pre></section>;
 }
@@ -77,9 +94,7 @@ export default function CompressionStudioPage() {
     const { engine: ignoredEngine, ...cleanPayload } = payload;
     const body = engineId === "all" ? cleanPayload : { engine: engineId, ...cleanPayload };
     try {
-      const response = await fetch("/api/compression/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error?.message || `Preview failed (${response.status})`); }
-      const data = await response.json(); setEngines(Array.isArray(data.engines) ? data.engines : []); setResults(data.results || {});
+      const data = await requestPreview(body); setEngines(Array.isArray(data.engines) ? data.engines : []); setResults(data.results || {});
     } catch (caught) { setError(caught?.message || String(caught)); } finally { setLoading(false); }
   };
 

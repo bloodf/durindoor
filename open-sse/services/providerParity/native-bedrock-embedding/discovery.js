@@ -1,6 +1,6 @@
 // Source: OmniRoute services/bedrock.ts + config/bedrock.ts at the pinned commit.
 // Discovery is descriptive: it never expands the embedding execution allowlist.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { readBoundedResponseText } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

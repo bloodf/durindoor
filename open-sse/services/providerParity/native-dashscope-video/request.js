@@ -18,7 +18,7 @@
 // carries the requested id, never the sibling's: no model is substituted on the
 // wire. The models each identity accepts are its own source list only.
 import { buildAlibabaVideoRequest } from "../../alibabaVideo/request.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { dashscopeVideoIdentity, dashscopeVideoModelIds } from "./config.js";
 
 /** Undated qwen-cloud ids and the integrated builder rules they share (same source builder). */

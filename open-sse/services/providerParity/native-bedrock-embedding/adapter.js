@@ -1,5 +1,5 @@
 // OmniRoute native InvokeModel port; attribution and supported subset in registration.json.
-import { isNumber, isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText } from "../../../utils/error.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";

@@ -28,7 +28,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   AGNES_PROVIDER_ID, AGNES_VIDEO_JOB_PRESETS, AGNES_VIDEO_MAX_POLL_RETRIES, AGNES_VIDEO_MAX_POLLS,
   AGNES_VIDEO_MAX_RETRY_DELAY_MS, AGNES_VIDEO_MODELS, AGNES_VIDEO_POLL_INTERVAL_MS, AGNES_VIDEO_REQUEST_TIMEOUT_MS,

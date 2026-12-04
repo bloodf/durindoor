@@ -1,7 +1,7 @@
 // Wire contract from OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad:
 // open-sse/handlers/search/codexSearch.ts (buildCodexSearchRequest / parseCodexSearchSse)
 // as dispatched by open-sse/handlers/search.ts. Upstream output is validated and rebuilt, never relayed.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
 import { extractCompleteSseFrames, parseSseFrame } from "../../../utils/sseFrames.js";
 import { resolveCodexAccountId } from "../../../shared/codexAccountId.js";

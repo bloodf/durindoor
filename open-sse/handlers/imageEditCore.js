@@ -7,7 +7,7 @@ import { resolveCredentialProxyOptions } from "../services/oauthCredentialManage
 import { headerOnlyCancel, mediaAccounting, returnedImageUnits } from "./mediaAccounting.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";
 import { leonardoImageEditAdapter } from "../services/providerParity/native-leonardo-image-edits/index.js";
-import { syntxImageAdapter } from "../services/providerParity/native-syntx-media/index.js";
+import { buildSyntxImageRequest, syntxImageAdapter } from "../services/providerParity/native-syntx-media/index.js";
 
 // Native edit adapters, consulted before any edit config so the OpenAI
 // multipart passthrough never sees these providers. Each one takes the parsed
@@ -23,26 +23,26 @@ export const IMAGE_EDIT_ADAPTERS = createMediaRegistry({
   stx: { edit: editWithSyntx },
 });
 
-// The SYNTX adapter reads string references only and has no mask input. The
-// route also accepts `{ url }` and `{ file_id }` sources and a `mask`, which
-// the adapter would drop and still submit a billable edit. Unwrap `{ url }`;
-// refuse the rest before any network call.
+/**
+ * SYNTX edit entry. References reach the adapter's strict validator exactly as
+ * received: URL/data URL strings, `{ url, type? }` objects and nested arrays of
+ * them. Rewriting them here would drop keys such as `file_id` and submit a
+ * billable edit the adapter refuses. A mask, or a JSON body that validator
+ * rejects, returns `phase: "request"` (no account fault) before any credential
+ * read, upload or submit.
+ */
 async function editWithSyntx(options) {
-  const { formData, jsonBody } = options;
+  const { model, formData, jsonBody } = options;
   const refuse = (message) => ({ ...createErrorResult(HTTP_STATUS.BAD_REQUEST, message), phase: "request" });
   if (jsonBody?.mask != null || formData?.has("mask") || formData?.has("mask[]")) return refuse("SYNTX image edits do not support masks");
-  if (!jsonBody) return syntxImageAdapter.edit(options);
-
-  const body = { ...jsonBody };
-  for (const field of ["image", "images", "image_url", "image_urls"]) {
-    if (body[field] == null) continue;
-    const sources = [body[field]].flat();
-    if (!sources.every((source) => isImageSource(source) && (isString(source) || isString(source.url)))) {
-      return refuse("SYNTX image edit sources must be URL or data URI strings, or { url } objects");
+  if (jsonBody) {
+    try {
+      buildSyntxImageRequest(model, jsonBody, { requireReference: true });
+    } catch (error) {
+      return refuse(error.message);
     }
-    body[field] = sources.map((source) => toImageSource(source).url);
   }
-  return syntxImageAdapter.edit({ ...options, jsonBody: body });
+  return syntxImageAdapter.edit(options);
 }
 
 export function getImageEditAdapter(provider) {

@@ -27,7 +27,7 @@ import { buildBedrockClientAuth, detectBedrockCredentialMode } from "../../../sh
 import { readBoundedResponseText } from "../../../utils/error.js";
 import { proxyAwareFetch, resolveProxyForRequest } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import {
   BedrockDiscoveryResponseError,
   normalizeBedrockDiscoveredModels,

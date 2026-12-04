@@ -33,7 +33,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
 import { alibabaVideoResultUrl } from "../../alibabaVideo/job.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DASHSCOPE_BOOLEAN_PARAMETERS, DASHSCOPE_IMAGE_ERROR_MAX_BYTES, DASHSCOPE_IMAGE_IDENTITIES, DASHSCOPE_IMAGE_MAX_INPUT_IMAGES,
   DASHSCOPE_IMAGE_MAX_N, DASHSCOPE_IMAGE_MAX_PALETTE, DASHSCOPE_IMAGE_MAX_PROMPT_CHARS, DASHSCOPE_IMAGE_MAX_RESULTS,

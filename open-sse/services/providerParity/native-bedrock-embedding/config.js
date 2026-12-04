@@ -1,6 +1,6 @@
 // Ported from OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/config/embeddingRegistry.ts and handlers/bedrockEmbeddings.ts.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 export const BEDROCK_PROVIDER_ID = "bedrock";
 export const BEDROCK_AUTH_HEADER = "Authorization";
 export const BEDROCK_AUTH_SCHEME = "Bearer";

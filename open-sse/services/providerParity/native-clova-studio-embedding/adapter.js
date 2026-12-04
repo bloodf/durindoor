@@ -18,7 +18,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   CLOVA_CALL_TIMEOUT_MS, CLOVA_EMBEDDINGS_URL, CLOVA_EMBEDDING_MODELS, CLOVA_MAX_RESPONSE_BYTES, CLOVA_PROVIDER_ID,
   CLOVA_SUCCESS_CODE, CLOVA_TOTAL_TIMEOUT_MS,

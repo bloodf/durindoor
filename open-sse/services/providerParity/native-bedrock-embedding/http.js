@@ -5,7 +5,7 @@
 import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { BEDROCK_AUTH_HEADER, BEDROCK_AUTH_SCHEME, BEDROCK_ORIGIN, BEDROCK_PROVIDER_ID } from "./config.js";
 
 // Transport failures that happen before a connection exists: nothing was sent.

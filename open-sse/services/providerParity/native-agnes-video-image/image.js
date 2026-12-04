@@ -27,7 +27,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBoolean, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   AGNES_IMAGE_MAX_INPUTS, AGNES_IMAGE_MODELS, AGNES_IMAGE_SIZES, AGNES_IMAGE_TIMEOUT_MS, AGNES_IMAGE_URL,
   AGNES_PROVIDER_ID, agnesImageModel,

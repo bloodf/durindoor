@@ -43,7 +43,7 @@ import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { fetchImageAsBase64, parseDataUri } from "../../../translator/concerns/image.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   IDEOGRAM_ASPECT_RATIO, IDEOGRAM_CALL_TIMEOUT_MS, IDEOGRAM_DEFAULT_MODEL, IDEOGRAM_IMAGE_FORMAT,
   IDEOGRAM_IMAGE_MAX_N, IDEOGRAM_IMAGE_MODELS, IDEOGRAM_IMAGE_SIZES, IDEOGRAM_PROVIDER_ID,

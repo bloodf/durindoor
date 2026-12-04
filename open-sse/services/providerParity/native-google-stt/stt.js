@@ -19,7 +19,7 @@ import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.js";
 import { resolveWebSocketProxyRoute } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GEMINI_LIVE_STT_MODELS, GEMINI_LIVE_TOTAL_TIMEOUT_MS, GEMINI_LIVE_WS_URL, GEMINI_PROVIDER_ID,
 } from "./config.js";

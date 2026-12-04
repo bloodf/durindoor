@@ -23,7 +23,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { sniffImageDimensions, sniffImageFormat } from "../../../utils/imageSniff.js";
 import { guardedProbeFetch } from "../../../utils/outboundUrlGuard.js";
 import { fetchPublic, isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   IMAGE_MIMES, MAX_UPSCALE_SOURCE_BYTES, MAX_URL_CHARS, MIN_IMAGE_BYTES, SOURCE_FETCH_MAX_REDIRECTS,
   SOURCE_FETCH_TIMEOUT_MS, SOURCE_IMAGE_FIELDS,

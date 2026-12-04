@@ -21,7 +21,7 @@
 // (`hexgrad%2FKokoro-82M`), which is not the source's wire path. This module
 // stages the speech half; see ./registration.json.
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const HUGGINGFACE_PROVIDER_ID = "huggingface";
 /** Existing registry alias; the speech half shares the connection. */

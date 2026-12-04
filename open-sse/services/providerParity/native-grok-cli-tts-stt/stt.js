@@ -26,7 +26,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GROK_CLI_PROVIDER_ID, GROK_MAX_STT_FILE_BYTES, GROK_MAX_TRANSCRIPT_BYTES, GROK_STT_MODELS, GROK_STT_OPTION_FIELDS,
   GROK_STT_TIMEOUT_MS, GROK_TRANSCRIPTION_RESPONSE_FORMATS, GROK_TRANSCRIPTION_URL, grokSttModel, grokVoiceHeaders,

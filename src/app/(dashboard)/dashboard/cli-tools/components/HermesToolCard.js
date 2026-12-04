@@ -12,8 +12,29 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { get, post, del } from "@/shared/utils/api";
 
 const ENDPOINT = "/api/cli-tools/hermes-settings";
+
+// Every Hermes call parses the body on any status, including 204/205, and lets malformed
+// JSON reject with the original parse error, matching the former raw `res.json()` flows.
+const JSON_ANY_STATUS = { strictJson: true, parseEmptyJson: true };
+
+/** True for the shared client's structured HTTP error (it carries the parsed non-OK body). */
+const isHttpError = (error) => Number.isInteger(error?.status);
+
+/**
+ * Resolves a call to `{ ok, data }` so non-OK JSON payloads stay renderable; network,
+ * parse and abort errors still reject.
+ */
+async function settle(promise) {
+  try {
+    return { ok: true, data: await promise };
+  } catch (error) {
+    if (!isHttpError(error)) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 export default function HermesToolCard({
   tool,
@@ -78,8 +99,8 @@ export default function HermesToolCard({
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch(ENDPOINT);
-      const data = await res.json();
+      // Bare one-argument read; a non-OK JSON payload is still shown as the status.
+      const { data } = await settle(get(ENDPOINT, { ...JSON_ANY_STATUS, defaultHeaders: false }));
       setHermesStatus(data);
     } catch (error) {
       setHermesStatus({ installed: false, error: error.message });
@@ -109,17 +130,12 @@ export default function HermesToolCard({
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          model: selectedModel
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settle(post(ENDPOINT, {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        model: selectedModel
+      }, JSON_ANY_STATUS));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -136,9 +152,8 @@ export default function HermesToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch(ENDPOINT, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settle(del(ENDPOINT, { ...JSON_ANY_STATUS, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         checkStatus();

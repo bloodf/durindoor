@@ -22,7 +22,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_DEFAULT_SPEED, DEAPI_DEFAULT_VOICE, DEAPI_MAX_AUDIO_BYTES, DEAPI_MAX_TTS_REQUEST_BYTES, DEAPI_PROVIDER_ID,
   DEAPI_SPEECH_CONTAINER, DEAPI_SPEECH_URL, DEAPI_TTS_MODELS, DEAPI_TTS_TIMEOUT_MS, deapiTtsModel,

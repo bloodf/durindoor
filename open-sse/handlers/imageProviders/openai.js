@@ -1,6 +1,6 @@
 // OpenAI-compatible adapter (used by openai, minimax, openrouter, recraft)
 import { PROVIDER_MEDIA } from "../../providers/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { prepareImageOutputOptions } from "./outputFormat.js";
 
 const imageCfg = (id) => PROVIDER_MEDIA[id]?.imageConfig || {};

@@ -1,6 +1,6 @@
 // NVIDIA NIM image generation adapter
 import { nowSec } from "./_base.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const CLOUD_BASE_URL = "https://ai.api.nvidia.com/v1/genai";
 

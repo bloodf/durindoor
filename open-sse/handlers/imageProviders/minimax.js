@@ -8,7 +8,7 @@
 // response nests URLs under `data.image_urls` (not `data[].url`).
 import { nowSec, sizeToAspectRatio } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const BASE_URL = PROVIDER_MEDIA["minimax"]?.imageConfig?.baseUrl;
 

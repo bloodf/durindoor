@@ -41,7 +41,7 @@ import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SONIOX_FILES_URL, SONIOX_MAX_STT_FILE_BYTES, SONIOX_MAX_TRANSCRIPT_BYTES, SONIOX_POLL_INTERVAL_MS, SONIOX_POLL_WINDOW_MS, SONIOX_PROVIDER_ID,
   SONIOX_STT_CALL_TIMEOUT_MS, SONIOX_STT_MODELS, SONIOX_STT_TOTAL_TIMEOUT_MS, SONIOX_TRANSCRIPTIONS_URL, sonioxSttModel,

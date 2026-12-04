@@ -26,7 +26,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SONIOX_DEFAULT_CONTAINER, SONIOX_DEFAULT_LANGUAGE, SONIOX_DEFAULT_VOICE, SONIOX_MAX_AUDIO_BYTES,
   SONIOX_MAX_TTS_REQUEST_BYTES, SONIOX_OPENAI_STOCK_VOICES, SONIOX_PROVIDER_ID, SONIOX_TTS_MODELS, SONIOX_TTS_TIMEOUT_MS,

@@ -26,7 +26,7 @@ import {
   providerFailure,
   providerSuccess } from
 "../providerHelpers.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 const PORTAL_ORIGIN = "https://portal.withorb.com";
 const CUSTOMER_FROM_LINK_URL = `${PORTAL_ORIGIN}/api/v1/customer_from_link`;

@@ -36,7 +36,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { refreshCapabilities } from "./tokenRefresh/capabilities.js";
-import { isFunction } from "../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../utils/typeChecks.js";
 
 // ponytail: `groupTail` below is a process-local in-memory Map keyed by
 // rotation group. The ceiling is single-process: a multi-process deployment

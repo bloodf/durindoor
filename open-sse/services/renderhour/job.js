@@ -17,7 +17,7 @@ import { jobOutcomeUnknown, readJobBody, sleep } from "../../handlers/imageProvi
 import { RENDERHOUR_GENERATIONS_URL } from "../../providers/registry/renderhour.js";
 import { resolveCredentialProxyOptions } from "../oauthCredentialManager.js";
 import { readBoundedResponseText } from "../../utils/error.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 export const RENDERHOUR_POLL_INTERVAL_MS = 2_000;
 export const RENDERHOUR_POLL_TIMEOUT_MS = 300_000;

@@ -31,7 +31,7 @@ import {
 } from "../../providers/registry/renderhour.js";
 import { renderHourOAuthAuthorization } from "./oauth.js";
 import { awaitRenderHourJob, RENDERHOUR_MAX_MEDIA_OUTPUTS, RENDERHOUR_REQUEST_TIMEOUT_MS } from "./job.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 const PROVIDER = RENDERHOUR_ID;
 export const RENDERHOUR_API_KEY_RE = /^rh_[\x21-\x7e]{1,512}$/;

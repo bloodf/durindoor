@@ -4,7 +4,7 @@ import { WebSessionExecutor } from "./webSessionBase.js";
 import { isRefusedRedirect } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { errorResponse } from "../utils/error.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 export const V0_CHAT_URL = "https://v0.dev/api/chat";
 const ORIGIN = "https://v0.dev";

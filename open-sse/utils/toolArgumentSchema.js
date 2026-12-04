@@ -9,7 +9,7 @@
  * additionalProperties:false and homogeneous items. Not full JSON Schema;
  * unions and formats stay permissive.
  */
-import { isRecord, isString, runtimeTypeName } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, runtimeTypeName } from "./typeChecks.js";
 
 const record = (value) => isRecord(value) ? value : {};
 const typeOf = (value) => Array.isArray(value) ? "array" : value === null ? "null" : runtimeTypeName(value);

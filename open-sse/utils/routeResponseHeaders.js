@@ -1,6 +1,6 @@
 import { resolveModelLimits } from "../providers/capabilities.js";
 import { stripThinkingSuffix } from "../translator/concerns/thinkingSuffix.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 const HEADER_VALUE_RE = /^[\x20-\x7e]+$/;
 

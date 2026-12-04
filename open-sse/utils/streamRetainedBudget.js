@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 // Per-stream cap on the content the response translators keep while a stream is open
 // (answer text, tool-call arguments and names, reasoning text, thinking signatures). One SSE

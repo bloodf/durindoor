@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 import { ROLE } from "../translator/schema/index.js";
 
 /** Repair simple text-only turns without discarding unknown fields or tool histories. */

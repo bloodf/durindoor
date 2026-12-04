@@ -3,7 +3,7 @@
 
 import { parseSseFrame, formatClaudeSseError } from "../sseFrames.js";
 import { FORMATS } from "../../translator/formats.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../typeChecks.js";
 import { claudeResponsesError, sanitizeErrorMessageWithSecrets, sanitizeStructuredErrorBody } from "../error.js";
 
 // sharedEncoder is stateless — safe to share across streams

@@ -8,7 +8,7 @@ import { selectCacheReadTokens } from "../translator/concerns/usage.js";
 import { getPricingForModel, calculateCostFromTokens } from "../providers/pricing.js";
 
 // Legacy per-chunk usage console line; off by default (superseded by "📊 done")
-import { isBoolean, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "./typeChecks.js";
 const DEBUG_USAGE = process.env.LOG_USAGE_VERBOSE === "1";
 // USD receipts are JSON numbers. Missing/malformed values may use estimated
 // pricing later, but must never be coerced into authoritative zero-dollar usage.

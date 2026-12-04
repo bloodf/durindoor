@@ -1,6 +1,6 @@
 // Private source-session import, not a site-cookie or page-storage parser.
 import { resolveMaxaiCredential, maxaiUserIdFromJwt } from "../../../executors/maxaiCredentials.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const safeValue = (v) => isString(v) && v.length > 0 && v.length <= 8192 && !/[\r\n\0]/.test(v);
 export const failure = (error, status = 0) => ({ ok: false, status, error });

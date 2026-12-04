@@ -20,7 +20,7 @@ import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   LEONARDO_JOB_TIMEOUT_MS, LEONARDO_MAX_POLL_RETRIES, LEONARDO_MAX_POLLS, LEONARDO_MAX_RETRY_DELAY_MS,
   LEONARDO_POLL_INTERVAL_MS, LEONARDO_REQUEST_TIMEOUT_MS, LEONARDO_SUBMIT_TIMEOUT_MS, leonardoStatusUrl,

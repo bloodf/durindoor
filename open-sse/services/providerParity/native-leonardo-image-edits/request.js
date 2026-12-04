@@ -4,7 +4,7 @@
 // an image that is not PNG/JPEG/WebP by its bytes is refused here.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { sniffImageFormat } from "../../../utils/imageSniff.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   resolveLeonardoImageModelId, resolveLeonardoImageSize,
 } from "../native-leonardo-video-image/image.js";

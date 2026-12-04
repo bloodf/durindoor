@@ -1,6 +1,6 @@
 // One bounded submit to the fixed s.jina.ai origin; no refresh, retry, replay or failover.
 // A lost POST may already be billed (Jina charges search tokens on acceptance).
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

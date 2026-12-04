@@ -32,7 +32,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { returnedImageUnits } from "../../../handlers/mediaAccounting.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   KIE_IMAGE_MODELS, KIE_IMAGE_SIZES, KIE_OPENAI_SIZE_TO_RATIO, KIE_PROVIDER_ID, kieImageModel, kieImageRoute,
   kieMarketUpstreamId,

@@ -27,7 +27,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBoolean, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "../../../utils/typeChecks.js";
 import {
   DEFAULT_UPSCALE_FACTOR, FACTOR_FIELDS, IMAGE_MIMES, RESULT_MAX_BYTES, SUBMIT_TIMEOUT_MS, TOPAZ_ENHANCE_URL, TOPAZ_MAX_OUTPUT_EDGE,
   TOPAZ_ORIGIN, TOPAZ_PROVIDER_ID, TOPAZ_UPLOAD_FILENAME, TOTAL_TIMEOUT_MS, UPSCALE_PROVIDERS,

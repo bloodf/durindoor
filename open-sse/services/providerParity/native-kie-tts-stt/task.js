@@ -22,7 +22,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   KIE_CREATE_TASK_URL, KIE_MAX_POLL_RETRIES, KIE_MAX_RETRY_DELAY_MS, KIE_POLL_INTERVAL_MS, KIE_PROVIDER_ID,
   KIE_RECORD_INFO_URL, KIE_REQUEST_TIMEOUT_MS, KIE_SUBMIT_TIMEOUT_MS,

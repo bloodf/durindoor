@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -110,6 +111,12 @@ const TABLE_OPTIONS = [
 
 const PERIODS = USAGE_PERIOD_OPTIONS;
 
+/**
+ * Bare same-origin JSON reads: HTTP failures reject without reading the body,
+ * while every OK response (including 204/205) must contain valid JSON.
+ */
+const JSON_READ = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
 export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, customRange = null, isCustomRange = false, hidePeriodSelector = false, resetNonce = 0, renderSections = null } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -144,9 +151,16 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   // Always include noAuth free providers (e.g. opencode) regardless of connections
   useEffect(() => {
     const controller = new AbortController();
+    // An HTTP failure only blanks its own source; parse, network and abort errors
+    // reject the whole load so a partial provider list is never published.
+    const readOptional = (url) => api.get(url, { ...JSON_READ, signal: controller.signal }).catch((error) => {
+      if (Object.hasOwn(error, "status")) return null;
+      throw error;
+    });
     Promise.all([
-    fetch("/api/providers", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
-    fetch("/api/provider-nodes", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
+    readOptional("/api/providers"),
+    readOptional("/api/provider-nodes"),
+    // Not a raw fetch: settings stay behind the store's revision guard.
     requestSettings({ signal: controller.signal }).then((r) => r.ok ? r.json() : null)]
     ).
     then(([d, nodesData, settings]) => {
@@ -178,8 +192,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     const rangeParams = customRange?.startDate && customRange?.endDate ?
     `&startDate=${encodeURIComponent(customRange.startDate)}&endDate=${encodeURIComponent(customRange.endDate)}` :
     "";
-    fetch(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, { signal: controller.signal }).
-    then((r) => { if (!r.ok) throw new Error("Usage statistics could not be refreshed."); return r.json(); }).
+    api.get(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, { ...JSON_READ, signal: controller.signal }).
     then((data) => {
       if (!data) throw new Error("Usage statistics could not be refreshed.");
       if (data && !controller.signal.aborted && requestToken.isCurrent()) {
@@ -213,6 +226,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
    */
   useEffect(() => {
     let closed = false;
+    // Streaming stays on EventSource; the JSON client cannot consume it.
     const es = new EventSource(`/api/usage/stream?period=${encodeURIComponent(period)}`);
 
     es.onmessage = (e) => {

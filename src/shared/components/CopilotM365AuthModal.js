@@ -8,6 +8,7 @@ import Modal from "@/shared/ui/components/Modal";
 import Button from "@/shared/ui/components/Button";
 import Input from "@/shared/ui/components/Input";
 import { isString } from "../utils/typeChecks.js";
+import { post } from "../utils/api.js";
 
 const PROVIDER = "copilot-m365-web";
 /** Microsoft's fixed native-client callback. It serves nothing; the user copies its request URL. */
@@ -19,23 +20,32 @@ export function isM365CallbackUrl(value) {
   return raw.startsWith(`${M365_NATIVE_CALLBACK}?`) && /[?&]code=/.test(raw) && !raw.includes("#");
 }
 
+/**
+ * Post one same-origin OAuth request through the shared dashboard JSON client.
+ *
+ * The client keeps the parsed error body on the failure (`body`) next to the
+ * status, so the old feedback survives unchanged: a string `error`, else
+ * `error.message`, else the fixed `Request failed (<status>)` label — never the
+ * transport status text. A transport failure (network, abort) carries no status
+ * and propagates unchanged, so an AbortError is never swallowed or relabelled.
+ * A successful body that is not usable JSON stays unusable: the shared client
+ * reports it as null (a JSON `null` body stays null too) instead of inventing
+ * an empty result, and the caller raises its own fixed label.
+ */
 async function postJson(url, body) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-  let data = {};
   try {
-    data = await response.json();
-  } catch {
-    // An empty or non-JSON body keeps the status-based message below.
+    return await post(url, body);
+  } catch (failure) {
+    if (failure?.status === undefined) throw failure;
+    const detail = failure.body?.error;
+    const message = isString(detail) ? detail : detail?.message;
+    const error = new Error(message || `Request failed (${failure.status})`);
+    // Keep the shared client's structured HTTP context for callers that need it.
+    error.status = failure.status;
+    error.statusText = failure.statusText;
+    error.body = failure.body;
+    throw error;
   }
-  if (!response.ok) {
-    const message = isString(data?.error) ? data.error : data?.error?.message;
-    throw new Error(message || `Request failed (${response.status})`);
-  }
-  return data;
 }
 
 /**

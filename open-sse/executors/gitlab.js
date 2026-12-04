@@ -14,7 +14,7 @@ import {
   normalizeGitLabRoot,
   parseGitLabDirectAccess,
   readCachedGitLabDirectAccess
-} from "../../src/lib/oauth/providerParity/gitlab/directAccess.js";
+} from "../shared/gitlabDirectAccess.js";
 
 function asObject(value) {
   return value && isObject(value) && !Array.isArray(value) ? value : {};

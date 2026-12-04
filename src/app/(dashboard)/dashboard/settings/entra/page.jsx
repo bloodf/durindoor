@@ -12,6 +12,7 @@ import api from "@/shared/utils/api.js";
 import { isRecord } from "@/shared/utils/typeChecks.js";
 
 const URL_PATH = "/api/auth/entra-settings";
+const REPROVISION_PATH = "/api/auth/entra-settings/principals";
 const TEXT_FIELDS = [
   { key: "tenantId", label: "Directory (tenant) ID", hint: "Tenant GUID. Commercial Microsoft cloud only." },
   { key: "audience", label: "Token audience", hint: "The exact aud value in access tokens for your gateway API." },
@@ -54,6 +55,10 @@ export default function EntraSettingsPage() {
   const [error, setError] = useState("");
   const [invalidFields, setInvalidFields] = useState([]);
   const [notice, setNotice] = useState("");
+  const [savedEnabled, setSavedEnabled] = useState(false);
+  const [principal, setPrincipal] = useState({ tid: "", oid: "" });
+  const [reprovisioning, setReprovisioning] = useState(false);
+  const [reprovisionResult, setReprovisionResult] = useState({ error: "", notice: "" });
   const nextRow = useRef(0);
 
   const show = useCallback((config) => {
@@ -62,6 +67,7 @@ export default function EntraSettingsPage() {
     nextRow.current = next.mappings.length;
     setDraft(next);
     setDamaged(config.configurationInvalid === true);
+    setSavedEnabled(config.enabled === true && config.configurationInvalid !== true);
     setLoaded(true);
   }, []);
 
@@ -114,6 +120,22 @@ export default function EntraSettingsPage() {
       setInvalidFields(failure.body?.fields ?? []);
     }
     setPending("");
+  }
+
+  /** Re-provision one person's key in place from the saved settings. */
+  async function reprovision(event) {
+    event.preventDefault();
+    if (pending || reprovisioning || !savedEnabled) return;
+    setReprovisioning(true);
+    setReprovisionResult({ error: "", notice: "" });
+    try {
+      const result = await api.post(REPROVISION_PATH, { tid: principal.tid.trim(), oid: principal.oid.trim() }, { strictJson: true });
+      setReprovisionResult({ error: "", notice: `Re-provisioned per-person key ${result?.apiKeyId ?? ""}.` });
+    } catch (failure) {
+      const code = failure.body?.code ? ` (${failure.body.code})` : "";
+      setReprovisionResult({ error: `Not re-provisioned: ${failure.message}${code}`, notice: "" });
+    }
+    setReprovisioning(false);
   }
 
   const locked = Boolean(pending) || !loaded;
@@ -175,6 +197,23 @@ export default function EntraSettingsPage() {
               <Button type="submit" variant="primary" loading={pending === "save"} disabled={locked}>Save settings</Button>
               <Button disabled={Boolean(pending)} onClick={() => load()}>Reload saved settings</Button>
             </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card padding={false}>
+        <CardHeader title="Re-provision a person" />
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-[13px] text-dd-muted">After a template change, apply the template that the person&apos;s last signed groups select under the saved settings. Their key ID, usage, history and disabled state are kept, and an expiry only ever moves earlier. A person whose key was deleted cannot be re-provisioned.</p>
+          {!savedEnabled ? <p role="status" className="text-[13px] text-dd-muted">Save valid settings with Entra ID authentication enabled first.</p> : null}
+          {reprovisionResult.error ? <p role="alert" className="text-[13px] text-dd-danger">{reprovisionResult.error}</p> : null}
+          {reprovisionResult.notice ? <p role="status" className="text-[13px] text-dd-success">{reprovisionResult.notice}</p> : null}
+          <form onSubmit={reprovision} className="flex flex-col gap-4" aria-busy={reprovisioning}>
+            <Input label="Directory (tenant) ID" name="principalTid" hint="The person's tid claim." value={principal.tid} disabled={!savedEnabled || reprovisioning} required autoComplete="off" spellCheck={false}
+              onChange={(event) => setPrincipal((current) => ({ ...current, tid: event.target.value }))} />
+            <Input label="Object ID" name="principalOid" hint="The person's oid claim." value={principal.oid} disabled={!savedEnabled || reprovisioning} required autoComplete="off" spellCheck={false}
+              onChange={(event) => setPrincipal((current) => ({ ...current, oid: event.target.value }))} />
+            <Button type="submit" className="self-start" loading={reprovisioning} disabled={!savedEnabled || reprovisioning || Boolean(pending)}>Re-provision</Button>
           </form>
         </CardContent>
       </Card>

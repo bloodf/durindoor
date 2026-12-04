@@ -1,5 +1,6 @@
 import { canAccessManagementApi, hasValidCliToken, isOperatorRequest, originPresentAndSame } from "@/dashboardGuard";
 import { requireSameOrigin } from "@/lib/auth/requireSameOrigin.js";
+import { canModifySecurityCriticalSettings } from "@/lib/settings/settingsPatchAuth";
 import { EntraSettingsError, getEntraSettings, updateEntraSettings } from "@/lib/entra/settings.js";
 import { readBoundedRequest } from "@/sse/utils/readBoundedRequest.js";
 
@@ -9,17 +10,21 @@ const MAX_BODY_BYTES = 65536;
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * Both gates are required: management access and an operator principal. An
- * API key, admin-scoped or not, is never an operator, and `requireLogin: false`
- * adds nothing beyond what those gates already grant a local operator. A foreign
- * Origin is refused without the CLI token. Writes also require an Origin to be
- * present (browsers always send one; same-origin GETs do not).
+ * Three gates are required: management access, an operator principal, and an
+ * explicit dashboard session JWT or machine-bound CLI token
+ * (`canModifySecurityCriticalSettings`). An API key, admin-scoped or not, is
+ * never an operator, and `requireLogin: false` grants nothing here: a
+ * credential-free loopback caller passes the first two gates but not the third.
+ * A foreign Origin is refused without the CLI token. Writes also require an
+ * Origin to be present (browsers always send one; same-origin GETs do not).
+ * The principal re-provision route applies the same three gates.
  */
 async function authorize(request, { write = false } = {}) {
   const denied = await requireSameOrigin(request, { allowCliToken: hasValidCliToken, isSameOrigin: originPresentAndSame });
   const missing = write && !request.headers.get("origin") && !(await hasValidCliToken(request));
   if (denied || missing) return reply({ error: "Cross-origin request denied" }, 403);
-  if (!(await canAccessManagementApi(request)) || !(await isOperatorRequest(request))) {
+  if (!(await canAccessManagementApi(request)) || !(await isOperatorRequest(request)) ||
+    !(await canModifySecurityCriticalSettings(request))) {
     return reply({ error: "Unauthorized" }, 401);
   }
   return null;

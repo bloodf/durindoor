@@ -1,5 +1,5 @@
 // HTTP status codes
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 
 /** Largest delay Node timers accept; a larger one fires after about 1 ms. */
 export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;

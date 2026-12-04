@@ -25,7 +25,7 @@ import { createErrorResult, parseRateLimitEvidence, readBoundedResponseText } fr
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import {
   SEGMIND_AUTH_HEADER,
   SEGMIND_ORIGIN,

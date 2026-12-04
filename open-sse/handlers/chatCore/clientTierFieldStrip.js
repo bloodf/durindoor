@@ -6,7 +6,7 @@
  * connection defaults) are applied after this step and are not affected.
  * Port of OmniRoute #20891 (salvage of #20106).
  */
-import { isRecord } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../utils/typeChecks.js";
 
 export const CLIENT_TIER_FIELDS = Object.freeze([
   "service_tier",

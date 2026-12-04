@@ -73,15 +73,27 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
 
   const fetchModelAliases = () => loadModelAliases(setModelAliases);
 
+  /**
+   * Best-effort save of the model selection when the picker closes. Resolves at the
+   * response headers without reading the body; only transport failures are logged.
+   * @param {string[]} models Selected model ids.
+   */
   const saveModels = async (models) => {
     try {
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
-      await post(SETTINGS_URL, { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models });
+      // Raw fetch on purpose: this fire-and-forget save finishes when the response headers
+      // arrive and never reads the reply. The shared client always parses the body, which would
+      // hold the save open on a slow or endless reply. fetch rejects only on transport failure,
+      // so HTTP errors stay silent and only transport errors are logged.
+      await fetch(SETTINGS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models }),
+      });
     } catch (error) {
-      // Best-effort save: HTTP failures stay silent, only transport failures are logged.
-      if (error.status === undefined) console.log("Error saving models:", error);
+      console.log("Error saving models:", error);
     }
   };
 

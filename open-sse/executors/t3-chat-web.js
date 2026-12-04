@@ -7,7 +7,7 @@ import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { errorResponse } from "../utils/error.js";
 import { chatChunkSse, sseChunk } from "../utils/sse.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const ORIGIN = "https://t3.chat";
 const CHAT_URL = `${ORIGIN}/api/chat`;

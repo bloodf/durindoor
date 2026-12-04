@@ -15,7 +15,7 @@ import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { peekStreamForContent } from "../utils/streamContentPeek.js";
 import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 // The vendored signer inlines about 78 KB of WASM; it is loaded on the first request, not with the
 // executor map, so every other provider's import path stays as light as before registration.
 const loadSigner = () => import("../providers/private/tinycms-web/signer.js");

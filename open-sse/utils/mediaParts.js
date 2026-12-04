@@ -5,7 +5,7 @@
  * divergent copies (guardrail missed input_image; combo saw it).
  */
 
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 const MAX_DEPTH = 8;
 

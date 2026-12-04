@@ -33,7 +33,8 @@ import * as serverCatalog from "../../open-sse/services/providerParity/native-sy
 import * as pureCatalog from "../../open-sse/services/providerParity/native-syntx-chat-auth/modelCatalog.js";
 import syntxRegistry from "../../open-sse/providers/registry/syntx.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
-import { hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { parseModel } from "../../open-sse/services/model.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { initState, translateRequest, translateResponse } from "../../open-sse/translator/index.js";
 
@@ -177,7 +178,10 @@ describe("registration and provenance", () => {
     expect(PROVIDERS.syntx).toMatchObject({ executor: "syntx" });
     expect(hasSpecializedExecutor("syntx")).toBe(true);
     expect(hasSpecializedExecutor("stx")).toBe(true);
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    // The manifest records the registered state and keeps live qualification absent.
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.liveValidation).toMatch(/^none: closed-network synthetic fixtures only/);
+    expect(REGISTRATION.source.license).toBe("MIT");
     expect(REGISTRATION.issue).toBe("#1234");
     expect(REGISTRATION.relatedIssues).toContain("#2034");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
@@ -188,6 +192,37 @@ describe("registration and provenance", () => {
     ]));
     expect(REGISTRATION.module).toBe("open-sse/services/providerParity/native-syntx-chat-auth/index.js");
     expect(typeof staged.SyntxChatExecutor).toBe("function");
+  });
+
+  // Public binding: a `syntx/` or `stx/` model id from a chat route resolves to the
+  // provider whose registry transport and executor key are this module's one instance.
+  // The manifest's caller map is checked against that runtime state, not against text.
+  it("binds public syntx/ and stx/ model ids to the one registered native executor, as the manifest says", () => {
+    const binding = REGISTRATION.publicBinding;
+    const native = getExecutor(binding.resolvedProvider);
+    expect(native).toBeInstanceOf(SyntxChatExecutor);
+    for (const prefix of binding.modelPrefixes) {
+      const parsed = parseModel(`${prefix}claude-sonnet-4-6`);
+      expect(parsed).toMatchObject({ provider: binding.resolvedProvider, model: "claude-sonnet-4-6" });
+      expect(getExecutor(parsed.provider)).toBe(native);
+    }
+    for (const key of binding.executorKeys) expect(getExecutor(key)).toBe(native);
+    expect(syntxRegistry).toMatchObject({
+      id: SYNTX_PROVIDER_DEFINITION.id,
+      alias: SYNTX_PROVIDER_DEFINITION.alias,
+      transport: {
+        executor: binding.resolvedProvider,
+        baseUrl: SYNTX_PROVIDER_DEFINITION.baseUrl,
+        format: SYNTX_PROVIDER_DEFINITION.format,
+        authType: SYNTX_PROVIDER_DEFINITION.authType,
+        authHeader: SYNTX_PROVIDER_DEFINITION.authHeader,
+      },
+    });
+    // Every chat route converges on the OpenAI shape this executor reads.
+    expect(PROVIDERS.syntx.format).toBe(FORMATS.OPENAI);
+    expect(binding.callers.map((caller) => caller.route)).toEqual([
+      "POST /v1/chat/completions", "POST /v1/messages", "POST /v1/responses",
+    ]);
   });
 
   it("carries the source registry entry and the 34 seed models", () => {

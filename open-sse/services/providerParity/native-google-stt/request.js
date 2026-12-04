@@ -18,7 +18,7 @@
 import { Buffer } from "node:buffer";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isFunction, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../../../utils/typeChecks.js";
 import {
   GEMINI_LIVE_MAX_INPUT_BYTES, GEMINI_LIVE_MAX_PCM_BYTES, GEMINI_LIVE_MAX_TEXT_FIELD, GEMINI_LIVE_PCM_CHUNK_BYTES,
   GEMINI_LIVE_PCM_MIME, GEMINI_LIVE_STT_MODELS, geminiLiveSttModel,

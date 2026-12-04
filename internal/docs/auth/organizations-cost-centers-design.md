@@ -1,6 +1,6 @@
 # Organization isolation and cost centers: design (#1114)
 
-Status: research and design for [#1114](https://github.com/bloodf/durindoor/issues/1114) (P3, parent #1059). Nothing here is implemented, authorized for implementation or owner-binding policy. Written 2026-12-04; amended the same day with the resolved defaults in section 12.
+Status: research and design for [#1114](https://github.com/bloodf/durindoor/issues/1114) (P3, parent #1059). Nothing here is implemented, authorized for implementation or owner-binding policy. Written 2026-12-04; amended the same day with the resolved defaults in section 12, then with the enforcement designs in sections 4.4 and 4.5 and their future tests.
 
 Reading guide:
 
@@ -122,7 +122,7 @@ Classification lives in `src/lib/auth/routePolicy.js` (`ROUTE_POLICIES`) and is 
 | Gateway, org data | `/v1`, `/v1beta`, `/codex`, `/responses`, `/backend-api/codex/alpha/search`: chat, messages, responses, embeddings, images, audio, music, video, realtime, live, fal, ocr, rerank, moderations, search, web fetch, native, models | Stored key required; org from the key |
 | Gateway, stored objects | `/v1/files*`, `/v1/batches*`, `/v1/messages/batches*`, video and job polling, `/v1/me/sessions`, `/v1/session-captures/*`, `/api/usage/me` | Org **and** key ownership; other org returns 404 |
 | Org administration | `/api/keys` (incl. `reveal`, `rotate`), `/api/key-groups`, `/api/providers`, `/api/oauth`, `/api/combos`, `/api/connection-groups`, `/api/models`, `/api/provider-models`, `/api/usage/*`, `/api/logs/export`, `/api/timeline`, `/api/mcp-gateway/{keys,instances,oauth}`, `/api/media-providers` | Session principal, verified membership, permission, org-filtered query |
-| Instance operator only | `/api/settings*` (incl. `database` export, import, cutover), `/api/data-retention`, `/api/tunnel`, `/api/shutdown`, `/api/version/*`, `/api/cli-tools`, `/api/mcp/*`, `/api/headroom`, `/api/pxpipe`, `/api/translator`, `/api/proxy-pools`, `/api/provider-nodes`, `/api/pricing`, `/api/monitoring`, `/api/oauth/*/auto-import`, `/api/auth/*` configuration | Instance operator; org roles never reach them |
+| Instance operator only, limited by section 4.5 | `/api/settings*` (incl. `database` export, import, cutover), `/api/data-retention`, `/api/tunnel`, `/api/shutdown`, `/api/version/*`, `/api/cli-tools`, `/api/mcp/*`, `/api/headroom`, `/api/pxpipe`, `/api/translator`, `/api/proxy-pools`, `/api/provider-nodes`, `/api/pricing`, `/api/monitoring`, `/api/oauth/*/auto-import`, `/api/auth/*` configuration | Instance operator; org roles never reach them |
 | MCP | `/api/mcp/control` (`src/lib/mcp/control/tools.js`), `/api/mcp-gateway{,/sse,/message}` | Control tools are operator-only; gateway grants filtered by the gateway key's org |
 
 ### 3.5 Secrets, exports and logs
@@ -132,10 +132,10 @@ Classification lives in `src/lib/auth/routePolicy.js` (`ROUTE_POLICIES`) and is 
 | Column encryption | `src/lib/crypto/columnCrypto.js`; one `DATA_DIR/master-key`; connection AAD `conn:<id>:<field>` (`connectionSecrets.js`); fields in `sensitiveConnectionFields.js`; also `providerSpecificDataSecrets.js`, `providerNodeHeaderSecrets.js` | One key for all tenants. The operator can always decrypt |
 | Other secret files | `jwt-secret`, `api-key-secret`, `machine-id`, `auth/`, `durindoor-database.env`, legacy `durindoor-secrets.json`, MITM and tunnel directories | Instance-only |
 | API keys and gateway keys | Stored as bearer values (`apiKeys.key`, `mcpGatewayKeys.key`) | Reveal must be org-scoped and permissioned; bytes are never rewritten |
-| Full export and import | `src/lib/db/transfer/fullBackup.js` `exportDb` (`includeSecrets` decrypts), `importDb` wipes tables | Instance operator only; never an org feature |
+| Full export and import | `src/lib/db/transfer/fullBackup.js` `exportDb` (`includeSecrets` decrypts), `importDb` wipes tables | Never an org feature; denied through the application in organization mode (section 4.5) |
 | Selective transfer | `transfer/selective.js` | Needs same-org validation or operator-only |
 | File backups | `src/lib/db/backup.js` (skips `requestDetails` in the lite path) | Contain every tenant |
-| Logs | `requestDetails` stores content-free payload metadata; `sessionCaptureTurns` stores redacted opt-in content; timeline and console buffer as above | Org filter on read; global streams operator-only |
+| Logs | `requestDetails` stores content-free payload metadata; `sessionCaptureTurns` stores redacted opt-in content; timeline and console buffer as above | Org filter on read; global streams filtered or denied (section 4.5) |
 
 ### 3.6 Background work
 
@@ -153,12 +153,12 @@ Terms:
 - **Membership**: `(orgId, principalId)` with a role, **unique per pair**.
 - **Cost center**: a label with optional budget **inside one organization**. It grants and denies no access. It is not `apiKeyGroups` and not `connectionGroups`.
 
-Proposed tables: `principals`, `principalIdentities` (`UNIQUE(provider, issuer, subject)`), `organizations` (`status`: active, suspended, archived), `organizationMemberships` (`UNIQUE(orgId, principalId)`, role, status), `costCenters` (`UNIQUE(orgId, name)`), `apiKeyCostCenterHistory` (partial unique index: one open row per key), `orgAuditEvents` (append-only). The default organization has a fixed id, `default`.
+Proposed tables: `principals`, `principalIdentities` (`UNIQUE(provider, issuer, subject)`), `organizations` (`status`: active, suspended, archived), `organizationMemberships` (`UNIQUE(orgId, principalId)`, role, status), `costCenters` (`UNIQUE(orgId, name)`), `apiKeyCostCenterHistory` (partial unique index: one open row per key), `credentialClaims` and `credentialClaimRefs` (section 4.4), `orgAuditEvents` (append-only). The default organization has a fixed id, `default`.
 
 Ownership rules:
 
 - A key and a connection each belong to exactly one organization, and the value is immutable. "Moving" means revoke and create.
-- Organizations never share a provider connection or hold identical provider credentials (D4). Each uses separately issued credentials, from separate upstream accounts. A copied credential keeps the upstream coupling: quota, rate limits, billing, bans, revocation, token refresh and provider-side history stay common to both copies.
+- Organizations never share a provider connection or hold identical provider credentials (D4; enforcement in section 4.4). Each uses separately issued credentials, from separate upstream accounts. A copied credential keeps the upstream coupling: quota, rate limits, billing, bans, revocation, token refresh and provider-side history stay common to both copies.
 - The operational cost is accepted: each organization needs its own provider accounts or keys, possibly extra subscriptions, and its own setup, reconnect and rotation work; spare capacity cannot be pooled. A provider that allows only one account can serve only one organization.
 - Cross-row references (key to connection, group member, combo connection list, MCP grant) require equal `orgId`, checked in the repository inside the write transaction.
 - API keys belong to the organization, optionally recording a creator principal. Removing the creator does not silently delete or transfer keys; the removal flow lists them for revocation.
@@ -194,7 +194,67 @@ Provider secrets are write-only for every org role. The existing reveal paths st
 
 The operator (today's dashboard password, CLI token, host access) manages infrastructure, creates or suspends organizations and recovers ownership. The operator is **not** an implicit member (D5). Application access to tenant content requires an explicit organization selection, a recorded reason and an audit event. The server enforces this on every UI, API and CLI path; a hidden control or a client-side prompt is not enforcement. A missing selection or reason is denied. This includes the CLI token path that has `allowAllOwners` today (section 3.1).
 
+Surfaces that cannot be limited to one organization follow section 4.5.
+
 State this limit plainly to users: with one process, database and master key, organizations protect tenants **from each other, not from the operator**, and not from a code-execution compromise of the process. A host or database administrator remains technically privileged: they can read the database, backups and master key without passing through the application, so the selection and audit rule cannot bind them. Hostile tenants need separate instances.
+
+### 4.4 Enforcing credential separation (D4)
+
+Recommendation only; none of this exists.
+
+**Fingerprint.** Compute HMAC-SHA-256 over a domain label, the credential class and the canonical secret value. Use a dedicated random instance key, stored outside the database like `master-key` and used for nothing else. A plain unkeyed hash is not acceptable.
+
+- Fingerprint each per-account secret separately (API key, access token, refresh token, session cookie value, private key, secret custom header value), so overlap in any one is detected. Every credential type declares these fields. An unclassified secret field makes the write fail.
+- Exclude values common to all accounts, such as an application's own OAuth client id or client secret, and empty values.
+- Canonicalize only transport framing: surrounding whitespace, a `Bearer ` prefix, cookie order, and the secret member of a structured credential instead of its JSON text. Never fold case.
+- The provider id, alias and base URL are **not** inputs. The same secret entered under another provider id or a custom node header still matches.
+
+**Claims.** `credentialClaims` holds `(keyVersion, fingerprint, orgId)`, unique on `(keyVersion, fingerprint)`. `credentialClaimRefs` records which connection or granted provider node uses a claim, so duplicates inside one organization stay possible. The claim and the credential write happen in one transaction, in the repository, for every path: create, update, OAuth connect and reconnect, auto-import, token refresh, import, selective transfer, cutover and backfill. A claim owned by another organization rejects the write; nothing is stored. The unique constraint, on both engines, settles concurrent registration: one claim wins.
+
+**Refusal and exposure.** The rejection is one generic "this credential cannot be used" error with no organization, connection, owner, name, fingerprint or secret. Rate-limit and audit attempts. Plaintext and fingerprints never enter logs, error objects, audit events, API or CLI responses, or organization exports.
+
+**Rotation and token refresh.** The new value is claimed in the same transaction that stores it. The old claim is **retired, not released**, because the old secret may still work upstream. If a refresh returns a value claimed by another organization, do not discard it (a rotated refresh token may be the only valid one): store it, mark the affected connections of both organizations non-routable in the same transaction, and alert the instance operator.
+
+**Reassignment.** Credentials do not move between organizations. Revoke upstream and issue a new one. Deleting a connection or archiving an organization keeps its claims. Releasing a claim is an explicit operator action under section 4.5 (organization, reason, audit), refused while any live reference remains.
+
+**Fingerprint key.** Rotation adds a key version. Because retired claims keep no plaintext, retain old key versions and check a new value against every version under one instance-wide write lock; the per-version unique constraint alone is not enough. Live claims can be rebuilt from decrypted credentials. A missing or unreadable key fails closed: credential writes are refused. Losing it loses retired claims, which the operator must acknowledge before writes resume. Back up the key with the database.
+
+**Enablement.** With the flag off, behavior is unchanged and these refusals do not apply. Every enablement backfills claims for all `default` credentials, keeping retired ones, with an application step that can decrypt them, under the same instance-wide write lock so no write slips in between. Organization mode cannot be enabled until every credential is claimed; one undecryptable or unclassified credential blocks it.
+
+**Limits.** This detects only an identical credential value. Two different keys or tokens for the same upstream account pass, and still share that account's quota, billing, bans and history. Where a provider returns a stable account identifier at connect time, it can be claimed the same way as an extra signal; coverage per provider is unverified and no guarantee follows. Require and document **dedicated upstream accounts per organization**; it remains partly a matter of operator and user discipline. A rejection itself tells the submitter that the credential they already hold is in use or retired somewhere on the instance. A host administrator with both the database and the keys is not constrained.
+
+### 4.5 Operator surfaces in organization mode (D5)
+
+Recommendation only. "Organization mode" means `organizationsEnabled` is on, even with only `default`.
+
+Two kinds of access are different:
+
+- **Trusted infrastructure access** is host, filesystem or database administration outside the application. It sees everything and these rules cannot bind it (section 4.3).
+- **Application access** is anything the application serves or sends: UI, API, CLI, MCP control and webhooks. Tenant content here (T and D rows, captured content, logs, payloads, per-tenant usage, stored objects and secrets) is available for **one selected organization at a time**. A surface that cannot be limited that way is denied.
+
+Server rule for operator access to tenant content, on UI, API and CLI alike:
+
+1. Each request carries the organization id and a non-empty reason. The CLI sends both explicitly (proposed `--org` and `--reason`). No default, no value remembered from an earlier request or cookie.
+2. The server authenticates the operator and derives the actor itself; a client-supplied actor or role is ignored. An org API key or membership role cannot invoke operator context.
+3. The organization must exist. Every object in the request and the result must belong to it; another organization's id returns the same 404 as a missing one.
+4. The audit event (actor, organization, action, reason, time, outcome; no content or secrets) is written before data is returned. If it cannot be written, deny. Streams and webhook configuration are audited when opened or changed.
+5. `allowAllOwners` for the CLI token does not apply. A CLI token action is audited as the token, which does not identify a person.
+
+| Legacy global surface | In organization mode |
+| --- | --- |
+| Full database export (with or without secrets), full import, backup download, engine cutover (`/api/settings/database`) | Denied through UI, API and CLI. Whole-database work is an offline infrastructure procedure on the host |
+| Scheduled file backups (`src/lib/db/backup.js`) | Continue as infrastructure files containing every tenant; never served by the application |
+| Selective transfer, usage and logs export, request details, timeline, live usage stream, secret reveal | Filtered to the selected organization under the rule above; otherwise denied |
+| Usage reset | Selected organization only; instance-wide reset denied |
+| Data retention | Content-free server job; returns no tenant rows |
+| Global console buffer and `/api/translator/console-logs` | Denied: lines are not reliably attributable |
+| Raw request log files (`ENABLE_REQUEST_LOGS`) | Forced off until partitioned |
+| Operator webhooks (`settings.operatorWebhooks`) | Instance events with no tenant data or identifiers only. Legacy destinations receive no tenant events. A tenant-event destination is configured per organization under the rule above, and every delivery is filtered to it |
+| Health and monitoring | Aggregates without tenant content or tenant identifiers |
+| MCP control tools | Operator-only; a tool that returns tenant content follows the rule above or is denied |
+| Any new or unclassified surface | Denied |
+
+Organization lifecycle metadata (id, name, status) is instance administration and needs no selection.
 
 ## 5. Server-derived organization context
 
@@ -206,7 +266,7 @@ One immutable value, `{ orgId, principalId | null, apiKeyId | null, role | null,
 | Dashboard | Verified session principal plus a requested org id **checked against membership** on each request |
 | Background job or batch | `orgId` stored on the job at creation, rechecked against current key and org status |
 | CLI token | No default tenant. Tenant operations name the org explicitly and are audited; tenant-content access also records a reason |
-| Instance operator reading tenant content | Explicit org selection plus reason, checked and audited on the server (section 4.3) |
+| Instance operator reading tenant content | Explicit org selection plus reason, checked and audited on the server (sections 4.3 and 4.5) |
 | Missing, ambiguous or `NULL` | Deny |
 
 With organizations enabled: `requireApiKey` is forced on; `requireLogin=false`, loopback keyless inference and loopback MCP-key bypass are refused. Do **not** adopt upstream's `<org>/<route>` model syntax: it collides with `provider/model` and lets request text choose the scope.
@@ -237,8 +297,8 @@ These stay shared and must be listed in user documentation:
 2. Provider catalog, registry, default pricing, `sharedModelMetadata`, model capability defaults.
 3. Settings, tunnel, updater, Headroom, pxpipe, MITM, CLI tool configuration, stdio MCP servers (they run commands on the host).
 4. `providerNodes` and `proxyPools` (outbound destinations): operator-managed and granted to orgs in phase 1. A node whose headers carry a provider credential is granted to one org only.
-5. Whole-database backup, restore, engine cutover, retention and usage reset: operator only. Restore affects every tenant.
-6. Operator webhooks, console buffer and health metrics: operator only.
+5. Whole-database backup, restore, engine cutover and retention: operator infrastructure work, limited in the application by section 4.5. Restore affects every tenant.
+6. Operator webhooks, console buffer and health metrics: operator only, with the content limits of section 4.5.
 7. Free no-auth providers, once enabled for an org. They involve no stored provider credential.
 
 Provider connections and provider credentials are not on this list: they are never shared across organizations (D4).
@@ -252,7 +312,8 @@ Schema migrations (next free version at baseline is above `SCHEMA_VERSION = 40`;
 1. Add new tables and nullable `orgId` columns. No `DEFAULT` on `orgId`, so a writer that forgets it is detectable.
 2. In the same transaction: create `default` and set `orgId = 'default'` on existing T and D rows. Assert row counts and zero `NULL`; any failure rolls back. `applyVersionedMigrations` already wraps each migration in `adapter.transaction`.
 3. Rebuild unique keys that must include `orgId` (`combos.name`, group names, usage aggregate keys, affected `kv` keys). SQLite needs table rebuilds; `syncSchemaFromTables` only adds, and is skipped on PostgreSQL, so every change needs a versioned migration plus generated PostgreSQL migrations (`scripts/check-postgres-migrations.mjs`).
-4. **No principal, membership or owner is created by migration.** The operator claims the default organization by an explicit bootstrap action (authenticated dashboard setup that names the identity, or CLI). First login, first OIDC subject or first request never claims anything. Until claimed, the flag cannot be turned on.
+4. SQL creates the claim tables empty. The application step in section 4.4 backfills them at enablement.
+5. **No principal, membership or owner is created by migration.** The operator claims the default organization by an explicit bootstrap action (authenticated dashboard setup that names the identity, or CLI). First login, first OIDC subject or first request never claims anything. Until claimed, the flag cannot be turned on.
 
 Retained without change: API key bytes (including legacy `sk-<8 hex>`), key ids, connection ids, ciphertext and AAD, `DATA_DIR` layout, usage amounts and timestamps. `orgId` is deliberately not added to AAD in phase 1, so no re-encryption happens.
 
@@ -286,7 +347,7 @@ Parity: both engines are supported with a single process (D6). Every repository 
 
 ## 10. Negative test matrix (write before the feature)
 
-Fixtures: organizations A and B with owners, a member, a viewer, keys, connections, combos and stored objects; synthetic credentials; no live providers. Every row runs on both engines where storage is involved.
+All rows are future contracts; no test file or result exists. Fixtures: organizations A and B with owners, a member, a viewer, keys, connections, combos and stored objects; synthetic credentials; no live providers. Every row runs on both engines where storage is involved.
 
 | ID | Attempt | Required result |
 | --- | --- | --- |
@@ -314,6 +375,18 @@ Fixtures: organizations A and B with owners, a member, a viewer, keys, connectio
 | N22 | Export, import, cutover round trip with two orgs | Ownership preserved; no `NULL` or default fallback |
 | N23 | Disable flag or import org-less data with two organizations present | Refused |
 | N24 | Background refresh, auto-ping, model sync, webhooks | Only owned credentials; events labeled; no tenant picked by default |
+| N25 | B submits A's credential, also with framing variants or under another provider id or node header, through create, update, OAuth, auto-import, import and selective transfer | Rejected with the generic error; nothing written; same-org duplicate still allowed |
+| N26 | A and B register the same credential concurrently | One organization holds the claim; the other write stores nothing |
+| N27 | B submits A's old value after rotation, connection deletion or A's archive; operator releases while A still references it | All rejected; release only after no live reference, with org, reason and audit |
+| N28 | Token refresh returns a value claimed by another organization | Token kept; affected connections of both not routable; operator alerted |
+| N29 | Fingerprint key rotated or missing; backfill incomplete or undecryptable; unclassified secret field | Old and retired claims still match; otherwise credential writes and enabling refused |
+| N30 | Inspect logs, errors, audit events, responses and org exports after N25 to N29 | No plaintext credential or fingerprint; no other organization revealed |
+| N31 | Operator tenant-content request by UI route, API and CLI with missing or blank org or reason, including with the CLI token | Denied; no content |
+| N32 | Spoofed context: org key or member sends operator fields; client-supplied actor or role; unknown org; org only in a cookie or earlier request | Denied; actor is server-derived |
+| N33 | Operator selects A with a reason, then names B's objects | Same 404 as missing; no B data; audit names A |
+| N34 | Audit write fails | Denied; nothing returned |
+| N35 | Full export, import, backup download, cutover and instance-wide usage reset through UI, API and CLI in organization mode | Denied; nothing returned, written or wiped |
+| N36 | Console buffer and its route, raw request logs, usage stream, operator webhooks (legacy destination included), monitoring, MCP control | No tenant content or identifiers outside an authorized selected org; legacy destination gets no tenant event |
 
 ## 11. Implementation slices and test file boundaries
 
@@ -326,10 +399,13 @@ Proposed exact new files. Run only the files a slice adds or changes, from `test
 | 2 | Principals, orgs, memberships, owner invariants (flag off) | `org-membership-invariants.test.js` | N15, N16, N19 |
 | 3 | Columns, backfill, parity | `org-migration.test.js`, `org-transfer-roundtrip.test.js` | N21 to N23 |
 | 4 | Context and gateway enforcement | `org-context.test.js`, `org-routing-isolation.test.js`, `org-stored-objects.test.js` | N01 to N03, N08, N09, N18 |
+| 3a | Credential claims and fingerprint key | `org-credential-separation.test.js`, `org-credential-rotation.test.js` | N25 to N30 |
 | 5 | Admin routes, usage, exports | `org-route-authorization.test.js`, `org-usage-isolation.test.js` | N04 to N07, N10, N14, N17 |
+| 5a | Operator context for UI routes, API and CLI | `org-operator-context.test.js` | N31 to N34 |
+| 5b | Instance-wide surfaces in organization mode | `org-operator-global-surfaces.test.js` | N35, N36 |
 | 6 | Background work and limits; then allow enabling | `org-background-isolation.test.js` | N24 |
 
-The flag must stay impossible to turn on until slices 0 and 2 to 6 are complete. Slice 5 should include a route inventory test that fails when a new `route.js` has no declared tenancy class.
+The flag must stay impossible to turn on until slices 0 and 2 to 6, including 3a, 5a and 5b, are complete. UI rows exercise the server routes the UI calls; they claim no browser coverage. N22's round trip covers the offline procedure of section 4.5, not an in-application full export. Slice 5 should include a route inventory test that fails when a new `route.js` has no declared tenancy class.
 
 ## 12. Resolved recommended defaults (ORQ ask1)
 
@@ -341,7 +417,7 @@ These defaults are **design recommendations, not binding owner policy**. They ap
 | D2 | Principals | Local principals linked to OIDC issuer plus subject and to passkeys. No built-in email, SMTP or social login in phase 1. The existing dashboard JWT is not durable identity | Sign-in and sessions must change; invitations get no built-in email delivery |
 | D3 | Owners | Several allowed, at least one, with transactional last-owner protection and explicit operator bootstrap | Needs a per-organization write lock and a manual bootstrap step |
 | D4 | Provider connections across organizations | No shared connection and no identical provider credentials. Separate credentials and accounts per organization | More accounts, cost and setup; no pooled capacity |
-| D5 | Operator access to tenant content | Explicit organization selection, reason and audit, server-enforced across UI, API and CLI | Slower support work; does not bind a host or database administrator |
+| D5 | Operator access to tenant content | Explicit organization selection, reason and audit, server-enforced across UI, API and CLI; surfaces that cannot be limited to one organization are denied (section 4.5) | Slower support work; does not bind a host or database administrator |
 | D6 | Database engines | SQLite and PostgreSQL at parity, single process | Double migration and test work; no multi-process or horizontal scaling guarantee |
 | D7 | Budgets and unknown price | Soft admission control. Unknown price blocks only when a budget is configured, otherwise record unknown, not zero | Spend can overshoot; budgeted traffic can be refused for a missing price |
 | D8 | Features unavailable to org roles | Everything operator-only in section 6.1, including OS execution (stdio MCP), custom nodes, proxies and cookie capture | Organizations depend on the operator for these; some workflows are unavailable |
@@ -354,7 +430,6 @@ These defaults are **design recommendations, not binding owner policy**. They ap
 - The route table groups routes by prefix; individual handlers were not each audited. Section 3.3 lists the caches found by bounded search and is not proof that no other exists. Redo both inventories at the implementation baseline.
 - Upstream findings in section 2.2 are static observations at one pin, not reproduced.
 - Documentation checks establish link and docs integrity only.
-- No method is specified for detecting identical credentials across organizations (D4). Different tokens for one upstream account may not be detectable, and a duplicate error must not reveal another organization.
-- How the D5 rule applies to instance-wide surfaces that cannot be limited to one organization (full export, backups, console buffer, operator webhooks) is not designed.
-- The matrix in section 10 has no dedicated row for D4 or D5.
+- Section 4.4 detects identical values only, not different tokens for one upstream account. The per-provider secret fields and account identifiers were not inventoried.
+- The surface table in section 4.5 comes from the inventory in section 3, not a handler-by-handler audit. The offline whole-database procedure it relies on is not designed or built.
 - This file is not yet linked from `internal/docs/README.md`; that path was outside the allowed edit.

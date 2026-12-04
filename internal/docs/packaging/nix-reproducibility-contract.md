@@ -1,13 +1,15 @@
 # Nix packaging: reproducibility contract (#1147)
 
-Research recorded 2026-12-04 for [#1147](https://github.com/bloodf/durindoor/issues/1147) (P3). This is a source review and a design. **No Nix package exists in this repository, and nothing here was evaluated, built or run with Nix.** The npm package `durindoor` and the Docker image remain the supported installation paths.
+Research recorded 2026-12-04 for [#1147](https://github.com/bloodf/durindoor/issues/1147) (P3), amended the same day with ORQ ask2 advice. This is a source review and a design. **No Nix package exists in this repository, and nothing here was evaluated, built or run with Nix.** The npm package `durindoor` and the Docker image remain the supported installation paths.
+
+Defaults marked as recommended come from that advice. They are recommendations only, not binding owner policy.
 
 Baseline: `10cb93aae0e0229ba6927e530d4b470e731f1f8e` (tree `d396c8cde54f66db67cb0cc71fc275863b7f38be`), reviewed in a checkout whose only later change is an unrelated internal design document. Lock digests (SHA-256 of the file, not Nix hashes):
 
 - `pnpm-lock.yaml`: `6abb56ca665e379d8902783db3f50d5c8ba27ced950ffe3d20d85e21e716dfaa`
 - `cli/pnpm-lock.yaml`: `d1fd808f114a3f7893bdbcdee346d3be0c02abfde76227603a474640a4eae7d3`
 
-Decision: **do not add a flake yet.** No Nix capability exists where this review ran, and several behaviors below need a product decision or a code change before a package can be called working.
+Decision: **do not add a flake yet.** No Nix capability exists where this review ran, and several behaviors below need a code change before a package can be called working.
 
 ## 1. Upstream state
 
@@ -66,8 +68,8 @@ Nothing in this section has been evaluated. A hash is recorded only after the bu
 | --- | --- |
 | nixpkgs | One full revision in `flake.lock` with its `narHash`. No channel or branch name as the effective pin |
 | DurinDoor source | The flake's own revision, filtered to tracked build inputs. Never `node_modules`, `.next*`, `cli/app`, `.env*` or a data directory. Fix the source directory name, because workspace tracing nests output under it |
-| Node | Exactly the `.nvmrc` value, asserted in the expression. Proposed: take it from a revision that has 24.22.2 (`c9ac69f57bc72a09b492f89870c3f17fd778c026` does by source read; it was not checked for binary-cache coverage or security status), or override `nodejs_24`. Moving to 24.22.3 is a repository-wide pin change, not a Nix-only choice |
-| pnpm | Exactly 12.18.0. Proposed: the `@pnpm/exe.linux-<arch>@12.18.0` registry tarball, verified by the integrity already in `pnpm-lock.yaml`, then patched for the Nix loader (unverified). Alternative: override `pnpm_12` to build from source with new source and Cargo hashes |
+| Node | Exactly the `.nvmrc` value, asserted in the expression. Recommended: keep the existing 24.22.2 repository pin, taken from a pinned nixpkgs revision that has it (`c9ac69f57bc72a09b492f89870c3f17fd778c026` does by source read; it was not checked for binary-cache coverage or security status), or from an override of `nodejs_24`. Packaging does not move the repository pin |
+| pnpm | Exactly 12.18.0. Recommended: the `@pnpm/exe.linux-<arch>@12.18.0` executable archive from the registry, verified by the integrity already tracked in `pnpm-lock.yaml`, then patched for the Nix loader. Loader compatibility is unverified. A source build of pnpm is not required by this design |
 | npm dependencies | `fetchPnpmDeps` with explicit `fetcherVersion` (5 is supported at the revision above), one fixed-output derivation for the root and one for `cli/` |
 | Native downloads | One `fetchurl` per platform and file, from a versioned release URL, never `latest` |
 
@@ -119,7 +121,15 @@ A deterministic build ID (derived from the source revision) is a small product c
 
 ### 3.6 Provenance and license
 
-Record for each output: source revision, `flake.lock`, both lock digests, dependency hashes, every prebuilt binary with URL, version, hash and license, and the derivation path. DurinDoor is MIT. `tls-client-node` is **Apache-2.0 with the Commons Clause**, which restricts selling; nixpkgs would not treat that as a free license, so `meta.license` cannot claim plain MIT for the closure. The `bogdanfinn/tls-client` library repository reports BSD-3-Clause. A full closure license inventory was not done.
+Record for each output: source revision, `flake.lock`, both lock digests, dependency hashes, every prebuilt binary with URL, version, hash and license, and the derivation path.
+
+Keep these three license facts separate in that record:
+
+- DurinDoor is MIT.
+- `tls-client-node` is **Apache-2.0 with the Commons Clause**, which restricts selling. nixpkgs would not treat that as a free license, so `meta.license` cannot claim plain MIT for the closure.
+- The underlying `bogdanfinn/tls-client` library repository reports BSD-3-Clause. This does not replace the terms of the `tls-client-node` wrapper.
+
+A full closure license inventory was not done. This record is provenance, not legal clearance.
 
 ## 4. Source-build and runtime closure
 
@@ -217,18 +227,27 @@ A release bump changes the source revision, then lockfiles, then dependency hash
 
 - A disposable `x86_64-linux` host or VM with Nix installed by its owner, flakes enabled, a writable `/nix` store served by the Nix daemon, and a working build sandbox (`sandbox = true`, user namespaces or daemon build users).
 - Network for fixed-output fetches and the binary cache only.
-- Disk, memory and build-time budget: not measured. A Next.js build of this tree plus a possible Node source build may exceed the five-minute command ceiling in `AGENTS.md`; the coordinator must set the limit for Nix builds before work starts.
+- Disk, memory and build time: not measured.
+- The 300-second per-command ceiling in `AGENTS.md` is binding for Nix work too. No coordinator discretion or unilateral timeout extension applies. Legitimate build stages (separate derivations with their own outputs) and verified cache inputs (pinned hashes or signed substitutes) may let each command fit. Backgrounding or restarting one command to gain time is not a stage. If a required step cannot fit, including a Node source build or the Next.js build, report the capability as blocked.
 - Later, an `aarch64-linux` builder for the second target.
 
 ### 6.2 Proposed CODE successor (reservation only)
 
 Bounded scope: `x86_64-linux`, server and CLI package, no tray, browser, MITM or modules.
 
+Resolved recommended defaults (ORQ ask2 advice; recommendations only, not binding owner policy):
+
+| Topic | Default |
+| --- | --- |
+| Node | Keep the 24.22.2 repository pin through a pinned nixpkgs revision or override. No unrelated pin bump |
+| pnpm | The 12.18.0 executable archive with its tracked integrity (3.1). Loader compatibility is unverified; if it cannot be made to load, report that as blocked. No source-toolchain approval is a prerequisite |
+| Licenses | Record the MIT, Apache-2.0 with Commons Clause and underlying BSD-3-Clause facts separately (3.6). No plain-MIT claim for the closure and no claim of legal clearance. This report asks for no new owner license, security or terms approval |
+
 Prerequisites, in order:
 
 1. Verification host from 6.1 assigned.
-2. Owner decisions: Node 24.22.2 versus a repository pin bump; pnpm prebuilt versus source build; whether a Commons Clause dependency is acceptable in a Nix output.
-3. Product changes agreed and reserved as their own unit with focused tests and docs: disable self-update for managed installs; pinned TLS library path; deterministic build ID.
+2. Each required command shown to fit the 300-second ceiling on that host; otherwise the unit is blocked.
+3. Product changes reserved as their own unit with focused tests and docs: disable self-update for managed installs; pinned TLS library path; deterministic build ID.
 
 Proposed paths for the packaging unit:
 
@@ -238,6 +257,8 @@ Proposed paths for the packaging unit:
 - `internal/docs/packaging/nix-reproducibility-contract.md` (update with measured results)
 
 Proposed paths for the prerequisite unit, to be confirmed by its own review: `src/app/api/version/update/route.js`, `open-sse/services/tlsClientDownloadDir.js`, `next.config.mjs`, their tests and the affected `docs/` page.
+
+This report is source-only. It claims no working Nix build, runtime or reproducibility, and the npm path is unchanged.
 
 Public installation documentation under `docs/` is added only after a build and runtime check pass. Nothing in the successor changes `package.json` publishing, `cli/` packaging behavior or the default npm path.
 

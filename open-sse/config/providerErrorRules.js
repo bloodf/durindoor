@@ -18,7 +18,7 @@
  * envelope: executors that do not override `parseError` leave the parsed
  * body undefined, so an envelope-only rule would never see the marker.
  */
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 import { CURSOR_MODEL_UNAVAILABLE_MESSAGE } from "./errorConfig.js";
 const MAX_ERROR_ENVELOPE_BYTES = 8_192;
 

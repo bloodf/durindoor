@@ -9,7 +9,7 @@
 // it stands for ("codex").
 
 import REGISTRY from "../providers/registry/index.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // Provider ids whose upstream accepts the OpenAI-style `service_tier` field.
 const SERVICE_TIER_PROVIDER_IDS = new Set(["openai", "codex"]);

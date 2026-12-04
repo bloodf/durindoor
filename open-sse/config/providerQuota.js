@@ -4,7 +4,7 @@
  * This module is intentionally side-effect free so offline tests and quota
  * workers never have to import the generated provider registry.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { KIMI_CODING_USAGE_URL } from "../providers/shared.js";
 
 // Mirrors src/shared/constants/providers.js's OPENAI_COMPATIBLE_PREFIX /

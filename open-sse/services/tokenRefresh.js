@@ -21,7 +21,7 @@ import {
 "./tokenRefresh/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { resolveCodexAccountId } from "../shared/codexAccountId.js";
-import { refreshBoundGheCopilotCredentials } from "../../src/lib/oauth/providerParity/copilot/gheConnection.js";
+import { refreshBoundGheCopilotCredentials } from "./gheConnection.js";
 import { gheSelectedProxy } from "../executors/gheBindingInput.js";
 import { refreshOpenferenceToken } from "./openferenceAuth.js";
 import { refreshMuseCodeToken } from "./museCodeAuth.js";

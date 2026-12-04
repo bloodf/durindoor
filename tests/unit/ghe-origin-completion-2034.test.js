@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import provider from "../../src/lib/oauth/gheCopilotProvider.js";
 import { GheCopilotExecutor } from "../../open-sse/executors/ghe-copilot.js";
-import { gheRequestContext, refreshBoundGheCopilotCredentials } from "../../src/lib/oauth/providerParity/copilot/gheConnection.js";
+import { gheRequestContext, refreshBoundGheCopilotCredentials } from "../../open-sse/services/gheConnection.js";
+import * as coreConnection from "../../open-sse/services/gheConnection.js";
+import * as appConnection from "../../src/lib/oauth/providerParity/copilot/gheConnection.js";
 import { __setOriginalFetchForTesting, __setProxyDispatcherForTesting, __clearProxyDispatchersForTesting } from "../../open-sse/utils/proxyFetch.js";
 
 let restore;
@@ -34,6 +36,12 @@ function loginTransport(url, init) {
 const request = (credentials, i = 0, extra = {}) => new GheCopilotExecutor().execute({ model: "gpt-4.1", stream: false, body: { messages: [{ role: "user", content: "hello" }] }, credentials, proxyOptions: proxies[i], ...extra });
 
 describe("GHE source-supported credential boundaries", () => {
+  it("keeps the app facade identical to the core module", () => {
+    expect(Object.keys(coreConnection).length).toBeGreaterThan(0);
+    expect(Object.keys(appConnection).sort()).toEqual(Object.keys(coreConnection).sort());
+    for (const [name, value] of Object.entries(coreConnection)) expect(appConnection[name]).toBe(value);
+  });
+
   it("signs in two issuers/clients/proxies and sends only session credentials to the proven different-domain peer", async () => {
     network(loginTransport);
     const rows = await Promise.all([signIn(0), signIn(1)]);

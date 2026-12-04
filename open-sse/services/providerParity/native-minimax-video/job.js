@@ -22,7 +22,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MINIMAX_FAILED_STATUSES, MINIMAX_JOB_TIMEOUT_MS, MINIMAX_MAX_POLL_RETRIES, MINIMAX_MAX_RETRY_DELAY_MS,
   MINIMAX_POLL_INTERVAL_MS, MINIMAX_PROVIDER_ID, MINIMAX_RATE_LIMIT_CODE, MINIMAX_REFUSAL_CODES,

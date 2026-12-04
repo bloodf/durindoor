@@ -4,7 +4,7 @@ import { getCapabilitiesForModel } from "./capabilities.js";
 import { matchPattern } from "./pricing.js";
 import { PROVIDERS } from "./index.js";
 import { isKiroFamilyProvider } from "./models/kiroVariants.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // OpenCode Go and its `ocg` alias publish model-scoped DeepSeek effort tiers.
 // The OmniRoute provider catalog at upstream commit

@@ -27,7 +27,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   OPENROUTER_MAX_STT_FILE_BYTES, OPENROUTER_MAX_TRANSCRIPT_BYTES, OPENROUTER_PROVIDER_ID, OPENROUTER_STT_AUDIO_FORMATS,
   OPENROUTER_STT_MODELS, OPENROUTER_STT_TIMEOUT_MS, OPENROUTER_TRANSCRIPTION_URL, openrouterSttModel,

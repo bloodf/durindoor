@@ -122,12 +122,21 @@ export function FormSelect({ label, value, options, onChange }) { return <label 
  *
  * An HTTP refusal carries the parsed body and the status, so the server's own
  * message wins and the fixed status label is the fallback — the same priority
- * the raw fetch had. A transport failure carries no body and keeps the raw
- * network message, so a dropped connection is never reported as an HTTP status.
+ * the raw fetch had. The raw fetch read `body.error` unguarded, so a refusal
+ * whose body is a literal JSON null failed on that read and showed the
+ * TypeError's own message; the read below is deliberately unguarded too, and
+ * its failure is caught here so it becomes the label instead of escaping the
+ * catch block and stranding the loading state. A transport failure carries no
+ * body and keeps the raw network message, so a dropped connection is never
+ * reported as an HTTP status.
  */
 function grantsFailureMessage(caught) {
   if (caught instanceof Error && caught.body !== undefined) {
-    return caught.body?.error ?? `Failed to load grants (${caught.status})`;
+    try {
+      return caught.body.error ?? `Failed to load grants (${caught.status})`;
+    } catch (readFailure) {
+      return readFailure instanceof Error ? readFailure.message : "Failed to load grants";
+    }
   }
   return caught instanceof Error ? caught.message : "Failed to load grants";
 }

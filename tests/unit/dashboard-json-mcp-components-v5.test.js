@@ -194,6 +194,39 @@ describe("MCP gateway grants modal JSON read (dashboard-json-mcp-components-v5)"
     expect(saveButton().disabled).toBe(true);
   });
 
+  it("reports a refusal with a JSON null body the way the original read failed on it", async () => {
+    // The original read did `body.error ?? ...` on the refusal body with no
+    // guard, so a literal null body threw that property read's own TypeError
+    // and the modal showed its message — neither a server message nor the
+    // fixed status label. The expected text comes from performing the same
+    // read here, so it tracks the engine's wording rather than a copy of it.
+    let nullReadMessage;
+    try { JSON.parse("null").error; } catch (readFailure) { nullReadMessage = readFailure.message; }
+    expect(nullReadMessage).toEqual(expect.any(String));
+
+    const onSave = vi.fn(async () => true);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      jsonResponse(null, { status: 500, statusText: "Internal Server Error" })
+    ));
+
+    await renderModal({ onSave });
+    await flush();
+
+    // The failure settles into the error state instead of escaping the read.
+    expect(modalText()).not.toContain("Loading grants…");
+    expect(modalText()).toContain("Current grants could not be loaded");
+    expect(modalText()).toContain(`${nullReadMessage}. Grants cannot be changed until they load`);
+    expect(modalText()).not.toContain("Failed to load grants (500)");
+    expect(modalText()).not.toContain("Internal Server Error");
+    // No picker stands in for the real grants, and nothing can be saved.
+    expect(modalText()).not.toContain("jira-acme");
+    expect(checkboxes()).toHaveLength(0);
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => { saveButton().click(); });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(retryButton()).toBeNull();
+  });
+
   it("shows the loading state until the read settles and blocks saving meanwhile", async () => {
     const pending = deferred();
     vi.stubGlobal("fetch", vi.fn(() => pending.promise));

@@ -11,7 +11,7 @@
 // must also end in `/requests/{id}/status` and `/requests/{id}`; response
 // bodies are size bounded; the connection's proxy options are honored.
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_CATALOG_ORIGIN, FAL_QUEUE_ORIGIN } from "./config.js";
 
 const ALLOWED_ORIGINS = new Set([FAL_QUEUE_ORIGIN, FAL_CATALOG_ORIGIN]);

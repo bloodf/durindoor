@@ -9,7 +9,7 @@
  *
  * Ported from OmniRoute's rateLimitManager/requestCap.ts (#13895 / #13594).
  */
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 
 const UNIT_MS = {

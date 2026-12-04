@@ -21,7 +21,7 @@ import {
   providerFailure,
   providerSuccess } from
 "../providerHelpers.js";
-import { isBoolean, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "../../../utils/typeChecks.js";
 import { KIMI_PLANS } from "../../../providers/shared.js";
 
 function safePlan(value, fallback = null) {

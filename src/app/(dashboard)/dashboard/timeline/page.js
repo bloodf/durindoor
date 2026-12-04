@@ -31,6 +31,32 @@ const VIEW_OPTIONS = [
   { value: "table", label: "Table", icon: "table_rows" },
 ];
 
+/**
+ * Timeline reads run through the shared JSON client. The request stays a bare
+ * no-store GET, an HTTP failure never reads the body and keeps the fixed
+ * "Failed to load timeline" label, and every OK body (including 204/205) is
+ * parsed strictly so a malformed payload surfaces the parser's own error while
+ * a JSON null stays null. A transport failure keeps its own message and an
+ * abort propagates untouched.
+ */
+async function readTimeline(url, signal) {
+  try {
+    return await get(url, {
+      cache: "no-store",
+      signal,
+      defaultHeaders: false,
+      skipErrorBody: true,
+      strictSuccessJson: true,
+      parseEmptyJson: true,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    // An HTTP status is a server answer, not a transport fault: keep the label.
+    if (Object.hasOwn(error, "status")) throw new Error("Failed to load timeline", { cause: error });
+    throw error;
+  }
+}
+
 
 export default function TimelinePage() {
   return <Suspense fallback={<TimelineSkeleton />}><TimelineList /></Suspense>;
@@ -78,6 +104,8 @@ function TimelineList() {
     setError("");
     setLoading(true);
     try {
+      // Settings stay on the store bridge: it owns the shared cache and the
+      // revision guard, and its transport already runs through the JSON client.
       const settingsRequest = requestSettings({ cache: "no-store", signal: controller.signal }).catch(() => null);
       if (query.get("pageSize") === "all") {
         const allQuery = new URLSearchParams(query);
@@ -86,9 +114,7 @@ function TimelineList() {
         const traces = [];
         let totalItems = 0;
         for (;;) {
-          const response = await fetch(`/api/timeline?${allQuery.toString()}`, { cache: "no-store", signal: controller.signal });
-          if (!response.ok) throw new Error("Failed to load timeline");
-          const page = await response.json();
+          const page = await readTimeline(`/api/timeline?${allQuery.toString()}`, controller.signal);
           traces.push(...(page.traces || []));
           totalItems = page.pagination?.totalItems ?? traces.length;
           if (traces.length >= totalItems || (page.traces || []).length === 0) break;
@@ -96,9 +122,7 @@ function TimelineList() {
         }
         if (!controller.signal.aborted) setData({ traces, pagination: { page: 1, pageSize: "all", totalItems, totalPages: 1 } });
       } else {
-        const response = await fetch(`/api/timeline?${query.toString()}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error("Failed to load timeline");
-        const body = await response.json();
+        const body = await readTimeline(`/api/timeline?${query.toString()}`, controller.signal);
         if (!controller.signal.aborted) setData(body);
       }
       const settingsRes = await settingsRequest;
@@ -134,6 +158,8 @@ function TimelineList() {
     if (!live) { setStreamState("paused"); return undefined; }
     setStreamState("connecting");
     let source;
+    // Live updates stay on EventSource: the JSON client cannot consume a
+    // server-sent event stream.
     try { source = new EventSource(`/api/timeline/stream?${streamQuery}`); }
     catch { setStreamState("unavailable"); return undefined; }
     source.onopen = () => setStreamState("listening");

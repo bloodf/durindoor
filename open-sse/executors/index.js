@@ -98,9 +98,12 @@ import { createBlockedProviderExecutor } from "./session-dispatch-gate.js";
 import REGISTRY from "../providers/registry/index.js";
 import { resolveProviderAlias } from "../services/model.js";
 
+import { createSyntxChatExecutor } from "../services/providerParity/native-syntx-chat-auth/index.js";
+
 import { OpenCodeServerExecutor } from "./opencode-server.js";
 import { ZcodeExecutor } from "./zcode.js";
 
+const syntxChatExecutor = createSyntxChatExecutor();
 const ucChatExecutor = createUcAttachmentChatExecutor();
 
 const chatGptWebExecutor = new ChatGptWebExecutor();
@@ -137,6 +140,8 @@ const workbuddyExecutor = new WorkbuddyExecutor();
 const zcodeExecutor = new ZcodeExecutor();
 
 const executors = {
+  syntx: syntxChatExecutor,
+  stx: syntxChatExecutor,
   uc: ucChatExecutor,
   ucn: ucChatExecutor,
   twinmind: new TwinmindExecutor(),

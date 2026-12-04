@@ -4,7 +4,7 @@
  * MaxAI (#1202), Arena (#1198), ChatPlayground (#1163), Cloudflare AI Playground (#1167), Poe, g4f Gemini
  * (#1185), g4f NVIDIA (#1187), g4f Ollama (#1188) and g4f Pollinations (#1189).
  *
- * Not registered: SYNTX (#1234), MonsterAPI (#1208) and g4f Groq (#1186) have a dead upstream and only a doc;
+ * Not registered: MonsterAPI (#1208) and g4f Groq (#1186) have a dead upstream and only a doc;
  * PromptQL (#1228) moved to batch C.
  *
  * The production registry, executor map, cookie-import contract, extension table and picker are
@@ -29,6 +29,8 @@ vi.mock("@/lib/localDb", () => ({
 import registry from "../../open-sse/providers/registry/index.js";
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { SYNTX_FALLBACK_MODELS } from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
+import { SYNTX_MEDIA_MODELS } from "../../open-sse/services/providerParity/native-syntx-media/config.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { ChatPlaygroundExecutor } from "../../open-sse/executors/chatplayground.js";
 import { CloudflarePlaygroundExecutor } from "../../open-sse/executors/cloudflare-playground.js";
@@ -86,6 +88,23 @@ describe("production registry contains each registered provider", () => {
     expect(claimed.map((candidate) => candidate.id)).toEqual([entry.id]);
   });
 
+  it("discovers SYNTX and its native executor", () => {
+    const entry = registry.find((candidate) => candidate.id === "syntx");
+    expect(entry).toMatchObject({ alias: "stx", transport: { executor: "syntx" } });
+    expect(PROVIDERS.syntx.executor).toBe("syntx");
+    const chat = PROVIDER_MODELS.stx.filter((model) => !model.kind);
+    expect(chat).toHaveLength(34);
+    expect(chat.map((model) => model.id)).toEqual(SYNTX_FALLBACK_MODELS.map((model) => model.id));
+    // 34 chat rows plus every source media row except the separately owned upscale rows.
+    const media = SYNTX_MEDIA_MODELS.filter((model) => model.kind !== "upscale");
+    expect(media).toHaveLength(37);
+    expect(PROVIDER_MODELS.stx.filter((model) => model.kind).map((model) => model.id).sort()).toEqual(media.map((model) => model.id).sort());
+    expect(PROVIDER_MODELS.stx).toHaveLength(71);
+    expect(chat.some((model) => model.id === "claude-sonnet-4-6")).toBe(true);
+    expect(hasSpecializedExecutor("syntx")).toBe(true);
+    expect(getExecutor("stx")).toBe(getExecutor("syntx"));
+  });
+
   it("keeps Poe single: the staged entry replaced the generic OmniRoute cloud row", () => {
     expect(registry.filter((candidate) => candidate.id === "poe")).toHaveLength(1);
     expect(PROVIDERS.poe).toMatchObject({ messagesUrl: "https://api.poe.com/v1/messages", executor: "poe" });
@@ -97,7 +116,7 @@ describe("production registry contains each registered provider", () => {
   });
 
   it("leaves the dead-upstream providers unregistered", () => {
-    for (const id of ["syntx", "monsterapi", "g4f-groq"]) {
+    for (const id of ["monsterapi", "g4f-groq"]) {
       expect(registry.some((candidate) => candidate.id === id), id).toBe(false);
     }
   });

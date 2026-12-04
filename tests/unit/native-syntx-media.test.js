@@ -1,12 +1,14 @@
-// SYNTX.ai native media adapters, staged and unregistered (#1234, #2034).
+// SYNTX.ai native media adapters and their public registration (#1234, #2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, every JWT is synthetic and DNS answers are injected. Wire
 // shapes follow OmniRoute c71f0065 (services/syntxAuth.ts, syntxMedia.ts,
 // syntxMediaCatalog.ts, handlers/syntxAudio.ts, imageGeneration/providers/
 // syntx.ts, videoGeneration/syntxHandler.ts). Passing here says nothing about
 // the live service.
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+// Discovery reads the generated registry; only the stored connection rows and
+// settings are fixtures.
+import { readFileSync, rmSync } from "node:fs";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import * as staged from "../../open-sse/services/providerParity/native-syntx-media/index.js";
 import {
@@ -32,6 +34,44 @@ import {
 import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
 import { getTtsAdapter } from "../../open-sse/handlers/ttsProviders/index.js";
+import { getImageEditAdapter } from "../../open-sse/handlers/imageEditCore.js";
+import { handleSttCore } from "../../open-sse/handlers/sttCore.js";
+import { handleMusicGenerationCore } from "../../open-sse/handlers/musicGenerationCore.js";
+import REGISTRY from "../../open-sse/providers/registry/index.js";
+import definition from "../../open-sse/providers/registry/syntx.js";
+import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
+import { SYNTX_REGISTRY_MODELS } from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
+import { AI_PROVIDERS } from "../../src/shared/constants/providers.js";
+import { buildModelsList } from "../../src/shared/models/buildModelsList.js";
+import { modelKindError } from "../../src/sse/handlers/modelKind.js";
+import { mediaEndpointSupport, mediaTransportSupport, supportsTranslation } from "../../src/sse/services/mediaTransport.js";
+
+// Model listing opens the settings database: pin it to a throwaway directory so no installed data is read.
+const db = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const dir = fs.mkdtempSync(path.join(process.getBuiltinModule("node:os").tmpdir(), "native-syntx-media-data-"));
+  const previous = process.env.DATA_DIR;
+  process.env.DATA_DIR = dir;
+  return { connections: [], dir, previous };
+});
+afterAll(() => {
+  if (db.previous === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = db.previous;
+  rmSync(db.dir, { recursive: true, force: true });
+});
+vi.mock("@/lib/localDb", () => ({
+  getProviderConnections: vi.fn(async () => db.connections),
+  getCombos: vi.fn(async () => []),
+  getCustomModels: vi.fn(async () => []),
+  getModelAliases: vi.fn(async () => ({})),
+  getProviderNodes: vi.fn(async () => []),
+  getSyncedModelCatalog: vi.fn(async () => null),
+}));
+vi.mock("@/lib/enabledModelsDb", () => ({ getEnabledModels: vi.fn(async () => ({})) }));
+vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: vi.fn(async () => ({})) }));
+vi.mock("@/lib/db/repos/settingsRepo", () => ({ getSettings: vi.fn(async () => ({})) }));
+vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: vi.fn(async () => null) }));
 
 const ORIGIN = "https://api.syntx.ai";
 const CHATS = `${ORIGIN}/api/v1/chats`;
@@ -104,11 +144,12 @@ const bytesResponse = (bytes, type = "image/png") => new Response(bytes, { statu
 const errorText = (result) => JSON.stringify(result);
 const generateCalls = (calls) => calls.filter((call) => call.url.includes("/generate?"));
 
-describe("staging state", () => {
-  it("is not registered in any production adapter table", () => {
-    expect(getImageAdapter("syntx")).toBeFalsy();
-    expect(getVideoGenerationAdapter("syntx")).toBeFalsy();
-    expect(getTtsAdapter("syntx")).toBeFalsy();
+// Gateway kind → source catalog kind. The source's upscale rows are registered elsewhere.
+const GATEWAY_KINDS = { image: "image", video: "video", tts: "speech", stt: "transcription", music: "music" };
+const sourceRows = (kind) => SYNTX_MEDIA_MODELS.filter((row) => row.kind === GATEWAY_KINDS[kind]);
+
+describe("source manifest", () => {
+  it("keeps the historical staging provenance", () => {
     expect(REGISTRATION.status).toBe("staged-unregistered");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
   });
@@ -130,6 +171,93 @@ describe("staging state", () => {
     expect(typeof staged.syntxTtsAdapter.synthesize).toBe("function");
     expect(typeof staged.syntxMusicAdapter.generate).toBe("function");
     expect(typeof staged.syntxSttAdapter.transcribe).toBe("function");
+  });
+});
+
+describe("public registration", () => {
+  it("registers one provider with the preserved chat rows and exactly the non-upscale source rows", () => {
+    expect(REGISTRY.filter((entry) => entry.id === "syntx")).toEqual([definition]);
+    expect(definition).toMatchObject({
+      id: "syntx", alias: "stx", category: "apikey", authType: "apikey", passthroughModels: true,
+      authHint: "Paste your SYNTX site session JWT.",
+      display: { notice: { text: "Unofficial SYNTX web session; live compatibility has not been verified." } },
+      transport: { baseUrl: "https://api.syntx.ai/api/v1", format: "openai", executor: "syntx", authType: "apikey", authHeader: "bearer" },
+    });
+    expect(definition.serviceKinds).toEqual(["llm", ...Object.keys(GATEWAY_KINDS)]);
+
+    const models = PROVIDER_MODELS.stx;
+    expect(models.slice(0, SYNTX_REGISTRY_MODELS.length)).toEqual(SYNTX_REGISTRY_MODELS);
+    for (const kind of Object.keys(GATEWAY_KINDS)) {
+      expect(models.filter((model) => model.kind === kind)).toEqual(sourceRows(kind).map(({ id, name, inputModalities }) => (
+        { id, name, kind, inputModalities: [...inputModalities] }
+      )));
+    }
+    expect(models).toHaveLength(SYNTX_REGISTRY_MODELS.length + SYNTX_MEDIA_MODELS.filter((row) => row.kind !== "upscale").length);
+    expect(new Set(models.map((model) => model.id)).size).toBe(models.length);
+    for (const row of SYNTX_MEDIA_MODELS.filter((entry) => entry.kind === "upscale")) {
+      expect(models.some((model) => model.id === row.id)).toBe(false);
+    }
+  });
+
+  it("declares only the config blocks the gateway dispatches on", () => {
+    expect(PROVIDER_MEDIA.syntx).toEqual({
+      serviceKinds: definition.serviceKinds,
+      sttConfig: { baseUrl: TRANSCRIBE, authType: "apikey", authHeader: "bearer", format: "syntx-audio" },
+      musicConfig: { baseUrl: `${ORIGIN}/api/v1/audio/generate`, authType: "apikey", authHeader: "bearer", format: "syntx-music" },
+    });
+    expect(definition.upscaleConfig).toBeUndefined();
+    expect(AI_PROVIDERS.syntx).toMatchObject({ serviceKinds: definition.serviceKinds, sttConfig: definition.sttConfig, musicConfig: definition.musicConfig });
+  });
+
+  it("reaches the staged adapters under both ids", async () => {
+    for (const id of ["syntx", "stx"]) {
+      expect(getImageAdapter(id)).toBe(staged.syntxImageAdapter);
+      expect(getImageEditAdapter(id).edit).toBeTypeOf("function");
+      expect(getVideoGenerationAdapter(id)).toBe(staged.syntxVideoAdapter);
+      expect(getTtsAdapter(id)).toBe(staged.syntxTtsAdapter);
+    }
+    // Transcription and music dispatch inside their cores; both refusals are the adapter path's own and send nothing.
+    const formData = new FormData();
+    formData.append("file", new Blob([MP3], { type: "audio/mpeg" }), "audio.mp3");
+    formData.append("response_format", "srt");
+    const stt = await handleSttCore({ provider: "syntx", model: "transcribe", formData, credentials: CREDS, sttConfig: AI_PROVIDERS.syntx.sttConfig });
+    expect(stt).toMatchObject({ success: false, status: 400, error: "SYNTX transcription supports response_format json or text" });
+    const music = await handleMusicGenerationCore({ provider: "syntx", model: "suno/chirp-v4", requestId: "job-1", credentials: CREDS });
+    expect(music).toMatchObject({ success: false, status: 400, error: "SYNTX music has no public request id to poll" });
+  });
+
+  it("answers the gateway's kind and endpoint checks from the registry", async () => {
+    for (const kind of Object.keys(GATEWAY_KINDS)) {
+      expect(mediaTransportSupport(kind, "syntx"), kind).toBe("supported");
+      for (const row of sourceRows(kind)) expect(await modelKindError("syntx", row.id, {}, kind), row.id).toBeNull();
+    }
+    expect(mediaEndpointSupport("video", "/v1/video/generations", "syntx").supported).toBe(true);
+    expect(mediaEndpointSupport("video", "/v1/videos", "syntx").supported).toBe(false);
+    expect(supportsTranslation("syntx", "transcribe")).toBe(false);
+    expect((await modelKindError("syntx", SYNTX_REGISTRY_MODELS[0].id, {}, "tts")).status).toBe(400);
+    expect((await modelKindError("syntx", "suno/chirp-v4", {}, "video")).status).toBe(400);
+  });
+
+  it("publishes each kind's models to a connected account without calling SYNTX or sending its token", async () => {
+    const network = vi.fn(async (url) => { throw new Error(`Unexpected request: ${url}`); });
+    vi.stubGlobal("fetch", network);
+    db.connections = [{ id: "conn-syntx", provider: "syntx", authType: "apikey", apiKey: JWT_A, isActive: true, providerSpecificData: {} }];
+    try {
+      const listed = async (kind) => (await buildModelsList([kind], null, { exposeComboOnly: false }))
+        .filter((model) => model.id.startsWith("stx/")).map((model) => model.id).sort();
+      expect(await listed("llm")).toEqual(SYNTX_REGISTRY_MODELS.map((model) => `stx/${model.id}`).sort());
+      for (const kind of Object.keys(GATEWAY_KINDS)) {
+        expect(await listed(kind), kind).toEqual(sourceRows(kind).map((row) => `stx/${row.id}`).sort());
+      }
+      // Keyless providers probe their own catalogs while listing; none of that traffic may involve SYNTX.
+      for (const [url, init] of network.mock.calls) {
+        expect(String(url)).not.toContain("syntx");
+        expect(JSON.stringify(init?.headers ?? {})).not.toContain(JWT_A);
+      }
+    } finally {
+      db.connections = [];
+      vi.unstubAllGlobals();
+    }
   });
 });
 

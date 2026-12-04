@@ -23,6 +23,7 @@ import { grokCliSttAdapter } from "../services/providerParity/native-grok-cli-tt
 import { nanogptDocumentedSttAdapter } from "../services/providerParity/native-nanogpt-tts-stt/index.js";
 import { pollinationsSttAdapter } from "../services/providerParity/native-pollinations-tts-stt/index.js";
 import { sonioxSttAdapter } from "../services/providerParity/native-soniox-tts-stt/index.js";
+import { syntxSttAdapter } from "../services/providerParity/native-syntx-media/index.js";
 
 // OpenAI-compatible transcription path appended to a user-supplied origin. The
 // resolver deliberately returns only the origin, so the route stays fixed and a
@@ -526,6 +527,10 @@ export async function handleSttCore({ provider, model, formData, credentials, st
   }
   if (provider === "soniox") {
     return await sonioxSttAdapter.transcribe({ model, formData, credentials, kind, signal });
+  }
+  // Staged SYNTX transcription adapter, ported from OmniRoute c71f0065 (MIT).
+  if (provider === "syntx" || provider === "stx") {
+    return syntxSttAdapter.transcribe({ model, formData, credentials, kind, signal, log });
   }
 
   // Native transcription adapters (#2034, register-native-07-stt). Each one

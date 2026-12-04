@@ -3,7 +3,7 @@
 // and applySyntxProviderRules), ported line for line. See ./config.js for the
 // source attribution.
 import { SYNTX_MAX_N } from "./config.js";
-import { isNumber, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../../../utils/typeChecks.js";
 
 const drop = (providerOptions, key) => void delete providerOptions[key];
 const dropAll = (providerOptions, keys) => keys.forEach((key) => drop(providerOptions, key));

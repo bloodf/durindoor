@@ -6,7 +6,7 @@
 // pasted jar and sid, and its JWT must name neither another uid (`uid` claim,
 // credentials.ts:12-15) nor another session (`sid` claim). An absent claim is
 // not a refusal: the source's own uid may come only from the paste (credentials.ts:121-122).
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 import { resolveUcCredential } from "../native-uc-tts/credentials.js";
 import { UC_REQUEST_TIMEOUT_MS, isUcConsumerSignInEnabled } from "./config.js";
 import { buildUcConnectionMetadata, mintUcSession, ucFailure } from "./session.js";

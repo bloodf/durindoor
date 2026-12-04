@@ -16,7 +16,7 @@
 // connection's uid. No cross-connection token cache: each call mints with its
 // own connection (the source TTS path mints per call too).
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { UC_CLERK_FAPI, UC_CLERK_JS_VERSION, UC_MAX_JWT_LENGTH, UC_MAX_MINT_BYTES, UC_MINT_TIMEOUT_MS, UC_ORIGIN } from "./config.js";
 import { cookieHeader, uidFromSessionJwt } from "./credentials.js";
 

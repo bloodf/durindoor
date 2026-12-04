@@ -28,7 +28,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { sniffImageFormat } from "../../../utils/imageSniff.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   TOPAZ_ACCEPT, TOPAZ_API_ORIGIN, TOPAZ_AUTH_HEADER, TOPAZ_ENHANCE_URL, TOPAZ_IMAGE_FORMAT, TOPAZ_IMAGE_MIMES,
   TOPAZ_IMAGE_MODELS, TOPAZ_IMAGE_SIZES, TOPAZ_MAX_INPUT_IMAGE_BYTES, TOPAZ_MAX_OUTPUT_EDGE, TOPAZ_MAX_PROMPT_CHARS,

@@ -94,6 +94,55 @@ describe("API-key database backup", () => {
     });
   });
 
+  it("binds the facade to the backup module and validates key relations before any destructive write", async () => {
+    const database = await import("@/lib/db/index.js");
+    const fullBackup = await import("@/lib/db/transfer/fullBackup.js");
+    // Literal module bindings: the public barrel re-exports, it does not wrap.
+    expect(database.exportDb).toBe(fullBackup.exportDb);
+    expect(database.importDb).toBe(fullBackup.importDb);
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const db = await getAdapter();
+    const secret = "sk-cafebabe";
+    db.run(
+      `INSERT INTO providerConnections(id, provider, authType, name, isActive, data, createdAt, updatedAt)
+       VALUES('conn-1', 'openai', 'apikey', 'OpenAI', 1, '{}', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+    );
+    db.run(
+      `INSERT INTO apiKeys(id, key, name, machineId, isActive, allowedCombos, createdAt) VALUES('key-1', ?, 'Key', 'machine-a', 1, '[]', '2026-01-01T00:00:00.000Z')`,
+      [secret],
+    );
+    db.run(`INSERT INTO apiKeyProviderConnections(apiKeyId, connectionId) VALUES('key-1', 'conn-1')`);
+
+    const scrubbed = await database.exportDb();
+    expect(scrubbed.apiKeys).toHaveLength(1);
+    expect(scrubbed.apiKeys[0]).not.toHaveProperty("key");
+    expect(JSON.stringify(scrubbed)).not.toContain(secret);
+    const payload = await database.exportDb({ includeSecrets: true });
+    expect(payload.apiKeyProviderConnections).toEqual([{ apiKeyId: "key-1", connectionId: "conn-1" }]);
+    const epochBefore = db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'epoch'")?.value ?? null;
+
+    const dangling = { ...payload, apiKeyProviderConnections: [{ apiKeyId: "key-1", connectionId: "conn-missing" }] };
+    await expect(database.importDb(dangling)).rejects.toThrow("apiKeyProviderConnections[0] references missing provider connection: conn-missing");
+    const duplicatePair = { ...payload, apiKeyProviderConnections: [...payload.apiKeyProviderConnections, ...payload.apiKeyProviderConnections] };
+    await expect(database.importDb(duplicatePair)).rejects.toThrow("Duplicate apiKeyProviderConnections pair: key-1/conn-1");
+    for (const key of ["antigravityRecoveryCredentials", "antigravityRefreshLeases"]) {
+      await expect(database.importDb({ ...payload, [key]: [] })).rejects.toThrow("Antigravity recovery or lease rows");
+    }
+    // Rejected payloads never reach the wipe or the billing-epoch rotation.
+    expect(db.get(`SELECT key FROM apiKeys WHERE id='key-1'`).key).toBe(secret);
+    expect(db.all(`SELECT apiKeyId, connectionId FROM apiKeyProviderConnections`)).toEqual([{ apiKeyId: "key-1", connectionId: "conn-1" }]);
+    expect(db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'epoch'")?.value ?? null).toBe(epochBefore);
+
+    db.run(`DELETE FROM apiKeyProviderConnections`);
+    const restored = await database.importDb(payload);
+    expect(db.all(`SELECT apiKeyId, connectionId FROM apiKeyProviderConnections`)).toEqual([{ apiKeyId: "key-1", connectionId: "conn-1" }]);
+    expect(db.get(`SELECT key FROM apiKeys WHERE id='key-1'`).key).toBe(secret);
+    expect(restored.apiKeys[0].key).toBe(secret);
+    const epochAfter = db.get("SELECT value FROM kv WHERE scope = 'billing' AND key = 'epoch'")?.value ?? null;
+    expect(epochAfter).not.toBeNull();
+    expect(epochAfter).not.toBe(epochBefore);
+  });
+
   it("starts pre-totals full backups at zero instead of attaching retained local history", async () => {
     const database = await import("@/lib/db/index.js");
     const { getAdapter } = await import("@/lib/db/driver.js");

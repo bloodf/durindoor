@@ -1,4 +1,4 @@
-import { isBoolean } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean } from "../../utils/typeChecks.js";
 
 /**
  * Declared `strict` of a flat Responses tool or a nested Chat tool, for executor

@@ -2,8 +2,10 @@
  * Usage Fetcher - Get usage data from provider APIs
  */
 
-import { fetchGeminiApiKeyQuota } from "../../src/lib/usage/geminiApiKeyQuotaAdapter.js";
-import { fetchXaiOAuthAccount, fetchXaiQuota } from "../../src/lib/usage/xaiQuotaAdapter.js";
+// Quota adapters are canonical here in ./usage/. The same-named src/lib/usage/ modules are
+// app compatibility facades that re-export them, so this layer never imports through those.
+import { fetchGeminiApiKeyQuota } from "./usage/geminiApiKeyQuotaAdapter.js";
+import { fetchXaiOAuthAccount, fetchXaiQuota } from "./usage/xaiQuotaAdapter.js";
 import { getGitHubUsage } from "./usage/github.js";
 import { getGeminiUsage, getAntigravityUsage } from "./usage/google.js";
 import { getClaudeUsage, consumeClaudeResetGrant } from "./usage/claude.js";

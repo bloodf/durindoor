@@ -13,9 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ rows: new Map(), operator: true, created: 0 }));
 
-// The new provider, appended behind every existing entry exactly as the
-// generated index will order it; the generated index.js is written by a later
-// unit, after every registration unit.
+// Keep the sign-in ordering fixture behind every existing entry, using the
+// real composed registration from the generated index.
 vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
   const actual = await original();
   const { default: uc } = await import("../../open-sse/providers/registry/uc.js");
@@ -69,6 +68,8 @@ vi.mock("@/lib/localDb", () => ({
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
 import ucEntry from "../../open-sse/providers/registry/uc.js";
+import { UC_CHAT_REGISTRY_MODELS } from "../../open-sse/services/providerParity/native-uc-chat/catalog.js";
+import { UC_TTS_MODELS } from "../../open-sse/services/providerParity/native-uc-tts/config.js";
 import { UC_SIGNIN_METADATA_KEYS } from "../../open-sse/services/providerParity/native-uc-signin/index.js";
 import { POST as cancel } from "../../src/app/api/providers/uc/signin/cancel/route.js";
 import { POST as start } from "../../src/app/api/providers/uc/signin/start/route.js";
@@ -159,8 +160,13 @@ describe("registration identity", () => {
     const entries = REGISTRY.filter((entry) => entry.id === "uc");
     expect(entries).toHaveLength(1);
     expect(REGISTRY.at(-1).id).toBe("uc");
-    expect(entries[0]).toMatchObject({ id: "uc", alias: "ucn", category: "webCookie", authType: "cookie", transport: null, models: [] });
-    expect(entries[0].serviceKinds).toBeUndefined();
+    expect(entries[0]).toMatchObject({ id: "uc", alias: "ucn", category: "webCookie", authType: "cookie", transport: { executor: "uc" } });
+    expect(entries[0].serviceKinds).toEqual(["llm", "tts"]);
+    expect(entries[0].models).toHaveLength(20);
+    expect(entries[0].models).toEqual([
+      ...UC_CHAT_REGISTRY_MODELS,
+      ...UC_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
+    ]);
     expect(entries[0].display.website).toBe("https://uncensored.com");
     // The metered REST gateway is a different backend and is untouched.
     expect(REGISTRY.find((entry) => entry.id === "uc-direct")).toMatchObject({

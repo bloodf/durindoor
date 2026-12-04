@@ -107,7 +107,7 @@ describe("passthrough stream — finish_reason before the usage trailer", () => 
 
     const out = await feed(
       upstream,
-      createPassthroughStreamWithLogger("openai", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
+      createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-x", connectionId: "c1", body, onStreamComplete: (_content, usage) => { persisted = usage; }, runtime: chatCoreRuntime })
     );
 
     expect(out).toContain('"prompt_tokens":100');
@@ -124,7 +124,7 @@ describe("passthrough stream — finish_reason before the usage trailer", () => 
 
     await feed(
       upstream,
-      createPassthroughStreamWithLogger("kiro", null, null, "gpt-x", "c1", body, (_content, usage) => { persisted = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)
+      createPassthroughStreamWithLogger({ provider: "kiro", reqLogger: null, toolNameMap: null, model: "gpt-x", connectionId: "c1", body, onStreamComplete: (_content, usage) => { persisted = usage; }, runtime: chatCoreRuntime })
     );
 
     expect(persisted).toMatchObject({ kiro_credits: 0.0123, kiro_credit_unit: "credit" });

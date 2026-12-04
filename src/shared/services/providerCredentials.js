@@ -10,6 +10,19 @@ import {
   providerRefreshContextMatches } from
 "@/shared/utils/providerCredentialContext";
 import { isBoolean, isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
+import {
+  MAX_REFRESH_LIFETIME_MS,
+  MAX_REFRESH_CLOCK_SKEW_MS,
+  commitCredentialRefresh,
+  isAbsentRefreshValue,
+  isRefreshTimeWithin,
+  isStorableRefreshSecret,
+  persistReauthRequiredState,
+  positiveRefreshLifetimeSeconds,
+  providerConnectionNotFoundError,
+  providerReauthorizationError,
+  safeRefreshClock } from
+"./credentialRefreshPersistence.js";
 
 const REFRESH_METADATA_FIELDS = new Set([
 "baseUrl",
@@ -29,10 +42,11 @@ const REFRESH_METADATA_FIELDS = new Set([
 "deviceId"]
 );
 const REFRESH_LOG_CATEGORIES = new Set(["AUTH", "KIRO", "TOKEN", "TOKEN_REFRESH", "VERTEX"]);
-const MAX_REFRESH_SECRET_LENGTH = 64 * 1024;
+// Secret and time limits, the durable reauth marker and the guarded commit
+// primitive are shared with the legacy direct writer; see
+// ./credentialRefreshPersistence.js for the profile boundary. This module keeps
+// its own metadata allowlist because it rejects a whole provider result.
 const MAX_REFRESH_METADATA_LENGTH = 2048;
-const MAX_REFRESH_LIFETIME_MS = 366 * 24 * 60 * 60 * 1000;
-const MAX_REFRESH_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const DEFAULT_REFRESH_CALLER_TIMEOUT_MS = 15_000;
 
 const credentialRefreshInflight = new Map();
@@ -82,11 +96,6 @@ function createRefreshLogger(log) {
 
 function refreshKey(connection) {
   return JSON.stringify([connection.provider, connection.id]);
-}
-
-function safeRefreshClock(now) {
-  const value = Number(now());
-  return Number.isFinite(value) && value >= 0 ? value : Date.now();
 }
 
 /**
@@ -139,39 +148,32 @@ function callerWait(operation, signal, shouldCommit, timeoutMs, startSignal = nu
   });
 }
 
-function reauthorizationError() {
-  const error = new Error("Failed to refresh credentials. Please re-authorize the connection.");
-  error.code = "PROVIDER_REAUTH_REQUIRED";
-  return error;
-}
-
 function malformedRefreshResult() {
   const error = new Error("Provider returned a malformed credential refresh result.");
   error.code = "PROVIDER_REFRESH_RESULT_MALFORMED";
   return error;
 }
 
+/**
+ * Read one optional secret from a provider result.
+ *
+ * This is the whole-result profile: a field the provider sent but that cannot
+ * be stored rejects the entire result, so no partially rotated row is written.
+ * An own-property read keeps an inherited prototype value from being mistaken
+ * for a replacement. The property is read exactly once, so an accessor cannot
+ * hand validation one value and the caller another.
+ */
 function optionalSecret(result, field) {
-  if (!Object.hasOwn(result, field) || result[field] === null || result[field] === undefined || result[field] === "") return null;
+  if (!Object.hasOwn(result, field)) return null;
   const value = result[field];
-  if (
-  !isString(value) ||
-  value.length > MAX_REFRESH_SECRET_LENGTH ||
-  !value.trim() ||
-  /[\u0000-\u001f\u007f]/.test(value))
-  throw malformedRefreshResult();
+  if (isAbsentRefreshValue(value)) return null;
+  if (!isStorableRefreshSecret(value)) throw malformedRefreshResult();
   return value;
 }
 
 function positiveExpirySeconds(value) {
-  let seconds = value;
-  if (isString(value)) {
-    if (!/^[1-9]\d{0,9}$/.test(value)) throw malformedRefreshResult();
-    seconds = Number(value);
-  }
-  if (!isNumber(seconds) || !Number.isSafeInteger(seconds) || seconds <= 0) {
-    throw malformedRefreshResult();
-  }
+  const seconds = positiveRefreshLifetimeSeconds(value);
+  if (seconds === null) throw malformedRefreshResult();
   return seconds;
 }
 
@@ -248,30 +250,6 @@ function validatedMetadataValue(field, value) {
   return safeMetadataString(value);
 }
 
-async function persistReauthRequired(connection, expectedRefreshContext, updateProviderConnectionImpl, now) {
-  // Mark the connection as needing a fresh OAuth reconnect WITHOUT clearing the
-  // (now-dead) access/refresh tokens and WITHOUT deactivating the row. The
-  // compare-and-swap fingerprint guarantees we only pin state that still
-  // matches the credentials we tried to refresh — a concurrent winner that
-  // already rotated the tokens is left untouched. errorCode:"REAUTH" is the
-  // sentinel the fallback-state clear guards honour so ordinary request success
-  // cannot silently flip it back to "active".
-  try {
-    await updateProviderConnectionImpl(
-      connection.id,
-      {
-        testStatus: "reauth_required",
-        lastError: "OAuth session expired. Reconnect this account.",
-        errorCode: "REAUTH",
-        lastErrorAt: new Date(safeRefreshClock(now)).toISOString()
-      },
-      { expectedRefreshContext }
-    );
-  } catch {
-
-    // Best-effort: a persistence failure must not mask the reauth signal.
-  }}
-
 async function reconcileConcurrentRotation(
 connection,
 expectedRefreshContext,
@@ -283,11 +261,7 @@ wait,
   for (const delay of delays) {
     if (delay > 0) await wait(delay);
     const current = await getConnection(connection.id);
-    if (current === null) {
-      const error = new Error("Provider connection no longer exists");
-      error.code = "PROVIDER_CONNECTION_NOT_FOUND";
-      throw error;
-    }
+    if (current === null) throw providerConnectionNotFoundError();
     if (
     current &&
     current.provider === connection.provider &&
@@ -297,9 +271,12 @@ wait,
   // No newer credential won the rotation race: the refresh token is genuinely
   // dead. Pin a durable reauth_required state before surfacing the error.
   if (updateProviderConnectionImpl) {
-    await persistReauthRequired(connection, expectedRefreshContext, updateProviderConnectionImpl, now);
+    await persistReauthRequiredState(connection.id, expectedRefreshContext, {
+      updateProviderConnectionImpl,
+      now
+    });
   }
-  throw reauthorizationError();
+  throw providerReauthorizationError();
 }
 
 /**
@@ -332,11 +309,7 @@ proxyOptions = null,
     if (!operation) {
       operation = (async () => {
         const latest = await getProviderConnectionByIdImpl(connection.id);
-        if (!latest || latest.provider !== connection.provider) {
-          const error = new Error("Provider connection no longer exists");
-          error.code = "PROVIDER_CONNECTION_NOT_FOUND";
-          throw error;
-        }
+        if (!latest || latest.provider !== connection.provider) throw providerConnectionNotFoundError();
         // A newer credential already supersedes the token rejected by this request.
         if (!providerRefreshContextMatches(latest, providerRefreshContext(connection))) {
           return { connection: latest, refreshed: false };
@@ -467,13 +440,13 @@ proxyOptions = null,
     }
     if (!refreshResult) {
       if (connection.accessToken) return { connection, refreshed: false };
-      throw reauthorizationError();
+      throw providerReauthorizationError();
     }
 
     if (!isObject(refreshResult) || Array.isArray(refreshResult)) throw malformedRefreshResult();
     if (Object.hasOwn(refreshResult, "error")) {
       if (connection.accessToken) return { connection, refreshed: false };
-      throw reauthorizationError();
+      throw providerReauthorizationError();
     }
     const nowMs = safeRefreshClock(now);
     const accessToken = optionalSecret(refreshResult, "accessToken");
@@ -483,14 +456,14 @@ proxyOptions = null,
       const replacement = optionalSecret(refreshResult, field);
       if (replacement) updateData[field] = replacement;
     }
-    if (Object.hasOwn(refreshResult, "lastRefreshAt") && refreshResult.lastRefreshAt !== null && refreshResult.lastRefreshAt !== undefined && refreshResult.lastRefreshAt !== "") {
+    if (Object.hasOwn(refreshResult, "lastRefreshAt") && !isAbsentRefreshValue(refreshResult.lastRefreshAt)) {
       const lastRefreshAt = canonicalTimestamp(refreshResult.lastRefreshAt);
-      if (!lastRefreshAt || new Date(lastRefreshAt).getTime() > nowMs + MAX_REFRESH_CLOCK_SKEW_MS) throw malformedRefreshResult();
+      if (!lastRefreshAt || !isRefreshTimeWithin(lastRefreshAt, nowMs, MAX_REFRESH_CLOCK_SKEW_MS)) throw malformedRefreshResult();
       updateData.lastRefreshAt = lastRefreshAt;
     }
 
-    const hasExpiresIn = Object.hasOwn(refreshResult, "expiresIn") && refreshResult.expiresIn !== null && refreshResult.expiresIn !== undefined && refreshResult.expiresIn !== "";
-    const hasExpiresAt = Object.hasOwn(refreshResult, "expiresAt") && refreshResult.expiresAt !== null && refreshResult.expiresAt !== undefined && refreshResult.expiresAt !== "";
+    const hasExpiresIn = Object.hasOwn(refreshResult, "expiresIn") && !isAbsentRefreshValue(refreshResult.expiresIn);
+    const hasExpiresAt = Object.hasOwn(refreshResult, "expiresAt") && !isAbsentRefreshValue(refreshResult.expiresAt);
     const expiresIn = hasExpiresIn ? positiveExpirySeconds(refreshResult.expiresIn) : null;
     const expiresAt = hasExpiresAt ? canonicalTimestamp(refreshResult.expiresAt) : null;
     const expiresInMs = expiresIn === null ? null : expiresIn * 1000;
@@ -506,7 +479,7 @@ proxyOptions = null,
     }
     if (
     hasExpiresAt && (
-    !expiresAt || new Date(expiresAt).getTime() > nowMs + MAX_REFRESH_LIFETIME_MS))
+    !expiresAt || !isRefreshTimeWithin(expiresAt, nowMs, MAX_REFRESH_LIFETIME_MS)))
     throw malformedRefreshResult();
     if (hasExpiresIn) {
       updateData.expiresAt = canonicalTimestamp(nowMs + expiresInMs);
@@ -518,13 +491,15 @@ proxyOptions = null,
     const providerSpecificUpdates = {};
     const copilotToken = optionalSecret(refreshResult, "copilotToken");
     if (copilotToken) providerSpecificUpdates.copilotToken = copilotToken;
-    if (Object.hasOwn(refreshResult, "copilotTokenExpiresAt") && refreshResult.copilotTokenExpiresAt !== null && refreshResult.copilotTokenExpiresAt !== undefined && refreshResult.copilotTokenExpiresAt !== "") {
+    if (Object.hasOwn(refreshResult, "copilotTokenExpiresAt") && !isAbsentRefreshValue(refreshResult.copilotTokenExpiresAt)) {
       const expiresAt = canonicalTimestamp(refreshResult.copilotTokenExpiresAt);
-      if (!expiresAt || new Date(expiresAt).getTime() > nowMs + MAX_REFRESH_LIFETIME_MS) {
+      if (!expiresAt || !isRefreshTimeWithin(expiresAt, nowMs, MAX_REFRESH_LIFETIME_MS)) {
         throw malformedRefreshResult();
       }
       providerSpecificUpdates.copilotTokenExpiresAt = expiresAt;
     }
+    // Not an absent-value check: a blank providerSpecificData is still a
+    // malformed result, not an omitted field.
     if (Object.hasOwn(refreshResult, "providerSpecificData") && refreshResult.providerSpecificData !== null && refreshResult.providerSpecificData !== undefined) {
       if (!isObject(refreshResult.providerSpecificData) || Array.isArray(refreshResult.providerSpecificData)) {
         throw malformedRefreshResult();
@@ -554,7 +529,7 @@ proxyOptions = null,
 
     if (Object.keys(updateData).length === 1) {
       if (connection.accessToken) return { connection, refreshed: false };
-      throw reauthorizationError();
+      throw providerReauthorizationError();
     }
 
     if (antigravityLease) {
@@ -566,7 +541,7 @@ proxyOptions = null,
       antigravityLease = null;
       if (!applied) {
         if (connection.accessToken) return { connection, refreshed: false };
-        throw reauthorizationError();
+        throw providerReauthorizationError();
       }
       const latest = await getProviderConnectionByIdImpl(connection.id);
       const leasedFallback = {
@@ -579,15 +554,13 @@ proxyOptions = null,
       return { connection: latest || leasedFallback, refreshed: true };
     }
 
-    const commit = await updateProviderConnectionImpl(connection.id, updateData, {
-      expectedRefreshContext,
-      returnCommitResult: true
-    });
-    if (commit === null) {
-      const error = new Error("Provider connection no longer exists");
-      error.code = "PROVIDER_CONNECTION_NOT_FOUND";
-      throw error;
-    }
+    // Shared guarded commit. This profile passes only the CAS fingerprint, which
+    // already implies refreshRotation to the repository, so no presented-token
+    // guard and no explicit rotation flag are composed here.
+    const { result: commit } = await commitCredentialRefresh(connection.id, updateData, {
+      expectedRefreshContext
+    }, { updateProviderConnectionImpl });
+    if (commit === null) throw providerConnectionNotFoundError();
     const structured = commit && isObject(commit) && Object.hasOwn(commit, "connection") ?
     commit :
     { applied: true, connection: commit };

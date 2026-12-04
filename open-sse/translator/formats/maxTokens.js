@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_TOKENS, DEFAULT_MIN_TOKENS } from "../../config/runtimeConfig.js";
-import { isNumber } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../../utils/typeChecks.js";
 
 /**
  * Adjust max_tokens based on request context

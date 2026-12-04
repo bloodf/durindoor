@@ -18,7 +18,7 @@ const { handleNonStreamingResponse } = await import("../../open-sse/handlers/cha
 const { handleComboChat, resetComboRotation } = await import("../../open-sse/services/combo.js");
 
 async function passthrough(chunks) {
-  const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-4.1", "conn-1", {}, null, "sk-test", FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const stream = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-4.1", connectionId: "conn-1", body: {}, onStreamComplete: null, apiKey: "sk-test", targetFormat: FORMATS.OPENAI, runtime: chatCoreRuntime });
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const decoder = new TextDecoder();

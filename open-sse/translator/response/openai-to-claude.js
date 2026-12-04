@@ -17,7 +17,7 @@ import { createThinkTagStreamExtractor } from "../../utils/thinkStripper.js";
 // defensively so tool names from such turns resolve back (e.g. proxy_Read → Read
 // for arg sanitization). Current request translator emits no prefix ("") — strip
 // is then a no-op. Kept intentionally; do NOT couple to request's empty prefix.
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { chargeRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 const CLAUDE_OAUTH_TOOL_PREFIX = "proxy_";
 

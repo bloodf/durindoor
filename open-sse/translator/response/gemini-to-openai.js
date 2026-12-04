@@ -10,7 +10,7 @@ import { stripAnsiCodes } from "../../utils/streamHelpers.js";
 import { encodeToolCallIdWithSignature } from "../concerns/signatureTransport.js";
 import { storeAccountThoughtSignature, storeGeminiThoughtSignature } from "../../services/thoughtSignatureStore.js";
 import { geminiPlaceholderStripperFor } from "../concerns/geminiPlaceholderArgs.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { randomUUID } from "node:crypto";
 import { chargeRetained, replaceRetained, retainedSize } from "../../utils/streamRetainedBudget.js";
 

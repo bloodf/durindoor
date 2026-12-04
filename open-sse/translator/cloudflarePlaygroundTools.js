@@ -10,7 +10,7 @@
  * `open-sse/translator/cloudflarePlaygroundTools.ts`, PR #18313.
  */
 import { randomUUID } from "node:crypto";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { matchesToolSchema } from "../utils/toolArgumentSchema.js";
 import {
   CF_MAX_MESSAGE_CHARS, CF_MAX_USER_MESSAGES, hasCfToolHistory, fitCfConversation,

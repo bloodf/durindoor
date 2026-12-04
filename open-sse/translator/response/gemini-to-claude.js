@@ -6,7 +6,7 @@ import { buildGeminiThoughtSignatureKey, storeGeminiThoughtSignature } from "../
 import { normalizeClaudeToolName } from "../../services/claudeCodeToolRemapper.js";
 import { geminiPlaceholderStripperFor } from "../concerns/geminiPlaceholderArgs.js";
 import { sanitizeErrorMessage } from "../../utils/error.js";
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { chargeRetained, releaseRetained } from "../../utils/streamRetainedBudget.js";
 
 import { storeGeminiThoughtSignature as storeSessionSignature } from "../../services/thoughtSignatureStore.js";

@@ -1,4 +1,4 @@
-import { isObject, isNumber, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isNumber, isString } from "../../utils/typeChecks.js";
 import { RESPONSES_ITEM, ROLE, CLAUDE_STOP, MODEL_FALLBACK } from "../schema/index.js";
 import { buildChunk } from "../concerns/chunk.js";
 import { chargeRetained, releaseRetained } from "../../utils/streamRetainedBudget.js";

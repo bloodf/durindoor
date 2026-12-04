@@ -10,6 +10,7 @@ import SetupDiagnosticCard from "@/shared/components/SetupDiagnosticCard";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import api from "@/shared/utils/api.js";
 import { serviceStatus } from "./autoConfigureStatus.js";
 import { isString } from "../../../../shared/utils/typeChecks.js";
 
@@ -20,6 +21,18 @@ const SERVICE_META = {
   toggles: { label: "Toggles", icon: "toggle_on" },
 };
 const STATUS_TONE = { default: "neutral", success: "success", warning: "warning", error: "danger" };
+const ENDPOINT = "/api/settings/auto-configure";
+/** Both flows parse every response, so an empty (including 204/205) or malformed body is an error. */
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Rethrow an HTTP failure under this page's own label instead of the client's statusText message.
+ * Transport and parse errors carry no `body` and pass through; a JSON `null` error body still throws.
+ */
+function throwRequestError(caught, fallback) {
+  if (caught?.body === undefined) throw caught;
+  throw new Error(caught.body.error || fallback);
+}
 
 function isCommandAction(action) {
   return /^(?:\$\s+|(?:npm|pip|uv|python|node|headroomUrl|export|set)\b|[A-Za-z_][A-Za-z0-9_]*=|.*(?:^|\s)(?:\.?\.?\/|\/)[^\s]+)/.test(action);
@@ -62,9 +75,9 @@ export default function AutoConfigureClient({ status: initialStatus, initialErro
   async function retryStatus() {
     setStatusLoading(true);
     try {
-      const res = await fetch("/api/settings/auto-configure");
-      const data = await res.json();
-      if (!res.ok || !data.services) throw new Error(data.error || "Configuration status could not be loaded.");
+      const fallback = "Configuration status could not be loaded.";
+      const data = await api.get(ENDPOINT, { ...STRICT_JSON, defaultHeaders: false }).catch((caught) => throwRequestError(caught, fallback));
+      if (!data.services) throw new Error(data.error || fallback);
       setStatus(data); setStatusError("");
     } catch (caught) { setStatusError(caught.message); }
     finally { setStatusLoading(false); }
@@ -79,9 +92,8 @@ export default function AutoConfigureClient({ status: initialStatus, initialErro
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/settings/auto-configure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dryRun }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await api.post(ENDPOINT, { dryRun }, { ...STRICT_JSON, headers: { "content-type": "application/json" } })
+        .catch((caught) => throwRequestError(caught, `HTTP ${caught?.status}`));
       setReport(data.report);
     } catch (caught) {
       setError(caught.message || String(caught));

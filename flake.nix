@@ -34,6 +34,7 @@
         pnpm-deps-root = deps.root;
         pnpm-deps-cli = deps.cli;
         node-modules = nodeModules;
+        durindoor-app = durindoor.passthru.app;
       };
 
       checks.${system}.runtime = pkgs.callPackage ./nix/runtime-check.nix {

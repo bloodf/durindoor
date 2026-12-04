@@ -17,7 +17,7 @@
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { isObject } from "../../src/shared/utils/typeChecks.js";
+import { isObject } from "../utils/typeChecks.js";
 
 let shared = null;
 let starting = null;

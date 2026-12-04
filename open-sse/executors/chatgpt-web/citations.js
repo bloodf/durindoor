@@ -8,7 +8,7 @@
 //   entity["city","Paris","capital of France"]  →  Paris
 //   entity["…","value", …]                       →  value
 
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 const ENTITY_RE = /entity\["[^"]*","([^"]*)"[^\]]*\]/g;
 const CHATGPT_MARKER_START = "\uE200";

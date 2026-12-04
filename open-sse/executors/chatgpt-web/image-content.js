@@ -1,5 +1,5 @@
 /** ChatGPT Web SSE content reader. Yields text deltas plus the image signal the executor needs. */
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { readChatGptSseEvents } from "./conversation.js";
 import { extractMessageImagePointers, imagePointerEntry } from "./image-pointers.js";
 

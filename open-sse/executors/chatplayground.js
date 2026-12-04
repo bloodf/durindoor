@@ -4,7 +4,7 @@ import { BaseExecutor } from "./base.js";
 import { createExecutorSender, requestAbortError } from "./sendRequest.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { errorResponse } from "../utils/error.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { buildUnifiedPayload, createUnifiedChatStream, parseUnifiedReply, unifiedCompletion, unifiedRequestError } from "./chatplaygroundStream.js";
 
 const API = "https://web.chatplayground.ai/api";

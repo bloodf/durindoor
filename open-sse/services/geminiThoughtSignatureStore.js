@@ -2,7 +2,7 @@
 // scheme, TTLs, prune cap and legacy rows are documented there), plus the
 // signature-mode helpers.
 import { clearThoughtSignatures, getKeyedThoughtSignature } from "./thoughtSignatureStore.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export {
   scopedSignatureKey as buildGeminiThoughtSignatureKey,

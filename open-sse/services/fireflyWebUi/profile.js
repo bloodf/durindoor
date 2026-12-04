@@ -16,7 +16,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { ADOBE_FIREFLY_WEB_ID } from "../../providers/registry/adobe-firefly-web.js";
 import { PROFILE_HANDLE_PATTERN, reject } from "./config.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 
 export const PROFILE_MARKER = ".durindoor-firefly-profile.json";
 const CONNECTION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

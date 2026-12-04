@@ -6,7 +6,7 @@
 // DeepSeek-OCR model, and the id is sent upstream as supplied. The retired
 // managed id is never accepted. The endpoint depends on the connection's
 // project and region, so an adapter is defined per selected connection.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { defineOcrAdapter } from "../native-ocr-foundation/index.js";
 import {
   VERTEX_DEEPSEEK_OCR_INLINE_MEDIA_TYPES,

@@ -9,7 +9,7 @@ import { createErrorResult } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   OCR_MAX_ERROR_BYTES, OCR_MAX_MODEL_CHARS, OCR_MAX_PAGES, OCR_MAX_RESPONSE_BYTES, OCR_MODALITY, OCR_TIMEOUT_MS,
 } from "./config.js";

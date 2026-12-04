@@ -6,7 +6,7 @@ import { sseChunk } from "../utils/sse.js";
 import { requestAbortError } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { isString } from "../utils/typeChecks.js";
-import { stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
+import { stripCookieInputPrefix } from "../utils/cookieValue.js";
 
 // Read after module initialization: registry entries can import executor helpers.
 const GROK_CHAT_API = () => PROVIDERS["grok-web"].baseUrl;

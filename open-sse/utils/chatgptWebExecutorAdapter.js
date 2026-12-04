@@ -16,7 +16,7 @@ import {
 import {
   buildNextAuthSessionCookie,
   mergeRefreshedCookie,
-} from "../../src/lib/providers/webCookieAuth.js";
+} from "./webCookieAuth.js";
 import { isBoolean, isNumber, isObject, isString } from "./typeChecks.js";
 
 const CHATGPT_WEB_PAGE_URL = "https://chatgpt.com/?temporary-chat=true";

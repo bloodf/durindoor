@@ -1,4 +1,4 @@
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 // OmniRoute release/v3.8.55, open-sse/config/providers/registry/workbuddy/index.ts.
 export const clientHeaders = Object.freeze({
   "User-Agent": "WorkBuddy/5.5.6", "X-Product": "SaaS", "X-IDE-Type": "WorkBuddy",

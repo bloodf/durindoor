@@ -1,5 +1,5 @@
 import { platform, arch } from "os";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // === OS/Arch helpers (Stainless fingerprint) ===
 /** Map a Node platform name to the value emitted by the Stainless SDK. */

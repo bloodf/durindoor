@@ -8,8 +8,15 @@ import Button from "./Button";
 import Input from "./Input";
 import Modal from "./Modal";
 import { orcaApiKeySaveRequest, orcaApiKeyTarget } from "@/shared/utils/orcaApiKeySave";
+import api from "@/shared/utils/api";
 
 const AUTH_BASE = "https://www.orcarouter.ai";
+
+// The shared JSON client marks an HTTP failure with `status`/`statusText`/`body`.
+// A transport failure or a body that never parsed carries no status, which is
+// how these flows keep "the server refused" apart from "the request never
+// landed" and still show the server's own message when it sent one.
+const isHttpFailure = (err) => err?.status !== undefined;
 
 /**
  * OrcaRouter connect modal — the two ways to connect are shown side by side:
@@ -73,11 +80,9 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     const authData = authDataRef.current;
     authDataRef.current = null;
     if (authData?.flowId) {
-      fetch("/api/oauth/orcarouter/cancel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ flowId: authData.flowId, state: authData.state })
-      }).catch(() => {});
+      // Best effort: the release answer carries nothing this flow needs, so a
+      // refused or unreachable release stays swallowed exactly as before.
+      api.post("/api/oauth/orcarouter/cancel", { flowId: authData.flowId, state: authData.state }).catch(() => {});
     }
     setAuthorizeUrl(null);
     setCode("");
@@ -90,9 +95,11 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/providers");
-        if (!res.ok) return;
-        const data = await res.json();
+        // A bare read of the redacted provider list: `defaultHeaders: false`
+        // keeps it header-free like the plain fetch it replaces,
+        // `strictJson` keeps a malformed body an error, and `skipErrorBody`
+        // leaves a failed read's body unread so the branch below stays quiet.
+        const data = await api.get("/api/providers", { defaultHeaders: false, strictJson: true, skipErrorBody: true });
         const connections = data.connections || [];
         // The stored key shown is the one a pasted key replaces, never a
         // PKCE sign-in's key, which a paste leaves in place.
@@ -101,7 +108,11 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
           setStoredKey(conn?.keyHint ? { keyHint: conn.keyHint, name: conn.name, createdAt: conn.createdAt } : null);
           setApiKeyTargetId(conn?.id || null);
         }
-      } catch {
+      } catch (err) {
+        // An HTTP failure is not an error state here: the read stays quiet and
+        // keeps the summary it already had. Only a transport or parse failure
+        // clears it.
+        if (isHttpFailure(err)) return;
         if (!cancelled) setStoredKey(null);
       }
     })();
@@ -178,13 +189,17 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     try {
       // Fork flow: the PKCE verifier stays server-side in a bound flow record,
       // so the browser only ever holds the opaque `flowId` + `state` pair.
-      const res = await fetch("/api/oauth/orcarouter/authorize?redirect_uri=oob", {
+      // `defaultHeaders: false` keeps the read bare, and `strictSuccessJson`
+      // keeps a malformed success body an error while still capturing the
+      // server's error body on a refused attempt.
+      const data = await api.get("/api/oauth/orcarouter/authorize?redirect_uri=oob", {
+        defaultHeaders: false,
+        strictSuccessJson: true,
         signal: controller.signal,
         cache: "no-store"
       });
-      const data = await res.json().catch(() => ({}));
       if (attemptRef.current !== attempt || cancelledRef.current) return;
-      if (!res.ok || !data.authUrl || !data.flowId) {
+      if (!data.authUrl || !data.flowId) {
         throw new Error(data.error || "Failed to start the OrcaRouter sign-in");
       }
       authDataRef.current = data;
@@ -193,6 +208,17 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     } catch (err) {
       if (attemptRef.current !== attempt || cancelledRef.current) return;
       if (err?.name === "AbortError") return;
+      if (isHttpFailure(err)) {
+        // The server refused the attempt and said why; keep that message.
+        setError(err.body?.error || "Failed to start the OrcaRouter sign-in");
+        return;
+      }
+      if (err?.name === "SyntaxError") {
+        // A malformed body carries no details, same as the empty object the
+        // plain fetch used to fall back to.
+        setError("Failed to start the OrcaRouter sign-in");
+        return;
+      }
       setError(err.message);
     } finally {
       // A pagehide/unmount that already cleared the lock must not re-arm it.
@@ -225,19 +251,13 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const res = await fetch("/api/oauth/orcarouter/exchange", {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: trimmed,
-          state: authData.state,
-          flowId: authData.flowId
-        })
-      });
-      const data = await res.json().catch(() => ({}));
+      const data = await api.post("/api/oauth/orcarouter/exchange", {
+        code: trimmed,
+        state: authData.state,
+        flowId: authData.flowId
+      }, { strictSuccessJson: true, signal: controller.signal });
       if (attemptRef.current !== attempt || cancelledRef.current) return;
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "OrcaRouter did not accept that code");
       }
       // Terminal success releases the whole lock. The flow is consumed, so
@@ -253,9 +273,15 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     } catch (err) {
       if (attemptRef.current !== attempt || cancelledRef.current) return;
       if (err?.name === "AbortError") return;
+      // The server's own message wins; a malformed body keeps the fixed label.
+      const message = isHttpFailure(err)
+        ? (err.body?.error || "OrcaRouter did not accept that code")
+        : err?.name === "SyntaxError"
+          ? "OrcaRouter did not accept that code"
+          : err.message;
       // A rejected/expired/reused code is not recoverable in place: clear the
       // attempt so the user can start a clean one.
-      setError(err.message);
+      setError(message);
       setAuthorizeUrl(null);
       authDataRef.current = null;
     } finally {
@@ -277,20 +303,18 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
     setBusy(true);
     try {
       const save = orcaApiKeySaveRequest(apiKeyTargetId, trimmed);
-      const res = await fetch(save.url, {
-        method: save.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(save.body)
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not save the OrcaRouter API key");
+      // `orcaApiKeySaveRequest` answers POST for a new key and PUT for the row
+      // a paste replaces; the shared client has one wrapper per verb.
+      if (save.method === "PUT") await api.put(save.url, save.body);
+      else await api.post(save.url, save.body);
       // Success is the only place the secret leaves memory; it is never stored
       // in component state beyond this input.
       setApiKey("");
       setDone(true);
       onSuccess?.();
     } catch (err) {
-      setError(err.message);
+      // The server's own message wins; a refused save keeps the fixed label.
+      setError(isHttpFailure(err) ? (err.body?.error || "Could not save the OrcaRouter API key") : err.message);
     } finally {
       setBusy(false);
       busyRef.current = false;

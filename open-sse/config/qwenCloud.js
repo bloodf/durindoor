@@ -27,7 +27,7 @@
 // the native DashScope media providers. Only the qwc API-key connection uses
 // this module.
 
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /** The regions a Qwen Cloud key can belong to. */
 export const QWEN_CLOUD_REGION_VALUES = Object.freeze(["global-sg", "china-beijing"]);

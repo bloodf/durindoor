@@ -1,4 +1,4 @@
-import { isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isRecord } from "./typeChecks.js";
 import { MAX_PENDING_SSE_LINE_BYTES } from "./pendingSseLine.js";
 
 const sharedEncoder = new TextEncoder();

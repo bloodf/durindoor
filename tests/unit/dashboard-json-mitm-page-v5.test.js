@@ -96,8 +96,9 @@ const toolAliases = (id) => JSON.parse(toolCard(id).dataset.modelAliases);
 const renders = () => globalThis.__mitmStubRenders.server;
 const requestedUrls = () => fetchMock.mock.calls.map(([url]) => url);
 
-/** Every read but the one under test fails, so the page holds its initial state. */
-const failOtherReads = () => {
+/** Every read fails until a test overrides one, so the page holds its initial state. */
+const failAllReads = () => {
+  routes.set(PROVIDERS, json(500, { error: "providers down" }));
   routes.set(KEYS, json(500, { error: "keys down" }));
   routes.set(ALIASES, json(500, { error: "aliases down" }));
   routes.set(SETTINGS, json(500, { error: "settings down" }));
@@ -161,29 +162,34 @@ describe("mitm page reads", () => {
     expect(toolAliases("antigravity")).toEqual({ "claude-sonnet-4-6": "house-model" });
   });
 
-  it("treats a successful body without connections as an empty list", async () => {
-    failOtherReads();
-    routes.set(PROVIDERS, json(200, {}));
+  it.each([PROVIDERS, KEYS])("treats a successful %s body without its list as an empty list", async (url) => {
+    failAllReads();
+    routes.set(url, json(200, {}));
 
     await mount();
 
     expect(toolProviders("antigravity")).toEqual([]);
+    expect(serverKeys()).toEqual([]);
     // The empty list was published, so the page did update its state.
     expect(renders()).toBeGreaterThan(1);
   });
 });
 
-describe("mitm page read failures", () => {
+describe.each([PROVIDERS, KEYS])("mitm page read failures on %s", (url) => {
+  // Responses are built per test, so each one starts with an unread body.
   it.each([
-    ["network failure", new TypeError("Failed to fetch"), null],
-    ["HTTP failure with a body", json(500, { error: "providers down" }), 0],
-    ["malformed success body", reply(200, "<html>"), 1],
-    ["empty 204 body", reply(204, ""), 1],
-    ["empty 205 body", reply(205, ""), 1],
-    ["JSON null success body", reply(200, "null"), 1],
-  ])("leaves the page empty after a %s", async (_name, response, parses) => {
-    failOtherReads();
-    routes.set(PROVIDERS, response);
+    ["network failure", () => new TypeError("Failed to fetch"), null],
+    ["aborted request", () => new DOMException("The operation was aborted.", "AbortError"), null],
+    ["HTTP failure with a body", () => json(500, { error: "down" }), 0],
+    ["malformed success body", () => reply(200, "<html>"), 1],
+    ["empty success body", () => reply(200, ""), 1],
+    ["empty 204 body", () => reply(204, ""), 1],
+    ["empty 205 body", () => reply(205, ""), 1],
+    ["JSON null success body", () => reply(200, "null"), 1],
+  ])("leaves the page untouched: %s", async (_name, respond, parses) => {
+    const response = respond();
+    failAllReads();
+    routes.set(url, response);
 
     await mount();
 
@@ -196,15 +202,5 @@ describe("mitm page read failures", () => {
     expect(renders()).toBe(1);
     // A successful body is parsed, an HTTP failure is judged on the status alone.
     if (parses !== null) expect(response.parsed.json).toBe(parses);
-  });
-
-  it("reports the failure of a rejected read without inventing a page state", async () => {
-    failOtherReads();
-    routes.set(PROVIDERS, new DOMException("The operation was aborted.", "AbortError"));
-
-    await mount();
-
-    expect(toolProviders("antigravity")).toEqual([]);
-    expect(renders()).toBe(1);
   });
 });

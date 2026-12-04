@@ -17,7 +17,6 @@ import { ModelSelectModal } from "@/shared/components";
 import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { filterActiveConnections } from "@/shared/utils/connectionStatus";
-import api from "@/shared/utils/api";
 
 // Parse "providerId/model" or just "providerId" → { providerId, model }
 import { isObject, isString } from "../../../../../../shared/utils/typeChecks.js";
@@ -116,14 +115,25 @@ export default function ComboDetailPage() {
     return true;
   };
 
+  // Raw writes on purpose: save and delete succeed on the status line alone and
+  // read a body only to explain a failure, so a success whose body never
+  // finishes still saves or leaves. The shared client would wait for that body.
   const saveCombo = async (patch) => {
     try {
-      await api.put(`/api/combos/${id}`, patch);
+      const res = await fetch(`/api/combos/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setSaveError(err?.error || "Failed to save");
+        return false;
+      }
       setSaveError("");
       return true;
     } catch (err) {
-      // HTTP failures carry `body` (null if unparsable); network failures do not.
-      setSaveError((err.body === undefined ? err.message : err.body?.error) || "Failed to save");
+      setSaveError(err.message || "Failed to save");
       return false;
     }
   };
@@ -183,10 +193,14 @@ export default function ComboDetailPage() {
   const handleDelete = async () => {
     setDeleteError("");
     try {
-      await api.del(`/api/combos/${id}`, { defaultHeaders: false });
-      router.push(getListingHref(combo.kind));
+      const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
+      if (res.ok) router.push(getListingHref(combo.kind));
+      else {
+        const error = await res.json().catch(() => ({}));
+        setDeleteError(error?.error || "Failed to delete combo");
+      }
     } catch (error) {
-      setDeleteError((error.body === undefined ? error.message : error.body?.error) || "Failed to delete combo");
+      setDeleteError(error.message || "Failed to delete combo");
     } finally {
       setShowDeleteConfirm(false);
     }

@@ -460,6 +460,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `suno` | openai | webCookie | `https://studio-api.suno.ai/api/generate/v2/` |
 | `swiftrouter` |  | apikey | `https://api.swiftrouter.com/v1/chat/completions` |
 | `synthetic` |  | apikey | `https://api.synthetic.new/openai/v1/chat/completions` |
+| `syntx` | openai | apikey | `https://api.syntx.ai/api/v1` |
 | `t3-web` | openai | webCookie | `https://t3.chat/api/chat` |
 | `tabitoken` | claude | apikey | `https://tabitoken.com/v1/messages` |
 | `tavily` |  | apikey | `` |

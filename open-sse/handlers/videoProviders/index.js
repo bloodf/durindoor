@@ -25,6 +25,7 @@ import { xaiVideoAdapter } from "../../services/providerParity/native-xai-video/
 import { grokCliVideoAdapter } from "../../services/providerParity/native-grok-cli-video/index.js";
 import { ucVideoAdapter } from "../../services/providerParity/native-uc-video-image/index.js";
 import { dashscopeRegionalVideoAdapters } from "../../services/providerParity/native-dashscope-video/index.js";
+import { syntxVideoAdapter } from "../../services/providerParity/native-syntx-media/index.js";
 
 export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   "fal-ai": falVideo,
@@ -85,6 +86,9 @@ export const VIDEO_GENERATION_ADAPTERS = createMediaRegistry({
   // status_url restricted to api.uncensored.com/api/v1/videos/; result URLs only.
   "uc-direct": ucVideoAdapter,
   ucd: ucVideoAdapter,
+  // SYNTX native video jobs reuse the staged OmniRoute c71f0065 adapter.
+  syntx: syntxVideoAdapter,
+  stx: syntxVideoAdapter,
 });
 
 /** The adapter for `provider`, or null when it has none. */

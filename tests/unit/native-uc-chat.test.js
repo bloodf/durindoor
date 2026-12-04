@@ -180,15 +180,19 @@ afterEach(() => {
   expect(scripts).toEqual([]);
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves uc-direct unchanged", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect(PROVIDERS.uc).toBeUndefined();
-    expect(PROVIDERS.ucn).toBeUndefined();
-    expect(hasSpecializedExecutor("uc")).toBe(false);
-    expect(hasSpecializedExecutor("ucn")).toBe(false);
+// Registry index generation is owned by the later catalog unit.
+vi.mock("../../open-sse/providers/registry/index.js", async (original) => {
+  const actual = await original();
+  const { default: uc } = await import("../../open-sse/providers/registry/uc.js");
+  return { ...actual, default: [...actual.default.filter((entry) => entry.id !== uc.id), uc] };
+});
+describe("registered state (isolated)", () => {
+  it("registers chat and leaves uc-direct unchanged", () => {
+    expect(REGISTRATION.status).toBe("registered");
+    expect(PROVIDERS.uc.executor).toBe("uc");
+    expect(UC_CHAT_PROVIDER_DEFINITION.alias).toBe("ucn");
+    expect(hasSpecializedExecutor("uc")).toBe(true);
+    expect(hasSpecializedExecutor("ucn")).toBe(true);
     expect(PROVIDERS["uc-direct"]).toBeDefined();
   });
 });

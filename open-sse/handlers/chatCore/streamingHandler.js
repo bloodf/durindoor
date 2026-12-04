@@ -173,14 +173,14 @@ export function buildTransformStream({ provider, sourceFormat, targetFormat, use
   if (needsCodexTranslation) {
     const codexTarget = CODEX_SOURCE_TO_TARGET[sourceFormat] || FORMATS.OPENAI;
     return {
-      stream: createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, false, runtime),
+      stream: createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI_RESPONSES, sourceFormat: codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini: false, runtime }),
       emittedFormat: codexTarget
     };
   }
 
   if (needsTranslation(targetFormat, sourceFormat) || targetFormat === FORMATS.OPENAI && isDeepSeekFamilyModel(providerBody?.model || model, provider)) {
     return {
-      stream: createSSETransformStreamWithLogger(targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini, runtime),
+      stream: createSSETransformStreamWithLogger({ targetFormat, sourceFormat, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, claudeClassifierCompat, onCoherentTerminal, providerBody, credentials, claudeCloaked, nativeGemini, runtime }),
       emittedFormat: nativeGemini ? FORMATS.GEMINI : sourceFormat
     };
   }
@@ -188,7 +188,7 @@ export function buildTransformStream({ provider, sourceFormat, targetFormat, use
   // Passthrough: ordinary frames are forwarded as-is; recognized error envelopes
   // are sanitized and re-serialized before they reach the client.
   return {
-    stream: createPassthroughStreamWithLogger(provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, targetFormat, onCoherentTerminal, providerBody, claudeCloaked, credentials, runtime),
+    stream: createPassthroughStreamWithLogger({ provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, targetFormat, onCoherentTerminal, providerBody, claudeCloaked, credentials, runtime }),
     emittedFormat: targetFormat
   };
 }
@@ -200,7 +200,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   const createErrorResult = (status, message, resetsAt, errorBody, evidence, credentials, clientStatus) =>
     createFormattedErrorResult(status, message, resetsAt, errorBody, evidence, credentials, clientStatus, sourceFormat);
   const failTimeline = (status) => {
-    if (traceId) { try { finishTrace(traceId, { status }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status }, runtime); } catch {} }
   };
   if (!providerResponse?.body) {
     const error = new Error("Upstream returned an empty streaming body");
@@ -316,17 +316,17 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   // make translators swallow or misparse it.
   const keepaliveFrame = emittedFormat === FORMATS.CLAUDE ? ANTHROPIC_PING_FRAME : null;
   const clientTap = emittedFormat && traceId
-    ? attachClientFrameTap(traceId, emittedFormat === FORMATS.OLLAMA ? "ndjson" : "sse-lines")
+    ? attachClientFrameTap(traceId, emittedFormat === FORMATS.OLLAMA ? "ndjson" : "sse-lines", runtime)
     : null;
   const onClientEnd = (batch) => {
     reqLogger?.flushStreams?.();
     clientTap?.onClientEnd(batch);
-    if (traceId) { try { finishTrace(traceId, { status: "ok" }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status: "ok" }, runtime); } catch {} }
   };
   const onClientAbort = (batch) => {
     reqLogger?.flushStreams?.();
     clientTap?.onClientAbort(batch);
-    if (traceId) { try { finishTrace(traceId, { status: "aborted" }); } catch {} }
+    if (traceId) { try { finishTrace(traceId, { status: "aborted" }, runtime); } catch {} }
   };
   // Disconnect-aware piping owns client cancellation; capture transform state
   // before chatCore's lifecycle callbacks race to close the shared detail row.

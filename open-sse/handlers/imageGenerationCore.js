@@ -147,7 +147,8 @@ export async function handleImageGenerationCore({
   // Built per call: the timeout must start at the prefetch, not at core entry.
   const imageFetchOptions = () => (signal ? { signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]) } : undefined);
 
-  if (!body.prompt) {
+  // Topaz validates its required input image inside the guarded adapter.
+  if (!body.prompt && provider !== "topaz") {
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
   }
 

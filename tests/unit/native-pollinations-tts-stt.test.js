@@ -93,16 +93,17 @@ async function sentForm(call) {
 }
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Pollinations tts/stt staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter, the existing entry serves chat only", () => {
-    expect(Object.hasOwn(TTS_ADAPTERS, "pollinations")).toBe(false);
-    // register-native-10-image added the image kind; tts/stt stay off.
-    expect(pollinationsRegistry.serviceKinds ?? ["llm"]).toEqual(["llm", "image"]);
-    expect(Object.hasOwn(TTS_ADAPTERS, "pol")).toBe(false);
+describe("Pollinations tts/stt registration state", () => {
+  it("is registered: the TTS adapter under both ids and the audio kinds on the existing entry", () => {
+    expect(TTS_ADAPTERS.pollinations?.adapter).toBe(pollinationsTtsAdapter);
+    // register-native-10-image added the image kind; this unit appends tts/stt.
+    expect(pollinationsRegistry.serviceKinds ?? ["llm"]).toEqual(["llm", "image", "tts", "stt"]);
+    expect(TTS_ADAPTERS.pol?.adapter).toBe(pollinationsTtsAdapter);
     expect(pollinationsRegistry.ttsConfig).toBeUndefined();
-    expect(pollinationsRegistry.sttConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect([...REGISTRATION.provider.existingServiceKinds, "image"]).toEqual(pollinationsRegistry.serviceKinds ?? ["llm"]);
+    expect(pollinationsRegistry.sttConfig).toEqual({ ...POLLINATIONS_AUDIO_DEFINITION.sttConfig, translationModels: [] });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-tts-stt");
+    expect([...REGISTRATION.provider.existingServiceKinds, "image", ...REGISTRATION.provider.addServiceKinds]).toEqual(pollinationsRegistry.serviceKinds ?? ["llm"]);
   });
 });
 

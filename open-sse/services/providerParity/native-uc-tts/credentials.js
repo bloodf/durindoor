@@ -1,4 +1,4 @@
-// UC connection credential resolution for the staged TTS adapter. Port of
+// UC connection credential resolution for the UC TTS adapter. Port of
 // OmniRoute c71f0065 open-sse/executors/uc/credentials.ts (resolveUcCredential,
 // normalizeCookieJar, cookieHeader, JWT uid claim), with header-safety checks:
 // a value that could split a header, a URL path or a cookie pair is refused,

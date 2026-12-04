@@ -1,4 +1,4 @@
-# NanoGPT embeddings and images
+# NanoGPT embeddings, images and audio
 
 The existing NanoGPT connection (`nanogpt`) serves text embeddings on
 `POST /v1/embeddings` and text-to-image generation on
@@ -61,3 +61,34 @@ priced usage block. A request whose outcome is unknown (server error, timeout
 or cancellation after sending, redirect, unusable success) is recorded once on
 the selected connection and never retried. Spent credit (402) marks only the
 selected connection; 429 returns the provider's reset when it gives one.
+
+## Speech and transcription
+
+| Kind | Endpoint | Models |
+| --- | --- | --- |
+| Speech | `POST /v1/audio/speech` | `nanogpt/tts-1-hd`, `nanogpt/tts-1` |
+| Transcription | `POST /v1/audio/transcriptions` | `nanogpt/whisper-1`, `nanogpt/gpt-4o-transcription` |
+
+Address the models with the `nanogpt/` prefix; bare ids such as `tts-1` keep
+resolving to OpenAI. The list is static and NanoGPT is not asked for audio
+models.
+
+Speech sends one request to `https://nano-gpt.com/api/v1/audio/speech`. The
+voice is `voice` or a `model/voice` suffix (default `alloy`).
+`response_format` (query string or body) is `mp3` (the default), `opus`,
+`ogg`, `aac`, `flac`, `wav`, `pcm` or `json`; any other value is refused
+before anything is sent. Text is limited to 256 KiB and audio to 50 MiB; one
+request waits at most 2 minutes.
+
+Transcription sends one multipart request to
+`https://nano-gpt.com/api/v1/audio/transcriptions` with a file of at most
+25 MiB. `whisper-1` answers `json`, `text`, `verbose_json`, `srt` or `vtt`
+and takes timestamp granularities; `gpt-4o-transcription` answers `json` or
+`text`. One request waits at most 5 minutes. Translations are not available.
+
+The selected connection's key is sent as `Authorization: Bearer <key>` to
+`https://nano-gpt.com` only; a saved base URL does not change the host and
+redirects are refused. Usage counts input characters for speech and audio
+seconds when reported for transcription; cost is unknown. A request whose
+outcome is unknown after the send is recorded once on the selected connection
+and never retried on another account, model or combo member.

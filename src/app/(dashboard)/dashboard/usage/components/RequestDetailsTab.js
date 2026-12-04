@@ -3,6 +3,7 @@
 import { requestSettings } from "@/store/settingsStore";
 import { REQUEST_DETAILS_TITLE } from "@/i18n/keyedMessages";
 import { useKeyedMessage } from "@/i18n/useKeyedMessage";
+import { get } from "@/shared/utils/api.js";
 
 import { getCacheCreationTokens, getOutputTokens } from "./tokenDisplay.js";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -24,6 +25,22 @@ const REQUEST_DETAIL_PAGE_SIZE = 20;
 
 // A received HTTP failure is shown inline. Fetch and JSON exceptions also need diagnostics.
 class RequestDetailsHttpError extends Error {}
+
+/**
+ * Every read parses JSON strictly, 204/205 included, so a missing or malformed body is a failure,
+ * and sends no default headers. Metadata reads parse on every status. Request pages reject an
+ * HTTP failure before reading its body.
+ */
+const STRICT_JSON_READ = { strictJson: true, parseEmptyJson: true, defaultHeaders: false };
+
+// The client's HTTP errors carry `status` and `body`; network and parse exceptions do not.
+const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
+
+/** Metadata reads accept the JSON body of an HTTP failure, literal null included, as the result. */
+function acceptHttpErrorBody(error) {
+  if (isHttpError(error)) return error.body;
+  throw error;
+}
 
 const PAYLOAD_STAGES = [
   { field: "request", label: "Client request" },
@@ -63,8 +80,7 @@ async function fetchProviderNames() {
   if (providerNameCache && providerNodesCache) {
     return { providerNameCache, providerNodesCache };
   }
-  const nodesRes = await fetch("/api/provider-nodes");
-  const nodesData = await nodesRes.json();
+  const nodesData = await get("/api/provider-nodes", STRICT_JSON_READ).catch(acceptHttpErrorBody);
   const nodes = nodesData.nodes || [];
   providerNodesCache = {};
   for (const node of nodes) {
@@ -221,8 +237,7 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
 
   const fetchProviders = useCallback(async () => {
     try {
-      const res = await fetch("/api/usage/providers");
-      const data = await res.json();
+      const data = await get("/api/usage/providers", STRICT_JSON_READ).catch(acceptHttpErrorBody);
       setProviders(data.providers || []);
       const cache = await fetchProviderNames();
       setProviderNameCache(cache.providerNameCache);
@@ -242,11 +257,13 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
         if (filters.endDate) params.append("endDate", filters.endDate);
         return params;
       };
-      const requestPage = async (page, pageSize) => {
-        const res = await fetch(`/api/usage/request-details?${buildParams(page, pageSize).toString()}`, { signal });
-        if (!res.ok) throw new RequestDetailsHttpError(`Request details failed: ${res.status}`);
-        return res.json();
-      };
+      const requestPage = (page, pageSize) => get(
+        `/api/usage/request-details?${buildParams(page, pageSize).toString()}`,
+        { ...STRICT_JSON_READ, skipErrorBody: true, signal },
+      ).catch((error) => {
+        if (isHttpError(error)) throw new RequestDetailsHttpError(`Request details failed: ${error.status}`);
+        throw error;
+      });
       const allMode = pagination.pageSize === "all";
       const firstPage = allMode ? 1 : pagination.page;
       const firstPageSize = allMode ? REQUEST_DETAIL_MAX_PAGE_SIZE : pagination.pageSize;

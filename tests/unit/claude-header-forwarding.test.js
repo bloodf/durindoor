@@ -1,10 +1,10 @@
 /**
- * Unit tests for Anthropic header caching + forwarding pipeline
+ * Unit tests for request-scoped Anthropic header selection + forwarding pipeline
  *
  * Tests cover:
- *  - claudeHeaderCache: detection, capture, and retrieval of Claude Code headers
- *  - default.js buildHeaders(): live header overlay for "claude" provider
- *  - default.js buildHeaders(): cold-start fallback when cache is empty
+ *  - claudeHeaderCache: pure detection and whitelist selection of Claude Code headers
+ *  - default.js buildHeaders(): live header overlay from the same request's context
+ *  - default.js buildHeaders(): cold-start fallback when the request has no client identity
  *  - default.js buildHeaders(): anthropic-compatible non-Anthropic host stripping
  *  - default.js buildHeaders(): anthropic-compatible official host keeps headers
  *  - proxyFetch.js: api.anthropic.com routes through anthropicFetch path
@@ -12,23 +12,23 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// ─── claudeHeaderCache ────────────────────────────────────────────────────────
+// ─── claudeHeaderCache (request-scoped selector) ─────────────────────────────
 
 describe("claudeHeaderCache", () => {
-  let cacheModule;
+  let selectClaudeIdentityHeaders;
 
   beforeEach(async () => {
-    // Re-import fresh module each time to reset singleton state
     vi.resetModules();
-    cacheModule = await import("open-sse/utils/claudeHeaderCache.js");
+    ({ selectClaudeIdentityHeaders } = await import("open-sse/utils/claudeHeaderCache.js"));
   });
 
-  it("returns null before any headers are cached (cold start)", () => {
-    expect(cacheModule.getCachedClaudeHeaders()).toBeNull();
+  it("returns null when the request has no client headers (cold start)", () => {
+    expect(selectClaudeIdentityHeaders(undefined)).toBeNull();
+    expect(selectClaudeIdentityHeaders({})).toBeNull();
   });
 
-  it("caches headers when user-agent contains 'claude-code'", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("selects headers when user-agent contains 'claude-code'", () => {
+    const selected = selectClaudeIdentityHeaders({
       "user-agent": "claude-code/2.1.63 node/24.3.0",
       "anthropic-beta": "claude-code-20250219,oauth-2025-04-20",
       "anthropic-version": "2023-06-01",
@@ -43,114 +43,122 @@ describe("claudeHeaderCache", () => {
       "x-stainless-retry-count": "0",
       "x-stainless-timeout": "600",
       "anthropic-dangerous-direct-browser-access": "true",
-      // Non-identity header — should NOT be captured
+      // Non-identity header — should NOT be selected
       "content-type": "application/json",
     });
 
-    const cached = cacheModule.getCachedClaudeHeaders();
-    expect(cached).not.toBeNull();
-    expect(cached["user-agent"]).toBe("claude-code/2.1.63 node/24.3.0");
-    expect(cached["anthropic-beta"]).toBe("claude-code-20250219,oauth-2025-04-20");
-    expect(cached["x-app"]).toBe("cli");
-    expect(cached["x-stainless-os"]).toBe("MacOS");
+    expect(selected).not.toBeNull();
+    expect(selected["user-agent"]).toBe("claude-code/2.1.63 node/24.3.0");
+    expect(selected["anthropic-beta"]).toBe("claude-code-20250219,oauth-2025-04-20");
+    expect(selected["x-app"]).toBe("cli");
+    expect(selected["x-stainless-os"]).toBe("MacOS");
     // Non-identity header must not leak in
-    expect(cached["content-type"]).toBeUndefined();
+    expect(selected["content-type"]).toBeUndefined();
   });
 
-  it("caches headers when user-agent contains 'claude-cli'", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("selects headers when user-agent contains 'claude-cli'", () => {
+    const selected = selectClaudeIdentityHeaders({
       "user-agent": "claude-cli/1.0.0",
       "anthropic-version": "2023-06-01",
     });
-    expect(cacheModule.getCachedClaudeHeaders()).not.toBeNull();
-    expect(cacheModule.getCachedClaudeHeaders()["user-agent"]).toBe("claude-cli/1.0.0");
+    expect(selected).not.toBeNull();
+    expect(selected["user-agent"]).toBe("claude-cli/1.0.0");
   });
 
-  it("caches headers when x-app is 'cli' (regardless of user-agent)", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("selects headers when x-app is 'cli' (regardless of user-agent)", () => {
+    expect(selectClaudeIdentityHeaders({
       "user-agent": "axios/1.7.0",
       "x-app": "cli",
       "anthropic-version": "2023-06-01",
-    });
-    expect(cacheModule.getCachedClaudeHeaders()).not.toBeNull();
+    })).not.toBeNull();
   });
 
-  it("does NOT cache headers for non-Claude clients", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("does NOT select headers for non-Claude clients", () => {
+    expect(selectClaudeIdentityHeaders({
       "user-agent": "PostmanRuntime/7.43.0",
       "anthropic-version": "2023-06-01",
-    });
-    expect(cacheModule.getCachedClaudeHeaders()).toBeNull();
+    })).toBeNull();
   });
 
-  it("refreshes cache on each matching request", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("reflects only the request it is given", () => {
+    const first = selectClaudeIdentityHeaders({
       "user-agent": "claude-code/2.0.0",
       "x-stainless-package-version": "0.70.0",
     });
-    cacheModule.cacheClaudeHeaders({
+    const second = selectClaudeIdentityHeaders({
       "user-agent": "claude-code/2.1.63",
       "x-stainless-package-version": "0.74.0",
     });
-    const cached = cacheModule.getCachedClaudeHeaders();
-    expect(cached["user-agent"]).toBe("claude-code/2.1.63");
-    expect(cached["x-stainless-package-version"]).toBe("0.74.0");
+    expect(first["user-agent"]).toBe("claude-code/2.0.0");
+    expect(first["x-stainless-package-version"]).toBe("0.70.0");
+    expect(second["user-agent"]).toBe("claude-code/2.1.63");
+    expect(second["x-stainless-package-version"]).toBe("0.74.0");
   });
 
-  it("ignores calls with null or non-object headers", () => {
-    cacheModule.cacheClaudeHeaders(null);
-    cacheModule.cacheClaudeHeaders(undefined);
-    cacheModule.cacheClaudeHeaders("string");
-    expect(cacheModule.getCachedClaudeHeaders()).toBeNull();
+  it("ignores null or non-object headers", () => {
+    expect(selectClaudeIdentityHeaders(null)).toBeNull();
+    expect(selectClaudeIdentityHeaders(undefined)).toBeNull();
+    expect(selectClaudeIdentityHeaders("string")).toBeNull();
   });
 
-  it("only stores keys that are actually present in the headers object", () => {
-    cacheModule.cacheClaudeHeaders({
+  it("only returns keys that are actually present in the headers object", () => {
+    const selected = selectClaudeIdentityHeaders({
       "user-agent": "claude-code/2.1.63",
       // Most stainless headers absent
     });
-    const cached = cacheModule.getCachedClaudeHeaders();
-    expect(cached["x-stainless-os"]).toBeUndefined();
-    expect(cached["user-agent"]).toBe("claude-code/2.1.63");
+    expect(selected["x-stainless-os"]).toBeUndefined();
+    expect(selected["user-agent"]).toBe("claude-code/2.1.63");
+  });
+
+  it("never selects auth, cookie or forwarding headers", () => {
+    const selected = selectClaudeIdentityHeaders({
+      "user-agent": "claude-code/2.1.63",
+      authorization: "Bearer client",
+      "x-api-key": "client-key",
+      cookie: "a=b",
+      "x-forwarded-for": "10.0.0.1",
+    });
+    expect(Object.keys(selected)).toEqual(["user-agent"]);
   });
 });
 
 // ─── DefaultExecutor.buildHeaders() ──────────────────────────────────────────
+
+// Live client headers of the same request (requestContext.clientHeaders).
+const LIVE_CLIENT_HEADERS = Object.freeze({
+  "user-agent": "claude-code/2.1.63 node/24.3.0",
+  "anthropic-beta": "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14",
+  "anthropic-version": "2023-06-01",
+  "anthropic-dangerous-direct-browser-access": "true",
+  "x-app": "cli",
+  "x-stainless-os": "MacOS",
+  "x-stainless-arch": "arm64",
+  "x-stainless-lang": "js",
+  "x-stainless-runtime": "node",
+  "x-stainless-runtime-version": "v24.3.0",
+  "x-stainless-package-version": "0.74.0",
+  "x-stainless-helper-method": "stream",
+  "x-stainless-retry-count": "0",
+  "x-stainless-timeout": "600",
+});
+const LIVE_CONTEXT = Object.freeze({ clientHeaders: LIVE_CLIENT_HEADERS });
 
 describe("DefaultExecutor.buildHeaders() — claude provider", () => {
   let DefaultExecutor;
 
   beforeEach(async () => {
     vi.resetModules();
-    // Prime the cache with live client headers before importing executor
-    const cache = await import("open-sse/utils/claudeHeaderCache.js");
-    cache.cacheClaudeHeaders({
-      "user-agent": "claude-code/2.1.63 node/24.3.0",
-      "anthropic-beta": "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14",
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-      "x-app": "cli",
-      "x-stainless-os": "MacOS",
-      "x-stainless-arch": "arm64",
-      "x-stainless-lang": "js",
-      "x-stainless-runtime": "node",
-      "x-stainless-runtime-version": "v24.3.0",
-      "x-stainless-package-version": "0.74.0",
-      "x-stainless-helper-method": "stream",
-      "x-stainless-retry-count": "0",
-      "x-stainless-timeout": "600",
-    });
     const mod = await import("open-sse/executors/default.js");
     DefaultExecutor = mod.DefaultExecutor || mod.default;
   });
 
-  it("overlays live cached headers over static provider defaults", () => {
+  it("overlays the request's live client headers over static provider defaults", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ apiKey: "sk-test" }, true);
+    const headers = executor.buildHeaders({ apiKey: "sk-test" }, true, LIVE_CONTEXT);
 
     // Live values should win over static providers.js values
     expect(headers["user-agent"]).toBe("claude-code/2.1.63 node/24.3.0");
-    // Beta flags are MERGED (static + cached) to preserve required flags like oauth
+    // Beta flags are MERGED (static + client) to preserve required flags like oauth
     const betaFlags = headers["anthropic-beta"].split(",").map(s => s.trim());
     expect(betaFlags).toContain("claude-code-20250219");
     expect(betaFlags).toContain("oauth-2025-04-20");
@@ -159,18 +167,15 @@ describe("DefaultExecutor.buildHeaders() — claude provider", () => {
     expect(headers["x-stainless-os"]).toBe("MacOS");
   });
 
-  it("forwards the native context beta with cached Claude headers", async () => {
-    vi.resetModules();
-    const cache = await import("open-sse/utils/claudeHeaderCache.js");
-    cache.cacheClaudeHeaders({ "user-agent": "claude-code/2.1.63", "anthropic-beta": "claude-code-20250219,context-1m-2025-08-07,oauth-2025-04-20" });
-    const { DefaultExecutor: Executor } = await import("open-sse/executors/default.js");
-    const headers = new Executor("claude").buildHeaders({ apiKey: "sk-test" }, true);
+  it("forwards the native context beta from the request's Claude headers", () => {
+    const clientHeaders = { "user-agent": "claude-code/2.1.63", "anthropic-beta": "claude-code-20250219,context-1m-2025-08-07,oauth-2025-04-20" };
+    const headers = new DefaultExecutor("claude").buildHeaders({ apiKey: "sk-test" }, true, { clientHeaders });
     expect(headers["anthropic-beta"].split(",").map((flag) => flag.trim())).toContain("context-1m-2025-08-07");
   });
 
-  it("removes conflicting Title-Case static keys when cached lowercase keys exist", () => {
+  it("removes conflicting Title-Case static keys when live lowercase keys exist", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ apiKey: "sk-test" }, true);
+    const headers = executor.buildHeaders({ apiKey: "sk-test" }, true, LIVE_CONTEXT);
 
     // Title-Case variants from providers.js must be gone
     expect(headers["Anthropic-Version"]).toBeUndefined();
@@ -184,54 +189,63 @@ describe("DefaultExecutor.buildHeaders() — claude provider", () => {
 
   it("sets x-api-key auth when apiKey is provided", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ apiKey: "sk-live-key" }, true);
+    const headers = executor.buildHeaders({ apiKey: "sk-live-key" }, true, LIVE_CONTEXT);
     expect(headers["x-api-key"]).toBe("sk-live-key");
     expect(headers["Authorization"]).toBeUndefined();
   });
 
   it("sets Bearer Authorization when only accessToken is provided", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ accessToken: "tok-abc" }, true);
+    const headers = executor.buildHeaders({ accessToken: "tok-abc" }, true, LIVE_CONTEXT);
     expect(headers["Authorization"]).toBe("Bearer tok-abc");
     expect(headers["x-api-key"]).toBeUndefined();
   });
 
   it("includes Accept: text/event-stream when stream=true", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ apiKey: "k" }, true);
+    const headers = executor.buildHeaders({ apiKey: "k" }, true, LIVE_CONTEXT);
     expect(headers["Accept"]).toBe("text/event-stream");
   });
 
   it("omits Accept: text/event-stream when stream=false", () => {
     const executor = new DefaultExecutor("claude");
-    const headers = executor.buildHeaders({ apiKey: "k" }, false);
+    const headers = executor.buildHeaders({ apiKey: "k" }, false, LIVE_CONTEXT);
     expect(headers["Accept"]).toBeUndefined();
+  });
+
+  it("does not carry one request's live headers into the next request", () => {
+    const executor = new DefaultExecutor("claude");
+    executor.buildHeaders({ apiKey: "sk-test" }, true, LIVE_CONTEXT);
+    const next = executor.buildHeaders({ apiKey: "sk-test" }, true, { clientHeaders: {} });
+    expect(next["user-agent"]).toBeUndefined();
+    expect(next["User-Agent"]).toMatch(/^claude-cli\//);
+    expect(next["x-stainless-os"]).toBeUndefined();
   });
 });
 
-describe("DefaultExecutor.buildHeaders() — claude provider cold start (no cache)", () => {
+describe("DefaultExecutor.buildHeaders() — claude provider cold start (no client identity)", () => {
   let DefaultExecutor;
 
   beforeEach(async () => {
     vi.resetModules();
-    // Do NOT prime cache — simulate cold start
+    // No requestContext — simulate a request without client identity headers
     const mod = await import("open-sse/executors/default.js");
     DefaultExecutor = mod.DefaultExecutor || mod.default;
   });
 
-  it("falls back to static provider headers when cache is empty", () => {
+  it("falls back to static provider headers when the request has no client identity", () => {
     const executor = new DefaultExecutor("claude");
     const headers = executor.buildHeaders({ apiKey: "sk-test" }, true);
 
     // Static fallback values from providers.js must still be present
-    // They may be Title-Case since no cache to conflict with them
+    // They may be Title-Case since no live headers conflict with them
     const hasVersion =
       headers["Anthropic-Version"] === "2023-06-01" ||
       headers["anthropic-version"] === "2023-06-01";
     expect(hasVersion).toBe(true);
   });
 
-  it("does not throw when cache returns null", () => {
+  it("does not throw when no client identity is selected", () => {
     const executor = new DefaultExecutor("claude");
     expect(() => executor.buildHeaders({ apiKey: "sk" }, false)).not.toThrow();
   });

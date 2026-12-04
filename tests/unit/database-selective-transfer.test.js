@@ -484,6 +484,64 @@ describe("selective transfer: real DB round-trip", () => {
     expect(all.find((c) => c.id === "violating")).toBeUndefined();
   });
 
+  it("public facade binds the selective transfer module and transfer modules never import the barrel", async () => {
+    const { index } = await freshDb();
+    const selective = await import("../../src/lib/db/transfer/selective.js");
+    // Literal module bindings: the barrel re-exports, it does not wrap.
+    expect(index.exportSelectiveDb).toBe(selective.exportSelectiveDb);
+    expect(index.importSelectiveDb).toBe(selective.importSelectiveDb);
+    expect(index.previewSelectiveImport).toBe(selective.previewSelectiveImport);
+    expect(index.getSelectiveTransferCatalog).toBe(selective.getSelectiveTransferCatalog);
+    const transferDir = path.resolve(import.meta.dirname, "../../src/lib/db/transfer");
+    const files = fs.readdirSync(transferDir).filter((name) => name.endsWith(".js"));
+    expect(files).toEqual(expect.arrayContaining(["fullBackup.js", "backupValidation.js", "selective.js", "selectiveValidation.js", "shared.js"]));
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(transferDir, file), "utf8");
+      expect(source, file).not.toMatch(/from\s+["'](?:\.\.\/index\.js|\.\.\/index|@\/lib\/db|@\/lib\/db\/index(?:\.js)?)["']/);
+      // Atomicity depends on synchronous transaction callbacks.
+      expect(source, file).not.toMatch(/transaction\(\s*async/);
+    }
+  });
+
+  it("refuses Antigravity rotation rows and duplicate selections before any selective write", async () => {
+    const { index, repos } = await freshDb();
+    const row = { id: "agy-row", provider: "openai", authType: "apikey", name: "must-not-land", apiKey: "sk-agy-never" };
+    for (const key of ["antigravityRecoveryCredentials", "antigravityRefreshLeases"]) {
+      await expect(index.importSelectiveDb({ ...buildBundle({ providers: [row] }), [key]: [] }, selection(["agy-row"])))
+        .rejects.toThrow("Database import cannot carry Antigravity recovery or lease rows");
+    }
+    await expect(index.importSelectiveDb(buildBundle({ providers: [row] }), selection(["agy-row", "agy-row"])))
+      .rejects.toThrow("Transfer providers must be unique non-empty IDs");
+    await expect(index.importSelectiveDb(buildBundle({ providers: [row] }), selection(["missing-row"])))
+      .rejects.toThrow("Transfer bundle does not contain every selected row");
+    expect(await repos.getProviderConnectionById("agy-row")).toBeNull();
+  });
+
+  it("preview and import remap a colliding combo name identically and keep the existing combo", async () => {
+    const { index, combos } = await freshDb();
+    await combos.createCombo({ name: "shared-name", kind: "test", models: ["openai/gpt-5"] });
+    const local = (await combos.getCombos()).find((combo) => combo.name === "shared-name");
+    const incomingId = "abcdef12-0000-4000-8000-000000000000";
+    const bundle = buildBundle({ combos: [{ id: incomingId, name: "shared-name", kind: "test", models: ["openai/gpt-4o"] }] });
+    const preview = await index.previewSelectiveImport(bundle, selection([], [incomingId]));
+    expect(preview).toEqual({
+      providerConnections: [],
+      combos: [{ id: incomingId, action: "rename", sourceName: "shared-name", finalName: "shared-name.imported-abcdef12" }],
+      secretsIncluded: false,
+    });
+    // Preview is a dry run.
+    expect(await combos.getComboById(incomingId)).toBeNull();
+    const result = await index.importSelectiveDb(bundle, selection([], [incomingId]));
+    expect(result).toEqual({ imported: { providers: [], combos: [incomingId] } });
+    expect((await combos.getComboById(incomingId)).name).toBe("shared-name.imported-abcdef12");
+    const kept = await combos.getComboById(local.id);
+    expect(kept.name).toBe("shared-name");
+    expect(kept.models).toEqual(["openai/gpt-5"]);
+    // A second identical import is a same-id merge, not another rename.
+    const second = await index.previewSelectiveImport(bundle, selection([], [incomingId]));
+    expect(second.combos).toEqual([{ id: incomingId, action: "merge", currentName: "shared-name.imported-abcdef12" }]);
+  });
+
   it("catalog returns ids+names only and never includes credentials or providerSpecificData", async () => {
     const { index, repos } = await freshDb();
     await repos.createProviderConnection({ provider: "openai", authType: "oauth", name: "ops", accessToken: "do-not-leak", apiKey: "do-not-leak", providerSpecificData: { baseUrl: "https://x" } });

@@ -12,8 +12,8 @@ vi.mock("@/shared/ui/components/Card.jsx", () => ({
 }));
 vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, loading: _loading, ...props }) => React.createElement("button", props, children) }));
 vi.mock("@/shared/ui/components/Drawer.jsx", () => ({ default: ({ open, children, title }) => open ? React.createElement("aside", null, React.createElement("h2", null, title), children) : null }));
-vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: () => null }));
-vi.mock("@/shared/ui/components/Select.jsx", () => ({ default: () => null }));
+vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: ({ onRowsPerPageChange }) => React.createElement("button", { onClick: () => onRowsPerPageChange("all") }, "All rows") }));
+vi.mock("@/shared/ui/components/Select.jsx", () => ({ default: ({ options }) => React.createElement("select", { "data-options": JSON.stringify(options) }) }));
 vi.mock("@/shared/ui/components/Input.jsx", () => ({ default: () => null }));
 vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
 vi.mock("@/shared/utils/cn", () => ({ cn: (...classes) => classes.filter(Boolean).join(" ") }));
@@ -48,6 +48,42 @@ function mockSettingsResponse(enableObservability) {
     }
     return Promise.resolve({ ok: true, json: async () => ({ nodes: [] }) });
   };
+}
+
+const BAD_BODIES = [
+  ["malformed 200", () => new Response("{not json", { status: 200 }), SyntaxError],
+  ["empty 204", () => new Response(null, { status: 204 }), SyntaxError],
+  ["empty 205", () => new Response(null, { status: 205 }), SyntaxError],
+  ["literal null", () => new Response("null", { status: 200 }), TypeError],
+];
+
+const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+const detailsPage = (models, pagination = {}) => jsonResponse({
+  details: models.map((model) => ({ ...detail, id: model, model })),
+  pagination: { page: 1, totalItems: models.length, totalPages: 1, ...pagination },
+});
+
+/** Inert transport: every route returns a fresh Response unless a test overrides it. */
+function stubRoutes({ nodes, providers, details } = {}) {
+  const settings = mockSettingsResponse(true);
+  const fetchMock = vi.fn(async (url, options) => {
+    if (url === "/api/provider-nodes") return nodes ? nodes() : jsonResponse({ nodes: [] });
+    if (url === "/api/usage/providers") return providers ? providers() : jsonResponse({ providers: [] });
+    if (url.startsWith("/api/usage/request-details")) return details ? details(url, options) : detailsPage([]);
+    return settings(url, options);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const callsTo = (fetchMock, prefix) => fetchMock.mock.calls.filter(([url]) => url.startsWith(prefix));
+const pageOf = (url) => Number(new URL(url, "http://localhost").searchParams.get("page"));
+
+/** The provider-name cache is module state, so cache assertions need an unused module instance. */
+async function loadFreshTab() {
+  vi.resetModules();
+  return (await import("@/app/(dashboard)/dashboard/usage/components/RequestDetailsTab.js")).default;
 }
 
 describe("Request Details metadata-only UI", () => {
@@ -180,6 +216,9 @@ describe("Request Details metadata-only UI", () => {
 
   it.each([
     ["transport", new TypeError("Network connection lost"), (error) => Promise.reject(error)],
+    ["empty 204 JSON parse", new SyntaxError("Unexpected end of JSON input"), (error) => Promise.resolve({
+      ok: true, status: 204, json: async () => { throw error; },
+    })],
     ["JSON parse", new SyntaxError("Invalid JSON"), (error) => Promise.resolve({
       ok: true,
       json: async () => { throw error; },
@@ -195,6 +234,221 @@ describe("Request Details metadata-only UI", () => {
 
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(error.message);
     expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch request details:", error);
+  });
+
+  it("fetches all pages with the original signal and bare GET options", async () => {
+    const fallback = mockSettingsResponse(true);
+    const fetchMock = vi.fn((url, options) => {
+      if (!String(url).startsWith("/api/usage/request-details")) return fallback(url, options);
+      const params = new URL(String(url), "http://localhost").searchParams;
+      const page = Number(params.get("page"));
+      return Promise.resolve({ ok: true, json: async () => ({
+        details: [{ ...detail, id: `request-${page}`, model: `model-${page}` }],
+        pagination: { page, totalItems: 2, totalPages: 2 },
+      }) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(React.createElement(RequestDetailsTab)));
+    await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "All rows").click());
+    expect(container.textContent).toContain("model-1");
+    expect(container.textContent).toContain("model-2");
+    const calls = fetchMock.mock.calls.filter(([url]) => String(url).includes("pageSize=100"));
+    expect(calls.map(([url]) => new URL(String(url), "http://localhost").searchParams.get("page"))).toEqual(["1", "2"]);
+    expect(Object.keys(calls[0][1])).toEqual(["signal"]);
+    expect(calls[0][1].signal).toBe(calls[1][1].signal);
+  });
+
+  it("aborts an obsolete request and ignores its late result", async () => {
+    const fallback = mockSettingsResponse(true);
+    let finishFirst;
+    const calls = [];
+    vi.stubGlobal("fetch", vi.fn((url, options) => {
+      if (!String(url).startsWith("/api/usage/request-details")) return fallback(url, options);
+      calls.push(options.signal);
+      if (calls.length === 1) return new Promise((resolve) => { finishFirst = resolve; });
+      return Promise.resolve({ ok: true, json: async () => ({ details: [{ ...detail, model: "new-model" }], pagination: { page: 1, totalItems: 1, totalPages: 1 } }) });
+    }));
+    await act(async () => root.render(React.createElement(RequestDetailsTab, { resetNonce: 0 })));
+    await act(async () => root.render(React.createElement(RequestDetailsTab, { resetNonce: 1 })));
+    expect(calls[0].aborted).toBe(true);
+    await act(async () => finishFirst({ ok: true, json: async () => ({ details: [{ ...detail, model: "stale-model" }] }) }));
+    expect(container.textContent).toContain("new-model");
+    expect(container.textContent).not.toContain("stale-model");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  const mount = (Component = RequestDetailsTab, props = {}) => act(async () => root.render(React.createElement(Component, props)));
+  const remount = async (Component) => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount(Component);
+  };
+  const settle = (assertion) => act(() => vi.waitFor(assertion));
+  const clickButton = (label) => act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === label).click());
+  const alertText = () => container.querySelector('[role="alert"]')?.textContent;
+
+  it("sends bare metadata reads and signal-only page reads", async () => {
+    const fetchMock = stubRoutes();
+    await mount(await loadFreshTab());
+    await settle(() => expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(1));
+
+    expect(callsTo(fetchMock, "/api/provider-nodes")).toEqual([["/api/provider-nodes"]]);
+    expect(callsTo(fetchMock, "/api/usage/providers")).toEqual([["/api/usage/providers"]]);
+    const [[url, options]] = callsTo(fetchMock, "/api/usage/request-details");
+    expect(url).toBe("/api/usage/request-details?page=1&pageSize=20");
+    expect(Object.keys(options)).toEqual(["signal"]);
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each(BAD_BODIES)("rejects a request page on a %s response", async (_kind, respond, ErrorType) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubRoutes({ details: respond });
+    await mount();
+
+    await settle(() => expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch request details:", expect.any(ErrorType)));
+    expect(alertText()).toBe(logError.mock.calls[0][1].message);
+  });
+
+  it.each([401, 404, 503])("rejects HTTP %i before reading the page body", async (status) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const json = vi.fn(async () => ({ error: "server detail" }));
+    stubRoutes({ details: () => ({ ok: false, status, statusText: "Nope", json }) });
+    await mount();
+
+    await settle(() => expect(alertText()).toBe(`Request details failed: ${status}`));
+    expect(json).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("accepts JSON metadata from HTTP error statuses and caches the node names", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = stubRoutes({
+      nodes: () => jsonResponse({ nodes: [{ id: "node-1", name: "Private node" }] }, 500),
+      providers: () => jsonResponse({ providers: [{ id: "node-1", name: "Listed provider" }] }, 403),
+      details: () => jsonResponse({ details: [{ ...detail, provider: "node-1" }] }),
+    });
+    const Tab = await loadFreshTab();
+    await mount(Tab);
+
+    await settle(() => expect(container.textContent).toContain("Private node"));
+    expect(JSON.parse(container.querySelector("select").dataset.options)).toContainEqual({ value: "node-1", label: "Listed provider" });
+    await remount(Tab);
+    await settle(() => expect(container.textContent).toContain("Private node"));
+    expect(callsTo(fetchMock, "/api/usage/providers")).toHaveLength(2);
+    expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(1);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("treats an HTTP error body without nodes as an empty, cached node list", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = stubRoutes({
+      nodes: () => jsonResponse({ error: "denied" }, 401),
+      providers: () => jsonResponse({ error: "denied" }, 401),
+    });
+    const Tab = await loadFreshTab();
+    await mount(Tab);
+    await settle(() => expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(1));
+    await remount(Tab);
+    await settle(() => expect(callsTo(fetchMock, "/api/usage/providers")).toHaveLength(2));
+
+    expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(1);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  const BAD_METADATA = [
+    ...BAD_BODIES,
+    ["literal null 500", () => new Response("null", { status: 500 }), TypeError],
+    ["non-JSON 502", () => new Response("<html>", { status: 502 }), SyntaxError],
+    ["empty 500", () => new Response("", { status: 500 }), SyntaxError],
+    ["network", () => Promise.reject(new TypeError("offline")), TypeError],
+  ];
+
+  it.each(BAD_METADATA)("fails provider metadata on a %s response without reading nodes", async (_kind, respond, ErrorType) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = stubRoutes({ providers: respond });
+    await mount(await loadFreshTab());
+
+    await settle(() => expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch providers:", expect.any(ErrorType)));
+    expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(0);
+  });
+
+  it.each(BAD_METADATA)("does not cache provider nodes after a %s response", async (_kind, respond, ErrorType) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = stubRoutes({ nodes: respond });
+    const Tab = await loadFreshTab();
+    await mount(Tab);
+    await settle(() => expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch providers:", expect.any(ErrorType)));
+    await remount(Tab);
+
+    await settle(() => expect(callsTo(fetchMock, "/api/provider-nodes")).toHaveLength(2));
+  });
+
+  it("requests all-mode chunks one at a time and stops at an empty chunk", async () => {
+    let finishSecond;
+    const fetchMock = stubRoutes({ details: (url) => {
+      if (url.includes("pageSize=20")) return detailsPage(["initial-model"]);
+      if (pageOf(url) === 2) return new Promise((resolve) => { finishSecond = resolve; });
+      return detailsPage(pageOf(url) === 1 ? ["chunk-1"] : [], { totalItems: 5, totalPages: 5 });
+    } });
+    await mount();
+    await settle(() => expect(container.textContent).toContain("initial-model"));
+    await clickButton("All rows");
+    const allPages = () => callsTo(fetchMock, "/api/usage/request-details").filter(([url]) => url.includes("pageSize=100")).map(([url]) => pageOf(url));
+    await settle(() => expect(finishSecond).toBeDefined());
+    expect(allPages()).toEqual([1, 2]);
+    await act(async () => finishSecond(detailsPage(["chunk-2"])));
+
+    await settle(() => expect(container.textContent).toContain("chunk-2"));
+    expect(container.textContent).toContain("chunk-1");
+    expect(allPages()).toEqual([1, 2, 3]);
+  });
+
+  it("keeps the previous rows when a later chunk fails by status", async () => {
+    const json = vi.fn();
+    stubRoutes({ details: (url) => {
+      if (url.includes("pageSize=20")) return detailsPage(["initial-model"]);
+      if (pageOf(url) === 2) return { ok: false, status: 503, json };
+      return detailsPage(["chunk-1"], { totalItems: 2, totalPages: 2 });
+    } });
+    await mount();
+    await settle(() => expect(container.textContent).toContain("initial-model"));
+    await clickButton("All rows");
+
+    await settle(() => expect(alertText()).toBe("Request details failed: 503"));
+    expect(container.textContent).toContain("initial-model");
+    expect(container.textContent).not.toContain("chunk-1");
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["rows", (finish) => finish.resolve(detailsPage(["stale-model"], { totalItems: 3, totalPages: 3 }))],
+    ["HTTP failure", (finish) => finish.resolve({ ok: false, status: 500, json: vi.fn() })],
+    ["abort rejection", (finish) => finish.reject(new DOMException("Aborted", "AbortError"))],
+  ])("ignores late %s from an aborted chunk and ends its loop", async (_kind, complete) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const finish = {};
+    let obsoleteSignal;
+    const fetchMock = stubRoutes({ details: (url, { signal }) => {
+      if (url.includes("pageSize=20")) return detailsPage(["initial-model"]);
+      if (pageOf(url) === 2 && !obsoleteSignal) {
+        obsoleteSignal = signal;
+        return new Promise((resolve, reject) => Object.assign(finish, { resolve, reject }));
+      }
+      return detailsPage([`new-chunk-${pageOf(url)}`], { totalItems: 2, totalPages: 2 });
+    } });
+    await mount();
+    await settle(() => expect(container.textContent).toContain("initial-model"));
+    await clickButton("All rows");
+    await settle(() => expect(obsoleteSignal).toBeDefined());
+    await mount(RequestDetailsTab, { resetNonce: 1 });
+    await settle(() => expect(container.textContent).toContain("new-chunk-2"));
+    expect(obsoleteSignal.aborted).toBe(true);
+    await act(async () => complete(finish));
+
+    expect(container.textContent).not.toContain("stale-model");
+    expect(alertText()).toBeUndefined();
+    expect(logError).not.toHaveBeenCalled();
+    expect(callsTo(fetchMock, "/api/usage/request-details").some(([url]) => pageOf(url) === 3)).toBe(false);
   });
 
   it("renders the observability callout with a settings link when observability is disabled", async () => {

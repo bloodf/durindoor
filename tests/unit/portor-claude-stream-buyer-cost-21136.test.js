@@ -22,8 +22,18 @@ const frame = (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}`;
 
 async function relay(input) {
   const completed = vi.fn();
-  const transform = createPassthroughStreamWithLogger("anthropic-compatible", null, null, "claude-sonnet-5", "conn-1",
-    { messages: [{ role: "user", content: "hi" }] }, completed, null, FORMATS.CLAUDE, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  const transform = createPassthroughStreamWithLogger({
+    provider: "anthropic-compatible",
+    reqLogger: null,
+    toolNameMap: null,
+    model: "claude-sonnet-5",
+    connectionId: "conn-1",
+    body: { messages: [{ role: "user", content: "hi" }] },
+    onStreamComplete: completed,
+    apiKey: null,
+    targetFormat: FORMATS.CLAUDE,
+    runtime: chatCoreRuntime
+  });
   const encoder = new TextEncoder();
   // Split inside the field name so the omission cannot depend on chunk boundaries.
   const splitAt = input.indexOf("buyer_cost_micro") + "buyer_cost".length;
@@ -65,7 +75,7 @@ describe("OmniRoute #21136 - native Claude stream omits the provider's buyer cos
   it("leaves a message_delta without the field byte-identical", async () => {
     const plain = { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } };
     const line = `data:${JSON.stringify(plain)}`;
-    const transform = createPassthroughStreamWithLogger("anthropic-compatible", null, null, "claude-sonnet-5", "conn-1", { messages: [] }, null, null, FORMATS.CLAUDE, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({ provider: "anthropic-compatible", reqLogger: null, toolNameMap: null, model: "claude-sonnet-5", connectionId: "conn-1", body: { messages: [] }, onStreamComplete: null, apiKey: null, targetFormat: FORMATS.CLAUDE, runtime: chatCoreRuntime });
     const input = `${line}\n\n${frame(STOP)}\n\n`;
     const wire = await new Response(new Response(input).body.pipeThrough(transform)).text();
     expect(wire).toContain(JSON.stringify(plain));

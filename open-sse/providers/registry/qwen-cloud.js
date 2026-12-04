@@ -1,5 +1,33 @@
 import { QWEN_CLOUD_DEFAULT_REGION, QWEN_CLOUD_REGION_CHAT_URLS } from "../../config/qwenCloud.js";
 
+/**
+ * Native DashScope media rows of this identity. They are served by the
+ * adapters in IMAGE_ADAPTERS and VIDEO_GENERATION_ADAPTERS on this identity's
+ * own fixed regional origin, never through the chat transport above. Sibling
+ * identities list some of the same ids, so the identity comes from the
+ * request's own provider prefix, never from a bare model id; these rows stay
+ * behind the existing chat rows.
+ */
+const imageModels = [
+  ["wan2.7-image-pro", "Wan 2.7 Image Pro"],
+  ["wan2.7-image", "Wan 2.7 Image"],
+  ["qwen-image-3.0-pro", "Qwen Image 3.0 Pro"],
+  ["qwen-image-2.0-pro-2026-06-22", "Qwen Image 2.0 Pro (2026-06-22)"],
+  ["qwen-image-2.0-2026-03-03", "Qwen Image 2.0 (2026-03-03)"],
+  ["z-image-turbo", "Z-Image Turbo"],
+].map(([id, name]) => ({ id, name, kind: "image" }));
+
+const videoModels = [
+  ["happyhorse-1.1-i2v", "HappyHorse 1.1 I2V"],
+  ["happyhorse-1.1-t2v", "HappyHorse 1.1 T2V"],
+  ["happyhorse-1.1-r2v", "HappyHorse 1.1 R2V"],
+  ["happyhorse-1.0-video-edit", "HappyHorse 1.0 Video Edit"],
+  ["wan2.7-t2v", "Wan 2.7 T2V"],
+  ["wan2.7-i2v", "Wan 2.7 I2V"],
+  ["wan2.7-r2v-2026-06-12", "Wan 2.7 R2V (2026-06-12)"],
+  ["wan2.7-videoedit", "Wan 2.7 Video Edit"],
+].map(([id, name]) => ({ id, name, kind: "video" }));
+
 export default {
   id: "qwen-cloud",
   alias: "qwc",
@@ -47,8 +75,10 @@ export default {
     { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
     { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" },
     { id: "kimi-k2.7-code", name: "Kimi K2.7 Code" },
+    ...imageModels,
+    ...videoModels,
   ],
   modelsFetcher: { url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", type: "openai" },
   passthroughModels: true,
-  serviceKinds: ["llm"],
+  serviceKinds: ["llm", "image", "video"],
 };

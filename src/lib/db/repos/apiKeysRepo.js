@@ -16,6 +16,18 @@ import { getCommittedTokenCount } from "../helpers/committedTokens.js";
  */
 import { isBoolean, isNumber, isObject, isString } from "../../../shared/utils/typeChecks.js";
 
+/**
+ * Prefix of the opaque sentinel stored as an Entra shadow key's `key`. It is
+ * not a credential: the shadow is reachable only through a verified Entra
+ * principal, so validation and rotation refuse it. Lookups by key still
+ * resolve it for downstream policy.
+ */
+export const ENTRA_SHADOW_KEY_PREFIX = "entra:";
+
+export function isEntraShadowKey(value) {
+  return isString(value) && value.startsWith(ENTRA_SHADOW_KEY_PREFIX);
+}
+
 // Invalid input must never silently remove a key's combo restriction.
 function validateAllowedCombos(value) {
   if (!Array.isArray(value) || value.some((item) => !isString(item))) {
@@ -205,8 +217,11 @@ export async function updateApiKey(id, data, now = Date.now()) {
 
 export async function validateApiKey(key, now = Date.now()) {
   const db = await getAdapter();
-  const row = db.get(`SELECT isActive, expiresAt FROM apiKeys WHERE key = ?`, [key]);
+  const row = db.get(`SELECT key, isActive, expiresAt FROM apiKeys WHERE key = ?`, [key]);
   if (!row) return false;
+  // Judge the stored row, not the input: the bind boundary strips NUL, so an
+  // input like "en\0tra:..." still resolves the shadow row here.
+  if (isEntraShadowKey(row.key)) return false;
   if (!(row.isActive === 1 || row.isActive === true)) return false;
   return !isApiKeyExpired(row.expiresAt, now);
 }
@@ -282,6 +297,13 @@ export async function rotateApiKey(id, machineId) {
   db.transaction(() => {
     const row = db.get(`SELECT key FROM apiKeys WHERE id = ?`, [id]);
     if (!row) {
+      outcome = { status: "not_found" };
+      return;
+    }
+    // An Entra shadow holds an opaque sentinel, not a secret. Rotating it would
+    // turn a principal-only key into a usable static key, so refuse it before
+    // any secret is generated. Reported as not found: there is no rotatable key.
+    if (isEntraShadowKey(row.key) || db.get(`SELECT 1 AS bound FROM entraPrincipals WHERE shadowApiKeyId = ?`, [id])) {
       outcome = { status: "not_found" };
       return;
     }

@@ -37,3 +37,18 @@ The request uses the selected connection's OAuth access token, refreshed before 
 
 Usage records one video per success, with unknown cost. Spending limits return 402 and mark only the selected connection. A job whose outcome is unknown after the submit is recorded once and is never retried on another account, model or combo member.
 
+
+## Speech and transcription
+
+| Kind | Endpoint | Model |
+| --- | --- | --- |
+| Speech | `POST /v1/audio/speech` | `gb/grok-tts` (also `grok-cli/grok-tts`) |
+| Transcription | `POST /v1/audio/transcriptions` | `gb/grok-voice-transcribe-2.0` |
+
+Speech sends one JSON request to `https://api.x.ai/v1/tts` with `text`, `voice_id` (default `eve`), `language` (default `auto`), `output_format.codec` and an optional `speed` from 0.7 to 1.5. `response_format` picks the codec: `mp3` (the default), `wav`, `pcm`, `mulaw` or `alaw`. Text is limited to 256 KiB and the audio to 50 MiB; one request waits at most 2 minutes.
+
+Transcription sends one multipart request to `https://api.x.ai/v1/stt` with the model and the file (at most 25 MiB). Optional native fields: `language`, `diarize`, `multichannel`, `channels`, `sample_rate`, `audio_format`, `format` and `filler_words`. `response_format` is `json`, `verbose_json` or `text`; one request waits at most 5 minutes. Translations are not available.
+
+Both use the selected connection's OAuth access token, refreshed before dispatch, with the Grok CLI identity headers and `X-XAI-Token-Auth: xai-grok-cli`. An API key is never used in its place, an expired token is refused with 401 before anything is sent, a 401 after the send is not resent, redirects are refused and only `https://api.x.ai` receives the token. The `xai` API-key provider keeps its own voice path.
+
+Usage counts input characters for speech and audio seconds when reported for transcription; cost is unknown. A request whose outcome is unknown after the send is recorded once on the selected connection and is never retried on another account, model or combo member. Error messages never echo the token or the provider's text.

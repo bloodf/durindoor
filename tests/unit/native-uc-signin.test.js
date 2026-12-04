@@ -1,10 +1,10 @@
-// UC (uncensored.com) consumer email sign-in and scoped Clerk sessions, staged
-// and unregistered (#1241, #2034). Closed mocks only: every Clerk call goes
-// through a synthetic transport that fails the test on an unexpected request,
-// every email, code, cookie and JWT is synthetic, and no browser, mailbox or
-// network is involved. Wire shapes follow OmniRoute c71f0065
-// (executors/uc/emailLogin.ts, clerkAuth.ts, credentials.ts, constants.ts).
-// Passing here says nothing about the live service.
+// UC (uncensored.com) consumer email sign-in and scoped Clerk sessions
+// (#1241, #2034), registered by register-wave3-uc-signin. Closed mocks only:
+// every Clerk call goes through a synthetic transport that fails the test on an
+// unexpected request, every email, code, cookie and JWT is synthetic, and no
+// browser, mailbox or network is involved. Wire shapes follow OmniRoute
+// c71f0065 (executors/uc/emailLogin.ts, clerkAuth.ts, credentials.ts,
+// constants.ts). Passing here says nothing about the live service.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -579,8 +579,8 @@ describe("helpers and staging", () => {
     expect(buildUcConnectionMetadata({ ...base, clientCookie: null })).toBeNull();
   });
 
-  it("records the registration contract without wiring it", () => {
-    expect(REGISTRATION).toMatchObject({ issue: "#1241", status: "staged-unregistered", source: { commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" } });
+  it("records the registration contract and its registration", () => {
+    expect(REGISTRATION).toMatchObject({ issue: "#1241", status: "registered", registeredBy: "register-wave3-uc-signin", source: { commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad" } });
     expect(REGISTRATION.endpoints.host).toBe(CLERK);
     expect(REGISTRATION.optIn.env).toBe("DURINDOOR_UC_CONSUMER_SIGNIN=1");
     expect(Object.keys(REGISTRATION.metadata.fields).sort()).toEqual([...UC_SIGNIN_METADATA_KEYS].sort());

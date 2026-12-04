@@ -1,4 +1,4 @@
-// Shared transport for the staged UC Direct image and video adapters: one
+// Shared transport for the registered UC Direct image and video adapters: one
 // bounded, abortable fetch to the fixed UC Direct origin, manual redirect
 // refusal, bounded body reads, refused-answer mapping that never quotes the
 // upstream body, result URL checks, and accepted-job accounting. Source

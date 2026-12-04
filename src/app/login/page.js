@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { safeNextPath } from "@/lib/auth/safeNextPath";
+import { post } from "../../shared/utils/api.js";
 import { isBrowser } from "../../shared/utils/typeChecks.js";
 import { LoginView } from "./LoginView.js";
 
@@ -71,6 +72,7 @@ export default function LoginPage() {
       const baseUrl = isBrowser() ? window.location.origin : "";
       const redirectPath = safeNextPath(new URLSearchParams(window.location.search).get("next"));
       try {
+        // Raw fetch: the 5s abort covers headers only. api.get cannot clear it before reading the body.
         const res = await fetch(`${baseUrl}/api/auth/status`, { signal: controller.signal });
         clearTimeout(timeoutId);
         const data = await res.json();
@@ -103,14 +105,17 @@ export default function LoginPage() {
     }
     setLoading(true);
     try {
+      /** JSON transport for both passkey steps. Empty or malformed bodies reject on every status. */
       const request = async (path, body) => {
-        const res = await fetch(`/api/auth/passkey/login/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const data = await res.json();
-        if (!res.ok) {
+        try {
+          return await post(`/api/auth/passkey/login/${path}`, body, { strictJson: true, parseEmptyJson: true });
+        } catch (err) {
+          // Network and parse failures carry no HTTP status.
+          if (err?.status === undefined) throw err;
+          const data = err.body;
           if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
           throw new Error(data.error || "Passkey sign-in failed. Please try again.");
         }
-        return data;
       };
       const optionsJSON = await request("options", {});
       const response = await passkeyCeremony.startAuthentication({ optionsJSON });
@@ -127,6 +132,9 @@ export default function LoginPage() {
     } finally { setLoading(false); }
   };
 
+  // The login, MFA and password-change posts stay on raw fetch. On a rejected status, a non-JSON body
+  // keeps the fixed field error while a literal JSON null reports a generic failure; api.post returns
+  // null for both.
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);

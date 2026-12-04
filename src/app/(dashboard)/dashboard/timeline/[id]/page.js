@@ -77,16 +77,21 @@ export default function TimelineDetailPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/timeline/${encodeURIComponent(id)}`, { cache: "no-store" });
-        if (res.status === 404) {
-          if (!cancelled) setError("Trace not found");
-          return;
-        }
-        if (!res.ok) throw new Error("Failed to load trace");
-        const body = await res.json();
+        // Bare read. A success body must parse, including an empty 204/205;
+        // an HTTP failure is labelled by status without reading its body.
+        const body = await get(`/api/timeline/${encodeURIComponent(id)}`, {
+          cache: "no-store",
+          defaultHeaders: false,
+          parseEmptyJson: true,
+          strictSuccessJson: true,
+          skipErrorBody: true,
+        });
         if (!cancelled) setRow(body);
       } catch (err) {
-        if (!cancelled) setError(err?.message || "Failed to load trace");
+        if (cancelled) return;
+        // The client sets status only on HTTP failures; network and parse errors keep their message.
+        if (err?.status === undefined) setError(err?.message || "Failed to load trace");
+        else setError(err.status === 404 ? "Trace not found" : "Failed to load trace");
       }
     })();
     return () => { cancelled = true; };

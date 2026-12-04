@@ -12,7 +12,7 @@
  * Treat them as local lifecycle events: the cooldown / fallback accrual must
  * skip them. Genuine upstream failures (5xx/429/401) still count.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 export function isLocalStreamLifecycleError(error) {
   if (!error) return false;
   const name = isString(error?.name) ? error.name : "";

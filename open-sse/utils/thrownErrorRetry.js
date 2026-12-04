@@ -1,6 +1,6 @@
 // OmniRoute #20416: decide whether an error thrown while dispatching upstream is
 // worth another send. A programming error throws the same way every time.
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 const NETWORK_ERROR_CODES = new Set([
   "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "EHOSTUNREACH",

@@ -27,7 +27,7 @@ import {
 "./minimaxThinkingStream.js";
 
 import { SSE_DONE, SSE_HEADERS, SSE_HEADERS_NO_BUFFER } from "./sseConstants.js";
-import { isBoolean, isFunction, isNumber, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isNumber, isObject, isRecord, isString } from "./typeChecks.js";
 import { credentialErrorSecrets } from "./error.js";
 import { STREAM_MODE, sharedEncoder, sseLineData, startsSplitData } from "./streamStages/shared.js";
 import { processPassthroughLine, flushPassthroughStream } from "./streamStages/passthrough.js";

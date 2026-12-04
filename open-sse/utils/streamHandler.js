@@ -7,7 +7,7 @@ import { createSseFrameDispatcher } from "./sseFrames.js";
 import { colorStreamStatus } from "./streamStatusColor.js";
 
 // Get HH:MM:SS timestamp
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 function getTimeString() {
   return new Date().toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }

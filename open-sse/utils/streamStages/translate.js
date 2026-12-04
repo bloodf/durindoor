@@ -10,7 +10,7 @@ import { restoreOpenAIToolNames } from "../../translator/concerns/toolCall.js";
 import { OPENAI_FINISH } from "../../translator/schema/finishReasons.js";
 import { normalizeArrayContentChunk } from "../arrayContentDelta.js";
 import { SSE_COMMENT_KEEPALIVE } from "../sseConstants.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../typeChecks.js";
 import { extractStreamErrorPayload } from "../streamLifecycle.js";
 import { getResponsesEventError } from "../error.js";
 import {

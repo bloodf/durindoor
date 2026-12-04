@@ -10,7 +10,7 @@
  * Ported from OmniRoute (cheaper-inference/OmniRoute, MIT)
  * `open-sse/translator/cloudflarePlaygroundConversation.ts`, PR #18313.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export const CF_MAX_MESSAGE_CHARS = 5800;
 export const CF_MAX_USER_MESSAGES = 10;

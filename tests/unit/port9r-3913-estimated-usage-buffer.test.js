@@ -31,7 +31,7 @@ describe("9router #3913 (c8db1f558922) - the client context buffer stays out of 
 
   it("records a passthrough estimate unbuffered and sends the client one buffer", async () => {
     let recorded = null;
-    const out = await run(createPassthroughStreamWithLogger("openai", null, null, "gpt-x", "c1", body, (_content, usage) => { recorded = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    const out = await run(createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-x", connectionId: "c1", body, onStreamComplete: (_content, usage) => { recorded = usage; }, runtime: chatCoreRuntime }));
     const client = events(out).filter((event) => event.usage).at(-1).usage;
 
     expect(recorded.estimated).toBe(true);
@@ -41,7 +41,7 @@ describe("9router #3913 (c8db1f558922) - the client context buffer stays out of 
 
   it("records the unbuffered estimate for a translated Claude client stream", async () => {
     let recorded = null;
-    await run(createSSETransformStreamWithLogger("openai", "claude", "openai", null, null, "gpt-x", "c1", body, (_content, usage) => { recorded = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    await run(createSSETransformStreamWithLogger({ targetFormat: "openai", sourceFormat: "claude", provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-x", connectionId: "c1", body, onStreamComplete: (_content, usage) => { recorded = usage; }, runtime: chatCoreRuntime }));
 
     expect(recorded.estimated).toBe(true);
     expect(recorded.input_tokens).toBe(estimateInputTokens(body));

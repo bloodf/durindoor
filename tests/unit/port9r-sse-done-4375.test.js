@@ -16,7 +16,7 @@ async function run(chunks, source, target, provider, model) {
       controller.close();
     },
   });
-  const reader = input.pipeThrough(createSSETransformStreamWithLogger(target, source, provider, null, null, model, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime)).getReader();
+  const reader = input.pipeThrough(createSSETransformStreamWithLogger({ targetFormat: target, sourceFormat: source, provider, reqLogger: null, toolNameMap: null, model, runtime: chatCoreRuntime })).getReader();
   const decoder = new TextDecoder();
   let text = "";
   for (;;) {

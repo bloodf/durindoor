@@ -1,5 +1,5 @@
 import { ROLE, CLAUDE_BLOCK } from "../schema/index.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 // Compressors can leave whitespace at the end of a Claude assistant prefill,
 // which Anthropic rejects. Preserve earlier text and non-text blocks verbatim.

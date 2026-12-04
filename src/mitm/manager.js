@@ -1,4 +1,7 @@
-const { isNumber, isString } = require("../shared/utils/typeChecks.cjs");
+/**
+ * Executable bare-Node CommonJS lifecycle boundary (require/module.exports).
+ * Helpers own journals and adapters; this module owns locking and rollback order.
+ */
 const { execFile, execFileSync, spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
@@ -52,22 +55,6 @@ const {
 const { publishLaunchAuthorization } = require("./launchGate");
 const { ensureWindowsPrivateDirectorySync } = require("./windowsAcl");
 const { getProcessStartIdentity } = require("./processIdentity");
-
-const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
-
-async function resolveMitmRouterBaseUrl() {
-  if (!_getSettings) return DEFAULT_MITM_ROUTER_BASE;
-  try {
-    const s = await _getSettings();
-    const raw = s && s.mitmRouterBaseUrl != null ? String(s.mitmRouterBaseUrl).trim() : "";
-    if (!raw) return DEFAULT_MITM_ROUTER_BASE;
-    const u = new URL(raw);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return DEFAULT_MITM_ROUTER_BASE;
-    return raw.replace(/\/+$/, "");
-  } catch {
-    return DEFAULT_MITM_ROUTER_BASE;
-  }
-}
 
 const MITM_PORT = 443;
 const MITM_INTERNAL_PORT = IS_WIN ? MITM_PORT : MITM_NODE_PORT;
@@ -192,228 +179,56 @@ function isProcessAlive(pid) {
   }
 }
 
-function parsePidRecord(raw) {
-  const value = String(raw || "").trim();
-  if (/^[1-9]\d*$/.test(value)) {
-    const pid = Number(value);
-    return { version: 0, pid, launcherPid: pid, nonce: null, state: "legacy" };
-  }
-  try {
-    const parsed = JSON.parse(value);
-    if (parsed?.version !== 1) return null;
-    if (!Number.isSafeInteger(parsed?.pid) || parsed.pid <= 0) return null;
-    if (!Number.isSafeInteger(parsed?.launcherPid) || parsed.launcherPid <= 0) return null;
-    if (!isString(parsed?.nonce) || !/^[a-f0-9]{48}$/.test(parsed.nonce)) return null;
-    if (parsed.state !== "starting" && parsed.state !== "running") return null;
-    if (!isString(parsed.launcherStart) || parsed.launcherStart.length < 3 || parsed.launcherStart.length > 200) return null;
-    if (parsed.processStart != null && (
-    !isString(parsed.processStart) || parsed.processStart.length < 3 || parsed.processStart.length > 200)) return null;
-    return {
-      version: 1,
-      pid: parsed.pid,
-      launcherPid: parsed.launcherPid,
-      nonce: parsed.nonce,
-      state: parsed.state,
-      launcherStart: parsed.launcherStart,
-      processStart: parsed.processStart || (parsed.pid === parsed.launcherPid ? parsed.launcherStart : null)
-    };
-  } catch {
-    return null;
-  }
-}
-
-function serializePidRecord(record) {
-  return `${JSON.stringify({
-    version: 1,
-    pid: record.pid,
-    launcherPid: record.launcherPid,
-    nonce: record.nonce,
-    state: record.state,
-    launcherStart: record.launcherStart,
-    processStart: record.processStart || (record.pid === record.launcherPid ? record.launcherStart : null)
-  })}\n`;
-}
-
-function fsyncParentDirectory(filePath) {
-  if (process.platform === "win32") return;
-  let fd;
-  try {
-    fd = fs.openSync(path.dirname(filePath), "r");
-    fs.fsyncSync(fd);
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
-}
-
-function readPidRecord() {
-  const snapshot = readFileSnapshot(PID_FILE);
-  return { snapshot, record: parsePidRecord(snapshot.raw) };
-}
-
-function pidRecordsMatch(actual, expected) {
-  if (!actual || !expected) return false;
-  if (actual.pid !== expected.pid) return false;
-  if (expected.nonce != null && actual.nonce !== expected.nonce) return false;
-  if (expected.launcherStart != null && actual.launcherStart !== expected.launcherStart) return false;
-  if (expected.processStart != null && actual.processStart !== expected.processStart) return false;
-  return true;
-}
-
-function removePidFileIfMatches(expectedRecord) {
-  try {
-    const { snapshot, record } = readPidRecord();
-    if (!pidRecordsMatch(record, expectedRecord)) return false;
-    return removeFileIfUnchanged(PID_FILE, snapshot);
-  } catch (error) {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  }
-}
-
-function replacePidFileIfMatches(expectedRecord, nextRecord) {
-  const { snapshot, record } = readPidRecord();
-  if (!pidRecordsMatch(record, expectedRecord)) return false;
-
-  const tempPath = `${PID_FILE}.${process.pid}.${crypto.randomBytes(8).toString("hex")}.tmp`;
-  let fd;
-  try {
-    fd = fs.openSync(tempPath, "wx", 0o600);
-    fs.writeFileSync(fd, serializePidRecord(nextRecord));
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = undefined;
-    if (process.platform !== "win32") fs.chmodSync(tempPath, 0o600);
-    if (!replaceFileIfUnchanged(PID_FILE, snapshot, tempPath)) return false;
-    fsyncParentDirectory(PID_FILE);
-    return true;
-  } finally {
-    if (fd !== undefined) {
-      try {fs.closeSync(fd);} catch {/* preserve the publication result */}
-    }
-    try {fs.unlinkSync(tempPath);} catch {/* published or absent */}
-  }
-}
-
-function writeInitialPidRecord(record) {
-  fs.mkdirSync(MITM_DIR, { recursive: true, mode: 0o700 });
-  if (process.platform !== "win32") fs.chmodSync(MITM_DIR, 0o700);
-  const fd = fs.openSync(PID_FILE, "wx", 0o600);
-  try {
-    fs.writeFileSync(fd, serializePidRecord(record));
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  if (process.platform !== "win32") fs.chmodSync(PID_FILE, 0o600);
-  fsyncParentDirectory(PID_FILE);
-}
-
-function currentRedirectOwner() {
-  return IS_WIN ?
-  { kind: "sid", value: requireWindowsSid() } :
-  { kind: "uid", value: String(requireNumericUid()) };
-}
-
-function parseRedirectJournal(raw) {
-  try {
-    const value = JSON.parse(String(raw || ""));
-    if (value?.version !== 1) return null;
-    if (!["installing", "installed", "uncertain"].includes(value.state)) return null;
-    if (value.ownerKind !== "uid" && value.ownerKind !== "sid") return null;
-    if (!isString(value.ownerValue) || value.ownerValue.length < 1 || value.ownerValue.length > 200) return null;
-    if (!/^[a-f0-9]{48}$/.test(value.nonce || "")) return null;
-    if (value.publicPort !== MITM_PORT || value.internalPort !== MITM_INTERNAL_PORT) return null;
-    return value;
-  } catch {
-    return null;
-  }
-}
-
-function serializeRedirectJournal(record) {
-  return `${JSON.stringify(record)}\n`;
-}
-
-function readRedirectJournal() {
-  const snapshot = readFileSnapshot(REDIRECT_JOURNAL_FILE);
-  return { snapshot, record: parseRedirectJournal(snapshot.raw) };
-}
-
-function assertRedirectJournalOwner(record) {
-  if (!record) return;
-  const owner = currentRedirectOwner();
-  if (record.ownerKind !== owner.kind || record.ownerValue !== owner.value) {
-    throw new Error("MITM redirect journal belongs to a different OS identity");
-  }
-}
-
-function createRedirectJournal() {
-  fs.mkdirSync(GLOBAL_MITM_STATE_DIR, { recursive: true, mode: 0o700 });
-  const directoryStat = fs.lstatSync(GLOBAL_MITM_STATE_DIR);
-  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
-    throw new Error(`Unsafe global MITM state directory: ${GLOBAL_MITM_STATE_DIR}`);
-  }
-  if (process.platform !== "win32") {
-    const uid = requireNumericUid();
-    if (isNumber(directoryStat.uid) && directoryStat.uid !== uid) {
-      throw new Error("Global MITM state directory belongs to a different user");
-    }
-    fs.chmodSync(GLOBAL_MITM_STATE_DIR, 0o700);
-  } else {
-    ensureWindowsPrivateDirectorySync(GLOBAL_MITM_STATE_DIR);
-  }
-  const owner = currentRedirectOwner();
-  const record = {
-    version: 1,
-    state: "installing",
-    ownerKind: owner.kind,
-    ownerValue: owner.value,
-    publicPort: MITM_PORT,
-    internalPort: MITM_INTERNAL_PORT,
-    nonce: crypto.randomBytes(24).toString("hex")
-  };
-  const fd = fs.openSync(REDIRECT_JOURNAL_FILE, "wx", 0o600);
-  try {
-    fs.writeFileSync(fd, serializeRedirectJournal(record));
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  if (process.platform !== "win32") fs.chmodSync(REDIRECT_JOURNAL_FILE, 0o600);
-  fsyncParentDirectory(REDIRECT_JOURNAL_FILE);
-  return record;
-}
-
-function replaceRedirectJournalIfMatches(expectedRecord, nextRecord) {
-  const { snapshot, record } = readRedirectJournal();
-  if (!record || record.nonce !== expectedRecord.nonce) return false;
-  const tempPath = `${REDIRECT_JOURNAL_FILE}.${process.pid}.${crypto.randomBytes(8).toString("hex")}.tmp`;
-  let fd;
-  try {
-    fd = fs.openSync(tempPath, "wx", 0o600);
-    fs.writeFileSync(fd, serializeRedirectJournal(nextRecord));
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = undefined;
-    if (!replaceFileIfUnchanged(REDIRECT_JOURNAL_FILE, snapshot, tempPath)) return false;
-    fsyncParentDirectory(REDIRECT_JOURNAL_FILE);
-    return true;
-  } finally {
-    if (fd !== undefined) try {fs.closeSync(fd);} catch {/* preserve result */}
-    try {fs.unlinkSync(tempPath);} catch {/* published or absent */}
-  }
-}
-
-function removeRedirectJournalSnapshot(snapshot, record) {
-  const removed = record ?
-  (() => {
-    const current = readRedirectJournal();
-    if (!current.record || current.record.nonce !== record.nonce) return false;
-    return removeFileIfUnchanged(REDIRECT_JOURNAL_FILE, current.snapshot);
-  })() :
-  removeFileIfUnchanged(REDIRECT_JOURNAL_FILE, snapshot);
-  if (removed) fsyncParentDirectory(REDIRECT_JOURNAL_FILE);
-  return removed;
-}
+// Factories are per manager load: no helper may capture a previous harness's hooks.
+const { createPidJournal } = require("./pidJournal");
+const { createRedirectJournalStore } = require("./redirectJournal");
+const { createHealthProbe } = require("./healthProbe");
+const { createSettingsAdapter } = require("./settingsAdapter");
+const { createTrustRotation } = require("./trustRotation");
+const journalDependencies = {
+  fs, path, crypto,
+  platform: () => process.platform,
+  processPid: () => process.pid,
+  readFileSnapshot: (...args) => readFileSnapshot(...args),
+  replaceFileIfUnchanged: (...args) => replaceFileIfUnchanged(...args),
+  removeFileIfUnchanged: (...args) => removeFileIfUnchanged(...args)
+};
+const {
+  fsyncParentDirectory, readPidRecord, removePidFileIfMatches, replacePidFileIfMatches, writeInitialPidRecord
+} = createPidJournal({ ...journalDependencies, MITM_DIR, PID_FILE });
+const {
+  readRedirectJournal, assertRedirectJournalOwner, createRedirectJournal,
+  replaceRedirectJournalIfMatches, removeRedirectJournalSnapshot
+} = createRedirectJournalStore({
+  ...journalDependencies,
+  stateDir: GLOBAL_MITM_STATE_DIR, journalFile: REDIRECT_JOURNAL_FILE,
+  publicPort: MITM_PORT, internalPort: MITM_INTERNAL_PORT,
+  requireNumericUid: () => requireNumericUid(),
+  requireWindowsSid: () => requireWindowsSid(),
+  ensureWindowsPrivateDirectorySync: (...args) => ensureWindowsPrivateDirectorySync(...args),
+  fsyncParentDirectory: (...args) => fsyncParentDirectory(...args)
+});
+const { checkLoopbackPortFree, pollMitmHealth, bindAuthenticatedProcessIdentity } = createHealthProbe({
+  net, https, crypto, publicPort: MITM_PORT, internalPort: MITM_INTERNAL_PORT,
+  getProcessStartIdentity: (pid) => getProcessStartIdentity(pid)
+});
+const settingsAdapter = createSettingsAdapter({
+  err: (message) => err(message),
+  getCachedPassword: () => getCachedPassword(),
+  setCachedPassword: (password) => setCachedPassword(password)
+});
+const {
+  initDbHooks, saveMitmSettings, clearEncryptedPassword, loadEncryptedPassword,
+  getInMemoryPassword, saveDnsToolState, loadDnsToolState, resolveMitmRouterBaseUrl
+} = settingsAdapter;
+const { cleanupPendingTrustRotations, publishTrustRotationJournal } = createTrustRotation({
+  fs, path, platform: process.platform, MITM_DIR,
+  getInMemoryPassword: (...args) => getInMemoryPassword(...args),
+  uninstallCert: (...args) => uninstallCert(...args),
+  fsyncParentDirectory: (...args) => fsyncParentDirectory(...args),
+  readFileSnapshot: (...args) => readFileSnapshot(...args),
+  removeFileIfUnchanged: (...args) => removeFileIfUnchanged(...args)
+});
 
 const startGate = createStartGate({
   acquire: () => acquireSocketLock({ port: MITM_START_LOCK_PORT }),
@@ -560,76 +375,6 @@ async function throwAfterRollback(primaryError, rollbackOptions) {
   throw primaryError;
 }
 
-let _getSettings = null;
-let _updateSettings = null;
-
-function initDbHooks(getSettingsFn, updateSettingsFn) {
-  _getSettings = getSettingsFn;
-  _updateSettings = updateSettingsFn;
-}
-
-async function saveMitmSettings(enabled) {
-  if (!_updateSettings) return;
-  try {
-    await _updateSettings({ mitmEnabled: enabled, mitmSudoEncrypted: null });
-  } catch (e) {
-    err(`Failed to save settings: ${e.message}`);
-    throw e;
-  }
-}
-
-async function clearEncryptedPassword() {
-  if (!_updateSettings) return;
-  try {
-    await _updateSettings({ mitmSudoEncrypted: null });
-  } catch (e) {
-    err(`Failed to clear legacy stored sudo credential: ${e.message}`);
-    throw e;
-  }
-}
-
-async function loadEncryptedPassword() {
-  if (!_getSettings) return null;
-  try {
-    const settings = await _getSettings();
-    if (settings.mitmSudoEncrypted) {
-      if (!_updateSettings) throw new Error("Settings writer unavailable for legacy sudo credential purge");
-      await _updateSettings({ mitmSudoEncrypted: null });
-    }
-    return null;
-  } catch (error) {
-    err(`Failed to purge legacy stored sudo credential: ${error.message}`);
-    throw error;
-  }
-}
-
-async function getInMemoryPassword(provided = null) {
-  await loadEncryptedPassword();
-  return provided || getCachedPassword() || null;
-}
-
-async function saveDnsToolState(tool, enabled) {
-  if (!_updateSettings || !_getSettings) return;
-  try {
-    const s = await _getSettings();
-    const next = { ...(s.dnsToolEnabled || {}), [tool]: enabled };
-    await _updateSettings({ dnsToolEnabled: next });
-  } catch (e) {
-    err(`Failed to save DNS state: ${e.message}`);
-    throw e;
-  }
-}
-
-async function loadDnsToolState() {
-  if (!_getSettings) return {};
-  try {
-    const s = await _getSettings();
-    return s.dnsToolEnabled || {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Re-apply DNS for tools previously enabled — called on app startup after MITM running.
  */
@@ -665,18 +410,6 @@ async function hasDnsPrivilege() {
   if (!isSudoPasswordRequired()) return true;
   const pwd = await getInMemoryPassword();
   return !!pwd;
-}
-
-function checkLoopbackPortFree(port) {
-  return new Promise((resolve) => {
-    const tester = net.createServer();
-    tester.once("error", (err) => {
-      if (err.code === "EADDRINUSE") resolve("in-use");else
-      resolve("no-permission");
-    });
-    tester.once("listening", () => {tester.close(() => resolve("free"));});
-    tester.listen(port, "127.0.0.1");
-  });
 }
 
 function checkPort443Free() {return checkLoopbackPortFree(MITM_PORT);}
@@ -797,91 +530,6 @@ async function killLeftoverMitm(sudoPassword, { preserveRedirectForRestart = mit
   serverProcessStart = null;
 }
 
-function pollMitmHealth(timeoutMs, port = MITM_PORT, expectedNonce = null) {
-  return new Promise((resolve) => {
-    const deadline = Date.now() + timeoutMs;
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    const check = () => {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        finish(null);
-        return;
-      }
-      let attemptComplete = false;
-      let wallTimer = null;
-      const challenge = expectedNonce ? crypto.randomBytes(32).toString("hex") : null;
-      const retry = () => {
-        if (attemptComplete || settled) return;
-        attemptComplete = true;
-        if (wallTimer) clearTimeout(wallTimer);
-        if (Date.now() < deadline) setTimeout(check, Math.min(100, Math.max(1, deadline - Date.now())));else
-        finish(null);
-      };
-      const req = https.request(
-        {
-          hostname: "127.0.0.1",
-          port,
-          path: "/_mitm_health",
-          method: "GET",
-          rejectUnauthorized: false,
-          headers: challenge ? { "x-durindoor-mitm-challenge": challenge } : {}
-        },
-        (res) => {
-          let body = "";
-          res.on("data", (d) => {
-            body += d;
-            if (body.length > 4096) req.destroy(new Error("MITM health response too large"));
-          });
-          res.on("end", () => {
-            if (attemptComplete || settled) return;
-            attemptComplete = true;
-            if (wallTimer) clearTimeout(wallTimer);
-            try {
-              const json = JSON.parse(body);
-              let proofMatches = expectedNonce == null;
-              if (expectedNonce != null && /^[a-f0-9]{64}$/.test(json.proof || "")) {
-                const expectedProof = crypto.createHmac("sha256", expectedNonce).update(challenge).digest("hex");
-                proofMatches = crypto.timingSafeEqual(Buffer.from(json.proof), Buffer.from(expectedProof));
-              }
-              finish(json.ok === true && proofMatches ?
-              { ok: true, pid: json.pid || null } :
-              null);
-            } catch {finish(null);}
-          });
-          res.on("error", retry);
-        }
-      );
-      req.setTimeout?.(Math.min(500, remaining), () => {
-        req.destroy?.(Object.assign(new Error("MITM health request timed out"), { code: "ETIMEDOUT" }));
-        retry();
-      });
-      req.on("error", retry);
-      wallTimer = setTimeout(() => {
-        req.destroy?.(Object.assign(new Error("MITM health attempt deadline exceeded"), { code: "ETIMEDOUT" }));
-        retry();
-      }, Math.min(500, remaining));
-      req.end();
-    };
-    check();
-  });
-}
-
-async function bindAuthenticatedProcessIdentity(pid, nonce, port = MITM_INTERNAL_PORT) {
-  const startIdentity = getProcessStartIdentity(pid);
-  if (!startIdentity) return null;
-  const confirmation = await pollMitmHealth(1500, port, nonce);
-  if (confirmation?.pid !== pid || getProcessStartIdentity(pid) !== startIdentity) return null;
-  return startIdentity;
-}
-
-/**
- * Get full MITM status including per-tool DNS status
- */
 async function getMitmStatus() {
   let running = false;
   let pid = null;
@@ -947,7 +595,7 @@ async function scheduleMitmRestart(apiKey) {
 
   try {
     if (generation !== mitmRestartGeneration) return;
-    const settings = _getSettings ? await _getSettings() : null;
+    const settings = settingsAdapter.getSettingsHook() ? await settingsAdapter.getSettingsHook()() : null;
     if (generation !== mitmRestartGeneration) return;
     if (settings && !settings.mitmEnabled) {
       log("MITM disabled, skipping restart");
@@ -1033,56 +681,6 @@ async function killPort443Owner(owner, sudoPassword) {
   await killProcess(owner.pid, true, sudoPassword, owner.startIdentity);
   await new Promise((r) => setTimeout(r, 800));
   if (isProcessAlive(owner.pid)) throw new Error(`Approved port owner ${owner.pid} remained alive after termination`);
-}
-
-async function cleanupPendingTrustRotations(sudoPassword, { replacementTrusted = false } = {}) {
-  if (!replacementTrusted) {
-    throw new Error("Refusing to remove previous Root CA trust before replacement trust is verified");
-  }
-  if (!fs.existsSync(MITM_DIR)) return;
-  const pending = fs.readdirSync(MITM_DIR).
-  filter((name) => /^\.rootCA\.previous\.[a-f0-9.]+\.crt$/.test(name));
-  for (const name of pending) {
-    const certPath = path.join(MITM_DIR, name);
-    const stat = fs.lstatSync(certPath);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error(`Unsafe pending Root CA trust journal: ${certPath}`);
-    }
-    const password = await getInMemoryPassword(sudoPassword);
-    await uninstallCert(password, certPath);
-    fs.unlinkSync(certPath);
-  }
-}
-
-function publishTrustRotationJournal(sourcePath, journalPath) {
-  const sourceStat = fs.lstatSync(sourcePath);
-  if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
-    throw new Error(`Unsafe Root CA certificate path: ${sourcePath}`);
-  }
-  const sourceFd = fs.openSync(sourcePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-  let journalFd;
-  try {
-    const openedStat = fs.fstatSync(sourceFd);
-    if (!openedStat.isFile() ||
-    String(openedStat.dev) !== String(sourceStat.dev) ||
-    String(openedStat.ino) !== String(sourceStat.ino)) {
-      throw new Error("Root CA certificate changed while journaling trust rotation");
-    }
-    const bytes = fs.readFileSync(sourceFd);
-    journalFd = fs.openSync(journalPath, "wx", 0o600);
-    fs.writeFileSync(journalFd, bytes);
-    fs.fsyncSync(journalFd);
-    fs.closeSync(journalFd);
-    journalFd = undefined;
-    if (process.platform !== "win32") fs.chmodSync(journalPath, 0o600);
-    fsyncParentDirectory(journalPath);
-  } catch (error) {
-    if (journalFd !== undefined) try {fs.closeSync(journalFd);} catch {/* preserve error */}
-    try {fs.unlinkSync(journalPath);} catch {/* absent or cleanup failure */}
-    throw error;
-  } finally {
-    fs.closeSync(sourceFd);
-  }
 }
 
 async function mutatePortRedirect(action, sudoPassword, { allowExisting = true } = {}) {
@@ -1292,7 +890,7 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false, resta
               if (restartGeneration !== null && restartGeneration !== mitmRestartGeneration) {
                 throw new Error("MITM restart was cancelled");
               }
-              const settings = restartGeneration !== null && _getSettings ? await _getSettings() : null;
+              const settings = restartGeneration !== null && settingsAdapter.getSettingsHook() ? await settingsAdapter.getSettingsHook()() : null;
               if (restartGeneration !== null && (restartGeneration !== mitmRestartGeneration || settings && !settings.mitmEnabled)) {
                 throw new Error("MITM restart was cancelled");
               }
@@ -1701,7 +1299,7 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false, resta
     serverLaunchGatePath = null;
     startupComplete = true;
 
-    if (_updateSettings) await _updateSettings({ mitmCertInstalled: true }).catch(() => {});
+    if (settingsAdapter.getUpdateSettingsHook()) await settingsAdapter.getUpdateSettingsHook()({ mitmCertInstalled: true }).catch(() => {});
 
     log(`✅ Server healthy (PID: ${serverPid || health.pid})`);
 

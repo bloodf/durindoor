@@ -21,7 +21,7 @@ import { DEFAULT_IMAGE_MIME } from "../schema/index.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 
 /** Render a single tool call as a readable text line. */
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 function toolCallToText(name, input) {
   let argStr;
   try {

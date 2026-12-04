@@ -34,18 +34,22 @@ async function writeAndCollect(transform, chunks) {
 
 describe("Antigravity Recent Requests usage", () => {
   it("does not append OpenAI DONE sentinels for agy native passthrough streams", async () => {
-    const stream = createPassthroughStreamWithLogger(
-      "agy",
-      null,
-      null,
-      "gemini-3.1-flash-image",
-      "conn-1",
-      { request: { contents: [{ role: "user", parts: [{ text: "draw" }] }] } },
-      null,
-      null,
-      null, null, null, false, null,
-      chatCoreRuntime,
-    );
+    const stream = createPassthroughStreamWithLogger({
+      provider: "agy",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-3.1-flash-image",
+      connectionId: "conn-1",
+      body: { request: { contents: [{ role: "user", parts: [{ text: "draw" }] }] } },
+      onStreamComplete: null,
+      apiKey: null,
+      targetFormat: null,
+      onCoherentTerminal: null,
+      providerBody: null,
+      claudeCloaked: false,
+      credentials: null,
+      runtime: chatCoreRuntime
+    });
 
     const event = {
       response: {
@@ -68,20 +72,24 @@ describe("Antigravity Recent Requests usage", () => {
 
   it("finalizes native Antigravity usage when the final chunk arrives before stream close", async () => {
     let completed = null;
-    const stream = createPassthroughStreamWithLogger(
-      "antigravity",
-      null,
-      null,
-      "claude-opus-4-6-thinking",
-      "conn-1",
-      { request: { contents: [{ role: "user", parts: [{ text: "hello" }] }] } },
-      (content, usage) => {
+    const stream = createPassthroughStreamWithLogger({
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-opus-4-6-thinking",
+      connectionId: "conn-1",
+      body: { request: { contents: [{ role: "user", parts: [{ text: "hello" }] }] } },
+      onStreamComplete: (content, usage) => {
         completed = { content, usage };
       },
-      null,
-      null, null, null, false, null,
-      chatCoreRuntime,
-    );
+      apiKey: null,
+      targetFormat: null,
+      onCoherentTerminal: null,
+      providerBody: null,
+      claudeCloaked: false,
+      credentials: null,
+      runtime: chatCoreRuntime
+    });
 
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
@@ -120,22 +128,27 @@ describe("Antigravity Recent Requests usage", () => {
 
   it("finalizes translated Responses API Antigravity usage when the final chunk arrives before stream close", async () => {
     let completed = null;
-    const stream = createSSETransformStreamWithLogger(
-      FORMATS.ANTIGRAVITY,
-      FORMATS.OPENAI_RESPONSES,
-      "antigravity",
-      null,
-      null,
-      "gemini-pro-agent",
-      "conn-1",
-      { input: "hello", stream: true },
-      (content, usage) => {
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.ANTIGRAVITY,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-pro-agent",
+      connectionId: "conn-1",
+      body: { input: "hello", stream: true },
+      onStreamComplete: (content, usage) => {
         completed = { content, usage };
       },
-      null,
-      "off", null, null, null, false, false,
-      chatCoreRuntime,
-    );
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime: chatCoreRuntime
+    });
 
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
@@ -174,20 +187,24 @@ describe("Antigravity Recent Requests usage", () => {
 
   it("estimates usage for Antigravity passthrough content when upstream omits usageMetadata", async () => {
     let completed = null;
-    const stream = createPassthroughStreamWithLogger(
-      "antigravity",
-      null,
-      null,
-      "gemini-pro-agent",
-      "conn-1",
-      { request: { contents: [{ role: "user", parts: [{ text: "hello" }] }] } },
-      (content, usage) => {
+    const stream = createPassthroughStreamWithLogger({
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-pro-agent",
+      connectionId: "conn-1",
+      body: { request: { contents: [{ role: "user", parts: [{ text: "hello" }] }] } },
+      onStreamComplete: (content, usage) => {
         completed = { content, usage };
       },
-      null,
-      null, null, null, false, null,
-      chatCoreRuntime,
-    );
+      apiKey: null,
+      targetFormat: null,
+      onCoherentTerminal: null,
+      providerBody: null,
+      claudeCloaked: false,
+      credentials: null,
+      runtime: chatCoreRuntime
+    });
 
     const event = {
       response: {
@@ -211,22 +228,27 @@ describe("Antigravity Recent Requests usage", () => {
 
   it("estimates usage for translated Antigravity wrapped content when upstream omits usageMetadata", async () => {
     let completed = null;
-    const stream = createSSETransformStreamWithLogger(
-      FORMATS.ANTIGRAVITY,
-      FORMATS.OPENAI,
-      "antigravity",
-      null,
-      null,
-      "claude-opus-4-6-thinking",
-      "conn-1",
-      { messages: [{ role: "user", content: "hello" }] },
-      (content, usage) => {
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.ANTIGRAVITY,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-opus-4-6-thinking",
+      connectionId: "conn-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: (content, usage) => {
         completed = { content, usage };
       },
-      null,
-      "off", null, null, null, false, false,
-      chatCoreRuntime,
-    );
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime: chatCoreRuntime
+    });
 
     const event = {
       response: {
@@ -252,18 +274,22 @@ describe("Antigravity Recent Requests usage", () => {
 describe("passthrough terminal events", () => {
   it("waits for OpenAI include_usage chunk before completing", async () => {
     let completed = null;
-    const stream = createPassthroughStreamWithLogger(
-      "openai-compatible",
-      null,
-      null,
-      "model",
-      "conn-1",
-      { stream_options: { include_usage: true } },
-      (content, usage) => { completed = { content, usage }; },
-      null,
-      null, null, null, false, null,
-      chatCoreRuntime,
-    );
+    const stream = createPassthroughStreamWithLogger({
+      provider: "openai-compatible",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "model",
+      connectionId: "conn-1",
+      body: { stream_options: { include_usage: true } },
+      onStreamComplete: (content, usage) => { completed = { content, usage }; },
+      apiKey: null,
+      targetFormat: null,
+      onCoherentTerminal: null,
+      providerBody: null,
+      claudeCloaked: false,
+      credentials: null,
+      runtime: chatCoreRuntime
+    });
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
     const readAll = (async () => { while (!(await reader.read()).done) {} })();
@@ -285,20 +311,25 @@ describe("passthrough terminal events", () => {
   });
   it("waits for translated OpenAI include_usage chunk before completing", async () => {
     let completed = null;
-    const stream = createSSETransformStreamWithLogger(
-      FORMATS.OPENAI,
-      FORMATS.OPENAI,
-      "openai-compatible",
-      null,
-      null,
-      "model",
-      "conn-1",
-      { stream: true, stream_options: { include_usage: true } },
-      (content, usage) => { completed = { content, usage }; },
-      null,
-      "off", null, null, null, false, false,
-      chatCoreRuntime,
-    );
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.OPENAI,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "openai-compatible",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "model",
+      connectionId: "conn-1",
+      body: { stream: true, stream_options: { include_usage: true } },
+      onStreamComplete: (content, usage) => { completed = { content, usage }; },
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime: chatCoreRuntime
+    });
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
     const readAll = (async () => { while (!(await reader.read()).done) {} })();
@@ -323,12 +354,22 @@ describe("passthrough terminal events", () => {
 describe("Gemini raw thought passthrough", () => {
   it("keeps thought parts out of completed visible content", async () => {
     let completed = null;
-    const stream = createPassthroughStreamWithLogger(
-      "antigravity", null, null, "model", "conn-1", {},
-      (content) => { completed = content; }, null,
-      null, null, null, false, null,
-      chatCoreRuntime,
-    );
+    const stream = createPassthroughStreamWithLogger({
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "model",
+      connectionId: "conn-1",
+      body: {},
+      onStreamComplete: (content) => { completed = content; },
+      apiKey: null,
+      targetFormat: null,
+      onCoherentTerminal: null,
+      providerBody: null,
+      claudeCloaked: false,
+      credentials: null,
+      runtime: chatCoreRuntime
+    });
     await writeAndCollect(stream, [`data: ${JSON.stringify({ response: {
       candidates: [{ content: { parts: [
         { thought: true, text: "private thought" },

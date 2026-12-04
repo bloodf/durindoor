@@ -433,10 +433,17 @@ describe("Kiro credit usage — format filtering", () => {
 describe("Kiro credit usage — outer stream pipeline", () => {
   it("credit-only usage chunk reaches onStreamComplete with estimated tokens merged", async () => {
     const onComplete = vi.fn();
-    const transform = createPassthroughStreamWithLogger(
-      "kiro", null, null, "claude-test", "connection-1",
-      { messages: [{ role: "user", content: "hello" }] }, onComplete, "sk-test",
-    undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "kiro",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude-test",
+      connectionId: "connection-1",
+      body: { messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: onComplete,
+      apiKey: "sk-test",
+      runtime: chatCoreRuntime
+    });
 
     const encoder = new TextEncoder();
     const source = new ReadableStream({

@@ -48,7 +48,8 @@ const REFRESHED_BEFORE_DISPATCH = new Set(["renderhour", "grok-cli"]);
 // container before the session-token mint.
 // SYNTX speech is mp3 only: its adapter accepts mp3 or no named format and
 // refuses any other (json included) before chat creation or the billable job.
-const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "syntx", "uc", "ucn"]);
+// Grok CLI speech uses the named container as its codec (mp3/wav/pcm/mulaw/alaw).
+const NAMED_FORMAT_PROVIDERS = new Set(["renderhour", "vertex", "kie", "deapi", "deepgram", "fish-audio", "huggingface", "hyperbolic", "xiaomi-mimo", "nanogpt", "pollinations", "soniox", "qwen-cloud-token-plan", "syntx", "uc", "ucn", "grok-cli"]);
 
 /*
  * Shared MiniMax speech voice ownership (#2814).

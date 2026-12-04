@@ -36,9 +36,9 @@ const toolDelta = (call) => line({ choices: [{ index: 0, delta: { tool_calls: [c
 const FINISH = line({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] });
 
 const passthrough = (onStreamComplete) =>
-  createPassthroughStreamWithLogger("deepseek", null, null, "m", null, { messages: [] }, onStreamComplete, null, FORMATS.OPENAI, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  createPassthroughStreamWithLogger({ provider: "deepseek", reqLogger: null, toolNameMap: null, model: "m", connectionId: null, body: { messages: [] }, onStreamComplete, apiKey: null, targetFormat: FORMATS.OPENAI, runtime: chatCoreRuntime });
 const translate = (onStreamComplete) =>
-  createSSETransformStreamWithLogger(FORMATS.CLAUDE, FORMATS.OPENAI, "openai", null, null, "m", null, { messages: [] }, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+  createSSETransformStreamWithLogger({ targetFormat: FORMATS.CLAUDE, sourceFormat: FORMATS.OPENAI, provider: "openai", reqLogger: null, toolNameMap: null, model: "m", connectionId: null, body: { messages: [] }, onStreamComplete, runtime: chatCoreRuntime });
 
 describe("tool call names reach onStreamComplete", () => {
   it("passthrough: captures a single OpenAI-shaped tool call name", async () => {
@@ -84,7 +84,7 @@ describe("tool call names reach onStreamComplete", () => {
       "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"tu_1\",\"name\":\"search\"}}\n\n",
       "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n",
       "data: {\"type\":\"message_stop\"}\n\n",
-    ], (cb) => createSSETransformStreamWithLogger(FORMATS.OPENAI, FORMATS.CLAUDE, "claude", null, null, "m", null, { messages: [] }, cb, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    ], (cb) => createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.CLAUDE, provider: "claude", reqLogger: null, toolNameMap: null, model: "m", connectionId: null, body: { messages: [] }, onStreamComplete: cb, runtime: chatCoreRuntime }));
     expect(captured.toolCallNames).toEqual(["search"]);
   });
 });

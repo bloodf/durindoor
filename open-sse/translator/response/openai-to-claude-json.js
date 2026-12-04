@@ -5,7 +5,7 @@ import { MODEL_FALLBACK } from "../schema/defaults.js";
 import { extractReasoningText } from "../concerns/reasoning.js";
 import { claudeStopReasonWithToolCalls } from "../concerns/finishReason.js";
 import { toClaudePromptUsage } from "../concerns/usage.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /**
  * Convert non-streaming OpenAI Chat Completions response to Anthropic Messages format.

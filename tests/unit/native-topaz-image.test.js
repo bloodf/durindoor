@@ -111,7 +111,7 @@ describe("staged module metadata", () => {
     expect(topazRegistry.alias).toBe("topaz");
     expect(topazRegistry.authType).toBe("apikey");
     expect(topazRegistry.category).toBe("apikey");
-    expect(topazRegistry.serviceKinds).toEqual(["image"]);
+    expect(topazRegistry.serviceKinds).toEqual(["image", "upscale"]);
   });
 
   it("registration.json matches the module", () => {

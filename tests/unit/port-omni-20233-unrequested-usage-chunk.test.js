@@ -15,8 +15,8 @@ async function run(chunks, { body, providerBody = asked, translate = false, tail
   let recorded;
   const onComplete = (_content, usage) => { recorded = usage; };
   const transform = translate
-    ? createSSETransformStreamWithLogger("openai", "openai", "openrouter", null, null, "m", null, body, onComplete, null, "off", null, providerBody, undefined, undefined, undefined, chatCoreRuntime)
-    : createPassthroughStreamWithLogger("openrouter", null, null, "m", null, body, onComplete, null, "openai", null, providerBody, undefined, undefined, chatCoreRuntime);
+    ? createSSETransformStreamWithLogger({ targetFormat: "openai", sourceFormat: "openai", provider: "openrouter", reqLogger: null, toolNameMap: null, model: "m", connectionId: null, body, onStreamComplete: onComplete, apiKey: null, claudeClassifierCompat: "off", onCoherentTerminal: null, providerBody, runtime: chatCoreRuntime })
+    : createPassthroughStreamWithLogger({ provider: "openrouter", reqLogger: null, toolNameMap: null, model: "m", connectionId: null, body, onStreamComplete: onComplete, apiKey: null, targetFormat: "openai", onCoherentTerminal: null, providerBody, runtime: chatCoreRuntime });
   const text = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + tail;
   const out = await new Response(new Response(text).body.pipeThrough(transform)).text();
   const events = out.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)));

@@ -2,7 +2,7 @@
 // with manual redirects, origin checks and bounded body reads, plus the
 // source's dynamic model discovery (GET /v1/models with the selected key).
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NEBIUS_DISCOVERY_MAX_BYTES, NEBIUS_DISCOVERY_MAX_MODELS, NEBIUS_DISCOVERY_TIMEOUT_MS, NEBIUS_MODELS_URL,
   NEBIUS_PRIMARY_ORIGIN,

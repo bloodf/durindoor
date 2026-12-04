@@ -27,7 +27,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NANOGPT_DEFAULT_CONTAINER, NANOGPT_DEFAULT_SPEED, NANOGPT_DEFAULT_VOICE, NANOGPT_MAX_AUDIO_BYTES,
   NANOGPT_MAX_TTS_REQUEST_BYTES, NANOGPT_PROVIDER_ID, NANOGPT_SPEECH_URL, NANOGPT_TTS_MODELS, NANOGPT_TTS_TIMEOUT_MS,

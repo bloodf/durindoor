@@ -44,7 +44,6 @@ import {
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "../../open-sse/config/errorConfig.js";
 import {
   SONIOX_FILES_URL,
-  SONIOX_PROVIDER_DEFINITION,
   SONIOX_TRANSCRIPTIONS_URL,
   SONIOX_TTS_URL,
   createSonioxSttAdapter,
@@ -307,7 +306,6 @@ describe("Soniox 503 through the route account loop", () => {
   let handleTts;
   let handleStt;
   let ACCEPTED_JOB_HEADER;
-  let unwire;
 
   beforeAll(async () => {
     saved.dataDir = process.env.DATA_DIR;
@@ -323,14 +321,8 @@ describe("Soniox 503 through the route account loop", () => {
 
     const { TTS_ADAPTERS } = await import("open-sse/handlers/ttsProviders/index.js");
     const { AI_PROVIDERS } = await import("@/shared/constants/providers");
-    expect(TTS_ADAPTERS.soniox).toBeUndefined();
-    expect(AI_PROVIDERS.soniox).toBeUndefined();
-    TTS_ADAPTERS.soniox = { adapter: sonioxTtsAdapter };
-    AI_PROVIDERS.soniox = { ...SONIOX_PROVIDER_DEFINITION };
-    unwire = () => {
-      delete TTS_ADAPTERS.soniox;
-      delete AI_PROVIDERS.soniox;
-    };
+    expect(TTS_ADAPTERS.soniox?.adapter).toBe(sonioxTtsAdapter);
+    expect(AI_PROVIDERS.soniox).toMatchObject({ id: "soniox", alias: "sx", authType: "apikey", serviceKinds: ["tts", "stt"] });
 
     ({ handleTts } = await import("@/sse/handlers/tts.js"));
     ({ handleStt } = await import("@/sse/handlers/stt.js"));
@@ -353,7 +345,6 @@ describe("Soniox 503 through the route account loop", () => {
   });
 
   afterAll(async () => {
-    unwire?.();
     await global._dbAdapter?.instance?.close?.();
     if (saved.adapter === undefined) delete global._dbAdapter; else global._dbAdapter = saved.adapter;
     for (const [key, value] of [["DATA_DIR", saved.dataDir], ["DURINDOOR_DATABASE_ENGINE", saved.engine], ["DURINDOOR_DATABASE_ENV_SOURCE_JSON", saved.envSource]]) {

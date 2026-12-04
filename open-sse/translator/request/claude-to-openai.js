@@ -8,7 +8,7 @@ import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, CLAUDE_NATIVE_BLOCKS, CLAUDE_NATIVE_TOOLS, CLAUDE_NATIVE_REQUEST_FIELDS, OPENAI_SERVICE_TIERS, CLAUDE_TO_OPENAI_SERVICE_TIER } from "../schema/index.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { normalizeToolSchema } from "../concerns/toolSchema.js";
-import { isBoolean, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../../utils/typeChecks.js";
 
 /** Convert supported top-level Claude documents without fetching remote URLs. */
 export function claudeDocumentToOpenAIPart(block) {

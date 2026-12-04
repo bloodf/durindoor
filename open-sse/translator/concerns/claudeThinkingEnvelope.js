@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { CLAUDE_BLOCK } from "../schema/index.js";
 
 // Process-local authentication prevents clients forging signed Claude blocks.

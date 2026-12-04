@@ -1,6 +1,6 @@
-// Staged fal.ai HTTP-over-WebSockets parity bundle. Not imported by
-// production code; see ./registration.json for how the registration change
-// wires it in.
+// fal.ai HTTP-over-WebSockets parity bundle, registered by
+// register-wave3-fal-http-websocket: served by POST /v1/fal/run and
+// /v1/fal/jobs/{id} (see ./registration.json).
 export * from "./config.js";
 export { FAL_LEGACY_ENDPOINTS, canonicalFalDefinition, canonicalFalEndpoint, falHttpWebsocketUrl, isLegacyFalEndpoint } from "./endpoint.js";
 export { compileFalHttpWebsocketInput, falHttpInputSchema } from "./schema.js";

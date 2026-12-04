@@ -8,7 +8,7 @@ import { geminiCliOutputText } from "../formats/gemini.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK } from "../schema/index.js";
 
 // Convert Gemini request to OpenAI format
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 export function geminiToOpenAIRequest(model, body, stream) {
   const result = {
     model: model,

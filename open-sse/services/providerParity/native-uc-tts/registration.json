@@ -1,6 +1,6 @@
 {
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -25,6 +25,10 @@
       "checkout search for chatuncensored, uc-tts, clerk.uncensored.com: no matches outside this module"
     ],
     "result": "no existing equivalent; this module is the whole delta"
+  },
+  "optIn": {
+    "env": "DURINDOOR_UC_CONSUMER_SIGNIN=1 (shared with native-uc-signin and native-uc-chat)",
+    "default": "disabled: 403 before any credential read, mint or socket"
   },
   "module": "open-sse/services/providerParity/native-uc-tts/index.js",
   "exports": {
@@ -127,5 +131,6 @@
       "file": "docs/providers/catalog.mdx",
       "change": "list UC tts after registration"
     }
-  ]
+  ],
+  "registeredBy": "register-wave3-uc-tts"
 }

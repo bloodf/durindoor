@@ -22,17 +22,18 @@ async function runPassthrough({ provider, model, frames }) {
       controller.close();
     },
   });
-  const transformed = input.pipeThrough(createPassthroughStreamWithLogger(
+  const transformed = input.pipeThrough(createPassthroughStreamWithLogger({
     provider,
-    null,
-    null,
+    reqLogger: null,
+    toolNameMap: null,
     model,
-    null,
-    { model, messages: [{ role: "user", content: "hello" }] },
-    null,
-    null,
-    FORMATS.OPENAI,
-  undefined, undefined, undefined, undefined, chatCoreRuntime));
+    connectionId: null,
+    body: { model, messages: [{ role: "user", content: "hello" }] },
+    onStreamComplete: null,
+    apiKey: null,
+    targetFormat: FORMATS.OPENAI,
+    runtime: chatCoreRuntime
+  }));
   return new Response(transformed).text();
 }
 
@@ -55,17 +56,18 @@ function collectChoiceDeltas(objects, index) {
 
 describe("MiniMax passthrough streaming inline thinking", () => {
   it("emits balanced reasoning and answer before the finish frame", async () => {
-    const transform = createPassthroughStreamWithLogger(
-      "minimax",
-      null,
-      null,
-      "MiniMax-M3",
-      null,
-      { model: "MiniMax-M3", messages: [{ role: "user", content: "hello" }] },
-      null,
-      null,
-      FORMATS.OPENAI,
-    undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({
+      provider: "minimax",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "MiniMax-M3",
+      connectionId: null,
+      body: { model: "MiniMax-M3", messages: [{ role: "user", content: "hello" }] },
+      onStreamComplete: null,
+      apiKey: null,
+      targetFormat: FORMATS.OPENAI,
+      runtime: chatCoreRuntime
+    });
     const writer = transform.writable.getWriter();
     const reader = transform.readable.getReader();
     const writeAndRead = async (frame) => {

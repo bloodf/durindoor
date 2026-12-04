@@ -1,6 +1,4 @@
-// Staged, unregistered Topaz Labs native image adapter (#2034). Nothing in
-// production imports this module yet; ./registration.json describes the
-// serial registration step. Source attribution is in ./config.js.
+// Registered Topaz Labs native image adapter (#2034). Contract: ./registration.json.
 import { createTopazImageAdapter } from "./image.js";
 
 export * from "./config.js";

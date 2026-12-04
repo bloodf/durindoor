@@ -34,6 +34,33 @@ describe("MITM manager startup coordination", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("wires fresh journal, health and settings helpers across manager reloads", async () => {
+    for (const healthPid of [525261, 525262]) {
+      delete require.cache[managerPath];
+      const harness = installLifecycleHarness({ tmpDir, restorers, healthPid });
+      const manager = require(managerPath);
+      const update = vi.fn(async () => {});
+      manager.initDbHooks(async () => ({ mitmEnabled: true }), update);
+      const start = manager.startServer("fixture-key", "fixture-password");
+      await vi.runAllTimersAsync();
+      await expect(start).resolves.toMatchObject({ pid: healthPid });
+      expect(harness.helperCalls.pidJournal.writeInitialPidRecord).toHaveBeenCalled();
+      expect(harness.helperCalls.redirectJournal.createRedirectJournal).toHaveBeenCalled();
+      expect(harness.helperCalls.healthProbe.bindAuthenticatedProcessIdentity).toHaveBeenCalled();
+      expect(harness.helperCalls.healthProbe.pollMitmHealth).toHaveBeenCalledWith(
+        expect.any(Number), 443, harness.instanceNonce,
+      );
+      expect(update).toHaveBeenCalledWith({ mitmCertInstalled: true });
+      expect(harness.helperCalls.settingsAdapter.getUpdateSettingsHook).toHaveBeenCalled();
+      const stop = manager.stopServer("fixture-password");
+      await vi.runAllTimersAsync();
+      await stop;
+      expect(fs.existsSync(path.join(harness.mitmDir, ".mitm.pid"))).toBe(false);
+      for (const restore of restorers.reverse()) restore();
+      restorers = [];
+    }
+  });
+
   it("rejects a concurrent start, releases its owned lock on failure, and permits retry", async () => {
     const dataDir = path.join(tmpDir, "data");
     const mitmDir = path.join(dataDir, "mitm");
@@ -394,6 +421,10 @@ describe("MITM manager startup coordination", () => {
     expect(harness.uninstallCert).toHaveBeenCalledTimes(1);
     expect(harness.uninstallCert.mock.calls[0][1]).toContain(".rootCA.previous.");
     expect(fs.readFileSync(path.join(harness.mitmDir, "rootCA.crt"), "utf8")).toBe("generated-cert");
+    expect(harness.helperCalls.trustRotation.publishTrustRotationJournal).toHaveBeenCalled();
+    expect(harness.helperCalls.trustRotation.cleanupPendingTrustRotations).toHaveBeenCalledWith(
+      "fixture-password", { replacementTrusted: true },
+    );
   });
 
   it("retains the previous trust journal when replacement trust installation fails", async () => {

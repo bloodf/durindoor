@@ -1,5 +1,7 @@
 {
-  "registered": false,
+  "registeredBy": "register-native-04",
+  "status": "registered",
+  "registered": true,
   "canonicalId": "deepinfra",
   "aliases": [
     "deepinfra"
@@ -84,7 +86,7 @@
     "discovery": "existing DeepInfra modelsFetcher already equivalent; staged discovery adds bounded safe ID normalization, no replacement required"
   },
   "restrictions": [
-    "unregistered pending serial registration after four additions",
+    "registered by register-native-04",
     "text input only; float embeddings only; no media, token arrays, streaming, base64 or arbitrary extra fields",
     "safe custom organization/model IDs allowed; unknown dynamic IDs have no serviceKinds claim",
     "30s default/60s maximum total deadline, 8MiB success and 16KiB error response bounds",

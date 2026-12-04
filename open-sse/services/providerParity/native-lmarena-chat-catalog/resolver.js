@@ -1,5 +1,5 @@
 // Arena (lmarena) chat model resolver: requested model -> Arena `modelAId`.
-// Staged; not imported by production code.
+// Used by open-sse/executors/lmarena.js runChat before the cookie is read.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/config/providers/registry/lmarena/directModels.ts

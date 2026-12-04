@@ -46,7 +46,7 @@ describe("decolua/9router#4665 estimate vs real usage", () => {
       "data: [DONE]\n\n";
 
     let recorded = null;
-    const transform = createPassthroughStreamWithLogger("openai", null, null, "gpt-test", "c1", body, (_content, usage) => { recorded = usage; }, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const transform = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-test", connectionId: "c1", body, onStreamComplete: (_content, usage) => { recorded = usage; }, runtime: chatCoreRuntime });
     await new Response(new Blob([upstream]).stream().pipeThrough(transform)).text();
 
     expect(recorded).toMatchObject(real);

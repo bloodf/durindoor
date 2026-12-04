@@ -93,15 +93,16 @@ async function sentForm(call) {
 }
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("NanoGPT tts/stt staging state (promote at registration)", () => {
-  it("is not registered: no TTS adapter, the existing entry serves chat only", () => {
-    expect(Object.hasOwn(TTS_ADAPTERS, "nanogpt")).toBe(false);
-    // register-native-08-embedding and -10-image added embedding and image; tts/stt stay off.
-    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image"]);
+describe("NanoGPT tts/stt registration state", () => {
+  it("is registered: the documented TTS adapter and the audio kinds on the existing entry", () => {
+    expect(TTS_ADAPTERS.nanogpt?.adapter).toBe(staged.nanogptDocumentedTtsAdapter);
+    // register-native-08-embedding and -10-image added embedding and image; this unit appends tts/stt.
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image", "tts", "stt"]);
     expect(nanogptRegistry.ttsConfig).toBeUndefined();
-    expect(nanogptRegistry.sttConfig).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
-    expect([...REGISTRATION.provider.existingServiceKinds, "embedding", "image"]).toEqual(nanogptRegistry.serviceKinds);
+    expect(nanogptRegistry.sttConfig).toEqual({ ...NANOGPT_AUDIO_DEFINITION.sttConfig, translationModels: [] });
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-tts-stt");
+    expect([...REGISTRATION.provider.existingServiceKinds, "embedding", "image", ...REGISTRATION.provider.addServiceKinds]).toEqual(nanogptRegistry.serviceKinds);
   });
 });
 

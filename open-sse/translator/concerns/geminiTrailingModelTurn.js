@@ -2,7 +2,7 @@
 // Shared by the Vertex and Antigravity executors. Adapted from MIT-licensed
 // diegosouzapw/OmniRoute PR 21439 (head 35e01594ad13a7ffc0cd44d6598f6d862dfcff9f),
 // open-sse/translator/helpers/geminiTrailingModelTurn.ts.
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /**
  * True for Gemini 3.x/4.x and `gemini-pro-agent` chat models, with or without a

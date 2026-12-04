@@ -1,4 +1,4 @@
-// Native image upscale framework and vendor adapters, staged and unregistered (#2034).
+// Native image upscale framework and vendor adapters, registered for topaz and stability-ai (#2034).
 // Closed mocks only: every request is answered by an injected fetch, an
 // unexpected request fails the test, and every key is synthetic. Wire shapes
 // follow OmniRoute c71f0065 (config/upscaleRegistry.ts, handlers/imageUpscale.ts,
@@ -6,7 +6,7 @@
 // services/syntxMedia.ts). Passing here says nothing about the live services.
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
+import { REGISTERED_UPSCALE_INTEGRATION, isForbiddenUpscaleReference } from "../helpers/upscale-staging-guard.js";
 
 import {
   createImageUpscaleService,
@@ -79,8 +79,9 @@ beforeEach(() => {
 });
 
 describe("staging and registration", () => {
-  it("is staged and unregistered with route, auth, catalog, usage and discovery requirements", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+  it("is registered with route, auth, catalog, usage and discovery requirements", () => {
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave3-image-upscale");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
     expect(REGISTRATION.route.method).toBe("POST");
     expect(REGISTRATION.route.path).toBe("/v1/images/upscale");
@@ -91,7 +92,7 @@ describe("staging and registration", () => {
     expect(REGISTRATION.accounting.acceptedJob).toMatch(/Never resent/);
   });
 
-  it("is not imported by shared production code", async () => {
+  it("is imported by shared production code only through the registered integration core", async () => {
     const { execFileSync } = await import("node:child_process");
     let out = "";
     try {
@@ -101,7 +102,9 @@ describe("staging and registration", () => {
     } catch (error) {
       if (error.status !== 1) throw error; // 1 = no match
     }
-    out = out.trim().split("\n").filter(Boolean).filter((path) =>
+    const paths = out.trim().split("\n").filter(Boolean);
+    expect(paths.filter((path) => REGISTERED_UPSCALE_INTEGRATION.includes(path))).toEqual(REGISTERED_UPSCALE_INTEGRATION);
+    out = paths.filter((path) =>
       isForbiddenUpscaleReference(path, readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"))).join("\n");
     expect(out).toBe("");
   });

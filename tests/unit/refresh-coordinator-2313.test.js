@@ -266,6 +266,44 @@ describe("cross-entrypoint arrival orders", () => {
     expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
   });
 
+  /**
+   * Composition of #2876 (shared guarded persistence) and #2313 (shared flight).
+   * The request owner reads each refresh secret exactly once before its guarded
+   * commit, and the waiting proactive caller adopts only what that commit
+   * durably published: same secret, bound to the reloaded row, and with no
+   * second provider rotation. A double read would split the validated value
+   * from the stored one, and the waiter would adopt the unvalidated secret.
+   */
+  it("adopts the single-read secret the request owner durably published, bound to the reloaded row", async () => {
+    const connection = await createConnection();
+    const network = deferred();
+    const executor = requestExecutor(() => network.promise);
+    const owner = requestRefresh(connection, executor);
+    await vi.waitFor(() => expect(executor.refreshCredentials).toHaveBeenCalledTimes(1));
+
+    const waiter = proactiveRefresh({ ...connection, _connection: connection });
+    await tick();
+    expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+
+    let refreshTokenReads = 0;
+    const result = { accessToken: "A-once", expiresIn: 3600 };
+    Object.defineProperty(result, "refreshToken", {
+      enumerable: true,
+      get: () => (++refreshTokenReads === 1 ? "R-once" : "R-unvalidated\u0000")
+    });
+    network.resolve(result);
+
+    await expect(owner).resolves.toMatchObject({ refreshed: true, connection: { accessToken: "A-once", refreshToken: "R-once" } });
+    const adopted = await waiter;
+    const stored = await repo.getProviderConnectionById(connection.id);
+    expect(refreshTokenReads).toBe(1);
+    expect(stored).toMatchObject({ provider: connection.provider, accessToken: "A-once", refreshToken: "R-once" });
+    expect(adopted).toMatchObject({ connectionId: connection.id, accessToken: "A-once", refreshToken: "R-once" });
+    expect(adopted._connection).toEqual(stored);
+    expect(mocks.refreshProviderCredentials).not.toHaveBeenCalled();
+    expect(coordinator.__getRefreshFlightCountForTesting()).toBe(0);
+  });
+
   it("never hands a request-rejected raw result to the proactive profile", async () => {
     const connection = await createConnection();
     const network = deferred();

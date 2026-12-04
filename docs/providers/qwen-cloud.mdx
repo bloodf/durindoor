@@ -47,6 +47,92 @@ Test connection requires a readable JSON catalog with a `data` or `models` array
 
 Gateway live model listing still has a separate regional resolver repair pending; this dashboard change does not resolve it. No live account availability is established by the mocked tests.
 
+## Native image and video
+
+The same connection also serves native DashScope image generation and native
+DashScope video generation. Both use the region you picked above and send the
+key only to that region's fixed media origin:
+
+| Region | Image and video origin |
+| --- | --- |
+| Global (Singapore) | `https://dashscope-intl.aliyuncs.com` |
+| China (Beijing) | `https://dashscope.aliyuncs.com` |
+
+The two kinds keep their own model lists, which are this identity's own.
+`qwen-cloud-token-plan` and `bailian-coding-plan` list some of the same ids, so
+the identity comes from the request's own provider prefix (`qwen-cloud/` or
+`qwc/`), never from a bare model id. A model outside this identity's list, or one
+prefixed with another identity, is refused before any call.
+
+### Images
+
+Use `POST /v1/images/generations` with `model` and `prompt`. The catalog and
+`/v1/models/image` list:
+
+- `wan2.7-image-pro`, `wan2.7-image`
+- `qwen-image-3.0-pro`, `qwen-image-2.0-pro-2026-06-22`, `qwen-image-2.0-2026-03-03`
+- `z-image-turbo` (text only)
+
+Also accepted: `n` from 1 to 10, `size` as `WIDTHxHEIGHT` or `WIDTH*HEIGHT` with
+sides from 64 to 8192 (the source registry lists `1024x1024` and `2048x2048`),
+up to 9 public HTTPS input images through `image`, `image_url`, `imageUrls` or
+`image_urls` (not for `z-image-turbo`), `negative_prompt`, `prompt_extend`,
+`watermark`, `seed`, `enable_sequential`, `thinking_mode`, `color_palette` (1 to
+16 objects), `response_format: "url"`, `stream: false` and `user` (not sent).
+
+Refused before anything is sent: a raw `parameters` object, an empty prompt, a
+non-HTTPS, private-host or `data:` input image, `response_format: "b64_json"`,
+streaming, any other non-null field, and `timeout_ms` or `poll_interval_ms`.
+
+The answer is `{ created, data: [{ url }] }`. Result URLs must be public HTTPS
+and are never downloaded by the gateway.
+
+### Video
+
+Use `POST /v1/video/generations` with `model` and `prompt`. The catalog and
+`/v1/models/video` list:
+
+- `happyhorse-1.1-i2v`, `happyhorse-1.1-t2v`, `happyhorse-1.1-r2v`
+- `happyhorse-1.0-video-edit`
+- `wan2.7-t2v`, `wan2.7-i2v`, `wan2.7-r2v-2026-06-12`, `wan2.7-videoedit`
+
+The source builders accept `resolution`, `ratio` or `aspect_ratio` (or a
+matching `size`) for models that are not image-to-video, `duration`,
+`negative_prompt`, `prompt_extend`, `watermark`, `seed` and `shot_type`.
+Image-to-video takes one first frame, reference-to-video takes reference images,
+video editing takes one video, and media must use public HTTPS URLs. Only
+`response_format: "url"` is supported. The gateway submits one task, polls it
+within bounds and answers `{ created, data: [{ url, format: "mp4" }] }`. Native
+task ids are not exposed, and `/v1/videos` is not supported for this identity.
+
+Polling options are `timeout_ms` (whole milliseconds from 1, capped at 600000,
+default 300000, and the total job deadline including the submit) and
+`poll_interval_ms` (whole milliseconds from 1, raised to 1000, capped at 120000,
+default 2500). A non-numeric or non-positive value, `poll_timeout_ms`, and an
+interval that is not shorter than the timeout are refused before the submit.
+Task cancellation is not offered.
+
+### Credentials, bounds and accounting
+
+The selected connection's key goes as `Authorization: Bearer <key>` only to the
+region's fixed origin. A custom base URL saved on the connection is refused
+before the send; a saved source chat preset counts as no base URL and the region
+still decides. Redirects are never followed, and connection proxy settings
+apply.
+
+An image call is bounded by a 180 second submit deadline and a 240 second total
+deadline. A video job is bounded by the polling deadline above. A 401 is passed
+through, an unpaid vendor code becomes a quota refusal on the selected
+connection only, and 429 carries the upstream `Retry-After`. A 5xx, a timeout, an
+abort after the send, an unknown task state or an unreadable answer is an
+uncertain outcome: it is recorded once as accepted work with unknown cost and is
+never resent. A successful image call records the returned images and any
+reported token counts; a successful video call records the one video returned.
+Cost stays unknown.
+
+Verification uses closed mocks with synthetic keys; no live account calls are
+made, and this page does not establish that any account can reach these models.
+
 ## Related pages
 
 - [API key providers](./api-key-providers.mdx) covers what an API-key connection is and how priority, proxies and default models work.

@@ -3,6 +3,7 @@
 import { dashboardRequest } from "../dashboardRequest";
 
 import FireflyBrowserPanel from "../FireflyBrowserPanel.jsx";
+import UcSignInPanel from "../UcSignInPanel.jsx";
 import OpenRouterRoutingCard from "../OpenRouterRoutingCard";
 
 import ProviderRpmControl from "../ProviderRpmControl.jsx";
@@ -249,6 +250,9 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
           </div>
         </Card>
       }
+
+      {/* UC consumer sign-in: opt-in only; the panel renders nothing unless the server reports the flow enabled. */}
+      {providerId === "uc" ? <UcSignInPanel /> : null}
 
       {/* Connections */}
       {isFreeNoAuth && !isStoredNoAuth &&

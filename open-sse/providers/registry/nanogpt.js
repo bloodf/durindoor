@@ -1,5 +1,6 @@
 import { NANOGPT_EMBEDDING_MODELS } from "../../services/providerParity/native-nanogpt-embedding/config.js";
 import { NANOGPT_IMAGE_MODELS } from "../../services/providerParity/native-nanogpt-image/config.js";
+import { NANOGPT_AUDIO_DEFINITION, NANOGPT_STT_MODELS, NANOGPT_TTS_MODELS } from "../../services/providerParity/native-nanogpt-tts-stt/config.js";
 
 export default {
   id: "nanogpt",
@@ -61,10 +62,18 @@ export default {
     ...NANOGPT_EMBEDDING_MODELS.map(({ id, name, dimensions }) => ({ id, name, kind: "embedding", dimensions })),
     // Native text-to-image (imageProviders `nanogpt`), addressed as nanogpt/<id>.
     ...NANOGPT_IMAGE_MODELS.map(({ id, name }) => ({ id, name, kind: "image" })),
+    // Native speech and transcription (TTS_ADAPTERS `nanogpt`, sttCore
+    // `nanogpt` branch), addressed as nanogpt/<id>; bare ids keep resolving to openai.
+    ...NANOGPT_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })),
+    ...NANOGPT_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })),
   ],
   modelsFetcher: { url: "https://nano-gpt.com/api/v1/models", type: "openai" },
   passthroughModels: true,
   // No imageConfig: its /images/generations URL would open the OpenAI multipart
   // /v1/images/edits passthrough, which the native adapter refuses (no input images).
-  serviceKinds: ["llm", "embedding", "image"],
+  // No ttsConfig: the speech adapter is in TTS_ADAPTERS. sttConfig marks the
+  // transcription transport; sttCore sends nanogpt to its native adapter and
+  // translations stay off.
+  serviceKinds: ["llm", "embedding", "image", "tts", "stt"],
+  sttConfig: { ...NANOGPT_AUDIO_DEFINITION.sttConfig, translationModels: [] },
 };

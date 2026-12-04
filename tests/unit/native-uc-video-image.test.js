@@ -1,4 +1,4 @@
-// UC Direct native image and video adapters, staged and unregistered (#2034).
+// UC Direct native image and video adapters, registered on uc-direct (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (handlers/imageGeneration/providers/ucImage.ts and
@@ -94,19 +94,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered: no uc-direct/ucd media adapter or media kinds, no uc provider", () => {
-    for (const id of ["uc-direct", "ucd", "uc"]) {
-      expect(getImageAdapter(id)).toBeNull();
-      expect(getVideoGenerationAdapter(id)).toBeNull();
+// Public registration identity (register-wave3-uc-video-image).
+describe("registered state", () => {
+  it("registers uc-direct/ucd media adapters and media kinds, no uc media adapter", () => {
+    for (const id of ["uc-direct", "ucd"]) {
+      expect(getImageAdapter(id)).toBe(ucImageAdapter);
+      expect(getVideoGenerationAdapter(id)).toBe(ucVideoAdapter);
     }
+    expect(getImageAdapter("uc")).toBeNull();
+    expect(getVideoGenerationAdapter("uc")).toBeNull();
     expect(PROVIDERS["uc-direct"]).toBeDefined();
-    expect(PROVIDER_MEDIA["uc-direct"].serviceKinds).toEqual(["llm"]);
-    expect(PROVIDER_MEDIA["uc-direct"]?.imageConfig).toBeUndefined();
-    expect(PROVIDERS.uc).toBeUndefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(PROVIDER_MEDIA["uc-direct"].serviceKinds).toEqual(["llm", "image", "video"]);
+    expect(PROVIDER_MEDIA["uc-direct"]?.imageConfig).toEqual({ baseUrl: IMAGE_URL, authType: "apikey", authHeader: "x-api-key" });
+    expect(PROVIDERS.uc).toBeDefined();
+    expect(PROVIDER_MEDIA.uc.imageConfig).toBeUndefined();
+    expect(PROVIDER_MEDIA.uc.videoConfig).toBeUndefined();
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave3-uc-video-image");
   });
 });
 

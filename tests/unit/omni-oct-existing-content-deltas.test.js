@@ -54,7 +54,7 @@ describe("existing OpenAI stream content", () => {
 
   it("keeps Gemini generated images on the existing translation route", async () => {
     const input = frame({ candidates: [{ content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: "aW1hZ2U=" } }] } }] }) + frame({ candidates: [{ finishReason: "STOP" }] });
-    const output = await run(input, createSSETransformStreamWithLogger(FORMATS.GEMINI, FORMATS.OPENAI, "gemini", null, null, "test", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime));
+    const output = await run(input, createSSETransformStreamWithLogger({ targetFormat: FORMATS.GEMINI, sourceFormat: FORMATS.OPENAI, provider: "gemini", reqLogger: null, toolNameMap: null, model: "test", runtime: chatCoreRuntime }));
     expect(parse(output).flatMap((event) => event.choices ?? []).flatMap((choice) => choice.delta?.images ?? [])).toEqual([{ type: "image_url", image_url: { url: "data:image/png;base64,aW1hZ2U=" } }]);
   });
 });

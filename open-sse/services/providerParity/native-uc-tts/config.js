@@ -1,5 +1,5 @@
-// UC (uncensored.com) native text-to-speech metadata, staged and not
-// registered (#2034).
+// UC (uncensored.com) native text-to-speech metadata (#2034), registered
+// behind the consumer opt-in by register-wave3-uc-tts.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/config/audioRegistry.ts (AUDIO_SPEECH_PROVIDERS.uc: id "uc",
@@ -48,9 +48,8 @@ export const UC_TTS_DEFAULT_MODEL = "default";
 export const UC_TTS_RESPONSE_FORMATS = Object.freeze(["mp3"]);
 
 /**
- * Provider definition for the serial registration step: the source
- * web-cookie row, plus the tts kind this module adds. Not imported by any
- * registry here.
+ * Provider definition: the source web-cookie row, plus the tts kind this
+ * module adds. open-sse/providers/registry/uc.js reads it.
  */
 export const UC_PROVIDER_DEFINITION = Object.freeze({
   id: UC_PROVIDER_ID,

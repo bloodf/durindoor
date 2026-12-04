@@ -1,4 +1,5 @@
-// Source contract for the staged UC consumer sign-in (#1241, #2034).
+// Source contract for the UC consumer sign-in (#1241, #2034), registered by
+// register-wave3-uc-signin.
 //
 // Every expectation below is read from OmniRoute at
 // c71f0065a7efe9230ec23b96a12253b050c4d7ad, open-sse/executors/uc/:

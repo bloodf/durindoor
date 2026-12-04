@@ -30,10 +30,25 @@ describe("Claude cache accounting in OpenAI client responses", () => {
       controller.enqueue(new TextEncoder().encode(sse));
       controller.close();
     } });
-    const response = await new Response(upstream.pipeThrough(createSSETransformStreamWithLogger(
-      FORMATS.CLAUDE, FORMATS.OPENAI, "claude", null, null, "claude",
-      null, null, null, null, "off", null, null, null, false, false, chatCoreRuntime
-    ))).text();
+    const response = await new Response(upstream.pipeThrough(createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.CLAUDE,
+      sourceFormat: FORMATS.OPENAI,
+      provider: "claude",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "claude",
+      connectionId: null,
+      body: null,
+      onStreamComplete: null,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime: chatCoreRuntime
+    }))).text();
     const usage = response.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6)).usage).filter(Boolean).at(-1);
     expect(usage.prompt_tokens).toBeGreaterThanOrEqual(5400);
     expect(usage.completion_tokens).toBe(7);

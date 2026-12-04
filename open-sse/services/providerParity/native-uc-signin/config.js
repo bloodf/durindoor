@@ -1,5 +1,7 @@
-// UC (uncensored.com) consumer email sign-in and scoped Clerk sessions,
-// staged and not registered (#1241, #2034).
+// UC (uncensored.com) consumer email sign-in and scoped Clerk sessions
+// (#1241, #2034). Registered by register-wave3-uc-signin: reachable only
+// through the authenticated dashboard routes, and only while the opt-in below
+// holds.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/executors/uc/constants.ts (Clerk Frontend API host, app origin,

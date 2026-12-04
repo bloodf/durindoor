@@ -16,7 +16,7 @@
  * Ported from OmniRoute #15974.
  */
 
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 /**
  * Collect the namespace identity each historical `function_call` carries.

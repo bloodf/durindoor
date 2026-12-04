@@ -57,7 +57,7 @@ describe("Claude native search over Codex", () => {
   it("streams through the gateway with Claude event framing", async () => {
     const payload = events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
     const input = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(payload)); controller.close(); } });
-    const stream = input.pipeThrough(createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE, "codex", null, null, "requested", null, request(), null, null, "off", null, null, null, false, false, runtime));
+    const stream = input.pipeThrough(createSSETransformStreamWithLogger({ targetFormat: FORMATS.OPENAI_RESPONSES, sourceFormat: FORMATS.CLAUDE, provider: "codex", reqLogger: null, toolNameMap: null, model: "requested", connectionId: null, body: request(), onStreamComplete: null, apiKey: null, claudeClassifierCompat: "off", onCoherentTerminal: null, providerBody: null, credentials: null, claudeCloaked: false, nativeGemini: false, runtime }));
     const text = await new Response(stream).text();
     expect(text).toContain("event: content_block_start");
     expect(text).toContain("web_search_tool_result");

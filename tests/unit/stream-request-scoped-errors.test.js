@@ -105,7 +105,7 @@ describe("empty-stream cooldown skips request-scoped refusals (#14585)", () => {
 
   it("passthrough hands the first in-stream error to onStreamComplete", async () => {
     const onStreamComplete = vi.fn();
-    const stream = createPassthroughStreamWithLogger("openai", null, null, "gpt-5", null, null, onStreamComplete, undefined, undefined, undefined, undefined, undefined, undefined, chatCoreRuntime);
+    const stream = createPassthroughStreamWithLogger({ provider: "openai", reqLogger: null, toolNameMap: null, model: "gpt-5", connectionId: null, body: null, onStreamComplete, runtime: chatCoreRuntime });
     const drained = new Response(stream.readable).text();
     const writer = stream.writable.getWriter();
     const encoder = new TextEncoder();

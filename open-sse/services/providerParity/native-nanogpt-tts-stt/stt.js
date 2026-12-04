@@ -32,7 +32,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NANOGPT_DOCUMENTED_STT_MODELS, NANOGPT_MAX_STT_FILE_BYTES, NANOGPT_MAX_TRANSCRIPT_BYTES, NANOGPT_PROVIDER_ID, NANOGPT_STT_MODELS,
   NANOGPT_STT_TIMEOUT_MS, NANOGPT_TRANSCRIPTION_URL,

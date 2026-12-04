@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useEndpointTargets } from "../endpoint/useEndpointTargets";
+import api from "@/shared/utils/api";
 import { isString } from "@/shared/utils/typeChecks";
 
 /**
@@ -22,17 +23,21 @@ export function useSkillTargets(localPort = 20128) {
     let cancelled = false;
     (async () => {
       try {
-        const keysRes = await fetch("/api/keys").catch(() => null);
-        if (keysRes?.ok) {
-          const body = await keysRes.json();
-          const rows = Array.isArray(body?.keys) ? body.keys : [];
-          if (!cancelled) {
-            setKeys(
-              rows
-                .filter((key) => key.isActive !== false)
-                .map((key) => ({ id: key.id, name: key.name || key.id, maskedKey: key.maskedKey })),
-            );
-          }
+        // Network and HTTP failures leave the list empty. A success response with
+        // an empty or malformed body is a broken contract and still rejects.
+        const body = await api
+          .get("/api/keys", { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true })
+          .catch((error) => {
+            if (error instanceof SyntaxError) throw error;
+            return null;
+          });
+        const rows = Array.isArray(body?.keys) ? body.keys : [];
+        if (!cancelled) {
+          setKeys(
+            rows
+              .filter((key) => key.isActive !== false)
+              .map((key) => ({ id: key.id, name: key.name || key.id, maskedKey: key.maskedKey })),
+          );
         }
       } finally {
         if (!cancelled) setKeysLoading(false);
@@ -55,9 +60,8 @@ export function useSkillTargets(localPort = 20128) {
 export async function revealKeySecret(keyId) {
   if (!keyId) return null;
   try {
-    const res = await fetch(`/api/keys/${keyId}/reveal`);
-    if (!res.ok) return null;
-    const body = await res.json();
+    // A refused reveal is never read, so its body cannot leak into the caller.
+    const body = await api.get(`/api/keys/${keyId}/reveal`, { defaultHeaders: false, skipErrorBody: true });
     return isString(body?.key) ? body.key : null;
   } catch {
     return null;

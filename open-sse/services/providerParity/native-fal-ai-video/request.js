@@ -15,7 +15,7 @@
 // picks it from the caller's raw `image_url` / `reference_image_urls`, so a
 // single `image_urls` entry went to `text-to-video` there. `n` above 1,
 // `stream` and image upload fields are refused, not ignored.
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
 import { falBuiltInFamily, falVideoEndpoint } from "./config.js";
 

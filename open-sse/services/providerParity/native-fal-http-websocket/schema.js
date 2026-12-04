@@ -16,7 +16,7 @@
 // `x-fal-realtime.input_schema` override, so both transports share one
 // validator and its documented JSON Schema subset (see
 // ../native-fal-realtime/schema.js).
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { FalRealtimeError, compileFalRealtimeInput } from "../native-fal-realtime/schema.js";
 import { canonicalFalEndpoint } from "./endpoint.js";
 

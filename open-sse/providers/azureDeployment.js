@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /**
  * Parse a comma-separated list of Azure OpenAI deployment names into unique,

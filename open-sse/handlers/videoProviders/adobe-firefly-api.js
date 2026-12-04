@@ -26,7 +26,7 @@ import {
 } from "../../providers/registry/adobe-firefly-api.js";
 import { defaultAdobeTokenCache } from "../../services/adobeFireflyApi/auth.js";
 import { ADOBE_FIREFLY_VIDEO_SUBMIT_TIMEOUT_MS, runAdobeFireflyVideoJob } from "../../services/adobeFireflyApi/video.js";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 const VIDEO_MODELS = new Set(ADOBE_FIREFLY_VIDEO_MODEL_IDS);
 const IMAGE_MODELS = new Set(ADOBE_FIREFLY_API_MODEL_IDS);

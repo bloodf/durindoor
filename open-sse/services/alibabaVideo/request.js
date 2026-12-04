@@ -30,7 +30,7 @@
 // Duration ranges are not checked here: the source sets none, and DashScope
 // refuses an out-of-range value before it creates a task.
 import { isBoolean, isNumber, isRecord, isString } from "../../utils/typeChecks.js";
-import { isBlockedHost } from "../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../utils/ssrfGuard.js";
 
 /** How each model's body is built: the source's builder for that id. */
 const MODEL_KINDS = Object.freeze({

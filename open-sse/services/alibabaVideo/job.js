@@ -29,7 +29,7 @@ import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown, readJobBody, sleep } from "../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../oauthCredentialManager.js";
-import { isBlockedHost } from "../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../utils/ssrfGuard.js";
 import { isRecord, isString } from "../../utils/typeChecks.js";
 
 const PROVIDER = "alibaba";

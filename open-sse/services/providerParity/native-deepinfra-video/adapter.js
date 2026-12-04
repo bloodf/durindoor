@@ -15,7 +15,7 @@ import { createErrorResult, readBoundedResponseText } from "../../../utils/error
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEEPINFRA_MAX_RESPONSE_BYTES, DEEPINFRA_PROVIDER_ID, DEEPINFRA_VIDEO_MODELS, DEEPINFRA_VIDEO_TIMEOUT_MS,
   deepinfraVideoModel, deepinfraVideoUrl,

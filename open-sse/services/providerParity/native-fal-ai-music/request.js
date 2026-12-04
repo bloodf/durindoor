@@ -18,7 +18,7 @@
 // 1, `stream`, and response formats other than `url` are refused too, because
 // the source path never forwards or honors them.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_MUSIC_MODEL_IDS, FAL_MUSIC_RESPONSE_FORMATS, falMusicModel } from "./config.js";
 
 export const FAL_MUSIC_MIN_SECONDS = 5;

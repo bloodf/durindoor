@@ -1,6 +1,6 @@
 // Wire contracts from OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad:
 // open-sse/handlers/embeddings.ts and rerank.ts. Text/float subset only.
-import { isRecord, isString, isBoolean } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, isBoolean } from "../../../utils/typeChecks.js";
 import { embeddingConfig, rerankConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported DeepInfra request or response"); };

@@ -26,7 +26,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_IMAGE_MODELS, DEAPI_IMAGE_SIZES, DEAPI_IMAGE_TIMEOUT_MS, DEAPI_IMAGE_URL, DEAPI_PROVIDER_ID, deapiImageModel,
   deapiImageSizes,

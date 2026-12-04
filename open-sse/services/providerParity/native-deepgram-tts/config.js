@@ -14,7 +14,7 @@
 // open-sse/handlers/ttsProviders/genericFormats.js is unreachable. This module
 // stages the speech half.
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const DEEPGRAM_PROVIDER_ID = "deepgram";
 export const DEEPGRAM_ALIASES = Object.freeze(["deepgram", "dg"]);

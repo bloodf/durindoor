@@ -1,11 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { buildNextAuthSessionCookie, mergeRefreshedCookie } from "../../src/lib/providers/webCookieAuth.js";
+import * as core from "../../open-sse/utils/webCookieAuth.js";
+import * as app from "../../src/lib/providers/webCookieAuth.js";
 import { probeRegistryProvider, validateChatgptWebSession } from "../../src/app/api/providers/providerProbe.js";
 
 // chatgpt.com splits a NextAuth session cookie over ~4KB into
 // __Secure-next-auth.session-token.0, .1, ... Each chunk must go back under its
 // own name, in index order, never concatenated into one cookie.
 const NAME = "__Secure-next-auth.session-token";
+const { buildNextAuthSessionCookie, mergeRefreshedCookie } = core;
+
+describe("webCookieAuth app/core boundary", () => {
+  it("re-exports the identical core bindings through the app facade", () => {
+    const names = [
+      "KIMI_WEB_DISCOVERY_HEADERS",
+      "KIMI_WEB_ORIGINS",
+      "NEXT_AUTH_SESSION_COOKIE",
+      "buildNextAuthSessionCookie",
+      "buildPerplexitySessionCookie",
+      "extractCookieValue",
+      "extractKimiJwt",
+      "extractKimiTokens",
+      "kimiWebOrigin",
+      "mergeRefreshedCookie",
+      "stripCookieInputPrefix",
+    ];
+    expect(Object.keys(core).sort()).toEqual(names);
+    expect(Object.keys(app).sort()).toEqual(names);
+    for (const name of names) expect(app[name], name).toBe(core[name]);
+  });
+});
 
 describe("buildNextAuthSessionCookie", () => {
   it("wraps a bare token value as the unchunked cookie", () => {

@@ -10,7 +10,9 @@ import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { isString, isObject } from "@/shared/utils/typeChecks.js";
 
 /**
- * Same-origin JSON write through the shared client.
+ * Same-origin JSON write through the shared client, used by the node save. Model
+ * registration stays on a raw call (see `register`) because it must not read the body
+ * of a success or a conflict.
  *
  * The client answers with the parsed body only; an HTTP failure arrives as a
  * thrown error that carries `status` and the parsed `body`. The status travels
@@ -81,14 +83,19 @@ export default function AddSystemoneCompatibleModal({ isOpen, onClose, onCreated
     setRegistering(id);
     setError("");
     try {
-      const { status, body } = await writeJson(api.post, "/api/models/custom", { providerAlias: node.prefix, id, name: model.name, type: "systemone" });
-      // A conflict is the old success branch: the model is registered already.
-      if (status !== null && status !== 409) {
-        setError(body.error || `Could not register ${id}`);
+      // Residual raw call: registration settles from the status line alone. A success or a
+      // conflict (the model is registered already) never reads the body, so a slow or stalled
+      // body cannot hold the model in the list or keep its button busy; the shared client parses
+      // every non-empty body before answering. Only a rejection reads the body for its message,
+      // with the old fallback: malformed or empty behaves like `{}`, JSON `null` fails on access.
+      const res = await fetch("/api/models/custom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ providerAlias: node.prefix, id, name: model.name, type: "systemone" }) });
+      if (!res.ok && res.status !== 409) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || `Could not register ${id}`);
         return;
       }
       setModels((current) => current.filter((candidate) => candidate.id !== id));
-      setDiscovery(status === 409 ? `${id} already registered.` : `Registered ${id}.`);
+      setDiscovery(res.status === 409 ? `${id} already registered.` : `Registered ${id}.`);
     } catch { setError(`Network error while registering ${id}`); } finally { setRegistering(""); }
   };
 

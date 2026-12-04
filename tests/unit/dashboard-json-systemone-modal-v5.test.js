@@ -20,6 +20,14 @@ const reply = (status, text, statusText = "") => ({
   json: vi.fn(() => Promise.resolve().then(() => JSON.parse(text))),
 });
 const json = (status, body, statusText = "") => reply(status, JSON.stringify(body), statusText);
+/** A reply whose body never arrives: reading it would stall the flow forever. */
+const hanging = (status) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  statusText: "",
+  json: vi.fn(() => new Promise(() => {})),
+  text: vi.fn(() => new Promise(() => {})),
+});
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -254,6 +262,78 @@ describe("System One modal registration", () => {
 
     expect(alertText()).toBe(`Network error while registering ${MODEL.id}`);
     expect(button(MODEL.name)).toBeTruthy();
+  });
+});
+
+describe("System One modal registration reads only rejected bodies", () => {
+  const OTHER = { id: "systemone-chat", name: "System One Chat" };
+  const discoverTwo = async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [MODEL, OTHER] }));
+    await mount({ node: NODE });
+    await click("Check");
+    expect(button(MODEL.name)).toBeTruthy();
+    expect(button(OTHER.name)).toBeTruthy();
+  };
+  const registerCalls = () => fetchMock.mock.calls.filter(([url]) => url === REGISTER_URL);
+
+  it.each([
+    [200, `Registered ${MODEL.id}.`],
+    [201, `Registered ${MODEL.id}.`],
+    [204, `Registered ${MODEL.id}.`],
+    [409, `${MODEL.id} already registered.`],
+  ])("finishes a %s registration from the status alone without waiting for the body", async (status, message) => {
+    await discoverTwo();
+    const response = hanging(status);
+    fetchMock.mockResolvedValueOnce(response);
+
+    await click(MODEL.name);
+
+    // The registered model leaves the list and the outcome is announced although the body never arrived.
+    expect(statusText()).toBe(message);
+    expect(button(MODEL.name)).toBeUndefined();
+    expect(alertText()).toBeUndefined();
+    expect(response.json).not.toHaveBeenCalled();
+    expect(response.text).not.toHaveBeenCalled();
+    // The busy marker is cleared: the remaining model stays clickable and nothing spins.
+    expect(button(OTHER.name).disabled).toBe(false);
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    // Exactly one registration request, no retry.
+    expect(registerCalls()).toHaveLength(1);
+
+    // A fresh check lists the model again with an idle button: the busy id was reset.
+    fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [MODEL, OTHER] }));
+    await click("Check");
+    expect(button(MODEL.name).disabled).toBe(false);
+    expect(registerCalls()).toHaveLength(1);
+  });
+
+  it.each([
+    ["an error body", json(400, { error: "Model id is reserved" }), "Model id is reserved"],
+    ["a body without a message", json(500, {}), `Could not register ${MODEL.id}`],
+    ["a malformed body", reply(500, "<html>"), `Could not register ${MODEL.id}`],
+    ["an empty body", reply(502, ""), `Could not register ${MODEL.id}`],
+    // A body that really is JSON null fails on the same property access the original flow made.
+    ["a JSON null body", reply(500, "null"), `Network error while registering ${MODEL.id}`],
+  ])("still reads a rejected registration with %s", async (_label, response, message) => {
+    await discoverTwo();
+    fetchMock.mockResolvedValueOnce(response);
+
+    await click(MODEL.name);
+
+    expect(response.json).toHaveBeenCalledTimes(1);
+    expect(alertText()).toBe(message);
+    expect(button(MODEL.name).disabled).toBe(false);
+    expect(registerCalls()).toHaveLength(1);
+  });
+
+  it("refuses to register while the prefix differs from the saved node", async () => {
+    await discoverTwo();
+    await type(field("systemone-local"), "systemone-renamed");
+
+    expect(document.body.textContent).toContain("Save prefix change before registering models.");
+    expect(button(MODEL.name).disabled).toBe(true);
+    await act(async () => { button(MODEL.name).click(); await flush(); });
+    expect(registerCalls()).toHaveLength(0);
   });
 });
 

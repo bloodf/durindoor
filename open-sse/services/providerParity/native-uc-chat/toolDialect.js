@@ -7,7 +7,7 @@
 // Fork deviation: the executor does not run the source's code-style retry
 // after a refusal. That retry is a second quota-bearing turn after an
 // accepted one; here a refusal is returned as the answer.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const UC_CODESTYLE_MODELS = Object.freeze(["gpt-5.5"]);
 const CODESTYLE = new Set(UC_CODESTYLE_MODELS);

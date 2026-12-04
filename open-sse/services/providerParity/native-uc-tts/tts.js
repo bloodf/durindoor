@@ -17,7 +17,7 @@ import { createErrorResult, parseRateLimitEvidence } from "../../../utils/error.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { resolveWebSocketProxyRoute } from "../../../utils/proxyFetch.js";
-import { isNumber, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../../../utils/typeChecks.js";
 import {
   UC_MAX_INPUT_CHARS, UC_MINT_TIMEOUT_MS, UC_PROVIDER_ID, UC_TTS_DEFAULT_VOICE, UC_TTS_MODELS, UC_TTS_RESPONSE_FORMATS, UC_TTS_TOTAL_TIMEOUT_MS,
   ucTtsModel,

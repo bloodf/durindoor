@@ -25,7 +25,7 @@
 // and answers `reauth`; nothing retries it.
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { resolveUcCredential, uidFromSessionJwt } from "../native-uc-tts/credentials.js";
 import {
   UC_AUTH_SOURCES,

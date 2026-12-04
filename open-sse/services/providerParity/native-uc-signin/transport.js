@@ -21,7 +21,7 @@
 // the body is read with a byte cap and is never quoted; Set-Cookie values are
 // kept only when they are cookie-safe and scoped to uncensored.com.
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { cookieHeader, normalizeCookieJar } from "../native-uc-tts/credentials.js";
 import {
   UC_APP_ORIGIN,

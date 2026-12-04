@@ -4,7 +4,7 @@
 // a value that could split a header, a URL path or a cookie pair is refused,
 // never sent.
 import { Buffer } from "node:buffer";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { UC_PROVIDER_DEFINITION } from "./config.js";
 
 const TOKEN_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;

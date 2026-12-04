@@ -3,7 +3,7 @@
 // verbatim as the frame's `model`, with the source context, output and
 // capability fields. Model routing reads only this list: an id outside it is
 // refused, never mapped to another model or provider.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 const spec = (id, name, contextLength, extra = {}) => Object.freeze({ id, name, contextLength, ...extra });
 

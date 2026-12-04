@@ -2,7 +2,7 @@
 // open-sse/executors/uc/media.ts: signed POST -> raw PUT -> persona blob reference.
 // Fail closed instead of silently dropping an attachment; no upload/turn retries.
 import { Agent, fetch as guardedFetch } from "undici";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { createOutboundUrlConnector } from "../../../utils/outboundUrlGuard.js";
 import { readBoundedResponseText } from "../../../utils/error.js";
 import { cancelDiscardedResponse } from "../../../executors/sendRequest.js";

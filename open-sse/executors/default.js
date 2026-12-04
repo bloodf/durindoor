@@ -12,7 +12,7 @@ import { PROVIDER_DEFAULTS } from "../providers/schema.js";
 import { resolveProviderAlias } from "../services/model.js";
 import { ANTHROPIC_API_VERSION, FORWARDABLE_CLIENT_BETAS, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta, mergeForwardableClientBetas, buildClaudeOAuthAnthropicBeta, withoutClaudeCodeIdentityBetas } from "../providers/shared.js";
 import { OAUTH_ENDPOINTS, buildKimiHeaders, buildKimiDeviceHeaders, NOUS_ATTRIBUTION, CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
-import { buildKimiDeviceIdentityHeaders, resolveKimiDeviceId } from "../../src/lib/oauth/providerParity/kimi/identity.js";
+import { buildKimiDeviceIdentityHeaders, resolveKimiDeviceId } from "../shared/kimiIdentity.js";
 import { buildClineHeaders } from "../shared/clineAuth.js";
 import { selectClaudeIdentityHeaders } from "../utils/claudeHeaderCache.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";

@@ -6,7 +6,7 @@
 // `openclaw ...`, lowercase tokens) are left as-is on purpose.
 // Port of OmniRoute #20992 adapted to DurinDoor's JS layout.
 
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const isRec = isRecord;
 

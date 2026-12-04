@@ -16,7 +16,7 @@
  * stays free of any dependency on combo.js (which calls it).
  */
 
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 import {
   JEV_ENDPOINT_PATH,
   JEV_DEFAULT_BASE,

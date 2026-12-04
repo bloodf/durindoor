@@ -13,7 +13,7 @@ import { proxyRouteFingerprint } from "./tokenRefresh/dedup.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
 import { readBoundedResponseText, sanitizeErrorMessage } from "../utils/error.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 import { createHash } from "node:crypto";
 
 const PROJECT_RESPONSE_MAX_BYTES = 256 * 1024;

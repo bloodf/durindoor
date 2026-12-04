@@ -295,6 +295,26 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     expectSingleAcceptedTurn(text);
   }, 60000);
 
+  it("a member saved with spaces around the provider slash still ends the turn after the paid generate", async () => {
+    const SPACED = "syntx-replay-spaced";
+    await repos.combos.createCombo({ name: SPACED, models: [`syntx /${SYNTX_REGISTRY_MODELS[0].id}`, "openai/gpt-4"] });
+    await useMemberDeadline(SPACED);
+    plan.a = { generate: () => new Promise(() => {}) };
+    const { response, text } = await send({ model: SPACED });
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
+  it("a stream GET whose error body stalls past the deadline ends the turn", async () => {
+    await useMemberDeadline();
+    plan.stream = () => new Response(new ReadableStream({ start() {} }), { status: 502 });
+    const { response, text } = await send();
+    await delay(GENERATE_DELAY_MS);
+    expect(response.status).toBe(504);
+    expectSingleAcceptedTurn(text);
+  }, 60000);
+
   it("positive control: a generate 429 refusal whose body stalls past the deadline still falls to the next member", async () => {
     await useMemberDeadline();
     plan.a = { generate: stalledBody(429) };
@@ -313,6 +333,7 @@ describe("SYNTX native chat through the gateway fallback seams", () => {
     const { response, text } = await send({ signal: client.signal });
     await delay(GENERATE_DELAY_MS);
     expect(response.status).toBe(499);
+    expect(JSON.parse(text).error.message).toBe("Request aborted");
     expectSingleAcceptedTurn(text);
   }, 60000);
 

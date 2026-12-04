@@ -414,7 +414,11 @@ export class SyntxChatExecutor extends BaseExecutor {
       return fail(timedOut ?? { status: 502, code: "syntx_stream_failed", message: SYNTX_MESSAGES.streamFailed }, accepted("stream-open-failed"));
     }
     if (!upstream.ok) {
-      await readErrorText(upstream);
+      try {
+        await untilAborted(readErrorText(upstream), streamSignal);
+      } catch {
+        // a stalled or aborted error body; fail() keeps an abort request-scoped
+      }
       log?.warn?.("SYNTX", `stream HTTP ${upstream.status}`);
       return fail({ status: 502, code: "syntx_stream_failed", message: `${SYNTX_MESSAGES.streamFailed}: HTTP ${upstream.status}` }, accepted(`stream-http-${upstream.status}`));
     }

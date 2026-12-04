@@ -1548,8 +1548,10 @@ export async function handleComboChat({
             return await dispatch(attemptBody, modelStr, attemptSignal);
           }
           // An unqualified member (nested combo or bare alias) may also route to SYNTX.
-          const memberProvider = splitModelString(modelStr).provider;
-          if (!memberProvider || resolveProviderId(memberProvider) === "syntx") {
+          // Model resolution trims the provider prefix, so this check does too.
+          const memberProvider = splitModelString(modelStr).provider.trim().toLowerCase();
+          const syntxMember = memberProvider !== "" && resolveProviderId(memberProvider) === "syntx";
+          if (!memberProvider || syntxMember) {
             let settleTimer = null;
             const unsettled = new Promise((resolve) => {
               timeoutTimer = setTimeout(() => {
@@ -1564,6 +1566,13 @@ export async function handleComboChat({
               pending.catch(() => {});
               // Caller cancellation keeps its 499: the catch below returns abortedResponse.
               if (signal?.aborted) throw new DOMException("Request aborted", "AbortError");
+              // An unqualified member that never settled keeps the ordinary deadline fallback.
+              if (!syntxMember) {
+                const err = new Error(`Combo timeout after ${comboTimeoutMs}ms`);
+                err.name = "AbortError";
+                err.isComboTimeout = true;
+                throw err;
+              }
               log.warn("COMBO", `Model ${modelStr} did not settle after its ${comboTimeoutMs}ms deadline; not retrying`);
               return comboDeadlineOutcomeUnknownResponse(comboTimeoutMs);
             } finally {
@@ -1605,8 +1614,13 @@ export async function handleComboChat({
 
       // A deadline abort after a request-scoped send (SYNTX paid generate) is
       // terminal: the provider may have accepted the turn, so no next member.
-      if (result?.status === 499 && attemptSignal?.aborted && result.claudeRequestScoped === true) {
-        if (signal?.aborted) return abortedResponse();
+      if (result?.status === 499 && result.claudeRequestScoped === true && (attemptSignal?.aborted || signal?.aborted)) {
+        if (signal?.aborted) {
+          // Caller (or an outer combo's deadline) cancelled: the usual abort envelope, still request-terminal.
+          const aborted = abortedResponse();
+          aborted.claudeRequestScoped = true;
+          return aborted;
+        }
         releaseFailedAffinity(modelStr, i);
         log.warn("COMBO", `Model ${modelStr} timed out after ${comboTimeoutMs}ms after a request-scoped send; not retrying`);
         return finishMember(comboDeadlineOutcomeUnknownResponse(comboTimeoutMs));

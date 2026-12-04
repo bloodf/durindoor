@@ -6,7 +6,7 @@ import {
   gheBoundFetch,
   GheConnectionError,
   resolveBoundGheApiBase
-} from "../../src/lib/oauth/providerParity/copilot/gheConnection.js";
+} from "../services/gheConnection.js";
 import { gheSelectedProxy, withSessionExpiry } from "./gheBindingInput.js";
 
 const ENDPOINT_PATHS = {

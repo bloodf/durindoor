@@ -34,7 +34,7 @@ import { OPENAI_RESPONSES_FAMILY } from "../config/openaiResponsesFamily.js";
  * Safe feature floor — every resolved result is merged over this.
  * Unknown token limits remain unknown, not a 200K/64K provider guarantee.
  */
-import { isBoolean, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../utils/typeChecks.js";
 export const DEFAULT_CAPABILITIES = {
   // input modalities
   vision: false, // read images

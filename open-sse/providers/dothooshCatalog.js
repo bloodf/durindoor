@@ -19,7 +19,7 @@
 // No URL is built from request data.
 
 import { FORMATS } from "../translator/formats.js";
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 
 export const DOTHOOSH_BASE_URL = "https://gateway.dothoosh.com";
 export const DOTHOOSH_CHAT_COMPLETIONS_URL = `${DOTHOOSH_BASE_URL}/v1/chat/completions`;

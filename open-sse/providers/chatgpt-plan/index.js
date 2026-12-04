@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 // Private transport contract; the registry exposes only the guarded owner-operated identity.
 // Source: OmniRoute b748429cf5b3aeb142a708fd3e8751b6918b9dc8,

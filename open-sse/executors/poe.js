@@ -3,7 +3,7 @@ import { errorResponse } from "../utils/error.js";
 import { createExecutorSender, withBillableDispatch } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { PROVIDERS } from "../config/providers.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 function errorResult(status, message, body, url) {
   return { response: errorResponse(status, message), url, headers: {}, transformedBody: body };

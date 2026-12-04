@@ -1,7 +1,17 @@
 // Provider definitions
 import { cookieImportAuthType, cookieImportConfig, resolveCookieImportContract } from "../utils/cookieImportContract.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
-import { SYSTEMONE_COMPATIBLE_PREFIX } from "open-sse/config/systemone.js";
+import {
+  OPENAI_COMPATIBLE_PREFIX,
+  ANTHROPIC_COMPATIBLE_PREFIX,
+  CUSTOM_EMBEDDING_PREFIX,
+  SYSTEMONE_COMPATIBLE_PREFIX,
+  isOpenAICompatibleProvider,
+  isAnthropicCompatibleProvider,
+  isLocalOllamaProvider,
+  isCustomEmbeddingProvider,
+  isSystemoneCompatibleProvider
+} from "open-sse/config/providerIds.js";
 import { RISK_NOTICE } from "@/shared/constants/providersDisplay";
 import { isString } from "../utils/typeChecks.js";
 
@@ -99,31 +109,18 @@ export const MEDIA_PROVIDER_KINDS = [
 { id: "systemone", label: "System One", icon: "psychology", endpoint: { method: "POST", path: "/v1/systemone" } }];
 
 
-export const OPENAI_COMPATIBLE_PREFIX = "openai-compatible-";
-export const ANTHROPIC_COMPATIBLE_PREFIX = "anthropic-compatible-";
-export const CUSTOM_EMBEDDING_PREFIX = "custom-embedding-";
-
-export function isOpenAICompatibleProvider(providerId) {
-  return isString(providerId) && providerId.startsWith(OPENAI_COMPATIBLE_PREFIX);
-}
-
-export function isAnthropicCompatibleProvider(providerId) {
-  return isString(providerId) && providerId.startsWith(ANTHROPIC_COMPATIBLE_PREFIX);
-}
-
-export function isLocalOllamaProvider(providerId) {
-  return providerId === "ollama-local";
-}
-
-export function isCustomEmbeddingProvider(providerId) {
-  return isString(providerId) && providerId.startsWith(CUSTOM_EMBEDDING_PREFIX);
-}
-
-export { SYSTEMONE_COMPATIBLE_PREFIX };
-
-export function isSystemoneCompatibleProvider(providerId) {
-  return isString(providerId) && providerId.startsWith(SYSTEMONE_COMPATIBLE_PREFIX);
-}
+// Id prefixes and predicates are owned by core (open-sse/config/providerIds.js).
+export {
+  OPENAI_COMPATIBLE_PREFIX,
+  ANTHROPIC_COMPATIBLE_PREFIX,
+  CUSTOM_EMBEDDING_PREFIX,
+  SYSTEMONE_COMPATIBLE_PREFIX,
+  isOpenAICompatibleProvider,
+  isAnthropicCompatibleProvider,
+  isLocalOllamaProvider,
+  isCustomEmbeddingProvider,
+  isSystemoneCompatibleProvider
+};
 
 /**
  * Classify a provider by its free-tier status for badge rendering.

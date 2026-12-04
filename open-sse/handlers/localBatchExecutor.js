@@ -7,7 +7,7 @@
 
 import { initTranslators } from "open-sse/translator/index.js";
 import { assertLocalBatchRuntime } from "./localBatchRuntime.js";
-import { isApiKeyExpired } from "@/shared/utils/apiKeyExpiry";
+import { isApiKeyExpired } from "../utils/apiKeyExpiry.js";
 
 let initialized = false;
 async function ensureInit() {

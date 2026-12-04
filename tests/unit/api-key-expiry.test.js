@@ -4,7 +4,37 @@ import {
   canonicalizeApiKeyExpiresAt,
   isApiKeyExpired,
   normalizeApiKeyExpiresAt,
-} from "../../src/shared/utils/apiKeyExpiry.js";
+} from "../../open-sse/utils/apiKeyExpiry.js";
+import * as coreTimestamp from "../../open-sse/utils/absoluteTimestamp.js";
+import * as coreExpiry from "../../open-sse/utils/apiKeyExpiry.js";
+import * as appTimestamp from "../../src/shared/utils/absoluteTimestamp.js";
+import * as appExpiry from "../../src/shared/utils/apiKeyExpiry.js";
+
+// Boundary: open-sse owns these pure primitives; the src/shared paths only
+// re-export them, so both layers must see the same functions and error class
+// (a copy would break `instanceof ApiKeyExpiryValidationError` across layers).
+describe("API-key expiry core boundary", () => {
+  it.each([
+    ["absoluteTimestamp", appTimestamp, coreTimestamp, ["canonicalizeAbsoluteTimestamp", "parseAbsoluteTimestamp"]],
+    [
+      "apiKeyExpiry",
+      appExpiry,
+      coreExpiry,
+      [
+        "ApiKeyExpiryValidationError",
+        "canonicalizeApiKeyExpiresAt",
+        "isAbsoluteApiKeyExpiryTimestamp",
+        "isApiKeyExpired",
+        "isApiKeyExpiryValidationError",
+        "normalizeApiKeyExpiresAt",
+      ],
+    ],
+  ])("app %s facade re-exports every core binding unchanged", (_name, app, core, exportNames) => {
+    expect(Object.keys(core).sort()).toEqual(exportNames);
+    expect(Object.keys(app).sort()).toEqual(exportNames);
+    for (const name of exportNames) expect(app[name]).toBe(core[name]);
+  });
+});
 
 describe("API-key expiry contract", () => {
   const now = Date.parse("2030-01-01T00:00:00.000Z");

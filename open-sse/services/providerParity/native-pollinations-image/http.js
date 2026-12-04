@@ -7,7 +7,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { jobOutcomeUnknown } from "../../../handlers/imageProviders/_base.js";
 import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { POLLINATIONS_ORIGIN, POLLINATIONS_PROVIDER_ID } from "./config.js";
 
 const MAX_ERROR_BYTES = 16 * 1024;

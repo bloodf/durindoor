@@ -33,7 +33,7 @@ import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isFunction, isNumber, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isString } from "../../../utils/typeChecks.js";
 import {
   REVAI_JOBS_URL, REVAI_MAX_STT_FILE_BYTES, REVAI_MAX_TRANSCRIPT_BYTES, REVAI_POLL_INTERVAL_MS, REVAI_PROVIDER_ID,
   REVAI_STT_CALL_TIMEOUT_MS, REVAI_STT_MODELS, REVAI_STT_TOTAL_TIMEOUT_MS, revaiSttModel,

@@ -7,7 +7,7 @@
 // The foundation never invents provider auth. An adapter turns the selected
 // connection's credentials into headers itself; when it returns null the
 // request is refused before anything is sent.
-import { isBoolean, isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import { OCR_DOCUMENT_TYPES, OCR_INLINE_MEDIA_TYPES, OCR_POLL_INTERVAL_MS, OCR_POLL_MAX_ATTEMPTS } from "./config.js";
 
 /** Poll states an adapter's pollState may return. */

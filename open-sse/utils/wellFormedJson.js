@@ -1,7 +1,7 @@
 // A string cut inside a UTF-16 pair leaves a lone surrogate. JSON.stringify
 // writes it as `\ud800`, which Anthropic rejects with a 400 ("unexpected end of
 // hex escape"), ending the client's turn.
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 
 const wellFormed = (value) => value.isWellFormed() ? value : value.toWellFormed();
 

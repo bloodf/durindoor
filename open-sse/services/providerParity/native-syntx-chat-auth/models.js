@@ -8,7 +8,7 @@
 // Server-only (node:crypto). The seed and registry rows live in
 // ./modelCatalog.js, which browser-reachable code imports instead.
 import { createHash } from "node:crypto";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { SYNTX_API_BASE, SYNTX_MODELS_TTL_MS, SYNTX_PROVIDER_ALIAS, SYNTX_PROVIDER_ID } from "./config.js";
 import { SYNTX_FALLBACK_MODELS, SYNTX_REGISTRY_MODELS } from "./modelCatalog.js";
 

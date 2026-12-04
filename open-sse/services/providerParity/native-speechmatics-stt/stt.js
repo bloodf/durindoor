@@ -37,7 +37,7 @@ import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SPEECHMATICS_AUTO_LANGUAGE, SPEECHMATICS_JOBS_URL, SPEECHMATICS_MAX_STT_FILE_BYTES, SPEECHMATICS_MAX_TRANSCRIPT_BYTES,
   SPEECHMATICS_POLL_INTERVAL_MS, SPEECHMATICS_PROVIDER_ID, SPEECHMATICS_STT_CALL_TIMEOUT_MS, SPEECHMATICS_STT_MODELS,

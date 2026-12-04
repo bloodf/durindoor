@@ -46,7 +46,7 @@ import { BaseExecutor } from "../../../executors/base.js";
 import { createExecutorSender, requestAbortError, withBillableDispatch } from "../../../executors/sendRequest.js";
 import * as proxyFetch from "../../../utils/proxyFetch.js";
 import { sanitizeErrorMessageWithSecrets } from "../../../utils/error.js";
-import { isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SYNTX_ACCOUNT_SYSTEM_PROMPT_MAX_CHARS, SYNTX_API_BASE, SYNTX_AUX_TIMEOUT_MS, SYNTX_CHATS_URL, SYNTX_GENERATE_PATH,
   SYNTX_IDLE_TIMEOUT_MS, SYNTX_MAX_IMAGES, SYNTX_MAX_STREAM_BYTES, SYNTX_MAX_UPLOAD_BYTES, SYNTX_MESSAGES,

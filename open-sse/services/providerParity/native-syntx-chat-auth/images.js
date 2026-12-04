@@ -1,7 +1,7 @@
 // SYNTX image-part helpers. Port of OmniRoute c71f0065
 // open-sse/executors/syntxChat.ts (collectSyntxImageSources, decodeDataUrl).
 // The executor bounds how many sources it uploads per turn.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 const asRecord = (value) => (isRecord(value) ? value : {});
 const str = (value) => (isString(value) ? value : "");

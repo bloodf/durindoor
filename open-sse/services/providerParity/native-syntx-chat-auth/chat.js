@@ -8,7 +8,7 @@
 //     without [DONE] or usage_final is a truncation, not a success;
 //   - SSE frames are split by the shared open-sse/utils/sseFrames.js reader.
 import { createHash, randomBytes } from "node:crypto";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   SYNTX_MAX_GENERATE_CHARS, SYNTX_ROLLOVER_LAST_USER_CHARS, SYNTX_ROLLOVER_TOOL_CHARS, SYNTX_ROLLOVER_TRANSCRIPT_CHARS,
   SYNTX_SSE_ORIGIN,

@@ -7,7 +7,7 @@
 // one store created per executor, and every key carries the account
 // fingerprint (auth.js), so accounts never share a chat.
 import { createHash } from "node:crypto";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const SYNTX_SESSION_MAX_AGE_MS = 6 * 3600_000;
 /** First-turn client retries land within seconds; do not pin a pending uuid forever. */

@@ -12,7 +12,7 @@
 // (generations and edits) and open-sse/handlers/videoGeneration/syntxHandler.ts.
 // Upscale (open-sse/handlers/imageUpscale/syntx.ts) is owned by the separate
 // native-image-upscale unit, which reuses the exports listed in registration.json.
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const SYNTX_PROVIDER_ID = "syntx";
 export const SYNTX_PROVIDER_ALIAS = "stx";

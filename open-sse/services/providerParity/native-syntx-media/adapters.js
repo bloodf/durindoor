@@ -25,7 +25,7 @@ import {
 } from "./http.js";
 import { runSyntxMediaJob, uploadSyntxReference } from "./job.js";
 import { applySyntxProviderRules, mapSyntxAudioSettings, mapSyntxImageSettings, mapSyntxVideoSettings } from "./providerOptions.js";
-import { isFunction, isNumber, isObject, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const SYNTX_MEDIA_RESPONSE_FORMATS = Object.freeze(["url", "b64_json"]);
 export const SYNTX_SPEECH_RESPONSE_FORMATS = Object.freeze(["mp3"]);

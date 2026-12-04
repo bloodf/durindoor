@@ -10,6 +10,7 @@ import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
+import api from "@/shared/utils/api";
 
 const PRICING_FIELDS = [
   { key: "input", label: "Input" },
@@ -46,19 +47,30 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
     if (isOpen) loadPricing();
   }, [isOpen]);
 
+  /**
+   * A success body is parsed strictly, 204/205 included. An unreadable rejection
+   * body becomes {}, while a JSON null one stays null and fails on property access.
+   */
   const loadPricing = async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/pricing");
-      if (response.ok) {
-        const data = await response.json();
-        setPricingData(data);
-      } else {
-        const payload = await response.json().catch(() => ({}));
+      let data;
+      try {
+        data = await api.get("/api/pricing", {
+          defaultHeaders: false,
+          strictSuccessJson: true,
+          parseEmptyJson: true,
+          jsonParseFallback: {},
+        });
+      } catch (failure) {
+        // Only HTTP rejections carry a body; network and parse failures do not.
+        if (failure.body === undefined) throw failure;
         setPricingData(getDefaultPricing());
-        setError(payload.error || "Failed to load pricing");
+        setError(failure.body.error || "Failed to load pricing");
+        return;
       }
+      setPricingData(data);
     } catch (loadError) {
       console.error("Failed to load pricing:", loadError);
       setPricingData(getDefaultPricing());
@@ -80,6 +92,9 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
     });
   };
 
+  // Save and reset stay on raw fetch: an unreadable rejection body shows the fixed label, while a
+  // JSON null one surfaces its TypeError. api.patch and api.del parse both to null. Save also
+  // never reads a success body.
   const handleSave = async () => {
     setSaving(true);
     setError(null);

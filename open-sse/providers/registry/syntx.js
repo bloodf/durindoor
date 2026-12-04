@@ -1,7 +1,7 @@
 // Source: OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT).
 // This unofficial web-session adapter has not been live qualified.
 import { SYNTX_PROVIDER_DEFINITION as source } from "../../services/providerParity/native-syntx-chat-auth/config.js";
-import { SYNTX_REGISTRY_MODELS } from "../../services/providerParity/native-syntx-chat-auth/models.js";
+import { SYNTX_REGISTRY_MODELS } from "../../services/providerParity/native-syntx-chat-auth/modelCatalog.js";
 import { SYNTX_API_ORIGIN, SYNTX_TRANSCRIBE_URL, syntxModelsForKind } from "../../services/providerParity/native-syntx-media/config.js";
 
 // [source catalog kind, gateway kind]. The source's upscale rows have their own owner.

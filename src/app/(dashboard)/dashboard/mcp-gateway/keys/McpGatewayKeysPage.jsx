@@ -15,8 +15,8 @@
  */
 
 import { useState, useRef } from "react";
-import { requestJSON } from "../../providers/workflowRequests.js";
 import Link from "next/link";
+import api from "@/shared/utils/api.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
@@ -45,18 +45,42 @@ export default function McpGatewayKeysPage() {
     if (creating.current) return;
     creating.current = true;
     try {
-      const body = await requestJSON("/api/mcp-gateway/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      // Strict success parsing (204/205 included) keeps an unreadable answer
+      // apart from JSON null, which still fails on `body.key` as before.
+      const body = await api.post("/api/mcp-gateway/keys", { name }, { strictSuccessJson: true, parseEmptyJson: true }).catch((caught) => {
+        if (caught?.status !== undefined) {
+          // HTTP rejection: a malformed or null error body falls back to the status label.
+          caught.message = caught.body?.error || `Request failed (${caught.status}). Retry.`;
+          throw caught;
+        }
+        if (caught?.name === "SyntaxError") throw new Error("The server returned an unreadable response. Retry.");
+        throw caught;
+      });
       if (!body.key?.key) throw new Error("The created key was not returned. Refresh the list before creating another key.");
       setKeyPromptOpen(false); setCreatedKey(body.key); await reload();
     } finally { creating.current = false; }
   }
 
   async function revealAndCopyKey(id) {
-    const res = await fetch(`/api/mcp-gateway/keys/${id}/reveal`);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok || !body.key) { notify({ type: "error", message: body.error ?? "reveal failed" }); return; }
+    // Bare GET (no Content-Type). A malformed body, or an empty 204/205 one,
+    // reads as `{}` and so as "reveal failed"; JSON null still fails on `body.key`.
+    let body;
+    try {
+      body = await api.get(`/api/mcp-gateway/keys/${id}/reveal`, { defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {} });
+    } catch (caught) {
+      // Transport failures propagate; only an HTTP rejection carries a body to report.
+      if (caught?.status === undefined) throw caught;
+      notify({ type: "error", message: caught.body.error ?? "reveal failed" }); return;
+    }
+    if (!body.key) { notify({ type: "error", message: body.error ?? "reveal failed" }); return; }
     copy(body.key, `reveal_${id}`);
   }
+  /**
+   * Delete and grant saves stay raw: they read the body only on a non-OK
+   * answer, falling back to `{}` for malformed JSON but failing on JSON null.
+   * `api.del`/`api.put` parse tolerantly to null for both, so the distinction
+   * would be lost; `strictJson` would instead fail on unread success bodies.
+   */
   async function deleteKey(id) {
     const res = await fetch(`/api/mcp-gateway/keys/${id}`, { method: "DELETE" });
     if (!res.ok) { const body = await res.json().catch(() => ({})); notify({ type: "error", message: body.error ?? "delete failed" }); return; }

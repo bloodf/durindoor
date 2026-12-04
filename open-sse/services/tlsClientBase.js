@@ -864,6 +864,7 @@ export function createTlsClientModule(config) {
     }
   }
 
+  // eslint-disable-next-line @next/next/no-assign-module-variable -- local test-export object, not Next's module
   const module = {
     tlsFetch,
     __setTlsFetchOverrideForTesting(fn) {

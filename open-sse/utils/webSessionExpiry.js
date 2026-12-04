@@ -6,7 +6,7 @@
  * mapped back to its HTTP status so the gateway flags the credential instead
  * of treating the failure as a transient 502.
  */
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "./typeChecks.js";
 
 /** Expiry of a JWT access token in epoch milliseconds, or null when not a JWT or no numeric `exp`. */
 export function jwtExpiryMs(token) {

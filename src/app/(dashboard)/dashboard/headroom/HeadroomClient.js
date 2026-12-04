@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
@@ -25,6 +26,30 @@ const ERROR_REASON_PREFIXES = ["request_failed:", "proxy_returned_HTTP_", "proxy
 function reasonLabel(reason) { if (!reason) return "—"; const exact = REASON_LABELS[reason]; if (exact) return exact; const prefix = Object.keys(REASON_LABELS).find((key) => key.endsWith("_") && reason.startsWith(key.slice(0, -1))); return prefix ? REASON_LABELS[prefix] : reason; }
 function isErrorReason(reason) { return ERROR_REASON_PREFIXES.some((prefix) => reason?.startsWith(prefix)); }
 
+const STATUS_URL = "/api/headroom/status";
+const STATS_URL = "/api/headroom/stats";
+const STATUS_OPTIONS = { headers: { "Cache-Control": "no-store" } };
+
+/**
+ * Read one Headroom payload through the shared JSON client.
+ *
+ * Any HTTP response resolves to `{ ok, data }` so the caller keeps its status
+ * branch: the legacy page renders the body of a failed response, while v5
+ * rejects the load and never reads that body. Network failures and unparsable
+ * bodies, including empty 204/205 ones, still reject. A JSON null stays null.
+ */
+async function readHeadroom(url, options) {
+  const skipErrorBody = globalThis.document?.documentElement.dataset.ui === "v5";
+  try {
+    const data = await api.get(url, { ...options, defaultHeaders: false, strictJson: true, parseEmptyJson: true, skipErrorBody });
+    return { ok: true, data };
+  } catch (error) {
+    // Only HTTP failures carry a status.
+    if (error?.status === undefined) throw error;
+    return { ok: false, data: error.body };
+  }
+}
+
 export default function HeadroomClient() {
   const v5 = useUiV5();
   const [loadError, setLoadError] = useState(false);
@@ -37,8 +62,11 @@ export default function HeadroomClient() {
   const [diagnostic, setDiagnostic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const refreshStats = useCallback(async () => { setLoading(true); try { const [statusRes, statsRes] = await Promise.all([fetch("/api/headroom/status", { headers: { "Cache-Control": "no-store" } }), fetch("/api/headroom/stats")]); if (globalThis.document?.documentElement.dataset.ui === "v5" && (!statusRes.ok || !statsRes.ok)) throw new Error("Headroom data unavailable"); const statusData = await statusRes.json(); if (statusData && statusData.ok === false && statusData.diagnostic) { setDiagnostic(statusData.diagnostic); setStatus({ installed: false, running: false, loading: false }); } else { setDiagnostic(null); setStatus(statusData); } setStats(await statsRes.json()); setLoadError(false); } catch { setLoadError(true); } finally { setLoading(false); } }, []);
-  useEffect(() => { let cancelled = false; const load = async () => { try { const [settingsRes, statusRes, statsRes] = await Promise.all([requestSettings( { headers: { "Cache-Control": "no-store" } }), fetch("/api/headroom/status", { headers: { "Cache-Control": "no-store" } }), fetch("/api/headroom/stats")]); if (globalThis.document?.documentElement.dataset.ui === "v5" && (!settingsRes.ok || !statusRes.ok || !statsRes.ok)) throw new Error("Headroom data unavailable"); const [settingsData, statusData, statsData] = await Promise.all([settingsRes.json(), statusRes.json(), statsRes.json()]); if (cancelled) return; const next = { headroomEnabled: !!settingsData.headroomEnabled, headroomCompressUserMessages: !!settingsData.headroomCompressUserMessages }; setSettings(next); persistedSettings.current = next; if (statusData && statusData.ok === false && statusData.diagnostic) { setDiagnostic(statusData.diagnostic); setStatus({ installed: false, running: false, loading: false }); } else { setDiagnostic(null); setStatus(statusData); } setStats(statsData); setLoadError(false); } catch { if (!cancelled) { setLoadError(true); setSettingsLoadError(true); } } finally { if (!cancelled) setLoading(false); } }; load(); return () => { cancelled = true; }; }, []);
+  // The stats read here stays a raw fetch: both requests must answer before anything
+  // is applied, but the status is applied before the stats body is read, so a bad
+  // stats body keeps the fresh status. `api.get` cannot separate those two phases.
+  const refreshStats = useCallback(async () => { setLoading(true); try { const [statusRead, statsRes] = await Promise.all([readHeadroom(STATUS_URL, STATUS_OPTIONS), fetch(STATS_URL)]); if (globalThis.document?.documentElement.dataset.ui === "v5" && (!statusRead.ok || !statsRes.ok)) throw new Error("Headroom data unavailable"); const statusData = statusRead.data; if (statusData && statusData.ok === false && statusData.diagnostic) { setDiagnostic(statusData.diagnostic); setStatus({ installed: false, running: false, loading: false }); } else { setDiagnostic(null); setStatus(statusData); } setStats(await statsRes.json()); setLoadError(false); } catch { setLoadError(true); } finally { setLoading(false); } }, []);
+  useEffect(() => { let cancelled = false; const load = async () => { try { const [settingsRes, statusRead, statsRead] = await Promise.all([requestSettings( { headers: { "Cache-Control": "no-store" } }), readHeadroom(STATUS_URL, STATUS_OPTIONS), readHeadroom(STATS_URL)]); if (globalThis.document?.documentElement.dataset.ui === "v5" && (!settingsRes.ok || !statusRead.ok || !statsRead.ok)) throw new Error("Headroom data unavailable"); const settingsData = await settingsRes.json(); const statusData = statusRead.data; const statsData = statsRead.data; if (cancelled) return; const next = { headroomEnabled: !!settingsData.headroomEnabled, headroomCompressUserMessages: !!settingsData.headroomCompressUserMessages }; setSettings(next); persistedSettings.current = next; if (statusData && statusData.ok === false && statusData.diagnostic) { setDiagnostic(statusData.diagnostic); setStatus({ installed: false, running: false, loading: false }); } else { setDiagnostic(null); setStatus(statusData); } setStats(statsData); setLoadError(false); } catch { if (!cancelled) { setLoadError(true); setSettingsLoadError(true); } } finally { if (!cancelled) setLoading(false); } }; load(); return () => { cancelled = true; }; }, []);
   // A failed initial load also needs settings, which the normal refresh does not fetch.
   const retryLoad = async () => {
     if (settingsLoadError) {

@@ -10,6 +10,7 @@ import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import StatCard from "@/shared/ui/components/StatCard.jsx";
+import api from "@/shared/utils/api.js";
 
 const bytes = (value) => { const n = Number(value) || 0; return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`; };
 const number = (value) => new Intl.NumberFormat().format(Number(value) || 0);
@@ -19,8 +20,19 @@ export default function TokenSaverOverview() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [headroomDiagnostic, setHeadroomDiagnostic] = useState(null);
+  // Residual raw transport: this is a long-lived SSE stream, which the JSON client does not cover.
   useEffect(() => { setLoading(true); const stream = new EventSource(`/api/token-saver/stream?period=${period}`); stream.onerror = () => setLoading(false); stream.onmessage = (event) => { try { setStats(JSON.parse(event.data)); setLoading(false); } catch {} }; return () => stream.close(); }, [period]);
-  useEffect(() => { let cancelled = false; fetch("/api/headroom/status", { headers: { "Cache-Control": "no-store" } }).then((res) => res.json()).then((data) => { if (!cancelled) setHeadroomDiagnostic(data && data.ok === false && data.diagnostic ? data.diagnostic : null); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+  // One-shot best-effort read. The route sends its diagnostic on non-OK statuses too, so a parsed
+  // error body is applied like a success; network and parse failures leave the banner unchanged.
+  useEffect(() => {
+    let cancelled = false;
+    const applyStatus = (data) => { if (!cancelled) setHeadroomDiagnostic(data && data.ok === false && data.diagnostic ? data.diagnostic : null); };
+    api.get("/api/headroom/status", { headers: { "Cache-Control": "no-store" }, defaultHeaders: false, strictJson: true, parseEmptyJson: true })
+      .then(applyStatus)
+      // Only HTTP failures from the client carry a status.
+      .catch((error) => { if (error?.status !== undefined) applyStatus(error.body); });
+    return () => { cancelled = true; };
+  }, []);
   const rtk = stats?.rtk || {}; const headroom = stats?.headroom || {}; const pxpipe = stats?.pxpipe || {};
   const points = (stats?.dailyPoints || []).map((point) => ({ ...point, label: new Date(`${point.dateKey}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }) }));
   const skipReasons = Object.entries(headroom.skipReasons || {}).sort((a, b) => b[1] - a[1]);

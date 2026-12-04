@@ -67,7 +67,7 @@ export function claudeResponsesError(error, secrets = []) {
  *   into `error.message`.
  * @returns {object} Error response object
  */
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "./typeChecks.js";
 export function buildErrorBody(statusCode, message, overrides = null) {
   const errorInfo = ERROR_TYPES[statusCode] || (
   statusCode >= 500 ?

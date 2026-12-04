@@ -1,4 +1,4 @@
-import { isObject, isString, runtimeTypeName } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString, runtimeTypeName } from "./typeChecks.js";
 const DELTA_OPERATIONS = new Set(["add", "append", "patch", "replace"]);
 const UNSAFE_POINTER_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 

@@ -1,4 +1,4 @@
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 
 // Claude OAuth request policy, adapted from CLIProxyAPI 6eb8554f0ede (MIT).
 export const CLAUDE_FAST_MODE_BETA = "fast-mode-2026-02-01";

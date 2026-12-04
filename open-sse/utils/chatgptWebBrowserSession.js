@@ -5,7 +5,7 @@ import {
   ChatGptWebTopicStream,
   parseChatGptWebConversationHandoff,
 } from "./chatgptWebTransport.js";
-import { isObject, isString, runtimeTypeName } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString, runtimeTypeName } from "./typeChecks.js";
 const CHATGPT_WEB_ORIGIN = "https://chatgpt.com";
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_BUFFERED_FRAMES = 2_048;

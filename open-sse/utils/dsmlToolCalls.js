@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 // DSML is response data; this module never executes a tool.
 export const MAX_DSML_FRAME = 65536;

@@ -2,7 +2,7 @@
  * GapGPT (GapCode) usage handler
  */
 
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { parseResetTime, toFiniteNumber } from "./shared.js";
 

@@ -30,7 +30,6 @@ import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } 
 import { getConcurrencyLimit } from "../services/concurrencyGate.js";
 import { settleProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { applyClaudeResponseModelEcho, applyResponseModelEcho, resolveClaudeEchoModel, resolveResponsesEchoModel } from "../services/responseModelEcho.js";
-import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 import { getExecutor } from "../executors/index.js";
 import { routeProviderResponse } from "./chatCore/responseRouting.js";
@@ -54,14 +53,13 @@ import { resolveOllamaLocalHost } from "../config/providers.js";
 import { getOpenRouterModelCapabilities } from "../services/catalogs/openrouterCatalog.js";
 import { estimateTokens, countInputTokens } from "./countTokensCore.js";
 import { runCompressionStage } from "../services/compression/stage.js";
-import { resolveCompressionConfig } from "../../src/shared/utils/compressionConfig.js";
 import { applyResponseMasking } from "../services/responseMasking.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isOpencodeGoProvider, normalizeOpencodeMimoEffort, restoreOpencodeMimoEffort, stripBooleanReasoning } from "../services/opencodeReasoningSanitizer.js";
 import { startTrace, record, finishTrace } from "./chatCore/proxyTimeline.js";
 
-import { isBoolean, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isObject, isString } from "../utils/typeChecks.js";
 
 // A rejected redispatch with one of these says something about the dispatched key.
 const CREDENTIAL_REJECTION_STATUSES = new Set([
@@ -335,9 +333,11 @@ function buildChatProxyOptions(credentials) {
  * @param {object} [options.executorOverride] - Server-bound executor for a scoped dispatch.
  * @param {string} options.sourceFormatOverride - Override detected source format (e.g. "openai-responses")
  * @param {import("./chatCore/runtime.js").ChatCoreRuntime} options.runtime - Required host
- *   bindings for persistence, settings, timeout resolution and the request log line.
- *   There is no default and no fallback: `assertChatCoreRuntime` rejects the call
- *   before any side effect when a member is missing.
+ *   bindings for persistence, settings, timeout resolution, the request log line
+ *   and the two app policy ports (`resolveCompressionConfig`,
+ *   `resolveProviderPrefix`). There is no default and no fallback:
+ *   `assertChatCoreRuntime` rejects the call before any side effect when a
+ *   member is missing.
  */
 
 /**
@@ -647,7 +647,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
   ({ rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
     headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
     pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
-    compressionFidelityGate, compressionAdaptive } = resolveCompressionConfig({
+    compressionFidelityGate, compressionAdaptive } = runtime.resolveCompressionConfig({
     rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages,
     headroomTimeoutMs, cavemanEnabled, cavemanLevel, pxpipeEnabled, pxpipeMinChars,
     pxpipeTimeoutMs, pxpipeAllowedModels, compressionEnabled, compressionEngines,
@@ -874,7 +874,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     // prefix so the log matches the model id the client sent and the one the
     // dashboard advertises. Display only: routing and upstream dispatch still
     // use the provider id.
-    const displayProvider = resolveProviderPrefix({
+    const displayProvider = runtime.resolveProviderPrefix({
       providerId: provider,
       providerSpecificData: credentials?.providerSpecificData
     });

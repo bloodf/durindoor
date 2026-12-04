@@ -49,6 +49,8 @@ const usageDb = await import("@/lib/usageDb.js");
 const { updateProviderConnection } = await vi.importActual("@/lib/localDb.js");
 const { resolveConnectionTimeoutMs } = await import("@/lib/providers/requestTimeout");
 const { formatRequestLine } = await import("../../src/sse/utils/logger.js");
+const { resolveCompressionConfig } = await import("@/shared/utils/compressionConfig.js");
+const { resolveProviderPrefix } = await import("@/shared/utils/providerPrefix.js");
 
 const runtime = {
   startTimelineTrace: () => null,
@@ -63,6 +65,8 @@ const runtime = {
   getSettings: chatMocks.getSettings,
   resolveConnectionTimeoutMs,
   formatRequestLine,
+  resolveCompressionConfig,
+  resolveProviderPrefix,
 };
 
 const log = { info() {}, warn() {} };

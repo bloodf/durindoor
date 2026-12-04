@@ -14,6 +14,8 @@ vi.mock("@/lib/usageDb.js", () => db);
 import { getSettings, updateProviderConnection } from "@/lib/localDb.js";
 import { resolveConnectionTimeoutMs } from "@/lib/providers/requestTimeout";
 import { formatRequestLine } from "../../src/sse/utils/logger.js";
+import { resolveCompressionConfig } from "@/shared/utils/compressionConfig.js";
+import { resolveProviderPrefix } from "@/shared/utils/providerPrefix.js";
 
 // chatCore persists, reads settings and formats its request line only through
 // the injected runtime; the usageDb members stay the mocked ones.
@@ -30,6 +32,8 @@ const runtime = {
   getSettings,
   resolveConnectionTimeoutMs,
   formatRequestLine,
+  resolveCompressionConfig,
+  resolveProviderPrefix,
 };
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");

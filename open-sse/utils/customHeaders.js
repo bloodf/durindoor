@@ -1,5 +1,5 @@
 // Derived from 9router #5731, commit 96ad0cad403aabcf79e23e3721265f04ea36cb56 (MIT).
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 import {
   CUSTOM_HEADER_PROVIDER_PREFIXES, CUSTOM_HEADERS_MAX_COUNT, CUSTOM_HEADER_NAME_MAX_LENGTH,
   CUSTOM_HEADER_VALUE_MAX_LENGTH, CUSTOM_HEADER_NAME_RE, CUSTOM_HEADER_INVALID_VALUE_RE,

@@ -1,7 +1,7 @@
 // Output container validation and byte-based format reporting for image adapters.
 // Ported from OmniRoute #20219. The upstream model owns format support; a requested
 // container is forwarded, never replaced by PNG.
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 export const IMAGE_FORMATS = ["png", "jpeg", "webp", "gif", "svg"];
 const MIME = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml" };

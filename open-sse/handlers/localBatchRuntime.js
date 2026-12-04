@@ -9,7 +9,7 @@
  *
  * @module open-sse/handlers/localBatchRuntime
  */
-import { isFunction } from "../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../utils/typeChecks.js";
 
 /**
  * @typedef {object} LocalBatchRuntime

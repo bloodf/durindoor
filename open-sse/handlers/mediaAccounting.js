@@ -1,5 +1,5 @@
 import { decodeUsdReceipt } from "../../src/lib/usage/receipt.js";
-import { isNumber, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject } from "../utils/typeChecks.js";
 
 /**
  * Internal core-result metadata, never part of the response body. Capture before

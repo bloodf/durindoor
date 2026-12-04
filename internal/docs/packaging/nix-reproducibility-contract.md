@@ -288,4 +288,43 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **not verified with Nix.** No Nix evaluation, build, closure or runtime check has run for this source yet. `flake.lock` and both pnpm dependency hashes do not exist until the Nix fetcher generates them; `nix/pnpm-deps-hashes.json` holds `null` and the consumers refuse to evaluate until then. Results, commands and source identity get recorded here only after they run.
+Verification state: **inputs fetched with Nix; package not built.** `flake.lock` and both pnpm dependency hashes now come from real Nix fetcher output (8.1). No evaluation or build of `node-modules`, `durindoor` or `checks.x86_64-linux.runtime` has run, and nothing has been built offline. Treat the package as unverified until those results are recorded here.
+
+### 8.1 Input acquisition record (2026-12-04)
+
+Scope: lock and fixed-output inputs only. It does not cover an app build, the runtime closure, an offline build or another system.
+
+| Item | Value |
+| --- | --- |
+| Source | `9e5569476833ada349c80564a4882b339cb41b27`, tree `91491b6c4eacef44330ae0b16164e1e4d72af433`, clean checkout, flake ref `git+file://` |
+| Host | Disposable x86_64-linux verification copy on Cortex, private temp directory only |
+| Image | `docker.io/nixos/nix@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470`, `nix (Nix) 2.36.0` |
+| Container | uid 1000, `--cap-drop ALL`, `no-new-privileges`, no published ports, no Docker socket or host credentials. Only the private work directory is mounted, with a copy of the image's `/nix` (made with `--network none`) at `/nix` |
+| Nix config | `experimental-features = nix-command flakes`, `sandbox = false`, single-user non-root store |
+| Network | Bridge mode during acquisition: fixed-output fetches and substitutes from `cache.nixos.org` |
+| Ceiling | Every command ran under `timeout 300` |
+
+Commands (`nix` subcommands through the runner):
+
+| Step | Command | Exit | Time |
+| --- | --- | --- | --- |
+| lock | `nix flake lock` | 0 | 37 s |
+| root, null hash | `nix build -L --no-link .#pnpm-deps-root` | 1 (expected hash mismatch) | 127 s |
+| cli, null hash | `nix build -L --no-link .#pnpm-deps-cli` | 1 (expected hash mismatch) | 21 s |
+| root, recorded | `nix build -L --no-link --print-out-paths .#pnpm-deps-root` | 0 | 7 s |
+| cli, recorded | `nix build -L --no-link --print-out-paths .#pnpm-deps-cli` | 0 | 4 s |
+| root, re-fetch | `nix build -L --no-link --rebuild --print-out-paths .#pnpm-deps-root` | 137 at a 6 GiB container memory cap, then 0 at 12 GiB | 68 s, 87 s |
+| cli, re-fetch | `nix build -L --no-link --rebuild --print-out-paths .#pnpm-deps-cli` | 0 | 11 s |
+| toolchain | `nix build -L --no-link --print-out-paths .#nodejs .#pnpm .#tlsClientLibrary` | 0 | 6 s |
+
+One earlier attempt with a diverted store (`--store local?root=...`) failed with exit 1, because that host does not provide the kernel namespaces a diverted store needs. It was replaced by the mounted store copy above and produced no hash.
+
+Results:
+
+- `flake.lock`: nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c`, `narHash` `sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=`, written by `nix flake lock`.
+- `pnpm-deps-root`: `sha256-p0kYyDmSqit6jjH4gLkoQCQhSfxjD1VoiPJOPnoCqw0=` (the `got:` value of the mismatch), output `/nix/store/b4hn4m4hxvb95v3kapxx149xi20hxnl0-durindoor-root-pnpm-deps`. The `--rebuild` re-fetch returned the same output.
+- `pnpm-deps-cli`: `sha256-tVkr08T5r4zBX7vu0RyLilZLk6Qg1l2OpEIcqCbgCX4=`, output `/nix/store/p446z834bbc68yy4cz4lr4g41abl629d-durindoor-cli-pnpm-deps`. The `--rebuild` re-fetch returned the same output.
+- Toolchain: the upstream digests in `nix/toolchain.nix` matched. The outputs are `nodejs-official-bin-24.22.2` (`yx8l3h53…`), `pnpm-exe-12.18.0` (`6wwmml6b…`) and `tls-client-library-1.18.1` (`vjvgz05b…`). The Node and pnpm version install checks passed.
+- No expression changed. Only `flake.lock` and the two values in `nix/pnpm-deps-hashes.json` are new.
+
+Not verified here: sandboxed builds (the fixed-output hashes do not depend on the sandbox), evaluation or builds with `--network none`, `node-modules`, `durindoor`, the runtime check, closure contents, bit-for-bit reproducibility, peak memory of the root fetch, and any system other than `x86_64-linux`. Changing `package.json`, either lockfile, `pnpm-workspace.yaml` or `patches/` invalidates the matching hash, which must then be regenerated the same way.

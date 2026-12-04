@@ -39,7 +39,7 @@ import { resolveSearchBaseUrl } from "./baseUrl.js";
  * @param {string[]} [domainFilter]
  * @returns {{includes: string[], excludes: string[]}}
  */
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 export function parseDomainFilter(domainFilter) {
   if (!domainFilter?.length) return { includes: [], excludes: [] };
   const includes = domainFilter.filter((d) => !d.startsWith("-"));

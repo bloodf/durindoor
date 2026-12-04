@@ -5,7 +5,7 @@ import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { isRecord, isString, isUndefined } from "../utils/typeChecks.js";
-import { buildPerplexitySessionCookie } from "../../src/lib/providers/webCookieAuth.js";
+import { buildPerplexitySessionCookie } from "../utils/webCookieAuth.js";
 
 // Read after module initialization: registry entries can import executor helpers.
 const PPLX_SSE_ENDPOINT = () => PROVIDERS["perplexity-web"].baseUrl;

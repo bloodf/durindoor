@@ -3,7 +3,7 @@ import { isRefusedRedirect, requestAbortError, unpatchedGlobalFetch } from "./se
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
-import { stripCookieInputPrefix, extractCookieValue } from "../../src/lib/providers/webCookieAuth.js";
+import { stripCookieInputPrefix, extractCookieValue } from "../utils/webCookieAuth.js";
 import { isRecord } from "../utils/typeChecks.js";
 
 const URL = "https://notrack.ai/api/dispatch";

@@ -5,16 +5,18 @@ const mocks = vi.hoisted(() => ({
   settings: { tunnelEnabled: false },
   startQuotaAutoPing: vi.fn(), startBackgroundTokenRefresh: vi.fn(),
   enableTunnel: vi.fn(async () => {}), checkInternet: vi.fn(async () => true),
+  tunnelService: null, getTunnelProvider: vi.fn(),
 }));
 vi.mock("@/lib/localDb", () => ({
   cleanupProviderConnections: async () => {}, getSettings: async () => mocks.settings,
   updateSettings: async () => {}, getApiKeys: async () => [],
 }));
 vi.mock("@/lib/tunnel", () => ({
+  getTunnelProvider: mocks.getTunnelProvider,
   enableTunnel: mocks.enableTunnel, enableTailscale: async () => {},
   isTunnelManuallyDisabled: () => false, isTunnelReconnecting: () => false,
   isTailscaleReconnecting: () => false,
-  getTunnelService: () => ({ cancelToken: { cancelled: false }, spawnInProgress: false, lastRestartAt: 0 }),
+  getTunnelService: () => mocks.tunnelService,
   getTailscaleService: () => ({}), setTunnelUnexpectedExitCallback: () => {},
   killCloudflared: () => {}, isCloudflaredRunning: () => false,
   ensureCloudflared: async () => {}, isTailscaleRunning: () => false,
@@ -36,6 +38,17 @@ vi.doMock("@/sse/services/backgroundTokenRefresh.js", () => ({ startBackgroundTo
 vi.mock("@/lib/mitmAliasCache", () => ({ syncToJson: async () => {} }));
 vi.mock("@/lib/mcp/stdioSseBridge", () => ({ killAllBridges: () => {} }));
 
+// Same fake services and enable bindings as the legacy exports above.
+const providers = new Map([
+  ["cloudflare", { getService: () => mocks.tunnelService, enable: mocks.enableTunnel }],
+  ["tailscale", { getService: () => ({}), enable: async () => {} }],
+]);
+const resolveProvider = (providerId) => {
+  const provider = providers.get(providerId);
+  if (!provider) throw new TypeError(`Unknown tunnel provider: ${String(providerId)}`);
+  return provider;
+};
+
 const interfaces = (address) => ({ eth0: [{ address, family: "IPv4", internal: false }] });
 const denied = () => { throw Object.assign(new Error("interface enumeration denied"), { code: "ERR_SYSTEM_ERROR" }); };
 let observe, tick, clock, listeners, maxListeners;
@@ -46,6 +59,8 @@ beforeEach(() => {
   mocks.settings = { tunnelEnabled: false };
   mocks.checkInternet.mockResolvedValue(true);
   mocks.enableTunnel.mockResolvedValue(undefined);
+  mocks.tunnelService = { cancelToken: { cancelled: false }, spawnInProgress: false, lastRestartAt: 0 };
+  mocks.getTunnelProvider.mockImplementation(resolveProvider);
   listeners = Object.fromEntries(["SIGINT", "SIGTERM"].map((signal) => [signal, new Set(process.listeners(signal))]));
   maxListeners = process.getMaxListeners();
   clock = 10_000;
@@ -102,6 +117,7 @@ describe("unknown network observations do not abort startup (#1396)", () => {
     await start(); observe.mockImplementation(denied); await advance();
     observe.mockReturnValue(interfaces("192.0.2.2")); await advance();
     expect(mocks.enableTunnel).toHaveBeenCalledOnce();
+    expect(mocks.getTunnelProvider).toHaveBeenCalledWith("cloudflare");
     expect(global.__appSingleton.lastNetworkFingerprint).toBe("eth0:192.0.2.2");
   });
   it("distinguishes an empty successful enumeration from an unavailable observation", async () => {

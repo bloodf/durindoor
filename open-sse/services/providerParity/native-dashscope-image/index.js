@@ -1,7 +1,8 @@
-// Staged, unregistered DashScope native image adapters for the alibaba,
-// qwen-cloud, qwen-cloud-token-plan and bailian-coding-plan connections
-// (#2034). Nothing in production imports this module yet; ./registration.json
-// describes the serial registration step. Source attribution is in ./config.js.
+// DashScope native image adapters for the alibaba, qwen-cloud,
+// qwen-cloud-token-plan and bailian-coding-plan connections (#2034).
+// IMAGE_ADAPTERS serves /v1/images/generations from the region-parity
+// instances below; ./registration.json records the registration. Source
+// attribution is in ./config.js.
 import { DASHSCOPE_IMAGE_PROVIDER_IDS } from "./config.js";
 import { createDashscopeImageAdapter } from "./image.js";
 
@@ -21,8 +22,8 @@ export const bailianCodingPlanImageAdapter = createDashscopeImageAdapter("bailia
 
 /**
  * Region-parity instances (#2034): the connection's source region selects the
- * identity's own fixed regional host (./regions.js). These are what the
- * serial registration step wires into IMAGE_ADAPTERS.
+ * identity's own fixed regional host (./regions.js). These are what
+ * IMAGE_ADAPTERS serves for the four identities.
  */
 export const dashscopeRegionalImageAdapters = Object.freeze(Object.fromEntries(
   DASHSCOPE_IMAGE_PROVIDER_IDS.map((id) => [id, createDashscopeImageAdapter(id, { regional: true })]),

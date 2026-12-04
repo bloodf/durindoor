@@ -1,6 +1,7 @@
 {
+  "registeredBy": "register-native-03",
   "issue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered",
   "registrationBatch": "batch03",
   "source": {
     "repository": "OmniRoute",

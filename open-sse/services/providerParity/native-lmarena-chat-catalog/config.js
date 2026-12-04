@@ -1,6 +1,7 @@
 // Arena (formerly LMArena) chat: the source-supported Direct-chat catalog and
-// provider metadata. Staged; nothing in production imports this bundle (see
-// ./registration.json and internal/docs/port-reports/native-lmarena-chat-catalog.md).
+// provider metadata. open-sse/providers/registry/lmarena.js builds its model
+// list from this catalog (see ./registration.json and
+// internal/docs/port-reports/native-lmarena-chat-catalog.md).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/config/providers/registry/lmarena/directModels.ts

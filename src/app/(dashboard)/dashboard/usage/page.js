@@ -15,6 +15,7 @@ import ComboUsageReport from "@/app/(dashboard)/dashboard/combos/components/Comb
 import ApiKeyLimitsCard from "@/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js";
 import UsageWidgetLayout from "@/shared/ui/v5/usage/UsageWidgetLayout.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import api from "@/shared/utils/api";
 
 const PERIODS = USAGE_PERIOD_OPTIONS;
 
@@ -100,17 +101,15 @@ function UsageContent() {
     router.push(`/dashboard/usage?${params.toString()}`, { scroll: false });
   };
 
-  /** Failed resets retain the displayed snapshot and range, with feedback for retry. */
+  /** Failed resets retain the displayed snapshot and range; response JSON is optional. */
   const handleReset = async () => {
     setResetError("");
     setResetting(true);
     try {
-      const res = await fetch("/api/usage/reset", {
-        method: "POST",
+      await api.post("/api/usage/reset", { period: resetPeriod }, {
+        defaultHeaders: false,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ period: resetPeriod }),
       });
-      if (!res.ok) throw new Error("Reset failed");
       setResetModalOpen(false);
       // Force all usage tabs to refetch without touching the selected period
       setResetNonce((n) => n + 1);

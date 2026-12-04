@@ -63,7 +63,8 @@ function nativeOutputFormat(value) {
  *
  * @param {string} model - `grok-tts`
  * @param {string} text - the speech input
- * @param {object} [options] - the rest of the speech request (`response_format` is the codec)
+ * @param {object} [options] - the rest of the speech request (the route's `requestedResponseFormat`,
+ *   else `response_format`, is the codec)
  */
 export function buildGrokSpeechRequest(model, text, options = {}) {
   if (!grokTtsModel(model)) throw reject(`Unsupported Grok CLI speech model: ${model}. Use one of: ${GROK_TTS_MODELS.map((m) => m.id).join(", ")}`);
@@ -72,7 +73,7 @@ export function buildGrokSpeechRequest(model, text, options = {}) {
     throw reject("Grok speech does not support streaming");
   }
   const nativeFormat = nativeOutputFormat(options.output_format);
-  const codec = options.response_format ?? nativeFormat.codec ?? GROK_DEFAULT_CODEC;
+  const codec = options.requestedResponseFormat ?? options.response_format ?? nativeFormat.codec ?? GROK_DEFAULT_CODEC;
   if (!isString(codec) || !GROK_SPEECH_CODECS.includes(codec)) throw reject(`Grok speech supports ${GROK_SPEECH_CODECS.join(", ")}`);
   const speed = options.speed;
   if (speed !== undefined && (!isNumber(speed) || !Number.isFinite(speed) || speed < GROK_MIN_SPEED || speed > GROK_MAX_SPEED)) {

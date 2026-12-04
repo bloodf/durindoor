@@ -97,14 +97,15 @@ const transcribe = (adapter, extra = {}) => adapter.transcribe({ model: STT_MODE
 const multipartOf = (call) => new Response(call.init.body).formData();
 
 // ── Staging block: the only assertions about registration state ──────────
-describe("Grok CLI tts/stt staging state (promote at registration)", () => {
-  it("is not registered: grok-cli has no voice kinds, configs or adapter", () => {
-    expect(grokCliRegistry.serviceKinds ?? []).not.toContain("tts");
-    expect(grokCliRegistry.serviceKinds ?? []).not.toContain("stt");
-    expect(grokCliRegistry.ttsConfig).toBeUndefined();
-    expect(grokCliRegistry.sttConfig).toBeUndefined();
-    expect(getTtsAdapter("grok-cli")).toBeFalsy();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+describe("Grok CLI tts/stt registration state", () => {
+  it("is registered: grok-cli has voice kinds, configs and the adapter", () => {
+    expect(grokCliRegistry.serviceKinds ?? []).toContain("tts");
+    expect(grokCliRegistry.serviceKinds ?? []).toContain("stt");
+    expect(grokCliRegistry.ttsConfig).toEqual({ ...GROK_CLI_TTS_CONFIG, supportedFormats: [...GROK_CLI_TTS_CONFIG.supportedFormats] });
+    expect(grokCliRegistry.sttConfig).toEqual({ ...GROK_CLI_STT_CONFIG, translationModels: [] });
+    expect(getTtsAdapter("grok-cli")).toBe(grokCliTtsAdapter);
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-tts-stt");
   });
 });
 

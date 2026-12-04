@@ -1,7 +1,6 @@
-// Staged, unregistered UC (uncensored.com) native text-to-speech adapter
-// (#2034). Nothing in production imports this module yet;
-// ./registration.json describes the serial registration step. Source
-// attribution is in ./config.js.
+// Opt-in UC (uncensored.com) native text-to-speech adapter (#2034),
+// registered in TTS_ADAPTERS under `uc` and `ucn` (register-wave3-uc-tts).
+// ./registration.json records the contract; source attribution is in ./config.js.
 import { createUcTtsAdapter } from "./tts.js";
 
 export * from "./config.js";

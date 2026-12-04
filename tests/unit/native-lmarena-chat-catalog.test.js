@@ -1,4 +1,4 @@
-// Arena (lmarena) chat catalog and model resolver, staged and unregistered.
+// Arena (lmarena) chat catalog and model resolver, registered by register-wave2-lmarena-catalog.
 // The pinned source's chat catalog is the 42 Text + 6 Search rows of its
 // 75-row Direct-chat scrape; the 27 Image rows are not chat models. Every
 // credential is synthetic, global.fetch throws if called, and the Arena TLS
@@ -160,7 +160,10 @@ describe("source chat catalog", () => {
   it("keeps the local name and contextLength of the 7 rows the local registry lists", () => {
     const merged = buildLmarenaChatRegistryModels(localRegistry.models);
     expect(merged.map((m) => m.id)).toEqual(LMARENA_CHAT_MODEL_IDS);
-    for (const local of localRegistry.models) {
+    // Registered: the registry lists all 48 rows; the 7 pre-existing rows are the ones with a local contextLength.
+    const localRows = localRegistry.models.filter((m) => Number.isFinite(m.contextLength));
+    expect(localRows.map((m) => m.id)).toEqual(["amazon.nova-pro-v1:0", "claude-haiku-4-5-20251001", "claude-sonnet-5", "deepseek-v4-pro-thinking", "gemini-3.1-pro-preview", "gpt-oss-120b", "gpt-5.2-high"]);
+    for (const local of localRows) {
       const row = merged.find((m) => m.id === local.id);
       expect(row, local.id).toBeTruthy();
       expect(row).toMatchObject({ name: local.name, contextLength: local.contextLength });
@@ -320,15 +323,21 @@ describe("local executor comparison (mocked TLS)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("documents the local gaps the resolver closes", async () => {
-    // Listed in the local registry but missing from ALLOW: the raw name is sent.
-    expect(await localModelAId("deepseek-v4-pro-thinking")).toBe("deepseek-v4-pro-thinking");
+  it("closes the former local gaps through the registered resolver", async () => {
+    // Formerly missing from ALLOW (raw name sent): now the pinned UUID.
+    expect(await localModelAId("deepseek-v4-pro-thinking")).toBe("019dc1c1-c62d-7b70-85a1-e0565e29fce1");
     expect(resolveLmarenaChatArenaId("deepseek-v4-pro-thinking")).toBe("019dc1c1-c62d-7b70-85a1-e0565e29fce1");
-    // No case or display-name matching locally.
-    expect(await localModelAId("Claude-Sonnet-5-High")).toBe("Claude-Sonnet-5-High");
+    // Case and display-name matching now applies in the executor.
+    expect(await localModelAId("Claude-Sonnet-5-High")).toBe("019f19f2-41f1-7c6d-9891-48d02fd9952c");
     expect(resolveLmarenaChatArenaId("Claude-Sonnet-5-High")).toBe("019f19f2-41f1-7c6d-9891-48d02fd9952c");
-    // An image catalog id is sent with modality chat locally; staged refuses it.
-    expect(await localModelAId("gpt-image-1")).toBe("gpt-image-1");
+    // An image catalog id is refused by the executor with no send.
+    tls.mockClear();
+    const refused = await new LmarenaExecutor().execute({
+      model: "gpt-image-1", body: { messages: [{ role: "user", content: "hi" }] }, stream: false, credentials: { cookie: COOKIE }, log: LOG,
+    });
+    expect(refused.response.status).toBe(400);
+    expect((await refused.response.json()).error.code).toBe("lmarena_image_model_not_chat");
+    expect(tls).not.toHaveBeenCalled();
     expect(resolveLmarenaChatModel("gpt-image-1").ok).toBe(false);
   });
 
@@ -339,11 +348,12 @@ describe("local executor comparison (mocked TLS)", () => {
   });
 });
 
-describe("staging state (pre-registration only)", () => {
-  it("is not imported by the registry or the executor", () => {
+describe("registration state", () => {
+  it("is imported by the registry and the executor", () => {
     for (const file of ["open-sse/providers/registry/lmarena.js", "open-sse/executors/lmarena.js"]) {
-      expect(readFileSync(new URL(file, ROOT), "utf8")).not.toContain("native-lmarena-chat-catalog");
+      expect(readFileSync(new URL(file, ROOT), "utf8")).toContain("native-lmarena-chat-catalog");
     }
-    expect(localRegistry.models).toHaveLength(7);
+    expect(localRegistry.models).toHaveLength(48);
+    expect(registration).toMatchObject({ status: "registered", registeredBy: "register-wave2-lmarena-catalog" });
   });
 });

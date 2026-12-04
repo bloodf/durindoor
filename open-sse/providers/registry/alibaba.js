@@ -23,6 +23,21 @@ const videoModels = [
   params: ["resolution", ...(/i2v/.test(id) ? [] : FRAMING_PARAMS), "duration", "prompt_extend", "watermark", "seed", "shot_type"],
 }));
 
+/**
+ * Native DashScope image models of this identity, served by the adapter in
+ * IMAGE_ADAPTERS (`alibaba`) on this identity's own fixed regional origin.
+ * `qwen-cloud` lists some of the same ids: the identity comes from the
+ * request's own provider prefix, never from a bare model id, and these rows
+ * stay behind the existing video and chat rows.
+ */
+const imageModels = [
+  ["qwen-image-3.0-pro", "Qwen Image 3.0 Pro"],
+  ["qwen-image-2.0-pro-2026-06-22", "Qwen Image 2.0 Pro (2026-06-22)"],
+  ["qwen-image-2.0", "Qwen Image 2.0"],
+  ["z-image-turbo", "Z-Image Turbo"],
+  ["wan2.6-t2i", "Wan 2.6 T2I"],
+].map(([id, name]) => ({ id, name, kind: "image" }));
+
 export default {
   id: "alibaba",
   alias: "ali",
@@ -40,7 +55,7 @@ export default {
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
     modelsUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models",
   },
-  serviceKinds: ["llm", "video"],
+  serviceKinds: ["llm", "video", "image"],
   models: [
     ...videoModels,
     { id: "qwen-max", name: "Qwen Max" },
@@ -56,6 +71,7 @@ export default {
     { id: "qwq-32b", name: "QwQ 32B" },
     { id: "qwen3-32b", name: "Qwen3 32B" },
     { id: "qwen3-235b-a22b", name: "Qwen3 235B A22B" },
+    ...imageModels,
   ],
   modelsFetcher: { url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", type: "openai" },
   passthroughModels: true,

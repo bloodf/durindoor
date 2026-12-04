@@ -1,6 +1,7 @@
-# TTOken staging — Refs #2034
+# TTOken — Refs #2034
 
-Staged only: nothing here is registered, and TTOken cannot be added by a user yet.
+Registered by register-wave3-ttoken (slots 1 to 5 below; the generated registry index, agent index and
+provider catalog are written by a later unit). User docs: `docs/providers/ttoken.md`.
 
 Source: MIT-licensed cheaper-inference/OmniRoute PR #21441 (open when staged), head
 `7ec5270551bdda0c0a692c7aea9b9ee0fd0ccc77`. Files carried over:

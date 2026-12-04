@@ -1,7 +1,8 @@
 {
   "issue": "#1241",
   "relatedIssues": ["#2034"],
-  "status": "staged-unregistered",
+  "status": "registered",
+  "registeredBy": "register-wave3-uc-signin",
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",

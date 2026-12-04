@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { connectionData, createProviderRequest, providerFailure } from "../quota/providerHelpers.js";
 import { buildGrokCliHeaders, parseGrokCliBilling } from "./grok-cli.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";

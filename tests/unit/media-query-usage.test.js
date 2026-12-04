@@ -57,7 +57,7 @@ vi.mock("../../src/sse/services/mediaRoutes.js", () => ({
   resolveMediaRoute: async () => ({ models: ["paid"] }),
   defaultRouteComboOptions: (kind) => ({ comboName: `media-route:${kind}` })
 }));
-vi.mock("@/shared/utils/ssrfGuard.js", async (importOriginal) => ({
+vi.mock("../../open-sse/utils/ssrfGuard.js", async (importOriginal) => ({
   ...(await importOriginal()),
   assertPublicUrlResolved: vi.fn(),
 }));

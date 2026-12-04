@@ -21,7 +21,7 @@ import { resolveCredentialProxyOptions } from "../../services/oauthCredentialMan
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 import { isString } from "../../utils/typeChecks.js";
-import { assertPublicUrlResolved, fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved, fetchPublic } from "../../utils/ssrfGuard.js";
 import { mediaAccounting } from "../mediaAccounting.js";
 
 const GLOBAL_TIMEOUT_MS = 15000;

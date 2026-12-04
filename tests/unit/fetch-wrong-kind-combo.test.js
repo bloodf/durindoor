@@ -33,7 +33,7 @@ vi.mock("../../src/sse/services/model.js", () => ({ filterDisabledComboModels: a
   getAutoComboCatalog: vi.fn() }));
 vi.mock("../../src/sse/services/mediaRoutes.js", () => ({ wantsDefaultRoute: () => false, resolveMediaRoute: vi.fn(), defaultRouteComboOptions: vi.fn() }));
 vi.mock("../../src/sse/utils/requestCorrelation.js", () => ({ getRequestId: () => "request", withRequestCorrelation: (handler) => handler }));
-vi.mock("@/shared/utils/ssrfGuard.js", async (importOriginal) => ({
+vi.mock("../../open-sse/utils/ssrfGuard.js", async (importOriginal) => ({
   ...(await importOriginal()),
   assertPublicUrlResolved: vi.fn(async () => {}),
 }));

@@ -15,7 +15,7 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   getProviderCredentialsWithQuotaPreflight: vi.fn(), markAccountUnavailable: vi.fn(),
   clearAccountError: vi.fn(), projectProviderCredentials: vi.fn(),
 }));
-vi.mock("@/shared/utils/ssrfGuard.js", () => ({ assertPublicUrlResolved: vi.fn() }));
+vi.mock("../../open-sse/utils/ssrfGuard.js", async (importOriginal) => ({ ...(await importOriginal()), assertPublicUrlResolved: vi.fn() }));
 vi.mock("open-sse/services/comboRoutingPolicy.js", () => ({ getComboRoutingPolicy: vi.fn(async () => null) }));
 vi.mock("open-sse/services/combo.js", async (original) => ({
   ...(await original()), handleComboChat: mocks.route,

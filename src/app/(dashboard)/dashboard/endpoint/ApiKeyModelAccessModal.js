@@ -9,6 +9,7 @@ import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import useSettingsStore from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 import TokenSaverPolicyFields from "@/shared/components/TokenSaverPolicyFields.js";
 import SecurityWarning from "./components/SecurityWarning";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
@@ -66,13 +67,19 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
     try {
       const payload = { modelAccess: { mode, patterns } };
       if (saverTouched) payload.tokenSaver = tokenSaver;
-      const res = await fetch(`/api/keys/${apiKey.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save model access rules.");
+      // The shared client reads the status before the body: an HTTP failure carries the parsed
+      // body, a transport failure carries none. A malformed body falls back to `{}`, exactly like
+      // the former `res.json().catch(() => ({}))`, while a literal JSON `null` stays `null` and
+      // still fails the unguarded property read below.
+      let data;
+      try {
+        data = await api.put(`/api/keys/${apiKey.id}`, payload, { jsonParseFallback: {} });
+      } catch (failure) {
+        if (failure.status === undefined) throw failure;
+        // Unguarded on purpose: a JSON `null` error body raised a TypeError in the old code, and
+        // that runtime message is what the user saw.
+        throw new Error(failure.body.error || "Failed to save model access rules.");
+      }
       if (!data?.key || data.key.id !== apiKey.id) throw new Error("The saved key response was incomplete. Retry.");
       onSave(data.key);
       onClose();

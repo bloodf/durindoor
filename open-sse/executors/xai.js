@@ -2,7 +2,7 @@ import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { nestResponsesReasoningEffort } from "../translator/concerns/responsesReasoning.js";
-import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../utils/typeChecks.js";
 import { createHash } from "node:crypto";
 
 const XAI_RESPONSE_TOOLS = new Set(["web_search", "x_search", "image_generation", "collections_search", "file_search", "code_execution", "code_interpreter", "mcp", "shell", "tool_search"]);

@@ -1,7 +1,11 @@
 # pnpm 12 settings for the website project. Floor previously held in npm's
 # package.json "overrides"; must exist BEFORE `pnpm import` or resolution.
 overrides:
-  dompurify: 3.4.17
+  # GHSA-qm7q-q8h9-jg8q is fixed from 3.4.18; GHSA-hrxw-jjj6-2g2j (further
+  # SAFE_FOR_TEMPLATES cases) is fixed from 3.5.0. This floors the npm edge only:
+  # monaco-editor 0.55.1 never imports that package. It ships its own DOMPurify 3.2.7
+  # (esm/vs/base/browser/dompurify and min/vs), which this override does not change.
+  dompurify: 3.5.0
 # npm's website/.npmrc set legacy-peer-deps=true; pnpm ignores that file.
 # This is the explicit pnpm peer-resolution decision for the migration.
 strictPeerDependencies: false

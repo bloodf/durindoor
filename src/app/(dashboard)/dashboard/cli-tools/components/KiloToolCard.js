@@ -12,6 +12,24 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
+
+const SETTINGS_URL = "/api/cli-tools/kilo-settings";
+// Every status is parsed strictly, 204/205 included: an empty or malformed body is an error, not null.
+const STRICT_JSON = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * The Kilo settings flows parse the body before they branch on status, so an HTTP
+ * failure resolves with its parsed body. Network, abort and parse errors still reject.
+ */
+async function readSettingsResponse(pending) {
+  try {
+    return { ok: true, data: await pending };
+  } catch (error) {
+    if (error?.status === undefined) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
   const [status, setStatus] = useState(initialStatus || null);
@@ -57,8 +75,8 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/cli-tools/kilo-settings");
-      const data = await res.json();
+      // The status payload is shown whatever the HTTP status is.
+      const { data } = await readSettingsResponse(api.get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
       setStatus(data);
     } catch (error) {
       setStatus({ installed: false, error: error.message });
@@ -75,13 +93,9 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
-      const res = await fetch("/api/cli-tools/kilo-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, model: selectedModel }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const payload = { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, model: selectedModel };
+      const { ok, data } = await readSettingsResponse(api.post(SETTINGS_URL, payload, STRICT_JSON));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkStatus();
       } else {
@@ -98,9 +112,8 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/kilo-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await readSettingsResponse(api.del(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         checkStatus();

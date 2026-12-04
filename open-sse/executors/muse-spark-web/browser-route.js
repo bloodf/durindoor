@@ -1,6 +1,6 @@
 // DurinDoor (MIT). Egress route and stage bounds for the Muse Spark Web token refresh (#2034).
 import { createHash } from "node:crypto";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { resolvePlaywrightProxy } from "../../services/browserPool.js";
 import { resolveConnectProxyForRequest, resolveProxyForRequest } from "../../utils/proxyFetch.js";
 

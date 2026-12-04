@@ -1,4 +1,4 @@
-import { decodeUsdReceipt } from "../../src/lib/usage/receipt.js";
+import { decodeUsdReceipt } from "../utils/usdReceipt.js";
 import REGISTRY from "./registry/index.js";
 import { JEV_INPUT_PRICE_PER_MTOK, JEV_OUTPUT_PRICE_PER_MTOK } from "../config/jev.js";
 import {

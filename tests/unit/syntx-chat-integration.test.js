@@ -15,11 +15,15 @@ describe("SYNTX native chat leaf", () => {
   afterEach(() => { executor.fetchImpl = originalFetch; executor.lookup = originalLookup; });
 
   it("dispatches selected credentials to the native flow without replay or stream leakage", async () => {
-    expect(definition).toMatchObject({ id: "syntx", alias: "stx", serviceKinds: ["llm"], authType: "apikey", transport: { executor: "syntx" } });
-    expect(definition.models).toEqual(SYNTX_REGISTRY_MODELS);
+    expect(definition).toMatchObject({ id: "syntx", alias: "stx", authType: "apikey", transport: { executor: "syntx" } });
+    // Media capabilities sit beside chat; the chat rows are the exact checkpoint subset and stay first.
+    expect(definition.serviceKinds).toEqual(["llm", "image", "video", "tts", "stt", "music"]);
+    const chatRows = (models) => models.filter((model) => !model.kind);
+    expect(chatRows(definition.models)).toEqual(SYNTX_REGISTRY_MODELS);
+    expect(definition.models[0]).toBe(SYNTX_REGISTRY_MODELS[0]);
     expect(registry.filter((entry) => entry.id === "syntx")).toEqual([definition]);
     expect(PROVIDERS.syntx.executor).toBe("syntx");
-    expect(PROVIDER_MODELS.stx).toEqual(SYNTX_REGISTRY_MODELS);
+    expect(chatRows(PROVIDER_MODELS.stx)).toEqual(SYNTX_REGISTRY_MODELS);
     expect(hasSpecializedExecutor("syntx")).toBe(true);
     expect(getExecutor("stx")).toBe(executor);
     const calls = [];

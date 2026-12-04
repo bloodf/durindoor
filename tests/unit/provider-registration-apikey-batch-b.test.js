@@ -29,6 +29,8 @@ vi.mock("@/lib/localDb", () => ({
 import registry from "../../open-sse/providers/registry/index.js";
 import { PROVIDERS, PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import { getExecutor, hasSpecializedExecutor } from "../../open-sse/executors/index.js";
+import { SYNTX_FALLBACK_MODELS } from "../../open-sse/services/providerParity/native-syntx-chat-auth/models.js";
+import { SYNTX_MEDIA_MODELS } from "../../open-sse/services/providerParity/native-syntx-media/config.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { ChatPlaygroundExecutor } from "../../open-sse/executors/chatplayground.js";
 import { CloudflarePlaygroundExecutor } from "../../open-sse/executors/cloudflare-playground.js";
@@ -90,8 +92,15 @@ describe("production registry contains each registered provider", () => {
     const entry = registry.find((candidate) => candidate.id === "syntx");
     expect(entry).toMatchObject({ alias: "stx", transport: { executor: "syntx" } });
     expect(PROVIDERS.syntx.executor).toBe("syntx");
-    expect(PROVIDER_MODELS.stx).toHaveLength(34);
-    expect(PROVIDER_MODELS.stx.some((model) => model.id === "claude-sonnet-4-6")).toBe(true);
+    const chat = PROVIDER_MODELS.stx.filter((model) => !model.kind);
+    expect(chat).toHaveLength(34);
+    expect(chat.map((model) => model.id)).toEqual(SYNTX_FALLBACK_MODELS.map((model) => model.id));
+    // 34 chat rows plus every source media row except the separately owned upscale rows.
+    const media = SYNTX_MEDIA_MODELS.filter((model) => model.kind !== "upscale");
+    expect(media).toHaveLength(37);
+    expect(PROVIDER_MODELS.stx.filter((model) => model.kind).map((model) => model.id).sort()).toEqual(media.map((model) => model.id).sort());
+    expect(PROVIDER_MODELS.stx).toHaveLength(71);
+    expect(chat.some((model) => model.id === "claude-sonnet-4-6")).toBe(true);
     expect(hasSpecializedExecutor("syntx")).toBe(true);
     expect(getExecutor("stx")).toBe(getExecutor("syntx"));
   });

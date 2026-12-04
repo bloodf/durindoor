@@ -28,7 +28,7 @@
  */
 
 import { assertOutboundUrlAllowed } from "../../utils/outboundUrlGuard.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /** Error code for a refused caller-supplied `provider_options.baseUrl`. */
 export const SEARCH_BASE_URL_OVERRIDE_REFUSED = "SEARCH_BASE_URL_OVERRIDE_REFUSED";

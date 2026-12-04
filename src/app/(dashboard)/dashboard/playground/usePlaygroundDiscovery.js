@@ -2,8 +2,22 @@ import { useEffect, useRef } from "react";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { isAnthropicCompatibleProvider, isOpenAICompatibleProvider } from "@/shared/constants/providers";
 import { sanitizeErrorText } from "@/lib/playground/errors";
+import { get } from "@/shared/utils/api";
 import { getProviderLabel, groupModelsByProvider, normalizeLiveModel, normalizeStaticModel } from "./playgroundHelpers";
 import { parseProviderModelsPayload } from "./playgroundSessionHelpers";
+
+/**
+ * Options for the same-origin discovery reads: a bare abortable GET. An unreadable body
+ * (malformed, empty, 204 or 205) reads as {}, while a literal JSON null stays null.
+ * @param {AbortSignal} signal
+ */
+const discoveryReadOptions = (signal) => ({
+  cache: "no-store",
+  signal,
+  defaultHeaders: false,
+  parseEmptyJson: true,
+  jsonParseFallback: {}
+});
 
 // Keep discovery cancellation scoped to the mounted playground.
 export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoadError) {
@@ -19,8 +33,11 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
       setLoadError("");
 
       try {
-        const providersRes = await fetch("/api/providers", { cache: "no-store", signal: controller.signal });
-        const providersData = await providersRes.json().catch(() => ({}));
+        // The provider list is read whatever the HTTP status; transport failures and aborts reject.
+        const providersData = await get("/api/providers", discoveryReadOptions(controller.signal)).catch((error) => {
+          if (error?.status === undefined) throw error;
+          return error.body;
+        });
         const connections = Array.isArray(providersData.connections) ?
         providersData.connections.filter((connection) => connection?.isActive !== false) :
         [];
@@ -39,14 +56,14 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
               return { connection, models: [] };
             }
             try {
-              const response = await fetch(`/api/providers/${connection.id}/models`, { cache: "no-store", signal: controller.signal });
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) return { connection, models: [] };
+              const data = await get(`/api/providers/${connection.id}/models`, discoveryReadOptions(controller.signal));
               const models = parseProviderModelsPayload(data).
               map((model) => normalizeLiveModel(model, connection)).
               filter(Boolean);
               return { connection, models };
-            } catch {
+            } catch (error) {
+              // Best effort per provider, but cancellation is not an empty model list.
+              if (controller.signal.aborted) throw error;
               return { connection, models: [] };
             }
           })

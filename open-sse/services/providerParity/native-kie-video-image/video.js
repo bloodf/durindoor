@@ -20,7 +20,7 @@
 // unknown outcome, not an empty 200.
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   KIE_MARKET_CREATE_URL, KIE_MARKET_STATUS_URL, KIE_PROVIDER_ID, KIE_VIDEO_MODELS, KIE_VIDEO_UNSUPPORTED_MODELS,
   kieVideoModel,

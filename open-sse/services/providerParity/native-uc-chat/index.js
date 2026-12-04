@@ -1,7 +1,6 @@
-// Staged, unregistered UC (uncensored.com) native persona WebSocket chat
-// (#1241, #2034). Nothing in production imports this module;
-// ./registration.json describes the serial registration step. Source
-// attribution is in ./config.js.
+// Opt-in UC (uncensored.com) native persona WebSocket chat (#1241, #2034).
+// The executor map shares one attachment-enabled instance across uc and ucn.
+// ./registration.json records the contract; source attribution is in ./config.js.
 export * from "./config.js";
 export { UC_CHAT_MODELS, UC_CHAT_REGISTRY_MODELS, UC_DEFAULT_CONTEXT, resolveUcChatModel, ucContextWindow } from "./catalog.js";
 export {

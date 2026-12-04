@@ -1,3 +1,4 @@
+import { createUcAttachmentChatExecutor } from "../services/providerParity/native-uc-chat/index.js";
 import { TwinmindExecutor } from "./twinmind.js";
 import { HyperAgentExecutor } from "./hyperagent.js";
 import { AdaptaWebExecutor } from "./adapta-web.js";
@@ -100,6 +101,8 @@ import { resolveProviderAlias } from "../services/model.js";
 import { OpenCodeServerExecutor } from "./opencode-server.js";
 import { ZcodeExecutor } from "./zcode.js";
 
+const ucChatExecutor = createUcAttachmentChatExecutor();
+
 const chatGptWebExecutor = new ChatGptWebExecutor();
 const chatGptWebCodexExecutor = new ChatGptWebCodexExecutor();
 const claudeWebExecutor = new ClaudeWebExecutor();
@@ -134,6 +137,8 @@ const workbuddyExecutor = new WorkbuddyExecutor();
 const zcodeExecutor = new ZcodeExecutor();
 
 const executors = {
+  uc: ucChatExecutor,
+  ucn: ucChatExecutor,
   twinmind: new TwinmindExecutor(),
   hyperagent: new HyperAgentExecutor(),
   "adapta-web": new AdaptaWebExecutor(),

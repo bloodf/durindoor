@@ -25,6 +25,7 @@ import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { credentialFetch } from "open-sse/utils/credentialFetch.js";
 import { classifyUpstreamError, sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { discoverZedHostedModels } from "open-sse/shared/zedHostedAuth.js";
+import { discoverTtokenModels } from "open-sse/services/providerParity/native-ttoken/index.js";
 import { updateProviderConnection } from "@/lib/localDb";
 import { PROVIDER_MEDIA_CATALOGS, resolveProviderMediaCatalog } from "@/shared/models/modelCatalogSources.js";
 import { isFunction, isString } from "../../../../../shared/utils/typeChecks.js";
@@ -251,6 +252,10 @@ export async function fetchConnectionModels(connection, { requestUrl = null, sig
       };
     }
   }
+
+  // TTOken lists the models one key may run. Its own reader keeps the caller's
+  // signal, a deadline, manual redirects and no-store; customResolver gets no signal.
+  if (connection.provider === "ttoken") return discoverTtokenModels(connection, { signal, proxyOptions });
 
   if (connection.provider === "cerebrium") {
     const baseUrl = cerebriumBaseUrl(connection.providerSpecificData?.baseUrl);

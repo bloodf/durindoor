@@ -1,7 +1,8 @@
-// Staged, unregistered DashScope video credential variants (#2034): qwen-cloud,
-// qwen-cloud-token-plan and bailian-coding-plan. Nothing in production imports
-// this module yet; ./registration.json describes the serial registration step.
-// Source attribution is in ./config.js.
+// DashScope video credential variants (#2034): qwen-cloud,
+// qwen-cloud-token-plan and bailian-coding-plan. VIDEO_GENERATION_ADAPTERS
+// serves /v1/video/generations from the region-parity instances below;
+// ./registration.json records the registration. Source attribution is in
+// ./config.js.
 import { createDashscopeVariantVideoAdapter } from "./adapter.js";
 import { DASHSCOPE_VIDEO_PROVIDER_IDS } from "./config.js";
 
@@ -27,7 +28,7 @@ export const bailianCodingPlanVideoAdapter = createDashscopeVariantVideoAdapter(
 /**
  * Region-parity instances (#2034), keyed by canonical id: the connection's
  * source region selects the identity's own fixed regional host. These are
- * what the serial registration step wires into VIDEO_GENERATION_ADAPTERS.
+ * what VIDEO_GENERATION_ADAPTERS serves for the three identities.
  */
 export const dashscopeRegionalVideoAdapters = Object.freeze(Object.fromEntries(
   DASHSCOPE_VIDEO_PROVIDER_IDS.map((id) => [id, createDashscopeVariantVideoAdapter(id, { regional: true })]),

@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 422 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 425 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | AINative Studio | `ainative` | apikey | 0 |  |
 | ainetcafe | `ainetcafe` | apikey | 4 | [site](https://ainetcafe.com/k3/) |
 | Aion Labs | `aion` | apikey | 0 | [site](https://aionlabs.ai) |
-| Alibaba | `alibaba` | apikey | 22 | [site](https://bailian.console.alibabacloud.com/) |
+| Alibaba | `alibaba` | apikey | 27 | [site](https://bailian.console.alibabacloud.com/) |
 | Alibaba DashScope CN | `alibaba-cn` | apikey | 12 | [site](https://dashscope.aliyuncs.com) |
 | Alibaba | `alicode` | apikey | 8 | [site](https://bailian.console.aliyun.com) |
 | Alibaba Intl | `alicode-intl` | apikey | 7 | [site](https://modelstudio.console.alibabacloud.com) |
@@ -51,7 +51,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | B.AI | `bai` | apikey | 0 | [site](https://b.ai) |
 | Baichuan | `baichuan` | apikey | 5 | [site](https://baichuan.com) |
 | Baidu (ERNIE) | `baidu` | apikey | 16 | [site](https://yiyan.baidu.com) |
-| Alibaba Coding Plan | `bailian-coding-plan` | apikey | 10 | [site](https://www.alibabacloud.com/help/en/model-studio/coding-plan) |
+| Alibaba Coding Plan | `bailian-coding-plan` | apikey | 17 | [site](https://www.alibabacloud.com/help/en/model-studio/coding-plan) |
 | Baseten | `baseten` | apikey | 16 | [site](https://baseten.co) |
 | BazaarLink | `bazaarlink` | apikey | 33 | [site](https://bazaarlink.ai) |
 | BeatAPI | `beatapi` | apikey | 0 |  |
@@ -187,7 +187,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Google PSE | `google-pse` | apikey | 0 | [site](https://programmablesearchengine.google.com) |
 | Google TTS | `google-tts` | none | 60 |  |
 | GreenPT | `greenpt` | apikey | 0 |  |
-| Grok CLI (Grok Build) | `grok-cli` | oauth | 19 | [site](https://x.ai) |
+| Grok CLI (Grok Build) | `grok-cli` | oauth | 21 | [site](https://x.ai) |
 | Grok Web (Subscription) | `grok-web` | cookie | 12 | [site](https://grok.com) |
 | Grokified | `grokified` | apikey | 7 | [site](https://grokified.com) |
 | Groq | `groq` | apikey | 14 | [site](https://groq.com) |
@@ -244,7 +244,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | LLM Gateway | `llmgateway` | apikey | 0 | [site](https://llmgateway.io) |
 | LLMTR | `llmtr` | apikey | 1 | [site](https://llmtr.com) |
 | LM Studio | `lm-studio` | apikey | 0 | [site](https://lmstudio.ai) |
-| Arena | `lmarena` | cookie | 7 | [site](https://arena.ai) |
+| Arena | `lmarena` | cookie | 48 | [site](https://arena.ai) |
 | Local Device | `local-device` | none | 1 |  |
 | Local Whisper | `local-whisper` | none | 1 | [site](https://github.com/openai/whisper) |
 | Logfare | `logfare` | apikey | 0 | [site](https://logfare.ai) |
@@ -275,7 +275,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Naga.ac | `naga-ac` | optional | 0 | [site](https://docs.naga.ac) |
 | NaN | `nan` | apikey | 14 | [site](https://nan.builders) |
 | NanoBanana API | `nanobanana` | apikey | 2 | [site](https://nanobananaapi.ai) |
-| NanoGPT | `nanogpt` | apikey | 40 | [site](https://nano-gpt.com) |
+| NanoGPT | `nanogpt` | apikey | 44 | [site](https://nano-gpt.com) |
 | NaraRouter | `nara` | apikey | 8 | [site](https://router.bynara.id) |
 | NavyAI | `navy` | apikey | 6 |  |
 | Nebius AI | `nebius` | apikey | 3 | [site](https://nebius.com) |
@@ -323,7 +323,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Poe | `poe` | apikey | 3 | [site](https://creator.poe.com/api-reference) |
 | Poe Web | `poe-web` | cookie | 8 | [site](https://poe.com) |
 | Poixe AI | `poixe-ai` | apikey | 0 |  |
-| Pollinations | `pollinations` | apikey | 39 | [site](https://pollinations.ai) |
+| Pollinations | `pollinations` | apikey | 41 | [site](https://pollinations.ai) |
 | Poolside | `poolside` | apikey | 3 | [site](https://poolside.ai) |
 | PromptQL (Experimental) | `promptql` | cookie | 6 | [site](https://prompt.ql.app) |
 | PublicAI | `publicai` | apikey | 7 |  |
@@ -333,8 +333,8 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Qoder | `qoder` | oauth, apikey | 18 | [site](https://qoder.com) |
 | Qoder CN | `qoder-cn` | oauth, apikey | 16 | [site](https://qoder.com.cn) |
 | Qwen Code | `qwen` | oauth | 4 | [site](https://chat.qwen.ai) |
-| Qwen Cloud | `qwen-cloud` | apikey | 14 | [site](https://www.qwencloud.com/) |
-| Qwen Cloud Token Plan | `qwen-cloud-token-plan` | apikey | 7 | [site](https://www.qwencloud.com/pricing/token-plan) |
+| Qwen Cloud | `qwen-cloud` | apikey | 28 | [site](https://www.qwencloud.com/) |
+| Qwen Cloud Token Plan | `qwen-cloud-token-plan` | apikey | 13 | [site](https://www.qwencloud.com/pricing/token-plan) |
 | QwenCloud | `qwencloud` | apikey | 15 | [site](https://www.qwencloud.com) |
 | Recraft | `recraft` | apikey | 2 | [site](https://recraft.ai) |
 | Regolo | `regolo` | apikey | 0 |  |
@@ -360,6 +360,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Serper | `serper` | apikey | 0 | [site](https://serper.dev) |
 | SiliconFlow | `siliconflow` | apikey | 75 | [site](https://cloud.siliconflow.com) |
 | Snowflake Cortex | `snowflake` | apikey | 4 | [site](https://www.snowflake.com) |
+| Soniox | `soniox` | apikey | 4 | [site](https://soniox.com) |
 | SparkDesk | `sparkdesk` | freeTier | 4 | [site](https://xinghuo.xfyun.cn) |
 | Speechmatics | `speechmatics` | apikey | 1 | [site](https://www.speechmatics.com) |
 | Speka AI | `speka` | apikey | 0 | [site](https://speka.me) |
@@ -386,16 +387,18 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Token Market | `tokenmarket` | apikey | 5 | [site](https://www.tokensmarket.ai) |
 | TokenReply | `tokenreply` | apikey | 0 |  |
 | TokenRouter | `tokenrouter` | freeTier | 23 | [site](https://tokenrouter.com) |
-| Topaz | `topaz` | apikey | 0 | [site](https://topazlabs.com) |
+| Topaz | `topaz` | apikey | 1 | [site](https://topazlabs.com) |
 | Tortoise TTS | `tortoise` | none | 1 | [site](https://github.com/neonbjb/tortoise-tts) |
 | Trae | `trae` | oauth | 9 | [site](https://trae.ai) |
 | NVIDIA Triton | `triton` | apikey | 0 | [site](https://developer.nvidia.com/triton-inference-server) |
 | TrustedRouter | `trustedrouter` | apikey | 21 | [site](https://trustedrouter.com) |
+| TTOken | `ttoken` | apikey | 5 | [site](https://ttoken.dev) |
 | TwinMind | `twinmind` | apikey | 13 | [site](https://twinmind.com) |
 | TypeSafe (Jev) | `typesafe` | apikey | 3 | [site](https://typesafe.ai) |
 | Typhoon | `typhoon` | apikey | 1 | [site](https://docs.opentyphoon.ai) |
 | UberLLM | `uberllm` | apikey | 10 | [site](https://uberllm.dev) |
-| UC Direct | `uc-direct` | apikey | 0 |  |
+| UC (uncensored.com) | `uc` | cookie | 20 | [site](https://uncensored.com) |
+| UC Direct | `uc-direct` | apikey | 35 |  |
 | Udio | `udio` | cookie | 1 | [site](https://udio.com) |
 | UncloseAI | `uncloseai` | apikey | 3 | [site](https://uncloseai.com) |
 | Unifically | `unifically` | apikey | 0 |  |

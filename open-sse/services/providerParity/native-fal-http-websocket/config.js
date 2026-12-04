@@ -1,6 +1,6 @@
-// fal.ai HTTP over WebSockets: provider metadata and limits for the staged,
-// unregistered transport in ./httpWebsocket.js. Production code imports
-// nothing here yet; see ./registration.json for the serial registration change.
+// fal.ai HTTP over WebSockets: provider metadata and limits for the transport
+// in ./httpWebsocket.js, registered on the fal-ai provider (httpWebsocketConfig)
+// and served by /v1/fal/run; see ./registration.json.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/handlers/fal/httpWebsocket.ts (`wss://ws.fal.run/{endpoint}`),

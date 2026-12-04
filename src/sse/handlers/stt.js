@@ -193,6 +193,9 @@ async function handleSingleModelStt(formData, modelStr, kind, request, apiKey, a
     if (credentials.connectionId) coreOptions.credentials = credentials;
     const result = await handleSttCore(coreOptions);
     if (result.success) return recordSuccess(result, credentials);
+    // A keyless-capable provider (Pollinations) may still have sent the audio
+    // on the selected key: record that once on it and stop combo replay.
+    if (result.acceptedJob) return recordAccepted(result, credentials);
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "STT failed");
   }
 
@@ -216,10 +219,13 @@ async function handleSingleModelStt(formData, modelStr, kind, request, apiKey, a
     log.info("AUTH", `\x1b[32mUsing ${provider} account: ${credentials.connectionName}\x1b[0m`);
 
     const isCodex = provider === "codex";
+    // Grok CLI sends the OAuth access token itself: the selected connection is
+    // renewed before dispatch, and a 401 after the send is never resent.
+    const refreshBeforeDispatch = isCodex || provider === "grok-cli";
     let result;
     let dispatch = credentialDispatchSnapshot(credentials);
     try {
-      const attemptCredentials = isCodex ? await checkAndRefreshToken(provider, credentials) : credentials;
+      const attemptCredentials = refreshBeforeDispatch ? await checkAndRefreshToken(provider, credentials) : credentials;
       dispatch = credentialDispatchSnapshot(attemptCredentials);
       const args = { provider, model, formData, kind, credentials: attemptCredentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, signal: request.signal, log };
       result = await handleSttCore(args);

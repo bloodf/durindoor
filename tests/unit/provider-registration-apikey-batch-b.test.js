@@ -58,7 +58,7 @@ const BATCH = [
   { id: "maxai", issue: 1202, alias: "mx", name: "MaxAI", model: "GPT-5.6 Luna", models: 19, executor: MaxaiExecutor,
     // #2034: no source names MaxAI site cookies, so the extension does not capture them.
     origin: "https://www.maxai.co", cookieNames: ["access_token", "device_id", "user_id"], cookiePrefixes: [], localCatalog: true, extensionCapture: false },
-  { id: "lmarena", issue: 1198, alias: "lma", name: "Arena", model: "GPT OSS 120B", models: 7, executor: LmarenaExecutor,
+  { id: "lmarena", issue: 1198, alias: "lma", name: "Arena", model: "GPT OSS 120B", models: 48, executor: LmarenaExecutor,
     origin: "https://arena.ai", cookieNames: ["arena-auth-prod-v1"], cookiePrefixes: ["arena-auth-prod-v1."], localCatalog: true },
   { id: "chatplayground", issue: 1163, alias: "cpl", name: "ChatPlayground", model: null, liveCatalog: true, models: 0, executor: ChatPlaygroundExecutor,
     origin: "https://web.chatplayground.ai", cookieNames: ["__client", "__session"], cookiePrefixes: [] },

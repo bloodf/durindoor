@@ -1,5 +1,5 @@
-// UC persona chat executor (BaseExecutor execute contract), staged and not
-// registered (see ./registration.json). Port of OmniRoute c71f0065
+// UC persona chat executor (BaseExecutor execute contract), opt-in registration
+// recorded in ./registration.json. Port of OmniRoute c71f0065
 // open-sse/executors/uc.ts (UcExecutor).
 //
 // One turn: check the opt-in and the selected connection's signed-in

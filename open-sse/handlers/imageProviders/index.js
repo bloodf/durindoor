@@ -1,3 +1,4 @@
+import { topazImageAdapter } from "../../services/providerParity/native-topaz-image/index.js";
 import { kieImageAdapter } from "../../services/providerParity/native-kie-video-image/index.js";
 import { createMediaRegistry, lookupMediaAdapter } from "../mediaRegistry.js";
 // Image provider adapter registry
@@ -35,10 +36,13 @@ import { nanoGptImageAdapter } from "../../services/providerParity/native-nanogp
 import { pollinationsImageAdapter } from "../../services/providerParity/native-pollinations-image/index.js";
 import { sensenovaImageAdapter } from "../../services/providerParity/native-sensenova-image/index.js";
 import { maxaiImageAdapter } from "../../services/providerParity/native-maxai-image/index.js";
+import { dashscopeRegionalImageAdapters } from "../../services/providerParity/native-dashscope-image/index.js";
+import { ucImageAdapter } from "../../services/providerParity/native-uc-video-image/index.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 export const IMAGE_ADAPTERS = createMediaRegistry({
   kie: kieImageAdapter,
+  topaz: topazImageAdapter,
   openai: createOpenAIAdapter("openai"),
   // Dedicated adapter (OmniRoute #7108): MiniMax image_generation is not
   // OpenAI-compatible (aspect_ratio request, data.image_urls response).
@@ -112,6 +116,18 @@ export const IMAGE_ADAPTERS = createMediaRegistry({
   // Signed MaxAI web session (access token, device and user ids).
   maxai: maxaiImageAdapter,
   mx: maxaiImageAdapter,
+  // DashScope multimodal-generation on the four Alibaba-family identities:
+  // one bounded call per request to that identity's own fixed regional origin
+  // with the selected connection's key. Several identities list the same image
+  // ids, so the identity comes from the request's own provider prefix only.
+  alibaba: dashscopeRegionalImageAdapters.alibaba,
+  "qwen-cloud": dashscopeRegionalImageAdapters["qwen-cloud"],
+  "qwen-cloud-token-plan": dashscopeRegionalImageAdapters["qwen-cloud-token-plan"],
+  "bailian-coding-plan": dashscopeRegionalImageAdapters["bailian-coding-plan"],
+  // UC Direct metered REST images: one bounded, never-replayed POST to
+  // api.uncensored.com with the selected uai_ key (X-api-key); chat unchanged.
+  "uc-direct": ucImageAdapter,
+  ucd: ucImageAdapter,
 });
 
 export function getImageAdapter(provider) {

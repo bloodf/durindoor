@@ -1,4 +1,4 @@
-// Native image upscale (POST /v1/images/upscale), staged and not registered (#2034).
+// Native image upscale (POST /v1/images/upscale), registered for topaz and stability-ai by register-wave3-image-upscale (#2034).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // - open-sse/config/upscaleRegistry.ts (UPSCALE_PROVIDERS: adobe-firefly

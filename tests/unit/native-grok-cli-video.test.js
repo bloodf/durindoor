@@ -92,7 +92,8 @@ describe("registration state", () => {
   it("registers the default adapter and the video row on the existing grok-cli entry", () => {
     expect(getVideoGenerationAdapter("grok-cli")).toBe(grokCliVideoAdapter);
     expect(getVideoConfig("grok-cli")).toBeNull();
-    expect(grokCliRegistry.serviceKinds).toEqual(["llm", "video"]);
+    // register-wave2-tts-stt appended "tts" and "stt" behind the video kind.
+    expect(grokCliRegistry.serviceKinds).toEqual(["llm", "video", "tts", "stt"]);
     expect(grokCliRegistry.models.filter((m) => m.kind === "video")).toEqual(GROK_CLI_VIDEO_MODELS.map(({ id, name }) => ({ id, name, kind: "video" })));
     expect(REGISTRATION.status).toBe("registered");
     expect(REGISTRATION.registeredBy).toBe("register-native-11-video");

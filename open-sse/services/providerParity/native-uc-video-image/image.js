@@ -1,7 +1,7 @@
 // UC Direct native image generation: one synchronous POST to
-// https://api.uncensored.com/api/v1/images/generations. Staged for
-// /v1/images/generations as a guarded `generate` adapter and not registered
-// (see ./registration.json).
+// https://api.uncensored.com/api/v1/images/generations. Registered for
+// /v1/images/generations as a guarded `generate` adapter (see
+// ./registration.json).
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT):
 // open-sse/handlers/imageGeneration/providers/ucImage.ts, surface (B)

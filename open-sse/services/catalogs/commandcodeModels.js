@@ -8,7 +8,7 @@
  * provider page and GET /v1/models resolve the catalog live.
  */
 
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import commandcodeProvider from "../../providers/registry/commandcode.js";
 import { createCatalogCache } from "./catalogCache.js";
 

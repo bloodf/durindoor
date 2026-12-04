@@ -4,7 +4,7 @@
 // silently drops every other field. Here any field the source would drop, and
 // any value it would replace, is refused with a 400 before anything is sent.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   HAIPER_IMAGE_ASPECT_RATIOS, HAIPER_IMAGE_DEFAULT_ASPECT_RATIO, HAIPER_IMAGE_MODELS, HAIPER_VIDEO_ASPECT_RATIO,
   HAIPER_VIDEO_DURATION_SECONDS, HAIPER_VIDEO_MODELS, haiperImageModel, haiperVideoModel,

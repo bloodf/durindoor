@@ -4,6 +4,7 @@ import { useParams, notFound, useRouter } from "next/navigation";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { requestCollection, updateProviderConnections } from "../../providers/workflowRequests.js";
+import api from "@/shared/utils/api.js";
 import Link from "next/link";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
@@ -130,17 +131,14 @@ export default function MediaProviderKindPage() {
     let i = 1;
     const existing = new Set(combos.map((c) => c.name));
     while (existing.has(name)) {name = `${base}-${i++}`;}
-    const res = await fetch("/api/combos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, models: [], kind })
-    });
-    if (res.ok) {
-      const created = await res.json();
+    try {
+      // Success must parse, even on 204/205; an HTTP failure may have an unreadable body.
+      const created = await api.post("/api/combos", { name, models: [], kind }, { strictSuccessJson: true, parseEmptyJson: true });
       router.push(`/dashboard/media-providers/combo/${created.id}`);
-    } else {
-      const err = await res.json().catch(() => ({}));
-      setCreateError(err?.error || "Failed to create combo");
+    } catch (error) {
+      // Only HTTP failures carry a status. Network, abort and parse errors stay rejections.
+      if (error?.status === undefined) throw error;
+      setCreateError(error.body?.error || "Failed to create combo");
     }
   };
 

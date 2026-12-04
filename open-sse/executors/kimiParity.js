@@ -1,5 +1,5 @@
 // Kimi Coding request compatibility, adapted from CLIProxyAPI and OmniRoute (MIT).
-import { isRecord as record, isString, isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isRecord as record, isString, isNumber } from "../utils/typeChecks.js";
 const k31 = (model) => /(?:^|\/)(?:kimi-)?k3\.1(?:$|-)/i.test(model || "");
 const aliases = { ultra: "max", xhigh: "max", medium: "high", minimum: "low", light: "low" };
 

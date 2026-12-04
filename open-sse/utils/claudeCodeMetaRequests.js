@@ -1,4 +1,4 @@
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 // Tools whose meaningful prefix is two words (verb + subcommand).
 const TWO_WORD_TOOLS = new Set([

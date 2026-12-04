@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import Button from "@/shared/ui/components/Button.jsx";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
+import api from "@/shared/utils/api";
 import { isObject } from "@/shared/utils/typeChecks.js";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
@@ -61,6 +62,25 @@ function LimitRow({ row }) {
 
 LimitRow.propTypes = { row: PropTypes.object.isRequired };
 
+// A bare same-origin GET: no request headers, no body, no cached reply. A 2xx
+// body must parse as JSON (204/205 included); an HTTP status never reads its
+// body, so a failing read keeps the card's fixed request label.
+const READ_OPTIONS = { cache: "no-store", defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true, skipErrorBody: true };
+
+/**
+ * One of the card's two paired reads. A transport failure rejects at once. An
+ * HTTP status or an unreadable body resolves as `error`, so both reads settle
+ * before the card decides: a transport failure outranks an HTTP status, and an
+ * HTTP status outranks a body that cannot be read.
+ */
+const readLimits = (url, signal) => api.get(url, { ...READ_OPTIONS, signal }).then(
+  (body) => ({ body }),
+  (error) => {
+    if (error.status === undefined && error.name !== "SyntaxError") throw error;
+    return { error };
+  },
+);
+
 /** Review-only request feedback/retry; key-limit schemas, row calculations and polling match production. */
 export default function ReviewApiKeyLimitsCard() {
   const [keys, setKeys] = useState(null);
@@ -81,12 +101,16 @@ export default function ReviewApiKeyLimitsCard() {
       setLoading(true);
       setError(false);
       try {
-        const [keysRes, usageRes] = await Promise.all([
-          fetch("/api/keys", { cache: "no-store", signal }),
-          fetch("/api/keys/usage", { cache: "no-store", signal }),
-        ]);
-        if (!keysRes.ok || !usageRes.ok) throw new Error("API key limits request failed");
-        const [keysData, usageData] = await Promise.all([keysRes.json(), usageRes.json()]);
+        const reads = await Promise.all([readLimits("/api/keys", signal), readLimits("/api/keys/usage", signal)]);
+        // An HTTP status ends the whole refresh under the card's fixed label; the
+        // structured status and body stay reachable on the cause, so an HTTP
+        // failure is never read as a transport failure.
+        const httpFailure = reads.find((read) => read.error?.status !== undefined);
+        if (httpFailure) throw new Error("API key limits request failed", { cause: httpFailure.error });
+        // A body that cannot be parsed is not an HTTP failure and keeps its own error.
+        const unreadable = reads.find((read) => read.error);
+        if (unreadable) throw unreadable.error;
+        const [keysData, usageData] = reads.map((read) => read.body);
         if (!Array.isArray(keysData?.keys) || !usageData?.usage || !isObject(usageData.usage) || Array.isArray(usageData.usage)) throw new Error("Invalid API key limits response");
         if (!signal.aborted && token.isCurrent()) {
           setKeys(keysData.keys);

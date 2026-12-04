@@ -108070,7 +108070,7 @@
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
     "sourceCensusSha256": "54cbe8165cc032e81709b04c3350a86d66f61ab89abdaffdd826533114b6b9c0",
-    "pendingRows": 502,
+    "pendingRows": 503,
     "retainedApprovedRows": 179,
     "pendingReferences": 1513,
     "runtimeStatus": "pending"

@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { LEGACY_ROUTE_HEADERS, ROUTE_ATTRIBUTION } from "../config/routeAttribution.js";
 import { copyServedRouteProvenance, readServedRouteProvenance } from "../utils/routeResponseHeaders.js";
 

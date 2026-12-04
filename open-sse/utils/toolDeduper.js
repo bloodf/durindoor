@@ -4,7 +4,7 @@
  * models retain only the first exact-name definition because duplicates 400.
  */
 import { CLAUDE_BLOCK } from "../translator/schema/blocks.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 const DEDUP_RULES = [
 {

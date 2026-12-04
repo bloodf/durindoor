@@ -1,5 +1,5 @@
 import { isExpiredSessionToken } from "../../utils/webSessionExpiry.js";
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { InnerAiWebError, expiredSession } from "./errors.js";
 
 const MAX_CREDENTIAL_LENGTH = 8192;

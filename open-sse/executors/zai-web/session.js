@@ -5,7 +5,7 @@
  * Proof is opaque: the source defines neither a TTL nor a challenge verifier.
  * Never cache, synthesize, refresh, or retry a supplied proof here.
  */
-import { isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../utils/typeChecks.js";
 import { redactZaiRequestProof } from "../../services/zaiRequestProof.js";
 
 const record = (value) => (isRecord(value) ? value : null);

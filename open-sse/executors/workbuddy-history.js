@@ -1,4 +1,4 @@
-import { isString, isObject, isNumber, isBoolean, isFunction, runtimeTypeName } from "../../src/shared/utils/typeChecks.js";
+import { isString, isObject, isNumber, isBoolean, isFunction, runtimeTypeName } from "../utils/typeChecks.js";
 // Ported from OmniRoute release/v3.8.55, open-sse/utils/strictChatHistory.ts.
 const MERGED_KEYS = /* @__PURE__ */ new Set(["role", "content", "reasoning_content", "tool_calls"]);
 function isBlank(value) {

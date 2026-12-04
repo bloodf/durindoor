@@ -15,7 +15,7 @@ import {
   WEBSESSION_FETCH_TIMEOUT_MS } from
 "./websession-utils.js";
 import yuanbaoWebRegistry from "../providers/registry/yuanbao-web.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const YUANBAO_BASE = "https://yuanbao.tencent.com";
 const CREATE_URL = `${YUANBAO_BASE}/api/user/agent/conversation/create`;

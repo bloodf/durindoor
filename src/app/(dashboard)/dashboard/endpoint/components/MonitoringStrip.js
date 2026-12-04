@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Card from "@/shared/components/Card";
+import api from "@/shared/utils/api.js";
 import { cn } from "@/shared/utils/cn";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
@@ -24,13 +25,20 @@ export default function MonitoringStrip() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/monitoring", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      // A non-OK body is never read. Any 2xx body is parsed strictly, so an empty
+      // (including 204/205) or malformed reply is an error, while JSON null is data.
+      const json = await api.get("/api/monitoring", {
+        cache: "no-store",
+        defaultHeaders: false,
+        skipErrorBody: true,
+        strictSuccessJson: true,
+        parseEmptyJson: true,
+      });
       setData(json);
       setErr("");
     } catch (e) {
-      setErr(e?.message || "Failed to load activity");
+      // Only HTTP failures from the shared client carry a status.
+      setErr(e?.status !== undefined ? `HTTP ${e.status}` : e?.message || "Failed to load activity");
     }
   }, []);
 

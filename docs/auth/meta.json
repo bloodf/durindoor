@@ -1,5 +1,6 @@
 {
   "pages": [
-    "entra-inference"
+    "entra-inference",
+    "entra-operator-recovery"
   ]
 }

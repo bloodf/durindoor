@@ -5,7 +5,7 @@ import { getTtsAdapter, synthesizeViaConfig } from "./ttsProviders/index.js";
 import { MINIMAX_DISPATCH_GUARD } from "./ttsProviders/minimax.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 export { MINIMAX_DISPATCH_GUARD };
 

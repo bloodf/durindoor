@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { isFunction, isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 
 function hexToBase64(audioHex) {

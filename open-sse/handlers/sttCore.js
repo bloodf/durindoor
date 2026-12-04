@@ -6,7 +6,7 @@ import { deepgramToVerboseJson, parseDeepgramOptions } from "./deepgramStt.js";
 import { cloudflareEnvelopeError, cloudflareResultToDeepgram } from "./cloudflareStt.js";
 import { resolveLocalWhisperHost } from "../config/providers.js";
 import { assertOutboundUrlAllowed, guardedProbeFetch, PROVIDER_URL_BLOCKED_MESSAGE } from "../utils/outboundUrlGuard.js";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
 import { transcribeVertex } from "../services/providerParity/native-vertex-tts-stt/transcription.js";

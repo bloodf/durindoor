@@ -1,6 +1,6 @@
 // Protocol adapted from decolua/9router src/shared/services/checkinProviders.js,
 // PR #4937 frozen head 15033ed69e2ad74de82e7b5e033de10dbd3f790c (MIT).
-import { isString, isNumber, isBoolean, isRecord } from "../../../src/shared/utils/typeChecks.js";
+import { isString, isNumber, isBoolean, isRecord } from "../../utils/typeChecks.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 
 const hosts = Object.freeze({

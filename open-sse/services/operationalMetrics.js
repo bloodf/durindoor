@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { isFunction, isObject } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject } from "../utils/typeChecks.js";
 
 export const HTTP_DURATION_BUCKETS = Object.freeze([0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300]);
 export const HTTP_OUTCOMES = Object.freeze(["completed", "http_error", "stream_error", "cancelled", "handler_error"]);

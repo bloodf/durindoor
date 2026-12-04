@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -37,6 +38,20 @@ import {
 "../endpoint/endpointConstants";
 import { fetchPxpipeStatus, getPxpipeStatusView } from "../pxpipe/pxpipeStatus.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
+
+/**
+ * Headroom reads carry a payload on any HTTP status, so a rejection comes back as `ok: false`.
+ * Empty and malformed bodies read as `{}`, a parsed `null` stays `null`, transport errors throw.
+ */
+async function readHeadroomReport(url) {
+  try {
+    const data = await api.get(url, { headers: { "Cache-Control": "no-store" }, defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {} });
+    return { ok: true, data };
+  } catch (error) {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 /** Incumbent client. `TokenSaverRoute` passes `v5` and renders the V5 dashboard instead for the monitoring view. */
 export default function TokenSaverClient({ view = "overview", v5 = false }) {
@@ -200,16 +215,13 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
   const refreshHeadroomStatus = useCallback(async () => {
     setHeadroomStatus((s) => ({ ...s, loading: true }));
     try {
-      const res = await fetch("/api/headroom/status", {
-        headers: { "Cache-Control": "no-store" }
-      });
-      const data = await res.json().catch(() => ({}));
+      const { ok, data } = await readHeadroomReport("/api/headroom/status");
       // GET /status is a REPORT, not an action: a 200 carrying a diagnostic
       // (NOT_INSTALLED being the common one) still has a valid payload. Zeroing
       // the state here made an installed-and-running proxy read as "not
       // installed" and hid the very panel that offers the repair. The rule lives
       // in reportFetchOutcome so it is unit-tested rather than implied.
-      const outcome = reportFetchOutcome(res.ok, data);
+      const outcome = reportFetchOutcome(ok, data);
       setHeadroomDiagnostic(outcome.diagnostic);
       if (outcome.resetState) {
         setHeadroomStatus({ installed: false, running: false, python: null, loading: false });
@@ -219,9 +231,8 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
       // Load extras even when nothing is installed: that payload carries the
       // provenance and the external-install note, and it is what the install
       // action renders from. Returning early left a dead end on a fresh host.
-      const extrasResponse = await fetch("/api/headroom/extras", { headers: { "Cache-Control": "no-store" } });
-      const extras = await extrasResponse.json().catch(() => ({}));
-      if (!extrasResponse.ok) {
+      const { ok: extrasOk, data: extras } = await readHeadroomReport("/api/headroom/extras");
+      if (!extrasOk) {
         setExtrasDiagnostic(extras.diagnostic || null);
         setHeadroomExtras((current) => ({ ...current, loading: false }));
         return;
@@ -243,6 +254,9 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
     }
   }, []);
 
+  // The Headroom and PXPIPE action POSTs (start, stop, extras install, pxpipeAction) stay on raw
+  // fetch: on a rejected status they show a fixed label for a malformed body but fail on a JSON
+  // `null`, and the api mutation helpers report both as a null error body.
   const handleHeadroomStart = useCallback(async () => {
     setHeadroomActionError("");
     setHeadroomDiagnostic(null);
@@ -326,10 +340,10 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
 
   const runPxpipeHealth = useCallback(async () => {
     try {
-      const res = await fetch("/api/pxpipe/health", { method: "POST" });
-      setPxpipeHealth(await res.json());
+      // A rejected probe still renders its parsed payload; unparseable bodies and transport errors do not.
+      setPxpipeHealth(await api.post("/api/pxpipe/health", undefined, { defaultHeaders: false, strictJson: true, parseEmptyJson: true }));
     } catch (e) {
-      setPxpipeHealth({ healthy: false, checks: [], error: e.message });
+      setPxpipeHealth(Object.hasOwn(e, "body") ? e.body : { healthy: false, checks: [], error: e.message });
     }
   }, []);
 
@@ -341,9 +355,8 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
    */
   const refreshPxpipeBlockedModels = useCallback(async () => {
     try {
-      const res = await fetch("/api/pxpipe/logs?limit=200", { headers: { "Cache-Control": "no-store" } });
-      if (!res.ok) return;
-      const data = await res.json();
+      // A rejected read leaves the suggestions alone without reading its body.
+      const data = await api.get("/api/pxpipe/logs?limit=200", { headers: { "Cache-Control": "no-store" }, defaultHeaders: false, skipErrorBody: true, strictJson: true, parseEmptyJson: true });
       const events = Array.isArray(data?.events) ? data.events : [];
       const seen = new Set();
       const blocked = [];

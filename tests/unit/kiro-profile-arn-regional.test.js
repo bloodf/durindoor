@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fetchKiroProfileArn } from "../../src/lib/oauth/providerHelpers.js";
+import * as appHelpers from "../../src/lib/oauth/providerHelpers.js";
+import * as coreHelpers from "../../open-sse/services/oauthProfiles.js";
+import { fetchKiroProfileArn } from "../../open-sse/services/oauthProfiles.js";
 import { pollForToken } from "../../src/lib/oauth/providers.js";
 
 /**
@@ -168,5 +170,27 @@ describe("fetchKiroProfileArn — regional endpoint + dispatch shape", () => {
     expect(await fetchKiroProfileArn(null, "eu-west-1")).toBeNull();
     expect(await fetchKiroProfileArn("", "eu-west-1")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// App callers keep importing the old path, so the facade must expose the core
+// bindings themselves rather than copies that could drift.
+describe("providerHelpers app facade", () => {
+  it("re-exports every core profile helper binding unchanged", () => {
+    expect(Object.keys(appHelpers).sort()).toEqual([
+      "BASE64_BLOCK_SIZE",
+      "claudeProfileFields",
+      "decodeJwtPayload",
+      "decodeXaiIdTokenEmail",
+      "extractCodexAccountInfo",
+      "extractEmailFromAccessToken",
+      "fetchClaudeProfile",
+      "fetchKiroProfileArn",
+      "validateXaiOAuthEndpoint",
+    ]);
+    expect(Object.keys(coreHelpers).sort()).toEqual(Object.keys(appHelpers).sort());
+    for (const name of Object.keys(coreHelpers)) {
+      expect(appHelpers[name], name).toBe(coreHelpers[name]);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { getGitHubUsage } from "./usage/github.js";
 import { GITHUB_CREDIT_USAGE_CACHE_TTL_MS, HTTP_STATUS } from "../config/runtimeConfig.js";
-import { isNumber } from "../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../utils/typeChecks.js";
 
 /**
  * Local spend cutoff for GitHub Copilot AI Credits.

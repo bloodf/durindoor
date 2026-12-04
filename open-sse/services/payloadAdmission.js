@@ -16,7 +16,7 @@
  * The caller owns response completion; leases also release on abort.
  */
 
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 
 /**
  * Rejection reason codes.

@@ -16,7 +16,7 @@
  * and redirects fail closed so a token request is never replayed to another host.
  */
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
 
 export const MINIMAX_CODE_ACCOUNT_BASES = Object.freeze({

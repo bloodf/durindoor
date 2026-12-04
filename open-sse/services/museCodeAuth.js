@@ -8,7 +8,7 @@
  */
 import { MUSE_CODE_MINT_URL, isMuseDcaToken, museCodeHeaders } from "../config/museCode.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isBoolean, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "../utils/typeChecks.js";
 
 const text = (value) => isString(value) && value.trim() ? value.trim() : undefined;
 const bool = (value) => isBoolean(value) ? value : undefined;

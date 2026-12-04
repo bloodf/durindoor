@@ -1,8 +1,27 @@
 {
   "issue": "#1234",
   "parentIssue": "#2034",
-  "status": "staged-unregistered",
+  "status": "registered-not-live-qualified",
   "evidence": "synthetic source-shaped fixtures only; no live SYNTX request, account or capture backs this module",
+  "readiness": {
+    "summary": "image, image edit, video, speech, transcription and music are registered and dispatched under syntx and stx; upscale is not registered. Registration is gateway wiring only: no live SYNTX request has qualified any operation.",
+    "registry": "open-sse/providers/registry/syntx.js: serviceKinds llm, image, video, tts, stt, music; models are the chat rows followed by every non-upscale seed row by kind; config blocks sttConfig and musicConfig only",
+    "operations": {
+      "image": { "state": "registered", "serviceKind": "image", "routes": ["/v1/images/generations"], "dispatch": "open-sse/handlers/imageProviders/index.js: syntx and stx map to syntxImageAdapter" },
+      "imageEdit": { "state": "registered", "serviceKind": "image", "routes": ["/v1/images/edits"], "dispatch": "open-sse/handlers/imageEditCore.js IMAGE_EDIT_ADAPTERS: syntx and stx map to one edit entry that refuses masks and invalid JSON bodies with phase request, then calls syntxImageAdapter.edit" },
+      "video": { "state": "registered", "serviceKind": "video", "routes": ["/v1/video/generations"], "notServed": ["/v1/videos"], "dispatch": "open-sse/handlers/videoProviders/index.js: syntx and stx map to syntxVideoAdapter" },
+      "speech": { "state": "registered", "serviceKind": "tts", "routes": ["/v1/audio/speech"], "dispatch": "open-sse/handlers/ttsProviders/index.js TTS_ADAPTERS: syntx and stx map to syntxTtsAdapter" },
+      "transcription": { "state": "registered", "serviceKind": "stt", "routes": ["/v1/audio/transcriptions"], "notServed": ["/v1/audio/translations"], "dispatch": "open-sse/handlers/sttCore.js: provider syntx or stx calls syntxSttAdapter.transcribe" },
+      "music": { "state": "registered", "serviceKind": "music", "routes": ["/v1/music/generations", "/v1/audio/music"], "dispatch": "open-sse/handlers/musicGenerationCore.js: provider syntx or stx calls syntxMusicAdapter.generate; a requestId poll is refused with 400 before any request" },
+      "upscale": {
+        "state": "unregistered",
+        "serviceKind": null,
+        "registryModels": "none: the three upscale seed rows are not registry models and no upscale service kind or upscaleConfig is declared",
+        "upscaleCore": "open-sse/handlers/imageUpscaleCore.js registers only topaz and stability-ai; a syntx or stx upscale model answers 400 No upscale adapter is configured, with no credential read and no request",
+        "discovery": "GET /v1/images/upscale still lists the upscale unit's own source catalog, which includes syntx and stx rows. That list is not a registration and POST refuses those rows; removing them needs a runtime change outside this unit."
+      }
+    }
+  },
   "source": {
     "repository": "OmniRoute",
     "commit": "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
@@ -26,6 +45,7 @@
     }
   },
   "localEquivalence": {
+    "recorded": "before registration; kept as the porting record",
     "checked": [
       "git ls-files: no open-sse/providers/registry/syntx.js, no syntx executor, no syntx image/video/tts/stt/music adapter",
       "open-sse/handlers/imageProviders, videoProviders, ttsProviders, sttCore.js, musicGenerationCore.js, imageEditCore.js: no syntx entry",
@@ -37,7 +57,7 @@
   "modalities": {
     "image": { "adapter": "syntxImageAdapter.generate", "endpoint": "/v1/images/generations", "route": "design", "scope": "image", "chatField": "chat_uuid" },
     "imageEdit": { "adapter": "syntxImageAdapter.edit", "endpoint": "/v1/images/edits", "route": "design", "scope": "image", "chatField": "chat_uuid", "note": "source edits route calls the same image handler with the uploaded images as image_url" },
-    "video": { "adapter": "syntxVideoAdapter.generate", "endpoint": "/v1/videos/generations", "route": "video", "scope": "video", "chatField": "chat_id" },
+    "video": { "adapter": "syntxVideoAdapter.generate", "endpoint": "/v1/video/generations", "route": "video", "scope": "video", "chatField": "chat_id" },
     "speech": { "adapter": "syntxTtsAdapter.synthesize", "endpoint": "/v1/audio/speech", "route": "audio", "scope": "audio", "chatField": "chat_uuid" },
     "music": { "adapter": "syntxMusicAdapter.generate", "endpoint": "/v1/music/generations", "route": "audio", "scope": "audio", "chatField": "chat_uuid" },
     "transcription": { "adapter": "syntxSttAdapter.transcribe", "endpoint": "/v1/audio/transcriptions", "route": "audio/transcribe", "synchronous": true },
@@ -135,15 +155,15 @@
   "quota": "none flagged: the source maps no SYNTX quota condition. 402 stays a plain 402; 429 is a rate limit with header-only reset evidence.",
   "accounting": "mediaAccounting(null, \"syntx\", modality) with unknown cost; image nativeUnits.images from returned items; video nativeUnits.videos 1; speech characters added by ttsCore; meta.chatId",
   "integrationPoints": [
-    { "file": "open-sse/providers/registry/syntx.js", "change": "owned with native-syntx-chat-auth: add serviceKinds image, video, tts, stt, music and model rows from SYNTX_MEDIA_MODELS by kind (upscale rows by the upscale unit)" },
-    { "file": "open-sse/handlers/imageProviders/index.js", "change": "add `syntx: syntxImageAdapter`" },
-    { "file": "open-sse/handlers/imageEditCore.js", "change": "add syntx to the native edit adapters (syntxImageAdapter.edit)" },
-    { "file": "open-sse/handlers/videoProviders/index.js", "change": "add `syntx: syntxVideoAdapter`" },
-    { "file": "open-sse/handlers/ttsProviders/index.js", "change": "add `syntx: syntxTtsAdapter` to TTS_ADAPTERS" },
-    { "file": "open-sse/handlers/sttCore.js", "change": "route provider syntx to syntxSttAdapter.transcribe" },
-    { "file": "open-sse/handlers/musicGenerationCore.js", "change": "route provider syntx to syntxMusicAdapter.generate" },
-    { "file": "src/sse/handlers (image, video, tts, stt, music)", "change": "record result.acceptedJob once on the selected connection and stop account fallback for it" },
-    { "file": "docs/providers/syntx.mdx and docs/providers/catalog.mdx", "change": "publish only after registration and a verified working SYNTX media route" },
-    { "file": "tests/unit/native-syntx-media.test.js", "change": "replace the isolated staging-state block with positive registry checks" }
+    { "file": "open-sse/providers/registry/syntx.js", "state": "done", "change": "owned with native-syntx-chat-auth: add serviceKinds image, video, tts, stt, music and model rows from SYNTX_MEDIA_MODELS by kind (upscale rows stay unregistered)" },
+    { "file": "open-sse/handlers/imageProviders/index.js", "state": "done", "change": "add `syntx: syntxImageAdapter`" },
+    { "file": "open-sse/handlers/imageEditCore.js", "state": "done", "change": "add syntx to the native edit adapters (syntxImageAdapter.edit)" },
+    { "file": "open-sse/handlers/videoProviders/index.js", "state": "done", "change": "add `syntx: syntxVideoAdapter`" },
+    { "file": "open-sse/handlers/ttsProviders/index.js", "state": "done", "change": "add `syntx: syntxTtsAdapter` to TTS_ADAPTERS" },
+    { "file": "open-sse/handlers/sttCore.js", "state": "done", "change": "route provider syntx to syntxSttAdapter.transcribe" },
+    { "file": "open-sse/handlers/musicGenerationCore.js", "state": "done", "change": "route provider syntx to syntxMusicAdapter.generate" },
+    { "file": "src/sse/handlers (image, video, tts, stt, music)", "state": "done", "change": "record result.acceptedJob once on the selected connection and stop account fallback for it" },
+    { "file": "docs/providers/syntx.mdx and docs/providers/catalog.mdx", "state": "published without live qualification; the page says no live SYNTX request backs it", "change": "publish only after registration and a verified working SYNTX media route" },
+    { "file": "tests/unit/native-syntx-media.test.js", "state": "done", "change": "replace the isolated staging-state block with positive registry checks" }
   ]
 }

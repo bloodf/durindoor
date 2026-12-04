@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { WebSocket } from "ws";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 const ENV = process.env;
 const TOOL_CALL_METHOD = "item/tool/call";

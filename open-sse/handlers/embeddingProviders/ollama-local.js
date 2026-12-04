@@ -1,7 +1,7 @@
 // Ollama Local embeddings adapter — normalizes Ollama /api/embed to OpenAI shape.
 import { bearerAuth } from "./_base.js";
 import { resolveOllamaLocalHost } from "../../config/providers.js";
-import { isNumber } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber } from "../../utils/typeChecks.js";
 
 export default {
   buildUrl: (_model, creds) => `${resolveOllamaLocalHost(creds)}/api/embed`,

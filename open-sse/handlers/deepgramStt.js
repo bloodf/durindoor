@@ -4,7 +4,7 @@
 // Provider responses are untrusted. Timing, speakers and duration appear only
 // when Deepgram returned them; nothing is estimated or defaulted to 0.
 
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 // Fields that shape the response are validated. Anything else (temperature,
 // prompt, chunking_strategy, include[], unknown fields) cannot change the shape,

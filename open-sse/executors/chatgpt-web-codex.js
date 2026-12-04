@@ -1,7 +1,7 @@
 import { ChatGptWebExecutor } from "./chatgpt-web.js";
 import { prepareChatGptWebBrowserRequest } from "../utils/chatgptWebExecutorAdapter.js";
 import { errorResponse } from "../utils/error.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 // The upstream Codex catalog exposes performance lanes; DurinDoor routes them
 // through its existing ChatGPT Web HTTP conversation implementation, which

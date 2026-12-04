@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useMemo, useEffect } from "react";
 import Modal from "@/shared/ui/components/Modal.jsx";
@@ -51,6 +52,19 @@ const KIND_TO_SLUG = {
 // Web provider-as-model rows are routed by providerId but cataloged as
 // `<alias>/search` and `<alias>/fetch`; map the UI kind to its catalog suffix.
 const WEB_KIND_SUFFIX = { webSearch: "search", webFetch: "fetch" };
+
+/** Bare same-origin reads: HTTP status wins (error bodies stay unread) and a successful body must be JSON. */
+const READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
+/** Reads picker JSON, reporting HTTP failures under the flow's fixed `<label> <status>` message. */
+async function readJson(url, label, options) {
+  try {
+    return await api.get(url, { ...READ_OPTIONS, ...options });
+  } catch (error) {
+    if (error && Object.hasOwn(error, "status")) throw new Error(`${label} ${error.status}`);
+    throw error;
+  }
+}
 
 export default function ModelSelectModal({
   isOpen,
@@ -133,9 +147,7 @@ export default function ModelSelectModal({
         setVisibleModelIds(new Set());
         const slug = kindFilter ? KIND_TO_SLUG[kindFilter] : null;
         const url = slug ? `/api/v1/models/${slug}` : "/api/v1/models";
-        const modelsRes = await fetch(url, { signal: controller.signal });
-        if (!modelsRes.ok) throw new Error(`models ${modelsRes.status}`);
-        const modelsData = await modelsRes.json();
+        const modelsData = await readJson(url, "models", { signal: controller.signal });
         if (!Array.isArray(modelsData?.data) || ignore) return;
         const ids = modelsData.data.
         map((m) => m.id).
@@ -154,9 +166,7 @@ export default function ModelSelectModal({
 
   const fetchCombos = async () => {
     try {
-      const res = await fetch("/api/combos");
-      if (!res.ok) throw new Error(`Failed to fetch combos: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/combos", "Failed to fetch combos:");
       setCombos(data.combos || []);
     } catch (error) {
       console.error("Error fetching combos:", error);
@@ -172,9 +182,7 @@ export default function ModelSelectModal({
     setDiscoveryPending(true);
     setCatalogError("");
     try {
-      const res = await fetch("/api/provider-nodes");
-      if (!res.ok) throw new Error(`Failed to fetch provider nodes: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/provider-nodes", "Failed to fetch provider nodes:");
       setProviderNodes(data.nodes || []);
     } catch (error) {
       console.error("Error fetching provider nodes:", error);
@@ -191,9 +199,7 @@ export default function ModelSelectModal({
 
   const fetchCustomModels = async () => {
     try {
-      const res = await fetch("/api/models/custom");
-      if (!res.ok) throw new Error(`Failed to fetch custom models: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/models/custom", "Failed to fetch custom models:");
       setCustomModels(data.models || []);
     } catch (error) {
       console.error("Error fetching custom models:", error);
@@ -212,14 +218,13 @@ export default function ModelSelectModal({
       const connection = activeProviders.find((p) => p.provider === providerId);
       if (!connection?.id) return null;
 
-      const res = await fetch(`/api/providers/${connection.id}/models`);
-      if (!res.ok) {
-        console.log(`Failed to fetch models for ${providerId}:`, res.status);
-        return null;
-      }
-      const data = await res.json();
+      const data = await api.get(`/api/providers/${connection.id}/models`, READ_OPTIONS);
       return data.models || [];
     } catch (error) {
+      if (error && Object.hasOwn(error, "status")) {
+        console.log(`Failed to fetch models for ${providerId}:`, error.status);
+        return null;
+      }
       console.error(`Error fetching models for ${providerId}:`, error);
       return null;
     }
@@ -254,9 +259,7 @@ export default function ModelSelectModal({
 
   const fetchDisabledModels = async () => {
     try {
-      const res = await fetch("/api/models/disabled");
-      if (!res.ok) throw new Error(`Failed to fetch disabled models: ${res.status}`);
-      const data = await res.json();
+      const data = await readJson("/api/models/disabled", "Failed to fetch disabled models:");
       setDisabledModels(data.disabled || {});
     } catch (error) {
       console.error("Error fetching disabled models:", error);
@@ -271,8 +274,12 @@ export default function ModelSelectModal({
   useEffect(() => {
     if (!isOpen) return;
     let ignore = false;
-    fetch("/api/models/auto-sync", { cache: "no-store" }).
-    then((res) => res.ok ? res.json() : null).
+    // Best-effort: an HTTP failure clears the synced lists; a network or parse failure leaves them.
+    api.get("/api/models/auto-sync", { ...READ_OPTIONS, cache: "no-store" }).
+    catch((error) => {
+      if (error && Object.hasOwn(error, "status")) return null;
+      throw error;
+    }).
     then((data) => {
       if (ignore) return;
       const lists = {};

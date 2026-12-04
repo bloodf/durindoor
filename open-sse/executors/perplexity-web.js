@@ -4,7 +4,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { sseChunk } from "../utils/sse.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { isRecord, isString, isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, isUndefined } from "../utils/typeChecks.js";
 import { buildPerplexitySessionCookie } from "../../src/lib/providers/webCookieAuth.js";
 
 // Read after module initialization: registry entries can import executor helpers.

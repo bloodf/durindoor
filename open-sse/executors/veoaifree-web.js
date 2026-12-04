@@ -1,7 +1,7 @@
 import { WebSessionExecutor } from "./webSessionBase.js";
 import { cancelDiscardedResponse } from "./sendRequest.js";
 import { errorJson, jsonResponse, sanitizeErrorMessage } from "./websession-utils.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const BASE_URL = "https://veoaifree.com";
 const AJAX_URL = `${BASE_URL}/wp-admin/admin-ajax.php`;

@@ -20,7 +20,7 @@ import { getNativeSearchHandler } from "./native.js";
 import { resolveCredentialProxyOptions } from "../../services/oauthCredentialManager.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { assertPublicUrlResolved, fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
 import { mediaAccounting } from "../mediaAccounting.js";
 

@@ -1,0 +1,206 @@
+// @vitest-environment happy-dom
+/**
+ * #2305: the endpoint page's tunnel writes and Tailscale checks go through the
+ * shared JSON client. The real page and the real client run here; only the
+ * transport (`fetch`) is scripted, so each test pins the wire request, which
+ * responses get parsed, and what the user sees for every rejected shape.
+ */
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { within } from "@testing-library/dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TUNNEL_PING_INTERVAL_MS } from "../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js";
+
+vi.mock("@/store/settingsStore", () => ({
+  default: { getState: () => ({ fetchSettings: async () => ({ requireApiKey: true, requireLogin: true, hasPassword: true }) }) },
+}));
+vi.mock("../../src/app/(dashboard)/dashboard/endpoint/components/MonitoringStrip", () => ({ default: () => null }));
+vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
+
+const { default: EndpointPageClient } = await import("../../src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.jsx");
+
+const ENABLE = "/api/tunnel/enable";
+const CHECK = "/api/tunnel/tailscale-check";
+const TS_ENABLE = "/api/tunnel/tailscale-enable";
+const CF = "https://cf.example";
+const TS = "https://ts.example";
+/** Interval between two Tailscale login / Funnel polls in the page. */
+const TS_POLL_MS = 3000;
+
+/** A response whose `json` is observable, so tests can tell whether a body was read. */
+const reply = (status, json) => ({ ok: status >= 200 && status < 300, status, statusText: "", json: vi.fn(json) });
+const body = (status, value) => reply(status, async () => value);
+const unreadable = (status) => reply(status, async () => { throw new SyntaxError("Unexpected token <"); });
+/** 204/205 carry no body, so a real `json()` rejects. */
+const empty = (status) => reply(status, async () => { throw new SyntaxError("Unexpected end of JSON input"); });
+const offline = () => new TypeError("offline");
+const aborted = () => new DOMException("The operation was aborted.", "AbortError");
+
+let host, root, script, calls;
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  script = {};
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (...args) => {
+    const url = String(args[0]);
+    calls.push(args);
+    if (url === "/api/tunnel/status") return body(200, { tunnel: { enabled: false }, tailscale: { enabled: false } });
+    if (url === `${CF}/api/health` || url === `${TS}/api/health`) return { ok: true };
+    const next = script[url]?.shift();
+    if (!next) throw new Error(`unexpected fetch ${url}`);
+    if (next instanceof Error) throw next;
+    return next;
+  }));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => { root.render(React.createElement(EndpointPageClient)); await vi.advanceTimersByTimeAsync(0); });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const click = (element) => act(async () => { element.click(); await vi.advanceTimersByTimeAsync(0); });
+const row = (label) => within(host).getByText(label, { selector: "span" }).closest("div.flex");
+const rowButton = (label, name) => within(row(label)).getByRole("button", { name });
+const requests = (url) => calls.filter(([called]) => called === url);
+
+async function startTunnel() {
+  await click(rowButton("Tunnel", "Enable"));
+  await click(within(document.body).getByRole("button", { name: "Start Tunnel" }));
+}
+
+const openTailscale = () => click(rowButton("Tailscale", "Enable"));
+const installed = () => body(200, { installed: true, hasCachedPassword: true });
+
+describe("Cloudflare tunnel enable", () => {
+  it.each([
+    ["a rejected write's own error", () => body(500, { error: "cloudflared refused" }), "cloudflared refused"],
+    ["the fixed label when the rejection has no error", () => body(500, {}), "Failed to enable tunnel"],
+    ["a null rejection body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'error')"],
+    ["a null success body as the old read error", () => body(200, null), "Cannot read properties of null (reading 'tunnelUrl')"],
+    ["the parse error of a malformed rejection", () => unreadable(502), "Unexpected token <"],
+    ["the parse error of a malformed success", () => unreadable(200), "Unexpected token <"],
+    ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
+    ["the parse error of a 205", () => empty(205), "Unexpected end of JSON input"],
+    ["a missing tunnel URL", () => body(200, {}), "No tunnel URL returned"],
+    ["a network failure", offline, "offline"],
+    ["an aborted request", aborted, "The operation was aborted."],
+  ])("shows %s, clears loading, and allows a retry", async (_name, failure, message) => {
+    script[ENABLE] = [failure(), body(200, { tunnelUrl: CF })];
+    await startTunnel();
+
+    expect(within(row("Tunnel")).getByText(message)).toBeTruthy();
+    expect(host.textContent).not.toContain("Creating tunnel...");
+    // Bodyless, header-free write.
+    expect(requests(ENABLE)).toEqual([[ENABLE, { method: "POST" }]]);
+
+    await startTunnel();
+    await advance(TUNNEL_PING_INTERVAL_MS);
+    expect(requests(ENABLE)).toHaveLength(2);
+    expect(host.textContent).toContain(`${CF}/v1`);
+    expect(within(row("Tunnel")).queryByText(message)).toBeNull();
+  });
+});
+
+describe("Tailscale install check", () => {
+  it.each([
+    ["a rejected check", () => body(500, { installed: true, hasCachedPassword: true })],
+    ["a malformed body", () => unreadable(200)],
+    ["a null body", () => body(200, null)],
+    ["a 204", () => empty(204)],
+    ["a network failure", offline],
+    ["an aborted request", aborted],
+  ])("treats %s as not installed and never connects", async (_name, failure) => {
+    const response = failure();
+    script[CHECK] = [response];
+    await openTailscale();
+
+    expect(document.body.textContent).toContain("Tailscale is not installed.");
+    expect(requests(TS_ENABLE)).toEqual([]);
+    expect(requests(CHECK)).toEqual([[CHECK]]);
+    // A non-OK check is decided by status alone.
+    if (response.ok === false) expect(response.json).not.toHaveBeenCalled();
+  });
+});
+
+describe("Tailscale connect", () => {
+  it.each([
+    ["a rejected write's own error", () => body(500, { error: "funnel refused", success: true }), "funnel refused"],
+    ["the fixed label when the rejection has no error", () => body(500, {}), "Failed to connect"],
+    ["a null rejection body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'needsLogin')"],
+    ["the parse error of a malformed rejection", () => unreadable(502), "Unexpected token <"],
+    ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
+    ["a network failure", offline, "offline"],
+    ["an aborted request", aborted, "The operation was aborted."],
+  ])("shows %s, clears loading, and allows a retry", async (_name, failure, message) => {
+    script[CHECK] = [installed(), installed()];
+    script[TS_ENABLE] = [failure(), body(200, { success: true, tunnelUrl: TS })];
+    await openTailscale();
+
+    expect(within(row("Tailscale")).getByText(message)).toBeTruthy();
+    expect(host.textContent).not.toContain("Connecting...");
+    expect(requests(TS_ENABLE)).toEqual([[TS_ENABLE, { method: "POST" }]]);
+
+    await openTailscale();
+    await advance(TUNNEL_PING_INTERVAL_MS);
+    expect(host.textContent).toContain(`${TS}/v1`);
+    expect(within(row("Tailscale")).queryByText(message)).toBeNull();
+  });
+
+  it("retries unusable login and Funnel polls, then renders the rejected Funnel body", async () => {
+    const rejectedCheck = body(503, { loggedIn: true });
+    const loggedIn = () => body(200, { loggedIn: true });
+    script[CHECK] = [installed(), rejectedCheck, unreadable(200), body(200, null), loggedIn(), loggedIn()];
+    script[TS_ENABLE] = [
+      body(200, { needsLogin: true, authUrl: "https://login.example" }),
+      // First start after login is unreadable: back to the login poll.
+      unreadable(200),
+      body(500, { funnelNotEnabled: true, enableUrl: "https://funnel.example" }),
+      // Funnel polls.
+      offline(),
+      unreadable(500),
+      body(500, null),
+      body(500, { funnelNotEnabled: true, error: "not yet" }),
+      body(500, { success: true, error: "funnel blocked" }),
+    ];
+    await openTailscale();
+    expect(host.textContent).toContain("Login required");
+
+    for (let poll = 0; poll < 3; poll++) await advance(TS_POLL_MS);
+    expect(rejectedCheck.json).not.toHaveBeenCalled();
+    expect(requests(TS_ENABLE)).toHaveLength(1);
+
+    await advance(TS_POLL_MS);
+    await advance(TS_POLL_MS);
+    expect(requests(TS_ENABLE)).toHaveLength(3);
+    expect(host.textContent).toContain("enable Funnel");
+
+    for (let poll = 0; poll < 5; poll++) await advance(TS_POLL_MS);
+    expect(within(row("Tailscale")).getByText("funnel blocked")).toBeTruthy();
+    expect(requests(CHECK)).toEqual(Array(6).fill([CHECK]));
+    expect(requests(TS_ENABLE)).toEqual(Array(8).fill([TS_ENABLE, { method: "POST" }]));
+    expect(script[TS_ENABLE]).toEqual([]);
+  });
+
+  it("finishes a Funnel poll that succeeds", async () => {
+    script[CHECK] = [installed()];
+    script[TS_ENABLE] = [
+      body(200, { funnelNotEnabled: true, enableUrl: "https://funnel.example" }),
+      body(200, { success: true, tunnelUrl: TS }),
+    ];
+    await openTailscale();
+    await advance(TS_POLL_MS);
+    await advance(TUNNEL_PING_INTERVAL_MS);
+
+    expect(host.textContent).toContain(`${TS}/v1`);
+    expect(host.textContent).not.toContain("enable Funnel");
+  });
+});

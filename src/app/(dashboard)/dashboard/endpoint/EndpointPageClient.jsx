@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import useSettingsStore from "@/store/settingsStore";
-import { get } from "@/shared/utils/api";
+import { get, post } from "@/shared/utils/api";
 import { requestJSON } from "../providers/workflowRequests.js";
 import PropTypes from "prop-types";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
@@ -37,6 +37,26 @@ import { isBrowser, isBoolean } from "@/shared/utils/typeChecks.js";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
 const V5_ALERT_CLASS = "flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger bg-dd-danger/10 px-3 py-2 text-[13px] text-dd-danger";
+
+// Same wire request and parse rules as a bare `fetch` + `res.json()`: no headers,
+// no request body, and the response must parse on every status, 204/205 included.
+const TUNNEL_WRITE_OPTIONS = { defaultHeaders: false, strictJson: true, parseEmptyJson: true };
+// Bare one-argument GET. A non-OK body is never read; a 2xx body must parse.
+const TAILSCALE_CHECK_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
+/**
+ * Bodyless tunnel write. A rejected write returns its parsed body (possibly null)
+ * so each caller keeps its own status branches and labels. Network, abort and
+ * parse failures carry no `body` and keep throwing.
+ */
+async function postTunnelAction(url) {
+  try {
+    return { ok: true, data: await post(url, undefined, TUNNEL_WRITE_OPTIONS) };
+  } catch (error) {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 function CardSkeleton() {
   return (
@@ -323,6 +343,7 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     const start = Date.now();
     while (Date.now() - start < TUNNEL_PING_MAX_MS) {
       await new Promise((r) => setTimeout(r, TUNNEL_PING_INTERVAL_MS));
+      // Raw fetch: cross-origin probe of the tunnel URL that reads only the status.
       const ok = await Promise.any(targets.map(async (h) => {
         const p = await fetch(h, { mode: "cors", cache: "no-store" });
         if (p.ok) return true;
@@ -375,10 +396,9 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     pollProgress();
 
     try {
-      const res = await fetch("/api/tunnel/enable", { method: "POST" });
+      const { ok, data } = await postTunnelAction("/api/tunnel/enable");
       polling = false;
-      const data = await res.json();
-      if (!res.ok) {
+      if (!ok) {
         setTunnelStatus({ type: "error", message: data.error || "Failed to enable tunnel" });
         return;
       }
@@ -405,6 +425,8 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     setTunnelLoading(true);
     setTunnelStatus(null);
     try {
+      // Raw fetch, like the Tailscale disable below: the #2627 stale-probe test drives
+      // both actions through `fetch` with `get` as the only shared-client export.
       const res = await fetch("/api/tunnel/disable", { method: "POST" });
       const data = await res.json();
       if (res.ok) {
@@ -426,12 +448,9 @@ export default function EndpointPageClient({ localPort = 20128 }) {
   const checkTailscaleInstalled = async () => {
     setTsInstalled(null);
     try {
-      const res = await fetch("/api/tunnel/tailscale-check");
-      if (res.ok) {
-        const data = await res.json();
-        setTsInstalled(data.installed);
-        return data;
-      }
+      const data = await get("/api/tunnel/tailscale-check", TAILSCALE_CHECK_OPTIONS);
+      setTsInstalled(data.installed);
+      return data;
     } catch { /* ignore */ }
     setTsInstalled(false);
     return { installed: false };
@@ -442,6 +461,7 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     setTsStatus(null);
     setTsInstallLog([]);
     try {
+      // Raw fetch: the response is an event stream read incrementally from res.body.
       const res = await fetch("/api/tunnel/tailscale-install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -497,6 +517,7 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     while (Date.now() - start < TUNNEL_PING_MAX_MS) {
       await new Promise((r) => setTimeout(r, TUNNEL_PING_INTERVAL_MS));
       try {
+        // Raw fetch: opaque cross-origin probe with no readable body.
         const ping = await fetch(healthUrl, { mode: "no-cors", cache: "no-store" });
         if (ping.ok || ping.type === "opaque") return true;
       } catch { /* not ready yet */ }
@@ -522,10 +543,9 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     setTsProgress("Connecting...");
     clearUserAuth();
     try {
-      const res = await fetch("/api/tunnel/tailscale-enable", { method: "POST" });
-      const data = await res.json();
+      const { ok, data } = await postTunnelAction("/api/tunnel/tailscale-enable");
 
-      if (res.ok && data.success) {
+      if (ok && data.success) {
         setTsUrl(data.tunnelUrl || "");
         const reachable = await pingTsHealth(data.tunnelUrl);
         setTsEnabled(true);
@@ -539,26 +559,22 @@ export default function EndpointPageClient({ localPort = 20128 }) {
         for (let i = 0; i < 40; i++) {
           await new Promise((r) => setTimeout(r, 3000));
           try {
-            const r2 = await fetch("/api/tunnel/tailscale-check");
-            if (r2.ok) {
-              const check = await r2.json();
-              if (check.loggedIn) {
-                clearUserAuth();
-                setTsProgress("Starting funnel...");
-                const res2 = await fetch("/api/tunnel/tailscale-enable", { method: "POST" });
-                const data2 = await res2.json();
-                if (res2.ok && data2.success) {
-                  setTsUrl(data2.tunnelUrl || "");
-                  const ok2 = await pingTsHealth(data2.tunnelUrl);
-                  setTsEnabled(true);
-                  setTsStatus(ok2 ? null : { type: "warning", message: "Connected but not reachable yet." });
-                } else if (data2.funnelNotEnabled && data2.enableUrl) {
-                  await pollFunnelEnable(data2.enableUrl);
-                } else {
-                  setTsStatus({ type: "error", message: data2.error || "Failed to start funnel" });
-                }
-                return;
+            const check = await get("/api/tunnel/tailscale-check", TAILSCALE_CHECK_OPTIONS);
+            if (check.loggedIn) {
+              clearUserAuth();
+              setTsProgress("Starting funnel...");
+              const { ok: started, data: data2 } = await postTunnelAction("/api/tunnel/tailscale-enable");
+              if (started && data2.success) {
+                setTsUrl(data2.tunnelUrl || "");
+                const ok2 = await pingTsHealth(data2.tunnelUrl);
+                setTsEnabled(true);
+                setTsStatus(ok2 ? null : { type: "warning", message: "Connected but not reachable yet." });
+              } else if (data2.funnelNotEnabled && data2.enableUrl) {
+                await pollFunnelEnable(data2.enableUrl);
+              } else {
+                setTsStatus({ type: "error", message: data2.error || "Failed to start funnel" });
               }
+              return;
             }
           } catch { /* retry */ }
         }
@@ -589,9 +605,8 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 3000));
       try {
-        const res = await fetch("/api/tunnel/tailscale-enable", { method: "POST" });
-        const data = await res.json();
-        if (res.ok && data.success) {
+        const { ok, data } = await postTunnelAction("/api/tunnel/tailscale-enable");
+        if (ok && data.success) {
           clearUserAuth();
           setTsUrl(data.tunnelUrl || "");
           const ok3 = await pingTsHealth(data.tunnelUrl);

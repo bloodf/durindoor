@@ -4,7 +4,7 @@ import { RAW_CAP, MIN_COMPRESS_SIZE, TOOL_OUTPUT_MAX_DEPTH, JSON_GUARD_MAX_LENGT
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
 import { OPENAI_BLOCK, RESPONSES_ITEM } from "../translator/schema/index.js";
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const RESPONSES_TOOL_OUTPUT_LAYOUT = {
   function_call_output: "openai-responses",

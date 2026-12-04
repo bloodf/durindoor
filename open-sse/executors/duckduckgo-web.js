@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { WebSessionExecutor } from "./webSessionBase.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { errorJson, extractTextFromContent, jsonResponse, readTextStream, withTimeoutSignal } from "./websession-utils.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const DUCKDUCKGO_BASE = "https://duckduckgo.com";
 const STATUS_URL = `${DUCKDUCKGO_BASE}/duckchat/v1/status`;

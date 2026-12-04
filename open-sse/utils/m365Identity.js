@@ -4,7 +4,7 @@
  * The claims are decoded, never verified: they pick routing (the Chathub path and the tenant
  * a refresh is sent to) and display metadata, and are never an authorization decision.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 import { M365_CONSUMER_TENANT_ID, isM365Guid } from "../config/copilotM365.js";
 
 const NIL_GUID = /^0{8}-0{4}-0{4}-0{4}-0{12}$/;

@@ -28,6 +28,28 @@
 // through `installThoughtSignaturePersistence` before chat-core runs. Until then
 // the store is RAM-only: writes stay pending (bounded, never acknowledged) and
 // are drained once a port is installed; persisted reads find nothing else.
+//
+// Clear and stale-read fencing (signature-port-clear-race-v5):
+// `clearThoughtSignatures` empties the persisted namespace as well as RAM, so
+// every await on the port is a window where the store's state can move on.
+// A global `generation` counter orders captures and clears:
+// - each capture or row rewrite stamps its keys; each clear stamps `clearedAt`.
+// - a cold read records the generation before its first port await and, in the
+//   same synchronous step that would cache or return the row, discards that row
+//   if the key was written or the store was cleared since. It then serves the
+//   current RAM entry instead (still subject to the reader's checks), so a late
+//   answer never resurrects a cleared row or overwrites a newer capture.
+// - a cold read waits for in-flight clears before it starts.
+// - expired-row cleanup re-reads the row on the open adapter and deletes it only
+//   if it is still dead in that synchronous step, never a newer capture.
+// - a clear deletes the namespace once the adapter opens, then rewrites every
+//   capture made after the clear began (the latest row per key), so a capture
+//   that landed first is not lost. Captures made before a clear began, including
+//   ones still pending a write, are dropped. While a clear is pending, the
+//   synchronous keyed read does not consult SQLite (RAM only).
+// The fencing orders work within this process; another process sharing the
+// SQLite file is not fenced. A stale read falls back to RAM only, so a newer
+// capture already evicted from RAM is found by the next cold read instead.
 import { isFunction, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
 
 const MAX_SIGNATURES = 2000;
@@ -43,6 +65,43 @@ const UPSERT = "INSERT INTO kv(scope, key, value) VALUES(?, ?, ?) ON CONFLICT(sc
 
 const memorySignatures = new Map();
 let writesSincePrune = 0;
+
+// Fencing state; see the header.
+let generation = 0;
+let clearedAt = 0;
+// key -> generation of its latest write. Kept only while a cold read that could
+// be stale is in flight; entries older than every such read are dropped.
+const keyGeneration = new Map();
+// start generation -> number of cold reads in flight from it.
+const readStarts = new Map();
+// In-flight clears: `{ done, survivors }`, survivors = captures since it began.
+const pendingClears = new Set();
+
+function markWritten(key) {
+  generation += 1;
+  if (readStarts.size) keyGeneration.set(key, generation);
+}
+
+function beginRead() {
+  readStarts.set(generation, (readStarts.get(generation) || 0) + 1);
+  return generation;
+}
+
+function endRead(start) {
+  const left = (readStarts.get(start) || 1) - 1;
+  if (left) readStarts.set(start, left);else readStarts.delete(start);
+  if (readStarts.size === 0) {
+    keyGeneration.clear();
+  } else if (keyGeneration.size > MAX_SIGNATURES) {
+    const oldest = Math.min(...readStarts.keys());
+    for (const [key, written] of keyGeneration) if (written <= oldest) keyGeneration.delete(key);
+  }
+}
+
+// Whether nothing touched `key` since a read that started at `start`.
+function unchangedSince(key, start) {
+  return clearedAt <= start && (keyGeneration.get(key) || 0) <= start;
+}
 
 /**
  * Persistence port the app injects.
@@ -100,8 +159,14 @@ async function kvGet(key) {
   return persistence ? persistence.kv.get(key) : null;
 }
 
-async function kvRemove(key) {
-  if (persistence) await persistence.kv.remove(key);
+// Expired-row cleanup after a cold read. The delete happens only if the row is
+// still dead when checked on the open adapter (same synchronous step), so a
+// capture written while the adapter was opening survives.
+function dropIfDead(key) {
+  if (!persistence) return;
+  persistence.getAdapter().then((db) => {
+    if (pendingClears.size === 0) readRow(db, key);
+  }).catch(() => {});
 }
 
 /**
@@ -226,7 +291,11 @@ function writeSignature(toolCallId, signature, { scope = null, owner = null, acc
   alias ? [[primary, value], [toolCallId, { ...value, primary, ...(owner && { owner }) }]] : [[primary, value]] :
   [[toolCallId, value]];
 
-  for (const [key, row] of rows) remember(key, row);
+  for (const [key, row] of rows) {
+    markWritten(key);
+    remember(key, row);
+    for (const clear of pendingClears) clear.survivors.set(key, row);
+  }
   pruneMemoryExpired();
 
   const db = dbOrNull();
@@ -308,6 +377,29 @@ async function readPersisted(key) {
   return pending ? liveEntry(pending.row) : row;
 }
 
+// A fenced cold read of one key; pass the result to `settleRead` in the same
+// synchronous step that uses it.
+async function coldRead(key) {
+  while (pendingClears.size) await Promise.all([...pendingClears].map((clear) => clear.done));
+  const start = beginRead();
+  try {
+    return { key, start, row: await readPersisted(key) };
+  } catch (error) {
+    endRead(start);
+    throw error;
+  }
+}
+
+// The persisted row if nothing changed `key` since the read began; otherwise
+// the current RAM entry, which is at least as new.
+function settleRead({ key, start, row }) {
+  try {
+    return unchangedSince(key, start) ? row : recall(key);
+  } finally {
+    endRead(start);
+  }
+}
+
 // A usable selected-account id, or null ("unknown" is the gateway's placeholder).
 function knownAccount(accountId) {
   return isString(accountId) && accountId && accountId !== "unknown" ? accountId : null;
@@ -343,10 +435,10 @@ export async function getGeminiThoughtSignature(toolCallId, sessionId = null, mo
   try {
     for (const key of [scopedSignatureKey(sessionId, toolCallId), toolCallId]) {
       if (!key) continue;
-      const row = await readPersisted(key);
+      const row = settleRead(await coldRead(key));
       if (!row) continue;
       if (!liveEntry(row)) {
-        kvRemove(key).catch(() => {});
+        dropIfDead(key);
       } else if (isCompatible(row, family) && !accountBound(row)) {
         remember(key, row);
         return row.signature;
@@ -410,10 +502,10 @@ export async function getAccountThoughtSignature(toolCallId, accountId, model) {
   const key = scopedSignatureKey(accountSignatureScope(accountId, model), toolCallId);
   if (!key) return null;
   try {
-    const row = await readPersisted(key);
+    const row = settleRead(await coldRead(key));
     if (!row) return null;
     if (!liveEntry(row)) {
-      kvRemove(key).catch(() => {});
+      dropIfDead(key);
       return null;
     }
     remember(key, row);
@@ -461,10 +553,10 @@ export async function getProvenThoughtSignature(toolCallId, scope = {}) {
   const { accountId = null, sessionId = null, model = null } = scope;
   try {
     for (const [key, accepts] of provenCandidates(toolCallId, accountId, sessionId, model)) {
-      const row = await readPersisted(key);
+      const row = settleRead(await coldRead(key));
       if (!row) continue;
       if (!liveEntry(row)) {
-        kvRemove(key).catch(() => {});
+        dropIfDead(key);
       } else if (accepts(row)) {
         remember(key, row);
         return row.signature;
@@ -491,9 +583,11 @@ export function storeKeyedThoughtSignature(key, signature, expiresAt = Date.now(
 function migrateKeyedRow(db, key, { scope, toolCallId }, legacy) {
   const value = { signature: legacy.signature, family: KEYED_FAMILY, createdAt: writtenAt(legacy), expiresAt: legacy.expiresAt };
   db.run(UPSERT, [SCOPE, key, stringifyJson(value)]);
+  markWritten(key);
   if (!readRow(db, toolCallId)) {
     const alias = { ...value, primary: key, owner: scope };
     db.run(UPSERT, [SCOPE, toolCallId, stringifyJson(alias)]);
+    markWritten(toolCallId);
     remember(toolCallId, alias);
   }
   return value;
@@ -507,7 +601,8 @@ export function getKeyedThoughtSignature(key) {
   if (!isString(key) || !key) return null;
   pruneMemoryExpired();
   const parts = splitKey(key);
-  const db = dbOrNull();
+  // SQLite still holds pre-clear rows until a pending clear runs.
+  const db = pendingClears.size ? null : dbOrNull();
 
   for (const candidate of parts.scope ? [key, parts.toolCallId] : [key]) {
     const exact = candidate === key;
@@ -530,12 +625,46 @@ export function getKeyedThoughtSignature(key) {
   return null;
 }
 
+/**
+ * Forget every signature captured before this call: RAM, pending writes and the
+ * persisted namespace (other kv scopes are untouched). Captures made while the
+ * clear is pending are kept and persisted. See the fencing notes in the header.
+ */
 export async function clearThoughtSignatures() {
+  generation += 1;
+  clearedAt = generation;
   memorySignatures.clear();
   unpersisted.clear();
+  keyGeneration.clear(); // every read in flight is now older than `clearedAt`
   writesSincePrune = 0;
+  // Captures recorded by earlier pending clears predate this one.
+  for (const clear of pendingClears) clear.survivors.clear();
   if (!persistence) return;
-  try {await (await persistence.getAdapter()).run("DELETE FROM kv WHERE scope = ?", [SCOPE]);} catch {/* test cleanup without DB remains valid */}
+
+  const clear = { survivors: new Map(), done: null };
+  clear.done = (async () => {
+    try {
+      const db = await persistence.getAdapter();
+      // One synchronous step: delete, then restore captures made since the
+      // clear began (a write that landed during the open was just deleted).
+      db.run("DELETE FROM kv WHERE scope = ?", [SCOPE]);
+      for (const [key, row] of clear.survivors) {
+        const pending = unpersisted.get(key);
+        try {
+          db.run(UPSERT, [SCOPE, key, stringifyJson(row)]);
+          if (pending?.row === row) unpersisted.delete(key);
+        } catch {
+          if (pending?.row !== row) persistLater(key, row);
+        }
+      }
+    } catch {/* test cleanup without DB remains valid */}
+  })();
+  pendingClears.add(clear);
+  try {
+    await clear.done;
+  } finally {
+    pendingClears.delete(clear);
+  }
 }
 export function clearThoughtSignatureMemory() {memorySignatures.clear();}
 export function getThoughtSignatureMemorySize() {pruneMemoryExpired();return memorySignatures.size;}

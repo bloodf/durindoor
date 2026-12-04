@@ -78,9 +78,10 @@ function inertPort() {
     keys: () => [...rows.keys()].sort(),
     seed: (key, value) => rows.set(key, JSON.stringify(value)),
     // The adapter is not open: sync access throws and `getAdapter` waits.
-    delayOpen() {
+    // `{ syncOpen: true }` keeps sync access open, so only async opens wait.
+    delayOpen({ syncOpen: keepSync = false } = {}) {
       const gate = deferred();
-      syncOpen = false;
+      syncOpen = keepSync;
       openGate = gate.promise;
       return () => {
         syncOpen = true;
@@ -293,6 +294,59 @@ describe("delayed port reads and clears against newer state", () => {
     await flush();
 
     expect(inert.row("call-e")).toMatchObject({ signature: "NEW" });
+  });
+
+  it("a delayed expired-row delete does not delete a capture written before it runs", async () => {
+    const { store, inert } = await installedStore();
+    const now = Date.now();
+    inert.seed("call-d", { signature: "EXPIRED", family: "gemini", createdAt: now - 2 * HOUR, expiresAt: now - HOUR });
+    // The cold read sees the dead row; its cleanup waits for the adapter open.
+    const release = inert.delayOpen({ syncOpen: true });
+    await expect(store.getGeminiThoughtSignature("call-d", null, GEMINI)).resolves.toBeNull();
+
+    store.storeGeminiThoughtSignature("call-d", "NEW", null, GEMINI);
+    expect(inert.row("call-d")).toMatchObject({ signature: "NEW" });
+    release();
+    await flush();
+
+    expect(inert.row("call-d")).toMatchObject({ signature: "NEW" });
+    store.clearThoughtSignatureMemory();
+    await expect(store.getGeminiThoughtSignature("call-d", null, GEMINI)).resolves.toBe("NEW");
+  });
+
+  it("a delayed expired-row delete queued before a clear keeps the capture made after the clear", async () => {
+    const { store, inert } = await installedStore();
+    const now = Date.now();
+    inert.seed("call-dc", { signature: "EXPIRED", family: "gemini", createdAt: now - 2 * HOUR, expiresAt: now - HOUR });
+    inert.seed("call-other", { signature: "OLD", family: "gemini", createdAt: now, expiresAt: now + HOUR });
+    const release = inert.delayOpen({ syncOpen: true });
+    await expect(store.getGeminiThoughtSignature("call-dc", null, GEMINI)).resolves.toBeNull();
+
+    const clearing = store.clearThoughtSignatures();
+    store.storeGeminiThoughtSignature("call-dc", "NEW", null, GEMINI);
+    release();
+    await clearing;
+    await flush();
+
+    expect(inert.keys()).toEqual(["call-dc"]);
+    expect(inert.row("call-dc")).toMatchObject({ signature: "NEW" });
+    store.clearThoughtSignatureMemory();
+    await expect(store.getGeminiThoughtSignature("call-dc", null, GEMINI)).resolves.toBe("NEW");
+  });
+
+  it("a read that loses the race to a newer capture serves the newer signature", async () => {
+    const { store, inert } = await installedStore();
+    store.storeGeminiThoughtSignature("call-s", "OLD", null, GEMINI);
+    store.clearThoughtSignatureMemory();
+    const held = inert.holdRead("call-s");
+    const reading = store.getGeminiThoughtSignature("call-s", null, GEMINI);
+    await held.started;
+
+    store.storeGeminiThoughtSignature("call-s", "NEW", null, GEMINI);
+    held.release();
+
+    await expect(reading).resolves.toBe("NEW");
+    expect(inert.row("call-s")).toMatchObject({ signature: "NEW" });
   });
 
   it("a capture made while clear is still pending stays persisted", async () => {

@@ -8,7 +8,7 @@
  * which calls `m365FrameError` on every frame after the handshake.
  */
 import { sanitizeErrorMessage } from "../utils/error.js";
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../utils/typeChecks.js";
 
 const ERRORS = {
   M365_THROTTLED: [429, "Microsoft 365 Copilot request throttled."],

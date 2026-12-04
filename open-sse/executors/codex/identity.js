@@ -13,7 +13,7 @@
  * caller's own client identity upstream (reduces account-flagging risk).
  */
 import { createHash, randomUUID } from "node:crypto";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import {
   accountSeed,
   getCodexFingerprintMode,

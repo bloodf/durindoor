@@ -8,7 +8,7 @@
  * OmniRoute's enterprise option sets and message types are not ported; the invocation shape stays
  * DurinDoor's.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const included = (tone) => ({ tone, scenario: "OfficeWebIncludedCopilot", licenseType: "Starter" });
 const paid = (tone) => ({ tone, scenario: "OfficeWebPaidCopilot", licenseType: "Premium" });

@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { clampResponsesCallId } from "../translator/formats/responsesApi.js";
 import { RESPONSES_ITEM, ROLE } from "../translator/schema/index.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const OUTPUT_TYPE_BY_CALL_TYPE = new Map([
   [RESPONSES_ITEM.FUNCTION_CALL, RESPONSES_ITEM.FUNCTION_CALL_OUTPUT],

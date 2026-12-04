@@ -4,7 +4,7 @@
 import { OPENAI_BLOCK, RESPONSES_ITEM, ROLE } from "../translator/schema/index.js";
 import { FORMATS } from "../translator/formats.js";
 import { CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const SEP = "\n\n";
 

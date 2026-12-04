@@ -210,7 +210,57 @@ function copyRecursive(src, dest, sourceRoot, fallbackModules = null) {
 module.exports = { copyRecursive };
 
 if (require.main === module) {
+// Opt-in staged build (#1147). No arguments keeps today's full build byte for
+// byte, and the marker helper is only loaded once a stage was actually asked
+// for. argv is rejected here, before the build-home mkdir, the version sync or
+// the dist removal below, so a bad invocation never writes anything.
+const stageArgv = process.argv.slice(2);
+let stage = null;
+let stageMarker = null;
+if (stageArgv.length > 0) {
+  stageMarker = require("./buildStageMarker");
+  try {
+    stage = stageMarker.parseStageArgv(stageArgv, stageMarker.CLI_STAGES);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(2);
+  }
+  try {
+    stageMarker.requireBuildId(process.env);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+}
+
 console.log("📦 Building 9Router CLI package with Next.js...\n");
+
+// A consuming stage proves the whole artifact identity before its first write:
+// the predecessor marker, the actual BUILD_ID, the current input fingerprint,
+// the toolchain and the required files. Any mismatch is fatal; no stage falls
+// back to rebuilding a stale or invalid input.
+if (stage === "materialize" || stage === "package") {
+  try {
+    stageMarker.assertAppVersionMatchesCli(appDir, cliDir);
+    stageMarker.validateConsumedStage(buildDistDir, stage, {
+      buildId: process.env.DURINDOOR_BUILD_ID,
+      inputFingerprint: stageMarker.computeInputFingerprint(appDir),
+      nodeVersion: process.version,
+      distDir: buildDistDirName,
+      tracingRootMode: "workspace",
+    });
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
+  // Only now, with the marker proven valid, does package clear it. A stage that
+  // fails afterwards therefore leaves no marker that would authorise a retry on
+  // a half-written tree. Materialize leaves removal to the app wrapper, which
+  // owns the marker rewrite for that stage.
+  if (stage === "package") {
+    stageMarker.removeMarker(stageMarker.markerPathFor(buildDistDir));
+  }
+}
 
 fs.mkdirSync(buildHomeDir, { recursive: true });
 fs.mkdirSync(path.join(buildHomeDir, "AppData", "Roaming"), { recursive: true });
@@ -221,6 +271,13 @@ const cliPkg = JSON.parse(fs.readFileSync(path.join(cliDir, "package.json"), "ut
 const appPkgPath = path.join(appDir, "package.json");
 const appPkg = JSON.parse(fs.readFileSync(appPkgPath, "utf8"));
 if (appPkg.version !== cliPkg.version) {
+  if (stage === "materialize" || stage === "package") {
+    // Only compile may sync a manifest. Later stages validate the fingerprint
+    // against the tree they were given, so rewriting package.json here would
+    // silently invalidate the marker they already proved.
+    console.error(`❌ package.json version ${appPkg.version} differs from cli/package.json version ${cliPkg.version}; only the compile stage may sync it`);
+    process.exit(1);
+  }
   appPkg.version = cliPkg.version;
   fs.writeFileSync(appPkgPath, JSON.stringify(appPkg, null, 2) + "\n");
   console.log(`✅ Version synced: ${cliPkg.version}\n`);
@@ -230,29 +287,42 @@ if (appPkg.version !== cliPkg.version) {
 
 // Remove any stale staged build so compiled modules never survive across runs
 // (port of decolua/9router #2748). Prevents stale-module runtime bugs.
-if (fs.existsSync(buildDistDir)) {
-  fs.rmSync(buildDistDir, { recursive: true, force: true });
-}
-console.log("1️⃣  Building Next.js app...");
-try {
-  // Invoke the build script directly under the active Node runtime, without a package-manager shell.
-  execFileSync(process.execPath, [path.join(appDir, "scripts", "build-app.mjs")], {
-    stdio: "inherit",
-    cwd: appDir,
-    env: {
-      ...process.env,
-      HOME: buildHomeDir,
-      USERPROFILE: buildHomeDir,
-      APPDATA: path.join(buildHomeDir, "AppData", "Roaming"),
-      LOCALAPPDATA: path.join(buildHomeDir, "AppData", "Local"),
-      NEXT_DIST_DIR: buildDistDirName,
-      NEXT_TRACING_ROOT_MODE: "workspace",
-    }
-  });
-  console.log("✅ Next.js build completed\n");
-} catch (error) {
-  console.error("❌ Next.js build failed");
-  process.exit(1);
+// The materialize and package stages consume the existing artifact instead of
+// wiping it, so an immutable compile output can cross a derivation boundary.
+if (stage !== "package") {
+  if (stage !== "materialize" && fs.existsSync(buildDistDir)) {
+    fs.rmSync(buildDistDir, { recursive: true, force: true });
+  }
+  console.log(stage === "materialize" ? "1️⃣  Materializing standalone build..." : "1️⃣  Building Next.js app...");
+  try {
+    // Invoke the build script directly under the active Node runtime, without a package-manager shell.
+    execFileSync(process.execPath, [
+      path.join(appDir, "scripts", "build-app.mjs"),
+      ...(stage === null ? [] : [`--stage=${stage}`]),
+    ], {
+      stdio: "inherit",
+      cwd: appDir,
+      env: {
+        ...process.env,
+        HOME: buildHomeDir,
+        USERPROFILE: buildHomeDir,
+        APPDATA: path.join(buildHomeDir, "AppData", "Roaming"),
+        LOCALAPPDATA: path.join(buildHomeDir, "AppData", "Local"),
+        NEXT_DIST_DIR: buildDistDirName,
+        NEXT_TRACING_ROOT_MODE: "workspace",
+      }
+    });
+    console.log("✅ Next.js build completed\n");
+  } catch (error) {
+    console.error("❌ Next.js build failed");
+    process.exit(1);
+  }
+  // compile and materialize end at their own marker; packaging is a separate
+  // --stage=package run that consumes the materialize marker.
+  if (stage !== null) {
+    console.log(`✅ Stage ${stage} completed`);
+    process.exit(0);
+  }
 }
 
 console.log("2️⃣  Cleaning old app/cli/app...");

@@ -311,6 +311,43 @@ describe("SYNTX reference inputs", () => {
     expectRefusedUnsent(await syntxImageAdapter.edit({ model: "banana/nano-banana", credentials: own.credentials, ...input }), own.reads);
   });
 
+  // Through the gateway core: its wrapper must hand reference shapes to the
+  // strict adapter as received, never rewrite them into something sendable.
+  const coreEdit = (jsonBody, credentials) => edit({ jsonBody: { prompt: PROMPT, ...jsonBody }, credentials });
+
+  it.each([
+    ["an empty file_id beside a url", { image: { url: REFERENCE, file_id: "" } }],
+    ["an undefined file_id beside a url", { image: { url: REFERENCE, file_id: undefined } }],
+    ["a null file_id beside a url", { image: { url: REFERENCE, file_id: null } }],
+    ["a blank file_id beside a url, after an upload", { images: [DATA_PNG, { url: REFERENCE, file_id: "  " }] }],
+    ["a nested empty file_id beside a url, after an upload", { images: [DATA_PNG, [{ url: REFERENCE, file_id: "" }]] }],
+    ["a file_id beside a url in image_urls", { image_urls: [{ url: REFERENCE, type: "image_url", file_id: "" }] }],
+    ["an unknown type", { images: [DATA_PNG, { url: REFERENCE, type: "input_image" }] }],
+    ["an unknown key", { images: [DATA_PNG, { url: REFERENCE, detail: "high" }] }],
+  ])("refuses a core edit with %s before secrets, upload or submit", async (_name, body) => {
+    upstream();
+    const own = watched();
+    const result = await coreEdit(body, own.credentials);
+
+    expectRefusedUnsent(result, own.reads);
+    expect(result.phase).toBe("request");
+  });
+
+  it.each([
+    ["nested { url } objects and strings", { images: [[{ url: REFERENCE, type: "image_url" }, [` ${SECOND} `]], { url: DATA_PNG }] }],
+    ["a { url } object in image_url beside strings", { image_url: { url: REFERENCE }, images: [[SECOND], DATA_PNG] }],
+  ])("sends a core edit with %s using the selected token", async (_name, body) => {
+    upstream();
+    const own = watched("b");
+    const result = await coreEdit(body, own.credentials);
+
+    expect(result.success).toBe(true);
+    expect(sent().map((call) => call.url).slice(0, 3)).toEqual([UPLOAD, CHATS, `${GENERATE}banana`]);
+    expect(sent().map((call) => call.headers.get("authorization"))).toEqual(sent().map(() => `Bearer ${own.token}`));
+    expect(JSON.parse(submits()[0].init.body).settings.image_url).toEqual([REFERENCE, SECOND, INLINE]);
+    expect(submits()).toHaveLength(1);
+  });
+
   // The video builder shares the collector: strings keep working, objects were never a video input.
   it("keeps string video references and refuses objects instead of dropping them", () => {
     const build = (extra) => buildSyntxVideoRequest("kling/kling-2.1", { prompt: PROMPT, ...extra });

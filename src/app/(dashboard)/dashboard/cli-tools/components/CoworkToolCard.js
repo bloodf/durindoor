@@ -12,8 +12,24 @@ import Image from "next/image";
 import BaseUrlSelect from "./BaseUrlSelect";
 import ApiKeySelect from "./ApiKeySelect";
 import { readModelAliases } from "@/shared/utils/modelAliases";
+import { del, get, post } from "@/shared/utils/api";
 
 const ENDPOINT = "/api/cli-tools/cowork-settings";
+// The settings flows parse the body on every status; malformed and empty (204/205 too) bodies reject.
+const STRICT_BODY = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Return an HTTP rejection's parsed body as `{ ok: false, data }`, so the caller can render it
+ * (a literal `null` stays `null`). Network, abort and parse errors carry no `body` and rethrow.
+ */
+async function settleHttp(pending) {
+  try {
+    return { ok: true, data: await pending };
+  } catch (error) {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return { ok: false, data: error.body };
+  }
+}
 
 const stripV1 = (url) => (url || "").replace(/\/v1\/?$/, "");
 const ensureV1 = (url) => {
@@ -94,8 +110,8 @@ export default function CoworkToolCard({
   const checkStatus = async () => {
     setChecking(true);
     try {
-      const res = await fetch(ENDPOINT);
-      const data = await res.json();
+      // Any status: the parsed body is the card status.
+      const { data } = await settleHttp(get(ENDPOINT, { ...STRICT_BODY, defaultHeaders: false }));
       setStatus(data);
     } catch (error) {
       setStatus({ installed: false, error: error.message });
@@ -129,20 +145,15 @@ export default function CoworkToolCard({
       const keyToUse = selectedApiKey?.trim()
         || (!cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: effectiveUrl,
-          apiKey: keyToUse,
-          models: selectedModels,
-          plugins,
-          localPlugins,
-          customPlugins,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settleHttp(post(ENDPOINT, {
+        baseUrl: effectiveUrl,
+        apiKey: keyToUse,
+        models: selectedModels,
+        plugins,
+        localPlugins,
+        customPlugins,
+      }, STRICT_BODY));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied. Quit & reopen Claude Desktop to load." });
         checkStatus();
       } else {
@@ -157,6 +168,8 @@ export default function CoworkToolCard({
 
   const handleCreateCombo = async ({ name, models }) => {
     try {
+      // Stays raw: success never reads the body, while a rejection parses it strictly. The shared
+      // client has no mode for both; strict parsing would fail a combo that was already created.
       const res = await fetch("/api/combos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -192,9 +205,8 @@ export default function CoworkToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch(ENDPOINT, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await settleHttp(del(ENDPOINT, { ...STRICT_BODY, defaultHeaders: false }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully" });
         setSelectedModels([]);
         setPlugins(status?.defaultPlugins || []);

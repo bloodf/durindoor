@@ -53,10 +53,20 @@ export default function MitmToolCard({
     return () => { cancelled = true; };
   }, [isExpanded, tool.id]);
 
+  /**
+   * Silent, status-only save: the alias reply is never used, so this stays a specialized raw call
+   * instead of the shared JSON client, which always awaits and parses a response body. Reading a body
+   * nobody needs holds every save open until the server finishes sending it, so the write ends at the
+   * header boundary; the HTTP status and any parse outcome are deliberately not inspected, and only a
+   * rejected transport is swallowed.
+   */
   const saveMappings = useCallback(async (mappings) => {
-    // Silent save: the reply is unused, and HTTP, parse and network failures keep the local edit.
     try {
-      await api.put("/api/cli-tools/antigravity-mitm/alias", { tool: tool.id, mappings });
+      await fetch("/api/cli-tools/antigravity-mitm/alias", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: tool.id, mappings }),
+      });
     } catch { /* ignore */ }
   }, [tool.id]);
 

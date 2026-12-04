@@ -33,6 +33,7 @@ vi.mock("../../src/lib/db/driver.js", async (importOriginal) => {
 });
 
 const store = await import("../../open-sse/services/thoughtSignatureStore.js");
+(await import("../../src/sse/services/thoughtSignaturePersistence.js")).installAppThoughtSignaturePersistence();
 const { getAdapter } = await import("../../src/lib/db/driver.js");
 
 const GEMINI = "gemini-4-argon";

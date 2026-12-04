@@ -7,6 +7,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import * as session from "../../open-sse/services/thoughtSignatureStore.js";
 import * as keyed from "../../open-sse/services/geminiThoughtSignatureStore.js";
 import { getAdapter } from "../../src/lib/db/driver.js";
+import { installAppThoughtSignaturePersistence } from "../../src/sse/services/thoughtSignaturePersistence.js";
+
+installAppThoughtSignaturePersistence();
 
 const SCOPE = "gemini_thought_signatures";
 const DAY = 24 * 60 * 60 * 1000;

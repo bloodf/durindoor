@@ -12,6 +12,19 @@ import ApiKeySelect from "./ApiKeySelect";
 import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
+import api from "@/shared/utils/api";
+
+// These endpoints consume parsed error bodies as well as successful JSON.
+async function jcodeJson(request) {
+  try {
+    return { ok: true, data: await request() };
+  } catch (error) {
+    if (Object.hasOwn(error, "status")) return { ok: false, data: error.body };
+    throw error;
+  }
+}
+
+const jsonOptions = { strictJson: true, parseEmptyJson: true, defaultHeaders: false };
 
 export default function JcodeToolCard({
   tool,
@@ -80,8 +93,7 @@ export default function JcodeToolCard({
   const checkJcodeStatus = async () => {
     setCheckingJcode(true);
     try {
-      const res = await fetch("/api/cli-tools/jcode-settings");
-      const data = await res.json();
+      const { data } = await jcodeJson(() => api.get("/api/cli-tools/jcode-settings", jsonOptions));
       setJcodeStatus(data);
     } catch (error) {
       setJcodeStatus({ installed: false, error: error.message });
@@ -116,17 +128,12 @@ export default function JcodeToolCard({
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
-      const res = await fetch("/api/cli-tools/jcode-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          baseUrl: getEffectiveBaseUrl(),
-          apiKey: keyToUse,
-          models: selectedModel ? [selectedModel] : []
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await jcodeJson(() => api.post("/api/cli-tools/jcode-settings", {
+        baseUrl: getEffectiveBaseUrl(),
+        apiKey: keyToUse,
+        models: selectedModel ? [selectedModel] : []
+      }, { ...jsonOptions, headers: { "Content-Type": "application/json" } }));
+      if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
         checkJcodeStatus();
       } else {
@@ -143,9 +150,8 @@ export default function JcodeToolCard({
     setRestoring(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/cli-tools/jcode-settings", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await jcodeJson(() => api.del("/api/cli-tools/jcode-settings", jsonOptions));
+      if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
         setSelectedModel("");
         setSelectedApiKey("");

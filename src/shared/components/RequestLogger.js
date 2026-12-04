@@ -5,6 +5,7 @@ import DataTable from "@/shared/ui/components/DataTable.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
+import api from "@/shared/utils/api";
 import { isString } from "@/shared/utils/typeChecks";
 
 const STATUS_TONES = {
@@ -73,19 +74,25 @@ export default function RequestLogger({ resetNonce = 0 } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRefresh]);
 
+  /**
+   * Reads the log lines as a bare GET. An HTTP failure shows the fixed label without reading
+   * the body or logging; a network or JSON failure (including 204/205) also logs. Failures
+   * keep the rows already shown. A parsed `null` is passed through, never turned into `[]`.
+   */
   const fetchLogs = async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
-      const res = await fetch("/api/usage/request-logs");
-      if (res.ok) {
-        const data = await res.json();
-        setLogs(data);
-        setError(null);
-      } else {
-        setError("Failed to load request logs.");
-      }
+      const data = await api.get("/api/usage/request-logs", {
+        defaultHeaders: false,
+        skipErrorBody: true,
+        strictJson: true,
+        parseEmptyJson: true,
+      });
+      setLogs(data);
+      setError(null);
     } catch (error) {
-      console.error("Failed to fetch logs:", error);
+      // Only HTTP errors from the client carry a status.
+      if (error?.status === undefined) console.error("Failed to fetch logs:", error);
       setError("Failed to load request logs.");
     } finally {
       if (showLoading) setLoading(false);

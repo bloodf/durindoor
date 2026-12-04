@@ -3,7 +3,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { settleProviderAttemptDispatch, transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { cancelDiscardedResponse, createExecutorSender, requestAbortError } from "./sendRequest.js";
 import { assertOutboundUrlAllowed } from "../utils/outboundUrlGuard.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 import {
   buildGitLabDirectGatewayUrl,
   buildGitLabDirectHeaders,

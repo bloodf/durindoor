@@ -26,7 +26,7 @@ import { getModelTargetFormat, PROVIDER_ID_TO_ALIAS } from "../config/providerMo
 import { resolveCopilotEndpointRoute, computeCopilotRouteGeneration } from "../services/copilotEndpointContract.js";
 import { CopilotLearnedRoutes } from "../services/copilotLearnedRoutes.js";
 import crypto from "crypto";
-import { isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../utils/typeChecks.js";
 import { containsMediaKind } from "../utils/mediaParts.js";
 
 const CONTEXT_OVERFLOW_MESSAGE_PREFIX = "Your input exceeds the context window of this model.";

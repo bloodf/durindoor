@@ -11,6 +11,7 @@ import { Badge } from "@/shared/ui/components/Badge.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
+import { get, post } from "@/shared/utils/api";
 
 const REGISTRY_ENDPOINT = "/api/cli-tools/cowork-mcp-registry";
 const TOOLS_ENDPOINT = "/api/cli-tools/cowork-mcp-tools";
@@ -19,6 +20,21 @@ const FILTER_OPTIONS = [
   { value: "authless", label: "Authless" },
   { value: "oauth", label: "OAuth" },
 ];
+// The registry and probe flows parse the body on every status; malformed and empty (204/205 too) bodies reject.
+const STRICT_BODY = { strictJson: true, parseEmptyJson: true };
+
+/**
+ * Both endpoints report failures inside the JSON body, so an HTTP rejection resolves to its parsed
+ * body (a literal `null` stays `null`). Network, abort and parse errors carry no `body` and rethrow.
+ */
+async function bodyOnAnyStatus(pending) {
+  try {
+    return await pending;
+  } catch (error) {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return error.body;
+  }
+}
 
 export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames = [] }) {
   const v5 = useUiV5();
@@ -38,8 +54,7 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
     if (servers.length > 0) return;
     setLoading(true);
     setError(null);
-    fetch(REGISTRY_ENDPOINT)
-      .then((response) => response.json())
+    bodyOnAnyStatus(get(REGISTRY_ENDPOINT, { ...STRICT_BODY, defaultHeaders: false }))
       .then((data) => {
         if (data.error) setError(data.error);
         else setServers(data.servers || []);
@@ -74,12 +89,7 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
     if (toolsCache[server.url]) return;
     setToolsLoading((prev) => ({ ...prev, [server.url]: true }));
     try {
-      const response = await fetch(TOOLS_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: server.url }),
-      });
-      const data = await response.json();
+      const data = await bodyOnAnyStatus(post(TOOLS_ENDPOINT, { url: server.url }, STRICT_BODY));
       const tools = data.tools || [];
       const fallback = Array.isArray(server.toolNames) ? server.toolNames : [];
       const toolNames = tools.length > 0 ? tools.map((tool) => tool.name) : fallback;

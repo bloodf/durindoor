@@ -3,7 +3,7 @@
  * weekly subscription and a temporary request window. The latter must stay
  * recoverable, otherwise a healthy subscription is marked terminal.
  */
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 function asRecord(value) {
   return value && isObject(value) && !Array.isArray(value) ? value : null;

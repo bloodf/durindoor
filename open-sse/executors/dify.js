@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { BaseExecutor } from "./base.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { createExecutorSender } from "./sendRequest.js";

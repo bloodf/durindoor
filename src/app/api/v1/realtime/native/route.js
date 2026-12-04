@@ -12,6 +12,8 @@ import { NATIVE_WEBSOCKETS } from "@/sse/handlers/nativeProviderConfig.js";
 import { resolveWebSocketProxyRoute } from "open-sse/utils/proxyFetch.js";
 import { isString } from "@/shared/utils/typeChecks.js";
 import { isLocalRequest } from "@/dashboardGuard";
+import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";
+import { authorizeMinimaxVoices, collectMinimaxVoiceIds } from "@/sse/services/minimaxVoicePolicy.js";
 
 const PATHNAME = "/api/v1/realtime/native";
 const LOCAL_PATHS = { realtime: "/v1/realtime", realtimeTranslation: "/v1/realtime/translations", realtimeTranscription: "/v1/realtime", live: "/v1/live/sessions" };
@@ -23,6 +25,26 @@ function controlRequestVerified(request) {
   const port = request.headers.get("x-9r-owner-port");
   return /^\d{1,5}$/.test(port || "") && verifyControlProof({ method: "POST", pathname: PATHNAME, remotePort: Number(port), proof: request.headers.get("x-9r-owner-proof") });
 }
+const MINIMAX_PROVIDERS = new Set(["minimax", "minimax-cn"]);
+
+/**
+ * Canonical owner for MiniMax native WebSocket voice references (#2814).
+ *
+ * A verified realtime operator proof is the only path to operator authority
+ * (`ownerId: "operator"`, `allowAllOwners: true`). Otherwise the owner is the
+ * admitted API-key principal, exactly as `resolveResourceOwner` derives it for
+ * Files/Batches and the native HTTP proxy. A stored key without an id never
+ * becomes the operator or `local`; it has no owner and fails closed.
+ */
+async function minimaxVoiceOwner(authRequest, auth, operator) {
+  if (operator) return Object.freeze({ authorized: true, ownerId: "operator", allowAllOwners: true });
+  if (!auth?.ok || auth.operator || (auth.stored && !auth.apiKeyId)) return null;
+  const owner = await resolveResourceOwner(authRequest, auth);
+  return owner?.authorized === true && isString(owner.ownerId) && owner.ownerId
+    ? Object.freeze({ authorized: true, ownerId: owner.ownerId, allowAllOwners: owner.allowAllOwners === true })
+    : null;
+}
+
 function clientRequest(request) {
   const key = request.headers.get("x-9r-realtime-client-key");
   return new Request("http://127.0.0.1/v1/realtime", { headers: key ? { Authorization: `Bearer ${key}` } : undefined });
@@ -72,6 +94,11 @@ export async function POST(request) {
     if (!protocol?.wsUrl) return body.path === "/v1/realtime" && (!kind || kind === "llm") ? response(204) : response(400, "Bad Request");
     if (body.path !== LOCAL_PATHS[kind]) return response(400, "Bad Request");
   }
+  // MiniMax native sockets name account-private voices; admit the owner now,
+  // before any credential is selected, so an unowned principal never connects.
+  const minimaxVoices = Boolean(nativeProtocol) && MINIMAX_PROVIDERS.has(provider);
+  const voiceOwner = minimaxVoices ? await minimaxVoiceOwner(authRequest, auth, operator) : null;
+  if (minimaxVoices && !voiceOwner) return response(403, "Forbidden");
   const connectionId = isString(body.connectionId) && body.connectionId ? body.connectionId : null;
   if (body.connectionId != null && (!isString(body.connectionId) || !body.connectionId)) return response(400, "Bad Request");
 
@@ -141,9 +168,41 @@ export async function POST(request) {
       committedResponses.add(usageEventId);
       return allowed;
     },
-    onProviderClose: protocol.geminiLive ? settleGeminiUsage : null
+    onProviderClose: protocol.geminiLive ? settleGeminiUsage : null,
+    ...(minimaxVoices ? minimaxFrameAuthorization({ provider, credentials, owner: voiceOwner, billingEpoch }) : null)
   });
   return Response.json({ handoffId }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * App-side voice authorization for one MiniMax native WebSocket (#2814).
+ *
+ * The returned callback closes over the SAME admitted canonical owner, the
+ * selected provider and credentials (whose `connectionId` is passed explicitly
+ * as the policy account), and the immutable primitive `billingEpoch` captured at
+ * admission (never the mutable auth object). The relay calls it with the raw
+ * outgoing text of every client frame, after model authorization and right
+ * before the provider send, and passes its own live cancellation signal; this
+ * HTTP control request (and its `Request.signal`) has completed by then.
+ * Every frame is epoch-fenced even when it names no `voice_id`, so a retired
+ * session can never continue billing. Recorded voices must belong to the owner
+ * (or the operator) on this account and epoch; other references must be listed
+ * as system voices by the account's catalog, read with the selected secret and
+ * egress. Any failure rejects and the relay closes without forwarding.
+ *
+ * `requireClientFrameAuthorization` tells the relay to fail closed if the
+ * callback is ever missing.
+ */
+function minimaxFrameAuthorization({ provider, credentials, owner, billingEpoch }) {
+  const connectionId = credentials.connectionId;
+  return {
+    requireClientFrameAuthorization: true,
+    authorizeClientFrame: async (rawText, { signal } = {}) => {
+      if (!isString(rawText)) throw Object.assign(new TypeError("Invalid native voice reference"), { status: 400 });
+      const voiceIds = collectMinimaxVoiceIds(rawText);
+      await authorizeMinimaxVoices({ provider, connectionId, owner, billingEpoch, credentials, signal, voiceIds });
+    }
+  };
 }
 
 export function OPTIONS() {

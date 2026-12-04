@@ -210,18 +210,91 @@ describe("ProviderLimits JSON transport", () => {
     log.mockRestore();
   });
 
-  it("retains the list parse error and bare filtered pagination request", async () => {
+  const listResponse = { current: null };
+  const listCalls = () => fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/providers/client"));
+  const loaded = (name) => jsonResponse({ connections: [{ id: name, provider: id }], providerOptions: [id] });
+  async function mountList(response) {
+    listResponse.current = response;
     fetchMock.mockImplementation((url) => {
-      if (url.startsWith("/api/providers/client")) return Promise.resolve({ ok: true, status: 204, json: async () => { throw new SyntaxError("empty JSON"); } });
+      if (url.startsWith("/api/providers/client")) return Promise.resolve(listResponse.current);
+      if (url === "/api/provider-nodes") return Promise.resolve(jsonResponse({ nodes: [] }));
       if (url.startsWith("/api/proxy-pools")) return Promise.resolve(jsonResponse({ proxyPools: [] }));
       throw new Error(`Unexpected request: ${url}`);
     });
     await act(async () => { root.render(React.createElement(ProviderLimits)); });
+    await act(async () => {});
+  }
+  const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+
+  it.each([204, 205])("retains the list parse error and bare filtered pagination request on %i", async (status) => {
+    const json = vi.fn(async () => { throw new SyntaxError("empty JSON"); });
+    await mountList({ ok: true, status, json });
+    expect(json).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("empty JSON");
+    expect(host.textContent).not.toContain("Loading provider limits...");
     const listCall = fetchMock.mock.calls.find(([url]) => url.startsWith("/api/providers/client"));
     expect(listCall).toHaveLength(1);
     const params = new URL(listCall[0], "http://localhost").searchParams;
     expect(Object.fromEntries(params)).toEqual({ page: "1", pageSize: "20", accountStatus: "all", sort: "priority" });
+  });
+
+  it("surfaces the original parse error for a malformed 200 list without retrying", async () => {
+    await mountList({ ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected token <"); } });
+    expect(alertText()).toContain("Provider connections could not be loaded. Unexpected token <");
+    expect(alertText()).toContain("Retry to load your connections.");
+    expect(listCalls()).toHaveLength(1);
+  });
+
+  it("does not turn a JSON null list into an empty list", async () => {
+    await mountList(jsonResponse(null));
+    expect(alertText()).toContain("Cannot read properties of null");
+    expect(alertText()).toContain("Retry to load your connections.");
+    expect(host.textContent).not.toContain("Loading provider limits...");
+  });
+
+  it.each([401, 503])("uses the fixed label for HTTP %i without reading the body", async (status) => {
+    const json = vi.fn(async () => ({ error: "server detail" }));
+    await mountList({ ok: false, status, statusText: "Status text", json });
+    expect(alertText()).toContain("Provider connections could not be loaded. Failed to fetch connections");
+    expect(host.textContent).not.toContain("server detail");
+    expect(host.textContent).not.toContain("Status text");
+    expect(host.textContent).not.toContain("Loading provider limits...");
+    expect(json).not.toHaveBeenCalled();
+    expect(listCalls()).toHaveLength(1);
+    expect(listCalls()[0]).toHaveLength(1);
+  });
+
+  it("keeps the last accounts through a failed refresh and clears the error on recovery", async () => {
+    await mountList(loaded("one"));
+    const snapshot = [{ id: "one", provider: id }];
+    listResponse.current = { ok: false, status: 500, json: vi.fn() };
+    let result;
+    await act(async () => { result = await fixture.card.fetchConnections(); });
+    expect(result).toEqual(snapshot);
+    expect(alertText()).toContain("Failed to fetch connections Last received accounts remain visible and may be stale.");
+    expect(fixture.card.group.connections).toEqual(snapshot);
+    listResponse.current = loaded("two");
+    await act(async () => { await fixture.card.fetchConnections(); });
+    expect(alertText()).toBeUndefined();
+    expect(fixture.card.group.connections).toEqual([{ id: "two", provider: id }]);
+  });
+
+  it("ignores an older HTTP failure that settles after a newer list", async () => {
+    await mountList(loaded("one"));
+    const olderResponse = Promise.withResolvers();
+    listResponse.current = olderResponse.promise;
+    let older;
+    await act(async () => { older = fixture.card.fetchConnections(); });
+    listResponse.current = loaded("two");
+    await act(async () => { await fixture.card.fetchConnections(); });
+    let result;
+    await act(async () => {
+      olderResponse.resolve({ ok: false, status: 500, json: vi.fn() });
+      result = await older;
+    });
+    expect(result).toEqual([{ id: "two", provider: id }]);
+    expect(alertText()).toBeUndefined();
+    expect(fixture.card.group.connections).toEqual([{ id: "two", provider: id }]);
   });
 
 });

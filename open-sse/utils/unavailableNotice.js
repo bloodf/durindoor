@@ -1,7 +1,7 @@
 // OmniRoute #21066 (8f599effad97): some upstreams answer HTTP 200 with an
 // assistant message saying the model, or the outdated client version, is no
 // longer available. A combo must treat that as a failed member.
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 const FAMILY = "(?:claude|gpt|gemini|opus|sonnet|haiku|deepseek|qwen|llama|mistral|grok|glm|minimax|kimi|o[134])";
 const MODEL_NOTICE = new RegExp(

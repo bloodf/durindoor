@@ -32,10 +32,12 @@ async function readSettingsReply(request) {
   }
 }
 
-/** For writes that never report an HTTP rejection: log only failures without a status. */
-function logTransportError(label, error) {
-  if (error.status === undefined) console.log(label, error);
-}
+/*
+ * Status-only writes (picker save, clear active model, remove model) call raw fetch on purpose:
+ * their outcome is the response status alone, so they settle when headers arrive and never
+ * consume the body. The shared JSON client always awaits the body, which would delay or stall
+ * these flows. Only network failures are logged; HTTP rejections stay silent.
+ */
 
 export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
   const [status, setStatus] = useState(initialStatus || null);
@@ -94,15 +96,20 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
       const validActiveModel = models.includes(activeModel) ? activeModel : (models[0] || "");
-      await api.post(SETTINGS_URL, {
-        baseUrl: getEffectiveBaseUrl(),
-        apiKey: keyToUse,
-        models,
-        activeModel: validActiveModel,
-        subagentModel,
+      // Best-effort save: the reply is ignored, so await only the headers.
+      await fetch(SETTINGS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          baseUrl: getEffectiveBaseUrl(),
+          apiKey: keyToUse,
+          models,
+          activeModel: validActiveModel,
+          subagentModel,
+        }),
       });
     } catch (error) {
-      logTransportError("Error saving models:", error);
+      console.log("Error saving models:", error);
     }
   };
 
@@ -332,11 +339,18 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                               onClick={async () => {
                                 if (model === activeModel) {
                                   try {
-                                    await api.patch(SETTINGS_URL, { clearActiveModel: true });
-                                    setActiveModel("");
-                                    checkStatus();
+                                    // Status-only: branch on headers; the body is never read.
+                                    const res = await fetch(SETTINGS_URL, {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ clearActiveModel: true }),
+                                    });
+                                    if (res.ok) {
+                                      setActiveModel("");
+                                      checkStatus();
+                                    }
                                   } catch (error) {
-                                    logTransportError("Error clearing active model:", error);
+                                    console.log("Error clearing active model:", error);
                                   }
                                 } else {
                                   setActiveModel(model);
@@ -354,15 +368,18 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                               size="sm"
                               onClick={async () => {
                                 try {
-                                  await api.del(`${SETTINGS_URL}?model=${encodeURIComponent(model)}`, { defaultHeaders: false });
-                                  const newModels = selectedModels.filter((m) => m !== model);
-                                  setSelectedModels(newModels);
-                                  if (activeModel === model) {
-                                    setActiveModel("");
+                                  // Status-only: branch on headers; the body is never read.
+                                  const res = await fetch(`${SETTINGS_URL}?model=${encodeURIComponent(model)}`, { method: "DELETE" });
+                                  if (res.ok) {
+                                    const newModels = selectedModels.filter((m) => m !== model);
+                                    setSelectedModels(newModels);
+                                    if (activeModel === model) {
+                                      setActiveModel("");
+                                    }
+                                    checkStatus();
                                   }
-                                  checkStatus();
                                 } catch (error) {
-                                  logTransportError("Error removing model:", error);
+                                  console.log("Error removing model:", error);
                                 }
                               }}
                               className="mr-0.5 hover:text-dd-danger"

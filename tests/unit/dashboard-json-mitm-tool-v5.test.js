@@ -180,6 +180,57 @@ describe("model mapping save", () => {
     expect(calls("PUT").map(([, init]) => JSON.parse(init.body).mappings.auto.model)).toEqual(["p/first", "p/second"]);
     expect(modelInput().value).toBe("p/second");
   });
+
+  // The alias write is status-only: its reply is never used, so no read of that reply may gate it.
+  // The cases above prove a failed or unreadable reply keeps the local edit; they cannot tell a save
+  // that reads the body apart from one that does not. A body that never completes can: a parsing
+  // client would hold the write open forever, so counting body reads proves the save ended at the
+  // header boundary.
+  it.each([["200", 200], ["non-OK", 403]])(
+    "ends a %s write at the header boundary while the reply body never completes",
+    async (_name, status) => {
+      const reads = [];
+      const stalled = (name) => vi.fn(() => { reads.push(name); return new Promise(() => {}); });
+      const hanging = {
+        ok: status >= 200 && status < 300,
+        status,
+        json: stalled("json"),
+        text: stalled("text"),
+        arrayBuffer: stalled("arrayBuffer"),
+        blob: stalled("blob"),
+        get body() { reads.push("body"); return { getReader: () => ({ read: stalled("read") }) }; },
+      };
+      await render({ dnsActive: true });
+      // Only writes get the stalled reply; reads stay readable so a refresh can still finish.
+      fetchMock.mockImplementation(async (url, init) => init?.method === "PUT" ? hanging : reply({ aliases: { auto: { model: "p/second" } } }));
+
+      await commit("  p/first  ");
+      await act(async () => {}); // Drain the write: nothing may still be waiting on the body.
+      expect(reads).toEqual([]);
+      expect(modelInput().value).toBe("p/first");
+      expect(calls("PUT")).toEqual([[ALIAS_URL, json("PUT", { tool: "kiro", mappings: { auto: { model: "p/first" } } })]]);
+
+      await commit("p/second");
+      await act(async () => {});
+      expect(reads).toEqual([]);
+      expect(calls("PUT").map(([, init]) => JSON.parse(init.body).mappings.auto.model)).toEqual(["p/first", "p/second"]);
+      expect(modelInput().value).toBe("p/second");
+
+      // A refresh still completes while the write body is still open.
+      await render({ isExpanded: false });
+      await render({ isExpanded: true });
+      expect(fetchMock.mock.calls.filter(([url]) => url.startsWith(`${ALIAS_URL}?`))).toHaveLength(2);
+      expect(modelInput().value).toBe("p/second");
+      expect(reads).toEqual([]);
+
+      // A rejected transport stays swallowed and the next edit is still sent.
+      fetchMock.mockImplementationOnce(async () => { throw new TypeError("offline"); });
+      await commit("p/third");
+      expect(calls("PUT")).toHaveLength(3);
+      expect(modelInput().value).toBe("p/third");
+      expect(reads).toEqual([]);
+    },
+  );
 });
 
 describe("DNS toggle", () => {

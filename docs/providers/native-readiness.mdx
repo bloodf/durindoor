@@ -1,0 +1,50 @@
+---
+title: Native provider readiness
+description: Which native provider adapters the gateway registers, which are only synthetic-tested, and which are source-disabled or unproved, with the limits that apply to each.
+---
+
+This page states the readiness of native provider adapters at the current source base. Use it to decide what to expect from each provider before you connect it. It is not a health report, a live-support promise, or an activation step. No provider here has been checked against its live service, and reading this page enables nothing.
+
+## Readiness terms
+
+| Term | Meaning |
+| --- | --- |
+| Registered | Present in the runtime provider registry or a handler map, so requests reach its adapter. Verified only with synthetic fetch and socket tests. |
+| Opt-in | Registered, but answers HTTP 403 until the server environment sets the documented variable. |
+| Discovery only | Lists models through a read-only control-plane call. The listing never invokes a model and never adds one to the registry. |
+| Source-disabled | The pinned source disables this path. The staged adapter fails fast with HTTP 501 if it is reached, and the provider is not in the registry. |
+| Unproved | No contract the gateway can implement has been established, so nothing is registered for it. |
+
+## Readiness by provider
+
+| Provider | Native surface | State at this source base | Limits |
+| --- | --- | --- | --- |
+| [SYNTX](./syntx.mdx) | Chat, images, image edits, video, speech, transcription and music through `syntx` or `stx` | Registered for chat and for each media kind in the handler maps. Image upscale is not registered for SYNTX. | Unofficial web session. You paste a site session JWT; the gateway does not refresh or sign in. Not an OpenAI-compatible upstream. |
+| [UC chat](./uc.md) | Persona chat through `uc/<model>` and `ucn/<model>` | Opt-in. Registered with 19 persona models. | Needs `DURINDOOR_UC_CONSUMER_SIGNIN=1` and dashboard sign-in metadata. Live model availability is unverified. |
+| [UC speech](./uc.md) | `uc/jade` and `ucn/jade` on `POST /v1/audio/speech` | Opt-in. Registered as a text-to-speech adapter. | Same variable as chat, but a different credential (see below). MP3 only. Live voice availability is unverified. |
+| [UC Direct](./uc-direct.md) | Images and video with a `uai_` API key | Registered. A separate metered backend, not part of the consumer opt-in. | Video runs on `/v1/video/generations`. The `/v1/videos` async jobs are not available for UC Direct. |
+| [Amazon Bedrock](./bedrock.md) | Embeddings, and model discovery on `GET /api/providers/<id>/models` | Embeddings registered. Discovery wired as a read-only listing. | Discovery needs `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. It invokes nothing and does not sync the model catalog. |
+| [MaxAI](./maxai.mdx) | Chat and images with the existing signed session | Chat and image registered. This is the existing private session credential, not a new provider. | Needs the complete session object: `accessToken`, `deviceId`, `userId`, and optionally `refreshToken`. Renewal needs the refresh token, and live renewal is unverified. |
+| [LMArena](./lmarena.mdx) | Chat through the pinned Text and Search catalog | Chat catalog registered with 48 rows. | Image models are not supported. The 27 image rows are excluded, and requests for them are refused. |
+| Fireworks image | Image generation | Unproved. Not registered, and the staged adapter is absent from the image handler map. | The vendor changelog, dated 2026-06-10, deprecates audio inference and image generation, with no shutdown date. The Fireworks chat provider is separate; see [the catalog](./catalog.mdx). |
+| GoogleFlow video | Video through Google Flow | Source-disabled. Not in the registry or the video handler map. | No contract is proved. Third-party clients use a signed-in browser session and a reCAPTCHA token per billed submit. There is no setup page. |
+
+## UC chat and speech differ
+
+Both use the same opt-in variable, `DURINDOOR_UC_CONSUMER_SIGNIN=1`, but they take different credentials and handle tokens differently.
+
+| | Chat | Speech |
+| --- | --- | --- |
+| Opt-in | Off returns HTTP 403 `uc_disabled` before any network call. | Off returns HTTP 403 `UC speech is not enabled` before any credential is read. |
+| Credential | The connection's dashboard sign-in metadata. API keys do not qualify. | `ucClientCookie`, `ucSid` and `ucUid`, with optional `ucCookies`. API keys and OAuth tokens are never read. |
+| Session token | A scoped token per turn, cached per account for at most two minutes and never written to disk. | A Clerk session token minted per call and never cached across calls. |
+| After acceptance | Never retried or replayed. | Never replayed on another account once the start frame was sent. |
+| Output | Streamed chat completion. | MP3 only. |
+
+## Limits that apply everywhere
+
+- No live request was made for any contract on this page. A configured connection does not prove that the provider accepts it today.
+- Do not infer provider health from a single probe. A status code from one unauthenticated request says nothing about the native adapters.
+- For SYNTX, UC, and MaxAI renewal, a failure after a request may have been accepted ends that request. It is not moved to another account.
+
+Each linked page holds the setup steps and the detailed limits for its provider. This page does not repeat them.

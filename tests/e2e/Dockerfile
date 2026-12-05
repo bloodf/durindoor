@@ -19,7 +19,8 @@ RUN corepack enable
 RUN --mount=type=cache,target=/root/.pnpm-store pnpm install --frozen-lockfile --store-dir=/root/.pnpm-store
 
 FROM deps AS build
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--max-old-space-size=6144
 COPY . .
 RUN pnpm run build
 RUN pnpm run storybook:build

@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -144,6 +145,8 @@ export default function ReviewUsageStats({ renderSections, period: periodProp, s
   useEffect(() => {
     if (!enabled) return undefined;
     const controller = new AbortController();
+    // Intentionally raw: each branch checks its status when headers arrive and
+    // starts its body parse then, independently of the other two requests.
     Promise.all([
     fetch("/api/providers", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
     fetch("/api/provider-nodes", { signal: controller.signal }).then((r) => r.ok ? r.json() : null),
@@ -179,8 +182,16 @@ export default function ReviewUsageStats({ renderSections, period: periodProp, s
     const rangeParams = customRange?.startDate && customRange?.endDate ?
     `&startDate=${encodeURIComponent(customRange.startDate)}&endDate=${encodeURIComponent(customRange.endDate)}` :
     "";
-    fetch(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, { signal: controller.signal }).
-    then((r) => { if (!r.ok) throw new Error("Usage statistics could not be refreshed."); return r.json(); }).
+    // Shared client, bare read: only the signal is sent. A rejected response keeps
+    // its body unread; an OK response must parse as JSON, including 204/205.
+    // HTTP, parse, network and null results share the one label below.
+    api.get(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, {
+      signal: controller.signal,
+      defaultHeaders: false,
+      skipErrorBody: true,
+      strictSuccessJson: true,
+      parseEmptyJson: true
+    }).
     then((data) => {
       if (!data) throw new Error("Usage statistics could not be refreshed.");
       if (data && !controller.signal.aborted && requestToken.isCurrent()) {

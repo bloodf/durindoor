@@ -37,7 +37,13 @@ vi.mock("../../open-sse/utils/ssrfGuard.js", async (importOriginal) => ({
   ...(await importOriginal()),
   assertPublicUrlResolved: vi.fn(async () => {}),
 }));
-vi.mock("open-sse/services/comboRoutingPolicy.js", () => ({ getComboRoutingPolicy: vi.fn(async () => null) }));
+// The handler resolves the policy through the app combo adapter
+// (src/sse/services/combo.js), which binds its own DB lookup per call. Only
+// that routing lookup is replaced; every other app/core combo binding stays real.
+vi.mock("@/sse/services/combo.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getComboRoutingPolicy: vi.fn(async () => null),
+}));
 vi.mock("open-sse/handlers/fetch/index.js", () => ({ handleFetchCore: state.fetchCore }));
 
 const { handleFetch } = await import("../../src/sse/handlers/fetch.js");

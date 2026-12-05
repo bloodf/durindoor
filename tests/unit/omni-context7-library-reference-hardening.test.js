@@ -65,7 +65,13 @@ vi.mock("../../open-sse/utils/ssrfGuard.js", async (importOriginal) => ({
   ...(await importOriginal()),
   assertPublicUrlResolved: route.dnsGuard,
 }));
-vi.mock("open-sse/services/comboRoutingPolicy.js", () => ({ getComboRoutingPolicy: vi.fn(async () => null) }));
+// The route resolves the policy through the app combo adapter
+// (src/sse/services/combo.js), which binds its own DB lookup per call. Only
+// that routing lookup is replaced; every other app/core combo binding stays real.
+vi.mock("@/sse/services/combo.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getComboRoutingPolicy: vi.fn(async () => null),
+}));
 
 /**
  * Context7 library references (OmniRoute #20839, merged as

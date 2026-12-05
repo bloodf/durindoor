@@ -20,6 +20,10 @@ vi.mock("@/dashboardGuard", () => ({ isNonAdminApiKeyCaller: mocks.isNonAdminApi
 vi.mock("@/lib/localDb", () => ({ getProviderConnectionById: mocks.getProviderConnectionById }));
 vi.mock("@/lib/db/repos/usageRepo.js", () => ({ getUsageHistory: mocks.getUsageHistory }));
 vi.mock("open-sse/services/usage.js", () => ({ getUsageForProvider: mocks.getUsageForProvider }));
+// The route forwards the app usage runtime as options.runtime. This suite pins the
+// route's own boundary (connection, proxy options, force), so the DB-backed adapter
+// stays out of it; its persistence binding is covered by usage-runtime-ports-v5.
+vi.mock("@/sse/services/usage.js", () => ({ usageRuntime: undefined }));
 vi.mock("@/lib/network/connectionProxy", () => ({ resolveConnectionProxyConfig: mocks.resolveConnectionProxyConfig }));
 vi.mock("@/shared/constants/providers", () => ({ USAGE_APIKEY_PROVIDERS: ["glm", "gemini", "xai"] }));
 vi.mock("@/lib/oauth/services/cursorLocalStore.js", () => ({

@@ -168,16 +168,14 @@ export default function CoworkToolCard({
 
   const handleCreateCombo = async ({ name, models }) => {
     try {
-      // Stays raw: success never reads the body, while a rejection parses it strictly. The shared
-      // client has no mode for both; strict parsing would fail a combo that was already created.
-      const res = await fetch("/api/combos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, models }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        setMessage({ type: "error", text: err.error || "Failed to create combo" });
+      // Success resolves on headers and never reads the body: the combo already exists, so a slow
+      // or bad body must not report failure. A rejection still parses strictly, so a malformed,
+      // empty or literal `null` error body shows the parse or property-access error.
+      const { ok, data } = await settleHttp(
+        post("/api/combos", { name, models }, { ...STRICT_BODY, skipSuccessBody: true }),
+      );
+      if (!ok) {
+        setMessage({ type: "error", text: data.error || "Failed to create combo" });
         return;
       }
       if (!selectedModels.includes(name)) {

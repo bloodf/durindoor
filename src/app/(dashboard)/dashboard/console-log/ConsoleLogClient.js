@@ -9,6 +9,7 @@ import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import api from "@/shared/utils/api";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { startConsoleLogTransport } from "./transport";
@@ -289,13 +290,21 @@ export default function ConsoleLogClient() {
     setFollowing(element.scrollHeight - element.scrollTop - element.clientHeight <= ROW_HEIGHT);
   };
 
+  /*
+   * Only the status decides a clear: both body skips settle on headers without touching either body,
+   * and the DELETE stays bare. HTTP rejections are relabelled `HTTP <status>`; transport errors have
+   * no status and keep their own message. Rows are dropped only on success. The log transport
+   * (transport.js) keeps raw fetch because it needs ETag, If-None-Match and 304 handling.
+   */
   const handleClear = async () => {
     if (clearPending.current) return;
     clearPending.current = true;
     setClearing(true); setClearError("");
     try {
-      const response = await fetch("/api/translator/console-logs", { method: "DELETE" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await api.del("/api/translator/console-logs", { defaultHeaders: false, skipSuccessBody: true, skipErrorBody: true })
+        .catch((error) => {
+          throw error?.status === undefined ? error : new Error(`HTTP ${error.status}`);
+        });
       transportRef.current?.invalidate();
       clearLog();
     } catch (err) {

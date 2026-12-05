@@ -12,7 +12,7 @@ import Image from "next/image";
 import ApiKeySelect from "./ApiKeySelect";
 import DocsLink from "@/shared/components/DocsLink";
 import { loadModelAliases } from "@/shared/utils/modelAliases";
-import { del, get, post } from "@/shared/utils/api";
+import { del, get, post, put } from "@/shared/utils/api";
 
 /** Reads are bare requests that reject on status alone, but report any unreadable success body. */
 const READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
@@ -20,8 +20,11 @@ const READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccess
 /** Start/stop must receive a JSON body on every status, including 204/205. */
 const MUTATION_OPTIONS = { strictJson: true, parseEmptyJson: true };
 
+/** Saving mappings succeeds on status alone, body unread; a rejection body must parse. */
+const SAVE_OPTIONS = { ...MUTATION_OPTIONS, skipSuccessBody: true };
+
 /**
- * Start/stop render the parsed body of a rejected response, so hand it back.
+ * Mutations render the parsed body of a rejected response, so hand it back.
  * Network and parse failures carry no status and still throw.
  */
 async function readMitmOutcome(request) {
@@ -213,18 +216,10 @@ export default function AntigravityToolCard({
     setMessage(null);
 
     try {
-      // Raw fetch on purpose: a success is decided by status with its body unread, while a rejection
-      // must surface its parse error. The shared client has no strict-on-error-only option.
-      const res = await fetch("/api/cli-tools/antigravity-mitm/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: "antigravity", mappings: modelMappings }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to save mappings");
-      }
+      const res = await readMitmOutcome(
+        put("/api/cli-tools/antigravity-mitm/alias", { tool: "antigravity", mappings: modelMappings }, SAVE_OPTIONS),
+      );
+      if (!res.ok) throw new Error(res.data.error || "Failed to save mappings");
 
       setMessage({ type: "success", text: "Mappings saved!" });
     } catch (error) {

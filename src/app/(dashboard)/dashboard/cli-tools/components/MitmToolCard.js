@@ -54,19 +54,17 @@ export default function MitmToolCard({
   }, [isExpanded, tool.id]);
 
   /**
-   * Silent, status-only save: the alias reply is never used, so this stays a specialized raw call
-   * instead of the shared JSON client, which always awaits and parses a response body. Reading a body
-   * nobody needs holds every save open until the server finishes sending it, so the write ends at the
-   * header boundary; the HTTP status and any parse outcome are deliberately not inspected, and only a
-   * rejected transport is swallowed.
+   * Best-effort save: the alias reply is never used, so both skips end an OK or failed write at the
+   * header boundary without reading either body. Every failure (HTTP status, transport, abort) is
+   * swallowed and the local edit stands. Writes carry no signal and are neither queued nor awaited.
    */
   const saveMappings = useCallback(async (mappings) => {
     try {
-      await fetch("/api/cli-tools/antigravity-mitm/alias", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: tool.id, mappings }),
-      });
+      await api.put(
+        "/api/cli-tools/antigravity-mitm/alias",
+        { tool: tool.id, mappings },
+        { skipSuccessBody: true, skipErrorBody: true },
+      );
     } catch { /* ignore */ }
   }, [tool.id]);
 

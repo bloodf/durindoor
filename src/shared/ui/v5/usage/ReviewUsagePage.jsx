@@ -16,6 +16,7 @@ import ApiKeyLimitsCard from "./ReviewApiKeyLimitsCard.jsx";
 import ReviewUsageStats from "./ReviewUsageStats.jsx";
 import UsageWidgetLayout from "./UsageWidgetLayout.jsx";
 import MonitoringWidgets from "@/app/(dashboard)/dashboard/usage/components/MonitoringWidgets.jsx";
+import api from "@/shared/utils/api";
 
 const PERIODS = USAGE_PERIOD_OPTIONS;
 
@@ -101,17 +102,19 @@ function UsageContent({ initialLayout, persistLayout }) {
     router.push(`/dashboard/usage?${params.toString()}`, { scroll: false });
   };
 
-  /** Failed resets retain the displayed snapshot and selected range; review feedback allows retry. */
+  /**
+   * Failed resets retain the displayed snapshot and selected range; review feedback allows retry.
+   * Only the status decides the outcome: neither the success nor the error body is read.
+   */
   const handleReset = async () => {
     setResetError("");
     setResetting(true);
     try {
-      const res = await fetch("/api/usage/reset", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ period: resetPeriod }),
-      });
-      if (!res.ok) throw new Error("Reset failed");
+      await api.post("/api/usage/reset", { period: resetPeriod }, { skipSuccessBody: true, skipErrorBody: true })
+        .catch((error) => {
+          // HTTP rejections carry a status and log as "Reset failed"; transport and abort errors pass through.
+          throw error?.status === undefined ? error : new Error("Reset failed");
+        });
       setResetModalOpen(false);
       // Force all usage tabs to refetch without touching the selected period
       setResetNonce((n) => n + 1);

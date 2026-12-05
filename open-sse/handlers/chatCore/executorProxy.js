@@ -36,7 +36,9 @@ async function mapCliproxyapiInput(providerId, input, providerMapping, runtime) 
 }
 
 async function executeCliproxyapiMapped(proxyExec, providerId, input, providerMapping, runtime) {
-  return proxyExec.execute(await mapCliproxyapiInput(providerId, input, providerMapping, runtime));
+  const mapped = await mapCliproxyapiInput(providerId, input, providerMapping, runtime);
+  // The host runtime wins over anything the caller put on the input.
+  return proxyExec.execute({ ...mapped, runtime });
 }
 
 async function getFallbackCodes(runtime) {

@@ -62,7 +62,16 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   }),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+// The chat core reaches the core refresh module through the app adapter
+// (`src/sse/services/tokenRefresh.js`), which imports the module's public
+// export shape — TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs and the provider
+// refresh functions. A whole-module stub therefore fails at collection with
+// "No <export> export is defined on the mock". Keep the real module and
+// replace only the retry helper: it is the one binding that could reach a
+// provider, so the stub is what keeps this suite offline, while every other
+// export stays real.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: mocks.refreshWithRetry,
 }));
 
@@ -148,7 +157,33 @@ describe("connection slot held through delivery (OmniRoute #21163, 98be2269)", (
 
     expect(mocks.execute).toHaveBeenCalledTimes(2);
     expect(result.success).toBe(true);
+    // The retry is signature-based: no credential refresh was attempted, so the
+    // stubbed retry helper — the seam that keeps this suite offline — never ran.
+    expect(mocks.refreshWithRetry).not.toHaveBeenCalled();
     // The mocked streaming handler never ends the stream, so the slot is still in use.
     expect(getGateStats().__global__).toEqual({ current: 1, queued: 0 });
+  });
+});
+
+describe("core refresh module mock seam", () => {
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    // The app adapter re-exports the core buffer constant and binds the core
+    // lead helper at import time. The mocked seam must not sever those
+    // bindings, and the core values must be the real ones rather than the
+    // undefined placeholders a bare factory mock leaves behind.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.getRefreshLeadMs("claude"))
+      .toBeGreaterThan(coreRefresh.getRefreshLeadMs("unknown-provider"));
+
+    // The frozen app runtime contract stays bound for chatCore.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+
+    // The retry wrapper remains the test double: no real network refresh runs.
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
   });
 });

@@ -5,11 +5,18 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures.js";
 import { anyVisible } from "./visibleText.mjs";
 import { artifactKey, validateStorybookLifecycle } from "./storybook-lifecycle.mjs";
+import { resolveAxeSource } from "./axe-source.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const manifest = JSON.parse(readFileSync(path.join(root, "tests/e2e/storybook-surfaces.json"), "utf8"));
 const candidateCommitSha = process.env.DURINDOOR_CANDIDATE_SHA;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const AXE_SOURCE = (() => { const candidate = path.join(root, "node_modules/axe-core/axe.min.js"); return existsSync(candidate) ? candidate : null; })();
+// Resolved through the declared @axe-core/playwright dependency: pnpm's
+// isolated layout keeps axe-core inside the virtual store, so the literal
+// node_modules/axe-core/axe.min.js path does not exist. See ./axe-source.mjs.
+const AXE_SOURCE = resolveAxeSource();
+// The gate fails every story when the source is missing. Say why on stderr so
+// the red run is not mistaken for an accessibility regression.
+if (!AXE_SOURCE) console.error("storybook.spec: axe-core source unresolved through @axe-core/playwright; every story fails its accessibility gate");
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const sourceDigest = (relativePath) => existsSync(path.join(root, relativePath)) ? hash(readFileSync(path.join(root, relativePath))) : null;
 const sourceHashesFor = (sources) => Object.fromEntries(sources.filter((source) => existsSync(path.join(root, source.sourcePath))).map((source) => [source.sourcePath, sourceDigest(source.sourcePath)]));

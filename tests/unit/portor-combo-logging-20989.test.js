@@ -9,12 +9,12 @@ import { buildRequestDetail } from "../../open-sse/handlers/chatCore/requestDeta
 describe("combo payload logging", () => {
   it("resolves strict opt-out and preserves it across nested combos", async () => {
     getComboByName.mockResolvedValue({ id: "outer", name: "outer", noLog: true });
-    const outer = await getComboRoutingPolicy("outer");
+    const outer = await getComboRoutingPolicy("outer", { getComboByName });
     expect(outer.noLog).toBe(true);
     expect(mergeComboRouting(outer, { id: "inner", noLog: false }).noLog).toBe(true);
     expect(mergeComboRouting({ id: "outer", noLog: false }, { id: "inner", noLog: true }).noLog).toBe(true);
     getComboByName.mockResolvedValue({ id: "other", name: "other", noLog: "true" });
-    expect((await getComboRoutingPolicy("other")).noLog).toBe(false);
+    expect((await getComboRoutingPolicy("other", { getComboByName })).noLog).toBe(false);
   });
 
   it("removes payloads after overrides while retaining usage metadata", () => {

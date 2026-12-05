@@ -1,11 +1,14 @@
 // Leonardo.Ai native image and video adapters, registered on leonardo / leo (#2034).
+// The module under open-sse/services/providerParity/native-leonardo-video-image is
+// registered, not staged: registration.json records status "registered" and the
+// public image/video dispatch maps carry the adapters under both ids.
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (imageGeneration/providers/leonardo.ts, videoGeneration/
 // leonardoHandler.ts, tests/unit/leonardo-image-model-id.test.ts,
 // tests/unit/leonardo-video-generation.test.ts). Passing here says nothing
 // about the live service.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as staged from "../../open-sse/services/providerParity/native-leonardo-video-image/index.js";
@@ -21,8 +24,8 @@ import {
   resolveLeonardoImageSize,
   resolveLeonardoVideoSize,
 } from "../../open-sse/services/providerParity/native-leonardo-video-image/index.js";
-import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
-import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import { IMAGE_ADAPTERS, getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
+import { VIDEO_GENERATION_ADAPTERS, getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
 import leonardoRegistry from "../../open-sse/providers/registry/leonardo.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -102,13 +105,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Isolated registration block: the positive registry identity checks. Every
-// other block works staged or registered.
+// The positive registry identity checks. The registration is public: the image
+// and video dispatch maps carry the adapters under the canonical id and under
+// the alias, so this block asserts the shipped routing and not a staged copy.
+// Every other block exercises the adapters over closed mocks.
 describe("canonical registration (isolated)", () => {
   it("registers both adapters on leonardo and leo and keeps the existing entry", () => {
     for (const id of ["leonardo", "leo"]) {
       expect(getImageAdapter(id)).toBe(leonardoImageAdapter);
       expect(getVideoGenerationAdapter(id)).toBe(leonardoVideoAdapter);
+      expect(IMAGE_ADAPTERS[id].adapter).toBe(leonardoImageAdapter);
+      expect(VIDEO_GENERATION_ADAPTERS[id].adapter).toBe(leonardoVideoAdapter);
     }
     expect(leonardoRegistry.serviceKinds).toEqual(["image", "video"]);
     expect(leonardoRegistry.hiddenKinds).toBeUndefined();
@@ -120,9 +127,40 @@ describe("canonical registration (isolated)", () => {
     expect(leonardoRegistry.authType).toBe("apikey");
     expect(leonardoRegistry.imageConfig).toEqual({ baseUrl: API, authType: "apikey", authHeader: "bearer" });
   });
+
+  it("publishes the media kinds only: no chat transport and no extra ids", () => {
+    // The registration adds the image and video kinds; it must not turn
+    // Leonardo into a chat provider, and the adapters must not answer under
+    // any id other than the canonical one and its alias.
+    expect(leonardoRegistry.transport).toBeNull();
+    expect(leonardoRegistry.serviceKinds).not.toContain("llm");
+    expect(getImageAdapter("leonardo-video")).toBeNull();
+    expect(getVideoGenerationAdapter("leonardo-image")).toBeNull();
+    expect(getImageAdapter("phoenix")).toBeNull();
+    expect(getVideoGenerationAdapter("sdxl")).toBeNull();
+  });
+
+  it("the manifest aliases are the catalog aliases and every one of them dispatches", () => {
+    // The registry answers to its id, its alias and any extra aliases; the
+    // manifest declares exactly that set.
+    const registryAliases = [leonardoRegistry.id, leonardoRegistry.alias, ...(leonardoRegistry.aliases ?? [])];
+    expect(new Set([REGISTRATION.provider.canonicalId, ...REGISTRATION.provider.aliases])).toEqual(new Set(registryAliases));
+    for (const alias of [REGISTRATION.provider.canonicalId, ...REGISTRATION.provider.aliases]) {
+      expect(getImageAdapter(alias)).toBe(leonardoImageAdapter);
+      expect(getVideoGenerationAdapter(alias)).toBe(leonardoVideoAdapter);
+    }
+  });
+
+  it("the registered dispatch stays closed here: no request leaves the mock", () => {
+    expect(calls).toHaveLength(0);
+  });
 });
 
-describe("staged module metadata", () => {
+// The module is registered, not staged: the serial registration step
+// (register-native-03) wired the adapters into the public dispatch maps, so
+// registration.json no longer carries the "staged-unregistered" marker. The
+// metadata below is the shipped contract.
+describe("registered module metadata", () => {
   it("exports the pinned source registry fields", () => {
     expect(staged.LEONARDO_PROVIDER_ID).toBe("leonardo");
     expect(staged.LEONARDO_ALIAS).toBe("leo");
@@ -147,17 +185,81 @@ describe("staged module metadata", () => {
     expect(leonardoVideoAdapter.responseFormats).toEqual(["url"]);
   });
 
-  it("registration.json matches the exports and the module", () => {
+  it("registration.json records the completed registration and matches the exports", () => {
+    // The record moved from "staged-unregistered" to "registered" when the
+    // adapters were dispatched publicly; the source commit and the exported
+    // surface it names are unchanged by that step.
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-native-03");
+    expect(REGISTRATION.issue).toBe("#2034");
+    expect(REGISTRATION.module).toBe("open-sse/services/providerParity/native-leonardo-video-image/index.js");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
-    expect(REGISTRATION.status).toBe("staged-unregistered");
     for (const name of Object.keys(REGISTRATION.exports)) expect(staged[name], name).toBeDefined();
     expect(REGISTRATION.provider.canonicalId).toBe("leonardo");
     expect(REGISTRATION.provider.aliases).toEqual(["leo"]);
+    expect(REGISTRATION.provider.existingRegistryEntry).toBe("open-sse/providers/registry/leonardo.js");
+    expect(REGISTRATION.provider.authModes).toEqual(["apikey"]);
+    expect(REGISTRATION.provider.auth).toEqual({
+      header: "Authorization", scheme: "Bearer", credentialFields: ["apiKey", "accessToken"],
+    });
+    // The connection's own base URL is never honoured: the key goes only to the
+    // Leonardo origin the adapters pin.
+    expect(REGISTRATION.provider.connectionBaseUrlHonored).toBe(false);
     expect(REGISTRATION.models.image.map((m) => m.id)).toEqual(LEONARDO_IMAGE_MODELS.map((m) => m.id));
     expect(REGISTRATION.models.video.map((m) => m.id)).toEqual(LEONARDO_VIDEO_MODELS.map((m) => m.id));
+    expect(REGISTRATION.models.videoLegacyAliases).toEqual({ phoenix: "motion-2.0" });
     expect(REGISTRATION.endpoints.imageSubmit.url).toBe(IMAGE_SUBMIT);
     expect(REGISTRATION.endpoints.videoSubmit.url).toBe(VIDEO_SUBMIT);
     expect(REGISTRATION.responseFormats).toEqual({ image: ["url"], video: ["url"] });
+  });
+});
+
+// The registration record against the shipped state: the recorded kinds,
+// endpoints and integration points must be the ones the code now carries.
+describe("registration record against the shipped state", () => {
+  it("the recorded service kinds are the ones the registry now carries", () => {
+    expect(REGISTRATION.provider.addServiceKinds).toEqual(["image", "video"]);
+    expect(REGISTRATION.provider.addServiceKinds).toEqual(leonardoRegistry.serviceKinds);
+    // The record says the image kind was hidden before the registration; the
+    // registered entry must no longer hide it.
+    expect(REGISTRATION.provider.existingHiddenKinds).toEqual(["image"]);
+    expect(leonardoRegistry.hiddenKinds).toBeUndefined();
+    expect(REGISTRATION.provider.existingServiceKinds).toEqual([]);
+  });
+
+  it("the recorded endpoints are the ones the adapters send to", () => {
+    expect(REGISTRATION.endpoints.imageSubmit).toEqual({
+      method: "POST", url: IMAGE_SUBMIT, jobField: "sdGenerationJob.generationId",
+    });
+    expect(REGISTRATION.endpoints.videoSubmit).toEqual({
+      method: "POST", url: VIDEO_SUBMIT, jobField: "motionVideoGenerationJob.generationId",
+    });
+    expect(REGISTRATION.endpoints.status.method).toBe("GET");
+    expect(REGISTRATION.endpoints.status.url).toBe(`${staged.LEONARDO_STATUS_URL}/{generationId}`);
+    expect(REGISTRATION.endpoints.status.headers).toEqual(["Authorization"]);
+    expect(REGISTRATION.endpoints.imageSubmit.url).toBe(staged.LEONARDO_IMAGE_SUBMIT_URL);
+    expect(REGISTRATION.endpoints.videoSubmit.url).toBe(staged.LEONARDO_VIDEO_SUBMIT_URL);
+  });
+
+  it("the recorded integration points are the files that carry the registration", () => {
+    expect(REGISTRATION.integrationPoints.map((point) => point.file)).toEqual([
+      "open-sse/handlers/imageProviders/index.js",
+      "open-sse/handlers/videoProviders/index.js",
+      "open-sse/providers/registry/leonardo.js",
+      "docs/providers/catalog.mdx",
+    ]);
+    for (const point of REGISTRATION.integrationPoints) {
+      expect(existsSync(new URL(`../../${point.file}`, import.meta.url)), point.file).toBe(true);
+    }
+    expect(existsSync(new URL(`../../${REGISTRATION.module}`, import.meta.url)), REGISTRATION.module).toBe(true);
+    expect(existsSync(new URL(`../../${REGISTRATION.provider.existingRegistryEntry}`, import.meta.url)), REGISTRATION.provider.existingRegistryEntry).toBe(true);
+  });
+
+  it("the manifest and the registered code agree on the provider id", () => {
+    expect(REGISTRATION.provider.canonicalId).toBe(staged.LEONARDO_PROVIDER_ID);
+    expect(REGISTRATION.provider.canonicalId).toBe(leonardoRegistry.id);
+    expect(REGISTRATION.provider.aliases).toEqual([staged.LEONARDO_ALIAS]);
+    expect(staged.LEONARDO_ALIAS).toBe(leonardoRegistry.alias);
   });
 });
 

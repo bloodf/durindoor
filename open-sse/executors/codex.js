@@ -786,9 +786,21 @@ export class CodexExecutor extends BaseExecutor {
     return requestContext?.compact ? `${base}/compact` : base;
   }
 
-  async refreshCredentials(credentials, log, proxyOptions = null) {
+  /**
+   * Reactive/proactive refresh through the shared credential manager.
+   *
+   * @param {object} credentials - Selected connection credentials.
+   * @param {object|null} log
+   * @param {object|null} [proxyOptions] - The request's selected egress route.
+   * @param {object} [options] - Core caller options, forwarded unchanged as the
+   *   manager's fifth argument. `options.runtime` carries the app callbacks; a
+   *   persisted Codex grant needs `claimCodexRefreshAttempt` there and fails
+   *   closed (no exchange) without it.
+   * @returns {Promise<object|null>}
+   */
+  async refreshCredentials(credentials, log, proxyOptions = null, options = {}) {
     if (!credentials?.refreshToken) return null;
-    return refreshProviderCredentials(this.provider, credentials, log, proxyOptions);
+    return refreshProviderCredentials(this.provider, credentials, log, proxyOptions, options);
   }
 
   needsRefresh(credentials) {

@@ -482,7 +482,10 @@ export async function dispatchProviderRequest({
       const refreshOperation = isFunction(refreshCredentials)
         ? refreshCredentials({ signal: providerSignal, force: true })
         : (async () => {
-          const refreshed = await executor.refreshCredentials(credentials, log, proxyOptions);
+          // Executor fallback only: the host's frozen refresh runtime reaches the
+          // core refresh callbacks (Codex claim, xAI exchange). Absent, they
+          // stay unreachable and the refresh fails closed.
+          const refreshed = await executor.refreshCredentials(credentials, log, proxyOptions, { runtime: runtime.refreshRuntime });
           if (refreshed?.accessToken || refreshed?.copilotToken) {
             if (!providerSignal?.aborted) Object.assign(credentials, refreshed);
             if (onCredentialsRefreshed) {

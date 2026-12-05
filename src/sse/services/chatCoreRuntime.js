@@ -21,6 +21,7 @@ import * as compressionConfig from "@/shared/utils/compressionConfig.js";
 import * as providerPrefix from "@/shared/utils/providerPrefix.js";
 import * as logger from "../utils/logger.js";
 import { installAppThoughtSignaturePersistence } from "./thoughtSignaturePersistence.js";
+import { refreshRuntime } from "./tokenRefresh.js";
 import { runWithAppTlsRuntime } from "./tlsRuntime.js";
 
 /** @type {Readonly<import("open-sse/handlers/chatCore/runtime.js").ChatCoreRuntime>} */
@@ -42,6 +43,10 @@ export const chatCoreRuntime = Object.freeze({
   // real policy and its defaults stay authoritative here in the app.
   resolveCompressionConfig: (...args) => compressionConfig.resolveCompressionConfig(...args),
   resolveProviderPrefix: (...args) => providerPrefix.resolveProviderPrefix(...args),
+  // Optional member: the token-refresh adapter's exported frozen callback
+  // object, bound as-is so the dispatch executor-refresh fallback reaches the
+  // app-owned Codex claim and xAI exchange instead of failing closed.
+  refreshRuntime,
 });
 
 /**

@@ -59,6 +59,7 @@ import {
   assertChatCoreRuntime,
 } from "../../open-sse/handlers/chatCore/runtime.js";
 import { chatCoreRuntime, handleAppChatCore } from "../../src/sse/services/chatCoreRuntime.js";
+import { refreshRuntime } from "../../src/sse/services/tokenRefresh.js";
 
 const EXPECTED_MEMBERS = [
   "trackPendingRequest",
@@ -76,6 +77,9 @@ const EXPECTED_MEMBERS = [
   "resolveCompressionConfig",
   "resolveProviderPrefix",
 ];
+
+// The app adapter's one OPTIONAL member: a bound object, not a required function.
+const OPTIONAL_APP_MEMBERS = ["refreshRuntime"];
 
 const completeRuntime = () => Object.fromEntries(EXPECTED_MEMBERS.map((name) => [name, () => {}]));
 
@@ -176,10 +180,19 @@ describe("chat core runtime contract", () => {
 });
 
 describe("app chat core runtime adapter", () => {
-  it("is frozen and has exactly the contract members", () => {
+  it("is frozen and has exactly the contract members plus the optional refresh runtime", () => {
     expect(Object.isFrozen(chatCoreRuntime)).toBe(true);
-    expect(Object.keys(chatCoreRuntime).sort()).toEqual([...CHAT_CORE_RUNTIME_MEMBERS].sort());
+    expect(Object.keys(chatCoreRuntime).sort()).toEqual([...CHAT_CORE_RUNTIME_MEMBERS, ...OPTIONAL_APP_MEMBERS].sort());
     expect(assertChatCoreRuntime(chatCoreRuntime)).toBe(chatCoreRuntime);
+  });
+
+  it("binds the exported immutable refresh runtime without making it a required member", () => {
+    expect(chatCoreRuntime.refreshRuntime).toBe(refreshRuntime);
+    expect(Object.isFrozen(chatCoreRuntime.refreshRuntime)).toBe(true);
+    expect(CHAT_CORE_RUNTIME_MEMBERS).not.toContain("refreshRuntime");
+    expect(CHAT_CORE_RUNTIME_MEMBERS).toEqual(EXPECTED_MEMBERS);
+    const withoutRefresh = completeRuntime();
+    expect(assertChatCoreRuntime(withoutRefresh)).toBe(withoutRefresh);
   });
 
   it.each(EXPECTED_MEMBERS)("%s forwards arguments and the return value", (name) => {

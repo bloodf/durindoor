@@ -7,6 +7,7 @@ import { withRequestCorrelation } from "@/sse/utils/requestCorrelation.js";
 import { runWithAppTlsRuntime } from "@/sse/services/tlsRuntime.js";
 import { providerRefreshContext } from "@/shared/utils/providerCredentialContext.js";
 import { refreshAntigravityConnection } from "@/shared/services/providerCredentials.js";
+import { runtimeOptions } from "@/sse/services/tokenRefresh.js";
 
 async function persistRefreshedCredentials(connection, newCredentials) {
   const updateData = {};
@@ -116,7 +117,9 @@ async function POSTHandler(request) {
           newCredentials = await refreshAntigravityConnection(connection, proxyOptions).catch(() => null);
           committed = Boolean(newCredentials);
         } else {
-          newCredentials = await executor.refreshCredentials(credentials, console, proxyOptions);
+          // The app's frozen refresh runtime options let Codex claim its persisted
+          // grant and xAI/grok-cli run the app exchange; without them both fail closed.
+          newCredentials = await executor.refreshCredentials(credentials, console, proxyOptions, runtimeOptions);
           committed = (newCredentials?.accessToken || newCredentials?.copilotToken) &&
             await persistRefreshedCredentials(connection, newCredentials);
         }

@@ -10,6 +10,82 @@ vi.mock("@/lib/db/repos/proxyTimelineRepo.js", () => repo);
 
 const otel = await import("../../open-sse/services/otelTracing.js");
 const timeline = await import("../../open-sse/handlers/chatCore/proxyTimeline.js");
+const { formatRequestLine } = await import("../../src/sse/utils/logger.js");
+const { resolveConnectionTimeoutMs } = await import("../../src/lib/providers/requestTimeout.js");
+const { resolveProviderPrefix } = await import("../../src/shared/utils/providerPrefix.js");
+const { assertChatCoreRuntime } = await import("../../open-sse/handlers/chatCore/runtime.js");
+
+// The chat core reaches the timeline seam, the persistence layer, the settings
+// and the logger only through an injected runtime
+// (open-sse/handlers/chatCore/runtime.js): the seam asserts that runtime
+// before it touches the timeline repo or the OTel exporter. The OTel port
+// (#1128) predates that boundary, so this suite binds the runtime itself
+// instead of the seam reaching into the app.
+//
+// The shape mirrors the app binding in src/sse/services/chatCoreRuntime.js:
+// the tracing members forward to the timeline repo, the logging and policy
+// members are the app's own implementations, and the SQLite-backed members are
+// explicit in-memory stand-ins, which keeps this unit test off the DB layer.
+// The optional refreshRuntime member stays absent on purpose: it carries the
+// credential-refresh callbacks the timeline seam never reaches.
+const pendingRequests = new Map();
+const activeSessions = new Map();
+const requestDetails = [];
+const usageEvents = [];
+const connections = new Map();
+
+const runtime = Object.freeze({
+  // Tracing: the app adapter forwards these straight to the timeline repo.
+  startTimelineTrace: (...args) => repo.startTrace(...args),
+  recordTimelineEvent: (...args) => repo.record(...args),
+  finishTimelineTrace: (...args) => repo.finishTrace(...args),
+  // Logging and policy: the app's own implementations.
+  formatRequestLine,
+  resolveConnectionTimeoutMs,
+  resolveProviderPrefix,
+  // Persistence and settings: in-memory stand-ins for the SQLite-backed
+  // members. They count in-flight requests, close a dashboard session, buffer
+  // the request-detail and usage rows, patch a stored connection and resolve
+  // the stored settings, exactly as the contract describes them.
+  trackPendingRequest: (model, provider, connectionId, started, error = false, session = null) => {
+    if (!started) {
+      const requestId = session?.requestId;
+      return requestId ? pendingRequests.delete(requestId) : false;
+    }
+    const requestId = session?.requestId || `pending-${pendingRequests.size + 1}`;
+    pendingRequests.set(requestId, { model, provider, connectionId, error });
+    if (session) activeSessions.set(requestId, { ...session, requestId, status: "pending" });
+    return requestId;
+  },
+  finishActiveSession: ({ requestId, status = "done" } = {}) => {
+    const session = requestId ? activeSessions.get(requestId) : null;
+    if (!session) return;
+    session.status = status;
+    session.completedAt = Date.now();
+  },
+  // The app's log line is derived from the usage history, so this member is a
+  // no-op there too (src/lib/db/repos/usage/reporting.js).
+  appendRequestLog: async () => {},
+  saveRequestDetail: async (detail) => { requestDetails.push(detail); },
+  saveRequestUsage: async (entry) => { usageEvents.push(entry); return true; },
+  updateProviderConnection: async (id, data) => {
+    const stored = connections.get(id);
+    if (!stored) return null;
+    const updated = { ...stored, ...data };
+    connections.set(id, updated);
+    return updated;
+  },
+  getSettings: async () => ({}),
+  // The app's resolver merges the stored settings into the compression view the
+  // core destructures. This suite never calls it and the app's settings schema
+  // is DB-bound, so the member returns the stored view unchanged.
+  resolveCompressionConfig: (settings = {}) => ({ ...settings }),
+});
+
+// The seam asserts only the members it calls. The contract's own validator
+// checks the whole runtime once, so this fixture cannot silently fall behind a
+// contract change.
+assertChatCoreRuntime(runtime);
 
 const REQUEST_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const FIELDS = {
@@ -62,22 +138,22 @@ describe("configuration", () => {
   it("disabled tracing leaves the timeline seam untouched", () => {
     otel.resetOtelForTests({});
     repo.startTrace.mockReturnValue("repo-id");
-    expect(timeline.startTrace(FIELDS, { requestId: REQUEST_ID })).toBe("repo-id");
+    expect(timeline.startTrace(FIELDS, { requestId: REQUEST_ID }, runtime)).toBe("repo-id");
     expect(repo.startTrace).toHaveBeenCalledWith(FIELDS);
-    timeline.startTrace(FIELDS);
+    timeline.startTrace(FIELDS, {}, runtime);
     repo.startTrace.mockReturnValue(null);
-    expect(timeline.startTrace(FIELDS)).toBeNull();
+    expect(timeline.startTrace(FIELDS, {}, runtime)).toBeNull();
   });
 });
 
 describe("routing spans", () => {
   it("exports one allowlisted span per attempt with TTFT, outcome and request-scoped trace id", async () => {
-    const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID });
+    const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID }, runtime);
     expect(id).toBeTruthy();
-    timeline.record(id, { type: "route", summary: "openai to openai" });
-    timeline.record(id, { type: "error", summary: "prompt says: my password is hunter2" });
-    timeline.record(id, { type: "sse_chunk", payload: { content: "secret answer" } });
-    timeline.finishTrace(id, { status: "error" });
+    timeline.record(id, { type: "route", summary: "openai to openai" }, runtime);
+    timeline.record(id, { type: "error", summary: "prompt says: my password is hunter2" }, runtime);
+    timeline.record(id, { type: "sse_chunk", payload: { content: "secret answer" } }, runtime);
+    timeline.finishTrace(id, { status: "error" }, runtime);
     await otel.flushOtel();
 
     const [call] = posted();
@@ -102,8 +178,8 @@ describe("routing spans", () => {
 
   it("fallback attempts of one request share the trace id but not the span id", async () => {
     for (const status of ["error", "ok"]) {
-      const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID });
-      timeline.finishTrace(id, { status });
+      const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID }, runtime);
+      timeline.finishTrace(id, { status }, runtime);
     }
     await otel.flushOtel();
     const spans = spansOf(posted()[0]);
@@ -114,20 +190,20 @@ describe("routing spans", () => {
   });
 
   it("OTel-only ids never reach the timeline repo and skip SSE framing", () => {
-    const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID });
-    const tap = timeline.attachClientFrameTap(id, "sse-lines");
+    const id = timeline.startTrace(FIELDS, { requestId: REQUEST_ID }, runtime);
+    const tap = timeline.attachClientFrameTap(id, "sse-lines", runtime);
     tap.onClientBytes(new TextEncoder().encode("data: {}\n\n"));
-    timeline.record(id, { type: "route" });
-    timeline.finishTrace(id, { status: "ok" });
+    timeline.record(id, { type: "route" }, runtime);
+    timeline.finishTrace(id, { status: "ok" }, runtime);
     expect(repo.record).not.toHaveBeenCalled();
     expect(repo.finishTrace).not.toHaveBeenCalled();
   });
 
   it("repo-backed ids still persist to the timeline", () => {
     repo.startTrace.mockReturnValue("repo-1");
-    const id = timeline.startTrace(FIELDS);
-    timeline.record(id, { type: "route" });
-    timeline.finishTrace(id, { status: "ok" });
+    const id = timeline.startTrace(FIELDS, {}, runtime);
+    timeline.record(id, { type: "route" }, runtime);
+    timeline.finishTrace(id, { status: "ok" }, runtime);
     expect(id).toBe("repo-1");
     expect(repo.record).toHaveBeenCalledWith("repo-1", { type: "route" });
     expect(repo.finishTrace).toHaveBeenCalledWith("repo-1", { status: "ok" });
@@ -185,7 +261,7 @@ describe("failure isolation and bounds", () => {
 
 describe("review fixes", () => {
   it("abandoned OTel-only ids are bounded by the active-span cap", () => {
-    for (let i = 0; i < 2100; i++) timeline.startTrace(FIELDS); // never finished (throw paths)
+    for (let i = 0; i < 2100; i++) timeline.startTrace(FIELDS, {}, runtime); // never finished (throw paths)
     expect(otel.getOtelStats().active).toBeLessThanOrEqual(2000);
   });
 

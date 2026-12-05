@@ -12,6 +12,14 @@
  * boundaries, then resolves ordinary, nested-OAuth and explicit-direct
  * bindings through the real resolver to prove the routing decision is
  * unchanged by the diagnostic.
+ *
+ * The resolver's strict-binding contract is what keeps a disabled pool safe.
+ * An explicit binding whose pool cannot be proven usable and non-strict fails
+ * closed with `source: "error"` and `reason: "proxy_pool_unavailable"`, never
+ * with a legacy proxy, an environment proxy or a direct connection. A pool the
+ * operator disabled therefore resolves to that mandatory error rather than to
+ * an unconfigured `source: "none"`, so this suite pins the error contract
+ * instead of the removed fail-open fallback.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -316,18 +324,41 @@ describe("POST /api/proxy-pools/[id]/test — routing after a failed diagnostic"
     expect(resolved.source).not.toBe("direct");
   });
 
-  it("leaves an operator-disabled pool unresolved after a successful diagnostic", async () => {
+  it("fails closed for an operator-disabled pool after a successful diagnostic", async () => {
     mocks.undiciFetch.mockResolvedValue(fakeResponse({ ok: true, status: 200, statusText: "OK" }));
 
     await postTest("pool-disabled");
 
+    // The diagnostic still leaves the administrative state and the health
+    // metadata exactly as the operator configured them.
+    const stored = mocks.pools.get("pool-disabled");
+    expect(stored.isActive).toBe(false);
+    expect(stored.testStatus).toBe("active");
+    expect(stored.lastTestedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(stored.lastError).toBeNull();
+
     const resolved = await resolveConnectionProxyConfig({ proxyPoolId: "pool-disabled" });
 
-    expect(resolved).toMatchObject({
-      source: "none",
+    // An explicit binding to a strict pool that the operator disabled cannot
+    // be proven non-strict, so it fails closed with a mandatory error. No
+    // legacy proxy, no environment proxy and no direct connection may take
+    // over from the unresolved binding.
+    expect(resolved).toEqual({
+      source: "error",
+      reason: "proxy_pool_unavailable",
+      proxyPoolId: "pool-disabled",
+      proxyPool: null,
       connectionProxyEnabled: false,
-      strictProxy: false,
+      connectionProxyUrl: "",
+      connectionNoProxy: "",
+      vercelRelayUrl: "",
+      relaySecret: "",
+      strictProxy: true,
+      disableEnvProxy: true,
     });
+    expect(resolved.source).not.toBe("legacy");
+    expect(resolved.source).not.toBe("none");
+    expect(resolved.source).not.toBe("direct");
   });
 
   it("keeps nested strict-pool OAuth routing strict and fail-closed", async () => {

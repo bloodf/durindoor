@@ -17,6 +17,7 @@ import { ModelSelectModal } from "@/shared/components";
 import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { filterActiveConnections } from "@/shared/utils/connectionStatus";
+import api from "@/shared/utils/api.js";
 
 // Parse "providerId/model" or just "providerId" → { providerId, model }
 import { isObject, isString } from "../../../../../../shared/utils/typeChecks.js";
@@ -115,25 +116,29 @@ export default function ComboDetailPage() {
     return true;
   };
 
-  // Raw writes on purpose: save and delete succeed on the status line alone and
-  // read a body only to explain a failure, so a success whose body never
-  // finishes still saves or leaves. The shared client would wait for that body.
+  // Writes go through the shared JSON client: save and delete resolve at the
+  // response headers, so a success whose body never finishes still saves or
+  // leaves. A refusal carries the parsed body and only its `error` field is
+  // shown; a malformed or null body falls back to the generic message, while a
+  // transport failure keeps its own message.
   const saveCombo = async (patch) => {
     try {
-      const res = await fetch(`/api/combos/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch)
+      // The client resolves at the response headers, so an accepted save never
+      // waits on a body that may never arrive.
+      await api.put(`/api/combos/${id}`, patch, {
+        skipSuccessBody: true,
+        parseEmptyJson: true,
+        jsonParseFallback: {},
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setSaveError(err?.error || "Failed to save");
-        return false;
-      }
       setSaveError("");
       return true;
-    } catch (err) {
-      setSaveError(err.message || "Failed to save");
+    } catch (error) {
+      // An HTTP refusal keeps its parsed body; a transport failure keeps its own message.
+      setSaveError(
+        error?.body !== undefined
+          ? (error.body?.error || "Failed to save")
+          : (error?.message || "Failed to save")
+      );
       return false;
     }
   };
@@ -193,14 +198,23 @@ export default function ComboDetailPage() {
   const handleDelete = async () => {
     setDeleteError("");
     try {
-      const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
-      if (res.ok) router.push(getListingHref(combo.kind));
-      else {
-        const error = await res.json().catch(() => ({}));
-        setDeleteError(error?.error || "Failed to delete combo");
-      }
+      // defaultHeaders:false keeps the delete bare, and the client resolves at the
+      // response headers, so an accepted delete navigates even when the unused
+      // success body never arrives.
+      await api.del(`/api/combos/${id}`, {
+        defaultHeaders: false,
+        skipSuccessBody: true,
+        parseEmptyJson: true,
+        jsonParseFallback: {},
+      });
+      router.push(getListingHref(combo.kind));
     } catch (error) {
-      setDeleteError(error.message || "Failed to delete combo");
+      // An HTTP refusal keeps its parsed body; a transport failure keeps its own message.
+      setDeleteError(
+        error?.body !== undefined
+          ? (error.body?.error || "Failed to delete combo")
+          : (error?.message || "Failed to delete combo")
+      );
     } finally {
       setShowDeleteConfirm(false);
     }

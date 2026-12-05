@@ -143,7 +143,15 @@ export function ConnectionForm({
             />
           )}
         </Field>
-        <div className="v5-segmented" aria-label="Authentication method">
+        {/* A bare div may not carry aria-label (axe's aria-prohibited-attr names
+            only roles that support author naming), so the segment declares the
+            group role. The visible label and the aria-pressed toggles are
+            unchanged; only the grouping semantics are repaired. */}
+        <div
+          className="v5-segmented"
+          role="group"
+          aria-label="Authentication method"
+        >
           <button
             type="button"
             aria-pressed={method === "key"}

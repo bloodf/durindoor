@@ -136,7 +136,8 @@ beforeAll(async () => {
   }
   metrics = await import("../../open-sse/services/operationalMetrics.js");
   correlation = await import("../../src/sse/utils/requestCorrelation.js");
-  storage = await import("../../open-sse/services/localFilesBatches.js");
+  // The app adapter the routes bind: same core registry, DATA_DIR resolved per call.
+  storage = await import("../../src/sse/services/localFilesBatches.js");
 });
 
 beforeEach(() => {

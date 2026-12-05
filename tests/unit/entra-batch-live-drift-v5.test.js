@@ -59,8 +59,10 @@ const { verifyEntraAccessToken } = await import("../../src/lib/entra/verifyToken
 const { resolveResourceOwner } = await import("../../src/sse/services/resourceOwnership.js");
 const { batchRuntime } = await import("../../src/sse/services/batchRuntime.js");
 const { makeDefaultExecutor } = await import("../../open-sse/handlers/localBatchExecutor.js");
+// The app adapter the v1 files/batches routes bind: same core registry, and the
+// DATA_DIR resolver evaluated per storage access, including the deferred runner.
 const { uploadFile, createOpenAIBatch, getBatch, getBatchOutputText, _waitForBatch, _resetBatches } =
-  await import("../../open-sse/services/localFilesBatches.js");
+  await import("../../src/sse/services/localFilesBatches.js");
 await import("../../src/sse/handlers/chat.js");
 const { __setOriginalFetchForTesting } = await import("../../open-sse/utils/proxyFetch.js");
 

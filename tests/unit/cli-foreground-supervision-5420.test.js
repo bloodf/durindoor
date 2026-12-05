@@ -10,6 +10,9 @@ const source = fs.readFileSync(new URL("../../cli/cli.js", import.meta.url), "ut
 const policySource = fs.readFileSync(new URL("../../cli/src/lib/foregroundSupervision.js", import.meta.url), "utf8");
 const scannerSource = fs.readFileSync(new URL("../../cli/src/lib/processScan.js", import.meta.url), "utf8");
 const handoffSource = fs.readFileSync(new URL("../../cli/src/cli/workerExit.js", import.meta.url), "utf8");
+// The real launcher modules cli.js wires; evaluated in the same VM sandbox.
+const launcherSources = Object.fromEntries(["launcherArgs", "launcherSpinner", "launcherEnvironment", "launcherUpdateCheck"]
+  .map(name => [`./src/cli/${name}`, fs.readFileSync(new URL(`../../cli/src/cli/${name}.js`, import.meta.url), "utf8")]));
 async function flush() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
 function boot({ platform = "linux", args = ["--foreground"], stale = false,
   cleanup = true, owned = true, identity = true, spawnThrows = false, portFree = true } = {}) {
@@ -87,6 +90,8 @@ function boot({ platform = "linux", args = ["--foreground"], stale = false,
   scan = vi.fn(options => { effects.push(["scan"]); return scanner.collectAppPids(options); });
   const policy = evaluate(policySource, name => { throw new Error(`Unexpected policy require ${name}`); });
   const handoff = evaluate(handoffSource, () => { throw new Error("Unexpected handoff dependency"); });
+  const launcherModules = Object.fromEntries(Object.entries(launcherSources)
+    .map(([name, body]) => [name, evaluate(body, dep => { throw new Error(`Unexpected launcher dependency ${dep}`); })]));
   const ui = vi.fn(() => { throw new Error("UI forbidden"); });
   const files = { existsSync: vi.fn(file => file.endsWith("custom-server.js") ||
     (state.stale && (file.endsWith(".mitm.pid") || file.endsWith("redirect.json")))) };
@@ -103,6 +108,7 @@ function boot({ platform = "linux", args = ["--foreground"], stale = false,
     "./src/cli/utils/launcherProcess": { canBindLauncherPort: async () => portFree },
     "./src/lib/processScan": { collectAppPids: scan, killAppPids: ui, portOccupantToKill: ui },
     "./src/cli/workerExit": handoff, "./src/lib/foregroundSupervision": policy,
+    ...launcherModules,
     "./hooks/sqliteRuntime": { ensureSqliteRuntime: vi.fn(), buildEnvWithRuntime: env => env },
     "./hooks/nodeFlags": { buildNodeArgs: entry => [entry] }, "./hooks/killByPidFile": { killByPidFile: ui },
     "/mock/durindoor/cli/app/src/shared/constants/processExitCodes.js": { INTENTIONAL_HANDOFF_EXIT_CODE: 75 },

@@ -23,6 +23,8 @@ function startup(args, isTTY = false, env = {}) {
       if (name === "./hooks/sqliteRuntime") return { ensureSqliteRuntime: sqlite };
       if (name === "./hooks/trayRuntime") return { ensureTrayRuntime: tray };
       if (name === "./src/cli/appDataDir") return { getAppDataDir: () => "/private/data" };
+      // The real launcher modules the entrypoint wires; their effects stay on this context's ports.
+      if (/^\.\/src\/cli\/launcher(Args|Spinner|Environment|UpdateCheck)$/.test(name)) return require(`../../cli/${name}.js`);
       if (name.startsWith("./")) return {};
       // No app bundle: main() stops at the server check, after parsing and runtime preparation.
       if (name === "fs") return { ...fs, existsSync: (file) => !file.endsWith("custom-server.js") && fs.existsSync(file) };

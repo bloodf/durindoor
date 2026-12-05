@@ -89,9 +89,10 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
   };
 
   /**
-   * Trust, start and stop stay on raw fetch. Success is decided by status alone, and a rejected
-   * response gives the fixed label for an unreadable body but surfaces an error for JSON null.
-   * The shared client's mutation verbs report both of those as `error.body === null`.
+   * Trust, start and stop go through the shared client and keep a status-only success contract: an
+   * accepted response body is never read. A rejected body that cannot be parsed reads as `{}` and
+   * shows the fixed label, while a rejected JSON null stays null and surfaces the resulting error.
+   * Only HTTP rejections are read as server replies; network and abort errors show their own message.
    */
   const doAction = async (action, password, forceKillPort443 = false) => {
     if (actionLock.current) return;
@@ -99,35 +100,28 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
     setLoading(true);
     setActionError(null);
     try {
-      let res;
-      if (action === "trust-cert") {
-        res = await fetch("/api/cli-tools/antigravity-mitm", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "trust-cert", sudoPassword: password }),
-        });
-      } else if (action === "start") {
-        const keyToUse = selectedApiKey?.trim()
-          || (!cloudEnabled ? "sk_durindoor" : null);
-        res = await fetch("/api/cli-tools/antigravity-mitm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const options = { skipSuccessBody: true, jsonParseFallback: {} };
+      try {
+        if (action === "trust-cert") {
+          await api.patch("/api/cli-tools/antigravity-mitm", { action: "trust-cert", sudoPassword: password }, options);
+        } else if (action === "start") {
+          const keyToUse = selectedApiKey?.trim()
+            || (!cloudEnabled ? "sk_durindoor" : null);
+          await api.post("/api/cli-tools/antigravity-mitm", {
             apiKey: keyToUse,
             sudoPassword: password,
             mitmRouterBaseUrl: mitmRouterBaseUrl.trim() || DEFAULT_MITM_ROUTER_BASE,
             forceKillPort443,
-          }),
-        });
-      } else {
-        res = await fetch("/api/cli-tools/antigravity-mitm", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sudoPassword: password }),
-        });
-      }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+          }, options);
+        } else {
+          await api.del("/api/cli-tools/antigravity-mitm", {
+            ...options,
+            body: JSON.stringify({ sudoPassword: password }),
+          });
+        }
+      } catch (error) {
+        if (error?.status === undefined) throw error;
+        const data = error.body;
         if (data.code === "PORT_443_BUSY" && data.portOwner) {
           setShowPasswordModal(false);
           setPort443Conflict({ owner: data.portOwner, password });

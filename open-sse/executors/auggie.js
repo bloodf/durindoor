@@ -7,7 +7,7 @@ import { bindsConnectionRoute, createExecutorSender, requestAbortError } from ".
 import { settleProviderAttemptDispatch, transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { buildErrorBody, errorResponse } from "../utils/error.js";
 import auggieRegistry from "../providers/registry/auggie.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 const AUGGIE_URL = "auggie://cli/stdio";
 const MODEL_ALLOWLIST = new Set((auggieRegistry.models || []).map((model) => model.id));

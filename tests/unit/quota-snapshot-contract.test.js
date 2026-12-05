@@ -6,7 +6,9 @@ import {
   normalizeQuotaSnapshot,
   quotaIdentityKey,
   canonicalizeQuotaNow,
-} from "../../src/shared/utils/quotaSnapshot.js";
+} from "../../open-sse/services/quota/snapshot.js";
+import * as core from "../../open-sse/services/quota/snapshot.js";
+import * as facade from "../../src/shared/utils/quotaSnapshot.js";
 
 function makeSnapshot(overrides = {}) {
   return {
@@ -42,6 +44,28 @@ function makeSnapshot(overrides = {}) {
     },
   };
 }
+
+describe("app compatibility facade", () => {
+  it("re-exports every core binding by identity", () => {
+    expect(Object.keys(facade).sort()).toEqual([
+      "QuotaSnapshotValidationError",
+      "canonicalizeQuotaNow",
+      "isQuotaSnapshotFresh",
+      "normalizeQuotaFetchState",
+      "normalizeQuotaIdentifier",
+      "normalizeQuotaIdentity",
+      "normalizeQuotaSnapshot",
+      "normalizeQuotaSourceId",
+      "quotaIdentityKey",
+    ]);
+    expect(Object.keys(core).sort()).toEqual(Object.keys(facade).sort());
+    for (const name of Object.keys(core)) expect(facade[name]).toBe(core[name]);
+  });
+
+  it("throws the core error class through the app path", () => {
+    expect(() => facade.normalizeQuotaSnapshot(null)).toThrow(core.QuotaSnapshotValidationError);
+  });
+});
 
 describe("provider quota snapshot contract", () => {
   it("canonicalizes identity defaults, UTC timestamps, metadata, and explicit zeroes", () => {

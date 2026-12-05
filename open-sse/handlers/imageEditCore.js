@@ -2,7 +2,7 @@ import { createErrorResult, parseUpstreamError } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
 import { headerOnlyCancel, mediaAccounting, returnedImageUnits } from "./mediaAccounting.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";

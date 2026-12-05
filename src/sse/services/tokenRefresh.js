@@ -52,10 +52,42 @@ import {
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 
+// ─── App refresh runtime (core callback boundary) ─────────────────────────────
+// open-sse refresh code never imports app persistence or app OAuth services.
+// This adapter owns them and is injected as `options.runtime`; each module is
+// loaded lazily on first use so importing this file stays side-effect free.
+//
+// The frozen binding is exported so every app caller of the core refresh
+// entrypoints — the proactive path below, and the provider-test validation in
+// src/app/api/providers/[id]/test/testUtils.js — passes the same authoritative
+// `runtimeOptions` object instead of reaching core with no callbacks at all.
+let xaiServiceSingleton = null;
+export const refreshRuntime = Object.freeze({
+  // Transactional lease protocol: claim, dispatch once, commit or fence.
+  async exchangeAntigravityRefresh(args) {
+    const { exchangeAntigravityRefresh } = await import("../../lib/antigravity/refreshProtocol.js");
+    return exchangeAntigravityRefresh(args);
+  },
+  // Durable claim recorded before a persisted Codex grant is spent.
+  async claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint) {
+    const { claimCodexRefreshAttempt } = await import("../../lib/db/repos/connectionsRepo.js");
+    return claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint);
+  },
+  // Returns the raw XaiService token fields unchanged; core maps them.
+  async refreshXaiAccessToken(refreshToken, proxyOptions) {
+    if (!xaiServiceSingleton) {
+      const { XaiService } = await import("../../lib/oauth/services/xai.js");
+      xaiServiceSingleton = new XaiService();
+    }
+    return xaiServiceSingleton.refreshAccessToken(refreshToken, proxyOptions);
+  }
+});
+export const runtimeOptions = Object.freeze({ runtime: refreshRuntime });
+
 // ─── Re-exports wrapped with local logger ─────────────────────────────────────
 
 export const refreshAccessToken = (provider, refreshToken, credentials, proxyOptions = null) =>
-_refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions);
+_refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions, runtimeOptions);
 
 export const refreshClaudeOAuthToken = (refreshToken, proxyOptions = null) =>
 _refreshClaudeOAuthToken(refreshToken, log, proxyOptions);
@@ -67,7 +99,7 @@ export const refreshQwenToken = (refreshToken, proxyOptions = null) =>
 _refreshQwenToken(refreshToken, log, proxyOptions);
 
 export const refreshCodexToken = (refreshToken, proxyOptions = null) =>
-_refreshCodexToken(refreshToken, log, proxyOptions);
+_refreshCodexToken(refreshToken, log, proxyOptions, null, null, runtimeOptions);
 
 export const refreshIflowToken = (refreshToken, proxyOptions = null) =>
 _refreshIflowToken(refreshToken, log, proxyOptions);
@@ -82,10 +114,10 @@ export const refreshKiroToken = (refreshToken, providerSpecificData, proxyOption
 _refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions);
 
 export const getAccessToken = (provider, credentials, proxyOptions = null) =>
-_getAccessToken(provider, credentials, log, proxyOptions);
+_getAccessToken(provider, credentials, log, proxyOptions, runtimeOptions);
 
 export const refreshTokenByProvider = (provider, credentials, proxyOptions = null) =>
-_refreshTokenByProvider(provider, credentials, log, proxyOptions);
+_refreshTokenByProvider(provider, credentials, log, proxyOptions, runtimeOptions);
 
 export const shouldRefreshCredentials = (provider, credentials) =>
 _shouldRefreshCredentials(provider, credentials);
@@ -407,8 +439,11 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
       // Observe (never take) the rotation lane that refreshProviderCredentials
       // serializes on, so request callers waiting on this flight arm their
       // deadline from lane acquisition, not from queue entry.
+      // `runtimeOptions` is this adapter's authoritative callback binding: the
+      // manager forwards it unchanged to core, so the Antigravity lease, Codex
+      // claim and xAI exchange callbacks are reachable on the proactive path.
       const newCreds = await observeRefreshLane(onLaneAcquired, () =>
-      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions));
+      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions, runtimeOptions));
 
       // Background force-refresh used to drop unrecoverable results silently,
       // leaving the row "active" after refresh_token_reused / invalid_grant

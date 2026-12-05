@@ -30,17 +30,23 @@ export default function MediaProviderDetailPage() {
   const handleDeleteCustom = async () => {
     setDeleteError("");
     try {
-      // Kept on fetch: success navigates at the response headers without reading the unused body.
-      // A rejection shows only the parsed body's `error` field; malformed/null bodies use the fallback.
-      const res = await fetch(`/api/provider-nodes/${id}`, { method: "DELETE" });
-      if (res.ok) {
-        router.push(`/dashboard/media-providers/${kind}`);
-      } else {
-        const error = await res.json().catch(() => ({}));
-        setDeleteError(error?.error || "Failed to delete custom embedding node");
-      }
+      // The shared client resolves at the response headers, so an accepted delete navigates
+      // even when the unused success body never arrives. A refusal carries the parsed body:
+      // only its `error` field is shown; malformed/null bodies fall back to the generic message.
+      await api.del(`/api/provider-nodes/${id}`, {
+        defaultHeaders: false,
+        skipSuccessBody: true,
+        parseEmptyJson: true,
+        jsonParseFallback: {},
+      });
+      router.push(`/dashboard/media-providers/${kind}`);
     } catch (error) {
-      setDeleteError(error.message || "Failed to delete custom embedding node");
+      // An HTTP refusal keeps its parsed body; a transport failure keeps its own message.
+      setDeleteError(
+        error?.body !== undefined
+          ? (error.body?.error || "Failed to delete custom embedding node")
+          : (error?.message || "Failed to delete custom embedding node")
+      );
     } finally {
       setShowDeleteConfirm(false);
     }

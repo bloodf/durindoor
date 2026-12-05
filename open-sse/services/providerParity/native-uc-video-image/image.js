@@ -28,7 +28,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { UC_IMAGE_MODELS, UC_IMAGE_N_MAX, UC_IMAGE_TIMEOUT_MS, UC_IMAGE_URL, UC_PROVIDER_ID, ucImageModel } from "./config.js";
 import {
   boundedFetch, provenUnsent, readJsonObject, redirectState, refusedAnswer, ucJsonHeaders, ucPublicUrl, ucSecrets, ucToken,

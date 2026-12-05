@@ -29,7 +29,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   OPENROUTER_CONTENT_TIMEOUT_MS, OPENROUTER_JOB_TIMEOUT_MS, OPENROUTER_MAX_POLL_INTERVAL_MS, OPENROUTER_MAX_POLL_RETRIES,
   OPENROUTER_MAX_POLLS, OPENROUTER_MAX_RETRY_DELAY_MS, OPENROUTER_MAX_VIDEO_BYTES, OPENROUTER_MIN_POLL_INTERVAL_MS,

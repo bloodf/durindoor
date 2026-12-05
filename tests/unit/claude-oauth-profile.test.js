@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { claudeProfileFields, fetchClaudeProfile } from "../../src/lib/oauth/providerHelpers.js";
+import { claudeProfileFields, fetchClaudeProfile } from "../../open-sse/services/oauthProfiles.js";
 import { claudePlanName } from "../../open-sse/services/usage/claude.js";
 import { sanitizeProviderConnectionForClient } from "../../src/lib/providers/sanitizeProviderConnectionForClient.js";
 

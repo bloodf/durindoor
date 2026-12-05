@@ -4,7 +4,7 @@ import { cancelDiscardedResponse } from "./sendRequest.js";
 import { errorResponse } from "../utils/error.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 import { readBodyWithTimeout } from "../utils/bodyTimeout.js";
 import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";

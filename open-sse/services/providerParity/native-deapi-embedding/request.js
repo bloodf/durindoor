@@ -1,7 +1,7 @@
 // deAPI embeddings request validation and body construction (#2034). Every
 // unsupported input is refused here, before anything billable is sent. See
 // ./config.js for source attribution.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_ENCODING_FORMATS, DEAPI_MAX_INPUT_CHARS, DEAPI_MAX_INPUT_ITEMS, deapiEmbeddingModel,
 } from "./config.js";

@@ -42,6 +42,7 @@ import { getGrokCliUsage } from "./usage/grok-cli.js";
 import { getXiaomiMimoUsage } from "./usage/xiaomi-mimo.js";
 import { getSensenovaUsage } from "./usage/sensenova.js";
 import { getTokenRouterUsage } from "./usage/tokenrouterQuotaAdapter.js";
+import { isRecord } from "../utils/typeChecks.js";
 
 /**
  * Get usage data for a provider connection
@@ -80,7 +81,7 @@ const USAGE_HANDLERS = {
   cursor: (c) => getCursorUsage(c.accessToken, c.providerSpecificData, c.proxyOptions),
   gemini: () => fetchGeminiApiKeyQuota(),
   xai: async (c) => {
-    const local = await getXaiUsage(c.connectionId);
+    const local = await getXaiUsage(c.connectionId, { getUsageHistory: c.runtime.getUsageHistory });
     const snapshot = c.authType === "oauth" && c.accessToken ?
       await fetchXaiOAuthAccount({ connection: c.connection, proxyOptions: c.proxyOptions }) :
       await fetchXaiQuota({ connection: c.connection, proxyOptions: c.proxyOptions });
@@ -95,7 +96,9 @@ const USAGE_HANDLERS = {
   commandcode: (c) => getCommandCodeUsage(c.apiKey, c.proxyOptions),
   "opencode-go": (c) => getOpenCodeGoUsage(c.apiKey, c.proxyOptions),
   "xiaomi-mimo": (c) => getXiaomiMimoUsage(c.apiKey || c.accessToken, c.providerSpecificData, c.proxyOptions),
-  sensenova: (c) => getSensenovaUsage(c.connection, c.proxyOptions),
+  // The app runtime supplies its one stable, persistence-bound instance; the
+  // module fallback has no persistence and fails a refresh closed.
+  sensenova: (c) => (c.runtime.getSensenovaUsage ?? getSensenovaUsage)(c.connection, c.proxyOptions),
   // The adapter reports a partial read (wallet down, more than 100 keys) as a
   // message beside real quota rows. The dashboard replaces the whole table when
   // `message` is set, so a notice that accompanies rows travels as `notice`.
@@ -107,6 +110,22 @@ const USAGE_HANDLERS = {
   }
 };
 
+/**
+ * Usage runtime (callback boundary, #2255/#2314). open-sse never imports app
+ * storage; the app binds these in src/sse/services/usage.js and passes them as
+ * `options.runtime`. Every member is optional: without it the xAI view reports
+ * an empty local window and SenseNova uses an unbound reader.
+ *
+ * @typedef {object} UsageRuntime
+ * @property {(filter: { provider: string, connectionId: string, startDate: Date }) => Promise<object[]>} [getUsageHistory]
+ * @property {(connection: object, proxyOptions?: object|null) => Promise<object>} [getSensenovaUsage]
+ */
+
+/**
+ * @param {object} connection
+ * @param {object|null} [proxyOptions]
+ * @param {{ force?: boolean, runtime?: UsageRuntime }} [options]
+ */
 export async function getUsageForProvider(connection, proxyOptions = null, options = {}) {
   const { provider, accessToken, apiKey, authType = "oauth", providerSpecificData, projectId, idToken, id: connectionId } = connection;
   const providerDataWithProjectId = {
@@ -116,5 +135,6 @@ export async function getUsageForProvider(connection, proxyOptions = null, optio
 
   const handler = USAGE_HANDLERS[provider];
   if (!handler) return { message: `Usage API not implemented for ${provider}` };
-  return await handler({ connection, provider, accessToken, apiKey, authType, providerSpecificData, providerDataWithProjectId, proxyOptions, connectionId, idToken, force: options.force === true });
+  const runtime = isRecord(options?.runtime) ? options.runtime : {};
+  return await handler({ connection, provider, accessToken, apiKey, authType, providerSpecificData, providerDataWithProjectId, proxyOptions, connectionId, idToken, force: options?.force === true, runtime });
 }

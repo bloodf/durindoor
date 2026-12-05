@@ -16,8 +16,8 @@ import {
 import {
   buildNextAuthSessionCookie,
   mergeRefreshedCookie,
-} from "../../src/lib/providers/webCookieAuth.js";
-import { isBoolean, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+} from "./webCookieAuth.js";
+import { isBoolean, isNumber, isObject, isString } from "./typeChecks.js";
 
 const CHATGPT_WEB_PAGE_URL = "https://chatgpt.com/?temporary-chat=true";
 const MAX_PROMPT_BYTES = 4 * 1024 * 1024;

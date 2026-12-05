@@ -1,4 +1,4 @@
-import { isFunction, isRecord } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord } from "../../utils/typeChecks.js";
 import { gateStep } from "./fidelityGate.js";
 
 /**

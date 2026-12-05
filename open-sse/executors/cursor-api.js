@@ -23,7 +23,7 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
 import { resolveCursorModels } from "../services/catalogs/cursorModels.js";
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 export const CURSOR_API_BASE_URL = "https://api2.cursor.sh";
 export const CURSOR_API_KEY_PREFIXES = Object.freeze(["crsr_", "grok_"]);

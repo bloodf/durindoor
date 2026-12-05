@@ -20,7 +20,7 @@
 //    connection unchanged.
 //
 // Ported from OmniRoute at c71f0065a7efe9230ec23b96a12253b050c4d7ad (MIT).
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { LMARENA_AUTH_COOKIE, LMARENA_IMAGE_BASE_URL } from "./config.js";
 
 /** Why the source wire is not a native Arena image contract (evidence, source line by line). */

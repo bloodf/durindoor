@@ -28,7 +28,7 @@ import { isQuotaDispatchUnavailable } from "../../services/quota/dispatch.js";
 import { raceCallerAbort } from "../../executors/base.js";
 import { classifyQuotaTerminalReason } from "../../utils/quotaTerminalReason.js";
 import { parseUpstreamError, formatProviderError, sanitizeErrorMessage } from "../../utils/error.js";
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 import { buildRequestDetail, extractRequestConfig } from "./requestDetail.js";
 import { validateExecutorResult } from "./executorResultGuard.js";
 import { isAnthropicThinkingSignatureError, stripAllThinkingForSignatureRecovery, stripHistoricalThinkingForSignatureRecovery } from "./thinkingSignatureRecovery.js";
@@ -180,6 +180,7 @@ export async function dispatchProviderRequest({
         clientTool,
         signal: providerSignal,
         log,
+        runtime,
         proxyOptions,
         requestContext,
         attemptStartedAt: initialAttempt,
@@ -481,7 +482,10 @@ export async function dispatchProviderRequest({
       const refreshOperation = isFunction(refreshCredentials)
         ? refreshCredentials({ signal: providerSignal, force: true })
         : (async () => {
-          const refreshed = await executor.refreshCredentials(credentials, log, proxyOptions);
+          // Executor fallback only: the host's frozen refresh runtime reaches the
+          // core refresh callbacks (Codex claim, xAI exchange). Absent, they
+          // stay unreachable and the refresh fails closed.
+          const refreshed = await executor.refreshCredentials(credentials, log, proxyOptions, { runtime: runtime.refreshRuntime });
           if (refreshed?.accessToken || refreshed?.copilotToken) {
             if (!providerSignal?.aborted) Object.assign(credentials, refreshed);
             if (onCredentialsRefreshed) {

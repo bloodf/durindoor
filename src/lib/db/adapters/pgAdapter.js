@@ -293,29 +293,46 @@ async function createSyncAdapter(connStr) {
     bridge.exec(rewritten);
   }
 
+  // Balanced-depth invariant: every scope that increments txDepth decrements it
+  // exactly once on every exit (success, throw, thenable rejection, commit
+  // failure), and only the outer scope (nested === false) issues BEGIN and then
+  // exactly one of COMMIT or ROLLBACK. Rollback follows a failed COMMIT once, as
+  // best-effort cleanup; the original error is always the one rethrown.
+  // A depth that drifts below zero would make the next nested call issue its
+  // own BEGIN; one left above zero would silently skip the next outer BEGIN.
   function transaction(fn) {
     const nested = txDepth > 0;
     if (!nested) bridge.begin();
     txDepth += 1;
+    let result;
+    let failed = false;
+    let error;
     try {
-      const result = fn();
+      result = fn();
       if (result && isFunction(result.then)) {
-        txDepth -= 1;
-        if (!nested) {
-          try { bridge.rollback(); } catch { /* noop */ }
-        }
-        throw new Error("[DB][pg] transaction callback must be synchronous");
+        failed = true;
+        error = new Error("[DB][pg] transaction callback must be synchronous");
       }
-      txDepth -= 1;
-      if (!nested) bridge.commit();
-      return result;
     } catch (e) {
+      failed = true;
+      error = e;
+    } finally {
       txDepth -= 1;
-      if (!nested) {
-        try { bridge.rollback(); } catch { /* noop */ }
-      }
-      throw e;
     }
+    if (nested) {
+      if (failed) throw error;
+      return result;
+    }
+    if (!failed) {
+      try {
+        bridge.commit();
+        return result;
+      } catch (e) {
+        error = e;
+      }
+    }
+    try { bridge.rollback(); } catch { /* noop */ }
+    throw error;
   }
 
   return Object.freeze({

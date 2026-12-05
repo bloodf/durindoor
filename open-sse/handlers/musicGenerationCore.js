@@ -5,7 +5,7 @@ import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 import { mediaAccounting } from "./mediaAccounting.js";
 import { createSseFrameReader } from "../utils/sseFrames.js";
 import { createMediaRegistry, lookupMediaAdapter } from "./mediaRegistry.js";

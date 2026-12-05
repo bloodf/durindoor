@@ -20,7 +20,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   XAI_DONE_STATUSES, XAI_FAILED_STATUSES, XAI_JOB_TIMEOUT_MS, XAI_MAX_POLLS, XAI_MAX_POLL_RETRIES,
   XAI_MAX_RESPONSE_BYTES, XAI_MAX_RETRY_DELAY_MS, XAI_PENDING_STATUSES, XAI_POLL_INTERVAL_MS, XAI_PROVIDER_ID,

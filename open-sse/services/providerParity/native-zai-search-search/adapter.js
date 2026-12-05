@@ -2,7 +2,7 @@
 // open-sse/handlers/search.ts `zaiSearchExecute` / `unwrapZaiContent` / `tryZaiMCPProvider`.
 // The source drives @modelcontextprotocol/sdk over Streamable HTTP; this module
 // holds the pure JSON-RPC envelopes, input validation and result normalization.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { extractCompleteSseFrames, parseSseFrame } from "../../../utils/sseFrames.js";
 import {
   searchConfig, ZAI_SEARCH_ID, ZAI_SEARCH_TOOL, MCP_CLIENT_INFO, MCP_PROTOCOL_VERSION,

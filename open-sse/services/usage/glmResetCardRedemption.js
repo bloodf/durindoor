@@ -1,6 +1,6 @@
 import { fetchReadWithTimeout } from "./shared.js";
 import { GlmResetCardsError } from "./glmResetCards.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 /**
  * Consume exactly one freshly validated card (frozen decolua/9router #5269).

@@ -2,12 +2,17 @@
 // the unsafe key-export unit). Resolve persisted policy once per combo request
 // so a just-saved allow-list takes effect immediately. Empty / null means
 // unrestricted.
-
-import { getComboByName } from "@/lib/localDb";
-import { isString } from "../utils/typeChecks.js";
+//
+// Callback boundary (#2255/#2314): this core module never imports the app
+// database. The app wrapper (src/sse/services/combo.js) binds its own
+// `getComboByName` per call. The lookup is passed as a call argument only: it
+// is never stored in a registry, credentials, or any serialized payload, and
+// there is no fallback lookup when it is missing.
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 /**
- * Resolve a combo's routing policy by canonical name. Returns the
+ * Resolve a combo's routing policy by canonical name through the injected
+ * `getComboByName(name)` lookup. Returns the
  * `{ id, name, allowedConnectionIds }` triple, or `null` if no combo
  * with that name exists. Empty `allowedConnectionIds` arrays are
  * surfaced as `null` so callers retain current unrestricted behavior.
@@ -17,9 +22,16 @@ import { isString } from "../utils/typeChecks.js";
  * selector accepts `allowedConnectionIds` and intersects it with its
  * existing eligible connection set.
  */
-export async function getComboRoutingPolicy(name) {
+export async function getComboRoutingPolicy(name, { getComboByName } = {}) {
+  // An invalid name never reaches the lookup (no DB round trip, no throw).
   if (!isString(name) || name.length === 0) return null;
-  // A failed policy lookup must not silently enable payload logging.
+  // Fail closed: without an injected lookup the policy (allow-list, noLog) is
+  // unknown, so the combo request must not proceed as unrestricted.
+  if (!isFunction(getComboByName)) {
+    throw new TypeError("getComboRoutingPolicy requires an injected getComboByName lookup");
+  }
+  // A failed policy lookup must not silently enable payload logging, so a
+  // lookup error propagates to the caller instead of returning null.
   const combo = await getComboByName(name);
   if (!combo) return null;
   const hasIds = Array.isArray(combo.allowedConnectionIds) && combo.allowedConnectionIds.length > 0;

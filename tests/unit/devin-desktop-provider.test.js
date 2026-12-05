@@ -25,7 +25,7 @@ const TOKEN_B = "devin-session-token$synthetic-account-b-0002";
 const TOKEN_REVOKED = "devin-session-token$synthetic-revoked-0003";
 const MODEL = "devin-desktop/swe-1-7";
 
-let root, db, routes, handleChat, mod, oauth, provider, profile;
+let root, db, routes, handleChat, mod, oauth, config, provider, profile;
 const wire = { calls: [], authStatus: null, chatStatus: null, trailerError: null, models: null };
 
 // ---- synthetic wire (independent of the module under test) ----
@@ -107,6 +107,7 @@ beforeEach(async () => {
   routes = { models: await import("../../src/app/api/v1/models/route.js"), messages: await import("../../src/app/api/v1/messages/route.js") };
   mod = await import("../../open-sse/executors/devin-desktop.js");
   oauth = await import("../../src/lib/oauth/services/devin-desktop.js");
+  ({ DEVIN_DESKTOP_CONFIG: config } = await import("../../open-sse/config/devinDesktop.js"));
   ({ default: provider, DEVIN_DESKTOP_CREDENTIAL_PROFILE: profile } = await import("../../open-sse/providers/registry/devin-desktop.js"));
   ({ handleChat } = await import("../../src/sse/handlers/chat.js"));
 }, 60000);
@@ -150,29 +151,35 @@ describe("Devin Desktop provider module", () => {
 });
 
 describe("Devin Desktop sign-in and refresh", () => {
+  it("shares the frozen core protocol config with the app sign-in service", () => {
+    expect(oauth.DEVIN_DESKTOP_CONFIG).toBe(config);
+    expect(oauth.devinDesktopOAuth.config).toBe(config);
+    expect(Object.isFrozen(config)).toBe(true);
+  });
+
   it("builds the CLI-login PKCE URL with a 96-byte verifier and the fixed loopback redirect", async () => {
     const { generatePKCE } = await import("../../src/lib/oauth/utils/pkce.js");
     const { codeVerifier, codeChallenge, state } = generatePKCE(oauth.devinDesktopOAuth.pkceVerifierBytes);
     expect(codeVerifier).toHaveLength(128);
-    const redirect = `http://${oauth.DEVIN_DESKTOP_CONFIG.callbackHost}:${oauth.DEVIN_DESKTOP_CONFIG.callbackPort}${oauth.DEVIN_DESKTOP_CONFIG.callbackPath}`;
-    const url = new URL(oauth.devinDesktopOAuth.buildAuthUrl(oauth.DEVIN_DESKTOP_CONFIG, redirect, state, codeChallenge));
+    const redirect = `http://${config.callbackHost}:${config.callbackPort}${config.callbackPath}`;
+    const url = new URL(oauth.devinDesktopOAuth.buildAuthUrl(config, redirect, state, codeChallenge));
     expect(`${url.origin}${url.pathname}`).toBe("https://app.devin.ai/auth/cli/continue");
     expect(Object.fromEntries(url.searchParams)).toEqual({ redirect_uri: "http://127.0.0.1:59653/callback", state, prompt: "select_account", code_challenge: codeChallenge, code_challenge_method: "S256" });
   });
 
   it("exchanges the code for one prefixed session token, tags the browser method and never invents a refresh token", async () => {
-    const result = await oauth.devinDesktopOAuth.exchangeToken(oauth.DEVIN_DESKTOP_CONFIG, "code-123", "ignored", "verifier-xyz", "state-1");
+    const result = await oauth.devinDesktopOAuth.exchangeToken(config, "code-123", "ignored", "verifier-xyz", "state-1");
     expect(wire.calls[0]).toMatchObject({ url: TOKEN_URL, json: { code: "code-123", code_verifier: "verifier-xyz" } });
     expect(result).toEqual({ accessToken: "devin-session-token$synthetic-minted-session-0004", authMethod: "browser" });
     expect(oauth.devinDesktopOAuth.mapTokens(result)).toEqual({ accessToken: result.accessToken, refreshToken: null, expiresIn: null, providerSpecificData: { authMethod: "browser" } });
     expect(oauth.devinDesktopOAuth.mapTokens({ accessToken: "pasted" })).not.toHaveProperty("providerSpecificData");
 
     wire.tokenBody = { token: "devin-session-token$already-prefixed-0005" };
-    expect((await oauth.devinDesktopOAuth.exchangeToken(oauth.DEVIN_DESKTOP_CONFIG, "c", "", "v")).accessToken).toBe("devin-session-token$already-prefixed-0005");
+    expect((await oauth.devinDesktopOAuth.exchangeToken(config, "c", "", "v")).accessToken).toBe("devin-session-token$already-prefixed-0005");
   });
 
   it("accepts a pasted callback URL only when its state matches, and reports failures by status alone", async () => {
-    const cfg = oauth.DEVIN_DESKTOP_CONFIG;
+    const cfg = config;
     await oauth.devinDesktopOAuth.exchangeToken(cfg, "http://127.0.0.1:59653/callback?code=from-url&state=s1", "", "v", "s1");
     expect(wire.calls.at(-1).json.code).toBe("from-url");
     await expect(oauth.devinDesktopOAuth.exchangeToken(cfg, "http://127.0.0.1:59653/callback?code=x&state=other", "", "v", "s1")).rejects.toThrow("state mismatch");

@@ -36,7 +36,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GLADIA_API_ORIGIN, GLADIA_AUTH_HEADER, GLADIA_MAX_AUDIO_URL_LENGTH, GLADIA_MAX_RESULT_BYTES, GLADIA_MAX_STT_FILE_BYTES,
   GLADIA_POLL_CALL_TIMEOUT_MS, GLADIA_POLL_INTERVAL_MS, GLADIA_POLL_WINDOW_MS, GLADIA_PRE_RECORDED_URL, GLADIA_PROVIDER_ID,

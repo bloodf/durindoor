@@ -1,5 +1,5 @@
 import { guardedProbeFetch } from "../utils/outboundUrlGuard.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export const OPENCODE_SERVER_ID = "opencode-server";
 export const OPENCODE_GENERATE_PATH = "/api/experimental/generate/text";

@@ -17,11 +17,13 @@ import {
   refreshKimiToken,
   refreshGitLabDuoToken,
   refreshClineToken,
+  refreshGoogleTokenDetailed,
+  refreshRuntimeCallback,
   classifyOAuthRefreshError } from
 "./tokenRefresh/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { resolveCodexAccountId } from "../shared/codexAccountId.js";
-import { refreshBoundGheCopilotCredentials } from "../../src/lib/oauth/providerParity/copilot/gheConnection.js";
+import { refreshBoundGheCopilotCredentials } from "./gheConnection.js";
 import { gheSelectedProxy } from "../executors/gheBindingInput.js";
 import { refreshOpenferenceToken } from "./openferenceAuth.js";
 import { refreshMuseCodeToken } from "./museCodeAuth.js";
@@ -36,7 +38,7 @@ import { antigravityClientBindingBlocks } from "./antigravityClientBinding.js";
 import { requestAbortError } from "../executors/sendRequest.js";
 
 // Re-export all provider refresh functions (preserves public API for all consumers)
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 export {
   refreshAccessToken,
   refreshClaudeOAuthToken,
@@ -255,7 +257,7 @@ function vertexRefreshHandler(c, log, proxyOptions) {
   return refreshVertexToken(saJson, log, proxyOptions);
 }
 
-async function refreshAntigravityProvider(provider, credentials, log, proxyOptions) {
+async function refreshAntigravityProvider(provider, credentials, log, proxyOptions, options = {}) {
   const connectionId = credentials?.connectionId || credentials?._connection?.id || credentials?.id;
   const client = PROVIDERS[provider];
   if (!connectionId) {
@@ -267,8 +269,10 @@ async function refreshAntigravityProvider(provider, credentials, log, proxyOptio
   if (antigravityClientBindingBlocks(provider, providerSpecificData, client?.clientId)) {
     return { blocked: true, category: "reauth_required" };
   }
-  const { exchangeAntigravityRefresh } = await import("../../src/lib/antigravity/refreshProtocol.js");
-  const { refreshGoogleTokenDetailed } = await import("./tokenRefresh/providers.js");
+  // The transactional lease protocol is app-owned and injected via options.runtime.
+  // Without it no lease can fence the dispatch, so refuse before any request.
+  const exchangeAntigravityRefresh = refreshRuntimeCallback(options, "exchangeAntigravityRefresh");
+  if (!exchangeAntigravityRefresh) return { blocked: true, category: "pre_dispatch_failure" };
   return exchangeAntigravityRefresh({
     connectionId,
     credentials: { ...credentials, provider, id: connectionId },
@@ -280,10 +284,10 @@ const REFRESH_HANDLERS = {
   openference: (c, log, p) => refreshOpenferenceToken(c, log, p),
   cursor: (c, log, p, options) => refreshCursorToken(c.refreshToken, log, p, options),
   "gemini-cli": (c, log, p) => refreshGoogleToken(c.refreshToken, PROVIDERS["gemini-cli"].clientId, PROVIDERS["gemini-cli"].clientSecret, log, p),
-  antigravity: (c, log, p) => refreshAntigravityProvider("antigravity", c, log, p),
-  agy: (c, log, p) => refreshAntigravityProvider("agy", c, log, p),
+  antigravity: (c, log, p, options) => refreshAntigravityProvider("antigravity", c, log, p, options),
+  agy: (c, log, p, options) => refreshAntigravityProvider("agy", c, log, p, options),
   claude: (c, log, p) => refreshClaudeOAuthToken(c.refreshToken, log, p),
-  codex: (c, log, p) => refreshCodexToken(c.refreshToken, log, p, c._connection?.id ?? c.id, resolveCodexAccountId(c.providerSpecificData ?? c._connection?.providerSpecificData, c.idToken ?? c._connection?.idToken)),
+  codex: (c, log, p, options) => refreshCodexToken(c.refreshToken, log, p, c._connection?.id ?? c.id, resolveCodexAccountId(c.providerSpecificData ?? c._connection?.providerSpecificData, c.idToken ?? c._connection?.idToken), options),
   qwen: (c, log, p) => refreshQwenToken(c.refreshToken, log, p),
   iflow: (c, log, p) => refreshIflowToken(c.refreshToken, log, p),
   github: (c, log, p) => refreshGitHubToken(c.refreshToken, log, p),
@@ -292,8 +296,8 @@ const REFRESH_HANDLERS = {
   "ghe-copilot": (c, log, p) => refreshBoundGheCopilotCredentials(c, log, gheSelectedProxy(c, p)),
   kiro: (c, log, p) => refreshKiroToken(c.refreshToken, c.providerSpecificData, log, p),
   "amazon-q": (c, log, p) => refreshKiroToken(c.refreshToken, c.providerSpecificData, log, p),
-  xai: (c, log, p) => refreshXaiToken(c.refreshToken, log, p),
-  "grok-cli": (c, log, p) => refreshXaiToken(c.refreshToken, log, p),
+  xai: (c, log, p, options) => refreshXaiToken(c.refreshToken, log, p, options),
+  "grok-cli": (c, log, p, options) => refreshXaiToken(c.refreshToken, log, p, options),
   "kimi-coding": (c, log, p) => refreshKimiToken("kimi-coding", c, log, p),
   "kimi-ai": (c, log, p) => refreshKimiToken("kimi-ai", c, log, p),
   "codebuddy-cn": (c, log, p) => refreshCodebuddyToken(c.refreshToken, log, p),
@@ -330,15 +334,15 @@ const REFRESH_HANDLERS = {
   "vertex-partner": vertexRefreshHandler
 };
 
-export async function getAccessToken(provider, credentials, log, proxyOptions = null) {
+export async function getAccessToken(provider, credentials, log, proxyOptions = null, options = {}) {
   if (!credentials || !credentials.refreshToken || !isString(credentials.refreshToken)) {
     log?.warn?.("TOKEN_REFRESH", `No valid refresh token available for provider: ${provider}`);
     return null;
   }
-  return _getAccessTokenInternal(provider, credentials, log, proxyOptions);
+  return _getAccessTokenInternal(provider, credentials, log, proxyOptions, options);
 }
 
-async function _getAccessTokenInternal(provider, credentials, log, proxyOptions) {
+async function _getAccessTokenInternal(provider, credentials, log, proxyOptions, options) {
   if (provider === "gemini") {
     return refreshGoogleToken(credentials.refreshToken, PROVIDERS.gemini.clientId, PROVIDERS.gemini.clientSecret, log, proxyOptions);
   }
@@ -347,7 +351,7 @@ async function _getAccessTokenInternal(provider, credentials, log, proxyOptions)
     log?.warn?.("TOKEN_REFRESH", `Unsupported provider for token refresh: ${provider}`);
     return null;
   }
-  return handler(credentials, log, proxyOptions);
+  return handler(credentials, log, proxyOptions, options);
 }
 
 /**
@@ -355,13 +359,16 @@ async function _getAccessTokenInternal(provider, credentials, log, proxyOptions)
  * The optional Cursor caller options follow the existing proxy context. They
  * detach only that caller; the shared token exchange uses its own deadline.
  * Other provider adapters retain their existing refresh signatures.
+ * `options.runtime` carries the app-owned callbacks (Antigravity lease
+ * exchange, Codex refresh claim, xAI token exchange); every handler receives
+ * the same options object, so Cursor's caller options pass through unchanged.
  */
 export async function refreshTokenByProvider(provider, credentials, log, proxyOptions = null, options = null) {
   if (!credentials.refreshToken) return null;
   const handler = REFRESH_HANDLERS[provider];
   return handler ?
   handler(credentials, log, proxyOptions, options) :
-  refreshAccessToken(provider, credentials.refreshToken, credentials, log, proxyOptions);
+  refreshAccessToken(provider, credentials.refreshToken, credentials, log, proxyOptions, options ?? {});
 }
 
 export function formatProviderCredentials(provider, credentials, log) {

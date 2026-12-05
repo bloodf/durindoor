@@ -17,7 +17,7 @@
 // providerSpecificData.enableSessionDispatch === true; the guard lives in
 // zedHostedOptIn() and is enforced by the executor and by model discovery.
 import crypto from "node:crypto";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 
 export const ZED_WEB_BASE_URL = "https://zed.dev";
 export const ZED_CLOUD_BASE_URL = "https://cloud.zed.dev";

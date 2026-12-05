@@ -17,7 +17,7 @@ export function parseDataUri(url) {
 import { lookup } from "node:dns/promises";
 import { Agent } from "undici";
 import { MAX_IMAGE_BYTES, FETCH_TIMEOUT_MS, IMAGE_SIGNATURES } from "../../config/mediaConfig.js";
-import { isBlockedHost } from "../../../src/shared/utils/ssrfGuard.js";
+import { isBlockedHost } from "../../utils/ssrfGuard.js";
 
 // Resolve once, reject any non-public record, and pin the approved connection.
 async function resolvePinnedIps(hostname) {

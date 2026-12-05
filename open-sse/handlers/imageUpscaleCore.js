@@ -13,7 +13,7 @@
 // module; this file adds none and removes none.
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { createErrorResult } from "../utils/error.js";
-import { isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../utils/typeChecks.js";
 import {
   MAX_UPSCALE_SOURCE_BYTES, STABILITY_PROVIDER_ID, TOPAZ_PROVIDER_ID, UPSCALE_ROUTE,
 } from "../services/providerParity/native-image-upscale/config.js";

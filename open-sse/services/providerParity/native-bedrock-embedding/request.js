@@ -1,4 +1,4 @@
-import { isBoolean, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBoolean, isRecord, isString } from "../../../utils/typeChecks.js";
 import { BEDROCK_EMBEDDING_MODELS } from "./config.js";
 const invalid = () => { throw Object.assign(new Error("Unsupported Bedrock embedding input or options"), { status: 400 }); };
 /** Text subset of source native envelopes; validate the entire batch before submission. */

@@ -11,7 +11,7 @@ import { stripUnsupportedModalities, hasMediaBlocks } from "../../translator/con
 import { prefetchRemoteImages } from "../../translator/concerns/prefetch.js";
 import { getNodeReportedModalities, hasStripEligibleMedia, withNodeModalities } from "../../providers/nodeModalities.js";
 import { ensureToolCallIds, salvageOrphanedToolResults, fixMissingToolResponses } from "../../translator/concerns/toolCall.js";
-import { isObject } from "../../../src/shared/utils/typeChecks.js";
+import { isObject } from "../../utils/typeChecks.js";
 
 /**
  * Ingress normalization, moved from runChatCore with request-local state only.

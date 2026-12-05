@@ -3,7 +3,7 @@ import { BaseExecutor } from "./base.js";
 import { abortable, createExecutorSender, requestAbortError, withBillableDispatch } from "./sendRequest.js";
 import { tlsFetchLMArena } from "../services/lmarenaTlsClient.js";
 import { runWithTlsProxyOptions } from "../services/tlsClientBase.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { lmarenaChatRefusalResponse, resolveLmarenaChatModel } from "../services/providerParity/native-lmarena-chat-catalog/resolver.js";
 
 const URL = "https://arena.ai/nextjs-api/stream/create-evaluation";

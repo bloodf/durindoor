@@ -19,7 +19,7 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   UC_HANDSHAKE_TIMEOUT_MS, UC_IDLE_TIMEOUT_MS, UC_MAX_AUDIO_BYTES, UC_MAX_FRAME_BYTES, UC_ORIGIN,
   UC_TTS_DEFAULT_MODEL, UC_TTS_TOTAL_TIMEOUT_MS, UC_TTS_WS_HOST,

@@ -2,7 +2,7 @@
 
 const { WebSocket } = require("ws");
 const { collectNativeModelSlots } = require("./nativeModelSlots.cjs");
-const { isFunction, isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isObject, isString } = require("../utils/typeChecks.cjs");
 const { applyEdits, findNodeAtLocation, parseTree } = require("jsonc-parser");
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 const MAX_CLIENT_FRAMES = 32;

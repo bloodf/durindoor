@@ -2,7 +2,7 @@ import { AntigravityExecutor } from "./antigravity.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { translateRequest } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
-import { isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../utils/typeChecks.js";
 
 const executor = new AntigravityExecutor();
 

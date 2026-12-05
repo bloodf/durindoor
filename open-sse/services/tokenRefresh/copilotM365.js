@@ -14,7 +14,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { sanitizeErrorMessage } from "../../utils/error.js";
 import { m365RefreshTenant } from "../../utils/m365Identity.js";
 import { dedupRefresh } from "./dedup.js";
-import { isNumber, isRecord, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 
 export const M365_REFRESH_TIMEOUT_MS = 30_000;
 export const M365_CLIENT_CONFIG_REFRESH_MAX_ATTEMPTS = 3;

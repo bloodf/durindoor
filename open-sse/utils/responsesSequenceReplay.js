@@ -14,7 +14,7 @@
  *
  * @module open-sse/utils/responsesSequenceReplay
  */
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "./typeChecks.js";
 import { isOpenAIResponsesTerminalEvent } from "./responsesStreamHelpers.js";
 
 /** Most superseded response ids remembered per stream, so state stays constant sized. */

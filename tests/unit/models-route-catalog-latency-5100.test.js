@@ -19,8 +19,14 @@ vi.mock("open-sse/services/catalogs/kiroModels.js", async (importOriginal) => ({
   resolveKiroModels: mocks.resolveKiroModels,
 }));
 
-import { LIVE_CATALOG_WAIT_MS, withCatalogDeadline } from "../../src/shared/models/catalogDeadline.js";
+// Boundary: the deadline state lives in open-sse core; the app path is only a
+// re-export. These cases drive core directly, while buildModelsList reaches the
+// same state through the app facade.
+import * as core from "../../open-sse/services/catalogs/catalogDeadline.js";
+import * as facade from "../../src/shared/models/catalogDeadline.js";
 import { buildModelsList } from "../../src/shared/models/buildModelsList.js";
+
+const { LIVE_CATALOG_WAIT_MS, withCatalogDeadline } = core;
 
 const connection = (accessToken) => ({
   id: "kiro-1", provider: "kiro", isActive: true, accessToken, providerSpecificData: {},
@@ -41,6 +47,13 @@ describe("live catalog wait is bounded (decolua/9router#5100)", () => {
     vi.clearAllMocks();
   });
   afterEach(() => vi.useRealTimers());
+
+  it("exposes the core bindings unchanged through the app compatibility path", () => {
+    expect(Object.keys(facade).sort()).toEqual(["LIVE_CATALOG_WAIT_MS", "withCatalogDeadline"]);
+    expect(Object.keys(core).sort()).toEqual(Object.keys(facade).sort());
+    expect(facade.withCatalogDeadline).toBe(core.withCatalogDeadline);
+    expect(facade.LIVE_CATALOG_WAIT_MS).toBe(core.LIVE_CATALOG_WAIT_MS);
+  });
 
   it("answers /v1/models while a provider catalog is still resolving, then lists it", async () => {
     const slow = deferred();

@@ -4,7 +4,7 @@
  * as parsed JSON for the caller to validate; error bodies only yield the
  * enumerated Google `error.status` label.
  */
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 const GOOGLE_STATUS = /^[A-Z_]{1,40}$/;
 

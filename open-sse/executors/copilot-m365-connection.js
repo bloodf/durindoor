@@ -5,7 +5,7 @@
  * Microsoft's browser client, so logged URLs must pass through redactWsUrl().
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import { isBoolean, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isString } from "../utils/typeChecks.js";
 import { isExpiredSessionToken } from "../utils/webSessionExpiry.js";
 import { m365IdentityFromAccessToken } from "../utils/m365Identity.js";
 import { m365ImagePartRef } from "./copilot-m365-images.js";

@@ -92,25 +92,30 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
     });
   };
 
-  // Save and reset stay on raw fetch: an unreadable rejection body shows the fixed label, while a
-  // JSON null one surfaces its TypeError. api.patch and api.del parse both to null. Save also
-  // never reads a success body.
+  /**
+   * An accepted save settles at the response headers: the unused success body is never
+   * read, so a body that never arrives cannot stall it. A refused save carries its
+   * parsed body: an unreadable one becomes {}, while a JSON null one stays null and
+   * fails on property access. A transport failure keeps its own message.
+   */
   const handleSave = async () => {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/pricing", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pricingData),
-      });
-      if (response.ok) {
-        onSave?.();
-        onClose?.();
-      } else {
-        const payload = await response.json().catch(() => ({}));
-        setError(payload.error || "Failed to save pricing");
+      try {
+        await api.patch("/api/pricing", pricingData, {
+          skipSuccessBody: true,
+          parseEmptyJson: true,
+          jsonParseFallback: {},
+        });
+      } catch (failure) {
+        // Only HTTP rejections carry a body; network and parse failures do not.
+        if (failure.body === undefined) throw failure;
+        setError(failure.body.error || "Failed to save pricing");
+        return;
       }
+      onSave?.();
+      onClose?.();
     } catch (saveError) {
       console.error("Failed to save pricing:", saveError);
       setError(saveError.message || "Failed to save pricing");
@@ -119,20 +124,33 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
     }
   };
 
+  /**
+   * A reset keeps its success payload, so the rates the server returns replace the
+   * table; an empty or unreadable one becomes {}, which has no keys and falls back to
+   * the default pricing, and a JSON null one does the same. A refused reset carries its
+   * parsed body: an unreadable one becomes {}, while a JSON null one stays null and
+   * fails on property access. A transport failure keeps its own message.
+   */
   const handleReset = async () => {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/pricing", { method: "DELETE" });
-      if (response.ok) {
-        const payload = await response.json().catch(() => null);
-        setPricingData(payload && Object.keys(payload).length ? payload : getDefaultPricing());
+      let payload;
+      try {
+        payload = await api.del("/api/pricing", {
+          defaultHeaders: false,
+          parseEmptyJson: true,
+          jsonParseFallback: {},
+        });
+      } catch (failure) {
+        // Only HTTP rejections carry a body; network and parse failures do not.
+        if (failure.body === undefined) throw failure;
+        setError(failure.body.error || "Failed to reset pricing");
         setResetOpen(false);
-      } else {
-        const payload = await response.json().catch(() => ({}));
-        setError(payload.error || "Failed to reset pricing");
-        setResetOpen(false);
+        return;
       }
+      setPricingData(payload && Object.keys(payload).length ? payload : getDefaultPricing());
+      setResetOpen(false);
     } catch (resetError) {
       console.error("Failed to reset pricing:", resetError);
       setError(resetError.message || "Failed to reset pricing");

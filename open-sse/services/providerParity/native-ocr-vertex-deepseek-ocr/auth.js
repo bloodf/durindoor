@@ -19,7 +19,7 @@
 //   request was validated.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { classifyVertexCredential, refreshGoogleToken, refreshVertexToken, VERTEX_CREDENTIAL } from "../../tokenRefresh.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { VERTEX_DEEPSEEK_OCR_DEFAULT_REGION } from "./config.js";
 
 // Regional ids such as us-central1, europe-west4, northamerica-northeast1.

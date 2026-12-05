@@ -11,11 +11,11 @@
 // SYNTX JWT or any cookie, whatever the host.
 import { lookup as dnsLookupCallback } from "node:dns";
 import { promisify } from "node:util";
-import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { classifyHost } from "../../../utils/ssrfGuard.js";
 import { createGuardedProbeDispatcher } from "../../../utils/outboundUrlGuard.js";
 import { SYNTX_DOWNLOAD_TIMEOUT_MS, SYNTX_MAX_DOWNLOAD_REDIRECTS, SYNTX_MEDIA_MAX_BYTES } from "./config.js";
 import { abortError, discard, timeoutError } from "./http.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 const MAX_URL_CHARS = 4096;
 const dnsLookup = promisify(dnsLookupCallback);

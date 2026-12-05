@@ -50,10 +50,10 @@ vi.mock("@/sse/services/apiKeyPolicy.js", () => ({
   recordApiKeyUsage: vi.fn(),
   recordApiKeyUsageForResponse: async (_key, response) => response,
 }));
-vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: refresh, updateProviderCredentials: vi.fn() }));
+vi.mock("@/sse/services/tokenRefresh.js", async (importOriginal) => ({ ...await importOriginal(), checkAndRefreshToken: refresh, updateProviderCredentials: vi.fn() }));
 vi.mock("@/sse/handlers/modelKind.js", () => ({ modelKindError: async () => null }));
 vi.mock("@/sse/handlers/imageModelKind.js", () => ({ imageModelKindError: async () => null }));
-vi.mock("@/shared/utils/ssrfGuard.js", async (original) => ({ ...await original(), assertPublicUrlResolved: async () => {} }));
+vi.mock("../../open-sse/utils/ssrfGuard.js", async (original) => ({ ...await original(), assertPublicUrlResolved: async () => {} }));
 vi.mock("open-sse/handlers/musicGenerationCore.js", () => ({ handleMusicGenerationCore: cores.music }));
 vi.mock("open-sse/handlers/videoGenerationCore.js", () => ({ handleVideoGenerationCore: cores.videoSync, supportsVideoGeneration: (provider) => provider === "veoaifree-web" }));
 vi.mock("open-sse/handlers/videoCore.js", async (original) => ({ ...await original(), handleVideoProxyCore: cores.videoProxy }));

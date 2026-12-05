@@ -26,7 +26,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   FACTOR_FIELDS, IMAGE_MIMES, STABILITY_CREATIVITY, STABILITY_ENDPOINTS, STABILITY_JSON_MAX_BYTES, STABILITY_ORIGIN,
   STABILITY_POLL_INTERVAL_MS, STABILITY_PROVIDER_ID, STABILITY_RESULT_TIMEOUT_MS, STABILITY_UPLOAD_FILENAME, SUBMIT_TIMEOUT_MS,

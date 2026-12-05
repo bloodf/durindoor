@@ -15,7 +15,7 @@ import { credentialFetch } from "../utils/credentialFetch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { sniffImageFormat } from "../utils/imageSniff.js";
 import { fetchRemoteMedia } from "../utils/chatgptWebAttachments.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { M365ExecutorError } from "./copilot-m365-output.js";
 
 /** Local bounds: Copilot's own limits are not documented, so these keep a request reasonable. */

@@ -9,7 +9,7 @@ import { flushMinimaxThinkingStreamState, stripClientReasoningDelta } from "../m
 import { isProviderKeepaliveEvent } from "../providerKeepalive.js";
 import { extractStreamErrorPayload } from "../streamLifecycle.js";
 import { formatIncompleteOpenAIResponsesStreamFailure } from "../responsesStreamHelpers.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../typeChecks.js";
 import {
   sharedEncoder,
   sseLineData,

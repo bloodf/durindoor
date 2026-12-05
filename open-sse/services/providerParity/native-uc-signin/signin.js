@@ -36,7 +36,7 @@
 //   nothing is saved.
 // - Results never echo the email, code, cookies, ids or upstream bodies.
 import { randomUUID } from "node:crypto";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   UC_FLOW_TTL_MS,
   UC_MAX_EMAIL_LENGTH,

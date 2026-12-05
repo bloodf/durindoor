@@ -19,7 +19,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEEPGRAM_CONTAINER, DEEPGRAM_MAX_AUDIO_BYTES, DEEPGRAM_MAX_TEXT_CHARS, DEEPGRAM_PROVIDER_ID, DEEPGRAM_SPEAK_URL,
   DEEPGRAM_SPEECH_RESPONSE_FORMATS, DEEPGRAM_TTS_MODELS, DEEPGRAM_TTS_TIMEOUT_MS, isDeepgramTtsModel,

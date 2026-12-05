@@ -1,4 +1,4 @@
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 function hasNonemptyResponseValue(value) {
   return isString(value) ? value.trim().length > 0 :

@@ -13,13 +13,13 @@ import { handleFetchCore, parseContext7LibraryId, CONTEXT7_LIBRARY_REFERENCE_ERR
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
-import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
+import { getComboModelsFromData } from "open-sse/services/combo.js";
 import { getAutoComboCatalog, filterDisabledComboModels } from "../services/model.js";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
 import { filterPaidModels } from "open-sse/providers/pricing.js";
 import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 import { enforceApiKeyModelPolicy, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
-import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
+import { getComboRoutingPolicy, handleComboChat } from "@/sse/services/combo.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 
 /**

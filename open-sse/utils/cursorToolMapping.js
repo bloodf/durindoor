@@ -4,7 +4,7 @@
  * Cursor expects native tool names (shell, ls, read, write, grep).
  * OpenCode sends OpenAI-style names (bash, list, glob, read, write, grep).
  */
-import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "./typeChecks.js";
 
 const OPENAI_TO_CURSOR = {
   bash: "shell",

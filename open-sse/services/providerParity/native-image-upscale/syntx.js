@@ -44,8 +44,8 @@ import { randomBytes } from "node:crypto";
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { guardedProbeFetch } from "../../../utils/outboundUrlGuard.js";
-import { fetchPublic } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { fetchPublic } from "../../../utils/ssrfGuard.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   IMAGE_MIMES, JSON_MAX_BYTES, SUBMIT_TIMEOUT_MS, SYNTX_CHATS_URL, SYNTX_CHAT_SCOPE, SYNTX_DEFAULT_PROMPT, SYNTX_DOWNLOAD_MAX_REDIRECTS,
   SYNTX_DOWNLOAD_TIMEOUT_MS, SYNTX_MEDIA_MAX_BYTES, SYNTX_ORIGIN, SYNTX_POLL_INTERVAL_MS, SYNTX_POLL_MAX_ERRORS, SYNTX_POLL_TIMEOUT_MS,

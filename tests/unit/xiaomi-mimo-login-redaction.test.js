@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beginSession,
   ensureServiceSession,
+  logDiagnostic,
   loginUpstreamFetch,
   proxyAccountRequest,
   runTakeover,
 } from "../../src/lib/mimoLoginSession.js";
+import { logDiagnostic as coreLogDiagnostic } from "../../open-sse/utils/mimoDiagnostics.js";
 
 const mocks = vi.hoisted(() => ({ exchange: vi.fn(), proxyFetch: vi.fn() }));
 vi.mock("../../open-sse/utils/mimoAccount.js", () => ({ getMimoAccountCookie: mocks.exchange }));
@@ -92,6 +94,15 @@ describe("MiMo login diagnostics privacy (#1088)", () => {
     expect(correlations[0]).toBe(correlations[2]);
     expect(correlations[0]).not.toBe(correlations[1]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shares one logger binding and session correlation across app and core", () => {
+    expect(logDiagnostic).toBe(coreLogDiagnostic);
+    const sess = identitySession();
+    logDiagnostic(sess, "app_event");
+    coreLogDiagnostic(sess, "core_event");
+    // The helper asserts a single correlation across both entry points.
+    expect(expectPrivateDiagnostics(sess).map((details) => details.event)).toEqual(["app_event", "core_event"]);
   });
 
   it("keeps upstream status, numeric failure code and correlation without logging URL or body credentials", async () => {

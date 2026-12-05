@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 /** Allocate Kiro-safe names once per request, preserving a reversible map. */
 export function createKiroToolNames(names, nameMap) {

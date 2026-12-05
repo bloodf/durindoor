@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isNumber } from "../../src/shared/utils/typeChecks.js";
-import { logDiagnostic } from "../../src/lib/mimoLoginSession.js";
+import { isNumber } from "./typeChecks.js";
+import { logDiagnostic } from "./mimoDiagnostics.js";
 
 /**
  * Xiaomi MiMo account-session helpers (used for weekly quota).

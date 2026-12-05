@@ -29,7 +29,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_CONTENT_TIMEOUT_MS, DEAPI_JOB_TIMEOUT_MS, DEAPI_MAX_POLL_RETRIES, DEAPI_MAX_POLLS, DEAPI_MAX_RETRY_DELAY_MS,
   DEAPI_MAX_VIDEO_BYTES, DEAPI_POLL_INTERVAL_MS, DEAPI_PROVIDER_ID, DEAPI_REQUEST_TIMEOUT_MS, DEAPI_SUBMIT_TIMEOUT_MS,

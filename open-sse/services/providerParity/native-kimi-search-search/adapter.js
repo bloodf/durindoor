@@ -1,8 +1,8 @@
 // Wire contract from OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad:
 // open-sse/handlers/search/kimiSearch.ts (buildKimiSearchRequest / normalizeKimiSearchResponse)
 // as dispatched by open-sse/handlers/search.ts. Upstream output is validated and rebuilt, never relayed.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
-import { classifyHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
+import { classifyHost } from "../../../utils/ssrfGuard.js";
 import { KIMI_SEARCH_ID, KIMI_SEARCH_SOURCE_ALIASES, searchConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported Kimi Search request or response"); };

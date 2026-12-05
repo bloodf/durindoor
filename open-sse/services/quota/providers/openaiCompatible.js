@@ -55,7 +55,7 @@ import {
   providerFailure,
   providerSuccess } from
 "../providerHelpers.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 /** `$.a.b[0].c` -> the value, or undefined if any hop is missing or unsafe. */
 export function resolveQuotaPath(root, path) {

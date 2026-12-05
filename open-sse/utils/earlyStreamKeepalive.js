@@ -15,7 +15,7 @@
  * The 200 is already committed by then, so the frame carries the handler's HTTP
  * status and retry hint instead.
  */
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 import { formatClaudeSseError } from "./sseFrames.js";
 import { ERROR_TYPES } from "../config/errorConfig.js";
 import { RESPONSE_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";

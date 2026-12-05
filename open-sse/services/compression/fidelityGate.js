@@ -20,7 +20,7 @@
 // internal error: a verifier bug must never block a request.
 
 import { extractPreservedBlocks, findFencedCodeBlocks } from "./preservation.js";
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 
 const CRITICAL_KINDS = new Set([
   "url",

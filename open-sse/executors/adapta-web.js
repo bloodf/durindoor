@@ -1,6 +1,6 @@
 // Adapted from OmniRoute open-sse/executors/adapta-web.ts at fbd3396 (PR #51).
 import { randomUUID } from "node:crypto";
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { prepareToolMessages, buildToolAwareResult } from "../translator/webTools.js";
 import { digestMemoryKey } from "../utils/memoryKey.js";

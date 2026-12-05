@@ -8,7 +8,7 @@ import { dothooshFamilyFormats } from "../providers/dothooshCatalog.js";
 import { KIRO_FAMILY_PROVIDERS } from "../providers/models/kiroVariants.js";
 import { parseSuffix } from "../translator/concerns/thinkingSuffix.js";
 import { declaresNoReasoningTier, extractThinking } from "../translator/concerns/thinkingUnified.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { OPENAI_RESPONSES_FAMILY } from "./openaiResponsesFamily.js";
 
 export { PROVIDER_MODELS };

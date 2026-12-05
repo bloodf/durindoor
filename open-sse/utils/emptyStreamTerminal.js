@@ -1,5 +1,5 @@
 import { createSseFrameDispatcher, encodeObservedSseFrames } from "./sseFrames.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 import { FORMATS } from "../translator/formats.js";
 import { buildStreamErrorBytes, formatSSE } from "./streamHelpers.js";
 import { hasResponsesContentItem } from "./responsesContent.js";

@@ -23,7 +23,7 @@
 //   ids are separate identities with their own keys and are not served here).
 // The map is finite and literal: an origin is only ever looked up by
 // (identity, region), never built from connection or caller input.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const DASHSCOPE_REGIONS = Object.freeze(["global-sg", "china-beijing"]);
 export const DASHSCOPE_DEFAULT_REGION = "global-sg";

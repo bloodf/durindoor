@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The core no longer imports the app data-dir module (#2255/#2314): every call
+// below passes this callback explicitly, and the mock only supplies it.
 const getDataDir = vi.hoisted(() => vi.fn(() => "/synthetic-data"));
 vi.mock("../../src/lib/dataDir.js", () => ({ getDataDir }));
 
@@ -42,7 +44,7 @@ afterEach(() => {
 describe("buildNativeTlsClientOptions", () => {
   it.each([undefined, "", "npm", "other"])("keeps the download dir for install method %j", (method) => {
     vi.stubEnv(METHOD_ENV, method);
-    expect(buildNativeTlsClientOptions()).toStrictEqual({
+    expect(buildNativeTlsClientOptions({ getDataDir })).toStrictEqual({
       runtimeMode: "native",
       downloadDir: join("/synthetic-data", "tls-client", "bin"),
     });
@@ -52,7 +54,7 @@ describe("buildNativeTlsClientOptions", () => {
     for (const method of [undefined, "npm", "nix"]) {
       vi.stubEnv(METHOD_ENV, method);
       vi.stubEnv(PATH_ENV, at(name));
-      expect(buildNativeTlsClientOptions()).toStrictEqual({ runtimeMode: "native", nativeLibraryPath: at(name) });
+      expect(buildNativeTlsClientOptions({ getDataDir })).toStrictEqual({ runtimeMode: "native", nativeLibraryPath: at(name) });
     }
     expect(getDataDir).not.toHaveBeenCalled();
   });
@@ -68,13 +70,13 @@ describe("buildNativeTlsClientOptions", () => {
     ["unreadable", () => at("unreadable.so")],
   ])("rejects a path that is %s", (_, value) => {
     vi.stubEnv(PATH_ENV, value());
-    expect(() => buildNativeTlsClientOptions()).toThrow(PATH_ENV);
+    expect(() => buildNativeTlsClientOptions({ getDataDir })).toThrow(PATH_ENV);
     expect(getDataDir).not.toHaveBeenCalled();
   });
 
   it("requires the path under nix", () => {
     vi.stubEnv(METHOD_ENV, "nix");
-    expect(() => buildNativeTlsClientOptions()).toThrow(PATH_ENV);
+    expect(() => buildNativeTlsClientOptions({ getDataDir })).toThrow(PATH_ENV);
     expect(getDataDir).not.toHaveBeenCalled();
   });
 
@@ -83,7 +85,7 @@ describe("buildNativeTlsClientOptions", () => {
     vi.stubGlobal("fetch", fetch);
     vi.stubEnv(PATH_ENV, at("lib.so"));
     const { TLSClient } = createRequire(new URL("../../package.json", import.meta.url))("tls-client-node");
-    await expect(new TLSClient(buildNativeTlsClientOptions()).start()).rejects.toThrow("Failed to load shared library");
+    await expect(new TLSClient(buildNativeTlsClientOptions({ getDataDir })).start()).rejects.toThrow("Failed to load shared library");
     expect(fetch).not.toHaveBeenCalled();
   });
 });

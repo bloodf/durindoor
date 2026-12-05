@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 import { PROVIDER_OAUTH } from "../config/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { dedupRefresh } from "./tokenRefresh/dedup.js";

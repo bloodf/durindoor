@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   DEAPI_EMBEDDINGS_URL, DEAPI_EMBEDDING_MODELS, DEAPI_EMBEDDING_TIMEOUT_MS, DEAPI_MAX_RESPONSE_BYTES, DEAPI_PROVIDER_ID,
 } from "./config.js";

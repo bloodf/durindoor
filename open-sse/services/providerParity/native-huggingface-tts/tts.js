@@ -25,7 +25,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   HUGGINGFACE_DEFAULT_TTS_MODEL, HUGGINGFACE_MAX_AUDIO_BYTES, HUGGINGFACE_MAX_TTS_REQUEST_BYTES, HUGGINGFACE_PROVIDER_ID,
   HUGGINGFACE_TTS_MODELS, HUGGINGFACE_TTS_TIMEOUT_MS, huggingfaceTtsUrl, isHuggingFaceHubId,

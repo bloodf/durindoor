@@ -23,7 +23,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult, errorEnvelopeMessage, readBoundedResponseText } from "../../../utils/error.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GROK_CLI_PROVIDER_ID, GROK_DEFAULT_CODEC, GROK_DEFAULT_LANGUAGE, GROK_DEFAULT_VOICE, GROK_MAX_AUDIO_BYTES,
   GROK_MAX_SPEED, GROK_MAX_TTS_REQUEST_BYTES, GROK_MIN_SPEED, GROK_SPEECH_CODECS, GROK_SPEECH_URL, GROK_TTS_MODELS,

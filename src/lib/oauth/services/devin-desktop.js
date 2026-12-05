@@ -1,8 +1,7 @@
 // Devin Desktop sign-in, registered as "devin-desktop" in src/lib/oauth/providers.js.
 //
 // Ported from OmniRoute release/v3.8.55 (4265bb2ad5477450a07d3a43ea33a62c6c874878),
-// src/lib/oauth/providers/devin-desktop.ts and DEVIN_DESKTOP_CONFIG in
-// src/lib/oauth/constants/oauth.ts (MIT).
+// src/lib/oauth/providers/devin-desktop.ts (MIT).
 //
 // Two ways in, both producing the same credential, a Devin session token:
 //  1. Import: paste a session token (or API key) from an authenticated Devin session.
@@ -16,19 +15,11 @@
 // session token on every request (GetUserJwt).
 import { isString } from "../../../shared/utils/typeChecks.js";
 import { credentialFetch } from "../../../../open-sse/utils/credentialFetch.js";
+import { DEVIN_DESKTOP_CONFIG } from "../../../../open-sse/config/devinDesktop.js";
 
-export const DEVIN_DESKTOP_CONFIG = Object.freeze({
-  apiServerUrl: "https://server.codeium.com",
-  inferenceUrl: "https://inference.codeium.com",
-  ideName: "windsurf",
-  defaultVersion: "3.6.27",
-  authorizeUrl: "https://app.devin.ai/auth/cli/continue",
-  tokenUrl: "https://api.devin.ai/auth/cli/token",
-  codeChallengeMethod: "S256",
-  callbackPort: 59653,
-  callbackPath: "/callback",
-  callbackHost: "127.0.0.1",
-});
+// The protocol constants live in core (open-sse/config) so the provider registry never
+// imports app code; re-exported here for this module's callers.
+export { DEVIN_DESKTOP_CONFIG };
 
 /** Prefix the Devin CLI puts in front of the session token it mints at sign-in. */
 export const DEVIN_SESSION_TOKEN_PREFIX = "devin-session-token$";

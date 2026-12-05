@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
+import api from "@/shared/utils/api.js";
 
 /**
  * Xiaomi MiMo account auth modal (the "OAuth" entry of the dual-auth provider).
@@ -19,6 +20,21 @@ import Button from "@/shared/ui/components/Button.jsx";
  *      passToken is stored on a session-only connection.
  *
  * The cloud sk- API key keeps using the standard "Add API Key" entry.
+ *
+ * All four requests are same-origin JSON calls through the shared client, and
+ * each keeps the HTTP policy it already had:
+ *   - auto-import and login status are bare reads (no JSON content type) whose
+ *     HTTP status never decided anything: the parsed body is the payload even
+ *     on a rejection, and parsing stays strict on every status, 204 and 205
+ *     included, so a malformed or empty body keeps rejecting instead of
+ *     degrading into a payload.
+ *   - login start posts strict JSON on every status, 204 and 205 included, and
+ *     needs both an OK reply and a pageUrl.
+ *   - saving credentials stays tolerant: an unreadable, empty or 204/205 body
+ *     falls back to `{}` on every status, so only the `success` flag decides.
+ * An HTTP rejection reports the payload's own `error` field, or this module's
+ * fixed label when the payload carries none; a transport or parse failure keeps
+ * its own message. No credential is logged, tracked or sent anywhere else.
  */
 
 const CLUSTERS = [
@@ -32,14 +48,34 @@ const POLL_MS = 2500;
 const LOGIN_TIMEOUT_MS = 14 * 60 * 1000;
 const POPUP = ["mimo-session-login", "width=500,height=760"];
 
+/**
+ * Return the parsed body of a non-OK reply so a read keeps its own status
+ * handling. The shared client sets `body` on HTTP errors only, so a transport
+ * or parse failure carries no `status` and is rethrown untouched.
+ */
+function httpErrorBody(err) {
+  if (!err || !Object.hasOwn(err, "status")) throw err;
+  return err.body;
+}
+
+/**
+ * Saving credentials keeps its tolerant contract: every status, 204 and 205
+ * included, parses with an `{}` fallback, so an unreadable or empty body is
+ * never mistaken for a saved connection and only `success` decides. A parsed
+ * JSON `null` still fails on the `success` read, and an HTTP rejection reports
+ * the payload's own `error` under this module's label.
+ */
 async function postCredentials(payload) {
-  const res = await fetch("/api/oauth/xiaomi-mimo/api-key", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) throw new Error(data.error || "Failed to save credentials");
+  let data;
+  try {
+    data = await api.post("/api/oauth/xiaomi-mimo/api-key", payload, { jsonParseFallback: {}, parseEmptyJson: true });
+  } catch (err) {
+    // Only an HTTP rejection carries a status; network and parse errors keep their own message.
+    if (!err || !Object.hasOwn(err, "status")) throw err;
+    // A JSON `null` error body still fails on this property read instead of gaining a default.
+    throw new Error(err.body.error || "Failed to save credentials");
+  }
+  if (!data.success) throw new Error(data.error || "Failed to save credentials");
   return data.connection;
 }
 
@@ -75,8 +111,16 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     }
     let cancelled = false;
     setPhase("detecting");
-    fetch("/api/oauth/xiaomi-mimo/auto-import", { signal: AbortSignal.timeout(5000) })
-      .then((r) => r.json())
+    // A bare same-origin read with the same 5000 ms timeout signal: no JSON
+    // content type, strict parsing on every status, and the parsed body of a
+    // rejection is still the detection payload.
+    api.get("/api/oauth/xiaomi-mimo/auto-import", {
+      defaultHeaders: false,
+      strictJson: true,
+      parseEmptyJson: true,
+      signal: AbortSignal.timeout(5000),
+    })
+      .catch(httpErrorBody)
       .then((data) => {
         if (cancelled) return;
         if (data.found && data.apiKey) {
@@ -122,8 +166,13 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       return;
     }
     try {
-      const res = await fetch(`/api/oauth/xiaomi-mimo/login/status?state=${encodeURIComponent(state)}`);
-      const status = await res.json();
+      // Same read policy as the probe: a bare request, strict parsing on every
+      // status, and the parsed body of a rejection is still the session status.
+      const status = await api.get(`/api/oauth/xiaomi-mimo/login/status?state=${encodeURIComponent(state)}`, {
+        defaultHeaders: false,
+        strictJson: true,
+        parseEmptyJson: true,
+      }).catch(httpErrorBody);
       if (status.status === "pending") return;
       stopPoll();
       if (status.status !== "done") throw new Error(status.error || "Login session expired — please retry.");
@@ -145,13 +194,18 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await fetch("/api/oauth/xiaomi-mimo/login/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.pageUrl) throw new Error(data.error || "Failed to start login");
+      // Strict JSON on every status, 204 and 205 included: an unreadable body
+      // keeps raising its own parse error, an HTTP rejection reports the
+      // payload's `error` under this module's label, and the flow still needs
+      // both an OK reply and a pageUrl.
+      const data = await api.post("/api/oauth/xiaomi-mimo/login/start", { region }, { strictJson: true, parseEmptyJson: true })
+        .catch((err) => {
+          // Only an HTTP rejection carries a status; network and parse errors keep their own message.
+          if (!err || !Object.hasOwn(err, "status")) throw err;
+          // A JSON `null` error body still fails on this property read instead of gaining a default.
+          throw new Error(err.body.error || "Failed to start login");
+        });
+      if (!data.pageUrl) throw new Error(data.error || "Failed to start login");
       setLoginPageUrl(data.pageUrl);
       window.open(data.pageUrl, ...POPUP);
       pollRef.current = setInterval(pollLogin(data.state, region, Date.now()), POLL_MS);

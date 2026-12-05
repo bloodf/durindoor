@@ -20,7 +20,7 @@ import { openaiToOpenAIResponsesRequest } from "../translator/request/openai-res
 
 
 // Format byte count to human-readable string for debug logs
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 function fmtBytes(n) {
   if (n < 1024) return `${n}B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)}KB`;

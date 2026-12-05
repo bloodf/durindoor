@@ -37,7 +37,7 @@ import { MAX_IMAGE_BYTES } from "../../../config/mediaConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   UC_JOB_TIMEOUT_MS, UC_MAX_POLL_RETRIES, UC_MAX_RETRY_DELAY_MS, UC_ORIGIN, UC_POLL_INTERVAL_MS, UC_PROVIDER_ID,
   UC_REQUEST_TIMEOUT_MS, UC_SUBMIT_TIMEOUT_MS, UC_VIDEO_MODELS, UC_VIDEO_STATUS_PATH_PREFIX, UC_VIDEO_URL, ucVideoModel,

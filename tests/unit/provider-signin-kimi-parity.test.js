@@ -616,11 +616,31 @@ describe("Kimi sign-in and request parity (#2034)", () => {
   // the production contracts above so the protocol, security and usage cases
   // never depend on staged code.
   describe("Staged Kimi device identity helper (#2034 staging)", () => {
+    it("re-exports the core identity bindings through the app compatibility paths", async () => {
+      const core = await import("open-sse/shared/kimiIdentity.js");
+      const facade = await import("@/lib/oauth/providerParity/kimi/identity.js");
+      const index = await import("@/lib/oauth/providerParity/kimi/index.js");
+      const names = [
+        "buildKimiDeviceIdentityHeaders",
+        "deriveKimiDeviceIdFromRefreshToken",
+        "getKimiDeviceFacts",
+        "normalizeKimiDeviceId",
+        "resolveKimiDeviceId",
+        "sanitizeKimiHeaderValue",
+      ];
+      expect(Object.keys(core).sort()).toEqual(names);
+      expect(Object.keys(facade).sort()).toEqual(names);
+      for (const name of names) {
+        expect(facade[name], name).toBe(core[name]);
+        expect(index[name], name).toBe(core[name]);
+      }
+    });
+
     it("builds the identity header set both upstreams send", async () => {
       const {
         buildKimiDeviceIdentityHeaders,
         getKimiDeviceFacts,
-      } = await import("@/lib/oauth/providerParity/kimi/index.js");
+      } = await import("open-sse/shared/kimiIdentity.js");
       const headers = buildKimiDeviceIdentityHeaders({
         platform: "DurinDoor",
         version: "4.11.0",
@@ -650,7 +670,7 @@ describe("Kimi sign-in and request parity (#2034)", () => {
       const {
         normalizeKimiDeviceId,
         sanitizeKimiHeaderValue,
-      } = await import("@/lib/oauth/providerParity/kimi/index.js");
+      } = await import("open-sse/shared/kimiIdentity.js");
       expect(sanitizeKimiHeaderValue("host\nname")).toBe("hostname");
       expect(sanitizeKimiHeaderValue("  ")).toBe("unknown");
       expect(sanitizeKimiHeaderValue("", "fallback")).toBe("fallback");
@@ -664,7 +684,7 @@ describe("Kimi sign-in and request parity (#2034)", () => {
       const {
         deriveKimiDeviceIdFromRefreshToken,
         resolveKimiDeviceId,
-      } = await import("@/lib/oauth/providerParity/kimi/index.js");
+      } = await import("open-sse/shared/kimiIdentity.js");
       const derived = deriveKimiDeviceIdFromRefreshToken("sk-kimi-refresh-1");
       // OmniRoute `open-sse/services/tokenRefresh/providers/kimiCoding.ts`:
       // pbkdf2Sync(refreshToken, "kimi-device-id", 1000, 16, "sha256"), grouped

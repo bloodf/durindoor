@@ -4,8 +4,8 @@
 // (stringified), a non-number seed and a non-string image. Here each of those
 // is refused with a 400 before anything is sent.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { DEEPINFRA_VIDEO_MODELS, deepinfraVideoModel } from "./config.js";
 
 const MAX_PROMPT_CHARS = 8_000;

@@ -13,7 +13,7 @@
  * visible and disable later extraction, but cannot retract reasoning that the
  * client has already consumed.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 const OPEN_TAG = "<think>";
 const CLOSE_TAG = "</think>";

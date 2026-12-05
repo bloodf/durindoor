@@ -1,4 +1,4 @@
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { createHash } from "node:crypto";
 import { extractClientSessionId } from "../utils/sessionManager.js";
 

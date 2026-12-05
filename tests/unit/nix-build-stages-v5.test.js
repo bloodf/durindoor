@@ -76,6 +76,7 @@ const REAL_SOURCES = [
   "cli/scripts/cliBuildPaths.js",
   "cli/scripts/standaloneSidecars.js",
   "src/shared/utils/typeChecks.cjs",
+  "open-sse/utils/typeChecks.cjs",
 ];
 
 function makeRepo(options = {}) {
@@ -716,7 +717,9 @@ describe("build-app.mjs stage lifecycle", () => {
     const repo = makeRepo();
     expect(runApp(repo, ["--stage=compile"]).status).toBe(0);
     expect(fs.existsSync(marker.markerPathFor(path.join(repo, DIST)))).toBe(true);
-    fs.rmSync(path.join(repo, "open-sse"), { recursive: true, force: true });
+    // A file where materialization needs a directory. Deleting open-sse would
+    // instead crash the stage helper, which loads its predicates from there.
+    write(repo, path.join(DIST, "standalone", DIST), "not a directory");
     const result = runApp(repo, ["--stage=materialize"]);
     expect(result.status).toBe(1);
     expect(fs.existsSync(marker.markerPathFor(path.join(repo, DIST)))).toBe(false);

@@ -11,7 +11,7 @@
 // under its provider id and alias as `{ id, name, provider, format }`.
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord } from "../../../utils/typeChecks.js";
 import { adobeFireflyUpscaleUnavailable } from "./adobeFirefly.js";
 import { UPSCALE_PROVIDERS } from "./config.js";
 import { resolveUpscaleModel } from "./request.js";

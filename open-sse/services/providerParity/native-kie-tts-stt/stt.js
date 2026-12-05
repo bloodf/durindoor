@@ -20,7 +20,7 @@
 import { Buffer } from "node:buffer";
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   KIE_EXCLUDED_MODELS, KIE_MAX_STT_FILE_BYTES, KIE_PROVIDER_ID, KIE_STT_MODELS, KIE_STT_TIMEOUT_MS, kieSttModel,
 } from "./config.js";

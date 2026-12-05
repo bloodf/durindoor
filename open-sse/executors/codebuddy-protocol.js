@@ -1,7 +1,7 @@
 import { transferProviderAttemptDispatch } from "../services/providerAttemptContext.js";
 import { OPENAI_FINISH, ROLE } from "../translator/schema/index.js";
 import { createSseFrameReader, replaceSseFrameData } from "../utils/sseFrames.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const NEUTRAL_PROMPT = "You are a helpful AI assistant that helps with software engineering tasks.";
 const AGENT_PATTERN = /you are claude code|claude.?code.{1,80}official.{1,80}cli|anthropic.{1,80}official.{1,80}cli|anxthxropic.{1,80}official.{1,80}cli|you are (?:cursor|windsurf|cline|aider|continue|copilot|cody)|you are an? (?:ai )?(?:coding |code )?agent|cc_entrypoint\s{0,80}=\s{0,80}(?:cli|vscode|jetbrains|gui)|claude.?code.{1,80}issues|give feedback.{1,80}claude.?code|you are .{0,30}(?:powerful )?ai agent|orchestration capabilities|OhMyOpenCode|<agent-identity>|<Role>|<Behavior_Instructions>/i;

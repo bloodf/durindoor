@@ -1,4 +1,4 @@
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import { classifyVertexCredential, validateVertexSaKey, VERTEX_CREDENTIAL } from "../../tokenRefresh.js";
 import { readBoundedResponseText } from "../../../utils/error.js";
 const refuse = (message) => { throw Object.assign(new Error(message), { status: 400 }); };

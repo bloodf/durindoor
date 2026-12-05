@@ -15,7 +15,12 @@
 import { runFireflyWebUiGeneration } from "../../services/fireflyWebUi/flow.js";
 import { RESPONSE_FORMAT } from "../../services/fireflyWebUi/config.js";
 
-const defaultDataDir = async () => (await import("../../../src/lib/dataDir.js")).DATA_DIR;
+// Profile storage boundary: this core module never imports the app data
+// directory. `deps.dataDir` is an absolute path or an (async) callback the
+// flow calls only after the config and request validate, right before it
+// resolves the browser profile. The app supplies a lazy DATA_DIR callback
+// through src/sse/services/fireflyWebAdapters.js; without one, profile
+// resolution fails closed (500) before any browser launch.
 
 /** @param {object} [deps] - launcher, dataDir, journal, tmpRoot; see runFireflyWebUiGeneration */
 export function createAdobeFireflyWebVideoAdapter(deps = {}) {
@@ -24,7 +29,7 @@ export function createAdobeFireflyWebVideoAdapter(deps = {}) {
     defaultResponseFormat: RESPONSE_FORMAT,
     responseFormats: [RESPONSE_FORMAT],
     generate: ({ model, body, credentials, signal, log }) => runFireflyWebUiGeneration({
-      kind: "video", model, body, credentials, signal, log, deps: { dataDir: defaultDataDir, ...deps },
+      kind: "video", model, body, credentials, signal, log, deps,
     }),
   };
 }

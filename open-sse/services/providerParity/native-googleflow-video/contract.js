@@ -16,7 +16,7 @@
 // every parsed result through. It admits inline MP4 base64 or a public https
 // URL only, so a `gs://` bucket URI, a URL with userinfo, or a non-https URL
 // from upstream is never handed to a client.
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { GOOGLE_FLOW_CREDENTIAL_PROVIDER, GOOGLE_FLOW_VIDEO_PROVIDER_ID } from "./config.js";
 
 /** Map a video provider id to the provider id whose stored credentials it uses (source contract). */

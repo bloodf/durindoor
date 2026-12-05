@@ -1,7 +1,7 @@
 // CLOVA Studio embeddings request validation and per-call body construction
 // (#2034). Every unsupported input is refused here, before anything billable
 // is sent. See ./config.js for source attribution.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { CLOVA_ENCODING_FORMATS, CLOVA_MAX_INPUT_CHARS, CLOVA_MAX_INPUT_ITEMS, clovaEmbeddingModel } from "./config.js";
 
 // `model`, `input`, `encoding_format`, `dimensions` are the source's known

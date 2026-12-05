@@ -24,7 +24,7 @@ import {
   boundedFetch, defaultSyntxFetch, discard, fail, offOrigin, parseJson, provenUnsent, readText, refusedAnswer,
   withAcceptedJob,
 } from "./http.js";
-import { isObject, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../../utils/typeChecks.js";
 
 const CHAT_UUID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const MEDIA_OBJECT_TYPES = new Set(["image", "video", "audio", "file"]);

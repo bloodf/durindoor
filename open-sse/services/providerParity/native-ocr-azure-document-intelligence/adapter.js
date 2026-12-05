@@ -8,8 +8,8 @@
 // built for one configured endpoint and its origin is the only target for the
 // submit and every poll. The subscription key goes only to the endpoint of the
 // connection it belongs to.
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   AZURE_DI_API_VERSION, AZURE_DI_AUTH_HEADER, AZURE_DI_ENDPOINT_HOST_SUFFIXES, AZURE_DI_FAILED_STATES, AZURE_DI_INLINE_MEDIA_TYPES, AZURE_DI_LABEL,
   AZURE_DI_MODELS, AZURE_DI_OUTPUT_CONTENT_FORMAT, AZURE_DI_PROVIDER_ID, AZURE_DI_RUNNING_STATES, AZURE_DI_SUCCEEDED_STATE,

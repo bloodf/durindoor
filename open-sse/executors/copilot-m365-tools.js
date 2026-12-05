@@ -9,7 +9,7 @@
  * model answers with a fenced block per call (the info string is the exact tool name, the body a JSON
  * object of arguments), and only declared tools with schema-valid arguments come back as `tool_calls`.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { matchesToolSchema } from "../utils/toolArgumentSchema.js";
 
 export const M365_MAX_TEXT_LENGTH = 1_000_000;

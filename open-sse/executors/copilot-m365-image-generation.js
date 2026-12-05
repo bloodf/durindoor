@@ -17,7 +17,7 @@ import { mintM365ScopedToken } from "../services/tokenRefresh/copilotM365.js";
 import { credentialFetch } from "../utils/credentialFetch.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { detectImageMime } from "../translator/concerns/image.js";
-import { isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../utils/typeChecks.js";
 import { buildWsUrl, resolveConnectionParams } from "./copilot-m365-connection.js";
 import { ALLOWED_MESSAGE_TYPES, M365_DEFAULT_OPTION_SETS, buildChatInvocation } from "./copilot-m365-frames.js";
 import { M365TurnComposer } from "./copilot-m365-composer.js";

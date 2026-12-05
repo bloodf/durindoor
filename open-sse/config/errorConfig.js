@@ -1,5 +1,5 @@
 // OpenAI-compatible error types mapping (client-facing)
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export const CONTEXT_LENGTH_EXCEEDED_CODE = "context_length_exceeded";
 

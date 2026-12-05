@@ -26,7 +26,7 @@ import { createRequestSender } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { errorResponse, sanitizeErrorMessage } from "../utils/error.js";
 import { createHash } from "node:crypto";
-import { extractKimiJwt, extractKimiTokens, KIMI_WEB_ORIGINS } from "@/lib/providers/webCookieAuth";
+import { extractKimiJwt, extractKimiTokens, KIMI_WEB_ORIGINS } from "../utils/webCookieAuth.js";
 import { isObject, isString } from "../utils/typeChecks.js";
 import { stripThinkingSuffix } from "../translator/concerns/thinkingSuffix.js";
 

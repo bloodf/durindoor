@@ -19,7 +19,7 @@ import {
   isNumber,
   isRecord,
   isString,
-} from "../../src/shared/utils/typeChecks.js";
+} from "../utils/typeChecks.js";
 
 export const OPENCODE_SERVICE_BRIDGE_ID = "opencode-service-bridge";
 export const CLIENT_MCP_PATH = "/api/experimental/client-mcp";

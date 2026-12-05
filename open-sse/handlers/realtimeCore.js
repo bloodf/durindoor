@@ -19,9 +19,9 @@
  */
 
 "use strict";
-const { isFunction, isNumber, isObject, isString } = require("../../src/shared/utils/typeChecks.cjs");
+const { isFunction, isNumber, isObject, isString } = require("../utils/typeChecks.cjs");
 const { randomUUID } = require("crypto");
-const { MAX_SESSION_ITEMS } = require("../../src/shared/utils/realtimeConfig");
+const { MAX_SESSION_ITEMS } = require("../config/realtimeLimits.cjs");
 
 // Allowed Realtime modalities for this bridge. `audio` is a recognized protocol
 // value (so session.update accepts it and response.create can refuse it with a

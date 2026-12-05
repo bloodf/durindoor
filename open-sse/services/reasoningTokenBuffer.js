@@ -7,7 +7,7 @@ import { normalizeModelId } from "../providers/models/schema.js";
 import { supportsReasoning } from "./modelCapabilities.js";
 
 /** Add reasoning headroom without exceeding an explicit model output cap. */
-import { isBoolean, isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isString } from "../utils/typeChecks.js";
 export const REASONING_BUFFER_MIN_TRIGGER = 256;
 
 /**

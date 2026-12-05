@@ -5,7 +5,7 @@ import { getTtsAdapter, synthesizeViaConfig } from "./ttsProviders/index.js";
 import { MINIMAX_DISPATCH_GUARD } from "./ttsProviders/minimax.js";
 import { resolveCredentialProxyOptions } from "../services/oauthCredentialManager.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
-import { isFunction, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 export { MINIMAX_DISPATCH_GUARD };
 
@@ -107,8 +107,8 @@ export async function handleTtsCore({ provider, model, input, credentials, respo
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");
   }
   if (dispatchGuard !== undefined) {
-    const { AI_PROVIDERS } = await import("@/shared/constants/providers");
-    if (!isFunction(dispatchGuard) || getTtsAdapter(provider) || AI_PROVIDERS[provider]?.ttsConfig?.format !== "minimax-tts") {
+    // Core boundary: same registry metadata synthesizeViaConfig dispatches on.
+    if (!isFunction(dispatchGuard) || getTtsAdapter(provider) || PROVIDER_MEDIA[provider]?.ttsConfig?.format !== "minimax-tts") {
       return createErrorResult(HTTP_STATUS.SERVER_ERROR, "TTS dispatch guard is not supported for this provider");
     }
   }

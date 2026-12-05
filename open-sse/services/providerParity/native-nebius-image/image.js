@@ -26,8 +26,8 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting, returnedImageUnits } from "../../../handlers/mediaAccounting.js";
 import { sniffImageFormat } from "../../../handlers/imageProviders/outputFormat.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   NEBIUS_FALLBACK_ORIGIN, NEBIUS_FALLBACK_STATUSES, NEBIUS_IMAGE_FALLBACK_URL, NEBIUS_IMAGE_MAX_N, NEBIUS_IMAGE_MODELS,
   NEBIUS_IMAGE_SIZES, NEBIUS_IMAGE_URL, NEBIUS_MAX_PROMPT_CHARS, NEBIUS_MAX_RESULTS, NEBIUS_MAX_SIDE, NEBIUS_MIN_SIDE,

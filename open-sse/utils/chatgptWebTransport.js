@@ -1,5 +1,5 @@
 import { parseChatGptWebEncodedItem } from "./chatgptWebDeltaV1.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 function isRecord(value) {
   return isObject(value) && value !== null && !Array.isArray(value);
 }

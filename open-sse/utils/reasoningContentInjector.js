@@ -3,7 +3,7 @@
 // so we inject a non-empty placeholder to satisfy upstream validation.
 import deepseekRegistry from "../providers/registry/deepseek.js";
 import { PROVIDERS } from "../config/providers.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "./typeChecks.js";
 
 const PLACEHOLDER = " ";
 

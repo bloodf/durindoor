@@ -23,7 +23,7 @@ import { createErrorResult } from "../../utils/error.js";
  * @param {Date | number | string} [args.asOf]
  * @returns {ReturnType<typeof createErrorResult> | null}
  */
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 export function checkModelLifecycle({ provider, canonicalModel, upstreamModel, log, sourceFormat, asOf = Date.now() } = {}) {
   const candidates = [];
   if (isString(canonicalModel) && canonicalModel) {

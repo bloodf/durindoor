@@ -8,7 +8,7 @@ import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
 import StatCard from "@/shared/ui/components/StatCard.jsx";
 import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
-import { get } from "@/shared/utils/api.js";
+import { del, get } from "@/shared/utils/api.js";
 import { createVisiblePoller } from "@/shared/utils/visiblePoller";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
@@ -74,10 +74,17 @@ export default function HealthPage() {
     return () => { poller.stop(); request.current.epoch++; request.current.abort?.abort(); };
   }, [load]);
 
+  /**
+   * Cache bust for the forced read. The shared JSON client skips both bodies,
+   * so the DELETE settles on the response headers alone and never waits on a
+   * body no caller reads, on any status. `defaultHeaders: false` keeps the
+   * request headers unchanged. The bust stays best-effort: an HTTP failure or
+   * a transport error still falls through to the forced read.
+   */
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await fetch("/api/health/providers", { method: "DELETE" });
+      await del("/api/health/providers", { skipSuccessBody: true, skipErrorBody: true, defaultHeaders: false });
     } catch {
       /* best-effort cache bust */
     }

@@ -1,6 +1,6 @@
 // One bounded fixed-origin submit; no refresh, retry, replay, chat fallback or failover.
 // A lost POST may already be billed ($0.005 per non-empty call), so it is never resent.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

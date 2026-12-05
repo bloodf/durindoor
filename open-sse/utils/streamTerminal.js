@@ -1,7 +1,7 @@
 import { FORMATS, GEMINI_FAMILY_FORMATS } from "../translator/formats.js";
 import { CLAUDE_STOP, GEMINI_ERROR_FINISH_REASONS, OPENAI_FINISH } from "../translator/schema/finishReasons.js";
 import { buildAbortedResponsesTerminalBytes } from "./responsesStreamHelpers.js";
-import { isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "./typeChecks.js";
 
 const RESPONSES_SUCCESS_EVENTS = new Set([
 "response.completed",

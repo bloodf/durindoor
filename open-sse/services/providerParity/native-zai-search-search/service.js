@@ -3,7 +3,7 @@
 // One bounded attempt per step, no refresh/retry/failover. Once tools/call is
 // sent, a lost or unreadable answer may already have consumed plan quota and is
 // reported as an accepted job; it is never replayed.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createErrorResult, readBoundedResponseText, parseRateLimitEvidence } from "../../../utils/error.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";

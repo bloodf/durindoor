@@ -5,7 +5,7 @@
 // Chat needs the provider-specific executor open-sse/executors/devin-desktop.js (Connect
 // protobuf, GetUserJwt preflight). The sign-in lives in src/lib/oauth/services/devin-desktop.js.
 // The registration batch wires both; see docs/providers/devin-desktop.mdx.
-import { DEVIN_DESKTOP_CONFIG } from "../../../src/lib/oauth/services/devin-desktop.js";
+import { DEVIN_DESKTOP_CONFIG } from "../../config/devinDesktop.js";
 
 const QUALITY = [["max", "Max"], ["xhigh", "XHigh"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]];
 const GPT = [["max", "Max Thinking"], ["xhigh", "XHigh Thinking"], ["high", "High Thinking"], ["medium", "Medium Thinking"], ["low", "Low Thinking"], ["none", "No Thinking"]];

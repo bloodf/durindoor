@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 export const SYSTEMONE_COMPATIBLE_PREFIX = "systemone-compatible-";
 

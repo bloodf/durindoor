@@ -1,4 +1,4 @@
-import { decodeUsdReceipt } from "../../src/lib/usage/receipt.js";
+import { decodeUsdReceipt } from "../utils/usdReceipt.js";
 import { isNumber, isObject } from "../utils/typeChecks.js";
 
 /**

@@ -13,7 +13,12 @@ import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from
 import { getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
 import { getProviderConnectionById, getApiKeyProviderConnectionIds } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { checkAndRefreshToken } from "../services/tokenRefresh.js";
+// The core refresh entrypoints are app-free: the Antigravity lease exchange, the Codex
+// refresh claim and the xAI token exchange exist only behind this adapter's frozen
+// `refreshRuntime`. Import that one binding here and pass it to the video proxy core —
+// never rebuild a runtime locally, and never let it travel through the request body,
+// the credentials, the wire or the DB.
+import { checkAndRefreshToken, refreshRuntime } from "../services/tokenRefresh.js";
 import { handleVideoGenerationCore } from "open-sse/handlers/videoGenerationCore.js";
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets, VIDEO_ACTIONS } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -21,7 +26,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import * as log from "../utils/logger.js";
 import { isObject, isString } from "@/shared/utils/typeChecks.js";
-import { ACCEPTED_JOB_HEADER, handleComboChat } from "open-sse/services/combo.js";
+import { ACCEPTED_JOB_HEADER } from "open-sse/services/combo.js";
+import { handleComboChat } from "@/sse/services/combo.js";
 import { supportsVideoGeneration } from "open-sse/handlers/videoGenerationCore.js";
 import {
   wantsDefaultRoute,
@@ -32,7 +38,15 @@ import {
   supportsVideoJobs
 } from "../services/mediaRoutes.js";
 import { mediaEndpointSupport } from "../services/mediaTransport.js";
+import { createAppFireflyWebVideoAdapter } from "../services/fireflyWebAdapters.js";
 
+// App adapter boundary: adobe-firefly-web needs the app DATA_DIR for its browser
+// profile, which the shared core registry must not import. The app adapter
+// resolves it lazily (only when the flow reaches profile storage) and is passed
+// to the core as a trusted in-process `adapterOverride`, never through the
+// body or credentials. Every other provider keeps the shared registry adapter.
+const appFireflyWebVideoAdapter = createAppFireflyWebVideoAdapter();
+const appVideoAdapterOverride = (provider) => (provider === "adobe-firefly-web" ? appFireflyWebVideoAdapter : undefined);
 
 // Success settles the accepted row from job creation; a provider failure removes it.
 async function recordVideoJobUsage(job, apiKey) {
@@ -224,7 +238,10 @@ async function dispatchSingleModelVideo(body, modelInfo, credentials, request, a
     usedCredential: dispatched?.accessToken || dispatched?.apiKey || null,
     ...credentialDispatchSnapshot(dispatched),
   });
-  const result = await handleVideoGenerationCore({ provider: modelInfo.provider, model: modelInfo.model, body, credentials: dispatched, signal: request.signal, log });
+  const result = await handleVideoGenerationCore({
+    provider: modelInfo.provider, model: modelInfo.model, body, credentials: dispatched, signal: request.signal, log,
+    adapterOverride: appVideoAdapterOverride(modelInfo.provider),
+  });
   if (!result.success) {
     // Account health for the selected connection only, as /v1/videos does it.
     // A caller disconnect says nothing about the account. Only structured
@@ -473,6 +490,9 @@ async function submitVideoJob(request, action, billingEpoch, { settings, apiKey,
     credentials: refreshedCredentials,
     signal: request.signal,
     log,
+    // A 401/403 from upstream refreshes through the app-owned callbacks; without
+    // this binding the core refresh fails closed and the job is not retried.
+    runtime: refreshRuntime,
     onCredentialsRefreshed: persist,
   });
 
@@ -586,6 +606,9 @@ async function pollVideoJob(request, requestId, { apiKey, auth: apiKeyAuth }, pi
     credentials: refreshedCredentials,
     signal: request.signal,
     log,
+    // Same app-owned refresh callbacks as creation: a poll that hits 401/403
+    // refreshes through them instead of failing closed.
+    runtime: refreshRuntime,
     onCredentialsRefreshed: persist,
   });
 

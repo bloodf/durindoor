@@ -10,8 +10,8 @@
 // `timeout_ms` / `poll_interval_ms` / `max_polls` are read as in the source
 // and never forwarded.
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
+import { isBoolean, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   XAI_ASPECT_RATIOS, XAI_ASPECT_RATIO_ALIASES, XAI_JOB_TIMEOUT_MS, XAI_MAX_DURATION_SECONDS, XAI_MAX_JOB_TIMEOUT_MS,
   XAI_MAX_POLLS, XAI_MAX_POLL_INTERVAL_MS, XAI_MAX_REFERENCE_IMAGES, XAI_MIN_DURATION_SECONDS, XAI_MIN_POLL_INTERVAL_MS,

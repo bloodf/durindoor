@@ -5,7 +5,7 @@
 // sent, the document is rebuilt from the foundation's normalized form, and the
 // answer is reduced to the foundation's `{ model, pages, usage_info }`. Source
 // attribution and the vendor contract are in ./config.js.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { createOcrDispatcher, defineOcrAdapter, ocrReject } from "../native-ocr-foundation/index.js";
 import {
   MISTRAL_OCR_LABEL, MISTRAL_OCR_MAX_PAGE_SELECTORS, MISTRAL_OCR_MAX_PAGES_STRING_CHARS, MISTRAL_OCR_MODELS, MISTRAL_OCR_OPTION_FIELDS,

@@ -20,7 +20,7 @@
 // accepted work and never replay it.
 import { Buffer } from "node:buffer";
 import WebSocket from "ws";
-import { isFunction, isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   GEMINI_LIVE_BACKPRESSURE_BYTES, GEMINI_LIVE_HANDSHAKE_TIMEOUT_MS, GEMINI_LIVE_MAX_FRAME_BYTES,
   GEMINI_LIVE_MAX_TRANSCRIPT_BYTES, GEMINI_LIVE_SETUP_TIMEOUT_MS, GEMINI_LIVE_STREAM_END_GRACE_MS,

@@ -11,7 +11,7 @@ import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
 import { FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { resolveWebSocketProxyRoute } from "../utils/proxyFetch.js";
 import { sanitizeErrorMessage } from "../utils/error.js";
-import { isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 import { isExpiredSessionToken, webSocketAuthStatus } from "../utils/webSessionExpiry.js";
 
 async function proxyAgentForWebSocket(proxyUrl) {

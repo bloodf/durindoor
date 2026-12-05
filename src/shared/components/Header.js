@@ -289,14 +289,29 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     };
   }, []);
 
-  // Raw fetch on purpose: logout is status-only. The api client reads the body
-  // before it settles, which would delay or block the redirect on an OK status.
+  /**
+   * Logout is status-only. The shared client settles on the response headers
+   * (skipSuccessBody), so a stalled body never delays the redirect, and the
+   * POST stays bodyless and header-free (defaultHeaders: false).
+   *
+   * A non-OK status is identified by the client (skipErrorBody) and stays
+   * silent: no redirect and no new console output. A transport failure keeps
+   * the fixed label.
+   */
   const handleLogout = async () => {
     try {
-      const res = await fetch("/api/auth/logout", { method: "POST" });
-      if (res.ok) {
-        window.location.assign((process.env.NEXT_PUBLIC_BASE_PATH || "") + "/login");
+      try {
+        await api.post("/api/auth/logout", undefined, {
+          defaultHeaders: false,
+          skipSuccessBody: true,
+          skipErrorBody: true,
+        });
+      } catch (err) {
+        // The client sets a numeric status only on HTTP failures; a transport failure carries none.
+        if (!Number.isInteger(err?.status)) throw err;
+        return;
       }
+      window.location.assign((process.env.NEXT_PUBLIC_BASE_PATH || "") + "/login");
     } catch (err) {
       console.error("Failed to logout:", err);
     }

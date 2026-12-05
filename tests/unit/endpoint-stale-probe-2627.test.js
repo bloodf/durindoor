@@ -20,12 +20,22 @@ const server = vi.hoisted(() => ({ status: null }));
 vi.mock("@/store/settingsStore", () => ({
   default: { getState: () => ({ fetchSettings: async () => ({ requireApiKey: false, requireLogin: true, hasPassword: true }) }) },
 }));
-vi.mock("@/shared/utils/api", () => ({
-  get: vi.fn(async (url) => {
-    if (url !== "/api/tunnel/status") throw new Error(`unexpected ${url}`);
-    return server.status;
-  }),
-}));
+// The status read stays scripted, but the page's tunnel writes go through the
+// real shared client, so this mock keeps the module's own `post` in place and
+// only replaces `get`. The synthetic fetch below stays the only transport seam.
+// `post` is wrapped in a spy that still runs the real implementation, so the
+// test can see which writes the page routes through the shared client.
+vi.mock("@/shared/utils/api", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    post: vi.fn((...args) => actual.post(...args)),
+    get: vi.fn(async (url) => {
+      if (url !== "/api/tunnel/status") throw new Error(`unexpected ${url}`);
+      return server.status;
+    }),
+  };
+});
 vi.mock("../../src/app/(dashboard)/dashboard/providers/workflowRequests.js", () => ({
   requestJSON: async () => server.status,
 }));
@@ -33,6 +43,10 @@ vi.mock("../../src/app/(dashboard)/dashboard/endpoint/components/MonitoringStrip
 vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
 
 const { default: EndpointPageClient } = await import("../../src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.jsx");
+const { post } = await import("@/shared/utils/api");
+
+/** The options the page's bodyless tunnel writes hand to the shared client. */
+const TUNNEL_WRITE_OPTIONS = { defaultHeaders: false, strictJson: true, parseEmptyJson: true };
 
 const CF = "https://cf.example";
 const CF_NEW = "https://cf-new.example";
@@ -82,6 +96,7 @@ beforeEach(() => {
   down = new Set();
   hold = new Set();
   held = [];
+  post.mockClear();
   vi.stubGlobal("fetch", vi.fn((url) => {
     if (!String(url).endsWith("/api/health")) return Promise.reject(new Error(`unexpected fetch ${url}`));
     const origin = new URL(url).origin;
@@ -180,6 +195,8 @@ describe.each(ENDPOINTS)("$name stale in-flight probe (#2627)", (endpoint) => {
     expect(confirm, "disable is confirmed in a modal").toBeTruthy();
     await settle(() => confirm.click());
     expect(globalThis.fetch).toHaveBeenCalledWith(endpoint.disableRoute, expect.anything());
+    // The disable is a shared-client write: bodyless, header-free, and parsed strictly.
+    expect(post).toHaveBeenCalledWith(endpoint.disableRoute, undefined, TUNNEL_WRITE_OPTIONS);
     expect(host.textContent).not.toContain(endpoint.checking);
 
     const [stale] = release(endpoint.url);

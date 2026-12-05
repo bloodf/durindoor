@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { LOCALES, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
 import { reloadTranslations } from "@/i18n/runtime";
 import { isBoolean, isUndefined } from "../utils/typeChecks.js";
+import api from "../utils/api.js";
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion";
 import Modal from "@/shared/ui/components/Modal.jsx";
 
@@ -57,6 +58,18 @@ const getLocaleInfo = (locale) => {
   return locales[locale] || { name: locale, flag: "🌐" };
 };
 
+/**
+ * The message a failed locale switch shows.
+ *
+ * The shared JSON client marks an HTTP refusal with its status; everything
+ * else — a transport failure, a translation reload failure — carries its own
+ * message and keeps the existing fallback.
+ */
+function localeErrorMessage(error) {
+  if (Number.isFinite(error?.status)) return `Locale request failed: ${error.status}`;
+  return error?.message || "Could not switch language";
+}
+
 export default function LanguageSwitcher({ className = "", isOpen: controlledOpen, onClose, hideTrigger = false }) {
   const v5 = useUiV5();
   const [locale, setLocale] = useState("en");
@@ -78,27 +91,38 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
     setLocale(getLocaleFromCookie());
   }, []);
 
+  /**
+   * Switch the locale with a status-only POST through the shared JSON client.
+   *
+   * The HTTP policy is preserved from the raw fetch this replaced. The request
+   * keeps the JSON content type and the `{ locale }` body, and the answer is
+   * decided by its status alone: `skipSuccessBody` resolves as soon as the
+   * response headers arrive and `skipErrorBody` never touches a refusal body,
+   * so a response that stalls after its headers cannot hold the switch
+   * hostage in either direction.
+   *
+   * A refusal is surfaced as `Locale request failed: <status>`. The shared
+   * client reports a statusText-based message instead, so the status is
+   * restored here — the body stays unread. A transport failure or a
+   * translation reload failure keeps its own message and the existing log.
+   *
+   * The order is unchanged: the reload runs first, then the locale state and
+   * the close, and the pending flag is cleared either way.
+   */
   const handleSetLocale = async (nextLocale) => {
     if (nextLocale === locale || isPending) return;
 
     setIsPending(true);
     setError(null);
     try {
-      const response = await fetch("/api/locale", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale: nextLocale }),
-      });
-      if (!response.ok) {
-        throw new Error(`Locale request failed: ${response.status}`);
-      }
+      await api.post("/api/locale", { locale: nextLocale }, { skipSuccessBody: true, skipErrorBody: true });
 
       await reloadTranslations();
       setLocale(nextLocale);
       setIsOpen(false, nextLocale);
     } catch (err) {
       console.error("Failed to set locale:", err);
-      setError(err?.message || "Could not switch language");
+      setError(localeErrorMessage(err));
     } finally {
       setIsPending(false);
     }

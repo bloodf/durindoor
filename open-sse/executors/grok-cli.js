@@ -331,11 +331,15 @@ export class GrokCliExecutor extends BaseExecutor {
 
   // Refresh goes through the shared manager: rotation, dedup lock, merge and
   // invalid-grant classification all live there. No duplicate fetch logic here.
-  async refreshCredentials(credentials, log, proxyOptions = null) {
+  // `options` (core caller options) is forwarded unchanged as the manager's
+  // fifth argument: `options.runtime.refreshXaiAccessToken` is the app-owned
+  // xAI exchange, and without it the refresh fails closed. A falsy route keeps
+  // the manager's `null` default, exactly as before.
+  async refreshCredentials(credentials, log, proxyOptions = null, options = {}) {
     if (!credentials?.refreshToken) return null;
     return proxyOptions ?
-    refreshProviderCredentials("grok-cli", credentials, log, proxyOptions) :
-    refreshProviderCredentials("grok-cli", credentials, log);
+    refreshProviderCredentials("grok-cli", credentials, log, proxyOptions, options) :
+    refreshProviderCredentials("grok-cli", credentials, log, null, options);
   }
 
   needsRefresh(credentials) {

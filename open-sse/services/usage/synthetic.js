@@ -6,7 +6,7 @@
  * Response: { subscription: { limit, requests, renewsAt } }
  */
 
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 
 const QUOTAS_URL = U("synthetic").url || "https://api.synthetic.new/v2/quotas";

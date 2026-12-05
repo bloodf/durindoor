@@ -11,7 +11,7 @@
  * bounded in count and size, redirects are refused, and errors carry only the
  * HTTP status plus the Google status enum.
  */
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
 import { GEMINI_MUSIC_BASE_URL, GEMINI_MUSIC_CONFIG, GEMINI_MUSIC_MODEL_ID, GEMINI_MUSIC_ORIGIN, GEMINI_MUSIC_PROVIDER_ID } from "./config.js";

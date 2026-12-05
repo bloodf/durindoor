@@ -15,7 +15,7 @@
 // replay it.
 import { Buffer } from "node:buffer";
 import WebSocket from "ws";
-import { isFunction, isNumber, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isNumber, isString } from "../../../utils/typeChecks.js";
 import {
   UC_HANDSHAKE_TIMEOUT_MS, UC_IDLE_TIMEOUT_MS, UC_MAX_FRAME_BYTES, UC_MAX_TURN_BYTES, UC_ORIGIN, UC_WS_HOST, UC_WS_TIMEOUT_MS,
 } from "./config.js";

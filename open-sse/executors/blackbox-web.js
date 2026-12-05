@@ -4,7 +4,7 @@ import { errorResponse } from "../utils/error.js";
 import { readBodyWithTimeout, BodyReadTimeoutError } from "../utils/bodyTimeout.js";
 import { MAX_PROVIDER_BODY_BYTES, PROVIDER_BODY_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 
 const API = "https://app.blackbox.ai/api/chat";
 const SESSION = "https://app.blackbox.ai/api/auth/session";

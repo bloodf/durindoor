@@ -12,7 +12,7 @@ export const NOUS_ATTRIBUTION = {
 };
 
 // === Gemini CLI === derive từ registry gemini-cli.transport
-import { isString, isUndefined } from "../../src/shared/utils/typeChecks.js";
+import { isString, isUndefined } from "../utils/typeChecks.js";
 export const GEMINI_CLI_VERSION = PROVIDERS["gemini-cli"]?.cliVersion;
 export const GEMINI_CLI_API_CLIENT = PROVIDERS["gemini-cli"]?.apiClient;
 

@@ -13,7 +13,7 @@
 //
 // Fork deviation: the alias lookup uses an own-property check, so inherited
 // names such as `constructor` are never treated as aliases.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { canonicalFalRealtimeEndpoint } from "../native-fal-realtime/schema.js";
 import { FAL_HTTP_WEBSOCKET_ORIGIN } from "./config.js";
 

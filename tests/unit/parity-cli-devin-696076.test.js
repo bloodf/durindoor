@@ -4,9 +4,6 @@ const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn(async () => ({ status
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: (...args) => fetchMock(...args),
 }));
-vi.mock("@/lib/localDb", () => ({
-  getSettings: vi.fn(async () => ({ cliproxyapi_url: "http://cliproxy.local:8317" })),
-}));
 
 const { CliproxyapiExecutor, clearCliproxyapiUrlCache } = await import("../../open-sse/executors/cliproxyapi.js");
 
@@ -28,10 +25,14 @@ describe("CLIProxyAPI Devin inference parity (#2034)", () => {
       { role: "assistant", content: "4" },
     ];
     const executor = new CliproxyapiExecutor();
+    // The executor resolves the sidecar address from the host bindings it is given,
+    // so the configured URL has to be passed explicitly instead of module-mocked.
+    const runtime = { getSettings: vi.fn(async () => ({ cliproxyapi_url: "http://cliproxy.local:8317" })) };
 
     await executor.execute({
       model: "devin/fixture", body: { model: "devin/fixture", messages },
       stream: false, credentials: { apiKey: "fixture-proxy-key" },
+      runtime,
     });
 
     const [url, init] = fetchMock.mock.calls[0];

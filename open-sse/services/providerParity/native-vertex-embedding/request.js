@@ -1,4 +1,4 @@
-import { isRecord, isString, isNumber } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString, isNumber } from "../../../utils/typeChecks.js";
 import { VERTEX_EMBEDDING_MODELS, VERTEX_EMBEDDING_TASK_TYPE } from "./config.js";
 const invalid = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 /** Source text-only plan; refuse unsupported fields before token exchange or billable POST. */

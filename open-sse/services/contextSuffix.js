@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /** Remove Claude Code's recognized context-window hint before upstream dispatch. */
 export function stripRecognizedContextSuffix(value) {

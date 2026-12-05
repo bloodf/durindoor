@@ -18,7 +18,7 @@
  *
  * Ported from OmniRoute #15757.
  */
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "./typeChecks.js";
 
 /**
  * The text carried by a `thinking` part, whose payload is either a bare

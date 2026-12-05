@@ -16,7 +16,6 @@ import { isLocalStreamLifecycleError, isRequestScopedStreamError } from "../util
 import { hasTokenLimitCompletion } from "../utils/streamTerminal.js";
 import { peekStreamForContent } from "../utils/streamContentPeek.js";
 import { isUnavailableNotice } from "../utils/unavailableNotice.js";
-import { resolveProviderId } from "../../src/shared/constants/providers.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./combo/contextRequirements.js";
 import { createAffinityRelease, preferCommittedMember, commitSuccessfulComboMember } from "./combo/affinity.js";
@@ -36,8 +35,8 @@ import { JEV_STATE_CHAR_BUDGET, JEV_TIER_TO_TASK_LEVEL } from "../config/jev.js"
 
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
 // stripped). Must be prioritized. Soft (e.g. search) only degrades a feature.
-import { isBoolean, isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
-import { isCustomProviderId } from "../../src/shared/utils/providerPrefix.js";
+import { isBoolean, isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
+import { isCustomProviderId } from "../utils/providerPrefix.js";
 const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
 const SSE_CONTENT_TYPE = "text/event-stream";
@@ -1412,6 +1411,11 @@ function comboDeadlineOutcomeUnknownResponse(comboTimeoutMs) {
   return response;
 }
 
+/** Explicit no-alias-table mode for handleComboChat: ids are taken as canonical. */
+function canonicalProviderIdOnly(value) {
+  return value;
+}
+
 export async function handleComboChat({
   body,
   models,
@@ -1441,8 +1445,20 @@ export async function handleComboChat({
   signal = null,
   contextRequirements = null,
   capabilitiesMap = null,
-  comboMembers = []
+  comboMembers = [],
+  // Callback boundary (#2255/#2314): synchronous `resolveProviderId(value)`
+  // maps a provider alias to its canonical id (SYNTX settle detection and
+  // billing-notice classification). The app wrapper in
+  // src/sse/services/combo.js binds the app provider table here, so core never
+  // imports UI provider metadata. It is a per-call argument only: never kept in
+  // a registry, credentials, or serialized payloads. Omitted means the caller
+  // has no alias table and member provider ids are compared as already
+  // canonical; a non-function value is rejected.
+  resolveProviderId = canonicalProviderIdOnly
 }) {
+  if (!isFunction(resolveProviderId)) {
+    throw new TypeError("handleComboChat resolveProviderId must be a synchronous function");
+  }
   const attemptedModels = [];
   const finish = (response, selectedModel = "failed") => annotateRoute(response, {
     kind: "combo",

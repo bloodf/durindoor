@@ -3,7 +3,7 @@ import { WebSessionExecutor } from "./webSessionBase.js";
 import { errorResponse } from "../utils/error.js";
 import { requestAbortError } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 import { readZaiBody } from "./zai-web/readBody.js";
 import { redactZaiProof, resolveZaiCaptchaVerifyParam, resolveZaiWebSession } from "./zai-web/session.js";

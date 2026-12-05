@@ -13,7 +13,7 @@ import { parseClineTryAgainInMs } from "./accountFallback/clineTryAgainIn.js";
  * @param {unknown} errorText - Upstream error body
  * @returns {boolean} Whether the request should be replayed in place
  */
-import { isNumber, isString, isObject, isRecord } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString, isObject, isRecord } from "../utils/typeChecks.js";
 export function isRequestReplayBufferError(status, errorText) {
   if (Number(status) !== HTTP_STATUS.INSUFFICIENT_STORAGE) return false;
   const message = isString(errorText) ? errorText : JSON.stringify(errorText || "");

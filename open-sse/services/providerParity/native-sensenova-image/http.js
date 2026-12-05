@@ -1,7 +1,7 @@
 // Transport for the staged SenseNova image adapter: one bounded, abortable
 // fetch with manual redirects, an origin check and bounded body reads.
 import { readBoundedResponseText } from "../../../utils/error.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 // Transport failures that happen before a connection exists: nothing was sent.
 const PRE_CONNECT_ERROR_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);

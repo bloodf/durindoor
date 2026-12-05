@@ -42,7 +42,16 @@ const stored = async (conn) => (await db.getProviderConnectionById(conn.id)).pro
 function transport(fn) {
   const fetch = vi.fn(fn);
   // Only the endpoint and clock are mocked: session reads, leases and CAS use sqlite.
-  __setSensenovaDepsForTesting({ fetch, now: () => NOW });
+  // open-sse no longer imports app persistence, so this suite supplies the same
+  // readConnection/swap ports the app adapter binds (src/sse/services/usage.js)
+  // against the disposable database — never a stubbed CAS. One instance per test
+  // keeps the reader's single-flight map and memory rotations stable within it.
+  __setSensenovaDepsForTesting({
+    fetch,
+    now: () => NOW,
+    readConnection: (id) => db.getProviderConnectionById(id),
+    swap: (id, expected, next) => db.compareAndSwapProviderSpecificData(id, expected, next)
+  });
   return fetch;
 }
 

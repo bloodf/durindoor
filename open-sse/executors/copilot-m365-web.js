@@ -23,7 +23,7 @@ import {
   parseFrame,
   splitFrames } from
 "./copilot-m365-frames.js";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 import { webSocketAuthStatus } from "../utils/webSessionExpiry.js";
 import { m365Conversations, m365ReplyFingerprint } from "./copilot-m365-conversations.js";
 import { M365ImageResolver, uploadM365Image } from "./copilot-m365-images.js";

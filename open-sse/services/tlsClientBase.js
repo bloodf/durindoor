@@ -36,7 +36,7 @@ import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { resolveTlsClientProxyUrl } from "./tlsClientProxy.js";
 import { carriesCredential } from "../executors/sendRequest.js";
 import { buildNativeTlsClientOptions } from "./tlsClientDownloadDir.js";
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -527,6 +527,10 @@ export function createGetClient(config) {
 
   async function getClient() {
     if (!clientPromise) {
+      // The data-dir callback is read from the caller's TLS scope only here,
+      // when a new client is initialized. A cached client keeps the directory
+      // it was built with; a reset or failed start re-reads it on the next call.
+      const runtime = { getDataDir: tlsProxyOptionsStorage.getStore()?.getDataDir };
       clientPromise = (async () => {
         let TLSClientCtor;
 
@@ -542,7 +546,7 @@ export function createGetClient(config) {
           );
         }
         const tlsOptions = {
-          ...buildNativeTlsClientOptions(),
+          ...buildNativeTlsClientOptions(runtime),
         };
         if (config.tlsProfile) {
           tlsOptions.clientIdentifier = config.tlsProfile;
@@ -587,20 +591,42 @@ export function createGetClient(config) {
   return getClient;
 }
 
-// The connection's proxy options for the request in flight. Executors wrap
-// their work in runWithTlsProxyOptions so every tls-client call made for that
-// request (including ones from a stream's start()) routes the same way.
+// The connection's proxy options for the request in flight, plus the host's
+// TLS runtime callbacks. Executors wrap their work in runWithTlsProxyOptions so
+// every tls-client call made for that request (including ones from a stream's
+// start()) routes the same way. Store shape: { proxyOptions, getDataDir }.
 const tlsProxyOptionsStorage = new AsyncLocalStorage();
 
 /**
  * Run `fn` with the connection proxy options that tls-client calls should use.
+ *
+ * Callback boundary (#2255/#2314): `runtime.getDataDir` is the host's
+ * synchronous data-dir callback (app binding: `src/sse/services/tlsRuntime.js`).
+ * It is consulted only when a TLS client is initialized in download mode. A
+ * nested call that omits `runtime` inherits the enclosing scope's callback;
+ * proxy options are never inherited and always replace the outer value, as
+ * before. Nothing falls back to an app import when no callback is in scope.
+ *
  * @template T
  * @param {object|null} proxyOptions
  * @param {() => T} fn
+ * @param {{getDataDir?: () => string}} [runtime]
  * @returns {T}
  */
-export function runWithTlsProxyOptions(proxyOptions, fn) {
-  return tlsProxyOptionsStorage.run(proxyOptions ?? null, fn);
+export function runWithTlsProxyOptions(proxyOptions, fn, runtime) {
+  const supplied = runtime?.getDataDir;
+  if (supplied !== undefined && !isFunction(supplied)) {
+    throw new TypeError("runWithTlsProxyOptions runtime.getDataDir must be a function");
+  }
+  const getDataDir = supplied ?? tlsProxyOptionsStorage.getStore()?.getDataDir;
+  return tlsProxyOptionsStorage.run({ proxyOptions: proxyOptions ?? null, getDataDir }, fn);
+}
+
+// Outside any scope this stays `undefined`; inside one it is the scope's
+// options or `null`, matching the values the store held before the runtime port.
+function currentProxyOptions() {
+  const store = tlsProxyOptionsStorage.getStore();
+  return store === undefined ? undefined : store.proxyOptions;
 }
 
 /**
@@ -610,7 +636,7 @@ export function runWithTlsProxyOptions(proxyOptions, fn) {
  */
 export function resolveProxyUrl(domain, perCall) {
   return resolveTlsClientProxyUrl(domain, perCall, (target) =>
-    resolveConnectProxyForRequest(target, tlsProxyOptionsStorage.getStore())
+    resolveConnectProxyForRequest(target, currentProxyOptions())
   );
 }
 
@@ -864,6 +890,7 @@ export function createTlsClientModule(config) {
     }
   }
 
+  // eslint-disable-next-line @next/next/no-assign-module-variable -- local test-export object, not Next's module
   const module = {
     tlsFetch,
     __setTlsFetchOverrideForTesting(fn) {

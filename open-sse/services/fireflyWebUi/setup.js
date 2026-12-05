@@ -18,7 +18,7 @@ import { ADOBE_FIREFLY_WEB_ORIGIN } from "../../providers/registry/adobe-firefly
 import { FIREFLY_WEB_UI_KEY, assertNoSuppliedSecrets, parseFireflyWebUiConfig, reject } from "./config.js";
 import { acquireProfile, assertConnectionId, initializeProfile, resolveProfile } from "./profile.js";
 import { SETUP_LAUNCH_OPTIONS, launchOwnedContext, playwrightLauncher } from "./browser.js";
-import { isFunction } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../utils/typeChecks.js";
 
 const sessions = new Map();
 // Launches still in progress, per connection, so deletion can wait for them.

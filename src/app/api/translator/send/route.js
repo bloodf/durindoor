@@ -4,8 +4,10 @@ import { getExecutor } from "open-sse/index.js";
 import { isChatProvider } from "open-sse/providers/chatCapability.js";
 import { sanitizeErrorMessage } from "open-sse/utils/error.js";
 import { withRequestCorrelation } from "@/sse/utils/requestCorrelation.js";
+import { runWithAppTlsRuntime } from "@/sse/services/tlsRuntime.js";
 import { providerRefreshContext } from "@/shared/utils/providerCredentialContext.js";
 import { refreshAntigravityConnection } from "@/shared/services/providerCredentials.js";
+import { runtimeOptions } from "@/sse/services/tokenRefresh.js";
 
 async function persistRefreshedCredentials(connection, newCredentials) {
   const updateData = {};
@@ -94,52 +96,64 @@ async function POSTHandler(request) {
     const executor = getExecutor(provider);
     const stream = body.stream !== false;
 
-    let { response } = await executor.execute({ model, body, stream, credentials, proxyOptions });
+    // Browser-TLS executors (chatgpt-web, lmarena) build their native client in
+    // download mode from a `getDataDir` callback carried by the TLS scope. Their
+    // own `runWithTlsProxyOptions` scope passes no callback and inherits the
+    // enclosing one, so this app boundary opens the scope for the whole
+    // lifecycle: first dispatch, credential refresh, and the single retry.
+    // Proxy options are never inherited by a nested scope, so the connection's
+    // selected policy resolved above still reaches every executor unchanged, and
+    // no callback is added to the credentials, body or wire.
+    return await runWithAppTlsRuntime(proxyOptions, async () => {
+      let { response } = await executor.execute({ model, body, stream, credentials, proxyOptions });
 
-    // Auto-refresh token on 401/403 and retry (same as chatCore.js)
-    if (response.status === 401 || response.status === 403) {
-      let newCredentials;
-      let committed = false;
-      if (provider === "antigravity" || provider === "agy") {
-        // Stored Antigravity credentials must be dispatched and committed under the shared lease.
-        // A refresh failure leaves the original upstream 401/403 response in place.
-        newCredentials = await refreshAntigravityConnection(connection, proxyOptions).catch(() => null);
-        committed = Boolean(newCredentials);
-      } else {
-        newCredentials = await executor.refreshCredentials(credentials, console, proxyOptions);
-        committed = (newCredentials?.accessToken || newCredentials?.copilotToken) &&
-          await persistRefreshedCredentials(connection, newCredentials);
-      }
-      if (committed && (newCredentials?.accessToken || newCredentials?.copilotToken)) {
+      // Auto-refresh token on 401/403 and retry (same as chatCore.js)
+      if (response.status === 401 || response.status === 403) {
+        let newCredentials;
+        let committed = false;
         if (provider === "antigravity" || provider === "agy") {
-          Object.assign(credentials, {
-            accessToken: newCredentials.accessToken,
-            refreshToken: newCredentials.refreshToken,
-            idToken: newCredentials.idToken,
-            lastRefreshAt: newCredentials.lastRefreshAt,
-            projectId: newCredentials.projectId,
-            providerSpecificData: { ...(newCredentials.providerSpecificData || {}), ...proxyOptions }
-          });
+          // Stored Antigravity credentials must be dispatched and committed under the shared lease.
+          // A refresh failure leaves the original upstream 401/403 response in place.
+          newCredentials = await refreshAntigravityConnection(connection, proxyOptions).catch(() => null);
+          committed = Boolean(newCredentials);
         } else {
-          Object.assign(credentials, newCredentials);
+          // The app's frozen refresh runtime options let Codex claim its persisted
+          // grant and xAI/grok-cli run the app exchange; without them both fail closed.
+          newCredentials = await executor.refreshCredentials(credentials, console, proxyOptions, runtimeOptions);
+          committed = (newCredentials?.accessToken || newCredentials?.copilotToken) &&
+            await persistRefreshedCredentials(connection, newCredentials);
         }
-        ({ response } = await executor.execute({ model, body, stream, credentials, proxyOptions }));
+        if (committed && (newCredentials?.accessToken || newCredentials?.copilotToken)) {
+          if (provider === "antigravity" || provider === "agy") {
+            Object.assign(credentials, {
+              accessToken: newCredentials.accessToken,
+              refreshToken: newCredentials.refreshToken,
+              idToken: newCredentials.idToken,
+              lastRefreshAt: newCredentials.lastRefreshAt,
+              projectId: newCredentials.projectId,
+              providerSpecificData: { ...(newCredentials.providerSpecificData || {}), ...proxyOptions }
+            });
+          } else {
+            Object.assign(credentials, newCredentials);
+          }
+          ({ response } = await executor.execute({ model, body, stream, credentials, proxyOptions }));
+        }
       }
-    }
 
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      const details = `Upstream provider returned HTTP ${response.status}`;
-      console.error(`[Translator] Provider error ${response.status}: ${details}`);
-      return Response.json({ success: false, error: `Provider error: ${response.status}`, details }, { status: response.status });
-    }
-
-    return new Response(response.body, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive"
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        const details = `Upstream provider returned HTTP ${response.status}`;
+        console.error(`[Translator] Provider error ${response.status}: ${details}`);
+        return Response.json({ success: false, error: `Provider error: ${response.status}`, details }, { status: response.status });
       }
+
+      return new Response(response.body, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          "Connection": "keep-alive"
+        }
+      });
     });
   } catch (error) {
     const message = sanitizeErrorMessage(error?.message || "Translator request failed");

@@ -35,7 +35,7 @@ import {
   ALIBABA_VIDEO_TIMEOUT_MS,
   alibabaVideoResultUrl,
 } from "../../alibabaVideo/job.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { resolveDashscopeConnectionRegion } from "../native-dashscope-image/regions.js";
 import {
   DASHSCOPE_VIDEO_ACCEPTED_REGIONS,

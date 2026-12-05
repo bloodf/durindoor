@@ -13,7 +13,7 @@
 // them away), and a trailing tool result is named after the tool its
 // `tool_call_id` points to (OpenAI tool messages carry no `name`).
 import { randomUUID } from "node:crypto";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { UC_APP_VERSION } from "./config.js";
 
 export const UC_IDENTITY_STEER =

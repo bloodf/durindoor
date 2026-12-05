@@ -5,7 +5,7 @@
  *
  * Non-streaming only: a stream would need the fence removed across chunk boundaries.
  */
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "./typeChecks.js";
 
 const FENCE = "```";
 const FENCE_OPENER = /^```(?:json|JSON)?[ \t\r]*$/;

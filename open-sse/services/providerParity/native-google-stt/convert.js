@@ -33,7 +33,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access as fsAccess } from "node:fs/promises";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
-import { isFunction } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction } from "../../../utils/typeChecks.js";
 import { GEMINI_LIVE_MAX_AUDIO_SECONDS, GEMINI_LIVE_MAX_INPUT_BYTES, GEMINI_LIVE_MAX_PCM_BYTES } from "./config.js";
 import { extractPcmFrom16kWav, invalid } from "./request.js";
 

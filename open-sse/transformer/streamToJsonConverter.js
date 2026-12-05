@@ -11,7 +11,7 @@ import { toResponsesUsage } from "../translator/concerns/usage.js";
 import { responsesIncompleteDetailsOrOmit } from "../translator/concerns/finishReason.js";
 import { createUpstreamTerminalTracker } from "../utils/streamTerminal.js";
 import { isProviderKeepaliveEvent } from "../utils/providerKeepalive.js";
-import { isFunction, isObject, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isRecord, isString } from "../utils/typeChecks.js";
 
 function readResponseMetadata(response) {
   const id = response?.id;

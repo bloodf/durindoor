@@ -425,11 +425,10 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     setTunnelLoading(true);
     setTunnelStatus(null);
     try {
-      // Raw fetch, like the Tailscale disable below: the #2627 stale-probe test drives
-      // both actions through `fetch` with `get` as the only shared-client export.
-      const res = await fetch("/api/tunnel/disable", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) {
+      // Shared client, like the enable writes: bodyless, header-free, and the body
+      // must parse on every status. A refusal keeps its parsed body for the branch below.
+      const { ok, data } = await postTunnelAction("/api/tunnel/disable");
+      if (ok) {
         tunnelProbeGenRef.current += 1; tunnelMissRef.current = 0; setTunnelReachable(false);
         setTunnelEnabled(false);
         setTunnelUrl("");
@@ -630,9 +629,10 @@ export default function EndpointPageClient({ localPort = 20128 }) {
     setTsLoading(true);
     setTsStatus(null);
     try {
-      const res = await fetch("/api/tunnel/tailscale-disable", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) {
+      // Shared client, like the Cloudflare disable above: bodyless, header-free,
+      // and the body must parse on every status.
+      const { ok, data } = await postTunnelAction("/api/tunnel/tailscale-disable");
+      if (ok) {
         tsProbeGenRef.current += 1; tsMissRef.current = 0; setTsReachable(false);
         setTsEnabled(false);
         setTsUrl("");

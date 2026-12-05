@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 
 import { guardedProbeFetch } from "../utils/outboundUrlGuard.js";
 import { CLAUDE_CLI_SPOOF_HEADERS } from "../providers/shared.js";
-import { isBoolean, isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isObject, isString } from "../utils/typeChecks.js";
 import { extractApiCapabilities, extractLiveModelLimits } from "./modelMetadata.js";
 import { createCatalogCache } from "./catalogs/catalogCache.js";
 import { cloudflareInferenceId } from "./catalogs/cloudflareModels.js";

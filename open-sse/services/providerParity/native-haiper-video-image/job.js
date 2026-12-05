@@ -17,7 +17,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { sleep } from "../../../handlers/imageProviders/_base.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   HAIPER_JOB_TIMEOUT_MS, HAIPER_MAX_POLL_RETRIES, HAIPER_MAX_RETRY_DELAY_MS, HAIPER_POLL_INTERVAL_MS,
   HAIPER_PROVIDER_ID, HAIPER_REQUEST_TIMEOUT_MS, HAIPER_STATUS_URL, HAIPER_SUBMIT_TIMEOUT_MS,

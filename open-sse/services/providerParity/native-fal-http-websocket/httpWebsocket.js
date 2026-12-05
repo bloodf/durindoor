@@ -28,7 +28,7 @@
 // validated inside `send` and capped at `maxInputBytes` (413); every error is
 // a fixed message with no upstream text, URL or key.
 import { WebSocket } from "ws";
-import { isFunction, isRecord } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord } from "../../../utils/typeChecks.js";
 import { FalRealtimeError } from "../native-fal-realtime/schema.js";
 import { falRealtimeToken } from "../native-fal-realtime/realtime.js";
 import { falRealtimeSseEvent } from "../native-fal-realtime/socket.js";

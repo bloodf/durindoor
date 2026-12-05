@@ -2,7 +2,7 @@
 // MIT-licensed OmniRoute PR #21441, src/app/api/providers/[id]/models/discovery/providerSets.ts
 // at 7ec5270551bdda0c0a692c7aea9b9ee0fd0ccc77.
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 import provider from "./config.js";
 
 const DEADLINE_MS = 8000;

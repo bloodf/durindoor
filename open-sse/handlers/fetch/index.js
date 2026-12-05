@@ -2,7 +2,7 @@ import { validateFirecrawlBaseUrl, validateFirecrawlHeaders, parseFirecrawlHeade
 import firecrawl from "../../providers/registry/firecrawl.js";
 import { parseContext7LibraryId } from "../../shared/context7LibraryId.js";
 // Returns normalized shape across all providers
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 import {
   OutboundUrlGuardError,
   assertOutboundUrlAllowed,
@@ -10,7 +10,7 @@ import {
 } from "../../utils/outboundUrlGuard.js";
 import { sanitizeErrorMessageWithSecrets } from "../../utils/error.js";
 import { mediaAccounting } from "../mediaAccounting.js";
-import { assertPublicUrlResolved } from "../../../src/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved } from "../../utils/ssrfGuard.js";
 
 // Re-exported so the offline Context7 parser tests can assert that the fetch
 // path and the search path share one library-id grammar.

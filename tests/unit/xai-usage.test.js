@@ -9,6 +9,10 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 }));
 
 import { getUsageForProvider } from "../../open-sse/services/usage.js";
+// open-sse reads history only through the injected runtime port, so this suite
+// passes the real app binding (src/sse/services/usage.js) and keeps reading the
+// disposable seeded database instead of stubbing the history callback.
+import { usageRuntime } from "../../src/sse/services/usage.js";
 
 function makeTempDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "9router-xai-test-"));
@@ -70,7 +74,7 @@ describe("xAI (Grok) usage", () => {
       { timestamp: new Date(now - 31 * 24 * 60 * 60 * 1000).toISOString(), model: "grok-old", connectionId: "conn-1", prompt: 9999, completion: 9999, cost: 9 },
     ]);
 
-    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" });
+    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" }, null, { runtime: usageRuntime });
 
     expect(result.plan).toBe("xAI / Grok Build");
     expect(result.quotas).toBeDefined();
@@ -82,7 +86,7 @@ describe("xAI (Grok) usage", () => {
   });
 
   it("returns graceful message when no xai history exists", async () => {
-    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" });
+    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" }, null, { runtime: usageRuntime });
     expect(result.message).toMatch(/No requests recorded/);
     expect(result.quotas).toEqual({});
   });
@@ -94,7 +98,7 @@ describe("xAI (Grok) usage", () => {
       { timestamp: new Date(now - 1000).toISOString(), model: "grok-4", connectionId: "conn-B", prompt: 999, completion: 999, cost: 0.5 },
     ]);
 
-    const resultA = await getUsageForProvider({ provider: "xai", id: "conn-A" });
+    const resultA = await getUsageForProvider({ provider: "xai", id: "conn-A" }, null, { runtime: usageRuntime });
     expect(resultA.quotas["Total tokens (30d)"].used).toBe(100);
     expect(resultA.quotas["Total spend (30d)"].used).toBeCloseTo(0.0001, 4);
   });
@@ -106,7 +110,7 @@ describe("xAI (Grok) usage", () => {
       { timestamp: new Date(now - 31 * 24 * 60 * 60 * 1000).toISOString(), model: "grok-4", connectionId: "conn-1", prompt: 999, completion: 0, cost: 0.5 },
     ]);
 
-    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" });
+    const result = await getUsageForProvider({ provider: "xai", id: "conn-1" }, null, { runtime: usageRuntime });
 
     expect(result.quotas["Total tokens (30d)"].used).toBe(100);
     expect(result.quotas["Total spend (30d)"].used).toBeCloseTo(0.0001, 4);

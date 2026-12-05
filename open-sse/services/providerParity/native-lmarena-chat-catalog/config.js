@@ -13,7 +13,7 @@
 // its image registry, and that flow has no native Arena transport (see
 // ../native-lmarena-image and internal/docs/port-reports/native-lmarena-image.md).
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const LMARENA_CHAT_PROVIDER_ID = "lmarena";
 export const LMARENA_CHAT_PROVIDER_ALIASES = Object.freeze(["lma"]);

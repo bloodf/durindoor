@@ -25,6 +25,11 @@ import {
   refreshProviderCredentials,
   shouldRefreshCredentials } from
 "open-sse/services/oauthCredentialManager.js";
+// The core manager stays app-free, so its app-owned callbacks (Antigravity lease
+// exchange, Codex refresh claim, xAI token exchange) only exist behind the
+// adapter's frozen `runtimeOptions` binding. Import it from the app adapter —
+// never rebuild a runtime here — and pass it on every manager call below.
+import { runtimeOptions } from "@/sse/services/tokenRefresh";
 import {
   GEMINI_CONFIG,
   ANTIGRAVITY_CONFIG,
@@ -296,7 +301,7 @@ async function refreshOAuthToken(connection, effectiveProxy = null) {
     }
 
     if (provider === "codex" || provider === "grok-cli" || provider === "copilot-m365-web") {
-      return await refreshProviderCredentials(provider, connection, console, effectiveProxy);
+      return await refreshProviderCredentials(provider, connection, console, effectiveProxy, runtimeOptions);
     }
 
     if (provider === "claude") {

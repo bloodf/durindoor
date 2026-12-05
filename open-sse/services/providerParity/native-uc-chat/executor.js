@@ -36,7 +36,7 @@ import { bindsConnectionRoute, createExecutorSender, requestAbortError, withBill
 import { prepareToolMessages, buildToolAwareResult, parseToolCallsFromText } from "../../../translator/webTools.js";
 import { sanitizeErrorMessageWithSecrets } from "../../../utils/error.js";
 import { resolveWebSocketProxyRoute } from "../../../utils/proxyFetch.js";
-import { isFunction, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isFunction, isRecord, isString } from "../../../utils/typeChecks.js";
 import { createUcSessionController } from "../native-uc-signin/session.js";
 import { resolveUcCredential, ucSecrets } from "../native-uc-tts/credentials.js";
 import {

@@ -25,7 +25,7 @@
  * two connections never see each other's conversations.
  */
 import { createHash } from "node:crypto";
-import { isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 
 const record = (value) => isRecord(value) ? value : {};
 

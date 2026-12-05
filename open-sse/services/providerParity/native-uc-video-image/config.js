@@ -26,7 +26,7 @@
 // consumer-app path the fork retired in #1241 (closed not planned); its
 // endpoints are recorded here as evidence and never called.
 
-import { isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../../utils/typeChecks.js";
 
 export const UC_PROVIDER_ID = "uc-direct";
 export const UC_ALIAS = "ucd";

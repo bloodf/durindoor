@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 const CODEX_ACCOUNT_ID_FIELDS = Object.freeze([
 "workspaceId",
 "chatgptAccountId",

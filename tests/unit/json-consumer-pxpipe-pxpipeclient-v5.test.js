@@ -163,15 +163,17 @@ describe("PXPIPE dashboard JSON flows", () => {
   it("keeps a rejected read empty, never reads its error body and shows the fixed label", async () => {
     const statsError = reply(500, async () => ({ error: "stats unavailable" }));
     const logsError = reply(503, async () => ({ error: "logs unavailable" }));
+    const healthError = reply(500, async () => ({ error: "health unavailable" }));
     script[STATUS] = [serve(200, statusPayload())];
     script[STATS] = [() => statsError];
     script[LOGS] = [() => logsError];
-    script[HEALTH] = [serve(500, { error: "health unavailable" })];
+    script[HEALTH] = [() => healthError];
     await mount();
 
     // A non-OK read is decided by its status alone: the body is never read.
     expect(statsError.json).not.toHaveBeenCalled();
     expect(logsError.json).not.toHaveBeenCalled();
+    expect(healthError.json).not.toHaveBeenCalled();
     // The fixed label is the only feedback a failed panel gives.
     expect(alertText()).toContain("Transform events could not be loaded.");
     expect(eventsText()).toBeNull();
@@ -219,6 +221,38 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(host.textContent).toContain("Running");
   });
 
+  it("parses the health payload strictly, so a malformed body, a 204 and a 205 all resolve the same empty panel", async () => {
+    const malformed = reply(200, async () => { throw new SyntaxError("Unexpected token <"); });
+    const noContent = reply(204, async () => { throw new SyntaxError("Unexpected end of JSON input"); });
+    const resetContent = reply(205, async () => { throw new SyntaxError("Unexpected end of JSON input"); });
+    script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload()), serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload()), serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [event()] }), serve(200, { events: [event()] }), serve(200, { events: [event()] })];
+    script[HEALTH] = [() => malformed, () => noContent, () => resetContent];
+    await mount();
+
+    // The OK body is read and parsed strictly, so an unparsable payload is a
+    // parse error that the panel absorbs as an empty result.
+    expect(malformed.json).toHaveBeenCalled();
+    expect(host.textContent).not.toContain("Healthy");
+    expect(host.textContent).toContain("Running");
+
+    await act(async () => { refreshButton().click(); });
+
+    // A 204 carries no body, so the probe resolves the same empty panel.
+    expect(noContent.json).toHaveBeenCalled();
+    expect(host.textContent).not.toContain("Healthy");
+    expect(host.textContent).toContain("Running");
+
+    await act(async () => { refreshButton().click(); });
+
+    // A 205 carries no body either, and it resolves the same empty panel.
+    expect(resetContent.json).toHaveBeenCalled();
+    expect(host.textContent).not.toContain("Healthy");
+    expect(host.textContent).toContain("Running");
+    expect(calls).toHaveLength(12);
+  });
+
   it("clears a loaded panel when a later refresh fails", async () => {
     script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
     script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload())];
@@ -234,6 +268,25 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(eventsText()).toBeNull();
     expect(alertText()).toContain("Transform events could not be loaded.");
     expect(host.textContent).not.toContain("compressed 2 img");
+    expect(calls).toHaveLength(8);
+  });
+
+  it("clears the health payload when a later refresh fails", async () => {
+    const healthError = reply(503, async () => ({ error: "health unavailable" }));
+    script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [event()] }), serve(200, { events: [event()] })];
+    script[HEALTH] = [serve(200, { healthy: true, checks: [] }), () => healthError];
+    await mount();
+    expect(host.textContent).toContain("Healthy");
+
+    await act(async () => { refreshButton().click(); });
+
+    // The failed probe empties the health panel instead of keeping the stale
+    // state, and its error body stays unread.
+    expect(healthError.json).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("Healthy");
+    expect(host.textContent).toContain("Running");
     expect(calls).toHaveLength(8);
   });
 
@@ -277,6 +330,23 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(eventsText()).toContain("compressed 2 img");
     expect(alertText()).toBeNull();
     expect(refreshButton().disabled).toBe(false);
+  });
+
+  it("keeps the loaded health payload when the probe is aborted", async () => {
+    script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [event()] }), serve(200, { events: [event()] })];
+    script[HEALTH] = [serve(200, { healthy: true, checks: [] }), fails(new DOMException("The operation was aborted.", "AbortError"))];
+    await mount();
+    expect(host.textContent).toContain("Healthy");
+
+    await act(async () => { refreshButton().click(); });
+
+    // An aborted probe is not a panel failure either: the last good health
+    // payload stays and no empty result is fabricated.
+    expect(host.textContent).toContain("Healthy");
+    expect(refreshButton().disabled).toBe(false);
+    expect(calls).toHaveLength(8);
   });
 
   it("keeps the status probe on its own transport and shows its error", async () => {

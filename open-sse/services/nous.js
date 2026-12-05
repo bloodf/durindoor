@@ -36,7 +36,7 @@ import { FORMATS } from "../translator/formats.js";
 import { translateRequest } from "../translator/index.js";
 import { readBoundedResponseText } from "../utils/error.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
-import { isBoolean, isNumber, isRecord, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isRecord, isString } from "../utils/typeChecks.js";
 
 /**
  * Canonical provider ID. DurinDoor already registers Nous Research as

@@ -1,5 +1,5 @@
 import { fetchReadWithTimeout } from "./shared.js";
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 
 // Frozen upstream #5269 supports international GLM only. Never derive this
 // credential-bearing URL from request parameters or connection metadata.

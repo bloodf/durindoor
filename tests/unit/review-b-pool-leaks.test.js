@@ -51,8 +51,16 @@ import {
   createGetClient,
   createTlsClientModule,
   raceWithTimeout,
+  runWithTlsProxyOptions,
   TlsClientHangError,
 } from "open-sse/services/tlsClientBase.js";
+
+// A TLS client resolves its native download directory only from a scoped
+// callback (#2255/#2314) and never falls back to an app import, so these tests
+// supply one explicitly. The directory is synthetic: nothing is created and the
+// mocked tls-client-node never downloads.
+const tlsRuntime = { getDataDir: () => "/synthetic-tls-data" };
+const withTlsRuntime = (fn) => runWithTlsProxyOptions(null, fn, tlsRuntime);
 
 function createFakeChild() {
   const child = new EventEmitter();
@@ -273,8 +281,8 @@ describe("tlsClientBase cache / timer leaks (#2247)", () => {
     const getClient = createGetClient({ providerName: "retry-start", tlsProfile: "chrome" });
     tlsMockControl.failNextStart = true;
 
-    await expect(getClient()).rejects.toThrow("start failed");
-    const client = await getClient();
+    await expect(withTlsRuntime(() => getClient())).rejects.toThrow("start failed");
+    const client = await withTlsRuntime(() => getClient());
     expect(client.stopped).toBe(false);
     getClient.resetClientCache();
   });
@@ -283,14 +291,14 @@ describe("tlsClientBase cache / timer leaks (#2247)", () => {
     const getClient = createGetClient({ providerName: "reset-stop", tlsProfile: "chrome" });
     const exitBefore = process.listenerCount("exit");
 
-    const first = await getClient();
+    const first = await withTlsRuntime(() => getClient());
     const afterFirst = process.listenerCount("exit");
     expect(afterFirst).toBe(exitBefore + 1);
 
     getClient.resetClientCache();
     expect(first.stopped).toBe(true);
 
-    const second = await getClient();
+    const second = await withTlsRuntime(() => getClient());
     expect(second).not.toBe(first);
     expect(process.listenerCount("exit")).toBe(afterFirst);
 
@@ -318,10 +326,10 @@ describe("tlsClientBase cache / timer leaks (#2247)", () => {
 
     const hangExitBefore = process.listenerCount("exit");
     await expect(
-      mod.tlsFetch("https://example.test/", { method: "GET", timeoutMs: 5 })
+      withTlsRuntime(() => mod.tlsFetch("https://example.test/", { method: "GET", timeoutMs: 5 }))
     ).rejects.toBeInstanceOf(TlsClientHangError);
     await expect(
-      mod.tlsFetch("https://example.test/", { method: "GET", timeoutMs: 5 })
+      withTlsRuntime(() => mod.tlsFetch("https://example.test/", { method: "GET", timeoutMs: 5 }))
     ).rejects.toBeInstanceOf(TlsClientHangError);
 
     expect(process.listenerCount("exit")).toBe(hangExitBefore + 1);

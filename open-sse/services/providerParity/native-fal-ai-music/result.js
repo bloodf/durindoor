@@ -13,8 +13,8 @@
 // `audio_url`) and also keeps the source's `url` and `format`. The source's
 // native `output`/`artifacts` passthrough is not returned: only the track and
 // its seed are.
-import { assertPublicUrl } from "../../../../src/shared/utils/ssrfGuard.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { assertPublicUrl } from "../../../utils/ssrfGuard.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import { FAL_MUSIC_PROVIDER_ID } from "./config.js";
 
 const FORMAT_RE = /^[a-z0-9][a-z0-9.+-]{0,31}$/;

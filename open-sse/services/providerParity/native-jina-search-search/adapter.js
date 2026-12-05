@@ -3,8 +3,8 @@
 // and open-sse/handlers/search.ts (normalizeJinaSearchResponse, makeResult).
 // Inputs the source silently ignores are refused here before any billable submit;
 // upstream output is validated and rebuilt, never relayed.
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
-import { isBlockedHost } from "../../../../src/shared/utils/ssrfGuard.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
+import { isBlockedHost } from "../../../utils/ssrfGuard.js";
 import { JINA_SEARCH_ID, JINA_SEARCH_REQUEST_ALIASES, JINA_SEARCH_URL, searchConfig } from "./config.js";
 
 export const invalid = () => { throw new Error("Unsupported Jina Search request or response"); };

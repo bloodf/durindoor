@@ -1,4 +1,4 @@
-import { isString } from "../../../src/shared/utils/typeChecks.js";
+import { isString } from "../../utils/typeChecks.js";
 import { createHash } from "node:crypto";
 import { providerCheckin, supportedProviders } from "./adapters.js";
 

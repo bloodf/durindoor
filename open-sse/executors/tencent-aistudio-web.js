@@ -19,7 +19,7 @@ import { WebSessionExecutor } from "./webSessionBase.js";
 import { errorResponse } from "../utils/error.js";
 import { isRefusedRedirect } from "./sendRequest.js";
 import { isQuotaDispatchUnavailable } from "../services/quota/dispatch.js";
-import { stripCookieInputPrefix } from "../../src/shared/utils/cookieValue.js";
+import { stripCookieInputPrefix } from "../utils/cookieValue.js";
 import { isString } from "../utils/typeChecks.js";
 
 // Same code as MINIMAX_CODE_OUTCOME_UNKNOWN (minimax-code.js), which singleModel/postProcess.js

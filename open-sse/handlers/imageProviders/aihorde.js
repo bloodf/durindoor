@@ -36,7 +36,7 @@
 import { createErrorResult } from "../../utils/error.js";
 import { mediaAccounting } from "../mediaAccounting.js";
 import { sniffImageFormat } from "../../utils/imageSniff.js";
-import { fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
+import { fetchPublic } from "../../utils/ssrfGuard.js";
 import { guardedProbeFetch } from "../../utils/outboundUrlGuard.js";
 import { isNumber, isRecord, isString } from "../../utils/typeChecks.js";
 import {

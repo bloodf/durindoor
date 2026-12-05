@@ -23,7 +23,7 @@ import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { classifyVertexCredential, VERTEX_CREDENTIAL, refreshVertexToken, refreshGoogleToken } from "../../tokenRefresh.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 export const VERTEX_MUSIC_PROVIDER_ID = "vertex";
 export const VERTEX_MUSIC_PROVIDER_ALIASES = Object.freeze(["vx"]);

@@ -10,7 +10,7 @@
  *   type ∈ five_hour | weekly | monthly
  */
 
-import { isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../../utils/typeChecks.js";
 import { buildClineHeaders } from "../../shared/clineAuth.js";
 import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 

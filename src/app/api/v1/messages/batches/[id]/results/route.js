@@ -1,7 +1,7 @@
 import { corsHeaders } from "@/lib/http/cors.js";
 import { withRequestCorrelation, withHttpRequestCorrelation } from "@/sse/utils/requestCorrelation.js";
 // Anthropic Message Batch results — JSONL stream.
-import { getAnthropicResultsJsonl } from "open-sse/services/localFilesBatches.js";
+import { getAnthropicResultsJsonl } from "@/sse/services/localFilesBatches.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";

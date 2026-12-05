@@ -4,7 +4,7 @@
  * once against the fallback. One hop only — no chaining, no recursion.
  */
 import { checkFallbackError } from "./accountFallback.js";
-import { isFunction, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../utils/typeChecks.js";
 
 function isRecord(value) {
   return value !== null && isObject(value) && !Array.isArray(value);

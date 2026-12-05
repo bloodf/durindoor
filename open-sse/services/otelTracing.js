@@ -14,7 +14,7 @@
 // request path; buffers are bounded and drop oldest.
 
 import { randomBytes } from "node:crypto";
-import { isNumber, isString } from "../../src/shared/utils/typeChecks.js";
+import { isNumber, isString } from "../utils/typeChecks.js";
 
 const MAX_ACTIVE_SPANS = 2000;
 const MAX_BUFFERED_SPANS = 512;

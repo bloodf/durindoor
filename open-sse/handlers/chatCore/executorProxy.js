@@ -1,7 +1,7 @@
 import { getExecutor } from "../../executors/index.js";
 import { isCliproxyapiDeepModeEnabled } from "../../executors/cliproxyapi.js";
 import { getUpstreamProxyConfigCached } from "./comboContextCache.js";
-import { isFunction, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 
 const CLIPROXYAPI_PROVIDER_ID = "cliproxyapi";
 const DEFAULT_FALLBACK_CODES = [429, 500, 502, 503, 504];
@@ -36,7 +36,9 @@ async function mapCliproxyapiInput(providerId, input, providerMapping, runtime) 
 }
 
 async function executeCliproxyapiMapped(proxyExec, providerId, input, providerMapping, runtime) {
-  return proxyExec.execute(await mapCliproxyapiInput(providerId, input, providerMapping, runtime));
+  const mapped = await mapCliproxyapiInput(providerId, input, providerMapping, runtime);
+  // The host runtime wins over anything the caller put on the input.
+  return proxyExec.execute({ ...mapped, runtime });
 }
 
 async function getFallbackCodes(runtime) {

@@ -25,7 +25,7 @@ import { Buffer } from "node:buffer";
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   VERTEX_AUDIO_REQUEST_TIMEOUT_MS, VERTEX_STT_AUDIO_MIME_TYPES, VERTEX_STT_MAX_AUDIO_BYTES, VERTEX_STT_MAX_PROMPT_CHARS,
   VERTEX_STT_MAX_RESPONSE_BYTES, VERTEX_STT_MODEL_IDS, VERTEX_STT_RESPONSE_FORMATS,

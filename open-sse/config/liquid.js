@@ -1,4 +1,4 @@
-import { isString } from "../../src/shared/utils/typeChecks.js";
+import { isString } from "../utils/typeChecks.js";
 
 /** Native Liquid decisions use a fixed origin; model IDs only enter JSON. */
 export const LIQUID_SYSTEMONE_URL = "https://api.liquid.ai/decisions/v1/systemone";

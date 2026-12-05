@@ -5,8 +5,8 @@ import { createErrorResult, readBoundedResponseText } from '../../../utils/error
 import { mediaAccounting } from '../../../handlers/mediaAccounting.js';
 import { sleep } from '../../../handlers/imageProviders/_base.js';
 import { resolveCredentialProxyOptions } from '../../oauthCredentialManager.js';
-import { isString, isRecord } from '../../../../src/shared/utils/typeChecks.js';
-import { isBlockedHost } from '../../../../src/shared/utils/ssrfGuard.js';
+import { isString, isRecord } from '../../../utils/typeChecks.js';
+import { isBlockedHost } from '../../../utils/ssrfGuard.js';
 
 export const config = Object.freeze({
   id: 'runwayml', aliases: ['runway'], baseUrl: 'https://api.dev.runwayml.com/v1',

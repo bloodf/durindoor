@@ -10,7 +10,7 @@
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { readBounded } from "../../../handlers/codexSttAudio.js";
 import { createErrorResult } from "../../../utils/error.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import { DEEPGRAM_DISCOVERY_TIMEOUT_MS, DEEPGRAM_MAX_DISCOVERY_BYTES, DEEPGRAM_MODELS_URL, isDeepgramTtsModel } from "./config.js";
 import { deepgramToken, sendOnce } from "./http.js";
 

@@ -13,12 +13,12 @@ import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { ACCEPTED_JOB_HEADER } from "open-sse/services/combo.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
-import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
+import { getComboModelsFromData } from "open-sse/services/combo.js";
 import { getAutoComboCatalog, filterDisabledComboModels } from "../services/model.js";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
 import { filterPaidModels } from "open-sse/providers/pricing.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
-import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
+import { getComboRoutingPolicy, handleComboChat } from "@/sse/services/combo.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 
 /**

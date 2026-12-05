@@ -15,14 +15,23 @@ import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { leasedAntigravityRefresher } from "./media/antigravityRefresh.js";
-import { ACCEPTED_JOB_HEADER, handleComboChat, comboPolicyRejection } from "open-sse/services/combo.js";
+import { ACCEPTED_JOB_HEADER, comboPolicyRejection } from "open-sse/services/combo.js";
 import { formatRetryAfter } from "open-sse/services/accountFallback.js";
 import * as log from "../utils/logger.js";
 import { recordApiKeyUsage, recordApiKeyUsageForResponse, recordCancelledUsage } from "../services/apiKeyPolicy.js";
-import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
+import { getComboRoutingPolicy, handleComboChat } from "@/sse/services/combo.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 import { checkModelLifecycle } from "open-sse/handlers/chatCore/modelLifecyclePolicy.js";
 import { resolveImageModel, runMediaAccounts, runMediaEndpoint } from "./media/pipeline.js";
+import { createAppFireflyWebImageAdapter } from "../services/fireflyWebAdapters.js";
+
+// App adapter boundary: adobe-firefly-web needs the app DATA_DIR for its browser
+// profile, which the shared core registry must not import. The app adapter
+// resolves it lazily (only when the flow reaches profile storage) and is passed
+// to the core as a trusted in-process `adapterOverride`, never through the
+// body or credentials. Every other provider keeps the shared registry adapter.
+const appFireflyWebImageAdapter = createAppFireflyWebImageAdapter();
+const appImageAdapterOverride = (provider) => (provider === "adobe-firefly-web" ? appFireflyWebImageAdapter : undefined);
 
 // Providers that don't require credentials (noAuth)
 const NO_AUTH_PROVIDERS = new Set(["sdwebui", "comfyui"]);
@@ -166,6 +175,7 @@ async function handleSingleModelImage(body, modelStr, request, apiKey, apiKeyId,
       credentials: credentials.connectionId ? credentials : null,
       binaryOutput,
       signal: request.signal,
+      adapterOverride: appImageAdapterOverride(provider),
     });
     if (result.success) return recordImageUsage(apiKey, result, request, provider, model, credentials.connectionId ?? null, billingEpoch, apiKeyId);
     if (result.cancelledUsage) {
@@ -224,6 +234,7 @@ async function handleSingleModelImage(body, modelStr, request, apiKey, apiKeyId,
         streamToClient: wantsStream,
         binaryOutput,
         signal: request.signal,
+        adapterOverride: appImageAdapterOverride(provider),
         onStreamComplete: async (outcome, response) => {
           if (outcome.status === "success") {
             await recordImageUsage(apiKey, { response, accounting: outcome.accounting }, request, provider, model, credentials.connectionId, billingEpoch, apiKeyId);

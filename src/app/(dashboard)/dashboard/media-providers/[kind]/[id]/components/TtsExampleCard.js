@@ -14,6 +14,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { TTS_PROVIDER_CONFIG } from "@/shared/constants/ttsProviders";
 import { getTtsVoicesForModel } from "open-sse/config/ttsModels.js";
 import { GOOGLE_TTS_LANGUAGES } from "open-sse/config/googleTtsLanguages.js";
+import api from "@/shared/utils/api";
 import { Row } from "./exampleShared";
 
 const DEFAULT_TTS_RESPONSE_EXAMPLE = `// Audio will appear here after running.
@@ -22,6 +23,19 @@ const DEFAULT_TTS_RESPONSE_EXAMPLE = `// Audio will appear here after running.
   "format": "mp3",
   "audio": "//NExAANaAIIAUAAANNNNNNNN..." // base64 encoded MP3
 }`;
+
+// JSON read policy for the three catalog/tunnel GETs (POST runs and audio reads stay on fetch):
+// bare request, and 204/205 bodies are parsed (so they reject like any empty body).
+// - model catalog: HTTP failure reads as null and its body is never read; a bad 2xx body rejects.
+// - tunnel status and voice catalog: status is ignored, so any parsed body (error bodies too) is data;
+//   malformed or empty bodies and network failures still reach the caller's catch.
+const MODEL_READ = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+const ANY_STATUS_READ = { defaultHeaders: false, strictJson: true, parseEmptyJson: true };
+// Only HTTP errors carry a status; everything else is rethrown.
+const errorBodyAsData = (error) => {
+  if (error?.status === undefined) throw error;
+  return error.body;
+};
 
 export function TtsExampleCard({ providerId }) {
   const providerAlias = getProviderAlias(providerId);
@@ -48,7 +62,11 @@ export function TtsExampleCard({ providerId }) {
   useEffect(() => {
     if (!config.modelsEndpoint) return;
     let cancelled = false;
-    fetch(config.modelsEndpoint).then((response) => response.ok ? response.json() : null)
+    api.get(config.modelsEndpoint, MODEL_READ)
+      .catch((error) => {
+        if (error?.status === undefined) throw error;
+        return null;
+      })
       .then((data) => {
         if (cancelled || !Array.isArray(data?.models) || !data.models.length) return;
         setLiveModels(data.models);
@@ -83,8 +101,8 @@ export function TtsExampleCard({ providerId }) {
 
   useEffect(() => {
     setLocalEndpoint(window.location.origin);
-    fetch("/api/tunnel/status")
-      .then((r) => r.json())
+    api.get("/api/tunnel/status", ANY_STATUS_READ)
+      .catch(errorBodyAsData)
       .then((d) => { if (d.publicUrl) setTunnelEndpoint(d.publicUrl); })
       .catch(() => {});
 
@@ -152,8 +170,7 @@ export function TtsExampleCard({ providerId }) {
         const url = config.apiEndpoint
           ? config.apiEndpoint
           : `/api/media-providers/tts/voices?provider=${providerId === "local-device" ? "local-device" : "edge-tts"}`;
-        const r = await fetch(url);
-        const d = await r.json();
+        const d = await api.get(url, ANY_STATUS_READ).catch(errorBodyAsData);
         if (d.error) { setModalError(d.error); return; }
         setLanguages(d.languages || []);
         setByLang(d.byLang || {});

@@ -3,7 +3,7 @@
  * Upstream bodies never leave this module except as bytes or parsed JSON for the
  * caller to validate; error bodies only yield the ElevenLabs `detail.status` slug.
  */
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 
 const STATUS_SLUG = /^[a-z][a-z0-9_]{0,63}$/;
 

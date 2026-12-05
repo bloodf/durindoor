@@ -41,7 +41,7 @@ import { cancelAndReleaseReader, releaseReader } from "../utils/streamReader.js"
 
 // Recognized Codex effort suffixes, lowest-to-highest. Single source of truth for
 // routing normalization: transformRequest strips the suffix from the wire id.
-import { isBoolean, isFunction, isNumber, isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isBoolean, isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 const CODEX_EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const CODEX_SPARK_MODEL = "gpt-5.3-codex-spark";
 const CODEX_SPARK_COMPACT_THRESHOLD = 100_000;
@@ -786,9 +786,21 @@ export class CodexExecutor extends BaseExecutor {
     return requestContext?.compact ? `${base}/compact` : base;
   }
 
-  async refreshCredentials(credentials, log, proxyOptions = null) {
+  /**
+   * Reactive/proactive refresh through the shared credential manager.
+   *
+   * @param {object} credentials - Selected connection credentials.
+   * @param {object|null} log
+   * @param {object|null} [proxyOptions] - The request's selected egress route.
+   * @param {object} [options] - Core caller options, forwarded unchanged as the
+   *   manager's fifth argument. `options.runtime` carries the app callbacks; a
+   *   persisted Codex grant needs `claimCodexRefreshAttempt` there and fails
+   *   closed (no exchange) without it.
+   * @returns {Promise<object|null>}
+   */
+  async refreshCredentials(credentials, log, proxyOptions = null, options = {}) {
     if (!credentials?.refreshToken) return null;
-    return refreshProviderCredentials(this.provider, credentials, log, proxyOptions);
+    return refreshProviderCredentials(this.provider, credentials, log, proxyOptions, options);
   }
 
   needsRefresh(credentials) {

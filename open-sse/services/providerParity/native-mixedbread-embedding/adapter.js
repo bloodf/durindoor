@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
 import { proxyAwareFetch } from "../../../utils/proxyFetch.js";
 import { resolveCredentialProxyOptions } from "../../oauthCredentialManager.js";
-import { isNumber, isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isNumber, isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   MIXEDBREAD_EMBEDDINGS_URL, MIXEDBREAD_EMBEDDING_MODELS, MIXEDBREAD_EMBEDDING_TIMEOUT_MS, MIXEDBREAD_MAX_RESPONSE_BYTES, MIXEDBREAD_PROVIDER_ID,
 } from "./config.js";

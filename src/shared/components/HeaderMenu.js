@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useTheme } from "@/shared/hooks/useTheme";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
+import api from "@/shared/utils/api";
 import ChangelogModal from "./ChangelogModal";
 function MenuItem({ icon, label, onClick, trailing, danger }) {
   return (
@@ -41,10 +42,24 @@ export default function HeaderMenu({ onLogout }) {
   const { toggleTheme, isDark } = useTheme();
   const menuRef = useRef(null);
 
+  /**
+   * Shutdown policy: the response status and body are both ignored.
+   *
+   * The shared client settles on the response headers for every status and never
+   * reads the body, so a stalled or oversized shutdown body cannot hold the
+   * confirmation dialog open. The request stays bodyless and headerless on the
+   * wire (a bare `{ method: "POST" }`), and the catch-all keeps the success,
+   * HTTP-failure and transport-failure paths on the same final state: the
+   * pending flag is cleared and the dialog closes.
+   */
   const handleShutdown = async () => {
     setIsShuttingDown(true);
     try {
-      await fetch("/api/version/shutdown", { method: "POST" });
+      await api.post("/api/version/shutdown", undefined, {
+        defaultHeaders: false,
+        skipSuccessBody: true,
+        skipErrorBody: true
+      });
     } catch (e) {
       // Expected to fail as server shuts down; ignore error
     }

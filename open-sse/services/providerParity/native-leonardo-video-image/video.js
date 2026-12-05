@@ -22,7 +22,7 @@
 import { createErrorResult } from "../../../utils/error.js";
 import { HTTP_STATUS } from "../../../config/runtimeConfig.js";
 import { mediaAccounting } from "../../../handlers/mediaAccounting.js";
-import { isRecord, isString } from "../../../../src/shared/utils/typeChecks.js";
+import { isRecord, isString } from "../../../utils/typeChecks.js";
 import {
   LEONARDO_PORTRAIT_SIZES, LEONARDO_PROVIDER_ID, LEONARDO_VIDEO_MODEL_ENUMS, LEONARDO_VIDEO_MODELS,
   LEONARDO_VIDEO_SIZES, LEONARDO_VIDEO_SUBMIT_URL,

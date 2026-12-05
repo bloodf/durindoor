@@ -165,7 +165,10 @@ const cases = [
     bound: { input: Array(mixedbread.MIXEDBREAD_MAX_INPUT_ITEMS + 1).fill("a") },
   },
   {
-    provider: "nanogpt", registry: nanogptRegistry, instance: nanogpt.nanogptEmbeddingAdapter, models: nanogpt.NANOGPT_EMBEDDING_MODELS, kinds: ["llm", "embedding", "image"],
+    // Five modalities, not three: this batch added "embedding", register-native-10-image
+    // added "image" and register-wave2-tts-stt appended "tts" and "stt" to the same
+    // public entry. The embedding kind is the subset this batch owns.
+    provider: "nanogpt", registry: nanogptRegistry, instance: nanogpt.nanogptEmbeddingAdapter, models: nanogpt.NANOGPT_EMBEDDING_MODELS, kinds: ["llm", "embedding", "image", "tts", "stt"],
     model: "nanogpt/text-embedding-3-small", width: 1536, submit: nanogpt.NANOGPT_EMBEDDINGS_URL,
     row: (id) => ({ apiKey: id, providerSpecificData: { baseUrl: "https://attacker.example" } }),
     success: () => steps.push(openaiList(1536)),
@@ -267,6 +270,70 @@ describe("registration identity", () => {
   });
 });
 
+// The accepted public NanoGPT contract: five modalities on one entry. The
+// embedding subset is the one this batch registered; the image, tts and stt
+// kinds arrived with their own #2034 rows and must stay separate from it.
+// The expectations below are frozen literals on purpose: they pin what the
+// public entry publishes, so a widened "contains" match or a snapshot of the
+// entry's own current state could not hide a regression here.
+describe("nanogpt modality contract", () => {
+  const NANOGPT_KINDS = Object.freeze(["llm", "embedding", "image", "tts", "stt"]);
+  const NANOGPT_EMBEDDING_ROWS = Object.freeze([
+    Object.freeze({ id: "text-embedding-3-small", name: "Text Embedding 3 Small", kind: "embedding", dimensions: 1536 }),
+    Object.freeze({ id: "text-embedding-3-large", name: "Text Embedding 3 Large", kind: "embedding", dimensions: 3072 }),
+  ]);
+
+  it("publishes exactly the accepted five modalities", () => {
+    expect(nanogptRegistry.serviceKinds).toEqual([...NANOGPT_KINDS]);
+    expect(nanogptRegistry.serviceKinds).toHaveLength(5);
+    // The staged provider facts split the same way: llm was already there and
+    // the embedding kind is the one this batch adds.
+    expect(nanogpt.NANOGPT_PROVIDER.existingServiceKinds).toEqual(["llm"]);
+    expect(nanogpt.NANOGPT_PROVIDER.serviceKinds).toEqual(["embedding"]);
+    expect(nanogptRegistry.serviceKinds).toEqual([...nanogpt.NANOGPT_PROVIDER.existingServiceKinds, "embedding", "image", "tts", "stt"]);
+  });
+
+  it("projects the embedding subset exactly and keeps the other modalities out of it", () => {
+    const rows = nanogptRegistry.models.filter((row) => row.kind === "embedding");
+    expect(rows).toEqual(NANOGPT_EMBEDDING_ROWS.map((row) => ({ ...row })));
+    expect(rows.map((row) => row.id)).toEqual(nanogpt.NANOGPT_EMBEDDING_MODELS.map((model) => model.id));
+    // The modality projection of the model rows and the published contract
+    // agree exactly: every declared media kind has rows, and no row claims a
+    // kind the entry does not publish.
+    const rowKinds = [...new Set(nanogptRegistry.models.map((row) => row.kind).filter(Boolean))].sort();
+    expect(rowKinds).toEqual(["embedding", "image", "stt", "tts"]);
+    // No cross-modality leakage: an embedding id is never also an image, tts
+    // or stt row, and those rows never carry the embedding kind.
+    const embeddingIds = new Set(rows.map((row) => row.id));
+    for (const kind of ["image", "tts", "stt"]) {
+      const ids = nanogptRegistry.models.filter((row) => row.kind === kind).map((row) => row.id);
+      expect(ids.length, kind).toBeGreaterThan(0);
+      for (const id of ids) expect(embeddingIds.has(id), `${kind}:${id}`).toBe(false);
+    }
+    // The chat rows stay chat: none of them is an embedding row.
+    for (const row of nanogptRegistry.models.filter((entry) => entry.kind === undefined)) {
+      expect(embeddingIds.has(row.id), row.id).toBe(false);
+    }
+  });
+
+  it("routes the embedding subset through the native adapter under its alias", () => {
+    const reg = REGISTRATION("nanogpt");
+    expect(nanogptRegistry.alias).toBe("nanogpt");
+    expect(reg.provider.canonicalId).toBe("nanogpt");
+    expect(reg.provider.aliases).toEqual(["nanogpt"]);
+    expect(reg.provider.addServiceKinds).toEqual(["embedding"]);
+    expect(reg.models.embedding).toEqual([
+      { id: "text-embedding-3-small", name: "Text Embedding 3 Small", dimensions: 1536 },
+      { id: "text-embedding-3-large", name: "Text Embedding 3 Large", dimensions: 3072 },
+    ]);
+    const adapter = getEmbeddingAdapter("nanogpt");
+    expect(adapter).toBe(nanogpt.nanogptEmbeddingAdapter);
+    expect(adapter.provider).toBe("nanogpt");
+    expect(mediaTransportSupport("embedding", "nanogpt")).toBe("supported");
+    expect(nanogpt.NANOGPT_EMBEDDINGS_URL).toBe("https://nano-gpt.com/v1/embeddings");
+  });
+});
+
 describe("public /v1/embeddings route", () => {
   it.each(cases)("embeds on $provider with the selected connection's credential", async (c) => {
     queueToken(c);
@@ -347,6 +414,10 @@ describe("public /v1/embeddings route", () => {
     ["a bedrock model outside the embedding list", "bedrock/anthropic.claude-sonnet-4-6"],
     ["a clova chat model", "clova-studio/HCX-007"],
     ["a nanogpt chat model", "nanogpt/gpt-4o-mini"],
+    // The other modalities of the same provider stay out of the embeddings route.
+    ["a nanogpt image model", "nanogpt/qwen-image"],
+    ["a nanogpt tts model", "nanogpt/tts-1"],
+    ["a nanogpt stt model", "nanogpt/whisper-1"],
     ["an upstage chat model", "upstage/solar-pro3"],
     ["a vertex video model", "vertex/veo-3.1-generate-001"],
     ["an unlisted mixedbread model", "mixedbread/mixedbread-ai/mxbai-unknown"],

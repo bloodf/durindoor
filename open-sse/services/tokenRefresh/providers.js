@@ -12,7 +12,7 @@ import { buildKiroOidcEndpoint, KIRO_DEFAULT_REGION } from "../../config/kiroReg
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../kiroExternalIdp.js";
 import { readBoundedResponseText, sanitizeErrorMessage } from "../../utils/error.js";
-import { isObject, isString } from "../../utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 import { getClineAccessToken } from "../../shared/clineAuth.js";
 import { digestMemoryKey } from "../../utils/memoryKey.js";
 import { resolveCodexAccountId } from "../../shared/codexAccountId.js";
@@ -37,7 +37,7 @@ function safeRefreshError(value) {
  */
 export function refreshRuntimeCallback(options, name) {
   const callback = options?.runtime?.[name];
-  return typeof callback === "function" ? callback : null;
+  return isFunction(callback) ? callback : null;
 }
 
 export async function refreshXaiToken(refreshToken, log, proxyOptions = null, options = {}) {

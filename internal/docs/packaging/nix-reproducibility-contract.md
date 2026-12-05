@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); earlier `node-modules` and `better-sqlite3` offline builds predated the lockfile updates; staged app derivations, package, native/runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.6). Treat the package as unverified until those results are recorded against the current lockfiles.
+Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling, so the remaining staged app derivations, package, runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7). Treat the package as unverified until those results are recorded against the current lockfiles.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -436,3 +436,48 @@ Recorded hashes in `nix/pnpm-deps-hashes.json` (`x86_64-linux`):
 Confirmation limitation: both confirmation runs exited `0` with empty build logs because Nix matched each confirmation derivation's fixed-output store path and `narHash` to the local store object already registered during the discovery step (`nix path-info` therefore records the historical discovery derivers `i63vay3s…` and `v3jrsk38…`, while the evaluated confirmation derivations are `2zl5izpx…` and `5nhyjprg…`). This verifies derivation evaluation, identical fileset inputs, and fixed-output hash matching, **not** a second fresh network re-fetch (`--rebuild`).
 
 Still unproven against these updated lockfiles: `node-modules`, `better-sqlite3`, `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, native bindings, `checks.x86_64-linux.runtime`, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`.
+
+### 8.7 Staged build acceptance attempt: prerequisites built, compile stage timed out (2026-12-05)
+
+Scope: one serialized acceptance run of the staged package against the lockfiles hashed in 8.6. **Result: blocked at `durindoor-app-compile`.** Three prerequisite stages built and passed their install checks. The compile stage hit the 300-second ceiling. Materialize, package, `durindoor` and the runtime check were not run. This is not Nix acceptance of #1147.
+
+| Item | Value |
+| --- | --- |
+| Source built | `d9ef74d573820f6f290e2bfac3110590122560ed`, tree `9e61722563ac49db5b4977a4eb9b901ad09c5b30`, clean `git archive` (SHA-256 `460200ab26f55faeafe4c821a786758ac1d85742fcc88cee9d430da96a5df1f5`), flake ref `path:` |
+| Flake source | `narHash` `sha256-VDwg38tVeemexLoP0pViUmi6M3V1rQ61+wdZJVscjbw=`; nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` from `flake.lock` |
+| Build ID | `src-bd10dhs3yaavm5i1iv3169cyrc5mysq1` |
+| Environment | Isolated disposable `x86_64-linux` VM (2 CPUs, 7.7 GiB RAM, no swap), native Nix 2.26.3, private credential-free environment, no host mounts, no lock writes |
+| Nix options | `sandbox = true`, `sandbox-fallback = false`, `max-jobs = 1`, `cores = 2` (read back with `nix config show`) |
+| Ceiling and order | `timeout 300` per command, one build at a time in the order of the [maintainer notes](../../../nix/README.md) |
+| Lock digests | SHA-256 of `flake.lock` (`3ae6aa79…f634`) and `nix/pnpm-deps-hashes.json` (`2d8d8868…cead5`) identical before and after the run |
+
+Preparation (exit 0 each): Nix version and config readback, flake metadata, evaluation of every stage's `.drvPath` and of the build ID, a dry run, then substitution of the six missing build inputs from `cache.nixos.org` (`die-hook`, `lz4` lib, `make-shell-wrapper-hook`, `procps` 4.0.7 and its `-dev` output, `systemd-minimal-libs`). The dry run listed ten derivations to build. The Node, pnpm, `pnpm-deps-root` and `pnpm-deps-cli` outputs from 8.6 were reused and not rebuilt.
+
+Evaluated derivations:
+
+| Attribute | Derivation |
+| --- | --- |
+| `tlsClientLibrary` | `/nix/store/s11mjv1v79ngj3nxlx6p3nc53aybwfkl-tls-client-library-1.18.1.drv` |
+| `node-modules` | `/nix/store/arnkgf7wfkg0rxgafp3zgmmlg58k6xwr-durindoor-node-modules-4.11.0.drv` |
+| `better-sqlite3` | `/nix/store/x85kdgpfk9mi6vx0q9w993464i7cp2rd-durindoor-better-sqlite3-4.11.0.drv` |
+| `durindoor-app-compile` | `/nix/store/jhk2jdhnqhs9x4qyqb9623lv9d0mpym2-durindoor-app-compile-4.11.0.drv` |
+| `durindoor-app-materialize` | `/nix/store/4i3bfvag4jqql7wak8lqj5nlg9adiypn-durindoor-app-materialize-4.11.0.drv` |
+| `durindoor-app` | `/nix/store/0sy7fxii7lmprwghkglyyhg3bbqspazc-durindoor-app-package-4.11.0.drv` |
+| `durindoor` | `/nix/store/hwnaj1b4gg5im33pycyarfa0r56d872f-durindoor-4.11.0.drv` |
+| `checks.x86_64-linux.runtime` | `/nix/store/3kg9qkwxjfjhfnijr98nklav6h3cvw29-durindoor-runtime-check-4.11.0.drv` |
+
+Builds (`nix build -L --no-link --print-out-paths .#<attribute>`, options above):
+
+| Step | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `tlsClientLibrary` | 0 | 8 s | `/nix/store/vjvgz05b5xaqnc72v62183amk9v9kwg0-tls-client-library-1.18.1`, `narHash` `sha256-dCIsa+KGsCsPKlYJ632ktMAfCZ1+JWEVZust7okmlyM=`, no references, `auto-patchelf: 0 dependencies could not be satisfied` |
+| `node-modules` | 0 | 86 s | `/nix/store/f975806451rqdyh40i8mpvxnm8vflnzk-durindoor-node-modules-4.11.0`, `narHash` `sha256-Yfp8JFLjVpvZ+kqnZ9dXNXeqATBZ70B9Z3tOK7TKTC0=`, `narSize` 1,331,908,752 bytes; 863 packages installed offline, 18 ELF files patched, `0 dependencies could not be satisfied`, `node-modules native load OK: koffi` |
+| `better-sqlite3` | 0 | 164 s | `/nix/store/vk2qf7rpnvhx14ybl8qi0zdabdii4qk3-durindoor-better-sqlite3-4.11.0`, `narHash` `sha256-tNhmrq2Xv9+X+0Y82BFeKh9FkG5799m5IeDuN+zd8eM=`, `narSize` 2,473,720 bytes, references only `gcc-16.2.0-lib` and `gcc-16.2.0-libgcc`; `better-sqlite3 native load OK` |
+| `durindoor-app-compile` | **124** (timeout) | 300 s | No output. Last line of the build log: `Creating an optimized production build ...` (Next.js 16.4.5, webpack) |
+| `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime` | not run | | Blocked by the failed compile stage |
+
+The compile log (`nix log` of `jhk2jdhn…`, exit 0) shows the unpack, the offline `cli/` install (42 packages), the version sync and the start of `next build`. `next build` had not finished compiling when `timeout` stopped the client; Nix then printed `error: interrupted by the user`, its standard message for a signal, not an operator action. No compile marker or stage output exists, so nothing about the stage handoff, the `<standaloneRel>/node_modules` shape or the runtime check is proven by this run. A process snapshot after the timeout showed no remaining build, `node`, Next.js or `timeout` process; only the system `nix-daemon` was running. Memory before the compile stage: 6.9 GiB available.
+
+For comparison, 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. This run had 2 CPUs with `cores = 2`, and compilation alone did not finish within 300 seconds. The measurement does not say how much longer compilation needs here.
+
+Still unproven: `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime`, the materialized and packaged output against the unstaged build, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. A passing compile stage needs either more build capacity within the same 300-second ceiling or a source change that makes `next build` itself faster; neither has been made or tested.

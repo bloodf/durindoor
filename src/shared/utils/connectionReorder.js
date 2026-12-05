@@ -1,3 +1,5 @@
+import api from "./api.js";
+
 /**
  * Port of decolua/9router#2558 — reorder connections by availability.
  *
@@ -51,8 +53,10 @@ const orderWrites = new Map();
  *
  * @param {string} providerId
  * @param {object[]} sorted connections in desired final order
- * @returns {Promise<void>}
- * @throws {Error} when the server rejects the order (non-2xx)
+ * @returns {Promise<void>} resolves once the reply body has been read
+ * @throws {Error} when the server rejects the order (non-2xx): its `error` field,
+ *   else `Reorder failed (HTTP <status>)`. Transport errors, including aborts,
+ *   propagate unchanged.
  */
 export function persistConnectionOrder(providerId, sorted) {
   const orderedIds = sorted.map((c) => c.id);
@@ -65,12 +69,17 @@ export function persistConnectionOrder(providerId, sorted) {
   return write;
 }
 
+/**
+ * One order write through the shared JSON client. Every reply body is read,
+ * 204/205 included, so the next queued move waits for the whole reply. An
+ * unreadable body counts as `{}`: it never fails an accepted order.
+ */
 async function sendOrder(providerId, orderedIds) {
-  const res = await fetch("/api/providers/reorder", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ providerId, orderedIds }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || `Reorder failed (HTTP ${res.status})`);
+  try {
+    await api.put("/api/providers/reorder", { providerId, orderedIds }, { parseEmptyJson: true, jsonParseFallback: {} });
+  } catch (error) {
+    // Only the client's HTTP rejections carry a status.
+    if (error?.status === undefined) throw error;
+    throw new Error(error.body?.error || `Reorder failed (HTTP ${error.status})`);
+  }
 }

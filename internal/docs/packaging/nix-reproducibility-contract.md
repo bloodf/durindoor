@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; staged app derivations and package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). The three staged app derivations, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3, 8.5). Treat the package as unverified until those results are recorded.
+Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling in two attempts (2 CPUs in 8.7, 4 CPUs in 8.8), so the remaining staged app derivations, package, runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7, 8.8). Treat the package as unverified until those results are recorded against the current lockfiles.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -390,3 +390,130 @@ Unproven, and owed before #1147 can be accepted, after all source changes are fi
 - That `next build` under Nix leaves `<standaloneRel>/node_modules` in a shape materialize rebuilds as expected, and that the materialized and packaged output equals what the unstaged build produced.
 - `durindoor`: ELF patching, production dependencies, wrappers, and `checks.x86_64-linux.runtime` (now also asserting the content-derived `BUILD_ID` and the absence of stage markers in the package).
 - Closure contents and references (the compile output keeps the absolute build-directory paths Next writes, as BUILD-STAGES.md records), and any reproducibility claim.
+
+### 8.6 Sandboxed pnpm dependency hash refresh after lockfile updates (2026-12-05)
+
+Scope: fixed-output `pnpm-deps-root` and `pnpm-deps-cli` hashes for `x86_64-linux` only, following security dependency updates to `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/glob@14.0.6.patch`, `cli/pnpm-lock.yaml`, and `cli/pnpm-workspace.yaml`. It does **not** verify `node-modules`, `better-sqlite3`, staged app derivations, `durindoor`, native bindings, `checks.x86_64-linux.runtime`, closure contents, PostgreSQL, `--rebuild` reproducibility, or any system other than `x86_64-linux`.
+
+| Item | Value |
+| --- | --- |
+| Source archive (clean base) | `093972993edc23eb5277ddaad0e1e3dcffde4011`, tree `fa244c9a88d69fd31aa92b40d948785601fbbc52`: the unmodified committed tree. Its `nix/pnpm-deps-hashes.json` holds the earlier values `root` `sha256-p0kYyDmSqit6jjH4gLkoQCQhSfxjD1VoiPJOPnoCqw0=` and `cli` `sha256-tVkr08T5r4zBX7vu0RyLilZLk6Qg1l2OpEIcqCbgCX4=`, which the runs below replace. This commit is not the literal input of either run |
+| Branch input equivalence | Verified 0-byte diff between `093972993edc23eb5277ddaad0e1e3dcffde4011` and `090206cdc1e5c53627af38d8e4f219b552fb5f2d` (tree `71df866195d7e4e14c99a3bca2ac50b21feb9aa2`) across all `nix/`, `flake.nix`, `flake.lock`, `.nvmrc`, manifests, lockfiles, workspaces, and `patches/` |
+| Environment | Isolated disposable `x86_64-linux` VM, native Nix 2.26.3, private credential-free environment, no host mounts, no lock writes (`--no-write-lock-file`) |
+| Nix options | `--extra-experimental-features "nix-command flakes" --option sandbox true --option sandbox-fallback false --option max-jobs 1 --option cores 2` |
+| Ceiling and order | `timeout 300` per command, serial execution (`pnpm-deps-root` then `pnpm-deps-cli`) |
+| Toolchain inputs | Node 24.22.2 (prerequisite drv `/nix/store/xmipwd72rjxrwkjsg2jq8jx7gnh25q76-nodejs-official-bin-24.22.2.drv` -> `/nix/store/yx8l3h53h3xpx3wyc3q8jxf4xr9sayca-nodejs-official-bin-24.22.2`, reused without rebuild), pnpm 12.18.0 (`/nix/store/1y6nvplpljskicf4gslxkxyfpvx0x8bq-pnpm-exe-12.18.0.drv` -> `/nix/store/6wwmml6bi0hgb54629c8mqw941wjds2w-pnpm-exe-12.18.0`, `auto-patchelf: 0 dependencies could not be satisfied`, `installCheckPhase` passed), nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` (`flake.lock` unchanged), `fetchPnpmDeps` `fetcherVersion = 5`, DurinDoor `4.11.0` |
+
+Input states for the two runs. Each run used the clean base archive above with one change, to `nix/pnpm-deps-hashes.json`, and no other tracked file differed:
+
+- **Discovery state:** the clean base archive with `root` and `cli` set to `null`. Nix reported the zero-hash placeholder as `specified` and the computed hashes as `got` (table below). Discovery patch: SHA-256 `e34d3fc13ee3a59280b4a46d8367c0075ccdb94a4c14d2deb421fa082c3804b8`.
+- **Confirmation state:** the clean base archive with `root` set to `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=` and `cli` set to `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`, the values recorded below and in `nix/pnpm-deps-hashes.json`. Confirmation patch: SHA-256 `170023dcbf1eff37624960003819267e09b978a048948a24e5888d46d21304ba`.
+
+Only those two JSON entries differ from the clean base archive in either state. The root and CLI fetcher filesets were the same in both states. The confirmation state is an uncommitted working copy with no commit or tree identity, and this document does not assign one. The patch files are private evidence and are not part of the repository.
+
+Fetcher input digests (SHA-256 of tracked files, identical across `093972993` and `090206cdc`):
+
+- `package.json`: `d94a4202dd69e66e523e9d616545ca5a9a8a8084f0e2381c110a71f1a73cc4a0`
+- `pnpm-lock.yaml`: `8ba9962c905a91dad0fba461f12a3f2f7c72205818683093ef7d55137dd2b1ee`
+- `pnpm-workspace.yaml`: `5a1fbfbad9ee5df737516e71829aec606bfa957f8e75067f29163feb735b4fbf`
+- `patches/glob@14.0.6.patch`: `2b89d37b981e468d37e38fd7bcc7d4ffb7107d1173f794de5967b1ff36251cd4`
+- `cli/package.json`: `a30a0259a18f7995f92bda009cf056de51133a7f8b59f4d9a8c6b07d48d1828b`
+- `cli/pnpm-lock.yaml`: `2d2384ae45e7f2434fc9155a2383ea0378c7bc281b9cb651f8d74cd0069e44e5`
+- `cli/pnpm-workspace.yaml`: `eaf43e7f4f16c76b5ef9361869031c23e2e73c0a7249c8faccdf4f7e4d205675`
+- `.nvmrc`: `9185b9f67843cabfa8054f65ce47ce0b52036b0bfe07ae5a6b834d97cc127140`
+- `flake.nix`: `ab6e3558e5c5f92b2296b0ce11c95c9dd93964d8f431e323bdb2f11c89eb34d4`
+- `flake.lock`: `3ae6aa797b111d0d9d358e30270190b899e16b5a7d718bbb284635b31289f634`
+- `nix/deps.nix`: `f39e56f79a4d8063ff2a2399291d48a6df3bb430d1a40f6173f00dcafafe07ad`
+- `nix/toolchain.nix`: `6237e0f8f2ebe1d3f91c3809951fceba8602624e344989bf0f9da52c7d16ef9e`
+
+Commands (each run under `timeout 300` with the Nix options above, `-L --no-link --print-out-paths`):
+
+| Step | Target | Exit | Derivation and result |
+| --- | --- | --- | --- |
+| Discovery (`null` hashes) | `.#pnpm-deps-root` | 1 (expected FOD mismatch) | `/nix/store/i63vay3swjvzhpi94axb17lwyndm52ff-durindoor-root-pnpm-deps.drv`, fileset source `/nix/store/k06mvqxcj06ibzhllq4g2zkimlfq9hlx-source`, 1091 packages (`installPhase` 51 s, `fixupPhase` 43 s); `specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`, `got: sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=` |
+| Discovery (`null` hashes) | `.#pnpm-deps-cli` | 1 (expected FOD mismatch) | `/nix/store/v3jrsk38b45kp83cb2i59shnz6qhm4bm-durindoor-cli-pnpm-deps.drv`, fileset source `/nix/store/0i9zj54gwg6y9gwykf88ldlh2v81r7p1-source`, 76 packages (5.4 s); `specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`, `got: sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=` |
+| Confirmation (recorded hashes) | `.#pnpm-deps-root` | 0 | Confirmation drv `/nix/store/2zl5izpxlmlncw63m1ga3jfx8532lmgx-durindoor-root-pnpm-deps.drv` (same fileset source `k06mvqxc…`) -> `/nix/store/ky8r6dgl8zr22x2f455927b665l4sdsr-durindoor-root-pnpm-deps` (`narHash` `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=`, `narSize` 1,495,782,496 bytes, `references` `[]`, `ca` `fixed:r:sha256:1kgdyvf0sh0q663fpgjmiqz18286fp8n2gwj00ki0xnirfbx6jf1`) |
+| Confirmation (recorded hashes) | `.#pnpm-deps-cli` | 0 | Confirmation drv `/nix/store/5nhyjprgnmy4z0adhwz2nfvipb30znq2-durindoor-cli-pnpm-deps.drv` (same fileset source `0i9zj54g…`) -> `/nix/store/wdbswiivkn2s9h656y7dfc8p03w3k41s-durindoor-cli-pnpm-deps` (`narHash` `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`, `narSize` 133,229,576 bytes, `references` `[]`, `ca` `fixed:r:sha256:1yc417svjv4nqzfk7v6dmhzp4xd4g07h1p2rndmc917wdyy5xk6r`) |
+
+Recorded hashes in `nix/pnpm-deps-hashes.json` (`x86_64-linux`):
+
+- `root`: `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=`
+- `cli`: `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`
+
+Confirmation limitation: both confirmation runs exited `0` with empty build logs because Nix matched each confirmation derivation's fixed-output store path and `narHash` to the local store object already registered during the discovery step (`nix path-info` therefore records the historical discovery derivers `i63vay3s…` and `v3jrsk38…`, while the evaluated confirmation derivations are `2zl5izpx…` and `5nhyjprg…`). This verifies derivation evaluation, identical fileset inputs, and fixed-output hash matching, **not** a second fresh network re-fetch (`--rebuild`).
+
+Still unproven against these updated lockfiles: `node-modules`, `better-sqlite3`, `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, native bindings, `checks.x86_64-linux.runtime`, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`.
+
+### 8.7 Staged build acceptance attempt: prerequisites built, compile stage timed out (2026-12-05)
+
+Scope: one serialized acceptance run of the staged package against the lockfiles hashed in 8.6. **Result: blocked at `durindoor-app-compile`.** Three prerequisite stages built and passed their install checks. The compile stage hit the 300-second ceiling. Materialize, package, `durindoor` and the runtime check were not run. This is not Nix acceptance of #1147.
+
+| Item | Value |
+| --- | --- |
+| Source built | `d9ef74d573820f6f290e2bfac3110590122560ed`, tree `9e61722563ac49db5b4977a4eb9b901ad09c5b30`, clean `git archive` (SHA-256 `460200ab26f55faeafe4c821a786758ac1d85742fcc88cee9d430da96a5df1f5`), flake ref `path:` |
+| Flake source | `narHash` `sha256-VDwg38tVeemexLoP0pViUmi6M3V1rQ61+wdZJVscjbw=`; nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` from `flake.lock` |
+| Build ID | `src-bd10dhs3yaavm5i1iv3169cyrc5mysq1` |
+| Environment | Isolated disposable `x86_64-linux` VM (2 CPUs, 7.7 GiB RAM, no swap), native Nix 2.26.3, private credential-free environment, no host mounts, no lock writes |
+| Nix options | `sandbox = true`, `sandbox-fallback = false`, `max-jobs = 1`, `cores = 2` (read back with `nix config show`) |
+| Ceiling and order | `timeout 300` per command, one build at a time in the order of the [maintainer notes](../../../nix/README.md) |
+| Lock digests | SHA-256 of `flake.lock` (`3ae6aa79…f634`) and `nix/pnpm-deps-hashes.json` (`2d8d8868…cead5`) identical before and after the run |
+
+Preparation (exit 0 each): Nix version and config readback, flake metadata, evaluation of every stage's `.drvPath` and of the build ID, a dry run, then substitution of the six missing build inputs from `cache.nixos.org` (`die-hook`, `lz4` lib, `make-shell-wrapper-hook`, `procps` 4.0.7 and its `-dev` output, `systemd-minimal-libs`). The dry run listed ten derivations to build. The Node, pnpm, `pnpm-deps-root` and `pnpm-deps-cli` outputs from 8.6 were reused and not rebuilt.
+
+Evaluated derivations:
+
+| Attribute | Derivation |
+| --- | --- |
+| `tlsClientLibrary` | `/nix/store/s11mjv1v79ngj3nxlx6p3nc53aybwfkl-tls-client-library-1.18.1.drv` |
+| `node-modules` | `/nix/store/arnkgf7wfkg0rxgafp3zgmmlg58k6xwr-durindoor-node-modules-4.11.0.drv` |
+| `better-sqlite3` | `/nix/store/x85kdgpfk9mi6vx0q9w993464i7cp2rd-durindoor-better-sqlite3-4.11.0.drv` |
+| `durindoor-app-compile` | `/nix/store/jhk2jdhnqhs9x4qyqb9623lv9d0mpym2-durindoor-app-compile-4.11.0.drv` |
+| `durindoor-app-materialize` | `/nix/store/4i3bfvag4jqql7wak8lqj5nlg9adiypn-durindoor-app-materialize-4.11.0.drv` |
+| `durindoor-app` | `/nix/store/0sy7fxii7lmprwghkglyyhg3bbqspazc-durindoor-app-package-4.11.0.drv` |
+| `durindoor` | `/nix/store/hwnaj1b4gg5im33pycyarfa0r56d872f-durindoor-4.11.0.drv` |
+| `checks.x86_64-linux.runtime` | `/nix/store/3kg9qkwxjfjhfnijr98nklav6h3cvw29-durindoor-runtime-check-4.11.0.drv` |
+
+Builds (`nix build -L --no-link --print-out-paths .#<attribute>`, options above):
+
+| Step | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `tlsClientLibrary` | 0 | 8 s | `/nix/store/vjvgz05b5xaqnc72v62183amk9v9kwg0-tls-client-library-1.18.1`, `narHash` `sha256-dCIsa+KGsCsPKlYJ632ktMAfCZ1+JWEVZust7okmlyM=`, no references, `auto-patchelf: 0 dependencies could not be satisfied` |
+| `node-modules` | 0 | 86 s | `/nix/store/f975806451rqdyh40i8mpvxnm8vflnzk-durindoor-node-modules-4.11.0`, `narHash` `sha256-Yfp8JFLjVpvZ+kqnZ9dXNXeqATBZ70B9Z3tOK7TKTC0=`, `narSize` 1,331,908,752 bytes; 863 packages installed offline, 18 ELF files patched, `0 dependencies could not be satisfied`, `node-modules native load OK: koffi` |
+| `better-sqlite3` | 0 | 164 s | `/nix/store/vk2qf7rpnvhx14ybl8qi0zdabdii4qk3-durindoor-better-sqlite3-4.11.0`, `narHash` `sha256-tNhmrq2Xv9+X+0Y82BFeKh9FkG5799m5IeDuN+zd8eM=`, `narSize` 2,473,720 bytes, references only `gcc-16.2.0-lib` and `gcc-16.2.0-libgcc`; `better-sqlite3 native load OK` |
+| `durindoor-app-compile` | **124** (timeout) | 300 s | No output. Last line of the build log: `Creating an optimized production build ...` (Next.js 16.4.5, webpack) |
+| `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime` | not run | | Blocked by the failed compile stage |
+
+The compile log (`nix log` of `jhk2jdhn…`, exit 0) shows the unpack, the offline `cli/` install (42 packages), the version sync and the start of `next build`. `next build` had not finished compiling when `timeout` stopped the client; Nix then printed `error: interrupted by the user`, its standard message for a signal, not an operator action. No compile marker or stage output exists, so nothing about the stage handoff, the `<standaloneRel>/node_modules` shape or the runtime check is proven by this run. A process snapshot after the timeout showed no remaining build, `node`, Next.js or `timeout` process; only the system `nix-daemon` was running. Memory before the compile stage: 6.9 GiB available.
+
+For comparison, 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. This run had 2 CPUs with `cores = 2`, and compilation alone did not finish within 300 seconds. The two runs differ in more than CPU count, so the comparison does not establish why this run timed out. The measurement does not say how much longer compilation needs here.
+
+Still unproven: `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime`, the materialized and packaged output against the unstaged build, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. This run proves only that `durindoor-app-compile` did not finish within 300 seconds. The cause of the timeout and the change needed for a passing compile stage remain undetermined. Another attempt needs a specific, justified, authorized change to the build inputs or environment; repeating the same command is not one.
+
+### 8.8 Staged build capacity attempt at 4 CPUs: compile stage timed out again (2026-12-05)
+
+Scope: one separately authorized, compile-only attempt. It ran the same `durindoor-app-compile` derivation as 8.7 on a 4-CPU VM, with the same source, lockfiles and 300-second ceiling, and with `cores = 4`. **Result: blocked at `durindoor-app-compile` again (exit 124 at 300 seconds).** Materialize, package, `durindoor`, and the runtime check were not run. This is not Nix acceptance of #1147. The 8.7 record (2 CPUs, exit 124) stands as its own historical receipt; this attempt does not replace it.
+
+| Item | Value |
+| --- | --- |
+| Source | `d9ef74d573820f6f290e2bfac3110590122560ed`, the same source as 8.7. The build unpacked `/nix/store/bd10dhs3yaavm5i1iv3169cyrc5mysq1-source`, the same source path (build ID `src-bd10dhs3yaavm5i1iv3169cyrc5mysq1`) as 8.7 |
+| Derivation | `/nix/store/jhk2jdhnqhs9x4qyqb9623lv9d0mpym2-durindoor-app-compile-4.11.0.drv`, the same as 8.7 |
+| Environment | Isolated disposable `x86_64-linux` VM, 4 CPUs, 7.7 GiB RAM, no swap (`resources.before`). The target label was 8 GiB; the VM reported 7.7 GiB |
+| Nix options | `sandbox = true`, `sandbox-fallback = false`, `max-jobs = 1`, `cores = 4` (`config.out`) |
+| Ceiling | `timeout 300` for the compile attempt. `exit.txt` records `compile exit=124 seconds=306`: 306 seconds of wall time, including about 6 seconds of termination after the 300-second timeout |
+| Lock digests | SHA-256 of `flake.lock` (`3ae6aa79…f634`) and `nix/pnpm-deps-hashes.json` (`2d8d8868…cead5`) identical before and after the run (`locks.before`, `locks.after`) |
+| Evidence | `capacity4-evidence.tar`, SHA-256 `8b5033cb89c6ffb0c43c00c66210c8dbd0f9bc5dacf3afb0b5e52b90bf9e796f`, 40960 bytes, holding 13 files under `capacity4/`. Its members match the raw evidence directory in content; only the uid and gid recorded in the archive differ |
+
+| Step | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `durindoor-app-compile`, compile-only | **124** (timeout) | 300 s ceiling, 306 s wall | No output. Last progress line: `Creating an optimized production build ...` (Next.js 16.4.5, webpack). Nix printed `error: interrupted by the user`, as in 8.7 |
+| Build log read with `nix log` of `jhk2jdhn…` | not recorded | | Written to `nix-log.out` and `nix-log.err`; stderr reads `got build log … from 'local'`. The command line of the compile attempt itself is not in the evidence files |
+
+The compile log shows the same stages as 8.7: the unpack, the offline `cli/` install (42 packages, `configurePhase completed in 42 seconds`), the version sync and the start of `next build`. No compile marker or stage output exists, so nothing about the stage handoff, the `<standaloneRel>/node_modules` shape or the runtime check is proven by this run. Before the compile stage the VM had 7.3 GiB available memory, no swap and 32 GB free on the root filesystem.
+
+Process snapshots: `processes.after`, taken after the timeout, and `processes.confirmed-stopped`, taken after the build log was read, each list ordinary operating-system services and kernel threads, including the system `nix-daemon`. Each also lists the process that captured it (an interactive `bash` in the first, a `sh -c` wrapper around the `nix log` command in the second) and the `ps` command itself. Neither file lists a build, `node`, Next.js, `timeout` or `nixbld` build process. The verified claim is that no residual candidate builder process remained after the timeout and after the log was read.
+
+Capacity comparison: the source, derivation, lockfiles, Nix options other than `cores` and the 300-second ceiling match 8.7. Compilation did not finish within 300 seconds with 2 CPUs (`cores = 2`, 8.7) or with 4 CPUs (`cores = 4`, this section); both VMs had 7.7 GiB of RAM. 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. That comparison also differs in memory, so it does not establish why this run timed out or how much capacity compilation needs. Neither attempt measured compile time beyond the ceiling.
+
+The cause of the timeout and the remedy remain undetermined. This section makes no CPU-bound diagnosis and no claim about package, runtime, PostgreSQL or reproducibility. The VM was restored to 2 CPUs after the run; that restore is not in the evidence files.
+
+Still unproven: `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime`, the materialized and packaged output against the unstaged build, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. This run proves only that `durindoor-app-compile` did not finish within 300 seconds with 4 CPUs. Another attempt needs a specific, justified, authorized change to the build inputs or environment; repeating the same command is not one.

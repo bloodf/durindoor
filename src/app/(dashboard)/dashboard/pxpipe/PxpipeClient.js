@@ -126,17 +126,22 @@ export default function PxpipeClient({ embedded = false }) {
       // `pxpipeStatus.js` module, so this call keeps its own transport.
       fetchPxpipeStatus(),
       // Status-first reads: a non-OK answer is decided by its status alone and its
-      // body is never read, like the raw `response.ok ? response.json() : null`.
-      // `defaultHeaders: false` keeps both reads a bare single-argument fetch.
+      // body is never read, keeping the original `response.ok ? response.json() : null`
+      // contract. `defaultHeaders: false` keeps both reads a bare single-argument fetch.
       readPanel(() => api.get("/api/pxpipe/stats", { defaultHeaders: false, skipErrorBody: true })),
       readPanel(() => api.get("/api/pxpipe/logs?limit=50", { defaultHeaders: false, skipErrorBody: true })),
-      // Residual raw read: restores the original bodyless, header-free probe
-      // contract `response.ok ? response.json() : null`. The shared client reads
-      // a failed POST body (skipErrorBody is GET-only), so a 503 whose body never
-      // settled stalled the whole allSettled refresh. A non-OK probe is decided by
-      // its status alone; its body is never read.
-      readPanel(() => fetch("/api/pxpipe/health", { method: "POST" })
-        .then((response) => (response.ok ? response.json() : null))),
+      // Status-first probe: a non-OK answer is decided by its status alone and
+      // its body is never read, so a 503 whose body never settles cannot stall
+      // the allSettled refresh. `defaultHeaders: false` keeps the probe a
+      // bodyless, header-free POST, and `strictSuccessJson` with
+      // `parseEmptyJson` parses the OK body strictly, so a malformed or empty
+      // payload resolves the same empty panel through `readPanel`'s catch.
+      readPanel(() => api.post("/api/pxpipe/health", undefined, {
+        defaultHeaders: false,
+        skipErrorBody: true,
+        strictSuccessJson: true,
+        parseEmptyJson: true,
+      })),
     ]);
     if (statusResult.status === "fulfilled" && statusResult.value) setStatus(statusResult.value);
     if (statsResult.status === "fulfilled") setStats(statsResult.value || null);

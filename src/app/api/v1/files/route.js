@@ -1,7 +1,7 @@
 import { corsHeaders } from "@/lib/http/cors.js";
 import { withRequestCorrelation, withHttpRequestCorrelation } from "@/sse/utils/requestCorrelation.js";
 // OpenAI Files collection — local filesystem store under ~/.9router/files/<id>. (DurinDoor data directory)
-import { uploadFile, listFiles, maxBatchBytes } from "open-sse/services/localFilesBatches.js";
+import { uploadFile, listFiles, maxBatchBytes } from "@/sse/services/localFilesBatches.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { resolveResourceOwner } from "@/sse/services/resourceOwnership.js";

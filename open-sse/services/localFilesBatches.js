@@ -15,7 +15,6 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import { isNumber, isObject, isString } from "../utils/typeChecks.js";
-import { getDataDir } from "../../src/lib/dataDir.js";
 
 const APP_DIRNAME = ".9router";
 
@@ -34,15 +33,34 @@ function sweepBatches() {
   }
 }
 const newId = (prefix) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
-// New files go under DATA_DIR. Files from the earlier home location stay readable
-// in place: never moved or copied, only removed when their owner deletes them.
-const resolveRoot = (filesRoot) => filesRoot || path.join(getDataDir(), "files");
-function readRoots(filesRoot) {
-  const legacy = path.join(os.homedir(), APP_DIRNAME, "files");
-  const primary = resolveRoot(filesRoot);
-  return filesRoot || path.resolve(legacy) === path.resolve(primary) ? [primary] : [primary, legacy];
+// Storage boundary: this core module never imports the app's data-dir resolver.
+// Every exported operation accepts either
+//   - `filesRoot`: an explicit directory. It is used verbatim and is the ONLY
+//     root read or written (no legacy lookup); `getDataDir` is ignored.
+//   - `getDataDir`: a synchronous callback returning the data directory. New
+//     files go under `<dataDir>/files`; files from the earlier home location
+//     (~/.9router/files) stay readable in place: never moved or copied, only
+//     removed when their owner deletes them.
+// The callback is forwarded to every internal call, including the deferred batch
+// runner and its result-file registration. With neither option the call fails
+// closed; the app binds its resolver in src/sse/services/localFilesBatches.js.
+function resolveRoot({ filesRoot, getDataDir } = {}) {
+  if (filesRoot) return filesRoot;
+  if (typeof getDataDir !== "function") throw statusError("files storage is not configured: pass filesRoot or getDataDir", 500);
+  const dataDir = getDataDir();
+  if (!isString(dataDir) || !dataDir) throw statusError("getDataDir must return a non-empty directory path", 500);
+  return path.join(dataDir, "files");
 }
-const rootFor = (filesRoot, id) => readRoots(filesRoot).find((root) => fs.existsSync(metaPath(root, id))) ?? resolveRoot(filesRoot);
+function readRoots(storage = {}) {
+  const primary = resolveRoot(storage);
+  if (storage.filesRoot) return [primary];
+  const legacy = path.join(os.homedir(), APP_DIRNAME, "files");
+  return path.resolve(legacy) === path.resolve(primary) ? [primary] : [primary, legacy];
+}
+const rootFor = (storage, id) => {
+  const roots = readRoots(storage);
+  return roots.find((root) => fs.existsSync(metaPath(root, id))) ?? roots[0];
+};
 
 function assertSafeId(id) {
   if (!isString(id) || !SAFE_ID.test(id)) {
@@ -92,8 +110,8 @@ function publicFileMeta(meta) {
  * Upload a file. bytes is Buffer/Uint8Array/string.
  * @returns {{id,object:'file',bytes,created_at,filename,purpose}}
  */
-export async function uploadFile({ filename, bytes, purpose }, { filesRoot, ownerId = null } = {}) {
-  const root = resolveRoot(filesRoot);
+export async function uploadFile({ filename, bytes, purpose }, { filesRoot, getDataDir, ownerId = null } = {}) {
+  const root = resolveRoot({ filesRoot, getDataDir });
   if (!isString(filename) || !filename) throw statusError("filename is required", 400);
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? "");
   const id = newId("file");
@@ -112,15 +130,15 @@ export async function uploadFile({ filename, bytes, purpose }, { filesRoot, owne
   return publicFileMeta(meta);
 }
 
-export async function getFile(id, { filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function getFile(id, { filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   assertSafeId(id);
-  const meta = readMeta(rootFor(filesRoot, id), id);
+  const meta = readMeta(rootFor({ filesRoot, getDataDir }, id), id);
   return meta && canAccessOwner(meta.ownerId, ownerId, allowAllOwners) ? publicFileMeta(meta) : null;
 }
 
-export async function getFileContent(id, { filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function getFileContent(id, { filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   assertSafeId(id);
-  const root = rootFor(filesRoot, id);
+  const root = rootFor({ filesRoot, getDataDir }, id);
   const meta = readMeta(root, id);
   if (!meta || !canAccessOwner(meta.ownerId, ownerId, allowAllOwners)) return null;
   let buffer;
@@ -132,10 +150,10 @@ export async function getFileContent(id, { filesRoot, ownerId = null, allowAllOw
   return { meta: publicFileMeta(meta), buffer };
 }
 
-export async function listFiles({ filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function listFiles({ filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   const data = [];
   const seen = new Set();
-  for (const root of readRoots(filesRoot)) {
+  for (const root of readRoots({ filesRoot, getDataDir })) {
     let entries = [];
     try {
       entries = fs.readdirSync(root, { withFileTypes: true });
@@ -153,9 +171,9 @@ export async function listFiles({ filesRoot, ownerId = null, allowAllOwners = fa
   return { object: "list", data };
 }
 
-export async function deleteFile(id, { filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function deleteFile(id, { filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   assertSafeId(id);
-  const root = rootFor(filesRoot, id);
+  const root = rootFor({ filesRoot, getDataDir }, id);
   const meta = readMeta(root, id);
   if (!meta || !canAccessOwner(meta.ownerId, ownerId, allowAllOwners)) return null;
   try {
@@ -354,10 +372,11 @@ async function registerResultsFile(id, suffix, lines, root, ownerId) {
 }
 
 /** One runner for both surfaces. Bounded concurrency; honors cancelRequested. */
-async function runBatch(id, { filesRoot, executor, concurrency = 2 } = {}) {
+async function runBatch(id, { filesRoot, getDataDir, executor, concurrency = 2 } = {}) {
   const b = batches.get(id);
   if (!b) return;
-  const root = resolveRoot(filesRoot);
+  // Resolved when the deferred job starts, through the same injected callback.
+  const root = resolveRoot({ filesRoot, getDataDir });
 
   b.status = "in_progress";
   b.in_progress_at = nowSeconds();
@@ -453,13 +472,13 @@ function newBatchRecord({ surface, id, endpoint, input_file_id, rows, metadata, 
   };
 }
 
-function startBatch(b, { filesRoot, executor, concurrency }) {
+function startBatch(b, { filesRoot, getDataDir, executor, concurrency }) {
   sweepBatches();
   batches.set(b.id, b);
   // Defer the runner one microtask so create*Batch returns the validating view
   // before runBatch flips status to in_progress.
   b._runner = Promise.resolve().
-  then(() => runBatch(b.id, { filesRoot, executor, concurrency })).
+  then(() => runBatch(b.id, { filesRoot, getDataDir, executor, concurrency })).
   catch((err) => {
     b.status = "failed";
     b.failed_at = nowSeconds();
@@ -473,10 +492,10 @@ function startBatch(b, { filesRoot, executor, concurrency }) {
 }
 
 /** Create + start an OpenAI batch from an uploaded input file id. */
-export async function createOpenAIBatch({ input_file_id, endpoint, completion_window = "24h", metadata }, { filesRoot, executor, concurrency, ownerId = null, allowAllOwners = false } = {}) {
+export async function createOpenAIBatch({ input_file_id, endpoint, completion_window = "24h", metadata }, { filesRoot, getDataDir, executor, concurrency, ownerId = null, allowAllOwners = false } = {}) {
   assertSafeId(input_file_id);
   if (completion_window !== "24h") throw statusError("completion_window must be '24h'", 400);
-  const root = rootFor(filesRoot, input_file_id);
+  const root = rootFor({ filesRoot, getDataDir }, input_file_id);
   const meta = readMeta(root, input_file_id);
   if (!meta || !canAccessOwner(meta.ownerId, ownerId, allowAllOwners)) throw statusError("input_file not found", 404);
   // Bound the read even if the file or its metadata changed after upload.
@@ -517,11 +536,11 @@ export async function createOpenAIBatch({ input_file_id, endpoint, completion_wi
   }
   const b = newBatchRecord({ surface: "openai", id: newId("batch"), endpoint: endpointUrl, input_file_id, rows, metadata, ownerId });
   b.completion_window = completion_window;
-  return openAIPublicView(startBatch(b, { filesRoot, executor, concurrency }));
+  return openAIPublicView(startBatch(b, { filesRoot, getDataDir, executor, concurrency }));
 }
 
 /** Create + start an Anthropic batch from {requests:[{custom_id,params}]}. */
-export async function createAnthropicBatch({ requests }, { filesRoot, executor, concurrency, ownerId = null } = {}) {
+export async function createAnthropicBatch({ requests }, { filesRoot, getDataDir, executor, concurrency, ownerId = null } = {}) {
   const { rows, errors } = validateAnthropicRequests(requests);
   if (errors.length) {
     const e = statusError(`invalid requests: ${errors[0].error}`, 400);
@@ -530,7 +549,7 @@ export async function createAnthropicBatch({ requests }, { filesRoot, executor, 
   }
   if (!rows.length) throw statusError("requests has no valid entries", 400);
   const b = newBatchRecord({ surface: "anthropic", id: newId("msgbatch"), endpoint: "/v1/messages", input_file_id: null, rows, metadata: null, ownerId });
-  return anthropicPublicView(startBatch(b, { filesRoot, executor, concurrency }));
+  return anthropicPublicView(startBatch(b, { filesRoot, getDataDir, executor, concurrency }));
 }
 
 export async function getBatch(id, { filesRoot, surface, ownerId = null, allowAllOwners = false } = {}) {
@@ -577,14 +596,14 @@ export async function cancelBatch(id, { filesRoot, surface, ownerId = null, allo
 }
 
 /** Output/error JSONL text for an OpenAI batch (which = "output" | "error"). */
-export async function getBatchOutputText(id, which = "output", { filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function getBatchOutputText(id, which = "output", { filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   sweepBatches();
   assertSafeId(id);
   const b = batches.get(id);
   if (!b || !canAccessOwner(b.ownerId, ownerId, allowAllOwners)) return null;
   const fileId = which === "error" ? b.error_file_id : b.output_file_id;
   if (!fileId) return null;
-  const fc = await getFileContent(fileId, { filesRoot, ownerId, allowAllOwners });
+  const fc = await getFileContent(fileId, { filesRoot, getDataDir, ownerId, allowAllOwners });
   return fc ? fc.buffer.toString("utf8") : null;
 }
 
@@ -594,7 +613,7 @@ export async function getBatchOutputText(id, which = "output", { filesRoot, owne
  *  Returns null ONLY when the id is missing or not an Anthropic batch (route → 404).
  *  Throws 409 when the batch exists but has not reached a terminal status yet,
  *  so callers cannot read partial results mid-run (route → 4xx, distinct from 404). */
-export async function getAnthropicResultsJsonl(id, { filesRoot, ownerId = null, allowAllOwners = false } = {}) {
+export async function getAnthropicResultsJsonl(id, { filesRoot, getDataDir, ownerId = null, allowAllOwners = false } = {}) {
   sweepBatches();
   assertSafeId(id);
   const b = batches.get(id);
@@ -613,8 +632,8 @@ export async function getAnthropicResultsJsonl(id, { filesRoot, ownerId = null, 
       byCustomId.set(rec.custom_id, { rec, fromErrorFile });
     }
   };
-  ingest(await getBatchOutputText(id, "output", { filesRoot, ownerId, allowAllOwners }), false);
-  ingest(await getBatchOutputText(id, "error", { filesRoot, ownerId, allowAllOwners }), true);
+  ingest(await getBatchOutputText(id, "output", { filesRoot, getDataDir, ownerId, allowAllOwners }), false);
+  ingest(await getBatchOutputText(id, "error", { filesRoot, getDataDir, ownerId, allowAllOwners }), true);
   // Emit in original input order; rows that never produced a record (e.g. canceled
   // before running) are skipped — they have no result to report.
   const lines = [];

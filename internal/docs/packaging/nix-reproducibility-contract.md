@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling in two attempts (2 CPUs in 8.7, 4 CPUs in 8.8). A later single attempt with a 900-second builder budget then completed `durindoor-app-compile` (8.9), so only that compile stage is proven. The materialize and package stages, `durindoor`, the runtime check, runtime closure and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The materialize and package derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7, 8.8, 8.9). Treat the package as unverified until those results are recorded against the current lockfiles.
+Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling in two attempts (2 CPUs in 8.7, 4 CPUs in 8.8). A later single attempt with a 900-second builder budget then completed `durindoor-app-compile` (8.9), so the compile stage is proven. The materialize stage then completed in one further 900-second attempt (8.10). The package stage, `durindoor`, the runtime check, runtime closure and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The package derivation, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7, 8.8, 8.9, 8.10). Treat the package as unverified until those results are recorded against the current lockfiles.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -548,3 +548,30 @@ Limits:
 - No reproducibility, closure or PostgreSQL claim is made.
 
 Earlier receipts, unchanged: a 270-second attempt (raw archive with SHA-256 `ef5e1511c4b2bf8523d0352a4e48e252e0fb20bdcd0230e9d22149ed401fac8e`) ended with Nix's timeout message after 270 seconds. The 300-second attempts in 8.7 (2 CPUs) and 8.8 (4 CPUs) ended with exit 124. This attempt does not replace them, and no cause is inferred from the difference in budgets, CPU counts or outcome.
+
+### 8.10 Materialize stage: one 900-second builder attempt passed (2026-12-05)
+
+Scope: one serialized run of `durindoor-app-materialize` (B4) with the same 900-second Nix builder budget as 8.9, on the compile output recorded in 8.9. **Result: passed, Nix exit 0.** It proves that this derivation produced its materialize output once, at the source below. It does not prove the package stage, `durindoor`, the runtime check, closure contents, PostgreSQL, `--rebuild` reproducibility or #1147 acceptance. No global timeout, gate, pin, product setting, lock, hash or source change was made.
+
+| Item | Value |
+| --- | --- |
+| Source | `d9ef74d573820f6f290e2bfac3110590122560ed`, source path `/nix/store/bd10dhs3yaavm5i1iv3169cyrc5mysq1-source`, the same as 8.7 to 8.9 |
+| Predecessor | `durindoor-app-compile`, `/nix/store/jhk2jdhnqhs9x4qyqb9623lv9d0mpym2-durindoor-app-compile-4.11.0.drv`, output `/nix/store/y71lhrhh50ylb8smsaijyhr3dqnij7f3-durindoor-app-compile-4.11.0`. The predecessor check found it valid and bound, with `narHash` `sha256-G69xJT+fAe/a335pCqyLjSpnL0g14z6+83dzhqAjKsI=` matching the 8.9 receipt |
+| Derivation | `/nix/store/4i3bfvag4jqql7wak8lqj5nlg9adiypn-durindoor-app-materialize-4.11.0.drv` |
+| Output | `/nix/store/i6jyqvc82slvm9qv769z5mgp3z419kr2-durindoor-app-materialize-4.11.0`; `narHash` `sha256-v8J+V0rynmFlGBFNHt3wRNy6VkvYOKC15ftrLVeWPOQ=`; `narSize` 830,765,408 bytes; deriver equal to the derivation above; references `gcc-16.2.0-lib`, `gcc-16.2.0-libgcc`, the source path and `durindoor-node-modules-4.11.0` (`/nix/store/f975806451rqdyh40i8mpvxnm8vflnzk-…`) |
+| Nix | 2.26.3; `--offline`, `--no-write-lock-file`; `sandbox = true`, `sandbox-fallback = false`, `max-jobs = 1`, `cores = 2`, `substitute = false`, `fallback = false`, `keep-failed = true`, `allow-import-from-derivation = false`, `timeout = 900`. Client cap 935 s, which covers startup and teardown and is not a 900-second total |
+| VM | 2 CPUs (`cpu0`, `cpu1` in telemetry); `MemTotal` 8,062,640 kB (about 7.7 GiB), no swap. The VM label was 8 GiB, as in 8.8 |
+| Locks | `flake.lock` `3ae6aa79…f634` and `nix/pnpm-deps-hashes.json` `2d8d8868…cead5`, identical before and after the run |
+| Result | Build elapsed 68.715 s, exit 0. Unpack, offline `pnpm` install of 42 packages and the Next.js build (`Next.js build completed`) ran in order; the log ends with `Stage materialize completed`. The stage log has no warning lines |
+
+Verification by read-only checks after the build: the output's `nix path-info --json` query exited 0 and its `narHash` equals the build summary's `narHash`; no residual builder process remained; the bound fetcher cache digest (`5c11b364…bad9c`) was unchanged; the lock digests were unchanged. The runner's stage marker in the archive is the log line, not a marker file read from the output.
+
+Comparison with the failed 270-second attempt below: the derivation, source, predecessor and lock digests are the same. Only the Nix builder budget (270 to 900 seconds) and the client budget changed. The B4 runner is the 270-second runner with a header line and four budget constants changed (`NIX_TIMEOUT` 270 to 900, `TOTAL` 289 to 947, `CLIENT_MAX` 280 to 935, `MIN_CLIENT` 272 to 930); the rest of the code is identical.
+
+Evidence: raw archive, SHA-256 `a399235e1c9ea62cffa00c557381ca473a43911d8d02cb933d99e3ef302b913e`, 43 members. Runner SHA-256 `0e9421a4132c73952a92e8aa3e9266b1df0833207ba055c9db6c9c32061fccb9`. Verify-summary SHA-256 `a9a4d4c328803909cb9ffba56c14f369b8676f1ba57461c279e05363f91f9b36`, with `pass: true`, `build_returncode: 0`, `build_elapsed: 68.715` and `nar_hash` as above.
+
+Earlier 270-second failure, kept as its own receipt (raw archive, SHA-256 `4b855f4174f51627a153f04abfe99498f294a63fbcf341e58e08e0ecff68b593`): the same derivation under a 270-second Nix budget (client cap 278.484 s) reported `timed out after 270 seconds` as its last log line, at 273.74 s, and the client exited 1 after 271.223 s elapsed. The unpack phase took 4 minutes 1 second (source at 244.40 s) and the configure phase began at 244.80 s; the build timed out before `buildPhase` was reached. No materialize output existed. No residual builder process remained, and the locks and cache were unchanged. This receipt is not replaced by 8.10.
+
+No causal claim is made. The 900-second pass does not show why the 270-second attempt failed, and no conclusion is drawn about CPU, memory or disk latency. The compile results 8.7 to 8.9 are unchanged.
+
+Still unproven: `durindoor-app-package`, `durindoor`, `checks.x86_64-linux.runtime`, the packaged output, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. This section concerns only source `d9ef74d` and does not show that any later commit, including the current HEAD, has been built or verified.

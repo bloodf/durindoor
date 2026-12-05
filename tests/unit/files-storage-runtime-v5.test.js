@@ -221,7 +221,7 @@ describe("app adapter", () => {
     vi.doMock("@/lib/dataDir.js", () => ({ getDataDir: appDataDir }));
     const adapter = await import(ADAPTER_PATH);
     const coreFresh = await import(CORE_PATH);
-    for (const name of Object.keys(coreFresh)) expect(typeof adapter[name], name).toBe(typeof coreFresh[name]);
+    expect(Object.keys(adapter).sort()).toEqual(Object.keys(coreFresh).sort());
     expect(appDataDir).not.toHaveBeenCalled();
 
     const owner = { ownerId: "owner" };

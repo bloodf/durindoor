@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { isNumber, isObject, isString } from "../utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 
 const APP_DIRNAME = ".9router";
 
@@ -46,7 +46,7 @@ const newId = (prefix) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").sli
 // closed; the app binds its resolver in src/sse/services/localFilesBatches.js.
 function resolveRoot({ filesRoot, getDataDir } = {}) {
   if (filesRoot) return filesRoot;
-  if (typeof getDataDir !== "function") throw statusError("files storage is not configured: pass filesRoot or getDataDir", 500);
+  if (!isFunction(getDataDir)) throw statusError("files storage is not configured: pass filesRoot or getDataDir", 500);
   const dataDir = getDataDir();
   if (!isString(dataDir) || !dataDir) throw statusError("getDataDir must return a non-empty directory path", 500);
   return path.join(dataDir, "files");

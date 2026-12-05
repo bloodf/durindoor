@@ -50,7 +50,7 @@ vi.mock("@/sse/services/apiKeyPolicy.js", () => ({
   recordApiKeyUsage: vi.fn(),
   recordApiKeyUsageForResponse: async (_key, response) => response,
 }));
-vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: refresh, updateProviderCredentials: vi.fn() }));
+vi.mock("@/sse/services/tokenRefresh.js", async (importOriginal) => ({ ...await importOriginal(), checkAndRefreshToken: refresh, updateProviderCredentials: vi.fn() }));
 vi.mock("@/sse/handlers/modelKind.js", () => ({ modelKindError: async () => null }));
 vi.mock("@/sse/handlers/imageModelKind.js", () => ({ imageModelKindError: async () => null }));
 vi.mock("../../open-sse/utils/ssrfGuard.js", async (original) => ({ ...await original(), assertPublicUrlResolved: async () => {} }));

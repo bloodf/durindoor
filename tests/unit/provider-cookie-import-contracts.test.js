@@ -5,6 +5,9 @@ import { PAIRING_HEADER, PROVIDERS as EXTENSION_PROVIDERS } from "../../extensio
 import { WEB_COOKIE_PROVIDERS } from "../../src/shared/constants/providers.js";
 import { buildImportedCookieHeader, describeCookieImportContract, getCookieImportContract, validateImportedLocalStorage } from "../../src/lib/providers/cookieImport/contract.js";
 import { buildImportCandidates } from "../../src/shared/utils/cookieImportParser.js";
+import { UC_APP_ORIGIN, UC_CLERK_FAPI } from "../../open-sse/services/providerParity/native-uc-signin/config.js";
+import { UC_PROVIDER_DEFINITION } from "../../open-sse/services/providerParity/native-uc-tts/config.js";
+import { resolveUcCredential } from "../../open-sse/services/providerParity/native-uc-tts/credentials.js";
 
 const session = "__Secure-next-auth.session-token";
 const profiles = [
@@ -54,11 +57,18 @@ const manual = [
   "copilot-web", "copilot-m365-web", "huggingchat", "kimi-web",
   "suno", "t3-web", "udio", "zenmux-free",
 ];
+// Web-cookie providers that import their credential by a route of their own instead of by the
+// generic cookie-import contract. UC proves the pasted Clerk values with a server-side session
+// mint and stores `ucClientCookie`, `ucSid` and `ucUid`; the generic contract stores one Cookie
+// header, which the UC executor never reads.
+const ownCredentialPath = [
+  "uc",
+];
 
 describe("web cookie import profiles", () => {
   it("accounts for the complete web-cookie registry and extension allowlist", () => {
     expect(REGISTRY.filter((entry) => entry.category === "webCookie").map((entry) => entry.id).sort())
-      .toEqual([...profiles.map(([id]) => id), ...webCookieLocalStorageProfiles.map(([id]) => id), ...manual].sort());
+      .toEqual([...profiles.map(([id]) => id), ...webCookieLocalStorageProfiles.map(([id]) => id), ...manual, ...ownCredentialPath].sort());
     expect(Object.keys(EXTENSION_PROVIDERS).sort())
       .toEqual([...profiles.filter(([, , , capture]) => capture).map(([id]) => id), ...localStorageProfiles.map(([id]) => id), ...webCookieLocalStorageProfiles.map(([id]) => id), ...optionalSessionProfiles.map(([id]) => id)].sort());
   });
@@ -124,6 +134,44 @@ describe("web cookie import profiles", () => {
     expect(getCookieImportContract(id)).toBeNull();
     expect(WEB_COOKIE_PROVIDERS[id].cookieImport).toBeUndefined();
     expect(EXTENSION_PROVIDERS[id]).toBeUndefined();
+  });
+
+  it("keeps UC on its own opt-in credential path and out of the generic cookie import", () => {
+    // Positive: UC is a complete web-cookie entry, and the credential it imports is exact rather
+    // than a wildcard: the durable Clerk cookie of the Clerk origin, the session id and the user
+    // id. The provider proves the pasted values with a server-side session mint, so its import
+    // contract is the resolver below, not a cookie allowlist.
+    const [uc] = REGISTRY.filter((entry) => entry.id === "uc");
+    expect(uc).toMatchObject({ id: "uc", alias: "ucn", category: "webCookie", authType: "cookie" });
+    expect(UC_APP_ORIGIN).toBe("https://uncensored.com");
+    expect(UC_CLERK_FAPI).toBe("https://clerk.uncensored.com");
+    expect(UC_PROVIDER_DEFINITION.credentialFields.clientCookie).toContain("__client");
+    const credential = {
+      providerSpecificData: {
+        ucClientCookie: "synthetic-client",
+        ucSid: "synthetic_session",
+        ucUid: "synthetic-user",
+        ucCookies: { __client: "synthetic-client" },
+      },
+    };
+    expect(resolveUcCredential(credential)).toEqual({
+      clientCookie: "synthetic-client",
+      sid: "synthetic_session",
+      uid: "synthetic-user",
+      cookies: { __client: "synthetic-client" },
+    });
+    // Negative: the contract names every field it needs, so an incomplete credential is refused.
+    for (const missing of ["ucClientCookie", "ucSid", "ucUid"]) {
+      const partial = { providerSpecificData: { ...credential.providerSpecificData } };
+      delete partial.providerSpecificData[missing];
+      expect(resolveUcCredential(partial)).toBeNull();
+    }
+    // Negative: the generic contract path must not approve UC. It stores one Cookie header, while
+    // the UC executor reads only the three fields above, so a generic import could store nothing
+    // but a credential the provider can never use.
+    expect(getCookieImportContract("uc")).toBeNull();
+    expect(WEB_COOKIE_PROVIDERS.uc.cookieImport).toBeUndefined();
+    expect(EXTENSION_PROVIDERS.uc).toBeUndefined();
   });
 
   it.each(["chatgpt-web", "perplexity-web"])("composes contiguous chunks for %s", (id) => {

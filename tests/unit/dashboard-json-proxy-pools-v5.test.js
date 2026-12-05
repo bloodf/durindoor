@@ -449,4 +449,34 @@ describe("status-only actions settle at response headers", () => {
     expect(dialog()).toBeNull();
     expect(unread()).toBe(true);
   });
+
+  it("still starts reading a save rejection body that never ends", async () => {
+    const page = await mount(() => hanging(400));
+    await click(labelled("Edit Alpha"));
+    await click(exact("Save", dialog()));
+    expect(opened).toHaveLength(1);
+    expect(opened[0].bodyUsed).toBe(true);
+    expect(toasts()).toEqual([]);
+    expect(page.reloads()).toBe(0);
+    expect(dialog()).toBeTruthy();
+  });
+
+  it("still starts reading a single delete rejection body that never ends", async () => {
+    await mount(() => hanging(409));
+    await click(labelled("Delete Alpha"));
+    await click(exact("Delete proxy pool"));
+    expect(opened).toHaveLength(1);
+    expect(opened[0].bodyUsed).toBe(true);
+    expect(toasts()).toEqual([]);
+    expect(host.textContent).toContain("Alpha");
+  });
+
+  it("classifies a stalled 409 active rejection without reading it", async () => {
+    const page = await mount(() => hanging(409));
+    await click(labelled("Disable Alpha"));
+    expect(page.writes()).toEqual([["/api/proxy-pools/a", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isActive: false }) }]]);
+    expect(toasts()).toEqual([["error", "Failed to update active state"]]);
+    expect(labelled("Disable Alpha")).toBeTruthy();
+    expect(unread()).toBe(true);
+  });
 });

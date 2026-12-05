@@ -11,6 +11,7 @@ import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row } from "./exampleShared";
 import { INPUT_TYPE_VALUES, DEFAULT_INPUT_TYPE } from "open-sse/config/embeddingParams.js";
+import api from "@/shared/utils/api.js";
 
 const DEFAULT_RESPONSE_EXAMPLE = `{
   "object": "list",
@@ -50,8 +51,14 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
 
   useEffect(() => {
     setLocalEndpoint(window.location.origin);
-    fetch("/api/tunnel/status")
-      .then((r) => r.json())
+    // The status is ignored: a rejection's JSON body is data too. Strict parsing keeps malformed
+    // and empty bodies (204/205 included) as failures, and the read stays bare.
+    api.get("/api/tunnel/status", { defaultHeaders: false, strictJson: true, parseEmptyJson: true })
+      .catch((error) => {
+        // Only HTTP failures carry a body. Network and parse errors stay rejections.
+        if (error.body === undefined) throw error;
+        return error.body;
+      })
       .then((d) => { if (d.publicUrl) setTunnelEndpoint(d.publicUrl); })
       .catch(() => {});
   }, []);

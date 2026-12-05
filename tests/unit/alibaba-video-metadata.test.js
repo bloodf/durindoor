@@ -18,6 +18,10 @@ const BASE_PARAMS = ["resolution", "duration", "prompt_extend", "watermark", "se
 const IMAGE = "https://example.com/frame.png";
 const VIDEO = "https://example.com/clip.mp4";
 const isI2V = (id) => /i2v/.test(id);
+// The five native image rows the same identity publishes, in catalog order.
+const IMAGE_MODEL_IDS = [
+  "qwen-image-3.0-pro", "qwen-image-2.0-pro-2026-06-22", "qwen-image-2.0", "z-image-turbo", "wan2.6-t2i",
+];
 
 beforeAll(async () => {
   env.previous = process.env.DATA_DIR;
@@ -66,9 +70,20 @@ describe("Alibaba video public metadata", () => {
     const videos = alibaba.models.filter((model) => model.kind === "video");
     expect(videos.map((model) => model.id)).toEqual([...ALIBABA_VIDEO_MODEL_IDS]);
     expect(alibaba.models).toContainEqual({ id: "qwen-max", name: "Qwen Max" });
-    expect(alibaba.serviceKinds).toEqual(["llm", "video"]);
+    // Accepted contract: this identity serves three kinds. The video-only
+    // expectation was stale once the staged DashScope image rows were
+    // activated for this identity; the nine video models and the chat rows
+    // above are unchanged by that activation, and the image kind carries its
+    // own five rows.
+    expect(alibaba.serviceKinds).toEqual(["llm", "video", "image"]);
     const published = (PROVIDER_MODELS.ali || PROVIDER_MODELS.alibaba).filter((model) => model.kind === "video");
     expect(published.map((model) => model.id)).toEqual([...ALIBABA_VIDEO_MODEL_IDS]);
+    // A declared kind needs its own rows: the image kind lists exactly the
+    // five native image rows in the same public catalog, under the alias key.
+    const images = alibaba.models.filter((model) => model.kind === "image");
+    expect(images.map((model) => model.id)).toEqual(IMAGE_MODEL_IDS);
+    const publishedImages = (PROVIDER_MODELS.ali || PROVIDER_MODELS.alibaba).filter((model) => model.kind === "image");
+    expect(publishedImages.map((model) => model.id)).toEqual(IMAGE_MODEL_IDS);
   });
 
   it("advertises ratio, aspect_ratio and size on non-I2V models, matching the real builder", async () => {

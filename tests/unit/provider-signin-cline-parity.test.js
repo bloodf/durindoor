@@ -3,11 +3,32 @@ import { exchangeTokens, generateAuthData, requestDeviceCode } from "../../src/l
 import { refreshTokenByProvider } from "../../open-sse/services/tokenRefresh.js";
 import { applyClineTaskIdentity } from "../../src/lib/oauth/providerParity/cline/headers.js";
 import { validateClineTokens, clineExchangeFailure } from "../../src/lib/oauth/providerParity/cline/exchange.js";
+// The chat core's host-runtime members (open-sse/handlers/chatCore/runtime.js). The
+// core owns none of this behaviour — it reads persistence, settings, timeouts and the
+// request line from the runtime it is handed, and the app binds it in
+// src/sse/services/chatCoreRuntime.js. These are the same production members that
+// app adapter binds, imported here so the fixture below drives the real ones.
+import { formatRequestLine, fmtThink } from "../../src/sse/utils/logger.js";
+import { resolveConnectionTimeoutMs } from "../../src/lib/providers/requestTimeout.js";
+import { resolveCompressionConfig } from "../../src/shared/utils/compressionConfig.js";
+import { resolveProviderPrefix } from "../../src/shared/utils/providerPrefix.js";
+import { getSettings, updateProviderConnection } from "@/lib/localDb";
 
 const routeMocks = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("open", () => ({ default: vi.fn() }));
 vi.mock("@/lib/network/initOutboundProxy", () => ({ ensureOutboundProxyInitialized: vi.fn() }));
-vi.mock("@/lib/localDb", () => ({ createProviderConnection: routeMocks.create, getProviderConnectionById: vi.fn(), updateProviderConnection: vi.fn(), getProxyPoolById: vi.fn() }));
+// The OAuth route stores its connection through this module and the chat core reads
+// the stored settings through the same one. `getSettings` resolves the production
+// default view (no operator overrides), so upstream-proxy routing stays "native"
+// exactly as on an unconfigured install, and the connection patch resolves
+// "no such connection" instead of writing to the database.
+vi.mock("@/lib/localDb", () => ({
+  createProviderConnection: routeMocks.create,
+  getProviderConnectionById: vi.fn(),
+  updateProviderConnection: vi.fn(async () => null),
+  getSettings: vi.fn(async () => ({})),
+  getProxyPoolById: vi.fn()
+}));
 
 const callback = "http://localhost:20128/callback";
 const jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature";
@@ -147,10 +168,44 @@ vi.mock("../../open-sse/utils/requestLogger.js", () => ({
     logProviderResponse: vi.fn(), logConvertedResponse: vi.fn(), logError: vi.fn()
   })
 }));
+// The chat core reaches the dashboard and the usage ledger only through its runtime
+// port, so this module stands in for the database-backed one. The mocks keep the
+// bookkeeping the core relies on — a pending counter per request and a live session
+// that is closed exactly once — so the runtime fixture below is not a blanket no-op.
+const usageMocks = vi.hoisted(() => {
+  const sessions = new Map();
+  const pending = new Set();
+  return {
+    sessions,
+    pending,
+    trackPendingRequest: vi.fn((_model, _provider, _connectionId, started, error, session) => {
+      const requestId = session?.requestId ?? null;
+      if (started) {
+        pending.add(requestId);
+        sessions.set(requestId, "active");
+        return requestId;
+      }
+      // Finishing reports whether a pending request was found.
+      const found = pending.delete(requestId);
+      if (sessions.has(requestId)) sessions.set(requestId, error ? "error" : (session?.status || "done"));
+      return found;
+    }),
+    finishActiveSession: vi.fn(({ requestId, status }) => {
+      if (sessions.has(requestId)) sessions.set(requestId, status || "done");
+    }),
+    appendRequestLog: vi.fn(async () => {}),
+    saveRequestDetail: vi.fn(async () => {}),
+    saveRequestUsage: vi.fn(async () => true),
+    saveUsageStats: vi.fn(async () => {})
+  };
+});
 vi.mock("@/lib/usageDb.js", () => ({
-  trackPendingRequest: vi.fn(), finishActiveSession: vi.fn(),
-  appendRequestLog: vi.fn(async () => {}), saveRequestDetail: vi.fn(async () => {}),
-  saveRequestUsage: vi.fn(async () => {}), saveUsageStats: vi.fn(async () => {})
+  trackPendingRequest: usageMocks.trackPendingRequest,
+  finishActiveSession: usageMocks.finishActiveSession,
+  appendRequestLog: usageMocks.appendRequestLog,
+  saveRequestDetail: usageMocks.saveRequestDetail,
+  saveRequestUsage: usageMocks.saveRequestUsage,
+  saveUsageStats: usageMocks.saveUsageStats
 }));
 
 const CHAT_URL = "https://api.cline.bot/api/v1/chat/completions";
@@ -161,7 +216,29 @@ const sseChunk = (delta, finish_reason = null) => `data: ${JSON.stringify({
   choices: [{ index: 0, delta, finish_reason }]
 })}\n\n`;
 const clineSse = () => new Response(`${sseChunk({ role: "assistant", content: "OK" })}${sseChunk({}, "stop")}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
-const quietLog = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+// The core logs through the app logger's unified helpers, and `line`/`errorLine`
+// are called unconditionally, so the fixture carries the same surface. The lines
+// are recorded rather than printed: the console stays quiet and the request
+// lifecycle stays observable.
+const quietLog = () => {
+  const lines = [];
+  const record = (kind) => (...args) => { lines.push({ kind, args }); };
+  return {
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+    line: record("line"),
+    errorLine: record("errorLine"),
+    // The request tag correlates the lines of one session. Display only.
+    tagForSession: (seed) => (seed ? `session-${seed}` : ""),
+    nextTag: () => "",
+    // The production thinking formatter, so the request line's THINK: part is
+    // the real one.
+    fmtThink,
+    lines
+  };
+};
 const proxyFor = (url) => ({ connectionProxyEnabled: true, connectionProxyUrl: url, strictProxy: true });
 
 /** Route proxied sends through a recording transport keyed by the selected dispatcher identity. */
@@ -310,6 +387,47 @@ describe("deadlines and cancellation", () => {
 describe("request and stream translation through chatCore", () => {
   const chatCore = async () => (await import("../../open-sse/handlers/chatCore.js")).handleChatCore;
   const claudeBody = (stream) => ({ model: "glm-5.3", max_tokens: 64, stream, system: "be brief", messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }] });
+  // The proxy-timeline trace store is a database port. The fixture keeps the trace
+  // in memory, so the core still opens a trace and records its events while no
+  // trace row is written by a unit test.
+  const timeline = { traces: [], events: [], finished: [] };
+  // `handleChatCore` refuses a call whose runtime is incomplete: the core owns no
+  // persistence, settings or log-formatting code and reads all of it from the host
+  // runtime it is handed (open-sse/handlers/chatCore/runtime.js). The app binds that
+  // contract in src/sse/services/chatCoreRuntime.js; the core imports no app module,
+  // and this fixture keeps it that way.
+  //
+  // The fixture binds the same production members the app adapter binds — the real
+  // settings, connection-timeout, request-line, compression-policy and provider-label
+  // implementations — so the forced-stream OpenAI wire, the Anthropic JSON/SSE
+  // translation and the usage accounting under test are the production ones rather
+  // than a stand-in. Only the two ports that would open a database (the timeline
+  // trace store and the provider-connection patch) stay in memory.
+  const runtime = Object.freeze({
+    trackPendingRequest: usageMocks.trackPendingRequest,
+    finishActiveSession: usageMocks.finishActiveSession,
+    appendRequestLog: usageMocks.appendRequestLog,
+    saveRequestDetail: usageMocks.saveRequestDetail,
+    saveRequestUsage: usageMocks.saveRequestUsage,
+    updateProviderConnection,
+    getSettings,
+    resolveConnectionTimeoutMs,
+    formatRequestLine,
+    resolveCompressionConfig,
+    resolveProviderPrefix,
+    startTimelineTrace: (fields) => {
+      const id = `trace-${timeline.traces.length + 1}`;
+      timeline.traces.push({ id, fields });
+      return id;
+    },
+    recordTimelineEvent: (traceId, event) => { timeline.events.push({ traceId, event }); },
+    finishTimelineTrace: (traceId, fields) => { timeline.finished.push({ traceId, fields }); }
+  });
+  // The live dashboard session of the request that just ran. The core closes it
+  // exactly once — "done" for a served turn, "error" for a failed one — and
+  // releases the pending slot it took on admission, so the dashboard keeps
+  // neither a finished request in flight nor a stale session.
+  const liveSession = () => [...usageMocks.sessions.values()].at(-1);
 
   it("translates an Anthropic Messages client to the forced-stream OpenAI wire and back to a JSON message", async () => {
     await import("../translator/registerAll.js");
@@ -319,12 +437,14 @@ describe("request and stream translation through chatCore", () => {
     const result = await (await chatCore())({
       body, modelInfo: { provider: "clinepass", model: "glm-5.3" }, credentials: { apiKey: "clp_translate" },
       clientRawRequest: { endpoint: "/v1/messages", body: structuredClone(body), headers: { accept: "application/json" } },
-      log: quietLog()
+      log: quietLog(), runtime
     });
     expect(result.response.status, await result.response.clone().text()).toBe(200);
     const message = await result.response.json();
     expect(message.type).toBe("message");
     expect(message.content.find((block) => block.type === "text")?.text).toBe("OK");
+    expect(usageMocks.pending.size).toBe(0);
+    expect(liveSession()).toBe("done");
     const chatCalls = upstream.mock.calls.filter(([url]) => String(url) === CHAT_URL);
     expect(chatCalls).toHaveLength(1);
     const wire = JSON.parse(chatCalls[0][1].body);
@@ -343,7 +463,7 @@ describe("request and stream translation through chatCore", () => {
     const result = await (await chatCore())({
       body, modelInfo: { provider: "cline", model: "anthropic/claude-sonnet-4.6" }, credentials: { apiKey: "clp_stream" },
       clientRawRequest: { endpoint: "/v1/messages", body: structuredClone(body), headers: { accept: "text/event-stream" } },
-      log: quietLog()
+      log: quietLog(), runtime
     });
     expect(result.response.status).toBe(200);
     const text = await result.response.text();
@@ -352,6 +472,8 @@ describe("request and stream translation through chatCore", () => {
     expect(text).toContain("event: message_stop");
     expect(text).not.toContain("[DONE]");
     expect(upstream.mock.calls.filter(([url]) => String(url) === CHAT_URL)).toHaveLength(1);
+    expect(usageMocks.pending.size).toBe(0);
+    expect(liveSession()).toBe("done");
   });
 
   it("does not resubmit after Cline accepted a stream that later fails", async () => {
@@ -371,11 +493,13 @@ describe("request and stream translation through chatCore", () => {
     const result = await (await chatCore())({
       body, modelInfo: { provider: "clinepass", model: "glm-5.3" }, credentials: { apiKey: "clp_reset" },
       clientRawRequest: { endpoint: "/v1/chat/completions", body: structuredClone(body), headers: { accept: "text/event-stream" } },
-      log: quietLog()
+      log: quietLog(), runtime
     });
     const text = await result.response.text().catch(() => "");
     expect(text).not.toContain("secret-upstream-body");
     expect(text).not.toContain("clp_reset");
     expect(upstream.mock.calls.filter(([url]) => String(url) === CHAT_URL)).toHaveLength(1);
+    expect(usageMocks.pending.size).toBe(0);
+    expect(liveSession()).toBe("error");
   });
 });

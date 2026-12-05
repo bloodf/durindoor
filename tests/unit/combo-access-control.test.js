@@ -6,6 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // engine runs. We stub handleComboChat itself so the test exercises only the
 // gate: denied -> 403 and handleComboChat never called; allowed -> gate passes
 // and handleComboChat drives the 200.
+//
+// Boundary note: the app/core boundary extraction moved the refresh adapter
+// into src/sse/services/tokenRefresh.js, where src/sse/services/chatCoreRuntime.js
+// binds it. The mocks below therefore keep the REAL modules and stub only the
+// network, credential-write and database callbacks this file must not perform,
+// so the real validators, constants and the frozen adapter stay authoritative.
 
 const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
@@ -20,14 +26,22 @@ const mocks = vi.hoisted(() => ({
   enforceApiKeyModelPolicy: vi.fn(),
   handleComboChat: vi.fn(),
   handleFusionChat: vi.fn(),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(),
 }));
 
+// Database boundary. The three trailing callbacks are the ones the real app
+// refresh chain reads (connection lookup, credential write, proxy-pool lookup);
+// they are stubbed so no query and no credential write ever happens here.
 vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
   getApiKeyByKey: mocks.getApiKeyByKey,
   getApiKeyUsageLimitStatus: mocks.getApiKeyUsageLimitStatus,
   getComboByName: mocks.getComboByName,
   getComboForModel: vi.fn(async () => null),
+  getProviderConnectionById: vi.fn(async () => null),
+  updateProviderConnection: vi.fn(async () => false),
+  getProxyPoolById: vi.fn(async () => null),
 }));
 
 vi.mock("../../src/sse/services/model.js", async (importOriginal) => ({
@@ -59,7 +73,12 @@ vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   recordApiKeyUsageForResponse: vi.fn(),
 }));
 
-vi.mock("open-sse/services/combo.js", () => ({
+// The combo module also carries the real admission helpers the app reads
+// (`getFusionRequiredInput`, `comboPolicyRejection`). Keep the real module and
+// stub only the two combo-engine entry points, so this file exercises the
+// access-control gate without ever running the engine.
+vi.mock("open-sse/services/combo.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   handleComboChat: mocks.handleComboChat,
   handleFusionChat: mocks.handleFusionChat,
 }));
@@ -68,13 +87,28 @@ vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: vi.fn(),
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
-  checkAndRefreshToken: vi.fn(async (_p, c) => c),
-  updateProviderCredentials: vi.fn(),
+// ─── App/core boundary: the refresh adapter is app-owned ────────────────────
+// The accepted app/core boundary extraction moved the refresh adapter into this
+// app module: src/sse/services/chatCoreRuntime.js binds the exported frozen
+// `refreshRuntime` object from here. A factory mock that returned only the two
+// call sites dropped that export, so the module graph failed to evaluate and
+// every assertion in this file failed before it could run.
+//
+// Keep the REAL module (importOriginal) so the frozen adapter, `runtimeOptions`
+// and the real refresh validators/constants stay authoritative, and override
+// ONLY the two callbacks this test must not perform for real: the proactive
+// provider network refresh and the credential write.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: mocks.checkAndRefreshToken,
+  updateProviderCredentials: mocks.updateProviderCredentials,
 }));
 
+// `removeConnection` belongs to the same closed boundary: the real refresh
+// module imports it next to `getProjectIdForConnection`.
 vi.mock("../../open-sse/services/projectId.js", () => ({
   getProjectIdForConnection: vi.fn(),
+  removeConnection: vi.fn(),
 }));
 
 const API_KEY = "sk-test-key";
@@ -259,5 +293,39 @@ describe("per-key allowAutoCombos gate", () => {
     const res = await handleChat(makeRequest("prov/model-a"));
 
     expect(res.status, await res.clone().text()).not.toBe(403);
+  });
+});
+
+describe("mocked tokenRefresh boundary stays faithful to the real app module", () => {
+  it("keeps every real export except the two stubbed network/credential-write callbacks", async () => {
+    const mocked = await import("../../src/sse/services/tokenRefresh.js");
+    const real = await vi.importActual("../../src/sse/services/tokenRefresh.js");
+    const stubbed = new Set(["checkAndRefreshToken", "updateProviderCredentials"]);
+
+    const realNames = Object.keys(real).sort();
+    expect(realNames.length).toBeGreaterThan(0);
+    for (const name of realNames) {
+      if (stubbed.has(name)) {
+        expect(mocked[name], `${name} must stay stubbed`).not.toBe(real[name]);
+      } else {
+        // A dropped export breaks evaluation of the whole module graph, which
+        // is exactly how the missing `refreshRuntime` export failed this file.
+        // Every other export must stay the real reference, never a stand-in.
+        expect(mocked[name], `mock must keep the real ${name}`).toBe(real[name]);
+      }
+    }
+
+    // The adapter stays the real frozen object: core binds it as-is, so the
+    // dispatch executor-refresh fallback still reaches the app-owned Codex
+    // claim and xAI exchange instead of failing closed.
+    expect(Object.isFrozen(mocked.refreshRuntime)).toBe(true);
+    expect(mocked.runtimeOptions.runtime).toBe(mocked.refreshRuntime);
+    for (const member of ["exchangeAntigravityRefresh", "claimCodexRefreshAttempt", "refreshXaiAccessToken"]) {
+      expect(typeof mocked.refreshRuntime[member]).toBe("function");
+    }
+
+    // Real core constants, not a hand-written stand-in.
+    const core = await import("open-sse/services/tokenRefresh.js");
+    expect(mocked.TOKEN_EXPIRY_BUFFER_MS).toBe(core.TOKEN_EXPIRY_BUFFER_MS);
   });
 });

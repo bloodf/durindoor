@@ -1,9 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import api from "@/shared/utils/api";
 import { mergeOrcaCatalogResults } from "@/shared/utils/orcaCatalogPicker";
 
 const EMPTY_ORCA_CATALOG = { models: [], source: null, degraded: false, loaded: false };
+
+// A bare no-store GET. A non-OK body is never read; an OK body must parse, 204/205 included.
+const CATALOG_READ = {
+  cache: "no-store",
+  defaultHeaders: false,
+  skipErrorBody: true,
+  strictSuccessJson: true,
+  parseEmptyJson: true
+};
 
 /**
  * OrcaRouter's catalog is capability-scoped and can degrade, so it gets its own
@@ -13,6 +23,10 @@ const EMPTY_ORCA_CATALOG = { models: [], source: null, degraded: false, loaded: 
  * Every consumer (the shared model modal, the anchored picker) reads the same
  * endpoint, so the key stays on the server and the filtering rules stay in one
  * place.
+ *
+ * An account answering with an HTTP error is left out of the merge. A transport
+ * or parse failure on any account fails the whole load (`degraded`, not
+ * `loaded`). Results from a superseded run are never published.
  *
  * @param {boolean} isOpen - Whether the consuming surface is visible
  * @param {Array<string>} connectionIds - Active OrcaRouter connection ids
@@ -40,9 +54,13 @@ export function useOrcaRouterCatalog(isOpen, connectionIds, capability, modality
       const params = new URLSearchParams({ capability });
       // Multimodal entry points ask the same catalog for a stricter subset.
       if (modality) params.set("modality", modality);
-      const response = await fetch(`/api/providers/${connectionId}/models?${params}`, { cache: "no-store" });
-      if (!response.ok) return null;
-      return response.json();
+      try {
+        return await api.get(`/api/providers/${connectionId}/models?${params}`, CATALOG_READ);
+      } catch (error) {
+        // Only the client's HTTP errors carry a status.
+        if (error?.status === undefined) throw error;
+        return null;
+      }
     })).
     then((results) => {
       if (cancelled) return;

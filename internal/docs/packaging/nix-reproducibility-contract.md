@@ -397,12 +397,19 @@ Scope: fixed-output `pnpm-deps-root` and `pnpm-deps-cli` hashes for `x86_64-linu
 
 | Item | Value |
 | --- | --- |
-| Source built | `093972993edc23eb5277ddaad0e1e3dcffde4011`, tree `fa244c9a88d69fd31aa92b40d948785601fbbc52` (clean archive) |
+| Source archive (clean base) | `093972993edc23eb5277ddaad0e1e3dcffde4011`, tree `fa244c9a88d69fd31aa92b40d948785601fbbc52`: the unmodified committed tree. Its `nix/pnpm-deps-hashes.json` holds the earlier values `root` `sha256-p0kYyDmSqit6jjH4gLkoQCQhSfxjD1VoiPJOPnoCqw0=` and `cli` `sha256-tVkr08T5r4zBX7vu0RyLilZLk6Qg1l2OpEIcqCbgCX4=`, which the runs below replace. This commit is not the literal input of either run |
 | Branch input equivalence | Verified 0-byte diff between `093972993edc23eb5277ddaad0e1e3dcffde4011` and `090206cdc1e5c53627af38d8e4f219b552fb5f2d` (tree `71df866195d7e4e14c99a3bca2ac50b21feb9aa2`) across all `nix/`, `flake.nix`, `flake.lock`, `.nvmrc`, manifests, lockfiles, workspaces, and `patches/` |
 | Environment | Isolated disposable `x86_64-linux` VM, native Nix 2.26.3, private credential-free environment, no host mounts, no lock writes (`--no-write-lock-file`) |
 | Nix options | `--extra-experimental-features "nix-command flakes" --option sandbox true --option sandbox-fallback false --option max-jobs 1 --option cores 2` |
 | Ceiling and order | `timeout 300` per command, serial execution (`pnpm-deps-root` then `pnpm-deps-cli`) |
 | Toolchain inputs | Node 24.22.2 (prerequisite drv `/nix/store/xmipwd72rjxrwkjsg2jq8jx7gnh25q76-nodejs-official-bin-24.22.2.drv` -> `/nix/store/yx8l3h53h3xpx3wyc3q8jxf4xr9sayca-nodejs-official-bin-24.22.2`, reused without rebuild), pnpm 12.18.0 (`/nix/store/1y6nvplpljskicf4gslxkxyfpvx0x8bq-pnpm-exe-12.18.0.drv` -> `/nix/store/6wwmml6bi0hgb54629c8mqw941wjds2w-pnpm-exe-12.18.0`, `auto-patchelf: 0 dependencies could not be satisfied`, `installCheckPhase` passed), nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` (`flake.lock` unchanged), `fetchPnpmDeps` `fetcherVersion = 5`, DurinDoor `4.11.0` |
+
+Input states for the two runs. Each run used the clean base archive above with one change, to `nix/pnpm-deps-hashes.json`, and no other tracked file differed:
+
+- **Discovery state:** the clean base archive with `root` and `cli` set to `null`. Nix reported the zero-hash placeholder as `specified` and the computed hashes as `got` (table below). Discovery patch: SHA-256 `e34d3fc13ee3a59280b4a46d8367c0075ccdb94a4c14d2deb421fa082c3804b8`.
+- **Confirmation state:** the clean base archive with `root` set to `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=` and `cli` set to `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`, the values recorded below and in `nix/pnpm-deps-hashes.json`. Confirmation patch: SHA-256 `170023dcbf1eff37624960003819267e09b978a048948a24e5888d46d21304ba`.
+
+Only those two JSON entries differ from the clean base archive in either state. The root and CLI fetcher filesets were the same in both states. The confirmation state is an uncommitted working copy with no commit or tree identity, and this document does not assign one. The patch files are private evidence and are not part of the repository.
 
 Fetcher input digests (SHA-256 of tracked files, identical across `093972993` and `090206cdc`):
 
@@ -503,7 +510,7 @@ Scope: one separately authorized, compile-only attempt. It ran the same `durindo
 
 The compile log shows the same stages as 8.7: the unpack, the offline `cli/` install (42 packages, `configurePhase completed in 42 seconds`), the version sync and the start of `next build`. No compile marker or stage output exists, so nothing about the stage handoff, the `<standaloneRel>/node_modules` shape or the runtime check is proven by this run. Before the compile stage the VM had 7.3 GiB available memory, no swap and 32 GB free on the root filesystem.
 
-Process snapshots: `processes.after`, taken after the timeout, and `processes.confirmed-stopped`, taken after the build log was read, list only the system `nix-daemon`. The second file also lists the shell that captured the log and wrote the snapshot. No build, `node`, Next.js, `timeout` or `nixbld` build process remained.
+Process snapshots: `processes.after`, taken after the timeout, and `processes.confirmed-stopped`, taken after the build log was read, each list ordinary operating-system services and kernel threads, including the system `nix-daemon`. Each also lists the process that captured it (an interactive `bash` in the first, a `sh -c` wrapper around the `nix log` command in the second) and the `ps` command itself. Neither file lists a build, `node`, Next.js, `timeout` or `nixbld` build process. The verified claim is that no residual candidate builder process remained after the timeout and after the log was read.
 
 Capacity comparison: the source, derivation, lockfiles, Nix options other than `cores` and the 300-second ceiling match 8.7. Compilation did not finish within 300 seconds with 2 CPUs (`cores = 2`, 8.7) or with 4 CPUs (`cores = 4`, this section); both VMs had 7.7 GiB of RAM. 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. That comparison also differs in memory, so it does not establish why this run timed out or how much capacity compilation needs. Neither attempt measured compile time beyond the ceiling.
 

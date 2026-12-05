@@ -260,6 +260,17 @@ describe("app adapter injects the app-owned runtime", () => {
       "checkAndRefreshToken", "updateProviderCredentials", "refreshGitHubAndCopilotTokens", "TOKEN_EXPIRY_BUFFER_MS"]) {
       expect(mod, name).toHaveProperty(name);
     }
-    expect(mod).not.toHaveProperty("refreshRuntime");
+    // Server-side composition: the app adapter intentionally exports its frozen
+    // refresh runtime so every app caller of the core entrypoints passes the same
+    // authoritative callbacks. This is a server module binding, not a client/wire
+    // surface; the runtime carries exactly the three core callback ports.
+    expect(Object.keys(mod.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt", "exchangeAntigravityRefresh", "refreshXaiAccessToken"
+    ]);
+    for (const fn of Object.values(mod.refreshRuntime)) expect(typeof fn).toBe("function");
+    expect(Object.isFrozen(mod.refreshRuntime)).toBe(true);
+    expect(Object.keys(mod.runtimeOptions)).toEqual(["runtime"]);
+    expect(mod.runtimeOptions.runtime).toBe(mod.refreshRuntime);
+    expect(Object.isFrozen(mod.runtimeOptions)).toBe(true);
   });
 });

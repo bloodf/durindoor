@@ -62,13 +62,115 @@ export function validateVitestExecution(report, exitCode, signal = null) {
  * exit status. Anything else leaves the teardown unknown, and an unknown
  * teardown must stop the inventory rather than let the remaining independent
  * batches run on a machine that may still hold live fork workers.
+ *
+ * The exit status itself is part of the proof: only the ordinary Vitest
+ * statuses may be treated as a finished run — 0 (everything green) or 1 (tests
+ * failed). Any other integer is an infrastructure exit (bad flag, crashed
+ * runner, missing binary), so the batch never produced a trustworthy result.
  */
 export function isSafeCompletedBatch(result) {
   if (!result || typeof result !== "object") return false;
   if (result.error) return false;
   if (result.timedOut === true) return false;
   if (result.signal !== null && result.signal !== undefined) return false;
-  return Number.isInteger(result.code);
+  if (!Number.isInteger(result.code)) return false;
+  return result.code === 0 || result.code === 1;
+}
+
+/**
+ * Structural gate for one batch report. Everything checked here decides whether
+ * the report may be trusted as the completed run of exactly this batch. A
+ * failure is a hard stop, never a continuable test failure: the remaining
+ * independent batches must not run on top of a report that may not describe
+ * this batch at all.
+ */
+export function assertBatchReportStructure(report, exitCode, signal = null,
+  { expectedFiles = null, testsRoot = null } = {}) {
+  if (signal) throw new Error(`Vitest terminated by signal ${signal}`);
+  if (!report || typeof report !== "object" || Array.isArray(report)) {
+    throw new Error("Vitest report is not a JSON object");
+  }
+  if (!Array.isArray(report.testResults)) throw new Error("Vitest report has no testResults[]");
+  if (![0, 1].includes(exitCode)) throw new Error(`Vitest exited with infrastructure status ${exitCode}`);
+  if (report.testResults.length === 0) throw new Error("Vitest collected zero test suites");
+  validateCompletedReportStates(report);
+  const assertions = report.testResults.flatMap((suite) => suite.assertionResults || []);
+  if (assertions.length === 0) throw new Error("Vitest collected zero tests");
+  if (expectedFiles !== null) assertExactBatchInventory(report, expectedFiles, testsRoot);
+}
+
+/**
+ * A batch report must cover exactly the files the batch command was given —
+ * no missing file, no foreign file, no duplicate. A report that covers anything
+ * else does not prove this batch ran, so it stops the gate.
+ */
+export function assertExactBatchInventory(report, expectedFiles, testsRoot) {
+  if (typeof testsRoot !== "string" || testsRoot.length === 0) throw new Error("batch inventory root is unknown");
+  if (!Array.isArray(expectedFiles) || expectedFiles.length === 0) throw new Error("batch inventory is empty");
+  const actual = report.testResults.map((suite) => {
+    if (typeof suite.name !== "string" || suite.name.length === 0) throw new Error("Vitest suite has no file name");
+    return path.relative(testsRoot, suite.name).split(path.sep).join("/");
+  }).sort();
+  if (JSON.stringify(actual) !== JSON.stringify([...expectedFiles].sort())) {
+    throw new Error(`batch collection mismatch: expected ${expectedFiles.length} file(s), report covers ${actual.length}`);
+  }
+}
+
+/**
+ * Real test-level outcomes that a batch may legitimately finish with. These are
+ * results, not unknown states: the batch ran, so the remaining independent
+ * batches still produce whole-inventory diagnostics. Returns null when the
+ * report shows no such failure.
+ */
+export function describeContinuableBatchFailure(report) {
+  const collectionFailures = report.testResults.filter(
+    (suite) => suite.status === "failed"
+      && (!Array.isArray(suite.assertionResults) || !suite.assertionResults.some((test) => test.status === "failed")),
+  );
+  if (collectionFailures.length > 0) return new Error(`Vitest collection failed in ${collectionFailures.length} suite(s)`);
+  const runtimeErrors = Number(report.numRuntimeErrorTestSuites || 0)
+    + (Array.isArray(report.unhandledErrors) ? report.unhandledErrors.length : 0);
+  if (runtimeErrors > 0) return new Error(`Vitest reported ${runtimeErrors} runtime error(s)`);
+  return null;
+}
+
+/**
+ * Report/exit contradictions. A batch whose report and exit status disagree
+ * cannot be classified as a test failure, so it stops the gate instead of
+ * being recorded and continued.
+ */
+export function assertConsistentBatchStatus(report, exitCode, { explained = false } = {}) {
+  const assertions = report.testResults.flatMap((suite) => suite.assertionResults || []);
+  const assertionFailures = assertions.filter((test) => test.status === "failed").length;
+  if (exitCode === 0 && assertionFailures > 0) throw new Error("Vitest exited 0 despite failed assertions");
+  if (report.success === true && assertionFailures > 0) throw new Error("Vitest report marks failed assertions successful");
+  if (report.success === false && exitCode === 0) throw new Error("Vitest report/exit status mismatch");
+  // A collection or runtime failure legitimately exits 1 with no failed
+  // assertion; without such an explanation exit 1 is unexplained.
+  if (exitCode === 1 && assertionFailures === 0 && !explained) {
+    throw new Error("Vitest exited 1 without assertion failures");
+  }
+}
+
+/**
+ * Single decision point for one batch: `stop` is a hard stop (malformed,
+ * empty, mismatched, contradictory or unexpected-status batch), `failure` is a
+ * continuable real collection/runtime failure. Structural checks decide, never
+ * the text of an exception.
+ */
+export function classifyBatchReport(report, { code, signal = null, expectedFiles = null, testsRoot = null } = {}) {
+  try {
+    assertBatchReportStructure(report, code, signal, { expectedFiles, testsRoot });
+  } catch (error) {
+    return { stop: error, failure: null };
+  }
+  const failure = describeContinuableBatchFailure(report);
+  try {
+    assertConsistentBatchStatus(report, code, { explained: failure !== null });
+  } catch (error) {
+    return { stop: error, failure: null };
+  }
+  return { stop: null, failure };
 }
 
 function describeBatchFailure({ batch, code, signal, file, error }) {
@@ -232,28 +334,36 @@ export async function runCi({ env = process.env, operations = {} } = {}) {
     const result = await supervise(process.execPath, fullBatchArgs(testsRoot, batches[i], file), { cwd: testsRoot, env });
     // Spawn failures, unknown teardown and the command ceiling are hard stops.
     assertCompleted(`Vitest batch ${i + 1}`, result);
-    // A missing, stale or unparseable report is never a completed batch either.
-    const report = readFreshReport(file, result.startedAt);
+    // Never continue on an unproven teardown or an unexpected exit status, even
+    // when a report file exists and would have validated. Keep the precise
+    // supervisor reason and the raw report on disk.
     if (!isSafeCompletedBatch(result)) {
-      // Never continue on an unproven teardown, even when the report itself
-      // would have validated. Keep the precise supervisor/validation reason.
-      let validationError = null;
-      try { validateVitestExecution(report, result.code ?? 1, result.signal); }
-      catch (error) { validationError = error; }
       const reason = result.signal ? `terminated by signal ${result.signal}`
         : Number.isInteger(result.code) ? `exited ${result.code}` : "without a real exit status";
-      throw new AggregateError([validationError].filter(Boolean),
-        `Vitest batch ${i + 1} did not finish with a provably safe process-group teardown (${reason})`);
+      const message = result.signal || !Number.isInteger(result.code)
+        ? `Vitest batch ${i + 1} did not finish with a provably safe process-group teardown (${reason}); raw report ${file}`
+        : `Vitest batch ${i + 1} exited with unexpected infrastructure status ${result.code}; raw report ${file}`;
+      throw new Error(message);
     }
-    try {
-      validateVitestExecution(report, result.code ?? 1, result.signal);
-    } catch (error) {
-      // Safe completion + fresh parseable report: the batch really ran and its
-      // failure is a result, not an unknown state. Record it and keep going so
-      // the remaining independent batches still produce whole-inventory
-      // diagnostics. The recorded failure can never be waived later.
-      batchFailures.push({ batch: i + 1, file, code: result.code, signal: result.signal, error });
-      logError(`test:ci: batch ${i + 1}/${batches.length} recorded a validation failure: ${error.message}`);
+    // A missing, stale or unparseable report is never a completed batch either.
+    const report = readFreshReport(file, result.startedAt);
+    // Structural, inventory and report/exit consistency checks decide whether
+    // this batch may be treated as a finished run at all. Anything malformed,
+    // empty, mismatched or contradictory stops the gate immediately.
+    const { stop, failure } = classifyBatchReport(report, {
+      code: result.code, signal: result.signal, expectedFiles: batches[i], testsRoot,
+    });
+    if (stop) {
+      throw new Error(`Vitest batch ${i + 1} produced no trustworthy report: ${stop.message} — raw report ${file}`);
+    }
+    if (failure) {
+      // Safe completion + fresh, structurally valid, exact-inventory report: the
+      // batch really ran and its failure is a result, not an unknown state.
+      // Record it and keep going so the remaining independent batches still
+      // produce whole-inventory diagnostics. The recorded failure can never be
+      // waived later.
+      batchFailures.push({ batch: i + 1, file, code: result.code, signal: result.signal, error: failure });
+      logError(`test:ci: batch ${i + 1}/${batches.length} recorded a validation failure: ${failure.message}`);
       logError(`test:ci: continuing with the remaining independent batches; raw report ${file}`);
     }
     log(`test:ci: batch ${i + 1}/${batches.length} finished in ${(result.durationMs / 1000).toFixed(1)}s`);

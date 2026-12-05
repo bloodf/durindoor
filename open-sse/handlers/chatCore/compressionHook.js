@@ -50,14 +50,20 @@ try {
   // Registration must never break module load; getEngine self-registers on demand too.
 }
 /**
- * Per-engine options from the compressionEngines toggle map (e.g. lite
+ * Per-engine options from the trusted compressionEngines settings map (e.g. lite
  * truncateToolResults / maxToolLength). Only keys the engine declares in
- * getConfigSchema() are forwarded (never `enabled`), and the result must pass
- * the engine's validateConfig(); invalid options are dropped with a warning.
+ * getConfigSchema() are forwarded, and the result must pass the engine's
+ * validateConfig(); any invalid option drops them all with a warning.
+ *
+ * `enabled` is a planner toggle and is forwarded only to headroom, whose own
+ * configuration gate requires boolean `enabled: true` plus a non-empty `url`
+ * (compressionEngines.headroom = { enabled, url }) both to count toward the
+ * adaptive budget and to call the proxy (#2289). Other engines never receive
+ * it, so an adaptive ladder step still runs when its map toggle is off.
  */
 function engineStepOptions(engine, entry, log) {
   if (!isObject(entry) || !entry) return {};
-  const declared = new Set((engine.getConfigSchema?.() ?? []).map((f) => f?.key).filter((k) => k && k !== "enabled"));
+  const declared = new Set((engine.getConfigSchema?.() ?? []).map((f) => f?.key).filter((k) => k && (k !== "enabled" || engine.id === "headroom")));
   const options = Object.fromEntries(Object.entries(entry).filter(([key]) => declared.has(key)));
   if (Object.keys(options).length === 0) return {};
   const verdict = engine.validateConfig?.(options);

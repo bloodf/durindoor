@@ -38,6 +38,183 @@ function shouldExclude(name) {
   });
 }
 
+// Relative module specifiers a copied module can require at runtime. The
+// pattern covers static imports/exports, dynamic imports and CommonJS requires.
+const RELATIVE_IMPORT_PATTERN = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(['"])(\.{1,2}\/[^'"\n]*)\1/g;
+// Suffixes a resolver appends to a relative specifier, then the directory-index
+// forms it falls back to. An exact relative specifier (any extension, including
+// a WASM asset) is matched before these.
+const RELATIVE_FILE_SUFFIXES = ["", ".js", ".mjs", ".cjs", ".json"];
+const RELATIVE_INDEX_SUFFIXES = ["index.js", "index.mjs", "index.cjs", "index.json"];
+
+/**
+ * @param {string} file
+ * @returns {boolean} True when `file` is a regular file.
+ */
+function isRegularFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a relative import specifier the way Node resolves it from `fromFile`.
+ *
+ * @param {string} fromFile Absolute path of the importing file.
+ * @param {string} specifier Relative specifier, e.g. `../../utils/typeChecks.js`.
+ * @returns {{ file: string, suffix: string } | null} The resolved file plus the
+ *   suffix that resolution appended, or null when nothing matches.
+ */
+function resolveRelativeImport(fromFile, specifier) {
+  const base = path.resolve(path.dirname(fromFile), specifier);
+  for (const suffix of RELATIVE_FILE_SUFFIXES) {
+    const candidate = base + suffix;
+    if (isRegularFile(candidate)) return { file: candidate, suffix };
+  }
+  for (const suffix of RELATIVE_INDEX_SUFFIXES) {
+    const candidate = path.join(base, suffix);
+    if (isRegularFile(candidate)) return { file: candidate, suffix: `/${suffix}` };
+  }
+  return null;
+}
+
+/**
+ * Destination of a relative dependency, placed exactly where the importing
+ * copied file resolves it at runtime.
+ *
+ * @param {string} destFile Absolute destination path of the importing file.
+ * @param {string} specifier Relative specifier used by that import.
+ * @param {string} suffix Suffix that resolution appended to the specifier.
+ * @returns {string} Absolute destination path of the dependency.
+ */
+function relativeDependencyDestination(destFile, specifier, suffix) {
+  const base = path.resolve(path.dirname(destFile), specifier);
+  return suffix.startsWith("/") ? path.join(base, suffix.slice(1)) : base + suffix;
+}
+
+/**
+ * Every relative import specifier declared by a JavaScript source file.
+ *
+ * @param {string} source File contents.
+ * @returns {string[]} Distinct relative specifiers.
+ */
+function relativeImportSpecifiers(source) {
+  const specifiers = new Set();
+  for (const match of source.matchAll(RELATIVE_IMPORT_PATTERN)) specifiers.add(match[2]);
+  return [...specifiers];
+}
+
+/**
+ * Containment check that survives symlinked roots on either side: the deepest
+ * existing ancestor of `target` is resolved before the comparison.
+ *
+ * @param {string} root Root the target must stay inside.
+ * @param {string} target Path to test.
+ * @returns {boolean} True when `target` resolves inside `root`.
+ */
+function isInsideRoot(root, target) {
+  let probe = path.resolve(target);
+  const tail = [];
+  for (;;) {
+    if (fs.existsSync(probe)) break;
+    const parent = path.dirname(probe);
+    if (parent === probe) return false;
+    tail.unshift(path.basename(probe));
+    probe = parent;
+  }
+  const relative = path.relative(fs.realpathSync(root), path.join(fs.realpathSync(probe), ...tail));
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/**
+ * Copy the relative-import dependency closure of one copied module.
+ *
+ * The dependency lands exactly where the importing copied file looks for it,
+ * so the destination resolves that import itself instead of reaching back into
+ * the source tree. Dependencies keep the bytes and the mode of their source,
+ * and the same exclusion list applies, so no credential file is copied.
+ *
+ * @param {string} sourceFile Absolute source path of the copied module.
+ * @param {string} destFile Absolute destination path of the copied module.
+ * @param {object} options Closure options.
+ * @param {string} options.dependencySourceRoot Root a dependency source must stay inside.
+ * @param {string} options.dependencyDestRoot Root a dependency destination must stay inside.
+ * @param {Set<string>} closure Already materialized source/destination pairs.
+ */
+function copyModuleDependencies(sourceFile, destFile, options, closure) {
+  let source;
+  try {
+    source = fs.readFileSync(sourceFile, "utf8");
+  } catch {
+    return;
+  }
+  for (const specifier of relativeImportSpecifiers(source)) {
+    const resolved = resolveRelativeImport(sourceFile, specifier);
+    if (!resolved) continue;
+    const destination = relativeDependencyDestination(destFile, specifier, resolved.suffix);
+    const pair = `${resolved.file}\u0000${destination}`;
+    if (closure.has(pair)) continue;
+    closure.add(pair);
+    if (shouldExclude(path.basename(resolved.file))) continue;
+    if (!isInsideRoot(options.dependencySourceRoot, resolved.file)) {
+      throw new Error(`Runtime dependency escapes its source bundle: ${resolved.file}`);
+    }
+    if (!isInsideRoot(options.dependencyDestRoot, destination)) {
+      throw new Error(`Runtime dependency escapes its destination bundle: ${destination}`);
+    }
+    if (!fs.existsSync(destination)) {
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.copyFileSync(resolved.file, destination);
+    }
+    copyModuleDependencies(resolved.file, destination, options, closure);
+  }
+}
+
+/**
+ * Close the relative-import dependency graph of an already copied payload.
+ *
+ * `copyRecursive` copies a tree as it is. When only part of a tree is copied,
+ * the copied modules can still import a file that was left behind, and the
+ * packaged asset fails at runtime with ERR_MODULE_NOT_FOUND. This helper
+ * closes that gap: every relative import specifier of every module in
+ * `sourceDir` is resolved the way Node resolves it, and the resolved
+ * dependency is copied to exactly the path the importing copied module looks
+ * for it at.
+ *
+ * Both roots are mandatory. A dependency whose source or destination leaves
+ * them is rejected before it is copied, and a missing root is rejected before
+ * the first copy. Dependencies of dependencies are followed as well, and the
+ * walk is cycle safe.
+ *
+ * @param {string} sourceDir Source directory that was copied.
+ * @param {string} destDir Destination directory the payload was copied to.
+ * @param {object} options Closure options.
+ * @param {string} options.dependencySourceRoot Root a dependency source must stay inside.
+ * @param {string} options.dependencyDestRoot Root a dependency destination must stay inside.
+ */
+function copyRelativeDependencies(sourceDir, destDir, options) {
+  if (!options?.dependencySourceRoot || !options?.dependencyDestRoot) {
+    throw new Error("copyRelativeDependencies requires dependencySourceRoot and dependencyDestRoot");
+  }
+  const closure = new Set();
+  const walk = directory => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (shouldExclude(entry.name)) continue;
+      const source = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        walk(source);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const dest = path.join(destDir, path.relative(sourceDir, source));
+      copyModuleDependencies(source, dest, options, closure);
+    }
+  };
+  walk(sourceDir);
+}
+
 // npm pack drops symlinks. Hoist each physical package once, then retain only
 // version conflicts below consumers. Conflict payloads are real copies: pacote drops
 // every *Link tar entry on install, and npm 11's tar can hang packing hard links.
@@ -158,6 +335,17 @@ function copyRuntimeModules(sources, dest, sourceRoot) {
   for (const [name, real] of roots) wire(real, path.join(dest, name));
 }
 
+/**
+ * Copy a directory tree into a destination.
+ *
+ * The tree is copied as it is. Use `copyRelativeDependencies` afterwards to
+ * close the relative-import graph of a partially copied payload.
+ *
+ * @param {string} src Source directory.
+ * @param {string} dest Destination directory.
+ * @param {string} [sourceRoot] Root a copied symlink must stay inside.
+ * @param {string|null} [fallbackModules] Extra node_modules root for runtime packages.
+ */
 // Reject external links instead of pulling shared dependencies or ancestors in.
 function copyRecursive(src, dest, sourceRoot, fallbackModules = null) {
   if (src.split(/[\\/]/).includes(".build-home")) return;
@@ -207,7 +395,7 @@ function copyRecursive(src, dest, sourceRoot, fallbackModules = null) {
   }
 }
 
-module.exports = { copyRecursive };
+module.exports = { copyRecursive, copyRelativeDependencies };
 
 if (require.main === module) {
 // Opt-in staged build (#1147). No arguments keeps today's full build byte for

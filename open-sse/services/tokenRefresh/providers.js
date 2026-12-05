@@ -1,13 +1,12 @@
-import { buildCodexRefreshRequest } from "../../../src/lib/oauth/providerParity/codex/index.js";
+import { buildCodexRefreshRequest } from "../codexProtocol.js";
 import { buildKiroIdentityHeaders } from "../../shared/kiroHeaders.js";
 import { PROVIDERS, PROVIDER_OAUTH } from "../../config/providers.js";
 import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiDeviceHeaders, getKimiOAuthClientId } from "../../config/appConstants.js";
 import {
   buildKimiDeviceIdentityHeaders,
-  isKimiCodingProvider,
   normalizeKimiDeviceId,
   resolveKimiDeviceId } from
-"../../../src/lib/oauth/providerParity/kimi/index.js";
+"../../shared/kimiIdentity.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { buildKiroOidcEndpoint, KIRO_DEFAULT_REGION } from "../../config/kiroRegions.js";
 import { dedupRefresh } from "./dedup.js";
@@ -28,16 +27,30 @@ function safeRefreshError(value) {
   }
 }
 
-let _xaiServiceSingleton = null;
-export async function refreshXaiToken(refreshToken, log, proxyOptions = null) {
+/**
+ * Refresh runtime boundary (#2255/#2314). Core never imports app persistence or
+ * app OAuth services. Callers that own those pass `options.runtime`:
+ *   - exchangeAntigravityRefresh({ connectionId, credentials, dispatch, force? })
+ *   - claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint)
+ *   - refreshXaiAccessToken(refreshToken, proxyOptions) -> raw xAI token fields
+ * A missing callback fails closed (blocked / null) and never runs an unfenced exchange.
+ */
+export function refreshRuntimeCallback(options, name) {
+  const callback = options?.runtime?.[name];
+  return typeof callback === "function" ? callback : null;
+}
+
+export async function refreshXaiToken(refreshToken, log, proxyOptions = null, options = {}) {
   if (!refreshToken) return null;
+  const refreshXaiAccessToken = refreshRuntimeCallback(options, "refreshXaiAccessToken");
+  if (!refreshXaiAccessToken) {
+    // Checked before dedup so a caller without the runtime never joins a flight.
+    log?.warn?.("TOKEN_REFRESH", "xai refresh runtime unavailable");
+    return null;
+  }
   return dedupRefresh("xai", refreshToken, async () => {
     try {
-      if (!_xaiServiceSingleton) {
-        const mod = await import("../../../src/lib/oauth/services/xai.js");
-        _xaiServiceSingleton = new mod.XaiService();
-      }
-      const tokens = await _xaiServiceSingleton.refreshAccessToken(refreshToken, proxyOptions);
+      const tokens = await refreshXaiAccessToken(refreshToken, proxyOptions);
       return {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token || refreshToken,
@@ -55,11 +68,11 @@ export async function refreshXaiToken(refreshToken, log, proxyOptions = null) {
   }, log, proxyOptions);
 }
 
-export async function refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions = null) {
+export async function refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions = null, options = {}) {
   // Antigravity refreshes must use the connection-bound lease protocol.
   if (provider === "antigravity" || provider === "agy") return null;
   if (provider === "codex") {
-    return refreshCodexToken(refreshToken, log, proxyOptions, credentials?._connection?.id ?? credentials?.id, resolveCodexAccountId(credentials?.providerSpecificData ?? credentials?._connection?.providerSpecificData, credentials?.idToken ?? credentials?._connection?.idToken));
+    return refreshCodexToken(refreshToken, log, proxyOptions, credentials?._connection?.id ?? credentials?.id, resolveCodexAccountId(credentials?.providerSpecificData ?? credentials?._connection?.providerSpecificData, credentials?.idToken ?? credentials?._connection?.idToken), options);
   }
   const config = PROVIDERS[provider];
 
@@ -120,10 +133,14 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
   }, log, proxyOptions);
 }
 
+// Same ids as the app's KIMI_OAUTH_REGIONS keys (kimi parity config), kept in
+// core so the refresh path does not import the app OAuth tier.
+const KIMI_CODING_REFRESH_PROVIDERS = new Set(["kimi-coding", "kimi-ai"]);
+
 export async function refreshKimiToken(provider, credentials, log, proxyOptions = null) {
   const { refreshToken, providerSpecificData } = credentials;
   // Coding and Kimi AI only. Platform, browser, and API-key identities stay out.
-  if (!isKimiCodingProvider(provider) || !refreshToken) return null;
+  if (!KIMI_CODING_REFRESH_PROVIDERS.has(isString(provider) ? provider.trim() : provider) || !refreshToken) return null;
 
   return dedupRefresh(provider, refreshToken, async () => {
     try {
@@ -481,11 +498,13 @@ export function classifyOAuthRefreshError(errorText = "", status = 0) {
   return { status, code, description, permanent };
 }
 
-export async function refreshCodexToken(refreshToken, log, proxyOptions = null, connectionId = null, selectedWorkspaceId = null) {
+export async function refreshCodexToken(refreshToken, log, proxyOptions = null, connectionId = null, selectedWorkspaceId = null, options = {}) {
   if (!refreshToken) return null;
   try {
     if (connectionId) {
-      const { claimCodexRefreshAttempt } = await import("../../../src/lib/db/repos/connectionsRepo.js");
+      // A persisted grant must be claimed durably before any exchange.
+      const claimCodexRefreshAttempt = refreshRuntimeCallback(options, "claimCodexRefreshAttempt");
+      if (!claimCodexRefreshAttempt) throw new Error("Codex refresh claim runtime unavailable");
       const fingerprint = digestMemoryKey("codex-refresh-attempt", PROVIDERS.codex.clientId, refreshToken);
       if (!await claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint)) return null;
     }

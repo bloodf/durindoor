@@ -25,6 +25,7 @@ import { ucTtsAdapter } from "../../services/providerParity/native-uc-tts/index.
 import { syntxTtsAdapter } from "../../services/providerParity/native-syntx-media/index.js";
 import { FORMAT_HANDLERS } from "./genericFormats.js";
 import { parseModelVoice } from "./_base.js";
+import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 // Special providers with custom synthesize() logic
 export const TTS_ADAPTERS = createMediaRegistry({
@@ -85,10 +86,11 @@ export function getTtsAdapter(provider) {
   return lookupMediaAdapter(TTS_ADAPTERS, provider);
 }
 
-// Generic config-driven dispatcher (uses ttsConfig.format)
+// Generic config-driven dispatcher (uses ttsConfig.format).
+// Core boundary: ttsConfig comes from the open-sse registry (PROVIDER_MEDIA),
+// keyed by exact provider id. Core never reads app/UI provider metadata.
 export async function synthesizeViaConfig(provider, text, model, credentials, proxyOptions = null, options = {}) {
-  const { AI_PROVIDERS } = await import("@/shared/constants/providers");
-  const cfg = AI_PROVIDERS[provider]?.ttsConfig;
+  const cfg = PROVIDER_MEDIA[provider]?.ttsConfig;
   if (!cfg) return null;
   const handler = FORMAT_HANDLERS[cfg.format];
   if (!handler) return null;

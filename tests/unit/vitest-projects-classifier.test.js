@@ -98,6 +98,37 @@ describe("Vitest project resource classification", () => {
   it("classifies an unresolved import in a helper as integration", () => {
     expect(classify({ "x.test.js": 'import "./helper";', "helper.js": 'import "./missing";' })).toBe(true);
   });
+  // A node_modules ancestor of the configured root is not this project's
+  // dependency tree, so it must not stop the traversal of the root's sources.
+  it("follows imports when the configured root sits under a node_modules ancestor", () => {
+    const outer = mkdtempSync(join(tmpdir(), "vitest-classifier-"));
+    try {
+      const root = join(outer, "node_modules", ".cache", "project");
+      const tests = join(root, "tests");
+      mkdirSync(tests, { recursive: true });
+      writeFileSync(join(tests, "sample.test.js"), 'import "./helper.js";');
+      writeFileSync(join(tests, "helper.js"), "server.listen(0);");
+      expect(createFileClassifier(tests, root)("sample.test.js")).toBe(true);
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+  // The complement of the case above: a node_modules directory inside the
+  // configured root is a real dependency tree and is still never traversed.
+  it("never traverses a dependency tree inside the configured root", () => {
+    const root = mkdtempSync(join(tmpdir(), "vitest-classifier-"));
+    try {
+      const tests = join(root, "tests");
+      const dependency = join(root, "node_modules", "dep");
+      mkdirSync(tests);
+      mkdirSync(dependency, { recursive: true });
+      writeFileSync(join(tests, "sample.test.js"), 'import "../node_modules/dep/index.js";');
+      writeFileSync(join(dependency, "index.js"), "server.listen(0);");
+      expect(createFileClassifier(tests, root)("sample.test.js")).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("detects a listener after a regex literal containing comment delimiters", () => {
     expect(isIntegrationSource("const slash = /[//]/; server.listen(0);" )).toBe(true);
   });

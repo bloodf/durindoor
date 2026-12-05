@@ -11,6 +11,12 @@
   --v5-accent-hover: #0c573f;
   --v5-on-accent: #ffffff;
   --v5-accent-soft: #e0efe7;
+  /* Enhanced-contrast reading roles for the two surfaces that carry small
+     text: --v5-subtle and --v5-accent-soft. The generic --v5-muted and
+     --v5-accent roles measure 4.92:1 and 5.38:1 on those surfaces here, so
+     the rules below read from these instead. */
+  --v5-on-subtle: #47514c;
+  --v5-on-accent-soft: #0e553f;
   --v5-success: #176444;
   --v5-success-bg: #e8f4ed;
   --v5-warning: #89550d;
@@ -49,6 +55,9 @@
   --v5-accent-hover: #b0e6c8;
   --v5-on-accent: #11291d;
   --v5-accent-soft: #2b4235;
+  /* Dark counterpart of the enhanced-contrast reading roles above. */
+  --v5-on-subtle: #b3c0b8;
+  --v5-on-accent-soft: #ade0c4;
   --v5-success: #9be0b8;
   --v5-success-bg: #253e2f;
   --v5-warning: #f2cb82;
@@ -242,8 +251,10 @@
   background: var(--v5-subtle);
   color: var(--v5-text);
 }
+/* The active rail entry paints on --v5-accent-soft, where --v5-accent
+   measured 6.27:1 in the dark render. */
 .v5-nav-item[aria-current="page"] {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   background: var(--v5-accent-soft);
   font-weight: 600;
 }
@@ -262,11 +273,13 @@
   display: block;
   font-size: 10px;
 }
+/* The avatar glyph shares the --v5-accent-soft chip, so it reads with the
+   same enhanced role as the active rail label above. */
 .v5-avatar {
   display: grid;
   place-items: center;
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   border-radius: 50%;
   border: 0;
   width: 30px;
@@ -532,7 +545,7 @@
 }
 .v5-badge-neutral {
   background: var(--v5-subtle);
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
 }
 .v5-badge-success {
   background: var(--v5-success-bg);
@@ -606,7 +619,7 @@
 .v5-segmented button {
   border: 0;
   background: transparent;
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
   padding: 5px 13px;
   font-size: 11px;
   border-radius: 4px;
@@ -923,7 +936,7 @@
   font-size: 11px;
 }
 .v5-root th {
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
   font-weight: 450;
   background: var(--v5-subtle);
   text-align: left;

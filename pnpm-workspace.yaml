@@ -11,9 +11,10 @@ overrides:
   # glob 13's raw entry consumes RegExp internals incompatible with minimatch 11.
   # Compatibility and bounded globstar expansion: tests/unit/root-cli-advisories.test.js.
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0>glob': 14.0.6
-  # GHSA-c859-jr93-m5j4: estree's scoped minimatch rises to 11.0.8 (escape() fix); 11.0.7
-  # already fixed the quadratic case.
-  '@typescript-eslint/typescript-estree@8.72.1>minimatch': 11.0.8
+  # GHSA-c859-jr93-m5j4: estree's scoped minimatch is 11.0.10. 11.0.7 fixed the quadratic
+  # globstar case and 11.0.8 fixed escape(); 11.0.10 also isolates the options cache, so a
+  # `__proto__` options key can no longer change a later default-options match.
+  '@typescript-eslint/typescript-estree@8.72.1>minimatch': 11.0.10
   # Same advisory, glob's external edge. With the glob patch below, this matcher (and
   # its fixed escape()) serves glob's default `.` entry, which docgen imports, too.
   'glob@14.0.6>minimatch': 11.0.8

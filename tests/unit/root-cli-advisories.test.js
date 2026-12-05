@@ -17,6 +17,8 @@ const eslintRequire = createRequire(appRequire.resolve("eslint-config-next"));
 const tsRequire = createRequire(eslintRequire.resolve("typescript-eslint"));
 const parserRequire = createRequire(tsRequire.resolve("@typescript-eslint/parser"));
 const estree = parserRequire("@typescript-eslint/typescript-estree");
+const estreeRequire = createRequire(parserRequire.resolve("@typescript-eslint/typescript-estree"));
+const { minimatch: estreeMinimatch } = estreeRequire("minimatch");
 const cliRequire = createRequire(join(root, "cli/package.json"));
 const nodemonRequire = createRequire(cliRequire.resolve("nodemon"));
 const match = nodemonRequire("./monitor/match");
@@ -100,6 +102,18 @@ describe("scoped security major compatibility", () => {
     expect(() => estree.parseAndGenerateServices("const value = 1;", options("denied.js")))
       .toThrow(/was not found by the project service/);
   }, 30000);
+
+  it("estree's minimatch keeps a __proto__ options key out of later default matches", () => {
+    // The matcher cache lives as long as the process, so these patterns must stay unique to this test.
+    const options = JSON.parse('{"__proto__":{"nocase":true}}');
+    expect(Object.hasOwn(options, "__proto__")).toBe(true);
+    estreeMinimatch("PROTO-CACHE.JS", "proto-cache.js", options);
+    expect(estreeMinimatch("PROTO-CACHE.JS", "proto-cache.js")).toBe(false);
+    expect(estreeMinimatch("proto-cache.js", "proto-cache.js")).toBe(true);
+    // Control: a pattern that never saw the hostile options.
+    expect(estreeMinimatch("PROTO-CONTROL.JS", "proto-control.js")).toBe(false);
+    expect(estreeMinimatch("proto-control.js", "proto-control.js")).toBe(true);
+  });
 
   it("nodemon.match watches JS including dotfiles, excludes ignored and wrong extensions", () => {
     const dir = fixture();

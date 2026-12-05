@@ -1,3 +1,4 @@
+import api from "./api.js";
 import { isRecord, isString } from "./typeChecks.js";
 
 // Persisted last-test status for routed models. A result belongs to one routed
@@ -100,22 +101,29 @@ export function createBatchResultCollector(signal, connectionId) {
   };
 }
 
-/** Fire-and-forget upsert from the dashboard; the UI never blocks on persistence. */
+/**
+ * Fire-and-forget upsert from the dashboard; the UI never blocks on persistence.
+ * The reply is never read, whatever its status, and every failure is absorbed.
+ */
 export function persistModelTestResults(results) {
   if (!isRecord(results) || Object.keys(results).length === 0) return;
-  fetch("/api/models/test-results", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ results }),
-  }).catch(() => {});
+  api.post("/api/models/test-results", { results }, { skipSuccessBody: true, skipErrorBody: true }).catch(() => {});
 }
 
-/** Load persisted results for one connection, keyed by routed model. */
+/**
+ * Load persisted results for one connection, keyed by routed model. Every failure yields {}.
+ * An OK body is parsed strictly (204/205 included); an HTTP error body is never read.
+ */
 export async function loadModelTestResults(connectionId) {
   try {
-    const res = await fetch("/api/models/test-results", { cache: "no-store" });
-    if (!res.ok) return {};
-    const data = await res.json();
+    const data = await api.get("/api/models/test-results", {
+      cache: "no-store",
+      defaultHeaders: false,
+      strictSuccessJson: true,
+      parseEmptyJson: true,
+      skipErrorBody: true,
+    });
+    // A JSON null body throws on this access and takes the empty fallback.
     return selectConnectionResults(data.results, connectionId);
   } catch {
     return {};

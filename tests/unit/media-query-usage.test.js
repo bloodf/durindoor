@@ -42,7 +42,13 @@ vi.mock("open-sse/handlers/fetch/index.js", () => ({ handleFetchCore: mocks.fetc
 vi.mock("open-sse/handlers/rerankCore.js", () => ({ handleRerankCore: mocks.rerank }));
 vi.mock("open-sse/handlers/moderationsCore.js", () => ({ handleModerationsCore: mocks.moderation }));
 vi.mock("open-sse/providers/pricing.js", () => ({ filterPaidModels: (models) => models }));
-vi.mock("open-sse/services/comboRoutingPolicy.js", () => ({ getComboRoutingPolicy: async () => ({ allowedConnectionIds: ["account-b"] }) }));
+// The query handlers resolve the policy through the app combo adapter
+// (src/sse/services/combo.js), which binds its own DB lookup per call. Only
+// that routing lookup is replaced; every other app/core combo binding stays real.
+vi.mock("@/sse/services/combo.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getComboRoutingPolicy: async () => ({ allowedConnectionIds: ["account-b"] }),
+}));
 vi.mock("open-sse/services/autoComboResolver.js", () => ({ isAutoComboId: () => false }));
 vi.mock("open-sse/services/combo.js", () => ({
   getComboModelsFromData: (name) => name === "bundle" ? ["unknown", "paid"] : null,

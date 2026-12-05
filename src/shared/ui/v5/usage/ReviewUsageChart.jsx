@@ -14,6 +14,7 @@ import {
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle } from "@/shared/components/chartTooltip";
+import api from "@/shared/utils/api";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
 
 const fmtTokens = (n) => {
@@ -24,12 +25,17 @@ const fmtTokens = (n) => {
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 
+// Bare GET: a non-OK body is never read; an OK body, including 204/205, must parse as JSON.
+const CHART_READ_OPTIONS = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
+
 /**
  * Review-only transport feedback/retry preserves production chart buckets, axes and interval totals.
  * Upstream #3388: refetch persisted chart data when the stable request count changes.
  * Durin DS: one dual-axis area chart (tokens = `--dd-accent`, cost = `--dd-accent-2`)
  * instead of a tabbed tokens/cost sub-graph switch (golden rule #7). A visually-hidden
  * table mirrors the same series for assistive tech and non-visual consumption.
+ * The read uses the shared API client. HTTP, transport, parse and non-array failures all show
+ * the retry alert and keep the last loaded data; aborted or superseded requests change nothing.
  */
 export default function ReviewUsageChart({ period = "7d", refreshKey = 0 }) {
   const [data, setData] = useState([]);
@@ -43,9 +49,12 @@ export default function ReviewUsageChart({ period = "7d", refreshKey = 0 }) {
     setError(false);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await fetch(`/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`, { signal });
-      if (!res.ok) throw new Error(`Usage chart request failed: ${res.status}`);
-      const json = await res.json();
+      const url = `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`;
+      const json = await api.get(url, { ...CHART_READ_OPTIONS, signal }).catch((e) => {
+        // Only the client's HTTP errors carry a status; abort, network and parse errors pass through.
+        if (e?.status === undefined) throw e;
+        throw new Error(`Usage chart request failed: ${e.status}`);
+      });
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {

@@ -75,7 +75,19 @@ vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: vi.fn(),
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads
+// `refreshRuntime` at module scope, so a two-export stub broke the whole
+// suite with `No "refreshRuntime" export is defined on the ... mock` before
+// the combo-timeout cases reached their first assertion. The partial mock
+// below preserves every real export (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime,
+// runtimeOptions, ...) and stubs only the two entrypoints this suite must not
+// execute: the proactive refresh, which would reach the provider token
+// endpoint, and the durable credential write, which would touch localDb. The
+// real adapter is import-side-effect free — its app callbacks load lazily on
+// first use — so loading it here performs no credential or network access.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
   updateProviderCredentials: vi.fn(),
 }));
@@ -322,6 +334,28 @@ describe("combo timeoutMs 0 (#2265)", () => {
     const docs = readFileSync(new URL("../../docs/features/combos.mdx", import.meta.url), "utf8");
     expect(docs).toContain("0 means no combo timer");
     expect(docs).not.toMatch(/0 means use the fetch connect timeout/);
+  });
+});
+
+describe("app token-refresh adapter export surface (#2265)", () => {
+  // Regression guard for the import/export boundary the combo-timeout cases
+  // above depend on: `src/sse/services/chatCoreRuntime.js` binds
+  // `refreshRuntime` from the app adapter at module scope, so the mock above
+  // may only narrow the adapter's *callable* surface — it must not drop the
+  // frozen callback object itself. A stub that lists two exports instead of
+  // spreading the original throws `No "refreshRuntime" export is defined on
+  // the ... mock` while the chat handler is still being imported, which kills
+  // every assertion in the file with a collection-time error.
+  it("keeps the frozen refreshRuntime binding the chat runtime reads", async () => {
+    const { refreshRuntime } = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    expect(refreshRuntime).toBeTypeOf("object");
+    expect(Object.isFrozen(refreshRuntime)).toBe(true);
+    for (const [name, port] of Object.entries(refreshRuntime)) {
+      expect(typeof port, `refreshRuntime.${name} must stay callable`).toBe("function");
+    }
+    expect(chatCoreRuntime.refreshRuntime).toBe(refreshRuntime);
   });
 });
 

@@ -36,7 +36,20 @@ vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: mocks.enforceApiKeyModelPolicy,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat runtime
+// binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime` at
+// module scope, so a two-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and this whole file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the provider token endpoint, and the durable credential
+// write, which would touch localDb. The real adapter is import-side-effect
+// free — its app callbacks load lazily on first use — so loading it here
+// performs no credential or network access, and the app-owned Codex claim,
+// xAI exchange and Antigravity lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   checkAndRefreshToken: vi.fn(async (_p, c) => c),
   updateProviderCredentials: vi.fn(),
 }));

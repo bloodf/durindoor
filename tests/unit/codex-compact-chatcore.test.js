@@ -57,7 +57,28 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+// The core token-refresh module keeps its real export shape.
+//
+// The app adapter (src/sse/services/tokenRefresh.js) binds its public exports —
+// TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs, isUnrecoverableRefreshError, the
+// provider refresh helpers and the frozen refreshRuntime contract — from this
+// module at import scope, and the app chat-core runtime
+// (src/sse/services/chatCoreRuntime.js) imports that adapter. A one-export
+// stub therefore broke collection of this whole file with
+// `No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the ... mock`, and none of
+// the cases below ran.
+//
+// The partial mock below spreads the real module, so the constants, the
+// lead-time helper and the error classifier stay the real ones the app adapter
+// re-exports, and it closes only the retry wrapper — the single outbound entry
+// point this suite replaces with a test double. The app adapter itself is not
+// mocked: its frozen `refreshRuntime` keeps the real app callbacks bound to
+// the chat-core runtime, and this suite never reaches them — the 401 path
+// takes the caller's own `refreshCredentials` callback, so the
+// executor-refresh fallback and every provider OAuth exchange stay uncalled
+// and no real network request can run.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: mocks.refreshWithRetry,
 }));
 
@@ -402,6 +423,37 @@ describe("Codex compact request context in chatCore", () => {
     expect(mocks.logRawRequest).toHaveBeenCalledWith(expect.objectContaining({ model: "gemini-3.1-pro" }));
     expect(mocks.appendRequestLog).toHaveBeenCalledWith(expect.objectContaining({ model: "gemini-3.1-pro", provider: "antigravity" }));
     expect(await result.response.text()).toContain(`"model":"${originalModel}"`);
+  });
+
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    // The app adapter re-exports the core buffer constant. The mocked seam
+    // must not sever that binding, and the value must be the real one rather
+    // than an undefined placeholder.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+
+    // The lead-time helper and the error classifier stay the real validators,
+    // not permissive stubs.
+    expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.isUnrecoverableRefreshError({ error: "unrecoverable_refresh_error" })).toBe(true);
+    expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+    expect(vi.isMockFunction(coreRefresh.getRefreshLeadMs)).toBe(false);
+    expect(vi.isMockFunction(coreRefresh.isUnrecoverableRefreshError)).toBe(false);
+
+    // Only the outbound retry wrapper is the test double, so no real OAuth
+    // exchange runs through it.
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+    expect(vi.isMockFunction(coreRefresh.refreshWithRetry)).toBe(true);
+
+    // Adapter identity: the chat core binds the app adapter's own frozen
+    // refresh runtime, so the app-owned refresh callbacks stay reachable
+    // through the real adapter rather than a severed mock.
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
   });
 
 });

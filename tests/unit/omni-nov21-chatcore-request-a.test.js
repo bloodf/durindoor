@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ execute: vi.fn() }));
+const mocks = vi.hoisted(() => ({ execute: vi.fn(), refreshWithRetry: vi.fn() }));
 
 vi.mock("../../open-sse/executors/index.js", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -17,7 +17,13 @@ vi.mock("../../open-sse/executors/index.js", async (importOriginal) => ({
   })),
 }));
 
-vi.mock("../../open-sse/utils/requestLogger.js", () => ({
+// The request logger is mocked partially. The chat-core upstream-failure stage
+// calls the real `maskSensitiveUrl` sanitizer, so the whole-module factory
+// mock left that binding undefined and the file failed during collection.
+// Keep the real export shape and stub only `createRequestLogger`, the factory
+// that writes diagnostic files to disk, so this suite stays offline.
+vi.mock("../../open-sse/utils/requestLogger.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   createRequestLogger: vi.fn(async () => ({
     logClientRawRequest: vi.fn(),
     logRawRequest: vi.fn(),
@@ -36,7 +42,18 @@ vi.mock("../../open-sse/utils/clientDetector.js", () => ({
 
 vi.mock("../../open-sse/utils/bypassHandler.js", () => ({ handleBypassRequest: vi.fn(() => null) }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({ refreshWithRetry: vi.fn() }));
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds the core export shape at import
+// time — TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs and the provider refresh
+// functions — so the whole-module factory mock left those bindings undefined
+// and this file failed during collection before any assertion ran. Keep the
+// real export shape, so the constants, the lead-time helper and the error
+// classifiers stay the real ones, and stub only the retry wrapper, the one
+// binding that could reach a provider, so this suite stays offline.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
+}));
 
 vi.mock("../../open-sse/providers/capabilities.js", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -215,5 +232,51 @@ describe("#20547 required max_tokens for Claude targets", () => {
     const out = transform("openai", "o3", { model: "o3", messages: [], max_tokens: 64 });
     expect(out.max_completion_tokens).toBe(64);
     expect(out.max_tokens).toBeUndefined();
+  });
+});
+
+// Regression for the app/core boundary extraction: this file now drives the app
+// binding (handleAppChatCore), which loads the app adapter
+// (src/sse/services/tokenRefresh.js), which binds the core refresh export
+// shape at import time. A whole-module mock of the core refresh module left
+// those bindings undefined and the file failed during collection before a
+// single assertion ran. The seam below must stay faithful: the real core
+// export shape, the real app adapter identity, and only the provider-reaching
+// retry wrapper stubbed.
+describe("faithful core/app refresh boundary", () => {
+  it("keeps the real core export shape, the real adapter identity and one stubbed entrypoint", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const requestLogger = await import("../../open-sse/utils/requestLogger.js");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    try {
+      // The app adapter re-exports the core buffer constant and binds the core
+      // lead helper at import time, so the mocked seam must not sever those
+      // bindings and the core values must be the real ones — not the undefined
+      // placeholders a bare factory mock leaves behind.
+      expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+      expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+      expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+      expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+      expect(vi.isMockFunction(coreRefresh.getRefreshLeadMs)).toBe(false);
+      expect(vi.isMockFunction(coreRefresh.isUnrecoverableRefreshError)).toBe(false);
+
+      // The adapter identity stays: the app module is not mocked, so its frozen
+      // runtime contract and its real provider callbacks are the real ones.
+      expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+      expect(vi.isMockFunction(appRefresh.refreshRuntime.exchangeAntigravityRefresh)).toBe(false);
+      expect(vi.isMockFunction(appRefresh.refreshAccessToken)).toBe(false);
+
+      // Only the provider-reaching retry wrapper is stubbed, and the real URL
+      // sanitizer the upstream-failure stage uses stays real.
+      expect(vi.isMockFunction(coreRefresh.refreshWithRetry)).toBe(true);
+      expect(vi.isMockFunction(requestLogger.maskSensitiveUrl)).toBe(false);
+
+      // Nothing in this suite may reach the network.
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

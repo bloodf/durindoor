@@ -15,6 +15,14 @@ const mocks = vi.hoisted(() => ({
   loadCustomCapabilities: vi.fn(),
   warmLiveModelLimits: vi.fn(),
   resolveClientApiKey: vi.fn(),
+  // The two token-refresh entrypoints this suite must never execute: the
+  // proactive refresh (provider token endpoint) and the durable credential
+  // write (localDb). Both keep the real call shape — a promise, so the
+  // `.catch()` on the credential write stays valid — but perform no network
+  // and no localDb write. Kept in the hoisted bag so the boundary regression
+  // can assert the stubs are the ones the app module actually sees.
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(async () => false),
 }));
 
 vi.mock("@/lib/localDb", () => ({
@@ -42,9 +50,22 @@ vi.mock("../../src/sse/services/auth.js", () => ({
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: mocks.enforceApiKeyModelPolicy,
 }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
-  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
-  updateProviderCredentials: vi.fn(),
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so the previous two-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and no case in this
+// file ever ran. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the provider token endpoint, and the durable credential
+// write, which would touch localDb. The real adapter is import-side-effect
+// free — its app callbacks load lazily on first use — so loading it here
+// performs no credential or network access, and the app-owned Codex claim,
+// xAI exchange and Antigravity lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: mocks.checkAndRefreshToken,
+  updateProviderCredentials: mocks.updateProviderCredentials,
 }));
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
@@ -202,8 +223,20 @@ describe("chat policy enforcement sequence", () => {
       },
     }));
 
+    // The Claude-compatible decode must not drop the client's beta header: it
+    // stays on the request that reaches the chat core.
+    const clientRawRequest = mocks.handleChatCore.mock.calls[0][0].clientRawRequest;
+    expect(clientRawRequest.headers["anthropic-beta"]).toBe("context-1m-2025-08-07");
+
+    // The outbound overlay is request-scoped: chatCore captures THIS request's
+    // client headers into the request context (captureRequestContext in
+    // open-sse/handlers/chatCore.js) and the executor's claudeOverlay reads
+    // exactly those — open-sse/utils/claudeHeaderCache.js holds no state, so a
+    // bare buildHeaders() without a request context carries no client header.
     const { DefaultExecutor } = await import("../../open-sse/executors/default.js");
-    const headers = new DefaultExecutor("claude").buildHeaders({ apiKey: "k" }, false);
+    const headers = new DefaultExecutor("claude").buildHeaders({ apiKey: "k" }, false, {
+      clientHeaders: clientRawRequest.headers,
+    });
     expect(headers["anthropic-beta"]).toContain("context-1m-2025-08-07");
   });
 
@@ -232,5 +265,32 @@ describe("chat policy enforcement sequence", () => {
 
     expect(mocks.getComboModels).toHaveBeenCalledWith("claude-sonnet-unknown-xyz", false, expect.objectContaining({ hidePaidModels: false }));
     expect(mocks.getModelInfo).toHaveBeenCalledWith("claude-sonnet-unknown-xyz", { rejectUnknownBare: true });
+  });
+
+  it("keeps the token-refresh boundary faithful: real adapter surface, inert entrypoints", async () => {
+    const tokenRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const coreTokenRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    // The real app adapter survives the partial mock: the frozen runtime and
+    // the real core constant are intact, and the chat runtime binding reads
+    // that very runtime object — the module-scope read that broke collection.
+    expect(Object.isFrozen(tokenRefresh.refreshRuntime)).toBe(true);
+    expect(tokenRefresh.runtimeOptions.runtime).toBe(tokenRefresh.refreshRuntime);
+    expect(chatCoreRuntime.refreshRuntime).toBe(tokenRefresh.refreshRuntime);
+    expect(tokenRefresh.refreshRuntime.exchangeAntigravityRefresh).toBeTypeOf("function");
+    expect(tokenRefresh.refreshRuntime.claimCodexRefreshAttempt).toBeTypeOf("function");
+    expect(tokenRefresh.refreshRuntime.refreshXaiAccessToken).toBeTypeOf("function");
+    expect(tokenRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreTokenRefresh.TOKEN_EXPIRY_BUFFER_MS);
+
+    // Only the two entrypoints this suite must not execute are stubbed: the
+    // proactive refresh hands the credentials back untouched (no provider
+    // token endpoint) and the durable credential write resolves without a
+    // localDb write.
+    expect(tokenRefresh.checkAndRefreshToken).toBe(mocks.checkAndRefreshToken);
+    expect(tokenRefresh.updateProviderCredentials).toBe(mocks.updateProviderCredentials);
+    const credentials = { apiKey: "k", accessToken: "a" };
+    await expect(tokenRefresh.checkAndRefreshToken("openai", credentials)).resolves.toBe(credentials);
+    await expect(tokenRefresh.updateProviderCredentials("conn-1", { accessToken: "rotated" })).resolves.toBe(false);
   });
 });

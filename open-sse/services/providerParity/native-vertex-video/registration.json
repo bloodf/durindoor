@@ -21,7 +21,7 @@
   "provider": {
     "canonicalId": "vertex",
     "aliases": ["vx"],
-    "existingDefinition": "open-sse/providers/registry/vertex.js (chat connection; unchanged)",
+    "existingDefinition": "open-sse/providers/registry/vertex.js (the chat connection entry; registration added the video service kind and the two active Veo 3.1 video model rows, the chat rows are unchanged)",
     "serviceKindsToAdd": ["video"],
     "connectionModes": "unchanged: Service Account JSON, authorized_user ADC JSON, preset access token with providerSpecificData.projectId, or Vertex AI Express API key; providerSpecificData.location selects the region (default us-central1)",
     "notCovered": ["vertex-partner"]
@@ -61,7 +61,7 @@
   "publicHandlerIntegration": [
     {
       "file": "open-sse/handlers/videoProviders/index.js",
-      "change": "import vertexVideoAdapter from \"../../services/providerParity/native-vertex-video/adapter.js\" and add `vertex: vertexVideoAdapter` to VIDEO_GENERATION_ADAPTERS ; lookupMediaAdapter does not resolve aliases, so confirm the route canonicalizes vx to vertex first, or also register `vx`"
+      "change": "done: imports the adapter as `vertex` and registers `vertex` and `vx` in VIDEO_GENERATION_ADAPTERS. lookupMediaAdapter does not resolve aliases, so `vx` is registered next to `vertex` instead of relying on the route to canonicalize it first."
     },
     {
       "file": "open-sse/handlers/videoGenerationCore.js",
@@ -69,11 +69,11 @@
     },
     {
       "file": "open-sse/providers/registry/vertex.js",
-      "change": "add \"video\" to serviceKinds and the two active Veo 3.1 models as video models"
+      "change": "done: \"video\" is in serviceKinds and the two active Veo 3.1 models are video model rows; the chat rows are unchanged"
     },
     {
       "file": "docs/providers/catalog.mdx",
-      "change": "list Vertex video (b64_json, text-to-video only)"
+      "change": "none by hand: the catalog is generated from the registry by scripts/gen-provider-catalog.mjs, and the `vertex` row already counts the two Veo video models"
     }
   ],
   "publicContract": {

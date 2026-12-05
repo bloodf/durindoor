@@ -893,6 +893,101 @@ const REMAINING_SURFACES = {
     ],
     confirmed: { light: 5.3764, dark: 6.2794 },
   },
+
+  /* --v5-on-accent on the primary button's resting background: 6.3896:1 in
+     the light theme. The skip link reads the identical pair, so it is
+     modelled separately rather than assumed. */
+  "primary-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-page-actions"], attrs: {} },
+      { tag: "button", classes: ["v5-button", "v5-button-primary"], attrs: {} },
+    ],
+    confirmed: { light: 6.3896, dark: null },
+  },
+  "skip-link-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "a", classes: ["v5-skip"], attrs: {} },
+    ],
+    confirmed: { light: 6.3896, dark: null },
+  },
+
+  /* The semantic chips and notices: each role on its own tinted backdrop. */
+  "success-badge": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "span", classes: ["v5-badge", "v5-badge-success"], attrs: {} },
+    ],
+    confirmed: { light: 6.3186, dark: null },
+  },
+  "warning-badge": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "span", classes: ["v5-badge", "v5-badge-warning"], attrs: {} },
+    ],
+    confirmed: { light: 5.6619, dark: null },
+  },
+  "danger-badge": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "span", classes: ["v5-badge", "v5-badge-danger"], attrs: {} },
+    ],
+    confirmed: { light: 5.6929, dark: null },
+  },
+  "info-badge": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "span", classes: ["v5-badge", "v5-badge-info"], attrs: {} },
+    ],
+    confirmed: { light: 5.8067, dark: null },
+  },
+  "info-notice": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-notice"], attrs: {} },
+    ],
+    confirmed: { light: 5.8067, dark: null },
+  },
+  "success-notice": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-notice", "v5-notice-success"], attrs: {} },
+    ],
+    confirmed: { light: 6.3186, dark: null },
+  },
+  "warning-notice": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-notice", "v5-notice-warning"], attrs: {} },
+    ],
+    confirmed: { light: 5.6619, dark: null },
+  },
+  "danger-notice": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-notice", "v5-notice-danger"], attrs: {} },
+    ],
+    confirmed: { light: 5.6929, dark: null },
+  },
+  /* The validation summary paints the same danger backdrop as the danger
+     notice, so it reads the same pair. */
+  "validation-summary": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-form"], attrs: {} },
+      { tag: "div", classes: ["v5-validation-summary"], attrs: {} },
+    ],
+    confirmed: { light: 5.6929, dark: null },
+  },
 };
 
 /**
@@ -942,6 +1037,17 @@ const REMAINING_NODES = [
   { target: ".v5-selection-bar", surface: "selection-bar" },
   { target: '.v5-setup-steps button[aria-current="step"]', surface: "current-setup-step" },
   { target: "tbody tr:hover > td > button.v5-row-link:hover", surface: "hovered-row-link" },
+  { target: "button.v5-button-primary", surface: "primary-button-label" },
+  { target: "a.v5-skip", surface: "skip-link-label" },
+  { target: ".v5-badge-success", surface: "success-badge" },
+  { target: ".v5-badge-warning", surface: "warning-badge" },
+  { target: ".v5-badge-danger", surface: "danger-badge" },
+  { target: ".v5-badge-info", surface: "info-badge" },
+  { target: ".v5-notice", surface: "info-notice" },
+  { target: ".v5-notice-success", surface: "success-notice" },
+  { target: ".v5-notice-warning", surface: "warning-notice" },
+  { target: ".v5-notice-danger", surface: "danger-notice" },
+  { target: ".v5-validation-summary", surface: "validation-summary" },
 ];
 
 /** Render an opaque colour back as #RRGGBB for failure messages. */
@@ -1038,7 +1144,7 @@ describe("v5 archive enhanced contrast", () => {
   });
 
   it("covers every remaining node the source computation confirmed", () => {
-    expect(REMAINING_NODES).toHaveLength(41);
+    expect(REMAINING_NODES).toHaveLength(52);
     for (const node of REMAINING_NODES) {
       expect(REMAINING_SURFACES[node.surface], `no surface models ${node.target}`).toBeDefined();
     }

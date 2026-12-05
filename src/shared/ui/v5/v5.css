@@ -28,6 +28,22 @@
   --v5-on-rail: #49534e;
   --v5-on-surface: #48524d;
   --v5-muted-on-accent-soft: #454e49;
+  /* Enhanced-contrast reading roles for the semantic chips and notices. Each
+     role is the text colour for its own tinted backdrop: --v5-success on
+     --v5-success-bg measures 6.32:1, --v5-warning on --v5-warning-bg 5.66:1,
+     --v5-danger on --v5-danger-bg 5.69:1 and --v5-info on --v5-info-bg
+     5.81:1 here, so the badge and notice rules read from these instead. The
+     generic semantic tokens keep their values for the icons, borders and
+     inline text that do not sit on their own tinted backdrop. */
+  --v5-on-success-bg: #155a3d;
+  --v5-on-warning-bg: #73470b;
+  --v5-on-danger-bg: #8b2e2e;
+  --v5-on-info-bg: #2e4e88;
+  /* Resting background of the primary button. --v5-on-accent on --v5-accent
+     measures 6.39:1 here; this darker green carries the same white label at
+     7.25:1 while staying lighter than --v5-accent-hover, so the hover state
+     still reads as a change. */
+  --v5-accent-strong: #106349;
   --v5-success: #176444;
   --v5-success-bg: #e8f4ed;
   --v5-warning: #89550d;
@@ -76,6 +92,17 @@
   --v5-on-rail: #a9b8af;
   --v5-on-surface: #b2c0b8;
   --v5-muted-on-accent-soft: #ccd5d0;
+  /* Dark counterparts of the semantic chip and notice roles. Every one of
+     these pairs already clears 7:1 in this theme (7.60:1, 8.20:1, 7.70:1 and
+     7.35:1), so each role keeps the value of the token it replaces and the
+     dark chips and notices render exactly as before. */
+  --v5-on-success-bg: #9be0b8;
+  --v5-on-warning-bg: #f2cb82;
+  --v5-on-danger-bg: #ffb4b0;
+  --v5-on-info-bg: #afc8f8;
+  /* --v5-on-accent on --v5-accent already measures 8.94:1 here, so the dark
+     primary button keeps its current resting background. */
+  --v5-accent-strong: #91d3af;
   --v5-success: #9be0b8;
   --v5-success-bg: #253e2f;
   --v5-warning: #f2cb82;
@@ -182,12 +209,14 @@
   white-space: nowrap;
   border: 0;
 }
+/* The skip link carries the same white-on-accent label as the primary
+   button, so it reads on the same resting background role. */
 .v5-skip {
   position: fixed;
   left: 16px;
   top: -80px;
   z-index: 20;
-  background: var(--v5-accent);
+  background: var(--v5-accent-strong);
   color: var(--v5-on-accent);
   padding: 12px;
   border-radius: 6px;
@@ -428,9 +457,11 @@
 .v5-button:active:not(:disabled) {
   background: var(--v5-accent-soft);
 }
+/* The white label reads on the resting background role, not on --v5-accent,
+   where it measured 6.39:1 in the light render. */
 .v5-button-primary {
-  background: var(--v5-accent);
-  border-color: var(--v5-accent);
+  background: var(--v5-accent-strong);
+  border-color: var(--v5-accent-strong);
   color: var(--v5-on-accent);
 }
 .v5-button-primary:hover:not(:disabled) {
@@ -576,19 +607,19 @@
 }
 .v5-badge-success {
   background: var(--v5-success-bg);
-  color: var(--v5-success);
+  color: var(--v5-on-success-bg);
 }
 .v5-badge-warning {
   background: var(--v5-warning-bg);
-  color: var(--v5-warning);
+  color: var(--v5-on-warning-bg);
 }
 .v5-badge-danger {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-badge-info {
   background: var(--v5-info-bg);
-  color: var(--v5-info);
+  color: var(--v5-on-info-bg);
 }
 .v5-notice {
   display: flex;
@@ -597,7 +628,7 @@
   padding: 14px 16px;
   border-radius: 8px;
   background: var(--v5-info-bg);
-  color: var(--v5-info);
+  color: var(--v5-on-info-bg);
   margin-bottom: 20px;
 }
 .v5-notice > .v5-icon {
@@ -618,15 +649,15 @@
 }
 .v5-notice-success {
   background: var(--v5-success-bg);
-  color: var(--v5-success);
+  color: var(--v5-on-success-bg);
 }
 .v5-notice-warning {
   background: var(--v5-warning-bg);
-  color: var(--v5-warning);
+  color: var(--v5-on-warning-bg);
 }
 .v5-notice-danger {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-dashboard-toolbar {
   display: flex;
@@ -1206,7 +1237,7 @@
 }
 .v5-validation-summary {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
   border-radius: 8px;
   padding: 14px 18px;
   margin-bottom: 20px;

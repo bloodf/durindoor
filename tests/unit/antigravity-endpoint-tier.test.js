@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   parseRetryFromErrorMessage: vi.fn(),
   handleStreamingResponse: vi.fn(),
+  refreshWithRetry: vi.fn(),
 }));
 
 vi.mock("../../open-sse/executors/index.js", () => ({
@@ -53,8 +54,16 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
-  refreshWithRetry: vi.fn(),
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds the core export shape at import
+// time — TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs and the provider refresh
+// functions — so the bare factory mock left those bindings undefined and the
+// suite failed during collection, before any assertion ran. Keep the real
+// core export shape and override only the retry wrapper, the one binding
+// that could reach a provider, so this suite stays offline.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
 }));
 
 vi.mock("../../open-sse/providers/capabilities.js", async (importOriginal) => ({
@@ -80,7 +89,12 @@ vi.mock("../../open-sse/handlers/chatCore/requestDetail.js", () => ({
   saveUsageStats: vi.fn(),
 }));
 
-vi.mock("../../open-sse/utils/error.js", () => ({
+// Partially mocked for the same reason as the core refresh module: the real
+// core refresh graph imports sanitizeErrorMessage and readBoundedResponseText
+// from here, so a bare factory mock severed those imports once the real core
+// module loaded. The error seams this suite asserts on keep their stubs.
+vi.mock("../../open-sse/utils/error.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   createErrorResult: vi.fn((status, message) => ({ success: false, status, error: message })),
   formatProviderError: vi.fn((error) => error?.message || String(error)),
   parseUpstreamError: vi.fn(async () => ({ statusCode: 429, message: "quota", resetsAtMs: undefined })),
@@ -97,7 +111,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(() => Promise.resolve()),
 }));
 
-const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+const { handleAppChatCore: handleChatCore, chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { AntigravityExecutor } = await import("../../open-sse/executors/antigravity.js");
 const { default: antigravityRegistry } = await import("../../open-sse/providers/registry/antigravity.js");
 const { default: agyRegistry } = await import("../../open-sse/providers/registry/agy.js");
@@ -204,6 +218,48 @@ describe("tiered catalog resolution", () => {
   it("does not re-route non-Antigravity `<model>-<level>` ids by effort", () => {
     for (const [alias, model] of [["gemini", "gemini-3.8-flash"], ["cx", "gpt-5.3-codex"]]) {
       expect(getModelUpstreamId(alias, model, "high")).toBe(getModelUpstreamId(alias, model));
+    }
+  });
+});
+
+describe("core refresh module seam", () => {
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    try {
+      // The buffer is the real five-minute lead, not a mock placeholder. The
+      // app adapter re-exports the core value and binds the core lead helper
+      // at import time, so the mocked seam must not sever those bindings.
+      expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+      expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+      expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+      expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+
+      // The provider refresh entrypoints stay the real core functions, not
+      // stubs: a partial mock must not hollow them out.
+      expect(typeof coreRefresh.refreshAccessToken).toBe("function");
+      expect(vi.isMockFunction(coreRefresh.refreshAccessToken)).toBe(false);
+
+      // The dependency direction stays app -> core. The core module carries
+      // no app runtime symbols, and the frozen app runtime contract is the
+      // exact object chatCore receives.
+      expect(Object.keys(coreRefresh)).not.toContain("refreshRuntime");
+      expect(Object.keys(coreRefresh)).not.toContain("runtimeOptions");
+      expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+      expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+      for (const name of ["exchangeAntigravityRefresh", "claimCodexRefreshAttempt", "refreshXaiAccessToken"]) {
+        expect(typeof appRefresh.refreshRuntime[name]).toBe("function");
+        expect(vi.isMockFunction(appRefresh.refreshRuntime[name])).toBe(false);
+      }
+
+      // The retry wrapper remains the test double: no real provider refresh
+      // and no outbound request runs in this suite.
+      expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

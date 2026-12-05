@@ -5,6 +5,16 @@ RUN apt-get update \
  && apt-get install --no-install-recommends -y python3 make g++ ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Required build-context input: pnpm-workspace.yaml declares `patchedDependencies`
+# (glob@14.0.6 -> patches/glob@14.0.6.patch). A frozen install resolves and applies
+# those patch files from the workspace root, so the patch inputs must already exist in
+# the image BEFORE the install runs; without them pnpm aborts with
+# ERR_PNPM_PATCH_NOT_FOUND and the deps stage never produces a usable image.
+# Copy the whole `patches/` directory rather than a single file so that every declared
+# patch input is present, and keep the bytes identical to the repository copies so the
+# patch hash frozen into pnpm-lock.yaml still matches.
+# Regression: tests/unit/e2e-docker-patch-inputs.test.js
+COPY patches/ ./patches/
 RUN corepack enable
 RUN --mount=type=cache,target=/root/.pnpm-store pnpm install --frozen-lockfile --store-dir=/root/.pnpm-store
 

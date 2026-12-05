@@ -44,18 +44,43 @@ describe("frozen5269 real consuming helper", () => {
 
 // Frozen #5269 transfer provenance.
 //
-// The upstream port commit holds the original transfer source bytes in the git
-// object database, so the frozen transfer stays provable from immutable
-// evidence even after an accepted refactor moves a file in the working tree.
-// The working tree is then pinned to the accepted bytes that follow that
-// commit, and the one accepted delta is proved to be exactly the recorded
-// import relocation, so no unauthorized drift can hide behind a new hash.
+// Public adoption: the read-only GLM reset-card slice from #5269 reached the
+// public repository through #2791, whose public-main commit
+// fc0d7cdcdc61ca7cb8829eeb9a16755423e1e7af is an ancestor of public main.
+// That public adoption commit is the provenance anchor for this suite. It
+// holds the same five frozen transfer blobs as the original #5269 port
+// commit, and it holds the same shared typeChecks source that the frozen
+// import resolved, so the historical read-only bytes and the predicate
+// resolution are both anchored to reachable public history.
+//
+// The original #5269 port commit a93a63855decb2f96bf893a347030ef92164e0fc is
+// the historical origin of the transfer, but it is not an ancestor of public
+// main and carries no tag; only unmerged remote branches happen to retain it.
+// It is therefore never required as a runtime object here: every git object
+// this suite reads is reachable from public main.
+//
+// The working tree is then pinned to the accepted bytes that follow the
+// accepted refactor, and the one accepted delta is proved to be exactly the
+// recorded import relocation, so no unauthorized drift can hide behind a new
+// hash.
 const repoRoot = resolve(import.meta.dirname, "../..");
-const FROZEN_TRANSFER_COMMIT = "a93a63855decb2f96bf893a347030ef92164e0fc";
+const PUBLIC_ADOPTION_COMMIT = "fc0d7cdcdc61ca7cb8829eeb9a16755423e1e7af";
 const ACCEPTED_REFACTOR_COMMIT = "704313b95b3251447c04c8221e61a95479e0d2a2";
 const HELPER_PATH = "open-sse/services/usage/glmResetCards.js";
+const SHARED_TYPE_CHECKS_PATH = "src/shared/utils/typeChecks.js";
+const RELOCATED_TYPE_CHECKS_PATH = "open-sse/utils/typeChecks.js";
 
-// Frozen transfer source bytes, as recorded by the upstream port commit.
+// Public-main refs a checkout of this repository may carry. The public
+// adoption must sit inside the history that public main points at.
+const PUBLIC_MAIN_REFS = [
+  "refs/remotes/origin/main",
+  "refs/heads/main",
+  "refs/remotes/origin/master",
+  "refs/heads/master",
+];
+
+// Frozen transfer source bytes, as recorded by the upstream port commit and
+// carried unchanged by the public adoption commit.
 const FROZEN_TRANSFER_FILES = {
   "internal/docs/port-reports/5269-glm-readonly-reset-inventory.md": "49cf0c20df46dceb2bcb391d8c39dcf611b1c940",
   [HELPER_PATH]: "fdc548b02ae69fbe7523044e5d06e4a2dba7feec",
@@ -76,11 +101,51 @@ const git = (args) => execFileSync("git", ["-C", repoRoot, ...args], { encoding:
 const gitBlob = (revision) => git(["cat-file", "blob", revision]);
 const gitBlobId = (revision) => git(["rev-parse", revision]).trim();
 const blobHash = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+// Quiet variant for probes whose expected answer is "absent" or "not related".
+const gitQuiet = (args) => execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const hasCommit = (ref) => {
+  try {
+    gitQuiet(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isAncestor = (ancestor, descendant) => {
+  try {
+    gitQuiet(["merge-base", "--is-ancestor", ancestor, descendant]);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 describe("frozen5269 transfer provenance", () => {
-  it("records the five frozen transfer source bytes at the immutable upstream port commit", () => {
+  it("anchors the frozen provenance to a commit inside the reachable public history", () => {
+    expect(git(["cat-file", "-t", PUBLIC_ADOPTION_COMMIT]).trim()).toBe("commit");
+
+    // The anchor must precede the accepted refactor commit, so it is part of
+    // the recorded history every clone of this repository carries and not a
+    // dangling object that only unmerged remote branches retain.
+    expect(
+      isAncestor(PUBLIC_ADOPTION_COMMIT, ACCEPTED_REFACTOR_COMMIT),
+      `${PUBLIC_ADOPTION_COMMIT} must be an ancestor of ${ACCEPTED_REFACTOR_COMMIT}`,
+    ).toBe(true);
+
+    // It must also sit inside the history that public main points at.
+    const publicMainRefs = PUBLIC_MAIN_REFS.filter((ref) => hasCommit(ref));
+    expect(publicMainRefs.length, "no public main ref is resolvable in this checkout").toBeGreaterThan(0);
+    for (const ref of publicMainRefs) {
+      expect(
+        isAncestor(PUBLIC_ADOPTION_COMMIT, ref),
+        `${PUBLIC_ADOPTION_COMMIT} must be an ancestor of ${ref}`,
+      ).toBe(true);
+    }
+  });
+
+  it("records the five frozen transfer source bytes at the public adoption commit", () => {
     for (const [path, sha] of Object.entries(FROZEN_TRANSFER_FILES)) {
-      expect(gitBlobId(`${FROZEN_TRANSFER_COMMIT}:${path}`), `${path} at ${FROZEN_TRANSFER_COMMIT}`).toBe(sha);
+      expect(gitBlobId(`${PUBLIC_ADOPTION_COMMIT}:${path}`), `${path} at ${PUBLIC_ADOPTION_COMMIT}`).toBe(sha);
     }
   });
 
@@ -93,7 +158,7 @@ describe("frozen5269 transfer provenance", () => {
   });
 
   it("proves the accepted helper change is only the recorded typeChecks import relocation", () => {
-    const frozen = gitBlob(`${FROZEN_TRANSFER_COMMIT}:${HELPER_PATH}`).split("\n");
+    const frozen = gitBlob(`${PUBLIC_ADOPTION_COMMIT}:${HELPER_PATH}`).split("\n");
     const accepted = gitBlob(`${ACCEPTED_REFACTOR_COMMIT}:${HELPER_PATH}`).split("\n");
     expect(accepted.length).toBe(frozen.length);
     const changed = frozen
@@ -108,13 +173,13 @@ describe("frozen5269 transfer provenance", () => {
 
   it("keeps the relocated predicate identical to the one the frozen import resolved", () => {
     const predicate = /export function isString\(value\) \{[\s\S]*?\n\}/;
-    const frozen = gitBlob(`${FROZEN_TRANSFER_COMMIT}:src/shared/utils/typeChecks.js`).match(predicate);
-    const relocated = readFileSync(new URL("../../open-sse/utils/typeChecks.js", import.meta.url), "utf8").match(predicate);
+    const frozen = gitBlob(`${PUBLIC_ADOPTION_COMMIT}:${SHARED_TYPE_CHECKS_PATH}`).match(predicate);
+    const relocated = readFileSync(new URL(`../../${RELOCATED_TYPE_CHECKS_PATH}`, import.meta.url), "utf8").match(predicate);
     expect(frozen, "frozen src/shared/utils/typeChecks.js exported isString").not.toBeNull();
     expect(relocated, "open-sse/utils/typeChecks.js exports isString").not.toBeNull();
     expect(relocated[0]).toBe(frozen[0]);
     // The frozen import path still resolves to that same implementation.
-    expect(readFileSync(new URL("../../src/shared/utils/typeChecks.js", import.meta.url), "utf8"))
+    expect(readFileSync(new URL(`../../${SHARED_TYPE_CHECKS_PATH}`, import.meta.url), "utf8"))
       .toContain('export * from "../../../open-sse/utils/typeChecks.js";');
   });
 });

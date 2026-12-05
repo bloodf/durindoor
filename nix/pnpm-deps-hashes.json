@@ -1,6 +1,6 @@
 {
   "x86_64-linux": {
-    "root": "sha256-p0kYyDmSqit6jjH4gLkoQCQhSfxjD1VoiPJOPnoCqw0=",
-    "cli": "sha256-tVkr08T5r4zBX7vu0RyLilZLk6Qg1l2OpEIcqCbgCX4="
+    "root": "sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=",
+    "cli": "sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk="
   }
 }

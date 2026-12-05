@@ -76,6 +76,36 @@ Changing the mount can therefore expose a different or empty `PGDATA`, and the c
 2. If it holds a cluster you need, move it yourself: restore it into the layout the new data directory expects, or rearrange the volume so the cluster sits there. Moving a cluster within the same major version is a data move, not a version upgrade.
 3. Keep the old volume until the new cluster is verified, and confirm the cutover target before switching the gateway over.
 
+## PostgreSQL 18 profile proof
+
+An isolated run started the `postgres18` profile, checked its server settings, restarted it against the same volume, and stopped it. It covers that profile's startup, settings, and volume persistence only. It did not run the DurinDoor application, migrations, cutover, end-to-end traffic, or full acceptance.
+
+Measured configuration:
+
+- Image: `postgres@sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3` (amd64, image config `sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63`), PostgreSQL 18.7.
+- Compose sources: `docker-compose.yml` git blob `1c125baa` and `docker-compose.postgres.yml` git blob `83dae3b7`, unchanged by this proof.
+- Guest: Docker Compose 2.26.1. Security options reported AppArmor, seccomp (builtin), and cgroup namespaces.
+- Container: 1 CPU, 1 GiB memory, 128 PIDs, 128 MiB shared memory, `no-new-privileges`, capabilities dropped except those the profile adds back. The network is internal. The run published no ports, used no host bind mounts, ran no privileged container, and mounted one named volume at `/var/lib/postgresql`.
+- Server settings read from the running cluster: `server_version_num` 180007, `data_directory` `/var/lib/postgresql/18/docker`, `io_method` `worker`, `io_workers` 8, `wal_level` `replica`, `log_lock_waits` `on`. The database and user were both `durindoor`. `PG_VERSION` reads `18`, and PID 1 ran as UID 999.
+
+Restart and persistence:
+
+- The container restarted and returned to `healthy`.
+- The cluster system identifier was the same before and after the restart.
+- The volume's `docker volume inspect` output was unchanged across the restart.
+- After `docker compose stop`, the container was not running. The container and volume were retained.
+
+Limits:
+
+- One run on one disposable guest. This is not a benchmark or a sustained-load test.
+- Only the PostgreSQL 18 profile was exercised. PostgreSQL 16 and 17 were not re-measured here.
+- The run used a fresh cluster in a new volume. It did not test moving an existing PostgreSQL 18 volume; see [Moving an existing PostgreSQL 18 volume](#moving-an-existing-postgresql-18-volume).
+- The run did not capture the Docker Engine version.
+- No DurinDoor application, migration, cutover, or end-to-end test ran against this cluster.
+- A passing PostgreSQL 18 result does not justify substituting PostgreSQL 19 or any other major version.
+
+Evidence archive SHA256: `164b04bdddc16105235db260e16c62a1b3aab9a88a818cadc3ffe3dcd84bc091`.
+
 ## Quick start
 
 <Steps>

@@ -330,8 +330,25 @@ export function __clearCredentialRefreshLocksForTesting() {
  * Refresh and merge provider credentials without changing the request's egress
  * route. The optional trailing proxy context is used by reactive 401/403 paths;
  * proactive paths reconstruct it from the selected connection credentials.
+ *
+ * `options` is the core callback seam documented on `refreshRuntimeCallback` in
+ * ./tokenRefresh/providers.js: `options.runtime` carries the app-owned callbacks
+ * (Antigravity lease exchange, Codex refresh claim, xAI token exchange). This
+ * module stays app-free, so it only forwards the caller's object unchanged
+ * through the existing lock and serialization callback into
+ * `refreshTokenByProvider` — lock keys, ordering, dedup, proxy resolution and
+ * normalization are untouched. A caller that passes no options keeps the
+ * previous fail-closed behaviour: no callback is reachable, so no unfenced
+ * exchange runs.
+ *
+ * @param {string} provider
+ * @param {object} credentials
+ * @param {object|null} log
+ * @param {object|null} [proxyOptions] Request-local egress context.
+ * @param {object} [options] Core caller options; `options.runtime` supplies the app callbacks.
+ * @returns {Promise<object|null>} Merged credentials, or the raw refresh failure.
  */
-export async function refreshProviderCredentials(provider, credentials, log, proxyOptions = null) {
+export async function refreshProviderCredentials(provider, credentials, log, proxyOptions = null, options = {}) {
   if (!credentials) return null;
   const effectiveProxyOptions = resolveCredentialProxyOptions(credentials, proxyOptions);
 
@@ -348,7 +365,8 @@ export async function refreshProviderCredentials(provider, credentials, log, pro
       provider,
       credentials,
       log,
-      effectiveProxyOptions
+      effectiveProxyOptions,
+      options
     )
     );
     return mergeRefreshedCredentials(provider, credentials, refreshed);

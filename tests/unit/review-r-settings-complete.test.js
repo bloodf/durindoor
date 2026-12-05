@@ -25,6 +25,18 @@ const allowlist = {
   secrets: "masking example", source_policy: "search request settings", stream: "third-party configuration",
   usage: "third-party configuration", customModels: "Droid configuration", hasPassword: "derived GET field",
   mfaBackupCodesRemaining: "derived GET field", oidcConfigured: "derived GET field", error: "HTTP error response",
+  // deepseekStatus.settings.providers.openai -- confbox [providers.openai] TOML
+  // from the DeepSeek TUI status endpoint (DeepSeekTuiToolCard.js:58).
+  providers: "DeepSeek TUI status configuration",
+  // The "@/lib/entra/settings.js" module specifier, not a settings-row read.
+  js: "settings.js module specifier",
+  // createMultiFileSettingsRoute(...) adapter methods over the external Cline /
+  // Kilo Code config files (cline-settings/route.js:39, kilo-settings/route.js:39).
+  readFile: "CLI-tool multi-file settings adapter",
+  writeFiles: "CLI-tool multi-file settings adapter",
+  // A local `readConfig(config)` result in entraPrincipalsRepo.js:101, not the
+  // settings row; groupMappings is a nested entraInference field parseEntraConfig owns.
+  groupMappings: "parsed Entra config (readConfig)",
 };
 function files(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -82,5 +94,33 @@ describe("settings schema coverage", () => {
       expect(response.status).toBe(200);
       expect(mocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining(patch));
     }
+  });
+  it("registers Entra inference without opening a generic write path", async () => {
+    // Coverage registration only: the declared type documents the stored shape,
+    // and the authority lists stay exactly as pinned (no secret, auth-critical,
+    // scoped or redaction flag is added for this key).
+    expect(SETTINGS_SCHEMA.entraInference).toEqual({
+      type: "object", default: undefined, secret: false, authCritical: false,
+      scoped: false, redactOnGet: false, merge: null,
+    });
+    // #1113: the gated /api/auth/entra-settings route owns this key, so every
+    // value -- well-formed or not -- stays invalid on the mass-assignment path.
+    for (const entraInference of [{ enabled: false }, { enabled: true, tenantId: "11111111-1111-1111-1111-111111111111", groupMappings: [] }, [], "enabled", 1, null, true]) {
+      expect(validateSettingsPatch({ entraInference })).toEqual(["entraInference"]);
+    }
+    // The mock grants auth-critical rights, so this proves the refusal is the
+    // schema guard itself and not merely a stripped auth-critical key.
+    mocks.getSettings.mockResolvedValue({});
+    mocks.updateSettings.mockClear();
+    const response = await PATCH(new Request("http://localhost/api/settings", {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        entraInference: { enabled: true, tenantId: "11111111-1111-1111-1111-111111111111", groupMappings: [] },
+        ccFilterNaming: true,
+      }),
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid settings", keys: ["entraInference"] });
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
   });
 });

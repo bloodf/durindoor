@@ -223,6 +223,19 @@ ApiKeyRow.propTypes = {
  */
 const STRICT_READ = { defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true };
 
+/**
+ * Shared-client write options. Callers turn an HTTP rejection (it has `status`)
+ * back into the original branch from `error.body`; network, abort and strict
+ * parse errors pass through untouched, and a JSON null body still throws on
+ * property access. Group save and key creation stay raw: review-b-dashboard
+ * pins their status-first parse lines.
+ * TOLERANT_WRITE: every status, 204/205 included, parses with `{}` for an
+ * unreadable body. STATUS_ONLY_WRITE: a bare request whose 2xx body is never
+ * read; only a rejection body is parsed, with the same `{}` fallback.
+ */
+const TOLERANT_WRITE = { parseEmptyJson: true, jsonParseFallback: {} };
+const STATUS_ONLY_WRITE = { defaultHeaders: false, skipSuccessBody: true, jsonParseFallback: {} };
+
 function emptyAddKeyPolicy() {
   return emptyApiKeyPolicyDraft();
 }
@@ -291,19 +304,13 @@ export default function KeysPageClient() {
     return () => clearInterval(timer);
   }, [fetchKeyUsage]);
 
-  /*
-   * Raw fetch on purpose here and in the group save and rotate writes: an
-   * unreadable body reads as `{}` while a literal JSON null error body reaches
-   * the property access. Shared mutation verbs cannot keep those two apart.
-   */
+  // Every status (204 included) reads tolerantly: an unreadable body is `{}`,
+  // while a JSON null body still throws on its property access, as before.
   const handleSaveLimits = async (id, limits) => {
-    const res = await fetch(`/api/keys/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(limits),
+    const data = await api.put(`/api/keys/${id}`, limits, TOLERANT_WRITE).catch((error) => {
+      if (error.status === undefined) throw error;
+      throw new Error(error.body.error || "Failed to save limits");
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Failed to save limits");
     setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, ...data.key } : k)));
     fetchKeyUsage();
   };
@@ -377,6 +384,7 @@ export default function KeysPageClient() {
     setSearch("");
   };
 
+  // Raw fetch on purpose: review-b-dashboard pins this status-first parse line.
   const saveGroup = async (name) => {
     const editing = groupPrompt?.group || null;
     setGroupPrompt(null);
@@ -401,15 +409,17 @@ export default function KeysPageClient() {
     }
   };
 
-  // Raw fetch on purpose here and in key deletion: success is decided by status
-  // alone and its body is never read; the shared client would await it first.
+  // Success is decided by status alone and its body is never read.
   const removeGroup = async (group) => {
     setGroupConfirm(null);
     try {
-      const response = await fetch(`/api/key-groups/${group.id}`, { method: "DELETE" });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        setLoadError(data.error || "Failed to delete group");
+      let rejection = null;
+      await api.del(`/api/key-groups/${group.id}`, STATUS_ONLY_WRITE).catch((error) => {
+        if (error.status === undefined) throw error;
+        rejection = error;
+      });
+      if (rejection) {
+        setLoadError(rejection.body.error || "Failed to delete group");
         return;
       }
       setGroups((prev) => prev.filter((entry) => entry.id !== group.id));
@@ -508,8 +518,10 @@ export default function KeysPageClient() {
         keyWrites.current.add(id);
         setConfirmState((prev) => ({ ...prev, pending: true, error: "" }));
         try {
-          const res = await fetch(`/api/keys/${id}`, { method: "DELETE" });
-          if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || "Key could not be revoked. Access remains active. Retry."); }
+          await api.del(`/api/keys/${id}`, STATUS_ONLY_WRITE).catch((error) => {
+            if (error.status === undefined) throw error;
+            throw new Error(error.body.error || "Key could not be revoked. Access remains active. Retry.");
+          });
           setKeys((prev) => prev.filter((key) => key.id !== id));
           setConfirmState(null); setKeyStatus({ type: "success", message: "API key revoked" });
         } catch (error) {
@@ -534,11 +546,10 @@ export default function KeysPageClient() {
         keyWrites.current.add(key.id);
         setConfirmState((prev) => ({ ...prev, pending: true, error: "" }));
         try {
-          const res = await fetch(`/api/keys/${key.id}/rotate`, { method: "POST" });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data.error || "Key could not be rotated. The current secret still works. Retry.");
-          }
+          const data = await api.post(`/api/keys/${key.id}/rotate`, undefined, { ...TOLERANT_WRITE, defaultHeaders: false }).catch((error) => {
+            if (error.status === undefined) throw error;
+            throw new Error(error.body.error || "Key could not be rotated. The current secret still works. Retry.");
+          });
           setConfirmState(null);
           setOneTimeSecret({ secret: data.key, title: "API Key Rotated", expiresAt: data.expiresAt || null });
           setKeyStatus({ type: "success", message: "API key rotated" });

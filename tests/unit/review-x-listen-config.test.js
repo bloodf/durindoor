@@ -15,10 +15,15 @@ function launcher(env, args = []) {
   const end = cliSource.indexOf("// Launcher options", start);
   // Run the CLI's own import line so the test sees which default host it binds.
   const binding = cliSource.match(/^const \{[^}]*\} = require\(listenConfigPath\);$/m)[0];
+  // The launcher's own wiring of the real argument module (cli/src/cli/launcherArgs.js).
+  const wiring = cliSource.match(/^const \{ createLauncherArgs \} = require\([^)]*\);$/m)[0];
+  const factoryStart = cliSource.indexOf("const launcherArgs = createLauncherArgs(");
+  const factory = cliSource.slice(factoryStart, cliSource.indexOf("\n\n", factoryStart));
   const context = { args, process: { env, stdin: { isTTY: true }, exit: () => { throw new Error("launcher rejected port"); } }, console: { error() {} },
     listenConfigPath: "listenConfig",
-    require: () => ({ ...shared, resolveListenConfig: (options) => shared.resolveListenConfig({ ...options, env }) }) };
-  return vm.runInNewContext(`${binding}\n${cliSource.slice(start, end)}\nconst { port, host } = parseArgsOrExit(args);\n({ port, host, DEFAULT_HOST })`, context);
+    require: (id) => id === "./src/cli/launcherArgs" ? require("../../cli/src/cli/launcherArgs.js")
+      : ({ ...shared, resolveListenConfig: (options) => shared.resolveListenConfig({ ...options, env }) }) };
+  return vm.runInNewContext(`${wiring}\n${binding}\n${factory}\n${cliSource.slice(start, end)}\nconst { port, host } = parseArgsOrExit(args);\n({ port, host, DEFAULT_HOST })`, context);
 }
 
 function withProcessEnv(env, run) {

@@ -31,6 +31,18 @@ function deferred() {
   return { promise, resolve };
 }
 
+// Binding reason: this core module never imports the app's data-dir resolver,
+// so a call with neither `filesRoot` nor `getDataDir` fails closed with 500
+// ("files storage is not configured"). The app supplies that default binding in
+// src/sse/services/localFilesBatches.js, which forwards its own lazy
+// `getDataDir` callback. The "default files root" cases below cover exactly that
+// default root, so they inject the same kind of callback here: it reads DATA_DIR
+// on every storage access — including the deferred batch runner that registers
+// result files — which keeps the disposable DATA_DIR set in beforeEach the
+// single source of the default root, and keeps the legacy ~/.9router/files
+// lookup (read via os.homedir(), i.e. the disposable HOME) reachable.
+const defaultDataDir = () => process.env.DATA_DIR;
+
 describe("files", () => {
   it("uploads, reads metadata + content, lists, deletes", async () => {
     const meta = await uploadFile({ filename: "in.jsonl", bytes: '{"a":1}\n', purpose: "batch" }, { filesRoot: tmp });
@@ -328,27 +340,27 @@ describe("default files root", () => {
   });
 
   it("stores new files under DATA_DIR", async () => {
-    const meta = await uploadFile({ filename: "a.txt", bytes: "a" }, { ownerId: "k" });
+    const meta = await uploadFile({ filename: "a.txt", bytes: "a" }, { ownerId: "k", getDataDir: defaultDataDir });
     expect(fs.existsSync(path.join(data, "files", meta.id, "content"))).toBe(true);
     expect(fs.existsSync(path.join(home, ".9router", "files", meta.id))).toBe(false);
   });
 
   it("keeps files from the earlier home location reachable without moving them", async () => {
     const legacy = await uploadFile({ filename: "old.txt", bytes: "old" }, { filesRoot: path.join(home, ".9router", "files"), ownerId: "k" });
-    const fresh = await uploadFile({ filename: "new.txt", bytes: "new" }, { ownerId: "k" });
-    expect((await getFile(legacy.id, { ownerId: "k" }))?.id).toBe(legacy.id);
-    expect((await getFileContent(legacy.id, { ownerId: "k" })).buffer.toString()).toBe("old");
-    expect((await getFile(legacy.id, { ownerId: "other" }))).toBeNull();
-    expect((await listFiles({ ownerId: "k" })).data.map((f) => f.id).sort()).toEqual([legacy.id, fresh.id].sort());
+    const fresh = await uploadFile({ filename: "new.txt", bytes: "new" }, { ownerId: "k", getDataDir: defaultDataDir });
+    expect((await getFile(legacy.id, { ownerId: "k", getDataDir: defaultDataDir }))?.id).toBe(legacy.id);
+    expect((await getFileContent(legacy.id, { ownerId: "k", getDataDir: defaultDataDir })).buffer.toString()).toBe("old");
+    expect((await getFile(legacy.id, { ownerId: "other", getDataDir: defaultDataDir }))).toBeNull();
+    expect((await listFiles({ ownerId: "k", getDataDir: defaultDataDir })).data.map((f) => f.id).sort()).toEqual([legacy.id, fresh.id].sort());
     expect(fs.existsSync(path.join(home, ".9router", "files", legacy.id, "content"))).toBe(true);
     expect(fs.existsSync(path.join(data, "files", legacy.id))).toBe(false);
-    expect((await deleteFile(legacy.id, { ownerId: "k" }))?.deleted).toBe(true);
+    expect((await deleteFile(legacy.id, { ownerId: "k", getDataDir: defaultDataDir }))?.deleted).toBe(true);
   });
 
   it("builds a batch from an earlier-location input file", async () => {
     const jsonl = JSON.stringify({ custom_id: "a", method: "POST", url: "/v1/chat/completions", body: { model: "m", messages: [] } });
     const legacy = await uploadFile({ filename: "in.jsonl", bytes: jsonl, purpose: "batch" }, { filesRoot: path.join(home, ".9router", "files"), ownerId: "k" });
-    const batch = await createOpenAIBatch({ input_file_id: legacy.id, endpoint: "/v1/chat/completions" }, { executor: okExecutor, ownerId: "k" });
+    const batch = await createOpenAIBatch({ input_file_id: legacy.id, endpoint: "/v1/chat/completions" }, { executor: okExecutor, ownerId: "k", getDataDir: defaultDataDir });
     await _waitForBatch(batch.id);
     const view = await getBatch(batch.id, { ownerId: "k" });
     expect(fs.existsSync(path.join(data, "files", view.output_file_id, "content"))).toBe(true);

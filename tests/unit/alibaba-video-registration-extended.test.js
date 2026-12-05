@@ -168,6 +168,8 @@ import REGISTRY from "../../open-sse/providers/registry/index.js";
 import alibabaEntry from "../../open-sse/providers/registry/alibaba.js";
 import alibabaVideoAdapter from "../../open-sse/handlers/videoProviders/alibaba.js";
 import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
+import { dashscopeRegionalImageAdapters } from "../../open-sse/services/providerParity/native-dashscope-image/index.js";
 import { supportsVideoGeneration } from "../../open-sse/handlers/videoGenerationCore.js";
 import { ALIBABA_VIDEO_MODEL_IDS } from "../../open-sse/services/alibabaVideo/request.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
@@ -201,6 +203,11 @@ const CHAT_MODEL_IDS = [
 const SOURCE_NAMES = [
   "HappyHorse 1.1 I2V", "HappyHorse 1.1 T2V", "HappyHorse 1.1 R2V", "HappyHorse 1.0 Video Edit",
   "Wan 2.7 I2V (2026-04-25)", "Wan 2.6 I2V Flash", "Wan 2.7 T2V (2026-06-12)", "Wan 2.7 R2V (2026-06-12)", "Wan 2.7 Video Edit",
+];
+// The five native image rows of the same identity, in catalog order. Their
+// names and ids come from the native DashScope image registry of that source.
+const IMAGE_MODEL_IDS = [
+  "qwen-image-3.0-pro", "qwen-image-2.0-pro-2026-06-22", "qwen-image-2.0", "z-image-turbo", "wan2.6-t2i",
 ];
 
 const json = (value, status = 200, headers = {}) =>
@@ -301,7 +308,11 @@ describe("registration on the existing alibaba identity", () => {
   it("adds the nine pinned video models to alibaba without a second provider, alias or videoConfig", () => {
     const entry = REGISTRY.find((item) => item.id === "alibaba");
     expect(entry).toBe(alibabaEntry);
-    expect(entry).toMatchObject({ alias: "ali", uiAlias: "ali", category: "apikey", serviceKinds: ["llm", "video"] });
+    // Accepted contract: the identity serves chat, the nine native video
+    // models and the five native image models. The video-only expectation was
+    // stale once the staged DashScope image rows were activated for it; the
+    // alias, the uiAlias and the apikey category are unchanged by that.
+    expect(entry).toMatchObject({ alias: "ali", uiAlias: "ali", category: "apikey", serviceKinds: ["llm", "video", "image"] });
     expect(entry).not.toHaveProperty("videoConfig");
     const videoRows = entry.models.filter((model) => model.kind === "video");
     expect(videoRows.map(({ id }) => id)).toEqual([...ALIBABA_VIDEO_MODEL_IDS]);
@@ -321,6 +332,26 @@ describe("registration on the existing alibaba identity", () => {
     const cn = REGISTRY.find((item) => item.id === "alibaba-cn");
     expect(cn.models.some((model) => model.kind === "video")).toBe(false);
     expect(getVideoGenerationAdapter("alibaba-cn")).toBeNull();
+    expect(getImageAdapter("alibaba-cn")).toBeNull();
+  });
+
+  it("advertises exactly the kinds it can serve: chat, video and image each have their own registered adapter", () => {
+    const entry = REGISTRY.find((item) => item.id === "alibaba");
+    // The declared kinds are the kinds this identity can really serve: the
+    // transport check the dispatcher asks answers "supported" for both media
+    // kinds, and each one is served by its own registered adapter.
+    expect(entry.serviceKinds).toEqual(["llm", "video", "image"]);
+    expect(getVideoGenerationAdapter("alibaba")).toBe(alibabaVideoAdapter);
+    expect(getImageAdapter("alibaba")).toBe(dashscopeRegionalImageAdapters.alibaba);
+    expect(mediaTransportSupport("video", "alibaba")).toBe("supported");
+    expect(mediaTransportSupport("image", "alibaba")).toBe("supported");
+    // The image rows are this identity's own five, in catalog order, behind
+    // the video and chat rows.
+    expect(entry.models.filter((model) => model.kind === "image").map(({ id }) => id)).toEqual(IMAGE_MODEL_IDS);
+    // No other registry entry claims the alibaba identity itself.
+    for (const item of REGISTRY.filter((other) => other !== entry)) {
+      expect([item.id, item.alias, item.uiAlias]).not.toContain("alibaba");
+    }
   });
 
   it("registers the staged adapter itself for /v1/video/generations only", () => {

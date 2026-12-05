@@ -93,7 +93,21 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   extractApiKey: vi.fn(),
   hasValidCliToken: vi.fn(),
 }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. Two consumers
+// bind `refreshRuntime` at module scope — the video handler
+// (src/sse/handlers/video.js) and the chat-core runtime
+// (src/sse/services/chatCoreRuntime.js) — so the whole-module stub below
+// broke collection of this whole file with `No "refreshRuntime" export is
+// defined on the ... mock` before a single assertion ran. The partial mock
+// preserves every real export (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime,
+// runtimeOptions, ...) and stubs only the entrypoints this suite must not
+// execute: the proactive refresh, which would reach the network, and the
+// durable credential write, which would touch localDb. The real adapter is
+// import-side-effect free — its app callbacks load lazily on first use — so
+// loading it here performs no credential or network access, and the app
+// runtime callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   updateProviderCredentials: vi.fn(),
   refreshWithRetry: vi.fn(async () => null),
   checkAndRefreshToken: vi.fn(async (_provider, row) => row),
@@ -495,5 +509,33 @@ describe.each(providers)("$id", (p) => {
       if (!p.credentialsUsed) expect(m.credentials).not.toHaveBeenCalled();
       expect(m.save).not.toHaveBeenCalled();
     }
+  });
+});
+
+// The partial mock above must keep the adapter's real export surface. The
+// frozen `refreshRuntime` is read at module scope by the app runtime, so a
+// stubbed copy would silently disable the Antigravity lease exchange, the
+// Codex refresh claim and the xAI token exchange behind it — and the whole
+// file would not even collect.
+describe("token-refresh adapter export surface", () => {
+  it("keeps the real frozen refreshRuntime binding and the offline entrypoint stubs", async () => {
+    const adapter = await import("../../src/sse/services/tokenRefresh.js");
+    expect(Object.isFrozen(adapter.refreshRuntime)).toBe(true);
+    expect(Object.keys(adapter.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const [name, port] of Object.entries(adapter.refreshRuntime)) {
+      expect(typeof port, name).toBe("function");
+      expect(vi.isMockFunction(port), name).toBe(false);
+    }
+    expect(adapter.runtimeOptions.runtime).toBe(adapter.refreshRuntime);
+    // The entrypoints this suite must not execute stay stubbed and offline.
+    expect(vi.isMockFunction(adapter.checkAndRefreshToken)).toBe(true);
+    expect(vi.isMockFunction(adapter.updateProviderCredentials)).toBe(true);
+    // The module-scope consumer observes the same binding, not a copy.
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+    expect(chatCoreRuntime.refreshRuntime).toBe(adapter.refreshRuntime);
   });
 });

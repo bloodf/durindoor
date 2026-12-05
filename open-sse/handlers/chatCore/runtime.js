@@ -79,6 +79,15 @@ import { isFunction } from "../../utils/typeChecks.js";
  *   a built-in provider keeps its own id. Display only — it never selects an
  *   upstream credential and never builds an upstream URL. The host owns the
  *   provider-registry policy: the core imports no prefix module itself.
+ *
+ * @property {Readonly<object>} [refreshRuntime]
+ *   OPTIONAL, not a required function: the host's immutable credential-refresh
+ *   callback object (`claimCodexRefreshAttempt`, `refreshXaiAccessToken`, ...).
+ *   The provider dispatch passes it as `{ runtime: refreshRuntime }` to an
+ *   executor's own `refreshCredentials` fallback only — never to a caller's
+ *   custom refresh callback. When absent, the core refresh callbacks are
+ *   unreachable and refresh fails closed. It is not listed in
+ *   {@link CHAT_CORE_RUNTIME_MEMBERS}.
  */
 
 /** Names of every function a {@link ChatCoreRuntime} must provide. */

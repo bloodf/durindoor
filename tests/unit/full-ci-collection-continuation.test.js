@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_TIMEOUT_MS, isSafeCompletedBatch, runCi, validateVitestExecution } from "../__baseline__/run-ci.mjs";
+import {
+  COMMAND_TIMEOUT_MS, assertBatchReportStructure, assertExactBatchInventory, classifyBatchReport,
+  describeContinuableBatchFailure, isSafeCompletedBatch, runCi, validateVitestExecution,
+} from "../__baseline__/run-ci.mjs";
 import { FULL_BATCH_COUNT, FULL_BATCH_WORKERS, fullBatchArgs } from "../__baseline__/full-batches.mjs";
 
 const BATCHES = [["a.test.js"], ["b.test.js"], ["c.test.js"]];
@@ -57,7 +60,8 @@ afterEach(() => {
 // Builds a gate whose batch commands are simulated. No Vitest process, browser,
 // build or network is involved: the supervisor only writes the batch report the
 // real Vitest JSON reporter would have written, and returns the real
-// runSupervised result shape.
+// runSupervised result shape. The fake is bounded: an unplanned batch command
+// throws instead of silently succeeding.
 function createGate(plans) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-ci-continuation-"));
   dirs.push(root);
@@ -78,10 +82,15 @@ function createGate(plans) {
     const plan = plans[index];
     if (!plan) throw new Error(`unexpected batch command ${index + 1}`);
     const startedAt = Date.now();
-    const { report, ...outcome } = plan;
+    const { report, stale = false, ...outcome } = plan;
+    const file = paths.batchReportPath(index);
     if (report !== null) {
       const body = report === undefined ? healthyReport(root, BATCHES[index]) : report(root, BATCHES[index]);
-      fs.writeFileSync(paths.batchReportPath(index), typeof body === "string" ? body : JSON.stringify(body));
+      fs.writeFileSync(file, typeof body === "string" ? body : JSON.stringify(body));
+      if (stale) {
+        const old = new Date(Date.now() - 60_000);
+        fs.utimesSync(file, old, old);
+      }
     }
     return { code: 0, signal: null, timedOut: false, ...outcome, startedAt, durationMs: 12 };
   };
@@ -180,12 +189,17 @@ describe("full checkpoint continuation after safe collection errors", () => {
 
     await expect(gate.run()).rejects.toThrow(expected);
     expect(gate.calls).toHaveLength(1);
+    expect(gate.errors).toEqual([]);
   });
 
-  it("stops after a missing, unparseable or unproven batch result", async () => {
+  it("stops after a missing, stale, unparseable or unproven batch result", async () => {
     const missing = createGate([{ report: null }, {}, {}]);
     await expect(missing.run()).rejects.toThrow(/did not create a JSON report/);
     expect(missing.calls).toHaveLength(1);
+
+    const stale = createGate([{ stale: true }, {}, {}]);
+    await expect(stale.run()).rejects.toThrow(/stale/);
+    expect(stale.calls).toHaveLength(1);
 
     const unparseable = createGate([{ report: () => '{"success":true,"testResults":[' }, {}, {}]);
     await expect(unparseable.run()).rejects.toThrow(/not parseable/);
@@ -198,20 +212,100 @@ describe("full checkpoint continuation after safe collection errors", () => {
     expect(unproven.calls).toHaveLength(1);
   });
 
-  it("fails honestly with raw batch references when the reports cannot be merged", async () => {
+  it("stops on a malformed parseable JSON batch report", async () => {
+    // Parseable JSON that is not a report at all: no testResults[], and a
+    // top-level array. Neither may be treated as a finished batch.
+    const noResults = createGate([{ report: () => '{"success":true,"numTotalTestSuites":1}' }, {}, {}]);
+    await expect(noResults.run()).rejects.toThrow(/no trustworthy report: Vitest report has no testResults\[\]/);
+    expect(noResults.calls).toHaveLength(1);
+    expect(noResults.errors).toEqual([]);
+    expect(fs.existsSync(noResults.paths.reportPath)).toBe(false);
+    expect(fs.existsSync(noResults.paths.batchReportPath(0))).toBe(true);
+
+    const arrayReport = createGate([{ report: () => "[]" }, {}, {}]);
+    await expect(arrayReport.run()).rejects.toThrow(/not a JSON object/);
+    expect(arrayReport.calls).toHaveLength(1);
+  });
+
+  it("stops on an empty batch report instead of continuing the inventory", async () => {
+    const zeroSuites = createGate([{ report: () => ({ success: true, testResults: [] }) }, {}, {}]);
+    await expect(zeroSuites.run()).rejects.toThrow(/zero test suites/);
+    expect(zeroSuites.calls).toHaveLength(1);
+    expect(zeroSuites.errors).toEqual([]);
+
+    const zeroTests = createGate([{
+      report: (root, files) => ({
+        success: true,
+        testResults: files.map((file) => ({ name: path.join(root, file), status: "passed", assertionResults: [] })),
+      }),
+    }, {}, {}]);
+    await expect(zeroTests.run()).rejects.toThrow(/zero tests/);
+    expect(zeroTests.calls).toHaveLength(1);
+  });
+
+  it("stops when a batch report does not cover exactly its own batch", async () => {
+    // A foreign file in the report means this batch never proved it ran the
+    // files it was given; it may not be recorded and continued.
     const gate = createGate([
-      { report: () => ({ success: false, testResults: [collectionFailedSuite(gate.root, "other.test.js")] }), code: 1 },
+      { report: (root) => ({ success: false, testResults: [collectionFailedSuite(root, "other.test.js")] }), code: 1 },
       {},
       {},
     ]);
 
-    await expect(gate.run()).rejects.toThrow(/whole-inventory merge\/diagnostics failed/);
-    expect(gate.calls).toHaveLength(3);
+    await expect(gate.run()).rejects.toThrow(/no trustworthy report: batch collection mismatch/);
+    expect(gate.calls).toHaveLength(1);
+    expect(gate.errors).toEqual([]);
     // No empty collection pass may be written in place of the real failure.
     expect(fs.existsSync(gate.paths.reportPath)).toBe(false);
-    for (let index = 0; index < BATCHES.length; index++) {
-      expect(fs.existsSync(gate.paths.batchReportPath(index))).toBe(true);
-    }
+    expect(fs.existsSync(gate.paths.batchReportPath(0))).toBe(true);
+
+    const duplicated = createGate([
+      { report: (root, files) => ({
+        success: true,
+        testResults: [...files, ...files].map((file) => passedSuite(root, file)),
+      }) },
+      {},
+      {},
+    ]);
+    await expect(duplicated.run()).rejects.toThrow(/batch collection mismatch/);
+    expect(duplicated.calls).toHaveLength(1);
+  });
+
+  it("stops on a report whose status contradicts its own outcome", async () => {
+    const gate = createGate([
+      { report: (root, files) => ({ ...assertionFailureReport(root, files), success: true }), code: 1 },
+      {},
+      {},
+    ]);
+
+    await expect(gate.run()).rejects.toThrow(/marks failed assertions successful/);
+    expect(gate.calls).toHaveLength(1);
+    expect(gate.errors).toEqual([]);
+    expect(fs.existsSync(gate.paths.reportPath)).toBe(false);
+  });
+
+  it("stops when the exit status contradicts the report", async () => {
+    const greenWithFailedAssertions = createGate([{ report: assertionFailureReport, code: 0 }, {}, {}]);
+    await expect(greenWithFailedAssertions.run()).rejects.toThrow(/exited 0 despite failed assertions/);
+    expect(greenWithFailedAssertions.calls).toHaveLength(1);
+
+    const failedExitGreenReport = createGate([{ report: (root, files) => ({ ...healthyReport(root, files), success: false }), code: 0 }, {}, {}]);
+    await expect(failedExitGreenReport.run()).rejects.toThrow(/report\/exit status mismatch/);
+    expect(failedExitGreenReport.calls).toHaveLength(1);
+
+    const unexplainedExitOne = createGate([{ report: healthyReport, code: 1 }, {}, {}]);
+    await expect(unexplainedExitOne.run()).rejects.toThrow(/exited 1 without assertion failures/);
+    expect(unexplainedExitOne.calls).toHaveLength(1);
+  });
+
+  it("stops on an unexpected infrastructure exit status", async () => {
+    const gate = createGate([{ code: 2 }, {}, {}]);
+
+    await expect(gate.run()).rejects.toThrow(/unexpected infrastructure status 2/);
+    expect(gate.calls).toHaveLength(1);
+    expect(gate.errors).toEqual([]);
+    expect(fs.existsSync(gate.paths.batchReportPath(0))).toBe(true);
+    expect(fs.existsSync(gate.paths.reportPath)).toBe(false);
   });
 
   it("never waives a recorded batch failure through the empty baseline", async () => {
@@ -223,7 +317,7 @@ describe("full checkpoint continuation after safe collection errors", () => {
     expect(gate.verifyBaseline).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts only proven completions as continuable", () => {
+  it("accepts only proven ordinary completions as continuable", () => {
     expect(isSafeCompletedBatch({ code: 0, signal: null, timedOut: false })).toBe(true);
     expect(isSafeCompletedBatch({ code: 1, signal: null, timedOut: false })).toBe(true);
     for (const unsafe of [
@@ -232,12 +326,52 @@ describe("full checkpoint continuation after safe collection errors", () => {
       {},
       { code: null, signal: null, timedOut: false },
       { code: "1", signal: null, timedOut: false },
+      // An integer alone is not proof of an ordinary finish: infrastructure
+      // exits must never be continued.
+      { code: 2, signal: null, timedOut: false },
+      { code: 137, signal: null, timedOut: false },
       { code: 0, signal: "SIGKILL", timedOut: false },
       { code: 0, signal: null, timedOut: true },
       { code: 0, signal: null, timedOut: false, error: new Error("unknown teardown") },
     ]) {
       expect(isSafeCompletedBatch(unsafe)).toBe(false);
     }
+  });
+
+  it("classifies structurally instead of by exception text", () => {
+    const root = "/tmp/durindoor-classify";
+    const healthy = healthyReport(root, ["a.test.js"]);
+    expect(classifyBatchReport(healthy, { code: 0, expectedFiles: ["a.test.js"], testsRoot: root }))
+      .toEqual({ stop: null, failure: null });
+
+    const collected = classifyBatchReport(collectionFailureReport(root, ["a.test.js"]),
+      { code: 1, expectedFiles: ["a.test.js"], testsRoot: root });
+    expect(collected.stop).toBeNull();
+    expect(collected.failure.message).toMatch(/collection failed/);
+
+    // The same message text must not make a structurally broken report
+    // continuable: structure decides, not the wording of an error.
+    const broken = classifyBatchReport({ success: false, testResults: "not-an-array" },
+      { code: 1, expectedFiles: ["a.test.js"], testsRoot: root });
+    expect(broken.failure).toBeNull();
+    expect(broken.stop.message).toMatch(/no testResults\[\]/);
+
+    const mismatched = classifyBatchReport(healthyReport(root, ["other.test.js"]),
+      { code: 0, expectedFiles: ["a.test.js"], testsRoot: root });
+    expect(mismatched.failure).toBeNull();
+    expect(mismatched.stop.message).toMatch(/batch collection mismatch/);
+  });
+
+  it("keeps the structural and inventory gates usable on their own", () => {
+    const root = "/tmp/durindoor-structure";
+    const report = healthyReport(root, ["a.test.js"]);
+    expect(() => assertBatchReportStructure(report, 0, null, { expectedFiles: ["a.test.js"], testsRoot: root })).not.toThrow();
+    expect(() => assertBatchReportStructure(report, 2)).toThrow(/infrastructure status 2/);
+    expect(() => assertBatchReportStructure({ testResults: [] }, 1)).toThrow(/zero test suites/);
+    expect(() => assertExactBatchInventory(report, ["b.test.js"], root)).toThrow(/batch collection mismatch/);
+    expect(describeContinuableBatchFailure(report)).toBeNull();
+    expect(describeContinuableBatchFailure(collectionFailureReport(root, ["a.test.js"])).message)
+      .toMatch(/collection failed/);
   });
 
   it("still rejects bad reports instead of accepting them", () => {

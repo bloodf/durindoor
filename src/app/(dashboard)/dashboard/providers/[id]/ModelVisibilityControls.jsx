@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api.js";
 import { isBoolean, isString } from "@/shared/utils/typeChecks.js";
 import { Button, Card } from "@/shared/components";
 import { COMBOS_ONLY_PROVIDER_CHANGE_KEY, canonicalVisibilityProvider } from "@/shared/utils/providerCombosOnly.js";
@@ -12,13 +13,37 @@ const EMPTY_RECORDS = Object.freeze({});
 const MODES = [["visible", "Visible"], ["combos_only", "Combos only"], ["hidden", "Hidden"]];
 const SCOPES = [["", "All modalities"], ["chat", "Chat"], ["image", "Image"], ["tts", "Text to speech"], ["stt", "Speech to text"], ["embedding", "Embedding"], ["video", "Video"]];
 
+// The failure shown to the user: the server's `error`, else the status. A parsed `null` body
+// has no `error` to read, so its TypeError is what surfaces.
+const httpFailure = (data, status) => new Error(data.error || `Request failed (${status})`);
+
+// For the settings store bridge, which returns a response-shaped result.
 async function readResponse(response) {
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  if (!response.ok) throw httpFailure(data, response.status);
   return data;
 }
 
-/** Model visibility is independent of the disabled-model and catalog allowlist controls. */
+// For the shared JSON client. Only its HTTP errors carry `body`; abort and transport failures
+// pass through unchanged.
+async function readClient(request) {
+  try {
+    return await request;
+  } catch (error) {
+    if (!(error instanceof Error) || !Object.hasOwn(error, "body")) throw error;
+    throw httpFailure(error.body, error.status);
+  }
+}
+
+/**
+ * Model visibility is independent of the disabled-model and catalog allowlist controls.
+ *
+ * Loading and per-model saves use the shared JSON client; the provider default goes through the
+ * settings store. Both client calls read the body of every status, 204/205 included, and treat an
+ * unreadable body as `{}`. A successful `null` body stays `null`. The load is a bare `no-store`
+ * GET; once its signal aborts, the client rejects instead of resolving, so a superseded load
+ * never publishes its snapshot.
+ */
 export default function ModelVisibilityControls({ provider, models, customModels }) {
   const [snapshot, setSnapshot] = useState(null);
   const [scope, setScope] = useState("");
@@ -28,10 +53,9 @@ export default function ModelVisibilityControls({ provider, models, customModels
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
   const providerKey = Object.keys(snapshot?.records || {})[0] || canonicalVisibilityProvider(provider);
-  const load = useCallback(async (signal) => {
-    const response = await fetch(`/api/provider-models?provider=${encodeURIComponent(provider)}`, { cache: "no-store", signal });
-    return readResponse(response);
-  }, [provider]);
+  const load = useCallback((signal) => readClient(api.get(`/api/provider-models?provider=${encodeURIComponent(provider)}`, {
+    cache: "no-store", signal, defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {},
+  })), [provider]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,8 +76,8 @@ export default function ModelVisibilityControls({ provider, models, customModels
     try {
       const body = { modelIds: [id], visibilityMode: mode };
       if (scope) body.modality = scope;
-      await readResponse(await fetch(`/api/provider-models?provider=${encodeURIComponent(provider)}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      await readClient(api.patch(`/api/provider-models?provider=${encodeURIComponent(provider)}`, body, {
+        parseEmptyJson: true, jsonParseFallback: {},
       }));
       setSnapshot(await load());
       setNotice(`Saved visibility for ${id}.`);

@@ -55,6 +55,27 @@ export function validateVitestExecution(report, exitCode, signal = null) {
   if (report.success === false && exitCode === 0) throw new Error("Vitest report/exit status mismatch");
 }
 
+/**
+ * A batch may only be treated as "finished, just unsuccessful" when the
+ * supervisor proved the whole process group came down on its own: no spawn or
+ * cleanup error, no command ceiling, no terminating signal, and a real integer
+ * exit status. Anything else leaves the teardown unknown, and an unknown
+ * teardown must stop the inventory rather than let the remaining independent
+ * batches run on a machine that may still hold live fork workers.
+ */
+export function isSafeCompletedBatch(result) {
+  if (!result || typeof result !== "object") return false;
+  if (result.error) return false;
+  if (result.timedOut === true) return false;
+  if (result.signal !== null && result.signal !== undefined) return false;
+  return Number.isInteger(result.code);
+}
+
+function describeBatchFailure({ batch, code, signal, file, error }) {
+  const status = signal ? `signal ${signal}` : `exit ${code}`;
+  return `batch ${batch} (${status}): ${error.message} — raw report ${file}`;
+}
+
 function ensureDiagnosticArtifacts(error) {
   let hasParseableJson = false;
   try {
@@ -182,33 +203,94 @@ async function discoverBatches(vitestBin, env) {
   return batches;
 }
 
-export async function runCi({ env = process.env } = {}) {
-  for (const file of [reportPath, junitPath, inventoryPath]) fs.rmSync(file, { force: true });
+const DEFAULT_PATHS = Object.freeze({ testsRoot: testsDir, reportPath, junitPath, inventoryPath, batchReportPath });
+
+export async function runCi({ env = process.env, operations = {} } = {}) {
+  // Every seam below defaults to the trusted production helper; tests inject
+  // fakes only to avoid spawning real Vitest commands.
+  const {
+    discover = discoverBatches,
+    supervise = runSupervised,
+    verifyBaseline = verifyBaselineDiff,
+    log = console.log,
+    logError = console.error,
+  } = operations;
+  const paths = { ...DEFAULT_PATHS, ...(operations.paths || {}) };
+  const { testsRoot, reportPath: mergedPath, junitPath: junitFile, inventoryPath: inventoryFile, batchReportPath: batchFile } = paths;
+
+  for (const file of [mergedPath, junitFile, inventoryFile]) fs.rmSync(file, { force: true });
   const vitestBin = fileURLToPath(new URL("../node_modules/vitest/vitest.mjs", import.meta.url));
-  const batches = await discoverBatches(vitestBin, env);
-  console.log(`test:ci: ${batches.flat().length} files in ${batches.length} sequential batches`);
+  const batches = await discover(vitestBin, env);
+  log(`test:ci: ${batches.flat().length} files in ${batches.length} sequential batches`);
 
   const reports = [];
+  const batchFailures = [];
   for (let i = 0; i < batches.length; i++) {
-    const file = batchReportPath(i);
+    const file = batchFile(i);
     fs.rmSync(file, { force: true });
-    console.log(`test:ci: batch ${i + 1}/${batches.length} start (${batches[i].length} files)`);
-    const result = await runSupervised(process.execPath, fullBatchArgs(testsDir, batches[i], file), { cwd: testsDir, env });
+    log(`test:ci: batch ${i + 1}/${batches.length} start (${batches[i].length} files)`);
+    const result = await supervise(process.execPath, fullBatchArgs(testsRoot, batches[i], file), { cwd: testsRoot, env });
+    // Spawn failures, unknown teardown and the command ceiling are hard stops.
     assertCompleted(`Vitest batch ${i + 1}`, result);
+    // A missing, stale or unparseable report is never a completed batch either.
     const report = readFreshReport(file, result.startedAt);
-    validateVitestExecution(report, result.code ?? 1, result.signal);
-    console.log(`test:ci: batch ${i + 1}/${batches.length} finished in ${(result.durationMs / 1000).toFixed(1)}s`);
+    if (!isSafeCompletedBatch(result)) {
+      // Never continue on an unproven teardown, even when the report itself
+      // would have validated. Keep the precise supervisor/validation reason.
+      let validationError = null;
+      try { validateVitestExecution(report, result.code ?? 1, result.signal); }
+      catch (error) { validationError = error; }
+      const reason = result.signal ? `terminated by signal ${result.signal}`
+        : Number.isInteger(result.code) ? `exited ${result.code}` : "without a real exit status";
+      throw new AggregateError([validationError].filter(Boolean),
+        `Vitest batch ${i + 1} did not finish with a provably safe process-group teardown (${reason})`);
+    }
+    try {
+      validateVitestExecution(report, result.code ?? 1, result.signal);
+    } catch (error) {
+      // Safe completion + fresh parseable report: the batch really ran and its
+      // failure is a result, not an unknown state. Record it and keep going so
+      // the remaining independent batches still produce whole-inventory
+      // diagnostics. The recorded failure can never be waived later.
+      batchFailures.push({ batch: i + 1, file, code: result.code, signal: result.signal, error });
+      logError(`test:ci: batch ${i + 1}/${batches.length} recorded a validation failure: ${error.message}`);
+      logError(`test:ci: continuing with the remaining independent batches; raw report ${file}`);
+    }
+    log(`test:ci: batch ${i + 1}/${batches.length} finished in ${(result.durationMs / 1000).toFixed(1)}s`);
     reports.push(report);
   }
 
-  const merged = combineBatchReports(batches, reports, testsDir);
-  fs.writeFileSync(reportPath, `${JSON.stringify(merged)}\n`);
-  writeJunitReport(merged, junitPath);
-  const analysis = analyzeVitestReport(merged);
-  printAnalysis(analysis);
-  verifyBaselineDiff();
-  if (analysis.regressions.length > 0) {
-    throw new Error(`${analysis.regressions.length} test regression(s) are outside the baseline`);
+  // Whole-inventory diagnostics still run whenever every batch report has a
+  // valid shape, so a recorded failure cannot be hidden by a combined report,
+  // a JUnit file or a baseline that happens to cover the assertions.
+  let diagnosticsError = null;
+  let regressions = null;
+  try {
+    const merged = combineBatchReports(batches, reports, testsRoot);
+    fs.writeFileSync(mergedPath, `${JSON.stringify(merged)}\n`);
+    writeJunitReport(merged, junitFile);
+    const analysis = analyzeVitestReport(merged);
+    printAnalysis(analysis);
+    verifyBaseline();
+    regressions = analysis.regressions;
+  } catch (error) {
+    diagnosticsError = error;
+  }
+
+  if (batchFailures.length > 0) {
+    const errors = batchFailures.map((failure) => failure.error);
+    if (diagnosticsError) errors.push(diagnosticsError);
+    if (regressions?.length) errors.push(new Error(`${regressions.length} test regression(s) are outside the baseline`));
+    const summary = [
+      `${batchFailures.length} batch(es) finished with validation failures; raw batch reports: ${reports.map((_, i) => batchFile(i)).join(", ")}`,
+      ...batchFailures.map((failure) => `  - ${describeBatchFailure(failure)}`),
+      diagnosticsError ? `  - whole-inventory merge/diagnostics failed: ${diagnosticsError.message}` : null,
+    ].filter(Boolean).join("\n");
+    throw new AggregateError(errors, summary);
+  }
+  if (diagnosticsError) throw diagnosticsError;
+  if (regressions.length > 0) {
+    throw new Error(`${regressions.length} test regression(s) are outside the baseline`);
   }
 }
 

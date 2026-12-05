@@ -233,6 +233,71 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(container.textContent).not.toContain("No transform events yet");
   });
 
+  it("treats a malformed OK health payload as a failed probe instead of an empty success", async () => {
+    // The probe parses an OK payload strictly, so a malformed body rejects and
+    // the existing catch resolves the same empty health panel.
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(windowPayload(4321)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response(null, { json: async () => { throw new SyntaxError("Unexpected token"); } }),
+    });
+    await render();
+    await transport.release(0);
+
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("Healthy");
+    // One broken probe is not an outage: the other resources still render.
+    expect(container.textContent).toContain("4,321");
+    expect(container.textContent).not.toContain("PXPIPE stats could not be refreshed.");
+  });
+
+  it("keeps a literal null health payload null instead of an empty success", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(windowPayload(4321)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response(null, { json: async () => null }),
+    });
+    await render();
+    await transport.release(0);
+
+    // A literal null stays null, so the read counts as failed instead of
+    // becoming a truthy empty success.
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("Healthy");
+    expect(container.textContent).not.toContain("PXPIPE stats could not be refreshed.");
+  });
+
+  it("parses empty 204 and 205 health answers strictly, on the first read and after a refresh", async () => {
+    // 204 and 205 are OK answers without a body: the probe still parses them,
+    // so an empty body fails exactly like a malformed one.
+    const healthJson = vi.fn(async () => { throw new SyntaxError("Unexpected end of JSON input"); });
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true, running: true }),
+      [STATS_URL]: () => response(windowPayload(4321)),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: (batch) => response(null, { status: batch === 0 ? 204 : 205, json: healthJson }),
+    });
+    await render();
+    await transport.release(0);
+
+    expect(healthJson).toHaveBeenCalled();
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("Healthy");
+
+    // A refresh repeats the same contract with the other empty status.
+    const refresh = container.querySelector('button[aria-label="Refresh PXPIPE status"]');
+    expect(refresh).toBeTruthy();
+    await act(async () => refresh.click());
+    await flush();
+    await transport.release(1);
+
+    expect(healthJson).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("PXPIPE health could not be refreshed.");
+    expect(container.textContent).not.toContain("Healthy");
+  });
+
   it("recovers a failed resource on retry and clears its failure label", async () => {
     let healthFailing = true;
     const transport = createTransport({
@@ -268,10 +333,15 @@ describe("PXPIPE dashboard JSON flows", () => {
     await render();
     const firstSignal = transport.callsFor(STATS_URL)[0].options.signal;
     expect(firstSignal.aborted).toBe(false);
+    // The probe carries the exact batch signal, so one abort cancels every read.
+    const healthSignal = transport.callsFor(HEALTH_URL)[0].options.signal;
+    expect(healthSignal).toBe(firstSignal);
+    expect(healthSignal.aborted).toBe(false);
 
     // Disabling the widget cancels the in-flight batch.
     await render({ enabled: false });
     expect(firstSignal.aborted).toBe(true);
+    expect(healthSignal.aborted).toBe(true);
     await transport.release(0);
 
     // The cancelled batch neither reports an outage nor lands its records.

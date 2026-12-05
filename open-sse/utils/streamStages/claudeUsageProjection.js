@@ -17,12 +17,12 @@ import { isFunction, isString } from "../typeChecks.js";
  *   passthrough stage and incremented by recordCompletionData), and the saved
  *   content text/length (`totalContentLength`, `contentChunks`).
  *
- * Wiring in stream.js replaces:
- * - `const accumulateClaudeText = (parsed) => {...}` with `projection.accumulateClaudeText`
- * - `let claudeUsage = null;` and `const projectClaudeOutput = ...` with `projection.projectClaudeOutput`
- * - `claudeUsage = mergeUsage(claudeUsage, extracted);` in recordCompletionData with
- *   `projection.recordReceipt(extracted);` (the caller keeps its existing
- *   `summary && TRANSLATE && targetFormat === CLAUDE && extracted` gate)
+ * Production boundary: createSSEStream (stream.js) creates one projection per
+ * stream and holds no copy of these routines. It exposes
+ * `accumulateClaudeText` and `projectClaudeOutput` on the stage ctx (used by
+ * streamStages/translate.js and the stream snapshot/finalizer), and its
+ * recordCompletionData calls `recordReceipt(extracted)` behind its existing
+ * `summary && TRANSLATE && targetFormat === CLAUDE && extracted` gate.
  *
  * @param {object} ports
  * @param {function(): number} ports.getOutputChars - Live read of `claudeOutputChars`

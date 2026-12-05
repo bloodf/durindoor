@@ -40,13 +40,22 @@ const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "s
 
 /**
  * True when the delete was accepted, false on an HTTP rejection; network errors still throw.
- * Restored status-only raw fetch: the response body is never read, so a 2xx whose body
- * never settles (or is unreadable) still completes, and only `res.ok` decides the outcome.
+ * Status-only: neither body is read, so a response whose body never settles (or is
+ * unreadable) still completes.
  */
 const deleteCombo = async (id) => {
-  const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
-  return res.ok;
+  try {
+    await api.del(`/api/combos/${id}`, { defaultHeaders: false, skipSuccessBody: true, skipErrorBody: true });
+    return true;
+  } catch (error) {
+    if (isHttpError(error)) return false;
+    throw error;
+  }
 };
+
+// Create/update: the success body is never read; every rejected status is parsed (204/205
+// included), an unreadable body becomes {} and a literal null body stays null.
+const SAVE_OPTIONS = { skipSuccessBody: true, parseEmptyJson: true, jsonParseFallback: {} };
 
 export default function CombosPage() {
   const [combos, setCombos] = useState([]);
@@ -220,25 +229,22 @@ export default function CombosPage() {
     }
   };
 
-  // Create and update stay on raw fetch: a malformed error body shows the fixed label while
-  // a literal null body reports "Network error". The shared client's mutations return a null
-  // body for both unless strict, and strict would also reject an unread success body.
+  // Create and update: only an HTTP rejection is caught around the request. An unreadable
+  // error body shows the fixed label; reading `.error` from a literal null body throws and,
+  // like a network failure, reports "Network error".
   const handleCreate = async (data) => {
     try {
       setOperationError("");
-      const res = await fetch("/api/combos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (res.ok) {
-        await fetchData();
-        setShowCreateModal(false);
-        setOperationMessage(`Created ${data.name}`);
-        return { ok: true };
+      try {
+        await api.post("/api/combos", data, SAVE_OPTIONS);
+      } catch (error) {
+        if (!isHttpError(error)) throw error;
+        return { ok: false, error: error.body.error || "Failed to create combo" };
       }
-      const err = await res.json().catch(() => ({}));
-      return { ok: false, error: err.error || "Failed to create combo" };
+      await fetchData();
+      setShowCreateModal(false);
+      setOperationMessage(`Created ${data.name}`);
+      return { ok: true };
     } catch (error) {
       console.log("Error creating combo:", error);
       return { ok: false, error: "Network error" };
@@ -247,21 +253,18 @@ export default function CombosPage() {
 
   const handleUpdate = async (id, data) => {
     try {
-      const res = await fetch(`/api/combos/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (res.ok) {
-        await fetchData();
-        setEditingCombo(null);
-        setOperationMessage(`Saved ${data.name || combos.find((item) => item.id === id)?.name || "combo"}`);
-        return { ok: true };
+      try {
+        await api.put(`/api/combos/${id}`, data, SAVE_OPTIONS);
+      } catch (error) {
+        if (!isHttpError(error)) throw error;
+        const message = error.body.error || "Failed to update combo";
+        console.log("Combo update rejected:", message);
+        return { ok: false, error: message };
       }
-      const err = await res.json().catch(() => ({}));
-      const message = err.error || "Failed to update combo";
-      console.log("Combo update rejected:", message);
-      return { ok: false, error: message };
+      await fetchData();
+      setEditingCombo(null);
+      setOperationMessage(`Saved ${data.name || combos.find((item) => item.id === id)?.name || "combo"}`);
+      return { ok: true };
     } catch (error) {
       console.log("Error updating combo:", error);
       return { ok: false, error: "Network error" };

@@ -14,10 +14,12 @@ import {
   SHARD_OWNER_ENV,
   SHARD_PORT_ENV,
   SHARD_STATE_ENV,
+  classifyProcess,
   cleanupShardServer,
   findOwnedProcesses,
   isPortListening,
   newShardOwnerToken,
+  readProcessIdentity,
   readShardServerState,
   reserveLoopbackPort,
   signalOwnedProcesses,
@@ -94,6 +96,16 @@ function startFakeShardRunner(port, owner) {
   return { runner, serverPid };
 }
 
+// The guard classifies every PID it can enumerate. A host process it cannot
+// read - a protected environment, a PID tearing down - is `uncertain` by
+// contract, and an uncertain PID makes cleanup report the uncertainty instead
+// of the port that still answers. Those PIDs are none of these tests'
+// business, so each cleanup below enumerates only the child the test
+// spawned: the verdict under test then depends on the fixture and not on
+// which unrelated processes the host happens to be running. The scan still
+// reads that child's real /proc identity, and the port probe is still real.
+const onlyChild = (pid) => ({ readDirectory: () => [String(pid)] });
+
 // A fake /proc tree so ownership and failure paths run without real signals.
 function fakeProc({ processes = {} } = {}) {
   const root = tempDir();
@@ -137,7 +149,7 @@ describe.skipIf(!linux)("shard timeout leaves no server behind", () => {
     expect(alive(pid)).toBe(true);
     expect(await isPortListening(HOST, port)).toBe(true);
 
-    const result = await cleanupShardServer({ owner, port, stateFile: path.join(tempDir(), "absent.json"), selfExitMs: 200, pollMs: 25, baseline });
+    const result = await cleanupShardServer({ owner, port, stateFile: path.join(tempDir(), "absent.json"), selfExitMs: 200, pollMs: 25, baseline, ...onlyChild(pid) });
     expect(result).toMatchObject({ ok: true, verification: "procfs", unattributedListener: false, survivors: [], uncertain: [] });
     expect(result.signalled).toEqual([{ pid, signal: "SIGTERM" }]);
     expect(alive(pid)).toBe(false);
@@ -167,7 +179,7 @@ describe.skipIf(!linux)("occupied shard port", () => {
     const owner = newShardOwnerToken();
     const kill = vi.fn();
 
-    const result = await cleanupShardServer({ owner, port, stateFile: path.join(tempDir(), "s.json"), selfExitMs: 50, listenerGraceMs: 100, pollMs: 10, kill, baseline });
+    const result = await cleanupShardServer({ owner, port, stateFile: path.join(tempDir(), "s.json"), selfExitMs: 50, listenerGraceMs: 100, pollMs: 10, kill, baseline, ...onlyChild(foreign.pid) });
     expect(result).toMatchObject({ ok: false, unattributedListener: true, signalled: [], uncertain: [] });
     expect(result.reason).toMatch(/unattributed listener .* not signalled/);
     expect(kill).not.toHaveBeenCalled();
@@ -175,14 +187,33 @@ describe.skipIf(!linux)("occupied shard port", () => {
     expect(await isPortListening(HOST, port)).toBe(true);
   }, 15_000);
 
+  // Accepted contract: a process that carries another shard's token is
+  // provably not this shard's. The guard reads its real environment, finds
+  // no token of this shard in it, and classifies it foreign. A foreign
+  // process is never signalled, the listener that still holds the shard port
+  // is unattributed, and cleanup fails closed on that disposition: the port
+  // is not demonstrably free, so the shard cannot be declared clean.
   it("never signals a process carrying a different shard's token", async () => {
     const baseline = snapshotShardBaseline();
     const port = await reserveLoopbackPort();
-    const other = startListener(port, { [SHARD_OWNER_ENV]: newShardOwnerToken() });
+    const otherToken = newShardOwnerToken();
+    const other = startListener(port, { [SHARD_OWNER_ENV]: otherToken });
     expect(await waitFor(() => isPortListening(HOST, port))).toBe(true);
+    const owner = newShardOwnerToken();
     const kill = vi.fn();
-    const result = await cleanupShardServer({ owner: newShardOwnerToken(), port, stateFile: path.join(tempDir(), "s.json"), selfExitMs: 50, listenerGraceMs: 100, pollMs: 10, kill, baseline });
+
+    // The fixture is only meaningful while the child really carries the other
+    // shard's token: a token-less listener is the separate case covered by
+    // the test above, and an empty enumeration would pass vacuously.
+    const identity = readProcessIdentity(other.pid, "/proc");
+    expect(identity.environ).toContain(`${SHARD_OWNER_ENV}=${otherToken}`);
+    expect(identity.environ).not.toContain(`${SHARD_OWNER_ENV}=${owner}`);
+    expect(classifyProcess(identity, owner, euid).verdict).toBe("foreign");
+
+    const result = await cleanupShardServer({ owner, port, stateFile: path.join(tempDir(), "s.json"), selfExitMs: 50, listenerGraceMs: 100, pollMs: 10, kill, baseline, ...onlyChild(other.pid) });
     expect(result).toMatchObject({ ok: false, unattributedListener: true, signalled: [] });
+    expect(result.uncertain).toEqual([]);
+    expect(result.reason).toMatch(/unattributed listener .* not signalled/);
     expect(kill).not.toHaveBeenCalled();
     expect(alive(other.pid)).toBe(true);
   }, 15_000);

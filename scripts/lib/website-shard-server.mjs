@@ -486,6 +486,17 @@ const describeUncertain = (entries) => entries.map((entry) => `${entry.pid} (${e
  * verification }. `ok: false` means cleanup could not be established; the
  * caller fails closed. Nothing is ever signalled on the strength of a port
  * probe, the state file, argv, or an unreadable identity.
+ *
+ * The disposition is reported in the order the evidence is collected, and the
+ * port is probed only after no owned and no uncertain process was left. An
+ * owned survivor is reported first, an identity that cannot be read second,
+ * and only then the port: `unattributedListener` therefore appears only when
+ * the guard could account for every live process it saw. A same-uid process
+ * the guard cannot read - a protected environment, a PID tearing down - is
+ * `uncertain` by contract and is never excused by a shard's baseline unless
+ * it predates the shard, so such a host process changes which disposition a
+ * caller sees. Callers must treat every one of these dispositions as a
+ * failure and must not read `unattributedListener` as "the port was free".
  */
 export async function cleanupShardServer({
   owner,

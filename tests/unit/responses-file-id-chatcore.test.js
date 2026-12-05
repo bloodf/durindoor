@@ -32,7 +32,12 @@ vi.mock("../../open-sse/utils/bypassHandler.js", () => ({
   handleBypassRequest: vi.fn(() => null),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+// The core refresh module keeps its real public surface as well: the app
+// adapter re-exports its constants and helpers from here, so a one-export stub
+// broke the app module's own import. Only the retry loop stays stubbed — it is
+// the entrypoint that would sleep-and-retry against a provider token endpoint.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: vi.fn(),
 }));
 
@@ -97,7 +102,23 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   clearAccountError: vi.fn(),
 }));
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({ enforceApiKeyModelPolicy: vi.fn(async () => null) }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({ updateProviderCredentials: vi.fn() }));
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so a one-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and this whole file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the provider token endpoint, and the durable credential
+// write, which would touch localDb. The real adapter is import-side-effect
+// free — its app callbacks load lazily on first use — so loading it here
+// performs no credential or network access, and the app-owned Codex claim,
+// xAI exchange and Antigravity lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(),
+}));
 vi.mock("@/shared/services/providerCredentials", () => ({ refreshAndUpdateCredentials: vi.fn(async (_provider, credentials) => credentials) }));
 vi.mock("../../open-sse/services/liveModelLimits.js", () => ({ warmLiveModelLimits: vi.fn(), getCachedLiveLimits: vi.fn(() => null) }));
 
@@ -168,7 +189,8 @@ describe("public Responses file-ID rejection", () => {
   });
 });
 
-const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+const { handleAppChatCore: handleChatCore, chatCoreRuntime } =
+  await import("../../src/sse/services/chatCoreRuntime.js");
 
 const image = { type: "input_image", file_id: "file-abc" };
 const inputs = [
@@ -201,5 +223,50 @@ describe("Responses image file IDs through chatCore", () => {
       expect(payload.error.message).toContain("send image_url");
       expect(mocks.execute).not.toHaveBeenCalled();
     }
+  });
+});
+
+// The app/core boundary this file now crosses. The chat runtime binding reads
+// `refreshRuntime` from the app token-refresh adapter at module scope, so the
+// adapter mock above must keep the real export surface: a stub that dropped
+// the binding broke collection and this file ran no case at all. These
+// assertions pin that boundary so the next extraction fails loudly here
+// instead of silently emptying the suite.
+describe("app/core refresh runtime boundary", () => {
+  it("binds the real frozen refresh runtime and the real core runtime contract", async () => {
+    const tokenRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const { assertChatCoreRuntime, CHAT_CORE_RUNTIME_MEMBERS } =
+      await import("../../open-sse/handlers/chatCore/runtime.js");
+
+    // The app binding satisfies the core's actual mandatory contract — every
+    // member the core requires, checked by the core's own validator rather
+    // than by accepting any object that happens to be passed.
+    expect(() => assertChatCoreRuntime(chatCoreRuntime)).not.toThrow();
+    for (const member of CHAT_CORE_RUNTIME_MEMBERS) {
+      expect(typeof chatCoreRuntime[member], member).toBe("function");
+    }
+
+    // The optional refresh member is the real frozen app adapter, bound by
+    // identity — not a permissive stand-in that satisfies the import.
+    expect(chatCoreRuntime.refreshRuntime).toBe(tokenRefresh.refreshRuntime);
+    expect(Object.isFrozen(tokenRefresh.refreshRuntime)).toBe(true);
+    expect(tokenRefresh.runtimeOptions.runtime).toBe(tokenRefresh.refreshRuntime);
+
+    // The app-owned callbacks stay bound and offline: they load their app
+    // modules lazily and are never reached by this suite.
+    expect(typeof tokenRefresh.refreshRuntime.exchangeAntigravityRefresh).toBe("function");
+    expect(typeof tokenRefresh.refreshRuntime.claimCodexRefreshAttempt).toBe("function");
+    expect(typeof tokenRefresh.refreshRuntime.refreshXaiAccessToken).toBe("function");
+
+    // The real validator/constants survive the partial mock.
+    expect(tokenRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+
+    // Only the two entrypoints this suite must not execute are stubbed: the
+    // proactive refresh (a provider token endpoint) and the durable credential
+    // write (localDb). Both must never have been called.
+    expect(vi.isMockFunction(tokenRefresh.checkAndRefreshToken)).toBe(true);
+    expect(vi.isMockFunction(tokenRefresh.updateProviderCredentials)).toBe(true);
+    expect(tokenRefresh.checkAndRefreshToken).not.toHaveBeenCalled();
+    expect(tokenRefresh.updateProviderCredentials).not.toHaveBeenCalled();
   });
 });

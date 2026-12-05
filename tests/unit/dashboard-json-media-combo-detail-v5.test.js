@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 /**
- * Media combo detail page: save and delete stay on raw fetch and decide on the
- * status line alone, reading a body only to explain a failure, so a success
- * whose body never finishes still saves or leaves. The load and test-run flows
- * stay on raw fetch too; their parse order and binary branch are pinned here.
+ * Media combo detail page: save and delete run through the shared JSON client,
+ * so an accepted write resolves at the response headers and a success whose
+ * body never finishes still saves or leaves. A refusal shows the parsed body's
+ * error field and falls back to the generic message when that body is malformed
+ * or null; a transport failure keeps its own message. The load and test-run
+ * flows stay on raw fetch too; their parse order and binary branch are pinned
+ * here.
+ *
+ * The api module is deliberately NOT mocked: the synthetic fetch below is the
+ * only seam, so every assertion here describes what the real shared client puts
+ * on the wire and in the error it throws.
  */
 import React, { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,17 +26,24 @@ vi.mock("@/shared/components", () => ({
   ModelSelectModal: ({ onSelect }) => createElement("button", { type: "button", onClick: () => onSelect("acme/new") }, "Pick model"),
 }));
 import ComboDetailPage from "../../src/app/(dashboard)/dashboard/media-providers/combo/[id]/page.js";
+import api from "@/shared/utils/api.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const URL_COMBO = "/api/combos/combo-1";
 const COMBO = { id: "combo-1", name: "search-combo", kind: "webSearch", models: ["openai/gpt-4o", "tavily/search"] };
+// The client's own HTTP fallback message, which the page must not surface for a refusal.
+const CLIENT_FALLBACK = "Server Said No";
+// The options the page hands to the shared client for a save.
+const SAVE_OPTIONS = { skipSuccessBody: true, parseEmptyJson: true, jsonParseFallback: {} };
+// The options the page hands to the shared client for a delete.
+const DELETE_OPTIONS = { defaultHeaders: false, skipSuccessBody: true, parseEmptyJson: true, jsonParseFallback: {} };
 
 /** The part of a Response the page may consume; `text` is parsed like a real body. */
 const reply = (status, text, contentType = "application/json") => ({
   ok: status >= 200 && status < 300,
   status,
-  statusText: "Server Said No",
+  statusText: CLIENT_FALLBACK,
   headers: new Headers({ "content-type": contentType }),
   json: () => Promise.resolve().then(() => JSON.parse(text)),
   blob: () => Promise.resolve(new Blob([text], { type: contentType })),
@@ -132,6 +146,17 @@ describe("saving the combo", () => {
     expect(alerts()).toEqual([]);
   });
 
+  it("sends the request the shared client builds for the same options", async () => {
+    await mount();
+    await click(button("Pick model"));
+
+    // A direct call through the same shared client must put the identical request on the wire.
+    write.mockImplementationOnce(() => json(200, { success: true }));
+    await api.put(URL_COMBO, { models: [...COMBO.models, "acme/new"] }, SAVE_OPTIONS);
+
+    expect(write.mock.calls[0]).toEqual(write.mock.calls[1]);
+  });
+
   it.each(failures("Failed to save"))("reports a %s and clears it on the next save", async (_name, respond, message) => {
     await mount();
     write.mockImplementationOnce(respond);
@@ -141,6 +166,28 @@ describe("saving the combo", () => {
     await click(button("Move down"));
     expect(alerts()).toEqual([]);
     expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it("parses the body only when the save fails", async () => {
+    await mount();
+    const failed = json(409, { error: "Combo is in use" });
+    const parse = vi.spyOn(failed, "json");
+    write.mockImplementationOnce(() => failed);
+    await click(button("Move down"));
+
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(alerts()).toEqual(["Combo is in use"]);
+  });
+
+  it("reports a refusal from the parsed body, never from the client's own status message", async () => {
+    await mount();
+    // The shared client answers a malformed refusal body with its own status
+    // message; the page reads the parsed body, so the generic message shows.
+    write.mockImplementationOnce(() => reply(502, "<html>"));
+    await click(button("Move down"));
+
+    expect(alerts()).toEqual(["Failed to save"]);
+    expect(alerts()).not.toContain(CLIENT_FALLBACK);
   });
 
   it.each(successes)("reloads after a rename answered with a %s", async (_name, respond) => {
@@ -168,6 +215,18 @@ describe("saving the combo", () => {
     // The order controls stay usable and keep writing.
     await click(buttons().find((el) => el.getAttribute("aria-label") === "Move up" && !el.disabled));
     expect(write).toHaveBeenCalledTimes(3);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("skips the success body even when the server sends one", async () => {
+    await mount();
+    const response = json(200, { success: true });
+    const parse = vi.spyOn(response, "json");
+    write.mockImplementationOnce(() => response);
+    await click(button("Move down"));
+
+    // skipSuccessBody resolves at the headers, so an accepted save never reads the body.
+    expect(parse).not.toHaveBeenCalled();
     expect(alerts()).toEqual([]);
   });
 
@@ -210,6 +269,18 @@ describe("deleting the combo", () => {
     expect(alerts()).toEqual([]);
   });
 
+  it("sends the request the shared client builds for the same options", async () => {
+    await mount();
+    await confirmDelete();
+
+    // A direct call through the same shared client must put the identical request
+    // on the wire: defaultHeaders:false keeps the delete bare.
+    write.mockImplementationOnce(() => json(200, { success: true }));
+    await api.del(URL_COMBO, DELETE_OPTIONS);
+
+    expect(write.mock.calls[0]).toEqual(write.mock.calls[1]);
+  });
+
   it.each(successes)("leaves after a %s", async (_name, respond) => {
     await mount();
     write.mockImplementationOnce(respond);
@@ -238,6 +309,31 @@ describe("deleting the combo", () => {
     await confirmDelete();
     expect(parse).toHaveBeenCalledTimes(1);
     expect(alerts()).toEqual(["Combo is in use"]);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("skips the success body even when the server sends one", async () => {
+    await mount();
+    const response = json(200, { success: true });
+    const parse = vi.spyOn(response, "json");
+    write.mockImplementationOnce(() => response);
+    await confirmDelete();
+
+    // skipSuccessBody resolves at the headers, so an accepted delete never reads the body.
+    expect(parse).not.toHaveBeenCalled();
+    expect(push.mock.calls).toEqual([["/dashboard/media-providers/web"]]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("reports a refusal from the parsed body, never from the client's own status message", async () => {
+    await mount();
+    // The shared client answers a malformed refusal body with its own status
+    // message; the page reads the parsed body, so the generic message shows.
+    write.mockImplementationOnce(() => reply(502, "<html>"));
+    await confirmDelete();
+
+    expect(alerts()).toEqual(["Failed to delete combo"]);
+    expect(alerts()).not.toContain(CLIENT_FALLBACK);
     expect(push).not.toHaveBeenCalled();
   });
 

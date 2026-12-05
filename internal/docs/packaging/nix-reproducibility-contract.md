@@ -542,7 +542,7 @@ Evidence: raw archive with SHA-256 `46c903203ab80f3f19ec27c6e501e9701b4c1bf939c8
 Limits:
 
 - The archive does not record the exit status of the `path-info` query, and the runner marked output validity as unproven when it finished. This section therefore does not claim a verified read-only store check of the output.
-- The proof is for source `d9ef74d`. Current HEAD differs from it only in `nix/README.md`; no claim is made about any later head.
+- The proof is for source `d9ef74d`, as built into the immutable derivation and output recorded above. It is a historical record of that build only. It does not show that any later commit, including the current HEAD, has been built or verified.
 - The compile log contains warnings. They were not analysed here.
 - The output keeps the absolute compile directory (`originCwd` `/build/source`), as BUILD-STAGES.md records.
 - No reproducibility, closure or PostgreSQL claim is made.

@@ -32,7 +32,19 @@ vi.mock("@/sse/services/mediaRoutes.js", () => ({
   wantsDefaultRoute: (model) => !model, resolveMediaRoute: vi.fn(), defaultRouteComboOptions: () => ({}),
   listMediaRouteCandidates: vi.fn(), providerOfModelId: vi.fn(), supportsVideoJobs: () => true,
 }));
-vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: async (_p, c) => c, updateProviderCredentials: vi.fn() }));
+// The app token-refresh adapter keeps its real public surface. The video handlers
+// import its frozen `refreshRuntime` and hand it to the shared core as the only
+// app-owned refresh callbacks; a factory stub that dropped that export made the
+// binding undefined at dispatch, so the correlation wrapper answered every
+// submission with a 500 instead of an accepted job. Stub only the two
+// entrypoints this fixture must not execute (the proactive refresh, which would
+// reach the provider token endpoint, and the durable credential write); every
+// other export stays the real reference.
+vi.mock("@/sse/services/tokenRefresh.js", async (original) => ({
+  ...await original(),
+  checkAndRefreshToken: async (_p, c) => c,
+  updateProviderCredentials: vi.fn(),
+}));
 vi.mock("@/sse/services/apiKeyPolicy.js", async (original) => ({ ...await original(), enforceApiKeyModelPolicy: vi.fn(async () => null) }));
 vi.mock("open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetch(...args) }));
 vi.mock("open-sse/executors/index.js", () => ({ getExecutor: () => ({ execute: async () => ({ response: await fetch("https://video.example.test/generate") }) }) }));

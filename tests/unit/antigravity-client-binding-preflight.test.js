@@ -46,9 +46,23 @@ async function useClient(clientId) {
     creds: await import("@/shared/services/providerCredentials.js"),
     tokens: await import("open-sse/services/tokenRefresh.js"),
     models: await import("@/app/api/providers/[id]/models/fetchConnectionModels.js"),
-    driver: await import("@/lib/db/driver.js")
+    driver: await import("@/lib/db/driver.js"),
+    // The core entry points below are reached directly, so they carry the real
+    // app adapter's frozen `runtimeOptions` — the same object
+    // src/sse/services/tokenRefresh.js injects in production.
+    runtimeOptions: (await import("@/sse/services/tokenRefresh.js")).runtimeOptions
   };
 }
+
+// Core fails closed with no `options.runtime`: the transactional lease protocol
+// is app-owned, and without it nothing can fence the dispatch. Binding the real
+// adapter keeps the direct calls on the production path, so the binding
+// preflight, the lease and the guarded commit are all exercised for real. A
+// test-local or default runtime would skip that fencing and prove nothing.
+const directRefresh = (provider, credentials) =>
+  m.tokens.refreshTokenByProvider(provider, credentials, null, null, m.runtimeOptions);
+const directAccessToken = (provider, credentials) =>
+  m.tokens.getAccessToken(provider, credentials, null, null, m.runtimeOptions);
 
 beforeAll(async () => {
   vi.stubGlobal("fetch", async () => { throw new Error("unexpected global fetch"); });
@@ -99,8 +113,8 @@ async function expectRefused(id, provider) {
 
   const stored = await row(id);
   const direct = { ...stored, connectionId: id };
-  expect(await m.tokens.refreshTokenByProvider(provider, direct, null)).toEqual({ blocked: true, category: "reauth_required" });
-  expect(await m.tokens.getAccessToken(provider, direct, null)).toEqual({ blocked: true, category: "reauth_required" });
+  expect(await directRefresh(provider, direct)).toEqual({ blocked: true, category: "reauth_required" });
+  expect(await directAccessToken(provider, direct)).toEqual({ blocked: true, category: "reauth_required" });
 
   expect(outbound.calls).toHaveLength(0);
   expect(await leaseRows()).toEqual(leases);
@@ -133,7 +147,7 @@ describe("matching client (A)", () => {
     await expireAccess(markedAgy);
     const stored = await row(markedAgy);
     reset(tokenReply({ access_token: "agy-a2", refresh_token: "agy-r2" }));
-    const result = await m.tokens.refreshTokenByProvider("agy", { ...stored, connectionId: markedAgy }, null);
+    const result = await directRefresh("agy", { ...stored, connectionId: markedAgy });
     expect(result).toMatchObject({ accessToken: "agy-a2", refreshToken: "agy-r2" });
     expect(tokenCalls()).toHaveLength(1);
     expect(Object.fromEntries(tokenCalls()[0].init.body)).toMatchObject({ client_id: CLIENT_A, refresh_token: "agy-r1" });
@@ -182,7 +196,7 @@ describe("changed client (B)", () => {
 
     const direct = { ...stored, connectionId: id };
     reset(tokenReply({ access_token: `${id}-direct` }));
-    expect(await m.tokens.refreshTokenByProvider(provider, direct, null)).toMatchObject({ accessToken: `${id}-direct` });
+    expect(await directRefresh(provider, direct)).toMatchObject({ accessToken: `${id}-direct` });
     expect(tokenCalls()).toHaveLength(1);
     expect((await row(id)).providerSpecificData?.oauthClientBinding).toBeUndefined();
   });

@@ -56,13 +56,38 @@ vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => {
   };
 });
 
-// File-wide offline guard. The core transport module replaces `globalThis.fetch`
-// with its own patched fetch when it loads, so the spy is installed before any
-// module import and stays in the call chain: the patch captures this spy as its
-// original transport, and a later re-patch keeps routing through it. Every
-// provider token exchange is stubbed at its own module, and this proves
-// nothing escaped through a lower-level transport either.
-const fetchSpy = vi.spyOn(globalThis, "fetch");
+// File-wide offline boundary. The core transport module replaces
+// `globalThis.fetch` with its own patched fetch when it loads, so the boundary
+// is installed before any module import and stays in the call chain: the patch
+// captures this boundary as its original transport, and a later re-patch keeps
+// routing through it. Every provider token exchange is stubbed at its own
+// module, and this proves nothing escaped through a lower-level transport
+// either.
+//
+// The boundary fails closed. The call-through spy it replaces answered the
+// request on the real transport and only reported the violation afterwards, so
+// an unexpected provider exchange could still have left the process with the
+// credential in it. Here the boundary throws before anything is sent, and the
+// transport underneath it is never entered.
+const OFFLINE_BOUNDARY_CODE = "ERR_DURINDOOR_TEST_OFFLINE_BOUNDARY";
+
+// The transport underneath the boundary. It records a call that was forwarded
+// past the boundary and fails closed itself, so the native transport stays
+// unreachable from this file even if the boundary ever forwarded.
+const forwardedCalls = [];
+globalThis.fetch = (...args) => {
+  forwardedCalls.push(args);
+  const error = new Error("offline boundary: the transport underneath was reached");
+  error.code = OFFLINE_BOUNDARY_CODE;
+  throw error;
+};
+
+// The boundary itself: it blocks the request instead of answering it.
+const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+  const error = new Error("offline boundary blocked an unexpected fetch");
+  error.code = OFFLINE_BOUNDARY_CODE;
+  throw error;
+});
 
 afterEach(() => {
   expect(fetchSpy).not.toHaveBeenCalled();
@@ -261,11 +286,46 @@ describe("faithful credential-manager boundary", () => {
 
     // Only the provider-reaching entrypoints are stubbed, so this suite still
     // performs no durable credential write and no external call — the
-    // file-wide fetch guard above proves the latter.
+    // file-wide offline fetch boundary above proves the latter.
     expect(manager.refreshProviderCredentials).toBe(mocks.refreshProviderCredentials);
     expect(vi.isMockFunction(manager.refreshProviderCredentials)).toBe(true);
     expect(vi.isMockFunction(tokenRefresh.refreshVertexToken)).toBe(true);
     expect(vi.isMockFunction(tokenRefresh.refreshGoogleToken)).toBe(true);
     expect(vi.isMockFunction(tokenRefresh.refreshCodebuddyToken)).toBe(true);
+  });
+});
+
+// The offline boundary is the only door out of this file, so it is asserted
+// directly: an unexpected fetch fails closed on the boundary and is never
+// forwarded to the transport underneath. The call-through spy this replaced
+// answered the request on the real transport and only reported the violation
+// afterwards.
+describe("offline fetch boundary", () => {
+  it("blocks an unexpected fetch through the transport without forwarding it to the network", async () => {
+    const { default: patchedFetch } = await import("../../open-sse/utils/proxyFetch.js");
+    const PATCH_MARK = Symbol.for("durindoor.proxyFetch.patched");
+
+    // The import order is intact: the transport patch still sits above the
+    // boundary, so the boundary stays in the chain as the original transport.
+    expect(globalThis.fetch).toBe(patchedFetch);
+    expect(globalThis.fetch[PATCH_MARK]).toBe(true);
+
+    // An unexpected fetch through the patched transport fails closed: the
+    // boundary throws its own error instead of answering a request.
+    await expect(globalThis.fetch("https://oauth.example.test/token", { method: "POST" }))
+      .rejects.toThrow(/offline boundary/i);
+
+    // The boundary caught the attempt, and the transport underneath it was
+    // never entered, so no request could have reached the network.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://oauth.example.test/token",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(forwardedCalls).toHaveLength(0);
+
+    // The deliberate probe is not an unexpected fetch, so the file-wide
+    // negative invariant keeps holding for the rest of the file.
+    fetchSpy.mockClear();
   });
 });

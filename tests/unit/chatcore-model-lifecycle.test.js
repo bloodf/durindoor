@@ -52,13 +52,22 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestDetail: vi.fn(),
 }));
 
-const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+const { handleAppChatCore: handleChatCore, chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+// The timeline seam identifies one trace and one originating request, so the
+// fixture carries real values: the trace id the seam hands back, the client
+// request id the OTel context carries (#1128) and the connection the request
+// was routed on. A wildcard here would hide a dropped request detail.
+const TRACE_ID = "trace-lifecycle";
+const REQUEST_ID = "req-lifecycle-1";
+const CONNECTION_ID = "conn-lifecycle-1";
 
 function options(model, provider = "openai") {
   const body = { model, messages: [{ role: "user", content: "hi" }], stream: false };
   return {
     body, modelInfo: { provider, model }, credentials: { apiKey: "test" },
-    clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: { accept: "application/json" } },
+    connectionId: CONNECTION_ID,
+    clientRawRequest: { endpoint: "/v1/chat/completions", body, headers: { accept: "application/json" }, requestId: REQUEST_ID },
     sourceFormatOverride: FORMATS.OPENAI, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
 }
@@ -76,15 +85,38 @@ describe("chatCore model lifecycle", () => {
     expect(mocks.createRequestLogger).not.toHaveBeenCalled();
     expect(result).toMatchObject({ success: false, status: 410 });
     await expect(result.response.json()).resolves.toMatchObject({ error: { type: "invalid_request_error", code: "model_shutdown", message: expect.stringMatching(/gpt-5.2-codex/) } });
-    expect(mocks.startTrace).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.startTrace).toHaveBeenCalledTimes(1);
+    // The seam takes (fields, otelContext, runtime): the runtime is injected
+    // explicitly since the chat-core runtime contract split (#2877). Every
+    // field is asserted with its real value — the canonical model identity,
+    // the original request details and the runtime the app bound — instead of
+    // a wildcard that would accept a dropped field.
+    const [traceFields, otelContext, traceRuntime] = mocks.startTrace.mock.calls[0];
+    expect(traceFields).toEqual({
       provider: "openai",
       model: "gpt-5.2-codex",
+      connection_id: CONNECTION_ID,
       api_key_id: null,
+      endpoint: "/v1/chat/completions",
       client_format: FORMATS.OPENAI,
-    }), expect.objectContaining({})); // second arg: OTel context (#1128)
-    expect(mocks.record).toHaveBeenCalledWith("trace-lifecycle", expect.objectContaining({ type: "route" }));
-    expect(mocks.record).toHaveBeenCalledWith("trace-lifecycle", expect.objectContaining({ type: "error", summary: "model lifecycle rejected" }));
-    expect(mocks.finishTrace).toHaveBeenCalledWith("trace-lifecycle", { status: "error" });
+      // The openai provider answers in the openai wire format, so the client
+      // and the provider format coincide for this request.
+      provider_format: FORMATS.OPENAI,
+    });
+    expect(otelContext).toEqual({ requestId: REQUEST_ID }); // OTel context (#1128)
+    expect(traceRuntime).toBe(chatCoreRuntime);
+
+    // Lifecycle order: the trace is initialised, updated with the route, and
+    // closed with the rejection. The error cleanup runs after the route event.
+    expect(mocks.record).toHaveBeenCalledTimes(2);
+    expect(mocks.record).toHaveBeenNthCalledWith(1, TRACE_ID,
+      { type: "route", direction: "internal", summary: `${FORMATS.OPENAI} to ${FORMATS.OPENAI}` }, chatCoreRuntime);
+    expect(mocks.record).toHaveBeenNthCalledWith(2, TRACE_ID,
+      { type: "error", direction: "internal", summary: "model lifecycle rejected" }, chatCoreRuntime);
+    expect(mocks.finishTrace).toHaveBeenCalledTimes(1);
+    expect(mocks.finishTrace).toHaveBeenCalledWith(TRACE_ID, { status: "error" }, chatCoreRuntime);
+    expect(mocks.record.mock.invocationCallOrder[1]).toBeGreaterThan(mocks.record.mock.invocationCallOrder[0]);
+    expect(mocks.finishTrace.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.record.mock.invocationCallOrder[1]);
   });
 
   it("rejects retired NVIDIA passthrough models before executor dispatch", async () => {

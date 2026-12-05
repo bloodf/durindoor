@@ -9,6 +9,9 @@ vi.stubGlobal("fetch", fetchMock);
 
 // Stub the shared credential manager so we can assert the executor delegates to
 // it (no duplicate fetch) without spinning up the DB-backed refresh path.
+// The manager is called with the full context seam — provider, credentials,
+// logger, the request-local egress context and the core caller options — so
+// the stub has to record every argument for the delegation assertions below.
 vi.mock("../../open-sse/services/oauthCredentialManager.js", () => ({
   refreshProviderCredentials,
   shouldRefreshCredentials,
@@ -33,7 +36,11 @@ function formOf(call) {
 
 beforeEach(() => {
   fetchMock.mockReset();
+  // The manager stub keeps a stable resolved rotation so the delegation
+  // assertions below can rely on the returned value, whatever the previous
+  // test left behind.
   refreshProviderCredentials.mockClear();
+  refreshProviderCredentials.mockResolvedValue({ accessToken: "rotated" });
   shouldRefreshCredentials.mockClear();
   _resetGrokCliTurnStore();
 });
@@ -152,7 +159,78 @@ describe("GrokCliExecutor (#2502)", () => {
     const creds = { refreshToken: "rt-1" };
     const rotated = await ex.refreshCredentials(creds, console);
     expect(rotated).toEqual({ accessToken: "rotated" });
-    expect(refreshProviderCredentials).toHaveBeenCalledWith("grok-cli", creds, console);
+    // The manager call is strict about its whole argument list: provider, the
+    // exact credential object, the logger, the egress context and the core
+    // caller-options seam. With nothing injected the last two keep the
+    // manager's own empty defaults — no egress route, no runtime callback —
+    // so the refresh stays fail-closed instead of falling back to a global.
+    expect(refreshProviderCredentials).toHaveBeenCalledWith("grok-cli", creds, console, null, {});
+    const [call] = refreshProviderCredentials.mock.calls;
+    expect(call).toHaveLength(5);
+    expect(call[0]).toBe("grok-cli");
+    expect(call[1]).toBe(creds);
+    expect(call[1].refreshToken).toBe("rt-1");
+    expect(call[2]).toBe(console);
+    expect(call[3]).toBeNull();
+    expect(call[4]).toEqual({});
+    expect(call[4].runtime).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards the injected proxy and runtime context to the shared credential manager", async () => {
+    const ex = new GrokCliExecutor();
+    const creds = {
+      refreshToken: "rt-1",
+      providerSpecificData: { email: "user@example.test" },
+    };
+    // The request-local egress context, as the core resolver hands it over.
+    const proxyOptions = {
+      connectionProxyEnabled: true,
+      connectionProxyUrl: "http://proxy.example.test:8080",
+      disableEnvProxy: true,
+      strictProxy: true,
+    };
+    // The core caller-options seam, carrying the app-owned xAI exchange.
+    const runtime = { refreshXaiAccessToken: vi.fn() };
+    const options = { runtime };
+
+    const rotated = await ex.refreshCredentials(creds, console, proxyOptions, options);
+
+    expect(rotated).toEqual({ accessToken: "rotated" });
+    expect(refreshProviderCredentials).toHaveBeenCalledWith("grok-cli", creds, console, proxyOptions, options);
+
+    // The provider and the credential fields are forwarded unchanged.
+    const [call] = refreshProviderCredentials.mock.calls;
+    expect(call).toHaveLength(5);
+    expect(call[0]).toBe("grok-cli");
+    expect(call[1]).toBe(creds);
+    expect(call[1].refreshToken).toBe("rt-1");
+    expect(call[1].providerSpecificData).toBe(creds.providerSpecificData);
+    expect(call[2]).toBe(console);
+
+    // The egress context is forwarded by identity, so the connection proxy and
+    // its disableEnv/strict routing survive the hop untouched. A rebuilt or
+    // dropped context would silently re-route the refresh.
+    expect(call[3]).toBe(proxyOptions);
+    expect(call[3].connectionProxyEnabled).toBe(true);
+    expect(call[3].connectionProxyUrl).toBe("http://proxy.example.test:8080");
+    expect(call[3].disableEnvProxy).toBe(true);
+    expect(call[3].strictProxy).toBe(true);
+
+    // The runtime seam is forwarded by identity too, so the app-owned xAI
+    // exchange stays reachable through the manager's own callback. Dropping it
+    // makes the provider exchange fail closed.
+    expect(call[4]).toBe(options);
+    expect(call[4].runtime).toBe(runtime);
+    expect(call[4].runtime.refreshXaiAccessToken).toBe(runtime.refreshXaiAccessToken);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never reaches the shared credential manager without a refresh token", async () => {
+    const ex = new GrokCliExecutor();
+    const rotated = await ex.refreshCredentials({ accessToken: "at-1" }, console);
+    expect(rotated).toBeNull();
+    expect(refreshProviderCredentials).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

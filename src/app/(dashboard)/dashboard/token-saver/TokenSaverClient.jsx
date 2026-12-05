@@ -53,6 +53,25 @@ async function readHeadroomReport(url) {
   }
 }
 
+/**
+ * Headroom and PXPIPE action POSTs read their body on every status. Without `data` the POST is
+ * bare (no headers, no body); with it, JSON. Empty and malformed bodies read as `{}`, a parsed
+ * `null` stays `null` so callers keep their null-access failure, and a rejected status comes back
+ * as `ok: false` with its body. Transport errors still throw.
+ */
+async function postActionReport(url, data) {
+  try {
+    const options = { parseEmptyJson: true, jsonParseFallback: {} };
+    const body = data === undefined
+      ? await api.post(url, undefined, { ...options, defaultHeaders: false })
+      : await api.post(url, data, options);
+    return { ok: true, data: body };
+  } catch (error) {
+    if (!Object.hasOwn(error, "body")) throw error;
+    return { ok: false, data: error.body };
+  }
+}
+
 /** Incumbent client. `TokenSaverRoute` passes `v5` and renders the V5 dashboard instead for the monitoring view. */
 export default function TokenSaverClient({ view = "overview", v5 = false }) {
   const [settingsStatus, setSettingsStatus] = useState("loading");
@@ -254,17 +273,15 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
     }
   }, []);
 
-  // The Headroom and PXPIPE action POSTs (start, stop, extras install, pxpipeAction) stay on raw
-  // fetch: on a rejected status they show a fixed label for a malformed body but fail on a JSON
-  // `null`, and the api mutation helpers report both as a null error body.
+  // Action POSTs go through postActionReport: a rejected malformed body shows the fixed label,
+  // while a rejected JSON `null` still surfaces its property-access TypeError.
   const handleHeadroomStart = useCallback(async () => {
     setHeadroomActionError("");
     setHeadroomDiagnostic(null);
     setHeadroomActionLoading(true);
     try {
-      const res = await fetch("/api/headroom/start", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data?.diagnostic) {
+      const { ok, data } = await postActionReport("/api/headroom/start");
+      if (!ok || data?.diagnostic) {
         setHeadroomDiagnostic(data.diagnostic || null);
         if (!data.diagnostic) setHeadroomActionError(data.error || "Failed to start proxy");
         return;
@@ -282,9 +299,8 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
     setHeadroomDiagnostic(null);
     setHeadroomActionLoading(true);
     try {
-      const res = await fetch("/api/headroom/stop", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data?.diagnostic) {
+      const { ok, data } = await postActionReport("/api/headroom/stop");
+      if (!ok || data?.diagnostic) {
         setHeadroomDiagnostic(data.diagnostic || null);
         if (!data.diagnostic) setHeadroomActionError(data.error || "Failed to stop proxy");
         return;
@@ -302,13 +318,8 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
     setExtrasActionError("");
     setExtrasDiagnostic(null);
     try {
-      const res = await fetch("/api/headroom/extras", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ extras: ["code", "ml"] })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data?.diagnostic) {
+      const { ok, data } = await postActionReport("/api/headroom/extras", { extras: ["code", "ml"] });
+      if (!ok || data?.diagnostic) {
         setExtrasDiagnostic(data.diagnostic || null);
         if (!data.diagnostic) setExtrasActionError(data.error || "Install failed");
         return;
@@ -377,9 +388,8 @@ export default function TokenSaverClient({ view = "overview", v5 = false }) {
     setPxpipeActionError("");
     setPxpipeActionLoading(true);
     try {
-      const res = await fetch(`/api/pxpipe/${endpoint}`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `PXPIPE ${endpoint} failed`);
+      const { ok, data } = await postActionReport(`/api/pxpipe/${endpoint}`);
+      if (!ok) throw new Error(data.error || `PXPIPE ${endpoint} failed`);
       await refreshPxpipeStatus();
       await runPxpipeHealth();
     } catch (e) {

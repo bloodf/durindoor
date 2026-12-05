@@ -98,6 +98,10 @@ const REAL_SOURCES = [
   "cli/scripts/cliBuildPaths.js",
   "cli/scripts/standaloneSidecars.js",
   "src/shared/utils/typeChecks.cjs",
+  // src/shared/utils/typeChecks.cjs is a compatibility re-export that requires
+  // the canonical predicates from open-sse; without this real file the
+  // synthetic compile child fails with MODULE_NOT_FOUND.
+  "open-sse/utils/typeChecks.cjs",
 ];
 
 const RUNTIME_PACKAGES = ["undici", "https-proxy-agent", "socks-proxy-agent", "jsonc-parser", "stream-json", "better-sqlite3"];

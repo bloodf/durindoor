@@ -7,7 +7,7 @@ overrides:
   # glob 14.0.6 fixes the matcher embedded in its default bundle; audit alone misses it.
   # That bundle embeds minimatch 11.0.5 and no override can rewrite those bytes, so
   # patchedDependencies (below) points glob's default entries at its raw build, which
-  # resolves the external minimatch (11.0.8, below); both bound amplified globstars.
+  # resolves the external minimatch (11.0.10, below); both bound amplified globstars.
   # glob 13's raw entry consumes RegExp internals incompatible with minimatch 11.
   # Compatibility and bounded globstar expansion: tests/unit/root-cli-advisories.test.js.
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0>glob': 14.0.6
@@ -17,6 +17,8 @@ overrides:
   '@typescript-eslint/typescript-estree@8.72.1>minimatch': 11.0.10
   # Same advisory, glob's external edge. With the glob patch below, this matcher (and
   # its fixed escape()) serves glob's default `.` entry, which docgen imports, too.
+  # 11.0.10 keeps the globstar and escape() fixes and adds the options-cache isolation
+  # described above. Regression: tests/unit/glob-runtime-security-entries.test.js.
   'glob@14.0.6>minimatch': 11.0.10
   # GHSA-qm7q-q8h9-jg8q is fixed from 3.4.18; GHSA-hrxw-jjj6-2g2j (further
   # SAFE_FOR_TEMPLATES cases) is fixed from 3.5.0. This floors the npm edge only:
@@ -51,6 +53,6 @@ patchedDependencies:
   # minimatch 11.0.5 and re-export its escape(), which leaves a leading `!` or `#`
   # unescaped. Registry 14.0.7 and 15.0.0 ship the same bundle. The patch changes only
   # package.json main/module/exports["."] to the existing unbundled dist/*/index.js
-  # (same API and types), which use the scoped minimatch 11.0.8 override above.
+  # (same API and types), which use the scoped minimatch 11.0.10 override above.
   # Regression: tests/unit/glob-runtime-security-entries.test.js.
   glob@14.0.6: patches/glob@14.0.6.patch

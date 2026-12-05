@@ -115,3 +115,42 @@ describe("glob default runtime entries escape leading ! and # (GHSA-c859-jr93-m5
     });
   }
 });
+
+// GHSA-c859-jr93-m5j4: before minimatch 11.0.10, an own `__proto__` options key (as
+// JSON.parse produces) became the prototype of the matcher's copied options, while
+// the matcher was cached under the default-options key. A later call without options
+// for the same pattern then reused the altered matcher.
+describe("glob default runtime entries isolate the matcher options cache", () => {
+  for (const [label, load] of Object.entries(loaders)) {
+    it(`${label} hostile __proto__ options do not change a later default match`, async () => {
+      const { minimatch } = await load();
+      const mm = minimatch.minimatch;
+      // Patterns used nowhere else, so the hostile call is the first to compile them.
+      const unique = `${label.split(" ")[0]}-${process.pid}-${Date.now()}`;
+      const literal = `${unique}-case.txt`;
+      const negated = `!${unique}-negated.txt`;
+
+      for (const [option, pattern] of [["nocase", literal], ["nonegate", negated]]) {
+        const hostile = JSON.parse(`{"__proto__":{"${option}":true}}`);
+        expect(Object.hasOwn(hostile, "__proto__")).toBe(true);
+        mm("other.txt", pattern, hostile);
+      }
+
+      // Later default matches of those same patterns keep default semantics.
+      expect(mm(literal.toUpperCase(), literal)).toBe(false);
+      expect(mm(literal, literal)).toBe(true);
+      expect(mm("other.txt", negated)).toBe(true);
+      expect(mm(negated.slice(1), negated)).toBe(false);
+
+      // Controls that no hostile call touched, then ordinary explicit options.
+      const control = `${unique}-control.txt`;
+      expect(mm(control.toUpperCase(), control)).toBe(false);
+      expect(mm(control, control)).toBe(true);
+      expect(mm("other.txt", `!${control}`)).toBe(true);
+      expect(mm(control, `!${control}`)).toBe(false);
+      expect(mm(control.toUpperCase(), control, { nocase: true })).toBe(true);
+      expect(mm(`${unique}.txt`, `${unique}*.txt`)).toBe(true);
+      expect(mm(`${unique}.md`, `${unique}*.txt`)).toBe(false);
+    });
+  }
+});

@@ -24,41 +24,87 @@ import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { InstanceEditModal, InstancesPanel } from "./McpGatewayComponents.jsx";
 import { emptyInstance, nowMs, parseMaybeJson, stringifyMaybe, useGatewayCollection } from "./shared.js";
 
+const INSTANCES = "/api/mcp-gateway/instances";
+
 /** The shared client puts `status` and `body` on HTTP failures only, not on transport or parse failures. */
 function isHttpFailure(error) {
   return error instanceof Error && Object.hasOwn(error, "status");
 }
 
+/**
+ * A body that cannot be read reads as `{}`, and a body that really is JSON `null` stays `null`.
+ * That is the rule the raw fetch had with `res.json().catch(() => ({}))`, and `parseEmptyJson`
+ * keeps an empty 204/205 on that same tolerant path instead of answering with a null body.
+ */
+const BODY_OPTIONS = { parseEmptyJson: true, jsonParseFallback: {} };
+
+/**
+ * A mutation that only needs the outcome never reads a success body, so a response that stalls
+ * after its headers cannot hold the instance list hostage.
+ */
+const OUTCOME_OPTIONS = { ...BODY_OPTIONS, skipSuccessBody: true };
+
+/**
+ * The message a refusal shows.
+ *
+ * The read is deliberately unguarded: a refusal whose body is a literal JSON `null` raised a
+ * TypeError in the old raw fetch, and that runtime message is what the user saw. A malformed body
+ * falls back to `{}` and takes the fixed label, and an empty `error` string stays empty because
+ * only a missing message falls back.
+ */
+function refusalMessage(error, fallback) {
+  return error.body.error ?? fallback;
+}
+
 export default function McpGatewayPage({ openPopup = (url, target) => window.open(url, target) }) {
   const uiV5 = useUiV5();
-  const { items: instances, loading, error, reload, notify } = useGatewayCollection("/api/mcp-gateway/instances", "instances");
+  const { items: instances, loading, error, reload, notify } = useGatewayCollection(INSTANCES, "instances");
   const [editing, setEditing] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [testResults, setTestResults] = useState({});
 
   /**
-   * Save, toggle and delete stay on raw fetch. The shared mutation verbs report a literal JSON `null`
-   * error body and an unreadable one as the same `null` and take no parse fallback, so they cannot keep
-   * the null-body TypeError apart from the fixed label shown for an unreadable body.
+   * Save, toggle and delete go through the shared JSON client.
+   *
+   * A refusal arrives as an HTTP error carrying the parsed body and the status, so the server's
+   * own message wins and the fixed status label is the fallback. A transport failure carries
+   * neither, so it keeps its own network message instead of being dressed up as an HTTP status.
    */
   async function saveInstance(form) {
     const isNew = !form.id;
-    const res = await fetch(isNew ? "/api/mcp-gateway/instances" : `/api/mcp-gateway/instances/${form.id}`, {
-      method: isNew ? "POST" : "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, args: parseMaybeJson(form.args, []), env: parseMaybeJson(form.env, {}), headers: parseMaybeJson(form.headers, {}) }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) { notify({ type: "error", message: body.error ?? `save failed (${res.status})` }); return false; }
-    notify({ type: "success", message: isNew ? "Instance created" : "Instance updated" }); return true;
+    const payload = { ...form, args: parseMaybeJson(form.args, []), env: parseMaybeJson(form.env, {}), headers: parseMaybeJson(form.headers, {}) };
+    try {
+      // The success body is still read, so an unreadable one behaves the way the old fetch did.
+      if (isNew) await api.post(INSTANCES, payload, BODY_OPTIONS);
+      else await api.put(`${INSTANCES}/${form.id}`, payload, BODY_OPTIONS);
+    } catch (error) {
+      if (!isHttpFailure(error)) throw error;
+      notify({ type: "error", message: refusalMessage(error, `save failed (${error.status})`) });
+      return false;
+    }
+    notify({ type: "success", message: isNew ? "Instance created" : "Instance updated" });
+    return true;
   }
   async function toggleInstanceEnabled(id, enabled) {
-    const res = await fetch(`/api/mcp-gateway/instances/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
-    if (!res.ok) { const body = await res.json().catch(() => ({})); notify({ type: "error", message: body.error ?? `toggle failed (${res.status})` }); return; }
+    try {
+      await api.put(`${INSTANCES}/${id}`, { enabled }, OUTCOME_OPTIONS);
+    } catch (error) {
+      if (!isHttpFailure(error)) throw error;
+      notify({ type: "error", message: refusalMessage(error, `toggle failed (${error.status})`) });
+      return;
+    }
     await reload();
   }
   async function deleteInstance(id) {
-    const res = await fetch(`/api/mcp-gateway/instances/${id}`, { method: "DELETE" });
-    if (!res.ok) { const body = await res.json().catch(() => ({})); notify({ type: "error", message: body.error ?? "delete failed" }); return; }
+    try {
+      // A headerless DELETE: the endpoint takes no JSON body, so the request must not claim to
+      // send one.
+      await api.del(`${INSTANCES}/${id}`, { ...OUTCOME_OPTIONS, defaultHeaders: false });
+    } catch (error) {
+      if (!isHttpFailure(error)) throw error;
+      notify({ type: "error", message: refusalMessage(error, "delete failed") });
+      return;
+    }
     notify({ type: "success", message: "Instance deleted" }); setConfirmDelete(null); await reload();
   }
   /**

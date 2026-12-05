@@ -134,7 +134,7 @@ describe("pricing read", () => {
   });
 });
 
-// Save and reset are still raw fetch; these pin the semantics that keep them there.
+// Save and reset run through the shared client; these pin the requests it sends.
 const SAVE = [URL_PRICING, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(SAVED) }];
 const RESET = [URL_PRICING, { method: "DELETE" }];
 const save = () => click("Save changes");
@@ -145,6 +145,7 @@ const reset = async () => {
 
 const REJECTIONS = (label) => [
   ["server error text", respond(reply({ error: "rate-locked" }, 423)), "rate-locked"],
+  ["empty error text", respond(reply({ error: "" }, 500)), label],
   ["rejection without error text", respond(reply({}, 500)), label],
   ["malformed error body", respond(unreadable(502)), label],
   ["JSON null rejection", respond(reply(null, 500)), NULL_ERROR],
@@ -166,6 +167,22 @@ describe("pricing save", () => {
     expect(response.json).not.toHaveBeenCalled();
     expect(props.onSave).toHaveBeenCalledTimes(1);
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // The client settles an accepted save at the response headers, so a body that never
+  // arrives cannot stall it: the save completes and the modal closes.
+  it.each([
+    ["stalled", () => new Promise(() => {})],
+    ["JSON null", async () => null],
+    ["unreadable", async () => { throw new SyntaxError("unreadable 200"); }],
+  ])("settles an accepted save without reading the %s success body", async (_name, json) => {
+    const response = { ...reply(undefined, 200), json: vi.fn(json) };
+    queue.push(respond(response));
+    await save();
+    expect(response.json).not.toHaveBeenCalled();
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(alertText()).toBeUndefined();
   });
 
   it.each(REJECTIONS("Failed to save pricing"))("stays open and allows a retry after a %s", async (_name, next, message) => {
@@ -196,6 +213,17 @@ describe("pricing reset", () => {
     expect(fetchMock.mock.calls[1]).toStrictEqual(RESET);
     expect(rate("reset-model").value).toBe("4");
     expect(rate("saved-model")).toBeNull();
+  });
+
+  // The client parses the reset success payload, so every provider it carries replaces the table.
+  it("applies every provider of a real reset payload and sends no content type", async () => {
+    queue.push(respond(reply({ acme: { "reset-model": { input: 4 } }, other: { "second-model": { input: 6, output: 7 } } })));
+    await reset();
+    expect(fetchMock.mock.calls[1]).toStrictEqual(RESET);
+    expect(rate("reset-model").value).toBe("4");
+    expect(rate("second-model").value).toBe("6");
+    expect(rate("saved-model")).toBeNull();
+    expect(alertText()).toBeUndefined();
   });
 
   it.each([

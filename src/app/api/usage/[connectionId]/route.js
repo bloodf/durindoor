@@ -5,6 +5,7 @@ import { getProviderConnectionById } from "@/lib/localDb";
 import { getConnectionUsageSummary } from "@/lib/db/repos/monitoringUsageRepo.js";
 import { fetchXaiOAuthAccount, fetchXaiQuota } from "@/lib/usage/xaiQuotaAdapter.js";
 import { getUsageForProvider } from "open-sse/services/usage.js";
+import { usageRuntime } from "@/sse/services/usage.js";
 import { fetchGrokCliCreditsConfig } from "open-sse/services/usage/grok-cli.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { USAGE_APIKEY_PROVIDERS } from "@/shared/constants/providers";
@@ -177,8 +178,9 @@ export async function GET(request, { params }) {
     const searchParams = new URL(request.url).searchParams;
     const force = searchParams.get("refresh") === "1" || searchParams.get("force") === "1";
 
-    // Fetch usage from provider API
-    let usage = await getUsageForProvider(connection, proxyOptions, { force });
+    // Fetch usage from provider API. The app usage runtime binds the DB-backed
+    // callbacks (usage history, the shared SenseNova reader) for open-sse.
+    let usage = await getUsageForProvider(connection, proxyOptions, { force, runtime: usageRuntime });
 
     // If provider returned an auth-expired message instead of throwing,
     // force-refresh token and retry once (OAuth only). The retry honors the
@@ -188,7 +190,7 @@ export async function GET(request, { params }) {
       try {
         const retryResult = await refreshAndUpdateCredentials(connection, true, proxyOptions);
         connection = retryResult.connection;
-        usage = await getUsageForProvider(connection, proxyOptions, { force });
+        usage = await getUsageForProvider(connection, proxyOptions, { force, runtime: usageRuntime });
       } catch (retryError) {
         console.warn(
           `[Usage] ${connection.provider}: force refresh failed: ${sanitizeErrorMessage(retryError?.message || retryError)}`,

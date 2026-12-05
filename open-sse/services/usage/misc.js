@@ -446,8 +446,16 @@ export async function getQoderUsage(accessToken, proxyOptions = null, providerId
  * Aggregate xAI usage from local usageHistory scoped to a connection.
  * xAI does not currently expose a stable usage API for consumer accounts, so
  * the quota view falls back to per-request totals captured by the proxy.
+ *
+ * Callback boundary (#2255/#2314): history is read through the injected
+ * `getUsageHistory({ provider, connectionId, startDate })` callback (bound by the
+ * app usage runtime, src/sse/services/usage.js), never by importing app storage.
+ * A missing callback or a failed read is reported as an empty 30-day window.
+ *
+ * @param {string} connectionId
+ * @param {{ getUsageHistory?: (filter: { provider: string, connectionId: string, startDate: Date }) => Promise<object[]> }} [ports]
  */
-export async function getXaiUsage(connectionId) {
+export async function getXaiUsage(connectionId, { getUsageHistory } = {}) {
   const plan = "xAI / Grok Build";
   if (!connectionId) {
     return {
@@ -459,9 +467,11 @@ export async function getXaiUsage(connectionId) {
 
   let rows = [];
   try {
-    const { getUsageHistory } = await import("../../../src/lib/db/index.js");
-    const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    rows = await getUsageHistory({ provider: "xai", connectionId, startDate });
+    if (typeof getUsageHistory === "function") {
+      const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const history = await getUsageHistory({ provider: "xai", connectionId, startDate });
+      rows = Array.isArray(history) ? history : [];
+    }
   } catch {
     rows = [];
   }

@@ -22,6 +22,9 @@ const { default: EndpointPageClient } = await import("../../src/app/(dashboard)/
 const ENABLE = "/api/tunnel/enable";
 const CHECK = "/api/tunnel/tailscale-check";
 const TS_ENABLE = "/api/tunnel/tailscale-enable";
+const DISABLE = "/api/tunnel/disable";
+const TS_DISABLE = "/api/tunnel/tailscale-disable";
+const STATUS = "/api/tunnel/status";
 const CF = "https://cf.example";
 const TS = "https://ts.example";
 /** Interval between two Tailscale login / Funnel polls in the page. */
@@ -46,7 +49,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async (...args) => {
     const url = String(args[0]);
     calls.push(args);
-    if (url === "/api/tunnel/status") return body(200, { tunnel: { enabled: false }, tailscale: { enabled: false } });
+    if (url === STATUS) return script[STATUS]?.shift() ?? body(200, { tunnel: { enabled: false }, tailscale: { enabled: false } });
     if (url === `${CF}/api/health` || url === `${TS}/api/health`) return { ok: true };
     const next = script[url]?.shift();
     if (!next) throw new Error(`unexpected fetch ${url}`);
@@ -79,6 +82,40 @@ async function startTunnel() {
 
 const openTailscale = () => click(rowButton("Tailscale", "Enable"));
 const installed = () => body(200, { installed: true, hasCachedPassword: true });
+
+/** The row's own disable action: an icon button named after the endpoint. */
+const disableAction = (label) => host.querySelector(`button[aria-label="${label}"]`);
+/** The confirmation button inside the open disable modal. */
+const confirmAction = () => [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Disable");
+/** The status sync the page runs when its tab becomes visible again. */
+const resync = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(0); });
+
+/** Every way a disable write can fail, and the message the page ends up showing. */
+const DISABLE_FAILURES = (fallback) => [
+  ["a refused write's own error", () => body(500, { error: "still active" }), "still active"],
+  ["the fixed label when the refusal has no error", () => body(500, {}), fallback],
+  ["a null refusal body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'error')"],
+  ["the parse error of a malformed refusal", () => unreadable(502), "Unexpected token <"],
+  ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
+  ["a network failure", offline, "offline"],
+];
+
+/** Brings the Cloudflare tunnel up so its row offers a disable action. */
+async function enableTunnel() {
+  script[ENABLE] = [body(200, { tunnelUrl: CF })];
+  await startTunnel();
+  await advance(TUNNEL_PING_INTERVAL_MS);
+  expect(host.textContent).toContain(`${CF}/v1`);
+}
+
+/** Brings Tailscale up so its row offers a disable action. */
+async function enableTailscale() {
+  script[CHECK] = [installed()];
+  script[TS_ENABLE] = [body(200, { success: true, tunnelUrl: TS })];
+  await openTailscale();
+  await advance(TUNNEL_PING_INTERVAL_MS);
+  expect(host.textContent).toContain(`${TS}/v1`);
+}
 
 describe("Cloudflare tunnel enable", () => {
   it.each([
@@ -202,5 +239,83 @@ describe("Tailscale connect", () => {
 
     expect(host.textContent).toContain(`${TS}/v1`);
     expect(host.textContent).not.toContain("enable Funnel");
+  });
+});
+
+describe("Cloudflare tunnel disable", () => {
+  it("sends the shared client's bodyless write and clears the endpoint", async () => {
+    await enableTunnel();
+
+    script[DISABLE] = [body(200, { success: true })];
+    await click(disableAction("Disable Cloudflare tunnel"));
+    await click(confirmAction());
+
+    // Bodyless, header-free write: the shared client adds no JSON Content-Type.
+    expect(requests(DISABLE)).toEqual([[DISABLE, { method: "POST" }]]);
+    // The endpoint is gone: no URL, no disable action, and the enable action is back.
+    expect(host.textContent).not.toContain(`${CF}/v1`);
+    expect(disableAction("Disable Cloudflare tunnel")).toBeNull();
+    expect(within(row("Tunnel")).getByRole("button", { name: "Enable" })).toBeTruthy();
+    // The confirmation is dismissed on success.
+    expect(confirmAction()).toBeUndefined();
+  });
+
+  it.each(DISABLE_FAILURES("Failed to disable tunnel"))("keeps the endpoint and shows %s", async (_name, failure, message) => {
+    await enableTunnel();
+
+    script[DISABLE] = [failure()];
+    await click(disableAction("Disable Cloudflare tunnel"));
+    await click(confirmAction());
+
+    expect(requests(DISABLE)).toEqual([[DISABLE, { method: "POST" }]]);
+    // A failed write leaves the endpoint alone: the URL stays and the row keeps its action.
+    expect(host.textContent).toContain(`${CF}/v1`);
+    expect(disableAction("Disable Cloudflare tunnel")).toBeTruthy();
+    // The confirmation stays open and usable again: the finally block reset the loading flag.
+    expect(confirmAction()).toBeTruthy();
+    expect(confirmAction().disabled).toBe(false);
+
+    // The status sync reports the endpoint gone, so the row surfaces the stored message.
+    await resync();
+    expect(within(row("Tunnel")).getByText(message)).toBeTruthy();
+  });
+});
+
+describe("Tailscale disable", () => {
+  it("sends the shared client's bodyless write and clears the endpoint", async () => {
+    await enableTailscale();
+
+    script[TS_DISABLE] = [body(200, { success: true })];
+    await click(disableAction("Disable Tailscale"));
+    await click(confirmAction());
+
+    // Bodyless, header-free write: the shared client adds no JSON Content-Type.
+    expect(requests(TS_DISABLE)).toEqual([[TS_DISABLE, { method: "POST" }]]);
+    // The endpoint is gone: no URL, no disable action, and the enable action is back.
+    expect(host.textContent).not.toContain(`${TS}/v1`);
+    expect(disableAction("Disable Tailscale")).toBeNull();
+    expect(within(row("Tailscale")).getByRole("button", { name: "Enable" })).toBeTruthy();
+    // The confirmation is dismissed on success.
+    expect(confirmAction()).toBeUndefined();
+  });
+
+  it.each(DISABLE_FAILURES("Failed to disable Tailscale"))("keeps the endpoint and shows %s", async (_name, failure, message) => {
+    await enableTailscale();
+
+    script[TS_DISABLE] = [failure()];
+    await click(disableAction("Disable Tailscale"));
+    await click(confirmAction());
+
+    expect(requests(TS_DISABLE)).toEqual([[TS_DISABLE, { method: "POST" }]]);
+    // A failed write leaves the endpoint alone: the URL stays and the row keeps its action.
+    expect(host.textContent).toContain(`${TS}/v1`);
+    expect(disableAction("Disable Tailscale")).toBeTruthy();
+    // The confirmation stays open and usable again: the finally block reset the loading flag.
+    expect(confirmAction()).toBeTruthy();
+    expect(confirmAction().disabled).toBe(false);
+
+    // The status sync reports the endpoint gone, so the row surfaces the stored message.
+    await resync();
+    expect(within(row("Tailscale")).getByText(message)).toBeTruthy();
   });
 });

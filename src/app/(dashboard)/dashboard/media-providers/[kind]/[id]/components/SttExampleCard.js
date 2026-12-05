@@ -10,7 +10,19 @@ import { getModelKind } from "@/shared/constants/models";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row } from "./exampleShared";
+import api from "@/shared/utils/api.js";
 import { isString } from "../../../../../../../shared/utils/typeChecks.js";
+
+/**
+ * Mount and catalog reads ignore the HTTP status: a parsed rejection body is consumed like a success.
+ * Strict parsing keeps malformed and empty bodies (204/205 included) as failures for the caller's catch.
+ */
+const readJsonAnyStatus = (url, options) =>
+  api.get(url, { ...options, defaultHeaders: false, strictJson: true, parseEmptyJson: true }).catch((error) => {
+    // Only HTTP errors carry a body; parse, network and abort failures stay rejections.
+    if (error.body === undefined) throw error;
+    return error.body;
+  });
 
 export function SttExampleCard({ providerId }) {
   const providerAlias = getProviderAlias(providerId);
@@ -41,15 +53,13 @@ export function SttExampleCard({ providerId }) {
 
   useEffect(() => {
     setLocalEndpoint(window.location.origin);
-    fetch("/api/tunnel/status").
-    then((r) => r.json()).
+    readJsonAnyStatus("/api/tunnel/status").
     then((d) => {if (d.publicUrl) setTunnelEndpoint(d.publicUrl);}).
     catch(() => {});
     let requestGeneration = 0;
     const loadCustom = () => {
       const generation = ++requestGeneration;
-      fetch("/api/models/custom", { cache: "no-store" }).
-      then((r) => r.json()).
+      readJsonAnyStatus("/api/models/custom", { cache: "no-store" }).
       then((d) => {
         // A newer refresh or cleanup owns the catalog after this request is superseded.
         if (generation !== requestGeneration) return;

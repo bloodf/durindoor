@@ -19,7 +19,7 @@
  */
 
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
-import { isRecord as isObject, isString } from "../../utils/typeChecks.js";
+import { isFunction, isRecord as isObject, isString } from "../../utils/typeChecks.js";
 
 export const SENSENOVA_POOL_USAGE_URL = "https://platform.sensenova.cn/lite/console/v1/tokenplan/pool-usage";
 export const SENSENOVA_TOKEN_URL = "https://signin.sensecore.cn/oauth2/token";
@@ -139,7 +139,7 @@ const MESSAGES = {
  */
 export function createSensenovaUsage(callbacks = {}) {
   const { readConnection, swap } = callbacks;
-  if (typeof readConnection !== "function" || typeof swap !== "function") {
+  if (!isFunction(readConnection) || !isFunction(swap)) {
     throw new TypeError("createSensenovaUsage requires readConnection and swap callbacks");
   }
   const deps = {

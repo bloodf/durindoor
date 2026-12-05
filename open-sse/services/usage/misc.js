@@ -6,7 +6,7 @@ import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { U } from "./shared.js";
 
 // GLM quota endpoints (region-aware) — url from registry transport.usage
-import { isObject, isString } from "../../utils/typeChecks.js";
+import { isFunction, isObject, isString } from "../../utils/typeChecks.js";
 const GLM_QUOTA_URLS = {
   international: U("glm").url,
   china: U("glm-cn").url
@@ -467,7 +467,7 @@ export async function getXaiUsage(connectionId, { getUsageHistory } = {}) {
 
   let rows = [];
   try {
-    if (typeof getUsageHistory === "function") {
+    if (isFunction(getUsageHistory)) {
       const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       const history = await getUsageHistory({ provider: "xai", connectionId, startDate });
       rows = Array.isArray(history) ? history : [];

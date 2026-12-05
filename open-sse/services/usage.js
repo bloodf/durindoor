@@ -42,6 +42,7 @@ import { getGrokCliUsage } from "./usage/grok-cli.js";
 import { getXiaomiMimoUsage } from "./usage/xiaomi-mimo.js";
 import { getSensenovaUsage } from "./usage/sensenova.js";
 import { getTokenRouterUsage } from "./usage/tokenrouterQuotaAdapter.js";
+import { isRecord } from "../utils/typeChecks.js";
 
 /**
  * Get usage data for a provider connection
@@ -134,6 +135,6 @@ export async function getUsageForProvider(connection, proxyOptions = null, optio
 
   const handler = USAGE_HANDLERS[provider];
   if (!handler) return { message: `Usage API not implemented for ${provider}` };
-  const runtime = options?.runtime && typeof options.runtime === "object" ? options.runtime : {};
+  const runtime = isRecord(options?.runtime) ? options.runtime : {};
   return await handler({ connection, provider, accessToken, apiKey, authType, providerSpecificData, providerDataWithProjectId, proxyOptions, connectionId, idToken, force: options?.force === true, runtime });
 }

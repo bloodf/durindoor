@@ -15,7 +15,7 @@
  * Unverified: shapes come from upstream's commit text; no live Qoder capture.
  */
 
-import { isNumber, isObject, isString } from "../../../src/shared/utils/typeChecks.js";
+import { isNumber, isObject, isString } from "../../utils/typeChecks.js";
 
 export const QODER_QUEUE_CODE = "10605";
 export const QODER_MODEL_QUEUE_MAX_WAIT_ENV = "QODER_MODEL_QUEUE_MAX_WAIT_MS";

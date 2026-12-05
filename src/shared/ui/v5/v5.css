@@ -52,6 +52,16 @@
   --v5-on-success-bg: #155a3d;
   --v5-on-warning-bg: #73470b;
   --v5-on-danger-bg: #8b2e2e;
+  /* The danger reading role for the interaction surfaces. The filled danger
+     button keeps its resting fill, but the generic button hover and pressed
+     rules repaint that fill with --v5-subtle and --v5-accent-soft, so its label
+     needs a danger foreground that clears the floor on both. --v5-on-danger-bg
+     itself measures 6.99:1 on --v5-accent-soft, so this role is that same hue
+     stepped only as far as the binding backdrop requires: 7.23:1 on
+     --v5-accent-soft and 7.69:1 on --v5-subtle. --v5-on-danger-bg keeps its
+     value, so the resting button, the inline error text, the danger badge, the
+     danger notice and the validation summary are unchanged. */
+  --v5-danger-reading: #882c2c;
   --v5-on-info-bg: #2e4e88;
   /* Resting background of the primary button. --v5-on-accent on --v5-accent
      measures 6.39:1 here; this darker green carries the same white label at
@@ -121,6 +131,11 @@
   --v5-on-success-bg: #9be0b8;
   --v5-on-warning-bg: #f2cb82;
   --v5-on-danger-bg: #ffb4b0;
+  /* Dark counterpart of the danger reading role above. --v5-on-danger-bg
+     measures 6.42:1 on --v5-accent-soft here, so this role is that same hue
+     lightened only as far as the binding backdrop requires: 7.19:1 on
+     --v5-accent-soft and 9.06:1 on --v5-subtle. */
+  --v5-danger-reading: #ffc4bf;
   --v5-on-info-bg: #afc8f8;
   /* --v5-on-accent on --v5-accent already measures 8.94:1 here, so the dark
      primary button keeps its current resting background. */
@@ -514,6 +529,27 @@
 }
 .v5-root[data-theme="dark"] .v5-button-danger {
   color: #391b1b;
+}
+/* The filled danger button's hovered and pressed label. The generic
+   `.v5-button:hover:not(:disabled)` and `.v5-button:active:not(:disabled)`
+   rules outrank `.v5-button-danger` and repaint the fill with --v5-subtle and
+   --v5-accent-soft, while the label kept the resting pair: 1.12:1 and 1.19:1
+   in the light theme, 1.14:1 and 1.44:1 in the dark theme. Those backdrops are
+   the states' real paint and are left alone; only the label is repaired, and it
+   reads from the same-hue danger reading role instead. Neither rule declares a
+   background, so no painted outcome changes, and the `:not(:disabled)` filter
+   keeps a disabled button on its resting pair. */
+.v5-button-danger:hover:not(:disabled),
+.v5-button-danger:active:not(:disabled) {
+  color: var(--v5-danger-reading);
+}
+/* The dark resting label rule above is 0,3,0, which the unscoped state rule
+   matches once a real engine counts the `:not()` argument, so the dark state is
+   scoped to the theme root as well. That settles the repair on specificity in a
+   real engine and in the test reader alike instead of on source order. */
+.v5-root[data-theme="dark"] .v5-button-danger:hover:not(:disabled),
+.v5-root[data-theme="dark"] .v5-button-danger:active:not(:disabled) {
+  color: var(--v5-danger-reading);
 }
 .v5-icon-button {
   padding: 7px;
@@ -1712,6 +1748,15 @@
 .v5-login p {
   color: var(--v5-muted);
   margin-top: 10px;
+}
+/* The login form's field error carries `.v5-error-text`, but `.v5-login p`
+   above is 0,1,1 and outranks that 0,1,0 role, so the rendered message read the
+   generic muted role instead of its authored danger foreground. This restores
+   the error role for that paragraph. It declares no other property, so the
+   paragraph keeps the login form's own typography and the surface the form
+   paints behind it. */
+.v5-login p.v5-error-text {
+  color: var(--v5-on-danger-bg);
 }
 .v5-login form {
   background: var(--v5-surface);

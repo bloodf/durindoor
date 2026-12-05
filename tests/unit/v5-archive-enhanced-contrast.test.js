@@ -1100,6 +1100,59 @@ const REMAINING_SURFACES = {
     confirmed: { light: 6.5156, dark: null },
   },
 
+  /* The filled danger button's hovered and pressed label. The generic
+     `.v5-button:hover:not(:disabled)` and `.v5-button:active:not(:disabled)`
+     rules outrank `.v5-button-danger`, so both states keep the generic
+     --v5-subtle and --v5-accent-soft paint behind the resting label pair:
+     1.1173:1 and 1.1885:1 light, 1.1388:1 and 1.4358:1 dark. The repair is
+     foreground-only, so each chain is asserted against the backdrop its state
+     really paints as well as against the floor. A press that is also hovered
+     paints --v5-accent-soft behind the same resting label, so it records the
+     pressed outcome's measurement: the pair is identical by construction, not
+     separately reported. */
+  "hovered-danger-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "footer", classes: [], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-danger"],
+        attrs: {},
+        states: ["hover"],
+      },
+    ],
+    confirmed: { light: 1.1173, dark: 1.1388 },
+  },
+  "pressed-danger-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "footer", classes: [], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-danger"],
+        attrs: {},
+        states: ["active"],
+      },
+    ],
+    confirmed: { light: 1.1885, dark: 1.4358 },
+  },
+  "hovered-pressed-danger-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "footer", classes: [], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-danger"],
+        attrs: {},
+        states: ["active", "hover"],
+      },
+    ],
+    confirmed: { light: 1.1885, dark: 1.4358 },
+  },
+
   /* The primary button's four real cascade states. A press that is not also
      hovered is the one that measured 1.1885:1 light and 1.4229:1 dark:
      `.v5-button:active:not(:disabled)` outranks `.v5-button-primary`, so the
@@ -1234,10 +1287,13 @@ const REMAINING_SURFACES = {
     confirmed: { light: 5.8316, dark: null },
   },
   /* The login form's field error is the one rendered node where the error
-     class does not decide the colour: `.v5-login p` outranks `.v5-error-text`,
-     so the message reads the generic muted role on the form's surface
-     (5.4981:1 light). The chain is kept so that rendering stays guarded, and
-     the muted role carries the repair. */
+     class did not decide the colour: `.v5-login p` (0,1,1) outranked
+     `.v5-error-text` (0,1,0), so the message read the generic muted role on
+     the form's surface (5.4981:1 light) instead of its authored danger
+     foreground. The error role now wins for that paragraph, so the chain reads
+     --v5-on-danger-bg on the surface the form paints. The chain is kept so
+     that rendering stays guarded, and the recorded measurement is the muted
+     pair the node used to read. */
   "login-field-error-text": {
     chain: (theme) => [
       ROOT(theme),
@@ -1317,6 +1373,12 @@ const REMAINING_NODES = [
   { target: ".v5-review-footer > button.v5-button", surface: "review-footer-button-label" },
   { target: ".v5-console > div > time", surface: "console-time-label" },
   { target: "button.v5-button-danger", surface: "danger-button-label" },
+  { target: "button.v5-button-danger:hover", surface: "hovered-danger-button-label" },
+  { target: "button.v5-button-danger:active", surface: "pressed-danger-button-label" },
+  {
+    target: "button.v5-button-danger:hover:active",
+    surface: "hovered-pressed-danger-button-label",
+  },
   { target: "button.v5-button-primary:hover", surface: "hovered-primary-button-label" },
   { target: "button.v5-button-primary:active", surface: "pressed-primary-button-label" },
   {
@@ -1430,7 +1492,7 @@ describe("v5 archive enhanced contrast", () => {
   });
 
   it("covers every remaining node the source computation confirmed", () => {
-    expect(REMAINING_NODES).toHaveLength(72);
+    expect(REMAINING_NODES).toHaveLength(75);
     for (const node of REMAINING_NODES) {
       expect(REMAINING_SURFACES[node.surface], `no surface models ${node.target}`).toBeDefined();
     }
@@ -1499,6 +1561,115 @@ describe("v5 archive enhanced contrast", () => {
         }
       }
       expect(failures, `Primary states on the wrong backdrop:\n${failures.join("\n")}`).toEqual([]);
+    },
+  );
+
+  /* The backdrop each danger button state really paints. The generic hover and
+     pressed rules outrank `.v5-button-danger`, so the interaction states keep
+     the neutral and accent-soft paint and the repair is foreground-only.
+     Pinning the resolved backdrop stops a foreground repair from silently
+     changing which paint a state uses, and pins the resting fill to the
+     unchanged --v5-on-danger-bg role. A press that is also hovered keeps
+     --v5-accent-soft, because the generic pressed rule has the same
+     specificity as the generic hover rule and comes later. */
+  const DANGER_STATE_BACKDROPS = [
+    { surface: "danger-button-label", backdrop: "--v5-on-danger-bg" },
+    { surface: "hovered-danger-button-label", backdrop: "--v5-subtle" },
+    { surface: "pressed-danger-button-label", backdrop: "--v5-accent-soft" },
+    { surface: "hovered-pressed-danger-button-label", backdrop: "--v5-accent-soft" },
+  ];
+
+  it.each(["light", "dark"])(
+    "keeps the danger button's four %s states on the backdrop each one paints",
+    (theme) => {
+      const tokens = themeTokens(theme);
+      const failures = [];
+      for (const state of DANGER_STATE_BACKDROPS) {
+        const surface = REMAINING_SURFACES[state.surface];
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${state.surface}: not measurable`);
+          continue;
+        }
+        const expected = parseColor(resolveTokens(`var(${state.backdrop})`, tokens));
+        if (toHex(result.backdrop.color) !== toHex(expected)) {
+          failures.push(
+            `${theme} ${state.surface}: backdrop ${toHex(result.backdrop.color)} `
+            + `from ${result.backdrop.rule}, expected ${state.backdrop} `
+            + `${toHex(expected)}`,
+          );
+        }
+      }
+      expect(failures, `Danger states on the wrong backdrop:\n${failures.join("\n")}`).toEqual([]);
+    },
+  );
+
+  /* The danger interaction label must read the danger reading role the
+     stylesheet publishes for those surfaces, and the resting label must not:
+     the repair is confined to the hovered and pressed states. Both are checked
+     against the role the stylesheet resolves for the theme, not against a
+     copied palette value. */
+  it.each(["light", "dark"])(
+    "reads the hovered and pressed danger %s label from the danger reading role",
+    (theme) => {
+      const tokens = themeTokens(theme);
+      const expected = parseColor(resolveTokens("var(--v5-danger-reading)", tokens));
+      const failures = [];
+      for (const name of [
+        "hovered-danger-button-label",
+        "pressed-danger-button-label",
+        "hovered-pressed-danger-button-label",
+      ]) {
+        const result = measure(REMAINING_SURFACES[name], theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        if (toHex(result.foreground.color) !== toHex(expected)) {
+          failures.push(
+            `${theme} ${name}: foreground ${toHex(result.foreground.color)} from `
+            + `${result.foreground.rule}, expected --v5-danger-reading ${toHex(expected)}`,
+          );
+        }
+        if (result.ratio < ENHANCED_FLOOR) {
+          failures.push(`${theme} ${name}: ${result.ratio.toFixed(2)}:1 is below the floor`);
+        }
+      }
+      // The resting label keeps its own pair, so the resting paint is unchanged.
+      const resting = measure(REMAINING_SURFACES["danger-button-label"], theme);
+      if (!resting) {
+        failures.push(`${theme} danger-button-label: not measurable`);
+      } else if (toHex(resting.foreground.color) === toHex(expected)) {
+        failures.push(
+          `${theme} danger-button-label: resting foreground took the interaction `
+          + `reading role ${toHex(expected)}`,
+        );
+      }
+      expect(failures, `Danger interaction label on the wrong role:\n${failures.join("\n")}`)
+        .toEqual([]);
+    },
+  );
+
+  /* The login field error must read the same error role every other
+     `.v5-error-text` node reads, rather than the generic muted role that
+     `.v5-login p` used to win with. Checked against the role the stylesheet
+     resolves for the theme, not against a copied palette value. */
+  it.each(["light", "dark"])(
+    "reads the login field error %s paragraph from the error text role",
+    (theme) => {
+      const tokens = themeTokens(theme);
+      const expected = parseColor(resolveTokens("var(--v5-on-danger-bg)", tokens));
+      const muted = parseColor(resolveTokens("var(--v5-muted)", tokens));
+      const result = measure(REMAINING_SURFACES["login-field-error-text"], theme);
+      expect(result, `${theme} login field error is not measurable`).not.toBeNull();
+      expect(
+        toHex(result.foreground.color),
+        `${theme} login field error reads ${result.foreground.rule}`,
+      ).toBe(toHex(expected));
+      expect(toHex(result.foreground.color)).not.toBe(toHex(muted));
+      expect(result.ratio, `${theme} login field error ratio`).toBeGreaterThanOrEqual(
+        ENHANCED_FLOOR,
+      );
     },
   );
 

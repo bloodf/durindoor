@@ -413,7 +413,7 @@ describe("selected client-admission failures", () => {
   });
 
   it("counts batch HTTP operations while the real default executor consumes denied rows", async () => {
-    storage = await import("../../open-sse/services/localFilesBatches.js");
+    storage = await import("../../src/sse/services/localFilesBatches.js");
     const key = await keyWithPolicy({ allowedModels: ["minimax/MiniMax-M2.1"] });
     const headers = { authorization: `Bearer ${key.key}` };
     const form = new FormData();
@@ -732,7 +732,7 @@ describe("new Files/Batches auth producers", () => {
   });
 
   it("does not guess admission from foreign/missing 404, filtered lists or validation 400/415", async () => {
-    storage = await import("../../open-sse/services/localFilesBatches.js");
+    storage = await import("../../src/sse/services/localFilesBatches.js");
     const owner = await keyWithPolicy(), other = await keyWithPolicy();
     const file = await storage.uploadFile({ filename: "private.txt", bytes: "fixture", purpose: "batch" }, { ownerId: owner.id });
     const detail = await resourceRoutes[1].load();
@@ -757,7 +757,7 @@ describe("new Files/Batches auth producers", () => {
   });
 
   it("keeps pending Anthropic results 409 separate from local admission denial", async () => {
-    storage = await import("../../open-sse/services/localFilesBatches.js");
+    storage = await import("../../src/sse/services/localFilesBatches.js");
     const key = await keyWithPolicy();
     const headers = { authorization: `Bearer ${key.key}` };
     const entered = deferred(), release = deferred();
@@ -854,7 +854,7 @@ describe("new selected daily-token denial producers", () => {
   });
 
   it("keeps real default-executor daily 429 rows separate from successful batch HTTP operations", async () => {
-    storage = await import("../../open-sse/services/localFilesBatches.js");
+    storage = await import("../../src/sse/services/localFilesBatches.js");
     const key = await dailyKey();
     const headers = { authorization: `Bearer ${key.key}` };
     const form = new FormData();

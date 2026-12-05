@@ -47,7 +47,9 @@ vi.mock("@/lib/usageDb", () => ({ recordTokenSaverEvent: vi.fn() }));
 vi.mock("@/shared/models/buildModelsList.js", () => ({ buildModelsList: async ([kind]) => (fixture.settings.mediaRoutes?.[kind] || []).map((id) => ({ id, kind })) }));
 
 const { default: proxy } = await import("../../src/proxy.js");
-const { uploadFile, createOpenAIBatch, createAnthropicBatch, _waitForBatch, _resetBatches } = await import("open-sse/services/localFilesBatches.js");
+// Storage comes from the app adapter the v1 files/batches routes bind, so these
+// direct seed/reset calls share its DATA_DIR resolver and the core registry.
+const { uploadFile, createOpenAIBatch, createAnthropicBatch, _waitForBatch, _resetBatches } = await import("@/sse/services/localFilesBatches.js");
 const { makeDefaultExecutor } = await import("open-sse/handlers/localBatchExecutor.js");
 const { batchRuntime } = await import("@/sse/services/batchRuntime.js");
 const { createMediaJob, finishMediaJob } = await import("@/lib/db/repos/mediaJobsRepo.js");

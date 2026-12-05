@@ -36,7 +36,7 @@ import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { resolveTlsClientProxyUrl } from "./tlsClientProxy.js";
 import { carriesCredential } from "../executors/sendRequest.js";
 import { buildNativeTlsClientOptions } from "./tlsClientDownloadDir.js";
-import { isString } from "../utils/typeChecks.js";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -615,7 +615,7 @@ const tlsProxyOptionsStorage = new AsyncLocalStorage();
  */
 export function runWithTlsProxyOptions(proxyOptions, fn, runtime) {
   const supplied = runtime?.getDataDir;
-  if (supplied !== undefined && typeof supplied !== "function") {
+  if (supplied !== undefined && !isFunction(supplied)) {
     throw new TypeError("runWithTlsProxyOptions runtime.getDataDir must be a function");
   }
   const getDataDir = supplied ?? tlsProxyOptionsStorage.getStore()?.getDataDir;

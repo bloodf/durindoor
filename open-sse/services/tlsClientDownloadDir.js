@@ -1,5 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { isFunction, isString } from "../utils/typeChecks.js";
 
 const NATIVE_LIBRARY_PATH_ENV = "DURINDOOR_TLS_NATIVE_LIBRARY_PATH";
 
@@ -20,11 +21,11 @@ const NATIVE_LIBRARY_PATH_ENV = "DURINDOOR_TLS_NATIVE_LIBRARY_PATH";
  * @throws {TypeError} when the callback is missing or does not return a non-empty string.
  */
 export function resolveTlsClientDownloadDir({ getDataDir } = {}) {
-  if (typeof getDataDir !== "function") {
+  if (!isFunction(getDataDir)) {
     throw new TypeError("resolveTlsClientDownloadDir requires a synchronous getDataDir callback");
   }
   const dataDir = getDataDir();
-  if (typeof dataDir !== "string" || dataDir.length === 0) {
+  if (!isString(dataDir) || dataDir.length === 0) {
     throw new TypeError("getDataDir must synchronously return a non-empty directory path");
   }
   return join(dataDir, "tls-client", "bin");

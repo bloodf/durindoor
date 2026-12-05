@@ -213,7 +213,10 @@ const cases = [
   },
   {
     name: "nanogpt", provider: "nanogpt", aliases: [], adapter: nanoGptImageAdapter, staged: NANOGPT_IMAGE_MODELS,
-    registry: nanogptRegistry, kinds: ["llm", "embedding", "image"], imageConfig: false,
+    registry: nanogptRegistry, kinds: ["llm", "embedding", "image", "tts", "stt"], imageConfig: false,
+    // The audio units registered tts and stt on this same entry after the
+    // image batch ran; the image rows stay exactly the staged ones.
+    audio: { tts: ["tts-1-hd", "tts-1"], stt: ["whisper-1", "gpt-4o-transcription"] },
     registration: "../../open-sse/services/providerParity/native-nanogpt-image/registration.json",
     models: ["nanogpt/qwen-image", "nanogpt/hidream"],
     submit: "https://nano-gpt.com/api/v1/images/generations",
@@ -225,7 +228,8 @@ const cases = [
   },
   {
     name: "pollinations", provider: "pollinations", aliases: ["pol"], adapter: pollinationsImageAdapter, staged: POLLINATIONS_IMAGE_MODELS,
-    registry: pollinationsRegistry, kinds: ["llm", "image"], imageConfig: false,
+    registry: pollinationsRegistry, kinds: ["llm", "image", "tts", "stt"], imageConfig: false,
+    audio: { tts: ["default"], stt: ["whisper"] },
     registration: "../../open-sse/services/providerParity/native-pollinations-image/registration.json",
     models: ["pollinations/flux", "pol/gptimage"],
     submit: "https://gen.pollinations.ai/v1/images/generations",
@@ -323,6 +327,15 @@ describe("batch identity", () => {
     const imageRows = entry.models.filter((row) => row.kind === "image");
     expect(imageRows.map((row) => row.id)).toEqual(c.staged.map((row) => row.id));
     for (const row of c.staged) expect(imageRows.find((r) => r.id === row.id).name).toBe(row.name);
+    // The audio kinds this image batch does not own were registered on the same
+    // entry afterwards: the entry carries their own model rows and the gateway
+    // serves them, so the image rows above stay the only image rows.
+    if (c.audio) {
+      expect(entry.models.filter((row) => row.kind === "tts").map((row) => row.id)).toEqual(c.audio.tts);
+      expect(entry.models.filter((row) => row.kind === "stt").map((row) => row.id)).toEqual(c.audio.stt);
+      expect(mediaTransportSupport("tts", c.provider)).toBe("supported");
+      expect(mediaTransportSupport("stt", c.provider)).toBe("supported");
+    }
     // The canonical id and each alias reach the registered adapter.
     expect(IMAGE_ADAPTERS[c.provider].adapter).toBe(c.adapter);
     for (const alias of c.aliases) expect(getImageAdapter(alias)).toBe(c.adapter);

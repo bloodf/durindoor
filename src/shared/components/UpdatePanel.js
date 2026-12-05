@@ -15,6 +15,7 @@ import {
   isUpdaterStatusCurrent,
   isUpdaterSuccess,
 } from "@/shared/utils/updaterStatus";
+import { post } from "@/shared/utils/api";
 import { isBrowser } from "../utils/typeChecks.js";
 
 /**
@@ -154,7 +155,8 @@ export default function UpdatePanel({
             const probe = async () => {
               if (cancelledRef.current) return;
               try {
-                // Raw fetch: readiness is the status alone; the body is deliberately never read.
+                // Raw fetch: readiness is the status alone, and the shared `get` cannot skip a successful
+                // body, so it would read one and could stall or reject on it.
                 const ready = await fetch(`${origin || ""}/api/version`, { cache: "no-store" });
                 if (ready.ok) {
                   clearInterval(reloadRef.current);
@@ -258,9 +260,14 @@ export default function UpdatePanel({
       if (remaining <= 0) {
         clearInterval(countdownRef.current);
         countdownRef.current = null;
-        // Raw fire-and-forget POST: the server may exit before replying, so the reply body is
-        // never read and every rejection is ignored; the stopped surface does not wait on it.
-        fetch("/api/version/shutdown", { method: "POST" }).catch(() => {});
+        // Fire-and-forget over the shared client: the server may exit before replying, so no reply
+        // body is read on any status and every rejection is ignored; the stopped surface does not
+        // wait on it. The options keep the request bare: `{ method: "POST" }`, no headers or body.
+        post("/api/version/shutdown", undefined, {
+          defaultHeaders: false,
+          skipSuccessBody: true,
+          skipErrorBody: true,
+        }).catch(() => {});
         setIsDisconnected(true);
       }
     }, 1000);

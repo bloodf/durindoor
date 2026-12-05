@@ -37,7 +37,18 @@ vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: mocks.enforceApiKeyModelPolicy,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads
+// `refreshRuntime` at module scope, so a two-export stub broke collection
+// with `No "refreshRuntime" export is defined on the ... mock`. The partial
+// mock below preserves every real export (TOKEN_EXPIRY_BUFFER_MS,
+// refreshRuntime, runtimeOptions, ...) and stubs only the two entrypoints this
+// suite must not execute: the proactive refresh, which would reach the
+// network, and the durable credential write, which would touch localDb. The
+// real adapter is import-side-effect free — its app callbacks load lazily on
+// first use — so loading it here performs no credential or network access.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   checkAndRefreshToken: vi.fn(async (_provider, creds) => creds),
   updateProviderCredentials: vi.fn(),
 }));
@@ -190,6 +201,25 @@ describe("Vision Bridge (#6640) chat wiring", () => {
     expect(mocks.handleChatCore.mock.calls[0][0].body.model).toBe(NON_VISION);
     // No bridge policy check against the vision target.
     expect(mocks.enforceApiKeyModelPolicy).not.toHaveBeenCalledWith(expect.anything(), VISION, "test-key");
+  });
+
+  it("binds the app-owned refresh runtime into the chat core runtime", async () => {
+    const res = await handleChat(imageRequest(NON_VISION));
+
+    expect(res.status).toBe(200);
+    const { refreshRuntime } = await import("../../src/sse/services/tokenRefresh.js");
+    const runtime = mocks.handleChatCore.mock.calls[0][0].runtime;
+    // The chat core must receive the real, frozen app runtime. The refresh
+    // mock seam stubs the refresh entrypoints; it must not strip the app-owned
+    // Codex claim, xAI exchange and Antigravity lease callbacks that the
+    // dispatch executor-refresh fallback needs instead of failing closed.
+    expect(runtime.refreshRuntime).toBe(refreshRuntime);
+    expect(Object.isFrozen(runtime.refreshRuntime)).toBe(true);
+    expect(Object.keys(runtime.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken"
+    ]);
   });
   describe("tool-output images (#1090)", () => {
     function toolImageRequest() {

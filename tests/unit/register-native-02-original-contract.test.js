@@ -311,7 +311,11 @@ describe("registration identity", () => {
   });
 
   it("keeps fal-ai auth, image config and image models, and adds typed video and music rows", () => {
-    expect(falRegistry).toMatchObject({ id: "fal-ai", alias: "fal-ai", aliases: ["fal"], authType: "apikey", transport: null, serviceKinds: ["image", "video", "music"] });
+    // serviceKinds lists the kinds the fal-ai connection can serve today:
+    // image (original row), video and music (this batch), and realtime (the
+    // later fal-realtime registration wave, which reuses the same connection).
+    // The exact list is asserted so a new kind cannot be advertised silently.
+    expect(falRegistry).toMatchObject({ id: "fal-ai", alias: "fal-ai", aliases: ["fal"], authType: "apikey", transport: null, serviceKinds: ["image", "video", "music", "realtime"] });
     expect(falRegistry.imageConfig).toEqual({ baseUrl: QUEUE });
     expect(falRegistry.models.filter((row) => row.kind === "image").map((row) => row.id)).toEqual([
       "fal-ai/flux/schnell", "fal-ai/flux/dev", "fal-ai/flux-pro/v1.1", "fal-ai/flux-pro/v1.1-ultra", "fal-ai/recraft-v3", "fal-ai/ideogram/v2", "fal-ai/stable-diffusion-v35-large",

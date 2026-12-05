@@ -1,7 +1,40 @@
 // Command Code through chatCore: the outbound validation gate must accept the
 // { memory, config, params } envelope that openai-to-commandcode produces.
+import fs from "node:fs";
+import path from "node:path";
 import "../translator/registerAll.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Importing the app chat core resolves DATA_DIR at module scope
+// (src/lib/dataDir.js) and creates it when it is unset, which falls back to
+// the real ~/.9router. Claim a private HOME/DATA_DIR before any import runs,
+// so this fixture owns every path it can reach.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-commandcode-chatcore-private-"));
+  const home = path.join(root, "home");
+  const dataDir = path.join(root, "data");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  const hadHome = Object.hasOwn(process.env, "HOME");
+  const hadDataDir = Object.hasOwn(process.env, "DATA_DIR");
+  const previous = { HOME: process.env.HOME, DATA_DIR: process.env.DATA_DIR };
+  process.env.HOME = home;
+  process.env.DATA_DIR = dataDir;
+  return { root, home, dataDir, hadHome, hadDataDir, previous };
+});
+
+// Restore the inherited environment exactly and remove only this file's own
+// mkdtemp root. The inherited HOME/DATA_DIR/TMPDIR are never deleted.
+afterAll(() => {
+  if (isolated.hadHome) process.env.HOME = isolated.previous.HOME;
+  else delete process.env.HOME;
+  if (isolated.hadDataDir) process.env.DATA_DIR = isolated.previous.DATA_DIR;
+  else delete process.env.DATA_DIR;
+  fs.rmSync(isolated.root, { recursive: true, force: true });
+});
 
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -220,5 +253,17 @@ describe("Command Code outbound validation in chatCore", () => {
     expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
     expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
     expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+  });
+
+  // The fixture owns the data directory: the app modules resolve DATA_DIR at
+  // import time, so the private HOME/DATA_DIR has to be claimed before the
+  // first import. Pin it so a later import-order change cannot silently fall
+  // back to the real ~/.9router.
+  it("resolves the data directory inside this fixture's own private root", async () => {
+    const { DATA_DIR } = await import("../../src/lib/dataDir.js");
+
+    expect(DATA_DIR.startsWith(isolated.root + path.sep)).toBe(true);
+    expect(process.env.HOME).toBe(isolated.home);
+    expect(process.env.DATA_DIR).toBe(isolated.dataDir);
   });
 });

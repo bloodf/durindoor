@@ -131,16 +131,24 @@ describe("synthetic GLM demo router and released modal", () => {
 // is only named here and is never required as a runtime git object.
 //
 // The mutable side is the accepted current contract. The accepted public
-// baseline of the contract file is the state public main points at, and the
-// accepted current contract is the rewrite that followed it. Every accepted
-// step between the immutable original and the working tree is recorded here
-// as an explicit delta, so the current byte hash is only pinned once the
-// correspondence has been established instead of assumed.
+// baseline of the contract file is the state the accepted refactor commit
+// holds, and the accepted current contract is the rewrite that followed it.
+// Every accepted step between the immutable original and the working tree is
+// recorded here as an explicit delta, so the current byte hash is only pinned
+// once the correspondence has been established instead of assumed.
+//
+// The accepted current contract is adopted from public main itself (the #2901
+// merge), not from the local rewrite commit that first produced those bytes.
+// That rewrite commit is not an ancestor of public main and carries no tag,
+// so it survives only through a merged feature branch and a clone that never
+// fetched it cannot resolve it. The public merge carries the identical
+// contract blob, so the accepted bytes do not move while the anchor becomes
+// one every clone of the public repository reaches.
 const repoRoot = resolve(import.meta.dirname, "../..");
 const PUBLIC_ADOPTION_COMMIT = "fc0d7cdcdc61ca7cb8829eeb9a16755423e1e7af";
 const PASSKEY_ADOPTION_COMMIT = "73757cb4cbd9acfbfebb07c5af270428306f1c35";
 const ACCEPTED_REFACTOR_COMMIT = "704313b95b3251447c04c8221e61a95479e0d2a2";
-const ACCEPTED_CURRENT_COMMIT = "ed76cef21c40dde3978b265a1c72332a0a7fe1a6";
+const ACCEPTED_CURRENT_COMMIT = "7f5ee9fff266e4e63d9f0420a0cdd0f66f9134fc";
 const CONTRACT_PATH = "tests/unit/website-demo-contract.test.js";
 
 // The immutable original contract, the two accepted public states that
@@ -158,6 +166,17 @@ const PUBLIC_MAIN_REFS = [
   "refs/heads/main",
   "refs/remotes/origin/master",
   "refs/heads/master",
+];
+
+// The public main refs under the remote namespace. The accepted current
+// anchor is adopted from public main, so it must sit inside the history those
+// refs point at. A local branch tip is deliberately not listed here: a local
+// main that lags behind public main carries the older public states but not
+// the accepted current anchor, and requiring it would make the guard depend
+// on a local branch object the public repository does not require.
+const PUBLIC_ORIGIN_MAIN_REFS = [
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
 ];
 
 // The single import the accepted current contract adds over the accepted
@@ -225,6 +244,14 @@ const unsupportedRoutes = (text) => {
   const literal = text.match(/const unsupported = new Set\(\[([\s\S]*?)\]\);/);
   if (!literal) return [];
   return [...literal[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+};
+// The recorded enrollment routes a contract revision still excuses. The
+// accepted current contract must excuse none of them. This names every
+// offender instead of answering whether the whole list is absent, because a
+// set comparison over the whole list accepts a partial excusal.
+const excusedEnrollmentRoutes = (text) => {
+  const routes = unsupportedRoutes(text);
+  return RECORDED_ENROLLMENT_ROUTES.filter((route) => routes.includes(route));
 };
 // One named case of a contract revision, so a recorded predicate can be read
 // in the block that owns it.
@@ -327,7 +354,13 @@ describe("frozen5269 demo provenance", () => {
     // routes, the accepted current contract excuses none of them and demands
     // an explicit refusal that carries no credential material.
     expect(unsupportedRoutes(baselineText)).toEqual(expect.arrayContaining(RECORDED_ENROLLMENT_ROUTES));
-    expect(unsupportedRoutes(currentText)).toEqual(expect.not.arrayContaining(RECORDED_ENROLLMENT_ROUTES));
+    // Each recorded enrollment route is checked on its own. The inverse set
+    // comparison this replaces asked only whether the whole list was absent,
+    // so a contract that still excused a proper subset of them passed it.
+    for (const route of RECORDED_ENROLLMENT_ROUTES) {
+      expect(unsupportedRoutes(currentText), route).not.toContain(route);
+    }
+    expect(excusedEnrollmentRoutes(currentText)).toEqual([]);
     const refusal = caseBlock(currentText, "refuses the deliberately unsupported security management routes explicitly");
     expect(refusal, "the accepted current contract must demand an explicit refusal").not.toBeNull();
     expect(refusal).toContain(".toBe(501);");
@@ -340,5 +373,52 @@ describe("frozen5269 demo provenance", () => {
       expect(currentText, title).toContain(`it("${title}"`);
       expect(baselineText, title).not.toContain(`it("${title}"`);
     }
+  });
+
+  it("anchors the accepted current contract to the public main history a clone carries", () => {
+    // The accepted current anchor is a public main commit. It must be
+    // reachable, not merely present: the object has to sit inside the history
+    // this checkout carries, so no local or private branch object is needed to
+    // prove it.
+    expect(git(["cat-file", "-t", ACCEPTED_CURRENT_COMMIT]).trim()).toBe("commit");
+    expect(
+      isAncestor(ACCEPTED_CURRENT_COMMIT, "HEAD"),
+      `${ACCEPTED_CURRENT_COMMIT} must be an ancestor of HEAD`,
+    ).toBe(true);
+
+    const originMainRefs = PUBLIC_ORIGIN_MAIN_REFS.filter((ref) => hasCommit(ref));
+    expect(originMainRefs.length, "no public origin main ref is resolvable in this checkout").toBeGreaterThan(0);
+    for (const ref of originMainRefs) {
+      expect(
+        isAncestor(ACCEPTED_CURRENT_COMMIT, ref),
+        `${ACCEPTED_CURRENT_COMMIT} must be an ancestor of ${ref}`,
+      ).toBe(true);
+    }
+
+    // The reachable anchor carries the accepted current contract bytes, so the
+    // public history pin and the working tree pin are the same bytes and the
+    // adoption moved the anchor without moving the contract.
+    expect(gitBlobId(`${ACCEPTED_CURRENT_COMMIT}:${CONTRACT_PATH}`)).toBe(CURRENT_CONTRACT_BLOB);
+    expect(blobHash(gitBlobBytes(`${ACCEPTED_CURRENT_COMMIT}:${CONTRACT_PATH}`))).toBe(CURRENT_CONTRACT_BLOB);
+  });
+
+  it("rejects a contract that still excuses even one recorded enrollment route", () => {
+    // A proper subset of the forbidden routes must not satisfy the guard.
+    const currentText = readFileSync(new NodeURL("./website-demo-contract.test.js", import.meta.url)).toString("utf8");
+    const forbidden = RECORDED_ENROLLMENT_ROUTES[0];
+    const partialText = currentText.replace(
+      "const unsupported = new Set([",
+      `const unsupported = new Set([\n  "${forbidden}",`,
+    );
+    expect(partialText, "the partial contract must differ from the accepted one").not.toBe(currentText);
+    expect(unsupportedRoutes(partialText)).toEqual(expect.arrayContaining([forbidden]));
+
+    // The defect this replaces: the inverse set comparison asked only whether
+    // the whole forbidden list was absent, so this proper subset passed it.
+    expect(unsupportedRoutes(partialText)).toEqual(expect.not.arrayContaining(RECORDED_ENROLLMENT_ROUTES));
+
+    // The per-route guard names the offending route instead of accepting it.
+    expect(excusedEnrollmentRoutes(partialText)).toEqual([forbidden]);
+    expect(unsupportedRoutes(partialText)).toContain(forbidden);
   });
 });

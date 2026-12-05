@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exchangeTokens, generateAuthData, requestDeviceCode } from "../../src/lib/oauth/providers.js";
 import { refreshTokenByProvider } from "../../open-sse/services/tokenRefresh.js";
 import { applyClineTaskIdentity } from "../../src/lib/oauth/providerParity/cline/headers.js";
@@ -207,6 +207,18 @@ vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: usageMocks.saveRequestUsage,
   saveUsageStats: usageMocks.saveUsageStats
 }));
+
+// The session map and the pending set are the live bookkeeping the mock writes
+// into, so both are emptied before every case: a case can no longer read a
+// session or a pending slot that an earlier case left behind. They are cleared
+// in place — the mock implementation closes over these exact collections, so
+// replacing them would split the fixture in two — and the recorded call history
+// goes with them, leaving each case with only its own tracking calls.
+beforeEach(() => {
+  usageMocks.sessions.clear();
+  usageMocks.pending.clear();
+  vi.clearAllMocks();
+});
 
 const CHAT_URL = "https://api.cline.bot/api/v1/chat/completions";
 const PROXY_A = "http://proxy-a.invalid:8080";
@@ -426,7 +438,9 @@ describe("request and stream translation through chatCore", () => {
   // The live dashboard session of the request that just ran. The core closes it
   // exactly once — "done" for a served turn, "error" for a failed one — and
   // releases the pending slot it took on admission, so the dashboard keeps
-  // neither a finished request in flight nor a stale session.
+  // neither a finished request in flight nor a stale session. The fixture
+  // collections are emptied before every case, so this reads the session of this
+  // case alone and stays undefined when the case opened no session at all.
   const liveSession = () => [...usageMocks.sessions.values()].at(-1);
 
   it("translates an Anthropic Messages client to the forced-stream OpenAI wire and back to a JSON message", async () => {
@@ -472,6 +486,16 @@ describe("request and stream translation through chatCore", () => {
     expect(text).toContain("event: message_stop");
     expect(text).not.toContain("[DONE]");
     expect(upstream.mock.calls.filter(([url]) => String(url) === CHAT_URL)).toHaveLength(1);
+    // The case owns its tracking entry: it admitted exactly one request and
+    // closed that same entry. The fixture starts empty, so the session read
+    // below is this run's own — not one an earlier case left behind.
+    const admitted = usageMocks.trackPendingRequest.mock.calls.filter(([, , , started]) => started === true);
+    expect(admitted).toHaveLength(1);
+    const requestId = admitted[0][5].requestId;
+    expect(requestId).toBeTruthy();
+    expect([...usageMocks.sessions.keys()]).toEqual([requestId]);
+    expect(usageMocks.sessions.get(requestId)).toBe("done");
+    expect(usageMocks.finishActiveSession).toHaveBeenCalledWith(expect.objectContaining({ requestId, status: "done" }));
     expect(usageMocks.pending.size).toBe(0);
     expect(liveSession()).toBe("done");
   });

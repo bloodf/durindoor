@@ -21,16 +21,23 @@ import {
 // Normalize static prefixes and the known terminal leaves after file/batch IDs.
 // Dynamic IDs and catch-all tails must reach Next in their original encoding.
 // Model capabilities uses the same guard as the models route before normalization.
+// Every static route prefix under src/app/api/v1 must be listed here: an omitted
+// prefix leaves its percent-encoded spelling unrewritten, so the alias never
+// reaches the real route. Keep longer prefixes ahead of any prefix they extend
+// (models/capabilities before models), because the first full match wins.
+// The fal job queue (fal/run, fal/jobs/[id], fal/realtime), images/upscale and
+// ocr were missing from this list and are restored below.
 const API_STATIC_PATHS = [
   "chat/completions", "chatgpt-web/image", "responses/compact", "responses",
   "messages/count_tokens", "messages/batches", "messages", "files", "batches",
   "audio/music", "audio/speech", "audio/transcriptions", "audio/translations", "audio/voices",
-  "images/edits", "images/generations", "music/generations", "video/generations", "videos",
+  "images/edits", "images/generations", "images/upscale", "music/generations", "video/generations", "videos",
+  "fal/jobs", "fal/realtime", "fal/run",
   "realtime/translations/client_secrets", "realtime/auth", "realtime/client_secrets",
   "realtime/native", "realtime/transcription_sessions", "live/sessions",
   "models/capabilities", "models/info", "models", "native", "web/fetch", "search", "systemone", "rerank",
   "moderations", "completions", "embeddings", "provider-plugin-manifest", "api/chat",
-  "alpha/search", "me/sessions", "session-captures",
+  "alpha/search", "me/sessions", "session-captures", "ocr",
 ].map((path) => path.split("/"));
 
 // Static prefixes under /api/v1beta.

@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import "./registerAll.js";
 import { translateRequest, translateResponse } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
@@ -9,6 +12,29 @@ import {
   storeGeminiThoughtSignature,
   _pruneForTests,
 } from "../../open-sse/services/geminiThoughtSignatureStore.js";
+
+// SQLite now reaches the shared store only through the app-injected port
+// (#2314): with no port installed the store is RAM-only and every persisted
+// read finds nothing. These cases assert persisted-cache semantics, so they
+// must bind the real app adapter. Opening the adapter before the first capture
+// makes the store's writes and prune land in SQLite synchronously, exactly as
+// they do in a running gateway — a still-pending write would otherwise outlive
+// the prune and mask an evicted row.
+const originalDataDir = process.env.DATA_DIR;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-thought-signature-"));
+process.env.DATA_DIR = dataDir;
+afterAll(() => {
+  if (originalDataDir === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = originalDataDir;
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+beforeAll(async () => {
+  const { installAppThoughtSignaturePersistence } = await import("../../src/sse/services/thoughtSignaturePersistence.js");
+  const driver = await import("../../src/lib/db/driver.js");
+  installAppThoughtSignaturePersistence();
+  await driver.getAdapter();
+});
 
 const signature = "EhAKDmNhY2hlZC1zaWduYXR1cmU=";
 function geminiToolCall(id, name, thoughtSignature = undefined) {

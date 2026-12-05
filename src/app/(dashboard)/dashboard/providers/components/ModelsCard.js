@@ -480,7 +480,7 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
       }));
 
       // Stays on raw fetch: success is an SSE stream, and api.post would consume it as JSON.
-      // The JSON error read below belongs to the same response.
+      // The JSON error read below belongs to the same stream response: only non-OK replies are JSON.
       const res = await fetch("/api/models/test/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

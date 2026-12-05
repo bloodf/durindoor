@@ -53,10 +53,13 @@ function parseLine(line) {
 
 /**
  * NoTrack's final-line rule, shared by both reply shapes: the upstream's last
- * event often arrives without its terminating newline, and a complete event is
- * delivered like any other — dropping it truncated the answer. A tail that is
- * not a complete event is neither delivered nor ignored: it refuses the body,
- * so an upstream that was cut off never reports a clean success.
+ * event often arrives without its terminating newline, and a complete data
+ * event at EOF is delivered like any other — dropping it truncated the answer.
+ * A final data line that is truncated, malformed, or not a JSON object is
+ * neither delivered nor ignored: it refuses the body, so no success is reported
+ * for it. This does not detect every cut-off body: a body cut exactly after a
+ * complete event, with no terminal frame, is indistinguishable from a finished
+ * one and is accepted.
  */
 
 /**
@@ -213,10 +216,11 @@ export class NotrackWebExecutor extends WebSessionExecutor {
   }
 
   /**
-   * OpenAI chunks for the text already read and the rest of `lines`. Only a
-   * body that ends cleanly gets `finish_reason: "stop"` and `[DONE]`; a later
-   * unusable frame, error frame, body failure or deadline errors the stream
-   * with no success terminal. Cancelling the reply cancels the upstream body.
+   * OpenAI chunks for the text already read and the rest of `lines`. A body
+   * that reaches EOF with every frame parsed gets `finish_reason: "stop"` and
+   * `[DONE]`; a later malformed or truncated frame, error frame, body failure or
+   * deadline errors the stream with no success terminal. Cancelling the reply
+   * cancels the upstream body.
    */
   stream(lines, firstText, model, local) {
     // Abort ends a pending read; return() ends a reader parked at a yield. Either way the body is cancelled.

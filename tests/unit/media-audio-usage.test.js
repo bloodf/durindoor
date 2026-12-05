@@ -14,15 +14,22 @@ vi.mock("@/lib/localDb", async () => {
     getSettings: async () => ({}),
     getApiKeyByKey: async () => null,
     getComboForModel: async () => null,
+    // The app-bound combo routing policy reads persisted combos through this.
+    getComboByName: async () => null,
   };
 });
-vi.mock("@/sse/services/auth.js", () => ({
-  resolveClientApiKey: async () => ({ apiKey: state.key, auth: { ok: true, apiKeyId: state.key ? "audio-key-id" : null } }),
-  hasValidCliToken: async () => false,
-  getNoAuthProviderCredentials: vi.fn(async () => ({ connectionId: null })),
-  getProviderCredentialsWithQuotaPreflight: vi.fn(async (_provider, excluded) => ({ apiKey: "provider-secret", connectionId: excluded.size ? "account-b" : "account-a" })),
-  markAccountUnavailable: vi.fn(async (_id, status) => ({ shouldFallback: status === 429 })),
-}));
+vi.mock("@/sse/services/auth.js", async () => {
+  const { captureRequestBillingEpoch } = await import("@/sse/utils/requestCorrelation.js");
+  return {
+    // Admission stamps the billing epoch once, before credential reads; the
+    // speech route fences every later account/voice decision against it.
+    resolveClientApiKey: async (request) => ({ apiKey: state.key, auth: { ok: true, apiKeyId: state.key ? "audio-key-id" : null, billingEpoch: await captureRequestBillingEpoch(request) } }),
+    hasValidCliToken: async () => false,
+    getNoAuthProviderCredentials: vi.fn(async () => ({ connectionId: null })),
+    getProviderCredentialsWithQuotaPreflight: vi.fn(async (_provider, excluded) => ({ apiKey: "provider-secret", connectionId: excluded.size ? "account-b" : "account-a" })),
+    markAccountUnavailable: vi.fn(async (_id, status) => ({ shouldFallback: status === 429 })),
+  };
+});
 vi.mock("@/sse/services/model.js", () => ({
   getModelInfo: async (value) => { const [provider, ...model] = value.split("/"); return { provider, model: model.join("/") }; },
   getComboModels: async () => state.combo,
@@ -82,6 +89,13 @@ afterAll(() => {
   if (originalAdapterState === undefined) delete global._dbAdapter; else global._dbAdapter = originalAdapterState;
 });
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+// The speech route authorizes MiniMax voices before the billable dispatch: an
+// unrecorded voice is admitted only when the selected account's system catalog
+// lists it, so the catalog read answers first and the speech response follows.
+const MINIMAX_VOICE_CATALOG = "https://api.minimax.io/v1/get_voice";
+const minimaxSpeech = (speech) => async (url) => String(url) === MINIMAX_VOICE_CATALOG
+  ? json({ base_resp: { status_code: 0 }, system_voice: [{ voice_id: "English_expressive_narrator" }] })
+  : speech();
 function sttRequest(model = "openai/whisper-1", kind = "transcriptions") {
   const body = new FormData();
   if (model) body.set("model", model);
@@ -365,7 +379,7 @@ describe("audio handlers commit normalized native usage", () => {
 
   it.each([true, false])("records only completed streams after EOF, not headers: terminal=%s", async (terminal) => {
     const wire = `data: ${JSON.stringify({ data: { status: terminal ? 2 : 1, audio: "00ff0180" }, extra_info: { audio_length: 1250, usage_characters: 6 }, trace_id: "stream-receipt" })}\n\n`;
-    fetch.mockResolvedValue(new Response(wire, { headers: { "content-type": "text/event-stream" } }));
+    fetch.mockImplementation(minimaxSpeech(() => new Response(wire, { headers: { "content-type": "text/event-stream" } })));
     const response = await handleTts(ttsRequest("minimax/speech-2.8-hd/English_expressive_narrator", "hello 🌍", { stream: true }));
     expect(response.bodyUsed).toBe(false);
     expect(response.headers.get("content-type")).toBe("text/event-stream");
@@ -383,7 +397,7 @@ describe("audio handlers commit normalized native usage", () => {
   it.each(["consumer", "request"])("does not bill streams aborted by %s", async (source) => {
     const cancel = vi.fn();
     const controller = new AbortController();
-    fetch.mockResolvedValue(new Response(new ReadableStream({ cancel }, { highWaterMark: 0 })));
+    fetch.mockImplementation(minimaxSpeech(() => new Response(new ReadableStream({ cancel }, { highWaterMark: 0 }))));
     const response = await handleTts(ttsRequest("minimax/speech-2.8-hd/English_expressive_narrator", "hello", { stream: true }, controller.signal));
     if (source === "consumer") await response.body.cancel("client left");
     else {
@@ -395,7 +409,7 @@ describe("audio handlers commit normalized native usage", () => {
   });
 
   it("propagates upstream stream errors without successful usage", async () => {
-    fetch.mockResolvedValue(new Response(new ReadableStream({ pull(controller) { controller.error(new Error("transport failed")); } }, { highWaterMark: 0 })));
+    fetch.mockImplementation(minimaxSpeech(() => new Response(new ReadableStream({ pull(controller) { controller.error(new Error("transport failed")); } }, { highWaterMark: 0 }))));
     const response = await handleTts(ttsRequest("minimax/speech-2.8-hd/English_expressive_narrator", "hello", { stream: true }));
     await expect(response.arrayBuffer()).rejects.toThrow("transport failed");
     expect(rows()).toEqual([]);
@@ -403,7 +417,7 @@ describe("audio handlers commit normalized native usage", () => {
 
   it("fails stream consumption when final accounting cannot commit", async () => {
     state.ledgerFailure = true;
-    fetch.mockResolvedValue(new Response('data: {"data":{"status":2,"audio":"0102"}}\n\n'));
+    fetch.mockImplementation(minimaxSpeech(() => new Response('data: {"data":{"status":2,"audio":"0102"}}\n\n')));
     const response = await handleTts(ttsRequest("minimax/speech-2.8-hd/English_expressive_narrator", "hello", { stream: true }));
     expect(rows()).toEqual([]);
     await expect(response.arrayBuffer()).rejects.toThrow("ledger unavailable");

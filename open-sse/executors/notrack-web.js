@@ -52,15 +52,22 @@ function parseLine(line) {
 }
 
 /**
- * The terminated lines of a streamed body. Each read waits at most `idleMs`,
- * then fails with a 504 NotrackBodyError; the signal stops a pending read at
- * once. A body that ends or fails early is cancelled without waiting on the
- * provider. One incremental decoder serves the whole body, so a codepoint or
- * line split across reads is joined before parsing. At EOF the decoder is
- * flushed and a final line without a newline is still yielded; the caller runs
- * it through parseLine like any other, so a complete event is kept while a
- * truncated or malformed tail is refused. A line longer than
- * MAX_PROVIDER_BODY_BYTES is refused.
+ * NoTrack's final-line rule, shared by both reply shapes: the upstream's last
+ * event often arrives without its terminating newline, and a complete event is
+ * delivered like any other — dropping it truncated the answer. A tail that is
+ * not a complete event is neither delivered nor ignored: it refuses the body,
+ * so an upstream that was cut off never reports a clean success.
+ */
+
+/**
+ * The lines of a streamed body. Each read waits at most `idleMs`, then fails
+ * with a 504 NotrackBodyError; the signal stops a pending read at once. A body
+ * that ends or fails early is cancelled without waiting on the provider. One
+ * incremental decoder serves the whole body, so a codepoint or line split
+ * across reads is joined before parsing. At EOF the decoder is flushed and a
+ * final line without a newline is still yielded; the caller runs it through
+ * parseLine like any other, so the shared final-line rule holds here as well.
+ * A line longer than MAX_PROVIDER_BODY_BYTES is refused.
  */
 async function* bodyLines(body, signal, idleMs = PROVIDER_BODY_TIMEOUT_MS) {
   const reader = body.getReader();
@@ -178,8 +185,9 @@ export class NotrackWebExecutor extends WebSessionExecutor {
   /**
    * The text of a buffered reply, read within PROVIDER_BODY_TIMEOUT_MS and
    * MAX_PROVIDER_BODY_BYTES. `delta` chunks are joined; a `message` frame is
-   * used only when no delta arrived. A final line without a newline is parsed
-   * like the others: a complete event counts, a truncated or malformed one
+   * used only when no delta arrived. The shared final-line rule applies here
+   * as in the streamed shape: a final line without a newline is parsed like the
+   * others, so a complete event counts and a truncated or malformed one
    * refuses the body. A body without any text frame, or with an unusable or
    * error frame, throws a NotrackBodyError.
    */

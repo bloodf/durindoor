@@ -106,7 +106,14 @@ describe("passkey migration 40", () => {
       policy TEXT, expiresAt TEXT, isAdmin INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL
     )`);
     db.run(`INSERT INTO apiKeys(id, key, createdAt) VALUES(?, ?, ?)`, ["k1", "opaque-key-secret", "2020-01-01T00:00:00.000Z"]);
+    // A version 39 SQLite database never ran 019 (the PG-only cutover log)
+    // and 029 is registered in neither engine, so neither version appears in
+    // the recorded applied set written below.
     const applied = MIGRATIONS.filter((migration) => migration.version < 40).map((migration) => migration.version);
+    expect(applied).not.toContain(19);
+    expect(applied).not.toContain(29);
+    expect(MIGRATIONS.map((migration) => migration.version)).not.toContain(19);
+    expect(PG_MIGRATIONS.map((migration) => migration.version)).toContain(19);
     db.run(`INSERT INTO _meta(key, value) VALUES('schemaVersion', '39')`);
     db.run(`INSERT INTO _meta(key, value) VALUES('appliedMigrations', ?)`, [JSON.stringify(applied)]);
 
@@ -114,16 +121,25 @@ describe("passkey migration 40", () => {
     expect(PG_MIGRATIONS.map((migration) => migration.version).filter((version) => version === 40)).toEqual([40]);
     expect(MIGRATIONS.find((migration) => migration.version === 39)?.name).toBe("combo-custom-prompt");
     expect(PG_MIGRATIONS.find((migration) => migration.version === 39)?.name).toBe("combo-custom-prompt");
-    expect(latestVersion()).toBe(40);
-    expect(pgLatestVersion()).toBe(40);
+    // The Entra binding migration 041 follows the passkey migration 040.
+    expect(MIGRATIONS.map((migration) => migration.version).filter((version) => version === 41)).toEqual([41]);
+    expect(PG_MIGRATIONS.map((migration) => migration.version).filter((version) => version === 41)).toEqual([41]);
+    expect(MIGRATIONS.find((migration) => migration.version === 41)?.name).toBe("entra-principals");
+    expect(PG_MIGRATIONS.find((migration) => migration.version === 41)?.name).toBe("entra-principals");
+    expect(latestVersion()).toBe(41);
+    expect(pgLatestVersion()).toBe(41);
 
+    // A version 39 database is two migrations behind: 040 (passkeys) and 041
+    // (Entra principal bindings) both run, and the chain is then idempotent.
     const first = applyVersionedMigrations(db, MIGRATIONS);
-    expect(first).toMatchObject({ applied: 1, to: 40 });
+    expect(first).toMatchObject({ applied: 2, from: 39, to: 41 });
     const second = applyVersionedMigrations(db, MIGRATIONS);
     expect(second.applied).toBe(0);
     expect(db.get(`SELECT key FROM apiKeys WHERE id = ?`, ["k1"]).key).toBe("opaque-key-secret");
     const tables = db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('passkeys', 'passkeySessionRevocations')`).map((row) => row.name).sort();
     expect(tables).toEqual(["passkeySessionRevocations", "passkeys"]);
+    // Migration 041 adds the Entra binding table alongside the passkey tables.
+    expect(db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'entraPrincipals'`).map((row) => row.name)).toEqual(["entraPrincipals"]);
     db.close();
   });
 

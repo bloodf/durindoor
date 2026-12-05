@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   parseRetryFromErrorMessage: vi.fn(),
   handleStreamingResponse: vi.fn(),
+  refreshWithRetry: vi.fn(),
 }));
 
 vi.mock("../../open-sse/executors/index.js", () => ({
@@ -51,8 +52,26 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
-  refreshWithRetry: vi.fn(),
+// The core token-refresh module is mocked partially.
+//
+// The app adapter (src/sse/services/tokenRefresh.js) binds the core export
+// shape at module scope — TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs and the
+// provider refresh functions — and the chat-core app binding
+// (src/sse/services/chatCoreRuntime.js) imports that adapter for its frozen
+// `refreshRuntime`. A bare factory mock left those bindings undefined, so the
+// whole file failed during collection with `No "TOKEN_EXPIRY_BUFFER_MS" export
+// is defined on the ... mock` and none of the cases below ran.
+//
+// Keep the real export shape so the constants, the lead-time helper and the
+// error classifiers stay the real ones the app adapter re-exports, and close
+// only the retry wrapper: it is the one binding that could reach a provider
+// token endpoint. The app adapter itself is not mocked, so its frozen
+// `refreshRuntime` keeps the real app callbacks bound to the chat core; the
+// mocked executor accepts the refresh boundary instead, so those callbacks
+// stay offline.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
 }));
 
 vi.mock("../../open-sse/providers/capabilities.js", async (importOriginal) => ({
@@ -96,7 +115,7 @@ vi.mock("@/lib/usageDb.js", () => ({
   finishActiveSession: vi.fn(),
 }));
 
-const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+const { handleAppChatCore: handleChatCore, chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 const { validateOutboundPayload } = await import("../../open-sse/translator/validate.js");
 const { FORMATS } = await import("../../open-sse/translator/formats.js");
 const { HTTP_STATUS } = await import("../../open-sse/config/runtimeConfig.js");
@@ -171,5 +190,35 @@ describe("Command Code outbound validation in chatCore", () => {
   it("still rejects an envelope with no params.messages", () => {
     expect(validateOutboundPayload(FORMATS.COMMANDCODE, { params: { model: "m", messages: [] } })).toMatchObject({ ok: false });
     expect(validateOutboundPayload(FORMATS.COMMANDCODE, { messages: [{ role: "user", content: "x" }] })).toMatchObject({ ok: false });
+  });
+
+  // Regression for the faithful boundary this suite depends on. The core
+  // token-refresh module is mocked partially, so the real constants, the real
+  // lead-time helper and the real error classifiers must survive the mock and
+  // keep flowing into the app adapter's re-exports. A future re-narrowing of
+  // that mock to a bare factory would break collection of this whole file
+  // again, so pin the shape that is actually required.
+  it("keeps the real refresh export shape behind the single closed seam", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    // Real constants and real helpers, not placeholders.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.isUnrecoverableRefreshError({ error: "unrecoverable_refresh_error" })).toBe(true);
+    expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+    expect(vi.isMockFunction(coreRefresh.getRefreshLeadMs)).toBe(false);
+
+    // Exactly one seam is closed: the retry wrapper that could reach a
+    // provider token endpoint.
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+    expect(vi.isMockFunction(coreRefresh.refreshWithRetry)).toBe(true);
+
+    // The app adapter is not mocked, so the chat core still binds the real
+    // frozen runtime and the app-owned callbacks stay reachable.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
   });
 });

@@ -1,4 +1,4 @@
-// fal.ai ACE-Step music generation, staged and unregistered. Closed mocks only:
+// fal.ai ACE-Step music generation, registered. Closed mocks only:
 // every request is answered below, an unexpected request fails the test, and
 // every credential is synthetic. Passing here says nothing about the live service.
 import { readFileSync } from "node:fs";
@@ -113,8 +113,8 @@ afterEach(() => {
 });
 
 // Isolated registration block: the only assertions that depend on the adapter
-// being registered (positive registry identity checks). Every other block holds
-// staged and registered alike.
+// being registered (positive registry identity checks). Every other block pins
+// the request, response and refusal contract that staged and registered share.
 describe("canonical registration (isolated)", () => {
   it("dispatches canonical and alias native music separately from cookie adapters", async () => {
     expect(MUSIC_ADAPTERS["fal-ai"]).toBeUndefined();
@@ -170,7 +170,10 @@ describe("metadata", () => {
 
   it("registration.json matches the exported metadata and the pinned source entry", () => {
     const reg = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-fal-ai-music/registration.json", import.meta.url), "utf8"));
-    expect(reg.status).toBe("staged-unregistered");
+    // The music adapter is registered, not staged: register-native-02 shipped
+    // the fal-ai music row, so the contract file records "registered". The
+    // pinned source entry and the exported metadata below are unchanged.
+    expect(reg.status).toBe("registered");
     expect(reg.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
     expect(reg.source.registryEntry).toEqual({ id: "fal-ai", baseUrl: "https://queue.fal.run", authType: "apikey", authHeader: "key", format: "fal-ai-music" });
     expect(reg.provider.canonicalId).toBe(FAL_MUSIC_PROVIDER_ID);

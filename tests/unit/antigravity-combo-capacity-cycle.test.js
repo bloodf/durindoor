@@ -17,6 +17,14 @@ const mocks = vi.hoisted(() => ({
   handleChatCore: vi.fn(),
 }));
 
+// The real app token-refresh adapter is captured here so the mock seam below
+// can prove it kept the untouched module instead of a stand-in.
+const refreshMocks = vi.hoisted(() => ({
+  actual: null,
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(),
+}));
+
 vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
   getComboForModel: mocks.getComboForModel,
@@ -58,10 +66,27 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   hasValidCliToken: mocks.hasValidCliToken,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
-  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
-  updateProviderCredentials: vi.fn(),
-}));
+// The app token-refresh adapter keeps its real public surface. The chat-core
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads
+// `refreshRuntime` at module scope, so a two-export whole-module stub broke
+// collection with `No "refreshRuntime" export is defined on the ... mock`
+// before a single assertion ran. The partial mock below preserves every real
+// export (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and
+// stubs only the two entrypoints this suite must not execute: the proactive
+// refresh, which would reach the provider token endpoint, and the durable
+// credential write, which would touch localDb. The real adapter is
+// import-side-effect free — its app callbacks load lazily on first use — so
+// loading it here performs no credential or network access, and the frozen
+// adapter identity the runtime binds stays the authoritative one.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  refreshMocks.actual = actual;
+  return {
+    ...actual,
+    checkAndRefreshToken: refreshMocks.checkAndRefreshToken,
+    updateProviderCredentials: refreshMocks.updateProviderCredentials,
+  };
+});
 
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
@@ -193,5 +218,72 @@ describe("Antigravity combo capacity cycling", () => {
         modelInfo: expect.objectContaining({ provider: "kiro" }),
       }),
     );
+
+    // The core dispatch carries the credential object the core derives its
+    // egress proxy contract from (buildChatProxyOptions in
+    // open-sse/handlers/chatCore.js), so the mandatory proxy context is
+    // asserted exactly per attempt — never as "any object". The sweep
+    // restarts with ag-1 after ag-2 reported capacity, so the third attempt
+    // is ag-1 again with the second sweep's credential name.
+    expect(mocks.handleChatCore.mock.calls.map(([options]) => options.credentials)).toEqual([
+      { connectionId: "ag-1", connectionName: "AG 1 sweep 1" },
+      { connectionId: "ag-2", connectionName: "AG 2" },
+      { connectionId: "ag-1", connectionName: "AG 1 sweep 2" },
+    ]);
+    for (const [options] of mocks.handleChatCore.mock.calls) {
+      expect(options.modelInfo).toEqual({ provider: "antigravity", model: "claude-opus-4-6-thinking" });
+      expect(options.connectionId).toBe(options.credentials.connectionId);
+    }
+
+    // Offline: this sweep neither reached a provider token endpoint nor wrote
+    // credentials, so the two stubbed entrypoints stayed uncalled.
+    expect(refreshMocks.checkAndRefreshToken).not.toHaveBeenCalled();
+    expect(refreshMocks.updateProviderCredentials).not.toHaveBeenCalled();
   }, 10000);
+
+  // Regression for the checkpoint 8e8 failure: the whole-module token-refresh
+  // stub dropped `refreshRuntime`, so the chat-core runtime binding threw
+  // `No "refreshRuntime" export is defined on the ... mock` while the module
+  // graph was still loading and no assertion of this file could run. The seam
+  // must stay a partial mock that keeps the real adapter surface.
+  it("keeps the real frozen refreshRuntime binding the chat-core runtime reads", async () => {
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    // The partial mock must have loaded the untouched adapter: the seam below
+    // is only meaningful when it compares against the real module.
+    expect(refreshMocks.actual, "the partial mock must capture the real adapter module").not.toBeNull();
+
+    // The mocked adapter still exposes the real export shape. A stub that
+    // dropped a named export broke collection at the chat-core binding.
+    expect(appRefresh.refreshRuntime).toBe(refreshMocks.actual.refreshRuntime);
+    expect(appRefresh.runtimeOptions).toBe(refreshMocks.actual.runtimeOptions);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(refreshMocks.actual.TOKEN_EXPIRY_BUFFER_MS);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+
+    // The runtime is the frozen three-port app contract, not a stand-in: the
+    // app callbacks (Codex claim, Antigravity lease, xAI exchange) stay real
+    // and bound, and they load lazily so nothing reaches a provider here.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(Object.keys(appRefresh.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const [name, port] of Object.entries(appRefresh.refreshRuntime)) {
+      expect(typeof port, `refreshRuntime.${name} must stay callable`).toBe("function");
+      expect(vi.isMockFunction(port), `refreshRuntime.${name} must stay the real adapter port`).toBe(false);
+    }
+
+    // Identity: the chat core binds that exact object, and the adapter's own
+    // runtime options carry it too, so both app callers share one authority.
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+    expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
+
+    // Only the two entrypoints this suite must not execute are test doubles —
+    // the proactive refresh (provider token endpoint) and the durable
+    // credential write (localDb).
+    expect(appRefresh.checkAndRefreshToken).toBe(refreshMocks.checkAndRefreshToken);
+    expect(appRefresh.updateProviderCredentials).toBe(refreshMocks.updateProviderCredentials);
+  });
 });

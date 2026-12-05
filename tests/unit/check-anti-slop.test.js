@@ -2,7 +2,7 @@
  * Unit tests for the anti-slop gate runner (clean-tree mode, no baseline).
  */
 import { describe, expect, it } from "vitest";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,6 +84,64 @@ describe("check-anti-slop", () => {
       expect(() => runOxlint({ root, sources: [] })).toThrow(/non-empty array/);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a source whose symlink target escapes the root", () => {
+    // Owned fixture: the root, the outside tree and both symlinks live under
+    // one private temp dir that this test removes again.
+    const base = mkdtempSync(path.join(os.tmpdir(), "anti-slop-escape-"));
+    try {
+      const root = path.join(base, "root");
+      const outsideDir = path.join(base, "outside");
+      mkdirSync(path.join(root, "src"), { recursive: true });
+      mkdirSync(path.join(root, "tools/oxlint/anti-slop"), { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+      copyFileSync(path.join(ROOT, ".oxlintrc.json"), path.join(root, ".oxlintrc.json"));
+      copyFileSync(path.join(ROOT, "tools/oxlint/anti-slop/index.bundle.js"), path.join(root, "tools/oxlint/anti-slop/index.bundle.js"));
+
+      const outsideFile = path.join(outsideDir, "outside.js");
+      writeFileSync(outsideFile, "export const outside = typeof value;\n");
+      // Both lexical paths stay inside the root: the file symlink points at a
+      // sibling outside file, and the directory symlink points at a directory
+      // outside the root.
+      symlinkSync(outsideFile, path.join(root, "src", "inside.js"));
+      symlinkSync(outsideDir, path.join(root, "linkdir"));
+
+      expect(() => runOxlint({ root, sources: ["src/inside.js"] })).toThrow(
+        /resolves outside root through a symlink/,
+      );
+      expect(() => runOxlint({ root, sources: ["linkdir/outside.js"] })).toThrow(
+        /resolves outside root through a symlink/,
+      );
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a symlink that stays inside the root a valid, root-relative source", () => {
+    const base = mkdtempSync(path.join(os.tmpdir(), "anti-slop-inside-"));
+    try {
+      const root = path.join(base, "root");
+      mkdirSync(path.join(root, "src"), { recursive: true });
+      mkdirSync(path.join(root, "tools/oxlint/anti-slop"), { recursive: true });
+      copyFileSync(path.join(ROOT, ".oxlintrc.json"), path.join(root, ".oxlintrc.json"));
+      copyFileSync(path.join(ROOT, "tools/oxlint/anti-slop/index.bundle.js"), path.join(root, "tools/oxlint/anti-slop/index.bundle.js"));
+
+      const target = path.join(root, "src", "real.js");
+      writeFileSync(target, "export const real = typeof value;\n");
+      // The symlink resolves to a file inside the canonical root, so it stays
+      // a valid source and the report filename stays root-relative.
+      symlinkSync(target, path.join(root, "src", "safe.js"));
+
+      const { report, status } = runOxlint({ root, sources: ["src/safe.js"] });
+      expect(status).toBe(1);
+      expect(report.number_of_files).toBe(1);
+      expect(report.diagnostics.map(({ code, filename }) => ({ code, filename }))).toEqual([
+        { code: "anti-slop(no-runtime-typeof)", filename: "src/safe.js" },
+      ]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 

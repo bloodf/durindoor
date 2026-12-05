@@ -14,7 +14,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isNumber, isString } from "../src/shared/utils/typeChecks.js";
@@ -30,6 +30,47 @@ const OXLINT_CLI = path.join(ROOT, "node_modules", "oxlint", "dist", "cli.js");
 const NO_FILES_PREFIX = "No files found to lint";
 
 /**
+ * Canonical identity of a path, with every symlink component resolved.
+ *
+ * Follows the same convention as `scripts/lib/is-main-module.mjs`: the realpath
+ * is the identity the filesystem actually uses, and Windows paths are compared
+ * case-insensitively.
+ *
+ * @param {string} target
+ * @returns {string}
+ */
+function canonicalPath(target) {
+  let resolved;
+  try {
+    resolved = realpathSync.native(target);
+  } catch (err) {
+    throw new Error(
+      `runOxlint: cannot resolve canonical path for ${target}: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * True when `child` is strictly inside `parent`.
+ *
+ * `parent` itself and any sibling (`..`, `../x`) are outside. The comparison
+ * is segment-based, so a legitimate entry whose name merely starts with `..`
+ * stays inside.
+ *
+ * @param {string} parent
+ * @param {string} child
+ * @returns {boolean}
+ */
+function isInsideDirectory(parent, child) {
+  const relative = path.relative(parent, child);
+  if (relative === "" || path.isAbsolute(relative)) return false;
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`);
+}
+
+/**
  * Resolve the lint scope handed to oxlint.
  *
  * Without `sources` the scope is the `root` directory walk (`.`). oxlint's
@@ -43,6 +84,21 @@ const NO_FILES_PREFIX = "No files found to lint";
  * Explicit sources never widen the gate: `.oxlintrc.json` `ignorePatterns`
  * still apply to them, so dependencies and vendored files stay unlinted.
  *
+ * Containment is enforced on the canonical (symlink-resolved) identity of the
+ * root and of the requested source, not on the lexical path alone. A lexical
+ * check accepts `root/inside.js` when that path is a symlink to a sibling
+ * `outside.js`, which lets the gate read and lint a file outside the root.
+ * Both escapes are rejected here:
+ *
+ * - an outside-root symlink target (`root/inside.js` -> `../outside.js`), and
+ * - a symlinked directory escape (`root/linkdir/file.js`, where `linkdir`
+ *   points outside the root).
+ *
+ * A symlink whose target stays inside the canonical root remains a valid
+ * source. The scope stays root-relative, so report filenames stay
+ * root-relative. The default scan (no `sources`) is unchanged, and a scope
+ * that lints nothing still throws instead of reading as a clean tree.
+ *
  * @param {string} root
  * @param {string[] | undefined} sources
  * @returns {string[]}
@@ -53,6 +109,9 @@ function resolveScope(root, sources) {
     throw new Error("runOxlint: sources must be a non-empty array of paths relative to root");
   }
 
+  // The canonical root is the only tree the gate may read from.
+  const canonicalRoot = canonicalPath(root);
+
   return sources.map((source) => {
     if (!isString(source) || source.trim() === "") {
       throw new Error("runOxlint: every source must be a non-empty path string");
@@ -61,12 +120,19 @@ function resolveScope(root, sources) {
     if (!existsSync(resolved)) {
       throw new Error(`runOxlint: source not found under root: ${source}`);
     }
-    const relative = path.relative(root, resolved);
-    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    if (!isInsideDirectory(root, resolved)) {
       throw new Error(`runOxlint: source must stay inside root: ${source}`);
     }
+    // The lexical path stays inside root, but a symlink can still point
+    // outside it. Compare canonical identities before the source is linted.
+    const canonical = canonicalPath(resolved);
+    if (!isInsideDirectory(canonicalRoot, canonical)) {
+      throw new Error(
+        `runOxlint: source resolves outside root through a symlink: ${source} -> ${canonical}`,
+      );
+    }
     // Relative on purpose: report filenames stay root-relative.
-    return relative;
+    return path.relative(root, resolved);
   });
 }
 
@@ -81,7 +147,9 @@ function resolveScope(root, sources) {
  * @returns {{ report: object, status: number, stderr: string }}
  */
 export function runOxlint(opts = {}) {
-  const root = opts.root ?? ROOT;
+  // Absolute root: the config path, the containment checks and the oxlint
+  // working directory must all name the same directory.
+  const root = path.resolve(opts.root ?? ROOT);
   const configPath = path.join(root, ".oxlintrc.json");
   const scope = resolveScope(root, opts.sources);
   const oxlintArgs = opts.args ?? ["-c", configPath, "--quiet", "-f", "json", ...scope];

@@ -33,7 +33,15 @@ import {
   supportsVideoJobs
 } from "../services/mediaRoutes.js";
 import { mediaEndpointSupport } from "../services/mediaTransport.js";
+import { createAppFireflyWebVideoAdapter } from "../services/fireflyWebAdapters.js";
 
+// App adapter boundary: adobe-firefly-web needs the app DATA_DIR for its browser
+// profile, which the shared core registry must not import. The app adapter
+// resolves it lazily (only when the flow reaches profile storage) and is passed
+// to the core as a trusted in-process `adapterOverride`, never through the
+// body or credentials. Every other provider keeps the shared registry adapter.
+const appFireflyWebVideoAdapter = createAppFireflyWebVideoAdapter();
+const appVideoAdapterOverride = (provider) => (provider === "adobe-firefly-web" ? appFireflyWebVideoAdapter : undefined);
 
 // Success settles the accepted row from job creation; a provider failure removes it.
 async function recordVideoJobUsage(job, apiKey) {
@@ -225,7 +233,10 @@ async function dispatchSingleModelVideo(body, modelInfo, credentials, request, a
     usedCredential: dispatched?.accessToken || dispatched?.apiKey || null,
     ...credentialDispatchSnapshot(dispatched),
   });
-  const result = await handleVideoGenerationCore({ provider: modelInfo.provider, model: modelInfo.model, body, credentials: dispatched, signal: request.signal, log });
+  const result = await handleVideoGenerationCore({
+    provider: modelInfo.provider, model: modelInfo.model, body, credentials: dispatched, signal: request.signal, log,
+    adapterOverride: appVideoAdapterOverride(modelInfo.provider),
+  });
   if (!result.success) {
     // Account health for the selected connection only, as /v1/videos does it.
     // A caller disconnect says nothing about the account. Only structured

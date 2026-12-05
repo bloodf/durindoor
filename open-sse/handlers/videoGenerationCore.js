@@ -29,9 +29,16 @@ async function generateWithAdapter(adapter, { model, body, credentials, signal, 
 }
 
 /** Return receipt accounting separately; never bill requested duration or prompt length. */
-export async function handleVideoGenerationCore({ provider, model, body, credentials, signal, log }) {
+/**
+ * Adapter boundary: `adapterOverride` is a trusted, in-process argument the app
+ * handler passes for app-bound adapters (adobe-firefly-web, whose app adapter
+ * supplies a lazy DATA_DIR callback). It is never read from the body,
+ * credentials or any serialized payload, and it replaces only the registry
+ * lookup; the prompt check and the adapter response-format guard still run.
+ */
+export async function handleVideoGenerationCore({ provider, model, body, credentials, signal, log, adapterOverride }) {
   if (!body?.prompt) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
-  const adapter = getVideoGenerationAdapter(provider);
+  const adapter = adapterOverride ?? getVideoGenerationAdapter(provider);
   if (adapter) return generateWithAdapter(adapter, { model, body, credentials, signal, log });
   if (!supportsVideoGeneration(provider)) {
     // The provider may still serve video through the async job API, so name

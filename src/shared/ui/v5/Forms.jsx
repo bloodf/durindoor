@@ -410,7 +410,13 @@ export function SettingsForm({
   };
   return (
     <form className="v5-settings-form" onSubmit={save}>
-      <div className="v5-tabs" aria-label="Settings sections">
+      {/* Same repair as the .v5-segmented groups above: this container is a bare
+          div with an implicit role=generic, where aria-label is prohibited
+          (axe aria-prohibited-attr, reported as an incomplete that blocks
+          certification). role="group" makes the existing name valid. The
+          section buttons keep type="button", aria-pressed and the tab state,
+          so switching, dirty tracking, save and discard are unchanged. */}
+      <div className="v5-tabs" role="group" aria-label="Settings sections">
         {["General", "Behavior", "Advanced"].map((label) => (
           <button
             type="button"

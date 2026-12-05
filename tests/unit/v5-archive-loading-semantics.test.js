@@ -78,7 +78,7 @@ describe("v5 loading skeleton semantics", () => {
     }
   });
 
-  it("keeps the loading container busy and announces the loading text", async () => {
+  it("keeps the loading container busy with the loading text present", async () => {
     const { container, cleanup } = await renderSkeleton();
     try {
       const layout = container.querySelector(".v5-skeleton-layout");

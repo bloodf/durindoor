@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling, so the remaining staged app derivations, package, runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7). Treat the package as unverified until those results are recorded against the current lockfiles.
+Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); `tlsClientLibrary`, `node-modules` and `better-sqlite3` built against the current lockfiles under the sandbox (8.7); the compile stage timed out at the 300-second ceiling in two attempts (2 CPUs in 8.7, 4 CPUs in 8.8), so the remaining staged app derivations, package, runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.7, 8.8). Treat the package as unverified until those results are recorded against the current lockfiles.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -481,3 +481,32 @@ The compile log (`nix log` of `jhk2jdhn…`, exit 0) shows the unpack, the offli
 For comparison, 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. This run had 2 CPUs with `cores = 2`, and compilation alone did not finish within 300 seconds. The two runs differ in more than CPU count, so the comparison does not establish why this run timed out. The measurement does not say how much longer compilation needs here.
 
 Still unproven: `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime`, the materialized and packaged output against the unstaged build, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. This run proves only that `durindoor-app-compile` did not finish within 300 seconds. The cause of the timeout and the change needed for a passing compile stage remain undetermined. Another attempt needs a specific, justified, authorized change to the build inputs or environment; repeating the same command is not one.
+
+### 8.8 Staged build capacity attempt at 4 CPUs: compile stage timed out again (2026-12-05)
+
+Scope: one separately authorized, compile-only attempt. It ran the same `durindoor-app-compile` derivation as 8.7 on a 4-CPU VM, with the same source, lockfiles and 300-second ceiling, and with `cores = 4`. **Result: blocked at `durindoor-app-compile` again (exit 124 at 300 seconds).** Materialize, package, `durindoor`, and the runtime check were not run. This is not Nix acceptance of #1147. The 8.7 record (2 CPUs, exit 124) stands as its own historical receipt; this attempt does not replace it.
+
+| Item | Value |
+| --- | --- |
+| Source | `d9ef74d573820f6f290e2bfac3110590122560ed`, the same source as 8.7. The build unpacked `/nix/store/bd10dhs3yaavm5i1iv3169cyrc5mysq1-source`, the same source path (build ID `src-bd10dhs3yaavm5i1iv3169cyrc5mysq1`) as 8.7 |
+| Derivation | `/nix/store/jhk2jdhnqhs9x4qyqb9623lv9d0mpym2-durindoor-app-compile-4.11.0.drv`, the same as 8.7 |
+| Environment | Isolated disposable `x86_64-linux` VM, 4 CPUs, 7.7 GiB RAM, no swap (`resources.before`). The target label was 8 GiB; the VM reported 7.7 GiB |
+| Nix options | `sandbox = true`, `sandbox-fallback = false`, `max-jobs = 1`, `cores = 4` (`config.out`) |
+| Ceiling | `timeout 300` for the compile attempt. `exit.txt` records `compile exit=124 seconds=306`: 306 seconds of wall time, including about 6 seconds of termination after the 300-second timeout |
+| Lock digests | SHA-256 of `flake.lock` (`3ae6aa79…f634`) and `nix/pnpm-deps-hashes.json` (`2d8d8868…cead5`) identical before and after the run (`locks.before`, `locks.after`) |
+| Evidence | `capacity4-evidence.tar`, SHA-256 `8b5033cb89c6ffb0c43c00c66210c8dbd0f9bc5dacf3afb0b5e52b90bf9e796f`, 40960 bytes, holding 13 files under `capacity4/`. Its members match the raw evidence directory in content; only the uid and gid recorded in the archive differ |
+
+| Step | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `durindoor-app-compile`, compile-only | **124** (timeout) | 300 s ceiling, 306 s wall | No output. Last progress line: `Creating an optimized production build ...` (Next.js 16.4.5, webpack). Nix printed `error: interrupted by the user`, as in 8.7 |
+| Build log read with `nix log` of `jhk2jdhn…` | not recorded | | Written to `nix-log.out` and `nix-log.err`; stderr reads `got build log … from 'local'`. The command line of the compile attempt itself is not in the evidence files |
+
+The compile log shows the same stages as 8.7: the unpack, the offline `cli/` install (42 packages, `configurePhase completed in 42 seconds`), the version sync and the start of `next build`. No compile marker or stage output exists, so nothing about the stage handoff, the `<standaloneRel>/node_modules` shape or the runtime check is proven by this run. Before the compile stage the VM had 7.3 GiB available memory, no swap and 32 GB free on the root filesystem.
+
+Process snapshots: `processes.after`, taken after the timeout, and `processes.confirmed-stopped`, taken after the build log was read, list only the system `nix-daemon`. The second file also lists the shell that captured the log and wrote the snapshot. No build, `node`, Next.js, `timeout` or `nixbld` build process remained.
+
+Capacity comparison: the source, derivation, lockfiles, Nix options other than `cores` and the 300-second ceiling match 8.7. Compilation did not finish within 300 seconds with 2 CPUs (`cores = 2`, 8.7) or with 4 CPUs (`cores = 4`, this section); both VMs had 7.7 GiB of RAM. 8.3 recorded `next build` getting past compilation in about 3.1 minutes on 4 CPUs and 12 GiB. That comparison also differs in memory, so it does not establish why this run timed out or how much capacity compilation needs. Neither attempt measured compile time beyond the ceiling.
+
+The cause of the timeout and the remedy remain undetermined. This section makes no CPU-bound diagnosis and no claim about package, runtime, PostgreSQL or reproducibility. The VM was restored to 2 CPUs after the run; that restore is not in the evidence files.
+
+Still unproven: `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, `checks.x86_64-linux.runtime`, the materialized and packaged output against the unstaged build, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`. This run proves only that `durindoor-app-compile` did not finish within 300 seconds with 4 CPUs. Another attempt needs a specific, justified, authorized change to the build inputs or environment; repeating the same command is not one.

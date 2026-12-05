@@ -11,11 +11,11 @@ import { handleTtsCore, MINIMAX_DISPATCH_GUARD } from "open-sse/handlers/ttsCore
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
-import { ACCEPTED_JOB_HEADER, handleComboChat, comboPolicyRejection } from "open-sse/services/combo.js";
+import { ACCEPTED_JOB_HEADER, comboPolicyRejection } from "open-sse/services/combo.js";
 import * as log from "../utils/logger.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
-import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
+import { getComboRoutingPolicy, handleComboChat } from "@/sse/services/combo.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 import { runMediaAccounts, runMediaEndpoint } from "./media/pipeline.js";
 import { resolveResourceOwner } from "../services/resourceOwnership.js";

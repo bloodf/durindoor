@@ -21,6 +21,7 @@ import * as compressionConfig from "@/shared/utils/compressionConfig.js";
 import * as providerPrefix from "@/shared/utils/providerPrefix.js";
 import * as logger from "../utils/logger.js";
 import { installAppThoughtSignaturePersistence } from "./thoughtSignaturePersistence.js";
+import { runWithAppTlsRuntime } from "./tlsRuntime.js";
 
 /** @type {Readonly<import("open-sse/handlers/chatCore/runtime.js").ChatCoreRuntime>} */
 export const chatCoreRuntime = Object.freeze({
@@ -48,11 +49,21 @@ export const chatCoreRuntime = Object.freeze({
  * thought-signature persistence (a synchronous no-op after the first call), so
  * every translation and executor replay in the request sees SQLite.
  *
+ * It then runs chat-core inside the app TLS runtime scope (#2255/#2314). This
+ * is the app request boundary for TLS clients: an executor reached from here
+ * wraps its own work in `runWithTlsProxyOptions(input.proxyOptions, ...)` for
+ * the connection's proxy and, with no callback of its own, inherits this
+ * scope's `getDataDir`. A TLS client initialized during the request — including
+ * one created from a stream's `start()` — therefore downloads its native
+ * library into the app data directory instead of failing for a missing
+ * callback. The scope itself carries no proxy options (`null`), so it never
+ * narrows routing: every executor still replaces them with its connection's.
+ *
  * @param {object} options - `handleChatCore` options. Any `runtime` in them is
  *   replaced by {@link chatCoreRuntime}.
  * @returns {ReturnType<typeof handleChatCore>}
  */
 export function handleAppChatCore(options) {
   installAppThoughtSignaturePersistence();
-  return handleChatCore({ ...options, runtime: chatCoreRuntime });
+  return runWithAppTlsRuntime(null, () => handleChatCore({ ...options, runtime: chatCoreRuntime }));
 }

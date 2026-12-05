@@ -115,6 +115,19 @@ describe("scoped security major compatibility", () => {
     expect(estreeMinimatch("proto-control.js", "proto-control.js")).toBe(true);
   });
 
+  it("nodemon's minimatch keeps a __proto__ options key out of later default matches", () => {
+    const { minimatch: nodemonMinimatch } = nodemonRequire("minimatch");
+    // The matcher cache lives as long as the process, so these patterns must stay unique to this test.
+    const options = JSON.parse('{"__proto__":{"nocase":true}}');
+    expect(Object.hasOwn(options, "__proto__")).toBe(true);
+    nodemonMinimatch("NODEMON-PROTO.JS", "nodemon-proto.js", options);
+    expect(nodemonMinimatch("NODEMON-PROTO.JS", "nodemon-proto.js")).toBe(false);
+    expect(nodemonMinimatch("nodemon-proto.js", "nodemon-proto.js")).toBe(true);
+    // Control: a pattern that never saw the hostile options.
+    expect(nodemonMinimatch("NODEMON-CONTROL.JS", "nodemon-control.js")).toBe(false);
+    expect(nodemonMinimatch("nodemon-control.js", "nodemon-control.js")).toBe(true);
+  });
+
   it("nodemon.match watches JS including dotfiles, excludes ignored and wrong extensions", () => {
     const dir = fixture();
     const files = ["app.js", ".hidden.js", "skip.js", "notes.txt"].map(name => join(dir, name));

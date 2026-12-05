@@ -9,6 +9,8 @@ allowBuilds:
 
 # GHSA-g3hv-75wg-m249: nodemon uses the retained named minimatch function.
 # Keep this compatibility exception scoped to the reviewed parent, never global.
-# minimatch 11.0.8 (GHSA-c859-jr93-m5j4 escape() fix) still exports that named function.
+# minimatch 11.0.10 still exports that named function. It keeps the 11.0.8 escape() fix
+# (GHSA-c859-jr93-m5j4) and isolates the options cache, so a `__proto__` options key can no
+# longer change a later default-options match.
 overrides:
-  'nodemon@3.1.14>minimatch': 11.0.8
+  'nodemon@3.1.14>minimatch': 11.0.10

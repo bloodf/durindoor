@@ -4,6 +4,7 @@ import { isolateZaiRequestProof } from "../services/zaiRequestProof.js";
 import { normalizeCompressionEvent } from "../services/compression/telemetry.js";
 import { assertChatCoreRuntime } from "./chatCore/runtime.js";
 import { admitPendingRequest } from "./chatCore/pendingRequestTracking.js";
+import { prepareContextPreflight, checkContextPreflight } from "./chatCore/contextPreflight.js";
 import { normalizeResponsesImageReplay } from "../translator/concerns/responsesImageReplay.js";
 import { parseModelModifiers } from "../translator/concerns/thinkingSuffix.js";
 import { supportsServiceTier } from "../config/serviceTier.js";
@@ -47,11 +48,9 @@ import { resolveTokenSaverEnabled } from "../rtk/index.js";
 import { compressWithHeadroom, isHeadroomPhantomSavings, classifyHeadroomDiagnostic } from "../rtk/headroom.js";
 import { enforceCursorCapabilities, getCapabilitiesForModel, resolveModelLimits } from "../providers/capabilities.js";
 import { isCursorProvider } from "../providers/cursorProviders.js";
-import { getCachedLiveLimits } from "../services/liveModelLimits.js";
 import { getOllamaCatalogModel } from "../services/catalogs/ollamaCatalog.js";
 import { resolveOllamaLocalHost } from "../config/providers.js";
-import { getOpenRouterModelCapabilities } from "../services/catalogs/openrouterCatalog.js";
-import { estimateTokens, countInputTokens } from "./countTokensCore.js";
+import { estimateTokens } from "./countTokensCore.js";
 import { runCompressionStage } from "../services/compression/stage.js";
 import { applyResponseMasking } from "../services/responseMasking.js";
 import { extractThinking } from "../translator/concerns/thinkingUnified.js";
@@ -1022,84 +1021,19 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     return buildDefaultAllowClaudeMessage(classifierFormat);
   }
 
-  // Ingress context-limit preflight (C1/C2). estimateTokens only fed compression
-  // planning, so an oversize request was still shipped upstream just to come back
-  // as a 400. Reject here instead, using the SAME output reservation the executor
-  // will clamp to, so the check and the clamp can never disagree.
-  //
-  // Deliberately silent when the limit is unknown: resolveModelLimits reports
-  // `known: false` for the bare capability floor, and rejecting on a guessed
-  // 200K would break every model whose real window is larger but undeclared.
-  // The message intentionally carries "input is too long" so the existing
-  // isDeterministicPayloadError classifier treats it as terminal and the
-  // fallback chain is skipped for a request no other model would accept.
-  const baseModel = isString(cleanModel) && cleanModel.includes("/") ? cleanModel.split("/").pop() : cleanModel;
-  const ollamaModel = provider === "ollama-local" ?
-  ollamaCatalogModel || getOllamaCatalogModel(resolveOllamaLocalHost(credentials), connectionId || credentials?.id || credentials?.connectionId || "", baseModel) :
-  null;
-  /** Read the server-owned cache without letting client-shared capabilities import it. */
-  const cachedLiveLimits = ollamaModel?.capabilities || getCachedLiveLimits(provider, cleanModel, credentials) ||
-  getCachedLiveLimits(provider, baseModel, credentials);
-  const catalogLimits = provider === "openrouter" ? getOpenRouterModelCapabilities(cleanModel) : null;
-  const callerCaps = requestContext?.modelCapabilities;
-  // Materialized request metadata is live/inherited, not operator data. Keep
-  // account-scoped cache values above provider-level synced/shared metadata.
-  const inheritedCaps = callerCaps?.customKeys instanceof Set ? callerCaps : null;
-  const liveLimits = inheritedCaps || catalogLimits || cachedLiveLimits
-    ? { ...inheritedCaps, ...catalogLimits, ...cachedLiveLimits } : null;
-  const preflightLimits = resolveModelLimits(provider, cleanModel, callerCaps, credentials, liveLimits, true);
-  const operatorKeys = callerCaps?.customKeys instanceof Set ? callerCaps.customKeys : new Set(Object.keys(callerCaps || {}));
-  const operator = Object.fromEntries([...operatorKeys].map((key) => [key, callerCaps[key]]));
-  const preflightCaps = {
-    ...effectiveModelCapabilities,
-    ...liveLimits,
-    ...operator,
-    contextWindow: preflightLimits.known ? preflightLimits.contextWindow : undefined,
-    maxOutput: preflightLimits.maxOutput,
-  };
-  Object.defineProperty(preflightCaps, "customKeys", { value: new Set(operatorKeys), enumerable: false });
-  // Dispatch/clamping and preflight consume the same resolved ceiling, while
-  // BaseExecutor separately reserves explicit output or a documented default.
-  // Capture translation provenance once so OAuth retries reuse the same
-  // frozen dispatch context, including the resolved limits.
-  requestContext = Object.freeze({
-    ...requestContext,
-    sourceFormat,
-    // Shape of the body handed to the executor.
-    upstreamBodyFormat: finalFormat,
-    modelCapabilities: preflightCaps,
-    translatedToCodex: provider === "codex" && !passthrough && sourceFormat !== targetFormat,
+  // Ingress context-limit preflight (C1/C2): limits, frozen dispatch context,
+  // then the token-count check. See chatCore/contextPreflight.js.
+  const preflight = prepareContextPreflight({
+    provider, cleanModel, credentials, connectionId, ollamaCatalogModel, requestContext,
+    effectiveModelCapabilities, sourceFormat, finalFormat, targetFormat, passthrough,
   });
-  const knownContext = preflightLimits.known && Number.isFinite(preflightLimits.contextWindow) && preflightLimits.contextWindow > 0;
-  const maxInput = Number.isFinite(preflightCaps.maxInput) && preflightCaps.maxInput > 0 ? preflightCaps.maxInput : null;
-  if (knownContext || maxInput !== null) {
-    const reservation = executor.resolveEffectiveOutputReservation?.(translatedBody, requestContext) ?? 0;
-    // Prefer the provider's own /messages/count_tokens when it exposes one —
-    // the 4-chars-per-token heuristic is only a fallback, and rejecting on a
-    // bad count is worse than not rejecting at all. countInputTokens itself
-    // falls back to the estimate when the native call is absent or fails.
-    const { tokens: countedInput } = await countInputTokens({
-      body: translatedBody,
-      modelInfo: { provider, model: cleanModel },
-      credentials,
-      log,
-      signal: abortSignal
-    });
-    const required = countedInput + reservation;
-    if (knownContext && required > preflightLimits.contextWindow || maxInput !== null && countedInput > maxInput) {
-      const detail = maxInput !== null && countedInput > maxInput
-        ? `input is too long: ${countedInput} input tokens exceeds the ${maxInput}-token input length of ${provider}/${cleanModel}`
-        : `input is too long: ${required} tokens required (${countedInput} input + ${reservation} output reservation) exceeds the ${preflightLimits.contextWindow}-token context length of ${provider}/${cleanModel}`;
-      log?.warn?.("CHAT", `preflight reject | ${detail}`);
-      // The reservation was taken before translation; releasing it here keeps a
-      // locally-rejected request from holding provider capacity until the lease
-      // expires, since no dispatch path will settle it.
-      await settleQuota(false, "context_limit");
-      runtime.appendRequestLog({ model: cleanModel, provider, connectionId, status: "REJECTED (context limit)" }).catch(() => { });
-      finishTimeline("error", "error", "input exceeds context window");
-      return createErrorResult(HTTP_STATUS.BAD_REQUEST, detail);
-    }
-  }
+  requestContext = preflight.requestContext;
+  const preflightRejection = await checkContextPreflight({
+    requestContext, preflightLimits: preflight.preflightLimits, preflightCaps: preflight.preflightCaps,
+    translatedBody, executor, provider, cleanModel, credentials, abortSignal, log, runtime, connectionId,
+    settleQuota, finishTimeline, createErrorResult,
+  });
+  if (preflightRejection) return preflightRejection;
 
   // Admission stage: pending/active-session tracking and its idempotent finishers.
   const pendingRequest = admitPendingRequest({

@@ -21,12 +21,13 @@ it("reports genuine full-batch progress while retaining machine JSON and executi
     `--outputFile.json=${report}`,
   ]);
 });
-it("installs root, CLI, and test dependencies in the private snapshot before full test collection", () => {
+it("installs root, CLI, test, and website runtime dependencies in the private snapshot before full test collection", () => {
   const snapshot = "/private/checkpoint/src";
   expect(fullTestDependencyCommands(snapshot)).toEqual([
     ["pnpm-install-root", "pnpm", ["install", "--frozen-lockfile"]],
     ["pnpm-install-cli", "pnpm", ["install", "--frozen-lockfile"], { cwd: path.join(snapshot, "cli") }],
     ["pnpm-install-tests", "pnpm", ["install", "--frozen-lockfile"], { cwd: path.join(snapshot, "tests") }],
+    ["pnpm-install-website", "pnpm", ["install", "--frozen-lockfile"], { cwd: path.join(snapshot, "website") }],
   ]);
   const source = readFileSync(new URL("../../scripts/local-ci.mjs", import.meta.url), "utf8");
   expect(source).toContain('...fullTestDependencyCommands(dirs.src)');

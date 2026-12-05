@@ -25,6 +25,7 @@ import { CursorApiExecutor, isCursorApiKey } from "open-sse/executors/cursor-api
 import { validateDevinDesktopSession } from "open-sse/executors/devin-desktop.js";
 import { validateFreebuffToken } from "open-sse/executors/freebuff.js";
 import { readQwenCloudModelCatalog, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
+import { runWithAppTlsRuntime } from "@/sse/services/tlsRuntime.js";
 
 const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const temporaryFailure = (status = null) => ({ valid: false, unavailable: true, status, error: status === null ? "Provider unavailable - network request failed" : "Provider unavailable - try again later" });
@@ -54,7 +55,14 @@ const SPECIALTY_VALIDATORS = {
   "claude-web": validateClaudeWebSession,
   "gemini-web": validateGeminiWebSession,
   maxai: ({ apiKey, fetcher, providerSpecificData }) => validateMaxaiSession({ apiKey, providerSpecificData }, fetcher),
-  lmarena: ({ apiKey, fetcher, providerSpecificData }) => validateLmarenaSession({ apiKey, providerSpecificData }, fetcher),
+  // Arena's session check is the one specialty validator that can run on the
+  // browser-TLS client (it is `validateLmarenaSession`'s default transport), so
+  // it initializes a TLS client outside any executor scope. Bind it to the app
+  // TLS runtime (#2255/#2314) exactly as the chat boundary does: the scope
+  // supplies the app data-dir callback and no proxy options of its own, leaving
+  // routing to the caller's transport.
+  lmarena: ({ apiKey, fetcher, providerSpecificData }) =>
+    runWithAppTlsRuntime(null, () => validateLmarenaSession({ apiKey, providerSpecificData }, fetcher)),
   // Read-only checks: workspace and model list, the user info GET, and the signed-challenge GET.
   // None of them reaches a chat endpoint, so no conversation is created on the account.
   "notion-web": ({ apiKey, fetcher, providerSpecificData }) => validateNotionWebSession({ apiKey, providerSpecificData, fetcher }),

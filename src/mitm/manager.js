@@ -1,6 +1,13 @@
 /**
  * Executable bare-Node CommonJS lifecycle boundary (require/module.exports).
  * Helpers own journals and adapters; this module owns locking and rollback order.
+ *
+ * Production boundary: server entrypoint trust (./serverEntrypoint), process
+ * control (./processControl), port-redirect lifecycle (./redirectLifecycle)
+ * and tool DNS / Root CA trust (./toolDnsLifecycle) are stateless factories
+ * built once per manager load. Manager keeps every piece of mutable state
+ * (server/PID/restart flags, start gate, Root CA lock, cached sudo password)
+ * and the public export surface below.
  */
 const { execFile, execFileSync, spawn } = require("child_process");
 const path = require("path");
@@ -75,75 +82,6 @@ let mitmLastStartTime = 0;
 let mitmIsRestarting = false;
 let mitmRestartGeneration = 0;
 
-const STANDALONE_ROOT_ENV = "DURINDOOR_STANDALONE_ROOT";
-
-function assertSafeServerEntrypoint(candidate, { trustedRoot = null } = {}) {
-  const stat = fs.lstatSync(candidate);
-  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Unsafe MITM server entrypoint: ${candidate}`);
-  const realCandidate = fs.realpathSync(candidate);
-  if (trustedRoot) {
-    const realRoot = fs.realpathSync(trustedRoot);
-    const relative = path.relative(realRoot, realCandidate);
-    if (relative.startsWith("..") || path.isAbsolute(relative)) {
-      throw new Error("Production MITM server entrypoint is outside the installed module directory");
-    }
-  }
-  return realCandidate;
-}
-
-function resolveBundledServerPath({ allowOverride = process.env.NODE_ENV !== "production" } = {}) {
-  if (allowOverride && process.env.MITM_SERVER_PATH) {
-    return assertSafeServerEntrypoint(process.env.MITM_SERVER_PATH);
-  }
-  const sibling = path.join(__dirname, "server.js");
-  if (fs.existsSync(sibling)) return assertSafeServerEntrypoint(sibling, { trustedRoot: __dirname });
-  if (process.env.NODE_ENV === "production") {
-    const standaloneRoot = process.env[STANDALONE_ROOT_ENV];
-    if (standaloneRoot && path.isAbsolute(standaloneRoot)) {
-      const candidate = path.join(standaloneRoot, "src", "mitm", "server.js");
-      if (fs.existsSync(candidate)) {
-        return assertSafeServerEntrypoint(candidate, { trustedRoot: standaloneRoot });
-      }
-    }
-    throw new Error(`Trusted packaged MITM server entrypoint is missing: ${sibling}`);
-  }
-  const fromCwd = path.join(process.cwd(), "src", "mitm", "server.js");
-  if (fs.existsSync(fromCwd)) return assertSafeServerEntrypoint(fromCwd);
-  const fromNext = path.join(process.cwd(), "..", "src", "mitm", "server.js");
-  if (fs.existsSync(fromNext)) return assertSafeServerEntrypoint(fromNext);
-  throw new Error(`MITM server entrypoint not found under ${process.cwd()}`);
-}
-
-function getProcessUsingPort443() {
-  try {
-    if (IS_WIN) {
-      const powershell = resolveWindowsSystemBinary("powershell.exe");
-      const pidStr = execFileSync(powershell, ["-NoProfile", "-NonInteractive", "-Command",
-      "$c = Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $c.OwningProcess } else { 0 }"], {
-        encoding: "utf8", windowsHide: true, timeout: 5000, env: buildMinimalWindowsEnv()
-      }).trim();
-      const pid = parseInt(pidStr, 10);
-      if (pid && pid > 4) {
-        const tasklistResult = execFileSync(resolveWindowsSystemBinary("tasklist.exe"),
-        ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
-        { encoding: "utf8", windowsHide: true, timeout: 5000, env: buildMinimalWindowsEnv() });
-        const processMatch = tasklistResult.match(/"([^"]+)"/);
-        if (processMatch) return processMatch[1].replace(".exe", "");
-      }
-    } else {
-      const result = execFileSync(resolveTrustedUnixBinary("lsof"), ["-nP", "-iTCP:443", "-sTCP:LISTEN"], {
-        encoding: "utf8", windowsHide: true, timeout: 5000,
-        env: { PATH: FIXED_UNIX_PATH, LANG: "C", LC_ALL: "C" }
-      });
-      const lines = result.trim().split("\n");
-      if (lines.length > 1) return lines[1].split(/\s+/)[0];
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 let serverProcess = null;
 let serverPid = null;
 let serverLauncherPid = null;
@@ -165,18 +103,6 @@ function hasMitmCleanupState() {
     fs.existsSync(REDIRECT_JOURNAL_FILE) ||
     Object.values(dnsStatus).some(Boolean)
   );
-}
-
-function isProcessAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    // POSIX reports EPERM for a live process owned by another effective UID;
-    // Windows can surface EACCES. Both mean "alive but not signalable", not
-    // stale metadata.
-    return err.code === "EPERM" || err.code === "EACCES";
-  }
 }
 
 // Factories are per manager load: no helper may capture a previous harness's hooks.
@@ -238,81 +164,68 @@ const startGate = createStartGate({
     await rollbackLaunchedInstance({ sudoPassword: getCachedPassword() });
   }
 });
+// Production boundary wiring. The bodies below live in single-purpose CommonJS
+// modules; manager.js keeps all live server/PID/restart state, the start gate,
+// the Root CA lock and the cached sudo password, and passes every effect as a
+// call-time port so require-cache reloads and replaced process/child_process
+// hooks stay live.
+const { createServerEntrypointResolver } = require("./serverEntrypoint");
+const { createMitmProcessControl } = require("./processControl");
+const { createRedirectLifecycle } = require("./redirectLifecycle");
+const { createToolDnsLifecycle } = require("./toolDnsLifecycle");
+const { resolveBundledServerPath } = createServerEntrypointResolver({
+  fs, path, managerDir: __dirname,
+  env: () => process.env,
+  cwd: () => process.cwd()
+});
+const {
+  getProcessUsingPort443, isProcessAlive, killProcess
+} = createMitmProcessControl({
+  isWindows: () => IS_WIN,
+  execFile: (...args) => execFile(...args),
+  execFileSync: (...args) => execFileSync(...args),
+  processKill: (pid, signal) => process.kill(pid, signal),
+  getProcessStartIdentity: (pid) => getProcessStartIdentity(pid),
+  resolveWindowsSystemBinary: (name) => resolveWindowsSystemBinary(name),
+  resolveTrustedUnixBinary: (name, options) => resolveTrustedUnixBinary(name, options),
+  buildMinimalWindowsEnv: () => buildMinimalWindowsEnv(),
+  FIXED_UNIX_PATH
+});
+// execWithPassword / runElevatedPowerShell keep their lazy call-time module
+// resolution inside the lifecycle, exactly as the former manager bodies did.
+const { installPortRedirect, removePortRedirect } = createRedirectLifecycle({
+  isWindows: () => IS_WIN, isMac: () => IS_MAC,
+  publicPort: MITM_PORT, internalPort: MITM_NODE_PORT,
+  isSudoAvailable: () => isSudoAvailable(),
+  requireNumericUid: () => requireNumericUid(),
+  requireWindowsSid: () => requireWindowsSid(),
+  buildLinuxRedirect: (options) => buildLinuxRedirect(options),
+  buildMacRedirect: (options) => buildMacRedirect(options),
+  buildWindowsRedirect: (options) => buildWindowsRedirect(options),
+  readRedirectJournal: () => readRedirectJournal(),
+  assertRedirectJournalOwner: (record) => assertRedirectJournalOwner(record),
+  createRedirectJournal: () => createRedirectJournal(),
+  replaceRedirectJournalIfMatches: (expected, next) => replaceRedirectJournalIfMatches(expected, next),
+  removeRedirectJournalSnapshot: (snapshot, record) => removeRedirectJournalSnapshot(snapshot, record)
+});
+const { enableToolDNS, disableToolDNS, trustCert } = createToolDnsLifecycle({
+  startGate,
+  getMitmStatus: () => getMitmStatus(),
+  getInMemoryPassword: (...args) => getInMemoryPassword(...args),
+  addDNSEntry: (tool, password) => addDNSEntry(tool, password),
+  removeDNSEntry: (tool, password) => removeDNSEntry(tool, password),
+  saveDnsToolState: (tool, enabled) => saveDnsToolState(tool, enabled),
+  withRootCALock: (operation) => withRootCALock(operation),
+  fs, path, MITM_DIR, IS_WIN, IS_MAC,
+  isSudoAvailable: () => isSudoAvailable(),
+  isSudoPasswordRequired: () => isSudoPasswordRequired(),
+  // Resolved at call time, as the former trustCert body did.
+  installCert: (password, certPath) => require("./cert/install").installCert(password, certPath),
+  checkCertInstalled: (certPath) => require("./cert/install").checkCertInstalled(certPath),
+  setCachedPassword: (password) => setCachedPassword(password),
+  log: (message) => log(message)
+});
 
-function execFileCommand(command, args, { timeout = 5000, env } = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(command, args, { windowsHide: true, timeout, encoding: "utf8", env }, (error, stdout, stderr) => {
-      if (error) {
-        error.stderr = stderr;
-        reject(error);
-      } else {
-        resolve(stdout);
-      }
-    });
-  });
-}
-
-async function waitForProcessExit(pid, timeoutMs = 1500) {
-  const deadline = Date.now() + timeoutMs;
-  while (isProcessAlive(pid) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return !isProcessAlive(pid);
-}
-
-async function killProcess(pid, force = false, sudoPassword = null, expectedStartIdentity = null) {
-  const assertIdentity = () => {
-    if (expectedStartIdentity && getProcessStartIdentity(pid) !== expectedStartIdentity) {
-      const error = new Error(`MITM process ${pid} identity changed before termination`);
-      error.code = "MITM_PROCESS_IDENTITY_CHANGED";
-      throw error;
-    }
-  };
-  try {
-    assertIdentity();
-    if (IS_WIN) {
-      const args = ["/PID", String(pid), "/T"];
-      if (force) args.push("/F");
-      await execFileCommand(resolveWindowsSystemBinary("taskkill.exe"), args, {
-        timeout: 5000,
-        env: buildMinimalWindowsEnv()
-      });
-    } else {
-      const sig = force ? "SIGKILL" : "SIGTERM";
-      const pkill = resolveTrustedUnixBinary("pkill", {
-        candidates: ["/usr/bin/pkill", "/bin/pkill"],
-        required: false
-      });
-      if (pkill) {
-        try {
-          assertIdentity();
-          await execFileCommand(pkill, [`-${sig}`, "-P", String(pid)], {
-            timeout: 3000,
-            env: { PATH: FIXED_UNIX_PATH, LANG: "C", LC_ALL: "C" }
-          });
-        } catch (error) {
-          if (error.code === "MITM_PROCESS_IDENTITY_CHANGED") throw error;
-          // No child process matched; continue with the authenticated parent.
-        }
-      }
-      assertIdentity();
-      try {process.kill(pid, sig);}
-      catch (error) {
-        if (error.code === "EPERM" || error.code === "EACCES") {
-          throw new Error(`Refusing to elevate termination for unprivileged MITM process ${pid}`);
-        }
-        if (error.code !== "ESRCH") throw error;
-      }
-    }
-  } catch (error) {
-    // A process can exit between the liveness probe and the kill command.
-    if (isProcessAlive(pid)) throw error;
-  }
-
-  if (force && !(await waitForProcessExit(pid))) {
-    throw new Error(`MITM process ${pid} remained alive after forced termination`);
-  }
-}
 
 async function rollbackLaunchedInstance({
   launchedProcess = serverProcess,
@@ -681,140 +594,6 @@ async function killPort443Owner(owner, sudoPassword) {
   await killProcess(owner.pid, true, sudoPassword, owner.startIdentity);
   await new Promise((r) => setTimeout(r, 800));
   if (isProcessAlive(owner.pid)) throw new Error(`Approved port owner ${owner.pid} remained alive after termination`);
-}
-
-async function mutatePortRedirect(action, sudoPassword, { allowExisting = true } = {}) {
-  if (IS_WIN) {
-    const { runElevatedPowerShell } = require("./winElevated.js");
-    const sid = requireWindowsSid();
-    await runElevatedPowerShell(buildWindowsRedirect({ sid, publicPort: MITM_PORT, allowExisting })[action]);
-    return;
-  }
-  if (!isSudoAvailable()) {
-    if (action === "remove") return;
-    throw new Error("sudo is required to redirect local port 443 to the unprivileged MITM server");
-  }
-  const { execWithPassword } = require("./dns/dnsConfig");
-  const uid = requireNumericUid();
-  const redirect = IS_MAC ?
-  buildMacRedirect({ uid, publicPort: MITM_PORT, internalPort: MITM_NODE_PORT, allowExisting }) :
-  buildLinuxRedirect({ uid, publicPort: MITM_PORT, internalPort: MITM_NODE_PORT, allowExisting });
-  // The diagnostic operation tag is ignored by the production executor but
-  // lets platform-neutral tests inject install and rollback outcomes without
-  // guessing from shell text that legitimately contains its own cleanup trap.
-  await execWithPassword(redirect[action], sudoPassword || "", {
-    operation: action,
-    scope: "mitm-port-redirect"
-  });
-}
-
-async function installPortRedirect(sudoPassword) {
-  let journal;
-  let hadJournal = false;
-  let createdJournal = false;
-  let mutationDispatched = false;
-  try {
-    try {
-      ({ record: journal } = readRedirectJournal());
-      if (!journal) throw new Error("Malformed MITM redirect ownership journal");
-      assertRedirectJournalOwner(journal);
-      if (journal.state === "installing" || journal.state === "uncertain") {
-        if (journal.state === "installing") {
-          const quarantined = { ...journal, state: "uncertain" };
-          if (!replaceRedirectJournalIfMatches(journal, quarantined)) {
-            const changed = new Error("A stale installing journal changed before it could be quarantined");
-            changed.code = "MITM_PRIVILEGED_OPERATION_UNCERTAIN";
-            throw changed;
-          }
-          journal = quarantined;
-        }
-        const uncertain = new Error("A previous privileged MITM operation has an unconfirmed outcome; reboot and perform the documented manual recovery before retrying");
-        uncertain.code = "MITM_PRIVILEGED_OPERATION_UNCERTAIN";
-        throw uncertain;
-      }
-      hadJournal = true;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-      journal = createRedirectJournal();
-      createdJournal = true;
-    }
-
-    mutationDispatched = true;
-    await mutatePortRedirect("install", sudoPassword, { allowExisting: hadJournal });
-    if (journal.state === "installing") {
-      const installed = { ...journal, state: "installed" };
-      if (!replaceRedirectJournalIfMatches(journal, installed)) {
-        throw new Error("MITM redirect journal changed before installation commit");
-      }
-      journal = installed;
-    }
-  } catch (error) {
-    if (error.code === "MITM_PRIVILEGED_OPERATION_UNCERTAIN") throw error;
-    if (error.code === "PRIVILEGED_TERMINATION_UNCONFIRMED") {
-      // The wrapper could have returned while a privileged descendant was
-      // still running. Persist an irreversible quarantine marker: neither a
-      // start nor a stop may race that process with an inverse mutation.
-      const uncertainJournal = { ...journal, state: "uncertain" };
-      let quarantineError = null;
-      if (!journal || !replaceRedirectJournalIfMatches(journal, uncertainJournal)) {
-        quarantineError = new Error("MITM redirect journal could not be quarantined after an unconfirmed privileged operation");
-      }
-      const uncertain = new Error("Privileged MITM mutation outcome is unconfirmed; reboot and perform the documented manual recovery before retrying");
-      uncertain.code = "MITM_PRIVILEGED_OPERATION_UNCERTAIN";
-      uncertain.cause = error;
-      if (quarantineError) uncertain.cleanupError = quarantineError;
-      throw uncertain;
-    }
-    try {
-      // A normal rejection means the privileged process tree has closed. It is
-      // now safe to run the exact inverse operation and discard our journal.
-      if (mutationDispatched) await mutatePortRedirect("remove", sudoPassword);
-      if ((mutationDispatched || createdJournal) && journal) {
-        const current = readRedirectJournal();
-        if (current.record?.nonce === journal.nonce &&
-        !removeRedirectJournalSnapshot(current.snapshot, current.record)) {
-          throw new Error("MITM redirect journal changed during failed-install cleanup");
-        }
-      }
-    } catch (cleanupError) {
-      error.cleanupError = cleanupError;
-      // Preserve the journal as recovery authority when cleanup is incomplete.
-      throw error;
-    }
-    throw error;
-  }
-}
-
-async function removePortRedirect(sudoPassword) {
-  let snapshot = null;
-  let journal = null;
-  try {
-    ({ snapshot, record: journal } = readRedirectJournal());
-    if (journal) {
-      assertRedirectJournalOwner(journal);
-      if (journal.state === "installing" || journal.state === "uncertain") {
-        if (journal.state === "installing") {
-          const quarantined = { ...journal, state: "uncertain" };
-          if (!replaceRedirectJournalIfMatches(journal, quarantined)) {
-            const changed = new Error("A stale installing journal changed before it could be quarantined");
-            changed.code = "MITM_PRIVILEGED_OPERATION_UNCERTAIN";
-            throw changed;
-          }
-          journal = quarantined;
-        }
-        const uncertain = new Error("Refusing cleanup while a previous privileged MITM operation has an unconfirmed outcome; reboot and perform the documented manual recovery");
-        uncertain.code = "MITM_PRIVILEGED_OPERATION_UNCERTAIN";
-        throw uncertain;
-      }
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-
-  await mutatePortRedirect("remove", sudoPassword);
-  if (snapshot && !removeRedirectJournalSnapshot(snapshot, journal)) {
-    throw new Error("MITM redirect journal changed during cleanup");
-  }
 }
 
 async function startServer(apiKey, sudoPassword, forceKillPort443 = false, restartGeneration = null) {
@@ -1486,65 +1265,6 @@ async function stopServer(sudoPassword, { preserveDesiredState = false } = {}) {
   } finally {
     mitmIsRestarting = false;
   }
-}
-
-/**
- * Enable DNS for a specific tool (requires server running)
- */
-async function enableToolDNS(tool, sudoPassword) {
-  return startGate.runAfterIdle(async () => {
-    const status = await getMitmStatus();
-    if (!status.running) throw new Error("MITM server is not running. Start the server first.");
-    const password = await getInMemoryPassword(sudoPassword);
-    await addDNSEntry(tool, password);
-    try {
-      await saveDnsToolState(tool, true);
-    } catch (error) {
-      try {await removeDNSEntry(tool, password);} catch (rollbackError) {error.rollbackError = rollbackError;}
-      throw error;
-    }
-    return { success: true };
-  });
-}
-
-/**
- * Disable DNS for a specific tool
- */
-async function disableToolDNS(tool, sudoPassword) {
-  return startGate.runAfterIdle(async () => {
-    const password = await getInMemoryPassword(sudoPassword);
-    await removeDNSEntry(tool, password);
-    try {
-      await saveDnsToolState(tool, false);
-    } catch (error) {
-      try {await addDNSEntry(tool, password);} catch (rollbackError) {error.rollbackError = rollbackError;}
-      throw error;
-    }
-    return { success: true };
-  });
-}
-
-/**
- * Install Root CA to system trust store (standalone, no server start)
- */
-async function trustCert(sudoPassword) {
-  return startGate.runAfterIdle(() => withRootCALock(async () => {
-    const rootCACertPath = path.join(MITM_DIR, "rootCA.crt");
-    if (!fs.existsSync(rootCACertPath)) throw new Error("Root CA not found. Start server first to generate it.");
-    const { installCert } = require("./cert/install");
-    const password = await getInMemoryPassword(sudoPassword);
-    if (!IS_WIN && !IS_MAC && !isSudoAvailable()) {
-      await installCert(null, rootCACertPath);
-      const { checkCertInstalled } = require("./cert/install");
-      if (!(await checkCertInstalled(rootCACertPath))) {
-        log(`🔐 Cert: system trust unavailable and no verifiable NSS database exists. Use file: ${rootCACertPath}`);
-      }
-      return;
-    }
-    if (!password && isSudoPasswordRequired()) throw new Error("Sudo password required to trust certificate");
-    await installCert(password, rootCACertPath);
-    if (password) setCachedPassword(password);
-  }));
 }
 
 // Legacy aliases for backward compatibility

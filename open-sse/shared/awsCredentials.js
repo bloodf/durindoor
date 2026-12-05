@@ -2,7 +2,7 @@ import {
   BEDROCK_CREDENTIAL_MODE,
   BEDROCK_PROFILE_PATTERN } from
 "../config/bedrock.js";
-import { isObject, isString } from "../../src/shared/utils/typeChecks.js";
+import { isObject, isString } from "../utils/typeChecks.js";
 import { fromIni } from "@aws-sdk/credential-provider-ini";
 
 /**

@@ -3,6 +3,11 @@
 // bodies below are the stream.js bodies with their closure captures replaced by
 // explicit ports. Nothing here is shared across streams; every stream creates
 // its own projection, and the state map is the one the stream exposes on ctx.
+//
+// Production boundary: createSSEStream (stream.js) creates one projection per
+// stream, holds no copy of these routines, and assigns the returned map and
+// routines onto the stage ctx used by streamStages/passthrough.js (live
+// per-choice extraction, [DONE] and EOF flush).
 
 import { createThinkTagStreamExtractor } from "../thinkStripper.js";
 import { appendReasoningText } from "../../translator/concerns/reasoning.js";

@@ -2,17 +2,16 @@ import { hasResponsesSnapshotOutput } from "./emptyStreamTerminal.js";
 import { translateResponse, initState } from "../translator/index.js";
 import { parseSseFrame } from "./sseFrames.js";
 import { FORMATS } from "../translator/formats.js";
-import { extractUsage, mergeUsage, refreshProvisionalOutput, resolveProvisionalOutput, hasValidUsage, estimateInputTokens, estimateOutputTokens, formatUsage, logUsage, addBufferToUsage, filterUsageForFormat, COLORS } from "./usageTracking.js";
+import { extractUsage, mergeUsage, refreshProvisionalOutput, hasValidUsage, estimateInputTokens, estimateOutputTokens, formatUsage, logUsage, addBufferToUsage, filterUsageForFormat, COLORS } from "./usageTracking.js";
 import { attachTokensPerSecond } from "./generationThroughput.js";
 import { parseSSELine, formatSSE } from "./streamHelpers.js";
 import { CLAUDE_BLOCK } from "../translator/schema/index.js";
 import { createResponsesOutputBackfill } from "./responsesOutputBackfill.js";
 import { createResponsesSequenceReplayTracker } from "./responsesSequenceReplay.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
-import { createThinkTagStreamExtractor } from "./thinkStripper.js";
 import { resolveInlineThinkingFormat } from "./inlineThinking.js";
 import { INLINE_THINKING_FORMATS } from "../providers/schema.js";
-import { appendReasoningText, extractReasoningText } from "../translator/concerns/reasoning.js";
+import { extractReasoningText } from "../translator/concerns/reasoning.js";
 import { OPENAI_FINISH } from "../translator/schema/finishReasons.js";
 import { normalizeOpenAIFinish } from "../translator/concerns/finishReason.js";
 import { choiceHasOutput, classifyMaskedGatewayError, createUpstreamTerminalTracker } from "./streamTerminal.js";
@@ -33,6 +32,8 @@ import { STREAM_MODE, sharedEncoder, sseLineData, startsSplitData } from "./stre
 import { processPassthroughLine, flushPassthroughStream } from "./streamStages/passthrough.js";
 import { processTranslateLine, flushTranslateStream } from "./streamStages/translate.js";
 import { createProviderSummary } from "./streamStages/providerSummary.js";
+import { createClaudeUsageProjection } from "./streamStages/claudeUsageProjection.js";
+import { createInlineThinkingProjection } from "./streamStages/inlineThinkingProjection.js";
 
 export { COLORS, formatSSE };
 export { SSE_DONE, SSE_HEADERS, SSE_HEADERS_NO_BUFFER };
@@ -186,14 +187,6 @@ export function createSSEStream(options = {}) {
   /** Append chunks without copying growing prefixes; join only at observable completion/snapshot boundaries. */
   const appendContent = (chunk) => contentChunks.push(chunk);
   const appendThinking = (chunk) => thinkingChunks.push(chunk);
-  // Live and EOF Claude deltas must contribute to both the saved text and
-  // fallback token estimate. Each parsed frame reaches this collector once.
-  const accumulateClaudeText = (parsed) => {
-    if (isString(parsed.delta?.text) && parsed.delta.text) {
-      totalContentLength += parsed.delta.text.length;
-      appendContent(parsed.delta.text);
-    }
-  };
   let hasSnapshotOutput = false;
   const getAccumulatedCompletion = () => ({
     ...(hasSnapshotOutput ? { hasSnapshotOutput: true } : null),
@@ -208,21 +201,19 @@ export function createSSEStream(options = {}) {
   let hadToolCalls = false;
   // Claude output seen so far; refreshes a provisional message_start count.
   let claudeOutputChars = 0;
-  // Translators rebuild state.usage, so retain output receipt state separately.
-  // Only project output back; translated input/cache accounting is a separate issue.
-  let claudeUsage = null;
-  const projectClaudeOutput = (currentUsage, final = false) => {
-    if (!claudeUsage) return currentUsage;
-    const outputUsage = final ? resolveProvisionalOutput(claudeUsage, claudeOutputChars) :
-      refreshProvisionalOutput(claudeUsage, claudeOutputChars);
-    if (final) claudeUsage = outputUsage;
-    return {
-      ...currentUsage,
-      completion_tokens: outputUsage.completion_tokens,
-      ...(currentUsage?.output_tokens !== undefined ? { output_tokens: outputUsage.completion_tokens } : null),
-      ...(currentUsage?.total_tokens !== undefined ? { total_tokens: (currentUsage.prompt_tokens || 0) + outputUsage.completion_tokens } : null)
-    };
-  };
+  // Production boundary: the Claude provider receipt lives in the
+  // claudeUsageProjection stage module (one instance per stream). Translators
+  // rebuild state.usage, so only output is projected back; the live output
+  // count and saved text stay owned here and are reached through ports.
+  const {
+    accumulateClaudeText,
+    recordReceipt: recordClaudeReceipt,
+    projectClaudeOutput
+  } = createClaudeUsageProjection({
+    getOutputChars: () => claudeOutputChars,
+    addContentLength: (length) => { totalContentLength += length; },
+    appendContent
+  });
   // Names only, for a readable log label — a turn that only calls tools accumulates
   // no content and would otherwise log as "[Empty streaming response]", indistinguishable
   // from a truncated stream. Dedup keeps a chatty multi-call turn's label short.
@@ -283,7 +274,7 @@ export function createSSEStream(options = {}) {
     }
     const extracted = extractUsage(parsed);
     if (summary && mode === STREAM_MODE.TRANSLATE && targetFormat === FORMATS.CLAUDE && extracted) {
-      claudeUsage = mergeUsage(claudeUsage, extracted);
+      recordClaudeReceipt(extracted);
     }
     if (trackUsage && extracted) usage = mergeUsage(usage, extracted);
     if (!content) return extracted;
@@ -429,82 +420,27 @@ export function createSSEStream(options = {}) {
     return null;
   };
 
-  // The compatibility parser is enabled only by exact provider transport/model
-  // metadata. State is isolated by OpenAI choice index.
-  const inlineThinkingStates = new Map();
+  // Production boundary: per-choice inline <think> state and its EOF flush live
+  // in the inlineThinkingProjection stage module (one instance per stream). The
+  // returned map is the one ctx exposes, because the passthrough stage deletes
+  // finished choices from it directly. Chunk metadata, saved text and the
+  // content length stay owned here and are reached through live ports.
   let inlineThinkingChunkMeta = null;
-
-  const getInlineThinkingState = (choiceIndex) => {
-    if (!inlineThinkingStates.has(choiceIndex)) {
-      inlineThinkingStates.set(choiceIndex, {
-        extractor: createThinkTagStreamExtractor(),
-        bypass: false,
-        reasoningSeen: false,
-        reasoningEndsWithNewline: false,
-        lastReasoningSource: null
-      });
-    }
-    return inlineThinkingStates.get(choiceIndex);
-  };
-
-  const appendInlineThinkingReasoning = (choiceState, existing, addition) => {
-    if (!isString(addition) || addition.length === 0) return existing;
-    if (isString(existing) && existing.length > 0) {
-      return appendReasoningText(existing, addition);
-    }
-    if (choiceState.reasoningSeen) {
-      const separator = choiceState.reasoningEndsWithNewline || addition.startsWith("\n") ? "" : "\n";
-      return `${existing || ""}${separator}${addition}`;
-    }
-    return appendReasoningText(existing, addition);
-  };
-
-  const trackInlineThinkingReasoning = (choiceState, value, source) => {
-    if (!isString(value) || value.length === 0) return;
-    choiceState.reasoningSeen = true;
-    choiceState.reasoningEndsWithNewline = value.endsWith("\n");
-    if (source) choiceState.lastReasoningSource = source;
-  };
-
-  const normalizeNativeReasoningAfterInline = (choiceState, value) => {
-    if (!isString(value) || value.length === 0) return value;
-    if (choiceState.lastReasoningSource !== "inline") return value;
-    const separator = choiceState.reasoningEndsWithNewline || value.startsWith("\n") ? "" : "\n";
-    return `${separator}${value}`;
-  };
-
-  const flushInlineThinkingStates = () => {
-    if (!extractInlineThinking || inlineThinkingStates.size === 0) return "";
-    const choices = [];
-    for (const [index, choiceState] of inlineThinkingStates) {
-      const pending = choiceState.extractor.flush();
-      const delta = {};
-      if (pending.content) {
-        delta.content = pending.content;
-        totalContentLength += pending.content.length;
-        appendContent(pending.content);
-      }
-      if (pending.reasoning) {
-        delta.reasoning_content = appendInlineThinkingReasoning(choiceState, undefined, pending.reasoning);
-        trackInlineThinkingReasoning(choiceState, delta.reasoning_content, "inline");
-        totalContentLength += delta.reasoning_content.length;
-        appendThinking(delta.reasoning_content);
-      }
-      if (Object.keys(delta).length > 0) {
-        choices.push({ index, delta, finish_reason: null });
-      }
-    }
-    inlineThinkingStates.clear();
-    if (choices.length === 0) return "";
-    const chunk = {
-      id: inlineThinkingChunkMeta?.id || `chatcmpl-${Date.now()}`,
-      object: inlineThinkingChunkMeta?.object || "chat.completion.chunk",
-      created: inlineThinkingChunkMeta?.created || Math.floor(Date.now() / 1000),
-      model: inlineThinkingChunkMeta?.model || model || "unknown",
-      choices
-    };
-    return `data: ${JSON.stringify(chunk)}\n\n`;
-  };
+  const {
+    inlineThinkingStates,
+    getInlineThinkingState,
+    appendInlineThinkingReasoning,
+    trackInlineThinkingReasoning,
+    normalizeNativeReasoningAfterInline,
+    flushInlineThinkingStates
+  } = createInlineThinkingProjection({
+    extractInlineThinking,
+    model,
+    getChunkMeta: () => inlineThinkingChunkMeta,
+    addContentLength: (length) => { totalContentLength += length; },
+    appendContent,
+    appendThinking
+  });
 
   /**
    * Return partial accounting without closing the transform. Interrupted stream

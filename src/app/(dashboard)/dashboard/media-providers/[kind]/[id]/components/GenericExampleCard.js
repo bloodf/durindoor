@@ -10,6 +10,7 @@ import Select from "@/shared/ui/components/Select.jsx";
 import { MEDIA_PROVIDER_KINDS, getProviderAlias, resolveProviderId } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import api from "@/shared/utils/api";
 import { Row, KIND_EXAMPLE_CONFIG } from "./exampleShared";
 import { isNumber, isObject, isString } from "../../../../../../../shared/utils/typeChecks.js";
 
@@ -18,6 +19,24 @@ const CLOUDFLARE_TEST_MASK_URL = "https://pub-1fb693cb11cc46b2b2f656f51e015a2c.r
 // HuggingFace router edit models need a source image; reuse the public dog sample so
 // the card is runnable as-is. The router derives it from inputs, not from the Hub host.
 const HUGGINGFACE_TEST_IMAGE_URL = CLOUDFLARE_TEST_IMAGE_URL;
+
+// Tunnel, connection and custom-model reads ignore HTTP status: a rejection's JSON body
+// is consumed like a success body. Parse failures (including empty 204/205 replies) and
+// transport failures still reach each caller's own catch.
+const STATUS_BLIND_READ = { defaultHeaders: false, strictJson: true, parseEmptyJson: true };
+function rejectionBodyAsData(error) {
+  // Only the shared client's HTTP errors carry `body`; it may be JSON null.
+  if (error.body === undefined) throw error;
+  return error.body;
+}
+
+// The auto-sync catalog is read only from an OK reply; a rejected body is never read.
+const OK_ONLY_READ = { defaultHeaders: false, strictSuccessJson: true, parseEmptyJson: true, skipErrorBody: true };
+function rejectionAsNull(error) {
+  // `status` marks an HTTP error; parse and transport failures have none.
+  if (error.status === undefined) throw error;
+  return null;
+}
 
 function getImageEditDefaults(providerId, modelId) {
   if (providerId === "nvidia" && ["black-forest-labs/flux.1-dev", "black-forest-labs/flux.1-kontext-dev"].includes(modelId)) {
@@ -95,13 +114,13 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
 
   useEffect(() => {
     setLocalEndpoint(window.location.origin);
-    fetch("/api/tunnel/status").
-    then((r) => r.json()).
+    api.get("/api/tunnel/status", STATUS_BLIND_READ).
+    catch(rejectionBodyAsData).
     then((d) => {if (d.publicUrl) setTunnelEndpoint(d.publicUrl);}).
     catch(() => {});
     // Load active connections of this provider for pinning
-    fetch("/api/providers/client").
-    then((r) => r.json()).
+    api.get("/api/providers/client", STATUS_BLIND_READ).
+    catch(rejectionBodyAsData).
     then((d) => {
       const conns = (d.connections || []).filter((c) => c.provider === providerId && c.isActive !== false);
       setConnections(conns);
@@ -117,8 +136,8 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
     if (kind !== "image") return;
     let active = true;
     setSyncedModels({ provider: null, models: [] });
-    fetch(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache: "no-store" })
-      .then((res) => res.ok ? res.json() : null)
+    api.get(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache: "no-store", ...OK_ONLY_READ })
+      .catch(rejectionAsNull)
       .then((data) => {
         const status = data?.providers?.[providerId];
         if (!active || !status?.eligible || !Array.isArray(status.models)) return;
@@ -134,7 +153,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
     let generation = 0;
     const load = () => {
       const requestGeneration = ++generation;
-      return fetch("/api/models/custom", { cache: "no-store" }).then((r) => r.json()).then((data) => {
+      return api.get("/api/models/custom", { cache: "no-store", ...STATUS_BLIND_READ }).catch(rejectionBodyAsData).then((data) => {
         if (!active || requestGeneration !== generation) return;
         const models = (data.models || []).filter((row) => row.providerAlias === safeProviderAlias && (row.kind || row.type) === kind);
         setRegisteredModels({ provider: safeProviderAlias, kind, models });

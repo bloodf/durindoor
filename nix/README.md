@@ -92,7 +92,7 @@ Both wrappers force `DURINDOOR_INSTALL_METHOD=nix` (the in-app npm updater refus
 
 ## Runtime check
 
-`checks.x86_64-linux.runtime` uses private synthetic `HOME` and `DATA_DIR`, loopback only, no providers or browsers. It checks `durindoor --version` and `--help`, that the packaged app carries the content-derived `BUILD_ID` and no stage marker, the wrapper contract, that `better-sqlite3`, `koffi` with the pinned tls-client library, and `wreq-js` load from inside the package, that `durindoor-server` answers `/api/health` and logs the `better-sqlite3` driver, and that nothing was written into the output. Its one passing run for source `d9ef74d` is recorded in section 8.11 of the contract; the build-log scan recorded no `npm`/`npx` invocation and no runtime write.
+`checks.x86_64-linux.runtime` uses private synthetic `HOME` and `DATA_DIR`, loopback only, no providers or browsers. It checks `durindoor --version` and `--help`, that the packaged app carries the content-derived `BUILD_ID` and no stage marker, the wrapper contract, that `better-sqlite3`, `koffi` with the pinned tls-client library, and `wreq-js` load from inside the package, that `durindoor-server` answers `/api/health` and logs the `better-sqlite3` driver, and that nothing was written into the output. Its one passing run for source `d9ef74d` is recorded in section 8.11 of the contract; that run recorded no `npm`/`npx` invocation, no file in the private HOME and nothing written into the package output. The private DATA_DIR did receive the expected runtime writes (the SQLite database and its WAL files, the MITM alias file and `runtime/package.json`).
 
 ## Not supported in this package
 

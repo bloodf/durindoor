@@ -288,7 +288,7 @@ Choices that differ from section 3.1:
 - pnpm 12.18.0 is the `@pnpm/exe.linux-x64` executable, as recommended. pnpm 12 is a native executable; the npm `pnpm` package only selects one of these.
 - The licence of `tls-client-node` is declared non-free in `meta.license`, so evaluation needs an explicit unfree opt-in. The flake does not accept it for the user.
 
-Verification state: **inputs fetched with Nix; `node-modules` and `better-sqlite3` built offline; staged app derivations and package not built.** `flake.lock` and both pnpm dependency hashes come from real Nix fetcher output (8.1). Offline evaluation passed (8.2, 8.3). The three staged app derivations, `durindoor` and `checks.x86_64-linux.runtime` have no successful build yet (8.3, 8.5). Treat the package as unverified until those results are recorded.
+Verification state: **inputs fetched with Nix (pnpm dependency hashes refreshed under native sandboxed Nix 2.26.3 in 8.6); earlier `node-modules` and `better-sqlite3` offline builds predated the lockfile updates; staged app derivations, package, native/runtime closure, and PostgreSQL remain unverified.** `flake.lock` (8.1) and the current pnpm dependency hashes (8.6) come from real Nix fetcher output. The three staged app derivations, `durindoor`, and `checks.x86_64-linux.runtime` have no passing build yet (8.3, 8.5, 8.6). Treat the package as unverified until those results are recorded against the current lockfiles.
 
 ### 8.1 Input acquisition record (2026-12-04)
 
@@ -390,3 +390,49 @@ Unproven, and owed before #1147 can be accepted, after all source changes are fi
 - That `next build` under Nix leaves `<standaloneRel>/node_modules` in a shape materialize rebuilds as expected, and that the materialized and packaged output equals what the unstaged build produced.
 - `durindoor`: ELF patching, production dependencies, wrappers, and `checks.x86_64-linux.runtime` (now also asserting the content-derived `BUILD_ID` and the absence of stage markers in the package).
 - Closure contents and references (the compile output keeps the absolute build-directory paths Next writes, as BUILD-STAGES.md records), and any reproducibility claim.
+
+### 8.6 Sandboxed pnpm dependency hash refresh after lockfile updates (2026-12-05)
+
+Scope: fixed-output `pnpm-deps-root` and `pnpm-deps-cli` hashes for `x86_64-linux` only, following security dependency updates to `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/glob@14.0.6.patch`, `cli/pnpm-lock.yaml`, and `cli/pnpm-workspace.yaml`. It does **not** verify `node-modules`, `better-sqlite3`, staged app derivations, `durindoor`, native bindings, `checks.x86_64-linux.runtime`, closure contents, PostgreSQL, `--rebuild` reproducibility, or any system other than `x86_64-linux`.
+
+| Item | Value |
+| --- | --- |
+| Source built | `093972993edc23eb5277ddaad0e1e3dcffde4011`, tree `fa244c9a88d69fd31aa92b40d948785601fbbc52` (clean archive) |
+| Branch input equivalence | Verified 0-byte diff between `093972993edc23eb5277ddaad0e1e3dcffde4011` and `090206cdc1e5c53627af38d8e4f219b552fb5f2d` (tree `71df866195d7e4e14c99a3bca2ac50b21feb9aa2`) across all `nix/`, `flake.nix`, `flake.lock`, `.nvmrc`, manifests, lockfiles, workspaces, and `patches/` |
+| Environment | Isolated disposable `x86_64-linux` VM, native Nix 2.26.3, private credential-free environment, no host mounts, no lock writes (`--no-write-lock-file`) |
+| Nix options | `--extra-experimental-features "nix-command flakes" --option sandbox true --option sandbox-fallback false --option max-jobs 1 --option cores 2` |
+| Ceiling and order | `timeout 300` per command, serial execution (`pnpm-deps-root` then `pnpm-deps-cli`) |
+| Toolchain inputs | Node 24.22.2 (prerequisite drv `/nix/store/xmipwd72rjxrwkjsg2jq8jx7gnh25q76-nodejs-official-bin-24.22.2.drv` -> `/nix/store/yx8l3h53h3xpx3wyc3q8jxf4xr9sayca-nodejs-official-bin-24.22.2`, reused without rebuild), pnpm 12.18.0 (`/nix/store/1y6nvplpljskicf4gslxkxyfpvx0x8bq-pnpm-exe-12.18.0.drv` -> `/nix/store/6wwmml6bi0hgb54629c8mqw941wjds2w-pnpm-exe-12.18.0`, `auto-patchelf: 0 dependencies could not be satisfied`, `installCheckPhase` passed), nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` (`flake.lock` unchanged), `fetchPnpmDeps` `fetcherVersion = 5`, DurinDoor `4.11.0` |
+
+Fetcher input digests (SHA-256 of tracked files, identical across `093972993` and `090206cdc`):
+
+- `package.json`: `d94a4202dd69e66e523e9d616545ca5a9a8a8084f0e2381c110a71f1a73cc4a0`
+- `pnpm-lock.yaml`: `8ba9962c905a91dad0fba461f12a3f2f7c72205818683093ef7d55137dd2b1ee`
+- `pnpm-workspace.yaml`: `5a1fbfbad9ee5df737516e71829aec606bfa957f8e75067f29163feb735b4fbf`
+- `patches/glob@14.0.6.patch`: `2b89d37b981e468d37e38fd7bcc7d4ffb7107d1173f794de5967b1ff36251cd4`
+- `cli/package.json`: `a30a0259a18f7995f92bda009cf056de51133a7f8b59f4d9a8c6b07d48d1828b`
+- `cli/pnpm-lock.yaml`: `2d2384ae45e7f2434fc9155a2383ea0378c7bc281b9cb651f8d74cd0069e44e5`
+- `cli/pnpm-workspace.yaml`: `eaf43e7f4f16c76b5ef9361869031c23e2e73c0a7249c8faccdf4f7e4d205675`
+- `.nvmrc`: `9185b9f67843cabfa8054f65ce47ce0b52036b0bfe07ae5a6b834d97cc127140`
+- `flake.nix`: `ab6e3558e5c5f92b2296b0ce11c95c9dd93964d8f431e323bdb2f11c89eb34d4`
+- `flake.lock`: `3ae6aa797b111d0d9d358e30270190b899e16b5a7d718bbb284635b31289f634`
+- `nix/deps.nix`: `f39e56f79a4d8063ff2a2399291d48a6df3bb430d1a40f6173f00dcafafe07ad`
+- `nix/toolchain.nix`: `6237e0f8f2ebe1d3f91c3809951fceba8602624e344989bf0f9da52c7d16ef9e`
+
+Commands (each run under `timeout 300` with the Nix options above, `-L --no-link --print-out-paths`):
+
+| Step | Target | Exit | Derivation and result |
+| --- | --- | --- | --- |
+| Discovery (`null` hashes) | `.#pnpm-deps-root` | 1 (expected FOD mismatch) | `/nix/store/i63vay3swjvzhpi94axb17lwyndm52ff-durindoor-root-pnpm-deps.drv`, fileset source `/nix/store/k06mvqxcj06ibzhllq4g2zkimlfq9hlx-source`, 1091 packages (`installPhase` 51 s, `fixupPhase` 43 s); `specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`, `got: sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=` |
+| Discovery (`null` hashes) | `.#pnpm-deps-cli` | 1 (expected FOD mismatch) | `/nix/store/v3jrsk38b45kp83cb2i59shnz6qhm4bm-durindoor-cli-pnpm-deps.drv`, fileset source `/nix/store/0i9zj54gwg6y9gwykf88ldlh2v81r7p1-source`, 76 packages (5.4 s); `specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`, `got: sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=` |
+| Confirmation (recorded hashes) | `.#pnpm-deps-root` | 0 | Confirmation drv `/nix/store/2zl5izpxlmlncw63m1ga3jfx8532lmgx-durindoor-root-pnpm-deps.drv` (same fileset source `k06mvqxc…`) -> `/nix/store/ky8r6dgl8zr22x2f455927b665l4sdsr-durindoor-root-pnpm-deps` (`narHash` `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=`, `narSize` 1,495,782,496 bytes, `references` `[]`, `ca` `fixed:r:sha256:1kgdyvf0sh0q663fpgjmiqz18286fp8n2gwj00ki0xnirfbx6jf1`) |
+| Confirmation (recorded hashes) | `.#pnpm-deps-cli` | 0 | Confirmation drv `/nix/store/5nhyjprgnmy4z0adhwz2nfvipb30znq2-durindoor-cli-pnpm-deps.drv` (same fileset source `0i9zj54g…`) -> `/nix/store/wdbswiivkn2s9h656y7dfc8p03w3k41s-durindoor-cli-pnpm-deps` (`narHash` `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`, `narSize` 133,229,576 bytes, `references` `[]`, `ca` `fixed:r:sha256:1yc417svjv4nqzfk7v6dmhzp4xd4g07h1p2rndmc917wdyy5xk6r`) |
+
+Recorded hashes in `nix/pnpm-deps-hashes.json` (`x86_64-linux`):
+
+- `root`: `sha256-wUnTl8vRdhAnAJI/YdF1BgkUPo5VvuuGMRhADdz27c0=`
+- `cli`: `sha256-2cxevG/8hMRqs1ncAA94pHVyP6zN7DPdx5ZsufUJhPk=`
+
+Confirmation limitation: both confirmation runs exited `0` with empty build logs because Nix matched each confirmation derivation's fixed-output store path and `narHash` to the local store object already registered during the discovery step (`nix path-info` therefore records the historical discovery derivers `i63vay3s…` and `v3jrsk38…`, while the evaluated confirmation derivations are `2zl5izpx…` and `5nhyjprg…`). This verifies derivation evaluation, identical fileset inputs, and fixed-output hash matching, **not** a second fresh network re-fetch (`--rebuild`).
+
+Still unproven against these updated lockfiles: `node-modules`, `better-sqlite3`, `durindoor-app-compile`, `durindoor-app-materialize`, `durindoor-app`, `durindoor`, native bindings, `checks.x86_64-linux.runtime`, closure contents, PostgreSQL, `--rebuild` reproducibility, and any system other than `x86_64-linux`.

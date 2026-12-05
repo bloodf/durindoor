@@ -119,6 +119,10 @@ describe("ChatGPT Web clean-room browser-owned session", () => {
         return directSse;
       },
     };
+    // Bounded failure deadline, not a synchronization wait: the watchdog
+    // resolves a unique sentinel so a turn that never settles fails the test
+    // instead of hanging it. Its duration bounds the failure; it never gates
+    // progress and never waits for a condition to become ready.
     const deadline = Symbol("deadline");
     let timer;
     const observed = await Promise.race([
@@ -317,6 +321,9 @@ describe("ChatGPT Web clean-room browser-owned session", () => {
     });
     await new Promise((resolve) => setImmediate(resolve));
     controller.abort();
+    // Bounded failure deadline, not a synchronization wait: the watchdog
+    // resolves a unique sentinel so an abort that never settles fails the test
+    // instead of hanging it.
     const timeoutMarker = Symbol("abort-timeout");
     let timeout;
     const observed = await Promise.race([

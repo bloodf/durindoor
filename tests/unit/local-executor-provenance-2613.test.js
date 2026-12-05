@@ -20,7 +20,16 @@ vi.mock("../../src/sse/services/auth.js", () => ({
 }));
 vi.mock("@/shared/services/providerCredentials", () => ({ refreshAndUpdateCredentials: mocks.refreshAndUpdateCredentials }));
 vi.mock("@/shared/services/providerQuotaTracker", () => ({ refreshProviderQuota: mocks.refreshProviderQuota }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({ updateProviderCredentials: vi.fn() }));
+// The app adapter stays real: `chatCoreRuntime` binds its frozen `refreshRuntime`
+// (the app-owned Codex claim, xAI exchange and Antigravity lease callbacks), so a
+// mock that drops that export fails collection before any assertion can run.
+// Only the durable credential write is stubbed, and it stays offline — this suite
+// persists no credential, contacts no provider and fabricates no capture: the
+// executor's own result decides the response.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (original) => ({
+  ...(await original()),
+  updateProviderCredentials: vi.fn()
+}));
 vi.mock("../../open-sse/services/projectId.js", () => ({ getProjectIdForConnection: vi.fn() }));
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({ enforceApiKeyModelPolicy: vi.fn(async () => null) }));
 vi.mock("../../open-sse/executors/index.js", () => ({ getExecutor: () => ({ noAuth: true, execute: mocks.execute }) }));
@@ -57,5 +66,18 @@ describe("local executor failure provenance", () => {
     const response = await handleChat(request());
     expect(response.status).toBe(429);
     expect(mocks.markAccountUnavailable).toHaveBeenCalledOnce();
+  });
+});
+// Regression for the collection failure this suite used to hit: the app
+// adapter's frozen `refreshRuntime` must survive the mock, while the durable
+// credential write stays an offline stub instead of the real writer.
+describe("app token refresh adapter mock", () => {
+  it("keeps the real frozen refresh runtime and stubs only the durable write", async () => {
+    const actual = await vi.importActual("../../src/sse/services/tokenRefresh.js");
+    const { refreshRuntime, updateProviderCredentials } = await import("../../src/sse/services/tokenRefresh.js");
+    expect(refreshRuntime).toBe(actual.refreshRuntime);
+    expect(Object.isFrozen(refreshRuntime)).toBe(true);
+    expect(updateProviderCredentials).not.toBe(actual.updateProviderCredentials);
+    expect(updateProviderCredentials).not.toHaveBeenCalled();
   });
 });

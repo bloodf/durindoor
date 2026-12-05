@@ -2,6 +2,10 @@
  * Providers this extension may read cookies for. The table is compiled in on
  * purpose: a pairing can only narrow it, never add a site or a cookie name.
  * It mirrors the capture-enabled subset of the dashboard contract.
+ *
+ * A provider whose credential is imported by a route of its own has no entry
+ * here: UC (uncensored.com) is imported through its own opt-in route, so the
+ * extension never captures a cookie for it and a pairing naming it is refused.
  */
 
 import { isObjectLike } from "./types.js";

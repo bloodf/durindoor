@@ -1,8 +1,8 @@
-// Vertex AI Veo video generation, staged and unregistered. Closed mocks only:
-// every request is answered below, an unexpected request fails the test, the
-// token minter is injected, and every credential is synthetic. Passing here
-// says nothing about the live service.
-import { readFileSync } from "node:fs";
+// Vertex AI Veo video generation, registered on the public video dispatch.
+// Closed mocks only: every request is answered below, an unexpected request
+// fails the test, the token minter is injected, and every credential is
+// synthetic. Passing here says nothing about the live service.
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import defaultAdapter, {
@@ -10,7 +10,10 @@ import defaultAdapter, {
   VERTEX_VIDEO_RESPONSE_FORMATS,
 } from "../../open-sse/services/providerParity/native-vertex-video/adapter.js";
 import {
+  VERTEX_VIDEO_DEFAULT_LOCATION,
+  VERTEX_VIDEO_FORMAT,
   VERTEX_VIDEO_MODEL_IDS,
+  VERTEX_VIDEO_MODELS,
   VERTEX_VIDEO_PROVIDER_ALIASES,
   VERTEX_VIDEO_PROVIDER_ID,
   VERTEX_VIDEO_PROVIDER_METADATA,
@@ -19,11 +22,13 @@ import { buildVertexVideoRequest } from "../../open-sse/services/providerParity/
 import { vertexVideoScope } from "../../open-sse/services/providerParity/native-vertex-video/auth.js";
 import {
   isVertexVideoOperationName,
+  VERTEX_VIDEO_POLL_INTERVAL_MS,
+  VERTEX_VIDEO_TIMEOUT_MS,
   vertexVideoMp4Base64,
 } from "../../open-sse/services/providerParity/native-vertex-video/job.js";
 import * as bundle from "../../open-sse/services/providerParity/native-vertex-video/index.js";
-import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
-import { handleVideoGenerationCore } from "../../open-sse/handlers/videoGenerationCore.js";
+import { getVideoGenerationAdapter, VIDEO_GENERATION_ADAPTERS } from "../../open-sse/handlers/videoProviders/index.js";
+import { handleVideoGenerationCore, supportsVideoGeneration } from "../../open-sse/handlers/videoGenerationCore.js";
 import vertexRegistry from "../../open-sse/providers/registry/vertex.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -71,14 +76,16 @@ const originalFetch = global.fetch;
 let calls;
 let clock;
 let mints;
+let fetchMock;
 
 function serve(...steps) {
-  global.fetch = vi.fn(async (url, init) => {
+  fetchMock = vi.fn(async (url, init) => {
     calls.push({ url: String(url), init, body: init?.body ? JSON.parse(init.body) : undefined });
     const step = steps.shift();
     if (!step) throw new Error(`Unexpected request: ${url}`);
     return isFunction(step) ? step(String(url), init) : step;
   });
+  global.fetch = fetchMock;
 }
 
 const minter = (tokens = { [PROJECT_A]: TOKEN_A, [PROJECT_B]: TOKEN_B }) => async ({ sa, adc }) => {
@@ -104,6 +111,12 @@ const assertNoSecrets = async (result) => {
   for (const secret of [TOKEN_A, TOKEN_B, EXPRESS_KEY, PROMPT, "SYNTHETICKEYMATERIAL", "upstream echo"]) expect(text).not.toContain(secret);
 };
 
+// The registration manifest of this parity bundle, and the repo-relative file
+// helper the manifest's own paths are checked against.
+const REGISTRATION_URL = new URL("../../open-sse/services/providerParity/native-vertex-video/registration.json", import.meta.url);
+const readRegistration = () => JSON.parse(readFileSync(REGISTRATION_URL, "utf8"));
+const repoFile = (file) => new URL(`../../${file}`, import.meta.url);
+
 beforeEach(() => {
   calls = [];
   mints = [];
@@ -115,14 +128,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Isolated staging block: the only assertions that depend on the adapter being
-// unregistered. The registration change replaces these with positive registry
-// identity checks; every other block holds staged and registered alike.
-describe("staging state (pre-registration only)", () => {
-  it("is not registered: the public dispatch still has no vertex video adapter", () => {
+// The registration change (see ./registration.json) wired this bundle into the
+// public video dispatch and the provider catalog. These are the positive
+// registry identity checks that replace the old staging block: they hold only
+// while the adapter is really registered. Every other block holds staged and
+// registered alike.
+describe("registered state", () => {
+  it("the public video dispatch resolves this adapter for the provider id and the alias", () => {
+    expect(Object.keys(VIDEO_GENERATION_ADAPTERS)).toEqual(expect.arrayContaining(["vertex", "vx"]));
     expect(getVideoGenerationAdapter("vertex")).toBe(defaultAdapter);
     expect(getVideoGenerationAdapter("vx")).toBe(defaultAdapter);
+    expect(supportsVideoGeneration("vertex")).toBe(true);
+    expect(supportsVideoGeneration("vx")).toBe(true);
+  });
+
+  it("the provider catalog advertises the video kind with the two active Veo models", () => {
     expect(vertexRegistry.serviceKinds).toContain("video");
+    const videoRows = vertexRegistry.models.filter((row) => row.kind === "video");
+    expect(videoRows.map((row) => row.id)).toEqual(VERTEX_VIDEO_MODEL_IDS);
+    expect(videoRows.map((row) => row.name)).toEqual(VERTEX_VIDEO_MODELS.map((model) => model.name));
+  });
+
+  it("the registered dispatch stays closed here: no request and no token mint", () => {
+    expect(global.fetch).toBe(fetchMock);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+    expect(mints).toHaveLength(0);
   });
 });
 
@@ -138,9 +169,14 @@ describe("metadata", () => {
   });
 
   it("registration.json describes the exports, ids, models and integration points", () => {
-    const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-vertex-video/registration.json", import.meta.url), "utf8"));
-    expect(registration.status).toBe("staged-unregistered");
+    const registration = readRegistration();
+    expect(registration.status).toBe("registered");
     expect(registration.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
+    expect(registration.source.files).toEqual([
+      "open-sse/config/videoRegistry.ts",
+      "open-sse/handlers/videoGeneration.ts",
+      "open-sse/executors/vertexMedia.ts",
+    ]);
     expect(registration.source.registryEntry).toEqual({
       id: "vertex", baseUrl: "https://us-central1-aiplatform.googleapis.com/v1", authType: "apikey", authHeader: "bearer", format: "vertex-veo",
     });
@@ -150,6 +186,51 @@ describe("metadata", () => {
       expect(bundle[name]).toBeDefined();
     }
     expect(registration.publicHandlerIntegration.map((entry) => entry.file)).toContain("open-sse/handlers/videoProviders/index.js");
+  });
+
+  it("the manifest and the registered code agree on the provider id, aliases and models", () => {
+    const registration = readRegistration();
+    expect(registration.provider.canonicalId).toBe(VERTEX_VIDEO_PROVIDER_ID);
+    expect(registration.provider.canonicalId).toBe(vertexRegistry.id);
+    expect(registration.provider.aliases).toEqual(VERTEX_VIDEO_PROVIDER_ALIASES);
+    expect(registration.provider.aliases).toEqual(vertexRegistry.aliases);
+    expect(registration.source.registryEntry.id).toBe(VERTEX_VIDEO_PROVIDER_ID);
+    expect(registration.source.registryEntry.format).toBe(VERTEX_VIDEO_FORMAT);
+    // The source's registry base URL is its default region's base; the local
+    // bundle reaches the same origin through the connection's location.
+    expect(registration.source.registryEntry.baseUrl).toBe(`https://${VERTEX_VIDEO_DEFAULT_LOCATION}-aiplatform.googleapis.com/v1`);
+    expect(registration.models.map((model) => model.id))
+      .toEqual(vertexRegistry.models.filter((row) => row.kind === "video").map((row) => row.id));
+  });
+
+  it("every export the manifest names is really exported by the bundle", () => {
+    const registration = readRegistration();
+    const names = (text) => text.split(",").map((part) => part.trim()).filter(Boolean);
+    const named = [...names(registration.exports.metadata), ...names(registration.exports.helpers)];
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(bundle[name], `registration.json names ${name} as an export`).toBeDefined();
+    }
+    expect(existsSync(repoFile(registration.exports.module))).toBe(true);
+  });
+
+  it("the integration points name the public files that carry the wiring", () => {
+    const registration = readRegistration();
+    const files = registration.publicHandlerIntegration.map((entry) => entry.file);
+    expect(files).toEqual(expect.arrayContaining([
+      "open-sse/handlers/videoProviders/index.js",
+      "open-sse/handlers/videoGenerationCore.js",
+      "open-sse/providers/registry/vertex.js",
+    ]));
+    for (const file of files) {
+      expect(existsSync(repoFile(file)), `missing integration file ${file}`).toBe(true);
+    }
+  });
+
+  it("the bundle keeps the accepted bounds of the source executor path", () => {
+    // open-sse/executors/vertexMedia.ts polls every 10 s for at most 5 minutes.
+    expect(VERTEX_VIDEO_POLL_INTERVAL_MS).toBe(10_000);
+    expect(VERTEX_VIDEO_TIMEOUT_MS).toBe(300_000);
   });
 });
 

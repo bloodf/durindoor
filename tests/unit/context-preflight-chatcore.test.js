@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   finishTrace: vi.fn(),
   getOpenRouterModelCapabilities: vi.fn(() => null),
+  // The only network callback the core refresh module may stub: the retry
+  // wrapper stays a double so no real token refresh ever runs.
+  refreshWithRetry: vi.fn(),
 }));
 
 // Real BaseExecutor reservation logic — the point of the test is that the
@@ -82,8 +85,19 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
-  refreshWithRetry: vi.fn(),
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds its public exports — including
+// TOKEN_EXPIRY_BUFFER_MS — at import time, and the app chat-core runtime
+// binding (src/sse/services/chatCoreRuntime.js) pulls that adapter in, so a
+// bare factory mock severed the constant binding and this suite failed during
+// collection with `No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the
+// ... mock` before any assertion ran. Keep the real export shape — the
+// constant, the validators and the provider refresh helpers stay authoritative
+// — and override only the retry wrapper, which stays a test double so no real
+// network refresh runs.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
 }));
 
 vi.mock("../../open-sse/translator/concerns/modality.js", () => ({
@@ -114,12 +128,25 @@ vi.mock("../../open-sse/handlers/chatCore/streamingHandler.js", () => ({
   handleStreamingResponse: vi.fn(async () => ({ success: true })),
 }));
 
-vi.mock("../../open-sse/handlers/chatCore/proxyTimeline.js", () => ({
+// The proxy-timeline seam is deliberately NOT mocked. The core module
+// (open-sse/handlers/chatCore/proxyTimeline.js) owns the app/core boundary:
+// it validates the injected runtime and dispatches to the host's persistence
+// ports. Mocking that module away hid the contract and left a stale
+// expectation behind — the core no longer calls a two-argument finish(), it
+// passes the runtime explicitly. With the real module in place the assertions
+// below check the app-boundary write itself: the trace id and the error
+// status reach the persistence callback unchanged.
+//
+// The host side of that boundary is the DB callback, so only the three
+// timeline writes are stubbed here — no row, event or flush reaches the
+// database. Every other export of the module stays real.
+vi.mock("@/lib/db/repos/proxyTimelineRepo.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   startTrace: mocks.startTrace,
   record: mocks.record,
   finishTrace: mocks.finishTrace,
-  attachClientFrameTap: vi.fn(),
 }));
+
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(),
   finishActiveSession: vi.fn(),
@@ -168,6 +195,25 @@ describe("chatCore ingress context-limit preflight", () => {
       known: true,
       source: "provider",
     });
+  });
+
+  // The refresh mock must keep the real export shape. The app adapter binds
+  // TOKEN_EXPIRY_BUFFER_MS from the core module at import time, so a bare
+  // factory mock severed the constant and the whole suite died during
+  // collection — before a single preflight assertion ran. This guard keeps
+  // the constant, the validators and the provider refresh helpers real, and
+  // pins the retry wrapper as the one allowed double.
+  it("keeps the real refresh constant and adapter identity behind the mock", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(vi.isMockFunction(coreRefresh.isUnrecoverableRefreshError)).toBe(false);
+    // Only the network retry wrapper is a double: no real refresh may run.
+    expect(vi.isMockFunction(coreRefresh.refreshWithRetry)).toBe(true);
   });
 
   // Three-point boundary: limit-1 and limit pass, limit+1 rejects.

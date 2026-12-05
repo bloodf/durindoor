@@ -149,6 +149,12 @@ function videoJobEvidence(responseBody, bodyText) {
  * @param {number} [options.timeoutMs]
  * @param {object} [options.log]
  * @param {function} [options.onCredentialsRefreshed]
+ * @param {object} [options.runtime] Trusted in-process refresh callbacks, forwarded
+ *   unchanged as `options.runtime` to `refreshTokenByProvider` (Antigravity lease
+ *   exchange, Codex refresh claim, xAI token exchange). The owning app adapter supplies
+ *   this binding directly in-process: it is never read from the request body, the
+ *   credentials, the wire or the DB. Without it the 401/403 refresh fails closed, so no
+ *   unfenced exchange runs.
  * @returns {Promise<{ success: boolean, response: Response, status?: number, error?: string }>}
  */
 export async function handleVideoProxyCore({
@@ -162,7 +168,8 @@ export async function handleVideoProxyCore({
   signal,
   timeoutMs = VIDEO_FETCH_TIMEOUT_MS,
   log,
-  onCredentialsRefreshed
+  onCredentialsRefreshed,
+  runtime = null
 }) {
   const config = getVideoConfig(provider);
   if (!config) {
@@ -211,7 +218,9 @@ export async function handleVideoProxyCore({
   {
     let refreshed = null;
     try {
-      refreshed = await refreshTokenByProvider(provider, credentials, log, proxyOptions);
+      // The app-owned refresh callbacks reach core only through `options.runtime`;
+      // a caller that supplies none keeps the previous fail-closed behaviour.
+      refreshed = await refreshTokenByProvider(provider, credentials, log, proxyOptions, { runtime });
     } catch (error) {
       log?.warn?.("TOKEN", `${provider} | video refresh error: ${sanitizeSecrets(error.message, credentials)}`);
     }

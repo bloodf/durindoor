@@ -13,7 +13,12 @@ import { captureRequestBillingEpoch, getRequestId, withRequestCorrelation } from
 import { getProviderCredentialsWithQuotaPreflight, markAccountUnavailable, clearAccountError } from "../services/auth.js";
 import { getProviderConnectionById, getApiKeyProviderConnectionIds } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { checkAndRefreshToken } from "../services/tokenRefresh.js";
+// The core refresh entrypoints are app-free: the Antigravity lease exchange, the Codex
+// refresh claim and the xAI token exchange exist only behind this adapter's frozen
+// `refreshRuntime`. Import that one binding here and pass it to the video proxy core —
+// never rebuild a runtime locally, and never let it travel through the request body,
+// the credentials, the wire or the DB.
+import { checkAndRefreshToken, refreshRuntime } from "../services/tokenRefresh.js";
 import { handleVideoGenerationCore } from "open-sse/handlers/videoGenerationCore.js";
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets, VIDEO_ACTIONS } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -485,6 +490,9 @@ async function submitVideoJob(request, action, billingEpoch, { settings, apiKey,
     credentials: refreshedCredentials,
     signal: request.signal,
     log,
+    // A 401/403 from upstream refreshes through the app-owned callbacks; without
+    // this binding the core refresh fails closed and the job is not retried.
+    runtime: refreshRuntime,
     onCredentialsRefreshed: persist,
   });
 
@@ -598,6 +606,9 @@ async function pollVideoJob(request, requestId, { apiKey, auth: apiKeyAuth }, pi
     credentials: refreshedCredentials,
     signal: request.signal,
     log,
+    // Same app-owned refresh callbacks as creation: a poll that hits 401/403
+    // refreshes through them instead of failing closed.
+    runtime: refreshRuntime,
     onCredentialsRefreshed: persist,
   });
 

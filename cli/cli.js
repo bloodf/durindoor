@@ -14,40 +14,24 @@ const { getProbeHost, getDisplayHost } = require("./src/cli/host");
 const { canBindLauncherPort } = require("./src/cli/utils/launcherProcess");
 const { collectAppPids, killAppPids, ownProcessChain, portOccupantToKill } = require("./src/lib/processScan");
 
-// Native spinner - no external dependency
+// Launcher boundary: four bare-Node modules own the launcher's argument,
+// spinner, host-environment and update-check routines. Each is a factory whose
+// effects arrive as ports, and this file is the production composition root:
+// it binds them to this realm's process, console, timers, os, fs, exec and
+// https, so the routines see exactly what the launcher itself sees.
+const { createSpinner: createLauncherSpinner } = require("./src/cli/launcherSpinner");
+const { createLauncherArgs } = require("./src/cli/launcherArgs");
+const { createLauncherEnvironment } = require("./src/cli/launcherEnvironment");
+const { createUpdateChecker } = require("./src/cli/launcherUpdateCheck");
+
+// Native spinner - no external dependency. The stdout and timer ports are
+// read through this file's globals at the time of use.
 function createSpinner(text) {
-  const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-  let i = 0;
-  let interval = null;
-  let currentText = text;
-  return {
-    start() {
-      if (process.stdout.isTTY) {
-        process.stdout.write(`\r${frames[0]} ${currentText}`);
-        interval = setInterval(() => {
-          process.stdout.write(`\r${frames[i++ % frames.length]} ${currentText}`);
-        }, 80);
-      }
-      return this;
-    },
-    stop() {
-      if (interval) {
-        clearInterval(interval);
-        interval = null;
-      }
-      if (process.stdout.isTTY) {
-        process.stdout.write("\r\x1b[K");
-      }
-    },
-    succeed(msg) {
-      this.stop();
-      console.log(`✅ ${msg}`);
-    },
-    fail(msg) {
-      this.stop();
-      console.log(`❌ ${msg}`);
-    }
-  };
+  return createLauncherSpinner(text, {
+    get stdout() { return process.stdout; },
+    setInterval: (callback, ms) => setInterval(callback, ms),
+    clearInterval: (handle) => clearInterval(handle),
+  });
 }
 
 // The installed launcher keeps the shared startup module in its app bundle.
@@ -60,32 +44,13 @@ const pkg = require("./package.json");
 const APP_NAME = pkg.name; // Use from package.json
 const INSTALL_CMD_LATEST = `npm i -g ${APP_NAME}@latest --prefer-online`;
 
-function validateArgs(args) {
-  for (let i = 0; i < args.length; i++) {
-    if (["--port", "-p", "--host", "-H"].includes(args[i])) {
-      const flag = args[i];
-      const value = args[i + 1];
-      if (!value || value.startsWith("--")) {
-        console.error(`Error: ${flag} requires a value.`);
-        process.exit(2);
-      }
-      if ((flag === "--port" || flag === "-p") && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) {
-        console.error(`Error: ${flag} must be an integer from 1 to 65535.`);
-        process.exit(2);
-      }
-      i++;
-    }
-  }
-}
-
-function hasFlag(args, flag, shortFlag) {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === flag || arg === shortFlag) return true;
-    if (["--port", "-p", "--host", "-H"].includes(arg)) i++;
-  }
-  return false;
-}
+const launcherArgs = createLauncherArgs({
+  defaultHost: DEFAULT_HOST,
+  resolveListenConfig,
+  exit: (code) => process.exit(code),
+  error: (message) => console.error(message),
+});
+const { validateArgs, hasFlag, compareVersions } = launcherArgs;
 
 // Loaded by main() after the fast paths; the staged artifact has no hooks for --help.
 let ensureSqliteRuntime;
@@ -94,72 +59,14 @@ let buildNodeArgs;
 let killByPidFile;
 
 const DISPLAY_NAME = "DurinDoor";
-// First non-internal IPv4 — the address remote peers actually reach when bound to 0.0.0.0.
-// Returns null when none found, undefined when interface enumeration itself failed.
-function getLanIp() {
-  try {
-    for (const ifaces of Object.values(os.networkInterfaces())) {
-      for (const i of ifaces || []) {
-        if (i.family === "IPv4" && !i.internal) return i.address;
-      }
-    }
-    return null;
-  } catch {
-    return undefined;
-  }
-}
+const { getLanIp, openBrowser } = createLauncherEnvironment({ os, fs, process, exec, console });
 
 // Local URL stays "localhost"; warn separately when bound to all interfaces (network-exposed).
 const MAX_PORT_ATTEMPTS = 10;
 
-// Parse arguments
+// Parse arguments. Defaults come from this realm's process, read per call.
 function parseArgs(args, { env = process.env, isTTY = process.stdin.isTTY } = {}) {
-  let port;
-  let host = DEFAULT_HOST;
-  let noBrowser = false;
-  let skipUpdate = false;
-  let showLog = false;
-  let trayMode = false;
-  let headless = false;
-  let foreground = false;
-
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--port" || args[i] === "-p") {
-      port = Number(args[i + 1]);
-      i++;
-    } else if (args[i] === "--host" || args[i] === "-H") {
-      host = args[i + 1] || DEFAULT_HOST;
-      i++;
-    } else if (args[i] === "--no-browser" || args[i] === "-n") {
-      noBrowser = true;
-    } else if (args[i] === "--log" || args[i] === "-l") {
-      showLog = true;
-    } else if (args[i] === "--skip-update") {
-      skipUpdate = true;
-    } else if (args[i] === "--foreground") {
-      foreground = true;
-    } else if (args[i] === "--headless") {
-      headless = true;
-    } else if (args[i] === "--tray" || args[i] === "-t") {
-      trayMode = true;
-    }
-  }
-
-  ({ port, host } = resolveListenConfig({ argv: [], env, port, host }));
-
-  if (foreground && trayMode) throw new Error("--foreground cannot be combined with --tray");
-  if (foreground) { headless = true; showLog = true; }
-
-  // Auto-relaunch after update: detached process has no TTY → fallback to tray
-  if (!headless && skipUpdate && !trayMode && !isTTY) trayMode = true;
-
-  // Explicit headless mode wins regardless of flag order or inherited tray state.
-  if (headless) {
-    trayMode = false;
-    noBrowser = true;
-  }
-
-  return { port, host, noBrowser, skipUpdate, showLog, trayMode, headless, foreground };
+  return launcherArgs.parseArgs(args, { env, isTTY });
 }
 
 function parseArgsOrExit(args) {
@@ -183,17 +90,6 @@ let foreground;
 
 // Always use Node.js runtime with absolute path
 const RUNTIME = process.execPath;
-
-// Compare semver versions: returns 1 if a > b, -1 if a < b, 0 if equal
-function compareVersions(a, b) {
-  const partsA = a.split(".").map(Number);
-  const partsB = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) {
-    if (partsA[i] > partsB[i]) return 1;
-    if (partsA[i] < partsB[i]) return -1;
-  }
-  return 0;
-}
 
 // Kill tunnel processes (cloudflared/tailscale) by their PID files
 function killTunnelByPidFile() {
@@ -382,89 +278,17 @@ function killProcessOnPort(port, scan = {}) {
 }
 
 
-// Detect if running in restricted environment (Codespaces, Docker)
-function isRestrictedEnvironment() {
-  // Check for Codespaces
-  if (process.env.CODESPACES === "true" || process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN) {
-    return "GitHub Codespaces";
-  }
-
-  // Check for Docker
-  if (fs.existsSync("/.dockerenv") || (fs.existsSync("/proc/1/cgroup") && fs.readFileSync("/proc/1/cgroup", "utf8").includes("docker"))) {
-    return "Docker";
-  }
-
-  return null;
-}
-
-// Check if new version available, return latest version or null
-function checkForUpdate() {
-  return new Promise((resolve) => {
-    if (skipUpdate) {
-      resolve(null);
-      return;
-    }
-
-    const spinner = createSpinner("Checking for updates...").start();
-    let resolved = false;
-
-    const safetyTimeout = setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        spinner.stop();
-        resolve(null);
-      }
-    }, 8000);
-
-    const done = (version) => {
-      if (resolved) return;
-      resolved = true;
-      clearTimeout(safetyTimeout);
-      spinner.stop();
-      resolve(version);
-    };
-
-    const req = https.get(`https://registry.npmjs.org/${pkg.name}/latest`, { timeout: 3000 }, (res) => {
-      let data = "";
-      res.on("data", chunk => data += chunk);
-      res.on("end", () => {
-        try {
-          const latest = JSON.parse(data);
-          if (latest.version && compareVersions(latest.version, pkg.version) > 0) {
-            done(latest.version);
-          } else {
-            done(null);
-          }
-        } catch (e) {
-          done(null);
-        }
-      });
-    });
-
-    req.on("error", () => done(null));
-    req.on("timeout", () => { req.destroy(); done(null); });
-  });
-}
-
-// Open browser
-function openBrowser(url) {
-  const platform = process.platform;
-  let cmd;
-
-  if (platform === "darwin") {
-    cmd = `open "${url}"`;
-  } else if (platform === "win32") {
-    cmd = `start "" "${url}"`;
-  } else {
-    cmd = `xdg-open "${url}"`;
-  }
-
-  exec(cmd, { windowsHide: true }, (err) => {
-    if (err) {
-      console.log(`Open browser manually: ${url}`);
-    }
-  });
-}
+// Check if new version available, return latest version or null. The live
+// --skip-update value is read when a check starts, after main() assigns it.
+const { checkForUpdate } = createUpdateChecker({
+  pkg,
+  compareVersions,
+  https,
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle),
+  createSpinner,
+  getSkipUpdate: () => skipUpdate,
+});
 
 // The owner-aware wrapper is mandatory: starting the bare Next server would
 // bypass real-peer, anti-spoofing, and privileged-control proof checks.

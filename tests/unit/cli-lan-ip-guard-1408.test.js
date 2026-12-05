@@ -1,13 +1,25 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import vm from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
 const cliSource = fs.readFileSync(new URL("../../cli/cli.js", import.meta.url), "utf8");
-const fnSource = cliSource.match(/function getLanIp\(\) \{[\s\S]*?\n\}\n/)[0];
+// The launcher binds getLanIp from the real environment module
+// (cli/src/cli/launcherEnvironment.js); run that exact binding line.
+const require = createRequire(import.meta.url);
+const wiring = cliSource.match(/^const \{ createLauncherEnvironment \} = require\([^)]*\);$/m)[0];
+const binding = cliSource.match(/^const \{ getLanIp[^}]*\} = createLauncherEnvironment\([^)]*\);$/m)[0];
 
 function run(networkInterfaces) {
-  return vm.runInNewContext(`${fnSource}; getLanIp()`, { os: { networkInterfaces } });
+  const context = {
+    os: { networkInterfaces }, fs: {}, process: { env: {}, platform: "linux" }, exec: () => {}, console: {},
+    require: (id) => {
+      if (id !== "./src/cli/launcherEnvironment") throw new Error(`Unexpected require ${id}`);
+      return require("../../cli/src/cli/launcherEnvironment.js");
+    },
+  };
+  return vm.runInNewContext(`${wiring}\n${binding}\ngetLanIp()`, context);
 }
 
 describe("CLI getLanIp guard (#1408)", () => {

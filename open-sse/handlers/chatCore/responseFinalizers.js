@@ -49,8 +49,9 @@ import { applyResponseMasking } from "../../services/responseMasking.js";
 /**
  * Build the response finalizers for one request.
  *
- * Wiring in `runChatCore` (after `dispatchProviderRequest` and the echo-model
- * resolution) is a direct replacement of the five local closures:
+ * `runChatCore` builds these once per request, after `dispatchProviderRequest`
+ * and the echo-model resolution, and hands them to `routeProviderResponse`.
+ * There is no other copy of these closures in `chatCore.js`:
  *
  * ```js
  * const { appendLog, trackDone, finalizeBufferedResult, failPostResponseHandling, finalizeResponse } =

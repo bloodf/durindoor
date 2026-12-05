@@ -6,6 +6,8 @@
  * and no I/O. The only dependencies are the canonical `FORMATS` enum, the
  * `isString` predicate and the global `crypto.randomUUID`.
  *
+ * `chatCore.js` imports these for its auto-mode short-circuit and re-exports
+ * them unchanged, so existing `chatCore.js` importers get the same functions.
  * The caller keeps the dispatch policy: whether to short-circuit (chatCore does
  * so only for `auto`), logging, request-log writes and timeline completion.
  *

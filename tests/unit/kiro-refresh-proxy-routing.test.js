@@ -9,7 +9,10 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
   proxyAwareFetch: mocks.proxyAwareFetch,
 }));
 
-vi.mock("../../src/lib/oauth/providers.js", () => ({
+// Kiro refresh loads profile discovery from the canonical open-sse module.
+// Keep its other real exports and replace only the network-backed helper.
+vi.mock("../../open-sse/services/oauthProfiles.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   fetchKiroProfileArn: mocks.fetchKiroProfileArn,
 }));
 

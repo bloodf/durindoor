@@ -458,6 +458,492 @@ const MEASURED_NODES = [
   { target: 'button[aria-label="Open administrator profile"]', surface: "avatar-glyph" },
 ];
 
+/* ------------------------------------------------------------------ *
+ * The remaining reading pairs, measured on the source after the first
+ * repair. These are real foreground/backdrop pairs the stylesheet itself
+ * selects, not speculative design findings: the generic --v5-muted role on
+ * --v5-rail (5.0086:1) and on --v5-surface (5.4981:1) in the light theme,
+ * --v5-muted on --v5-accent-soft (4.6262:1 light, 5.2561:1 dark) in the
+ * hovered and selected rows, and --v5-accent on --v5-accent-soft (5.3764:1
+ * light, 6.2794:1 dark) at the selection bar, the current setup step and a
+ * hovered row link.
+ *
+ * `confirmed` carries the theme's measured source ratio when that pair was
+ * below the floor, and null when the pair already cleared it. A null entry
+ * is still asserted against the floor; it simply has no measurement to
+ * improve on.
+ * ------------------------------------------------------------------ */
+
+const ROW = (theme, states, attrs = {}) => ({
+  tag: "tr",
+  classes: [],
+  attrs,
+  states,
+});
+
+const TABLE = (theme) => [
+  ROOT(theme),
+  { tag: "div", classes: ["v5-panel"], attrs: {} },
+  { tag: "div", classes: ["v5-table-scroll"], attrs: {} },
+  { tag: "table", classes: [], attrs: {} },
+  { tag: "tbody", classes: [], attrs: {} },
+];
+
+const REMAINING_SURFACES = {
+  /* --v5-muted on --v5-rail: the inactive rail entries and captions. */
+  "inactive-rail-item": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "nav", classes: [], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-nav-item"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.0086, dark: null },
+  },
+  "inactive-rail-group": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "nav", classes: [], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-nav-group"], attrs: {} },
+    ],
+    confirmed: { light: 5.0086, dark: null },
+  },
+  "rail-brand-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "div", classes: ["v5-brand"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.0086, dark: null },
+  },
+  "rail-profile-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "div", classes: ["v5-sidebar-bottom"], attrs: {} },
+      { tag: "button", classes: ["v5-nav-item"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.0086, dark: null },
+  },
+
+  /* --v5-muted on --v5-surface: every muted caption a surface container
+     paints behind. */
+  "panel-description": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-panel-heading"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "field-hint": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-field"], attrs: {} },
+      { tag: "p", classes: ["v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "switch-row-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-switch-row"], attrs: {} },
+      { tag: "label", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "table-toolbar-count": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-table-toolbar"], attrs: {} },
+      { tag: "span", classes: ["v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "table-cell-caption": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, []),
+      { tag: "td", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "table-cell-muted": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, []),
+      { tag: "td", classes: ["v5-numeric", "v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  pagination: {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-pagination"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "key-value-term": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "dl", classes: ["v5-key-value"], attrs: {} },
+      { tag: "dt", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "summary-strip-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-summary-strip"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "summary-strip-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-summary-strip"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "nav-count-chip": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "nav", classes: [], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-nav-item"], attrs: {} },
+      { tag: "span", classes: ["v5-nav-count"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "topbar-breadcrumb": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-workspace"], attrs: {} },
+      { tag: "div", classes: ["v5-topbar"], attrs: {} },
+      { tag: "div", classes: ["v5-breadcrumb"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "dialog-description": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "header", classes: [], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "save-bar-status": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-save-bar"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "empty-description": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-empty"], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "empty-icon": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-empty"], attrs: {} },
+      { tag: "div", classes: ["v5-empty-icon"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "search-field": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-table-toolbar"], attrs: {} },
+      { tag: "label", classes: ["v5-search-field"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "chart-axis": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-widget"], attrs: {} },
+      { tag: "div", classes: ["v5-chart"], attrs: {} },
+      { tag: "div", classes: ["v5-chart-plot"], attrs: {} },
+      { tag: "div", classes: ["v5-chart-yaxis"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "budget-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-widget"], attrs: {} },
+      { tag: "div", classes: ["v5-budget"], attrs: {} },
+      { tag: "p", classes: ["v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "drag-handle": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-widget"], attrs: {} },
+      { tag: "div", classes: ["v5-widget-heading"], attrs: {} },
+      { tag: "div", classes: ["v5-widget-actions"], attrs: {} },
+      { tag: "button", classes: ["v5-drag-handle"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "provider-tile-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-provider-strip"], attrs: {} },
+      { tag: "button", classes: ["v5-provider-tile"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "health-list-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-health-list"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "capacity-copy": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-capacity-list"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "route-preview-copy": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-route-preview"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "step-number": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "ol", classes: ["v5-route-chain"], attrs: {} },
+      { tag: "li", classes: [], attrs: {} },
+      { tag: "span", classes: ["v5-step-number"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "event-list-value": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "div", classes: ["v5-dialog-body"], attrs: {} },
+      { tag: "ol", classes: ["v5-event-list"], attrs: {} },
+      { tag: "li", classes: [], attrs: {} },
+      { tag: "span", classes: [], attrs: {}, states: ["last-child"] },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "chat-intro": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-playground"], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "div", classes: ["v5-chat-messages"], attrs: {} },
+      { tag: "div", classes: ["v5-chat-intro"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "chat-composer-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-playground"], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "form", classes: ["v5-chat-composer"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "span", classes: ["v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+  "drawer-nav-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog", "v5-drawer"], attrs: {} },
+      { tag: "div", classes: ["v5-sidebar-bottom"], attrs: {} },
+      { tag: "button", classes: ["v5-nav-item"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
+
+  /* --v5-muted on --v5-accent-soft: the hovered and selected rows. */
+  "hovered-row-muted-cell": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, ["hover"]),
+      { tag: "td", classes: ["v5-numeric", "v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 4.6262, dark: 5.2561 },
+  },
+  "hovered-row-caption": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, ["hover"]),
+      { tag: "td", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 4.6262, dark: 5.2561 },
+  },
+  "selected-row-muted-cell": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, [], { "data-selected": "true" }),
+      { tag: "td", classes: ["v5-numeric", "v5-muted"], attrs: {} },
+    ],
+    confirmed: { light: 4.6262, dark: 5.2561 },
+  },
+  "selected-row-caption": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, [], { "data-selected": "true" }),
+      { tag: "td", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 4.6262, dark: 5.2561 },
+  },
+  /* The same confirmed pair in the one further state that paints
+     --v5-accent-soft behind muted text. It carries no source measurement, so
+     it is asserted against the floor only. */
+  "hovered-command-result-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "div", classes: ["v5-dialog-body"], attrs: {} },
+      { tag: "div", classes: ["v5-command-results"], attrs: {} },
+      { tag: "button", classes: [], attrs: {}, states: ["hover"] },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: null, dark: null },
+  },
+
+  /* --v5-accent on --v5-accent-soft: the three interactive states. */
+  "selection-bar": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-selection-bar"], attrs: {} },
+    ],
+    confirmed: { light: 5.3764, dark: 6.2794 },
+  },
+  "current-setup-step": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-setup"], attrs: {} },
+      { tag: "ol", classes: ["v5-setup-steps"], attrs: {} },
+      { tag: "li", classes: [], attrs: {} },
+      { tag: "button", classes: [], attrs: { "aria-current": "step" } },
+    ],
+    confirmed: { light: 5.3764, dark: 6.2794 },
+  },
+  "hovered-row-link": {
+    chain: (theme) => [
+      ...TABLE(theme),
+      ROW(theme, ["hover"]),
+      { tag: "td", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-row-link"], attrs: {}, states: ["hover"] },
+    ],
+    confirmed: { light: 5.3764, dark: 6.2794 },
+  },
+};
+
+/**
+ * Every remaining node, mapped onto the surface that owns it. The targets
+ * name the real element the stylesheet selects, so a surface nothing points
+ * at cannot silently stop being guarded.
+ */
+const REMAINING_NODES = [
+  { target: '.v5-sidebar button.v5-nav-item:not([aria-current]) > span', surface: "inactive-rail-item" },
+  { target: ".v5-sidebar button.v5-nav-group", surface: "inactive-rail-group" },
+  { target: ".v5-brand > span > small", surface: "rail-brand-caption" },
+  { target: ".v5-sidebar-bottom > button.v5-nav-item > span > small", surface: "rail-profile-caption" },
+  { target: ".v5-panel-heading > div > p", surface: "panel-description" },
+  { target: ".v5-field > p.v5-muted", surface: "field-hint" },
+  { target: ".v5-switch-row label > small", surface: "switch-row-caption" },
+  { target: ".v5-table-toolbar > span.v5-muted", surface: "table-toolbar-count" },
+  { target: "tbody tr > td > small", surface: "table-cell-caption" },
+  { target: "tbody tr > td.v5-numeric.v5-muted", surface: "table-cell-muted" },
+  { target: ".v5-pagination", surface: "pagination" },
+  { target: ".v5-key-value > dt", surface: "key-value-term" },
+  { target: ".v5-summary-strip > div > span", surface: "summary-strip-label" },
+  { target: ".v5-summary-strip > div > small", surface: "summary-strip-caption" },
+  { target: ".v5-nav-item > span.v5-nav-count", surface: "nav-count-chip" },
+  { target: ".v5-topbar .v5-breadcrumb", surface: "topbar-breadcrumb" },
+  { target: ".v5-dialog header > div > p", surface: "dialog-description" },
+  { target: ".v5-save-bar > span", surface: "save-bar-status" },
+  { target: ".v5-empty > p", surface: "empty-description" },
+  { target: ".v5-empty > .v5-empty-icon", surface: "empty-icon" },
+  { target: ".v5-table-toolbar > label.v5-search-field", surface: "search-field" },
+  { target: ".v5-chart-plot > .v5-chart-yaxis", surface: "chart-axis" },
+  { target: ".v5-budget > p.v5-muted", surface: "budget-caption" },
+  { target: ".v5-widget-actions > button.v5-drag-handle", surface: "drag-handle" },
+  { target: ".v5-provider-tile > span > small", surface: "provider-tile-caption" },
+  { target: ".v5-health-list > div > div > small", surface: "health-list-caption" },
+  { target: ".v5-capacity-list > div > p", surface: "capacity-copy" },
+  { target: ".v5-route-preview > div > div > p", surface: "route-preview-copy" },
+  { target: ".v5-route-chain li > span.v5-step-number", surface: "step-number" },
+  { target: ".v5-event-list li > span:last-child", surface: "event-list-value" },
+  { target: ".v5-chat-messages > .v5-chat-intro", surface: "chat-intro" },
+  { target: ".v5-chat-composer > div > span.v5-muted", surface: "chat-composer-caption" },
+  { target: ".v5-drawer .v5-sidebar-bottom > button.v5-nav-item > span > small", surface: "drawer-nav-caption" },
+  { target: 'tbody tr:hover > td.v5-numeric.v5-muted', surface: "hovered-row-muted-cell" },
+  { target: "tbody tr:hover > td > small", surface: "hovered-row-caption" },
+  { target: 'tr[data-selected="true"] > td.v5-numeric.v5-muted', surface: "selected-row-muted-cell" },
+  { target: 'tr[data-selected="true"] > td > small', surface: "selected-row-caption" },
+  { target: ".v5-command-results > button:hover > span > small", surface: "hovered-command-result-caption" },
+  { target: ".v5-selection-bar", surface: "selection-bar" },
+  { target: '.v5-setup-steps button[aria-current="step"]', surface: "current-setup-step" },
+  { target: "tbody tr:hover > td > button.v5-row-link:hover", surface: "hovered-row-link" },
+];
+
 /** Render an opaque colour back as #RRGGBB for failure messages. */
 function toHex(color) {
   const channel = (value) => Math.round(value).toString(16).padStart(2, "0");
@@ -549,5 +1035,84 @@ describe("v5 archive enhanced contrast", () => {
     expect(
       contrastRatio({ r: 145, g: 211, b: 175 }, { r: 43, g: 66, b: 53 }),
     ).toBeCloseTo(6.28, 2);
+  });
+
+  it("covers every remaining node the source computation confirmed", () => {
+    expect(REMAINING_NODES).toHaveLength(41);
+    for (const node of REMAINING_NODES) {
+      expect(REMAINING_SURFACES[node.surface], `no surface models ${node.target}`).toBeDefined();
+    }
+    // A surface nothing points at would silently stop being guarded.
+    const covered = new Set(REMAINING_NODES.map((node) => node.surface));
+    expect([...Object.keys(REMAINING_SURFACES)].filter((name) => !covered.has(name))).toEqual([]);
+  });
+
+  it.each(["light", "dark"])(
+    "keeps every remaining %s reading pair at or above 7:1",
+    (theme) => {
+      const failures = [];
+      for (const [name, surface] of Object.entries(REMAINING_SURFACES)) {
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: foreground or backdrop is not measurable`);
+          continue;
+        }
+        if (result.ratio < ENHANCED_FLOOR) {
+          failures.push(
+            `${theme} ${name}: ${result.ratio.toFixed(2)}:1 `
+            + `(${toHex(result.foreground.color)} on ${toHex(result.backdrop.color)}; `
+            + `foreground ${result.foreground.rule} on backdrop ${result.backdrop.rule})`,
+          );
+        }
+      }
+      expect(
+        failures,
+        `Remaining surfaces below ${ENHANCED_FLOOR}:1:\n${failures.join("\n")}`,
+      ).toEqual([]);
+    },
+  );
+
+  it("improves every remaining pair the source computation measured below the floor", () => {
+    const failures = [];
+    for (const [name, surface] of Object.entries(REMAINING_SURFACES)) {
+      for (const theme of ["light", "dark"]) {
+        const confirmed = surface.confirmed[theme];
+        // null means the pair already cleared the floor in that theme, so
+        // there is no measurement to improve on.
+        if (confirmed === null) continue;
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        // The source computation printed the ratio truncated to two decimals,
+        // so compare the truncated value against the printed one: the surface
+        // must now measure strictly above what was recorded.
+        const truncated = Math.floor(result.ratio * 100) / 100;
+        if (truncated <= confirmed) {
+          failures.push(
+            `${theme} ${name}: ${truncated.toFixed(2)}:1 did not improve on the measured `
+            + `${confirmed.toFixed(4)}:1`,
+          );
+        }
+      }
+    }
+    expect(failures, `Surfaces that did not improve:\n${failures.join("\n")}`).toEqual([]);
+  });
+
+  it("resolves every remaining surface to solid colours in both themes", () => {
+    const failures = [];
+    for (const [name, surface] of Object.entries(REMAINING_SURFACES)) {
+      for (const theme of ["light", "dark"]) {
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        if (result.foreground.color.a !== 1) failures.push(`${theme} ${name}: translucent foreground`);
+        if (result.backdrop.color.a !== 1) failures.push(`${theme} ${name}: translucent backdrop`);
+      }
+    }
+    expect(failures, `Surfaces that are not solid:\n${failures.join("\n")}`).toEqual([]);
   });
 });

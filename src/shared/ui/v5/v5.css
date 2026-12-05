@@ -17,6 +17,17 @@
      the rules below read from these instead. */
   --v5-on-subtle: #47514c;
   --v5-on-accent-soft: #0e553f;
+  /* Enhanced-contrast reading roles for the remaining surfaces that carry
+     muted text. --v5-muted measures 5.01:1 on --v5-rail, 5.50:1 on
+     --v5-surface and 4.63:1 on --v5-accent-soft in this theme, so the
+     bounded rules below read from these instead. Each role is tuned to the
+     darkest backdrop its own rules can reach: --v5-on-rail also clears
+     --v5-surface (the navigation drawer paints its rail entries there), and
+     --v5-on-surface also clears --v5-subtle and --v5-rail (the subtle and
+     rail-backed descendants of a surface container). */
+  --v5-on-rail: #49534e;
+  --v5-on-surface: #48524d;
+  --v5-muted-on-accent-soft: #454e49;
   --v5-success: #176444;
   --v5-success-bg: #e8f4ed;
   --v5-warning: #89550d;
@@ -58,6 +69,13 @@
   /* Dark counterpart of the enhanced-contrast reading roles above. */
   --v5-on-subtle: #b3c0b8;
   --v5-on-accent-soft: #ade0c4;
+  /* Dark counterparts of the rail, surface and accent-soft reading roles.
+     --v5-muted already clears 7:1 on --v5-rail here (7.98:1), so that role
+     keeps its value and the dark rail keeps its current rendering; the
+     surface and accent-soft roles need a lighter neutral. */
+  --v5-on-rail: #a9b8af;
+  --v5-on-surface: #b2c0b8;
+  --v5-muted-on-accent-soft: #ccd5d0;
   --v5-success: #9be0b8;
   --v5-success-bg: #253e2f;
   --v5-warning: #f2cb82;
@@ -221,13 +239,15 @@
 .v5-sidebar nav section {
   margin-bottom: 14px;
 }
+/* The inactive rail entries paint on --v5-rail, where --v5-muted measured
+   5.01:1 in the light render, so they read from the rail role instead. */
 .v5-nav-group {
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: space-between;
   padding: 9px 10px;
-  color: var(--v5-muted);
+  color: var(--v5-on-rail);
   font-size: 11px !important;
   font-weight: 500;
   border: 0;
@@ -242,7 +262,7 @@
   padding: 9px 10px;
   width: 100%;
   text-align: left;
-  color: var(--v5-muted);
+  color: var(--v5-on-rail);
   border-radius: 6px;
   min-height: 38px;
   margin: 2px 0;
@@ -262,6 +282,7 @@
   margin-left: auto;
   font-size: 10px;
   background: var(--v5-surface);
+  color: var(--v5-on-surface);
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -272,6 +293,12 @@
 .v5-sidebar-bottom small {
   display: block;
   font-size: 10px;
+}
+/* The brand and profile captions are small text painted on the rail, so they
+   read from the same rail role as the inactive entries above rather than from
+   the generic muted role. */
+.v5-sidebar small {
+  color: var(--v5-on-rail);
 }
 /* The avatar glyph shares the --v5-accent-soft chip, so it reads with the
    same enhanced role as the active rail label above. */
@@ -321,7 +348,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-breadcrumb strong {
@@ -336,7 +363,7 @@
 }
 .v5-command-trigger {
   font-size: 11px !important;
-  color: var(--v5-muted) !important;
+  color: var(--v5-on-surface) !important;
 }
 .v5-root kbd {
   font-family: inherit;
@@ -439,7 +466,7 @@
 }
 .v5-root input::placeholder,
 .v5-root textarea::placeholder {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   opacity: 1;
 }
 .v5-root input[aria-invalid="true"] {
@@ -660,7 +687,7 @@
   border-left: 1px solid var(--v5-border);
 }
 .v5-summary-strip span {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   display: block;
 }
@@ -724,7 +751,7 @@
   display: flex;
   border: 0;
   background: transparent;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   padding: 4px;
   cursor: grab !important;
   touch-action: none;
@@ -767,7 +794,7 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 8px 0 32px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -775,7 +802,7 @@
   display: flex;
   justify-content: space-between;
   margin-left: 46px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -795,7 +822,7 @@
 .v5-chart text {
   font-family: Inter, sans-serif;
   font-size: 10px;
-  fill: var(--v5-muted);
+  fill: var(--v5-on-surface);
 }
 .v5-distribution {
   padding: 0 22px 24px;
@@ -846,7 +873,7 @@
 }
 .v5-budget > div:first-child span {
   display: block;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-budget > div:first-child strong {
@@ -878,7 +905,7 @@
   align-items: flex-start;
 }
 .v5-panel-heading p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 5px;
   max-width: 70ch;
@@ -900,7 +927,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   border: 1px solid var(--v5-border);
   background: var(--v5-surface);
   border-radius: 6px;
@@ -996,8 +1023,10 @@
   padding: 0;
   text-align: left;
 }
+/* A hovered row link sits on the hovered row's --v5-accent-soft, where
+   --v5-accent measured 5.38:1 light and 6.28:1 dark. */
 .v5-root .v5-row-link:hover {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1009,7 +1038,7 @@
   padding: 12px 22px;
   border-top: 1px solid var(--v5-border);
   font-size: 10px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-pagination > span {
   margin-right: auto;
@@ -1025,13 +1054,15 @@
   padding: 4px 7px;
   font-size: 10px;
 }
+/* The selection bar paints on --v5-accent-soft, where --v5-accent measured
+   5.38:1 light and 6.28:1 dark, so it reads from the accent-soft role. */
 .v5-selection-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 22px;
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-size: 11px;
 }
 .v5-provider-strip {
@@ -1122,7 +1153,7 @@
 }
 .v5-dialog header p {
   font-size: 12px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   line-height: 1.6;
   margin-top: 7px;
   max-width: 60ch;
@@ -1228,7 +1259,7 @@
 .v5-save-bar > span {
   flex: 1;
   font-size: 12px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-two-column {
   display: grid;
@@ -1245,7 +1276,7 @@
 }
 .v5-key-value dt,
 .v5-key-value > span {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-key-value dd {
   margin: 0;
@@ -1307,7 +1338,7 @@
   padding: 4px;
 }
 .v5-step-number {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
 }
@@ -1325,7 +1356,7 @@
   font-size: 11px;
 }
 .v5-route-preview p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 7px;
   line-height: 1.7;
@@ -1378,7 +1409,7 @@
   font-variant-numeric: tabular-nums;
 }
 .v5-capacity-list p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 10px;
 }
@@ -1399,7 +1430,7 @@
   font-weight: 500;
 }
 .v5-event-list li > span:last-child {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-playground {
@@ -1440,7 +1471,7 @@
 .v5-chat-intro {
   text-align: center;
   padding: 70px 20px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-chat-intro h2 {
   color: var(--v5-text);
@@ -1502,9 +1533,11 @@
   text-align: left;
   border-radius: 7px;
 }
+/* The current setup step paints on --v5-accent-soft, the same pair the
+   selection bar reads, so it uses the same accent-soft role. */
 .v5-setup-steps button[aria-current="step"] {
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
 }
 .v5-setup-steps span {
   display: grid;
@@ -1564,14 +1597,14 @@
   border-radius: 12px;
 }
 .v5-empty-icon {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   margin-bottom: 20px;
 }
 .v5-empty h2 {
   font-size: 20px;
 }
 .v5-empty p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 13px;
   line-height: 1.8;
   max-width: 56ch;
@@ -1729,6 +1762,56 @@
 }
 .v5-component-preview > p {
   margin-bottom: 28px;
+}
+/* Muted text that reads on a --v5-surface container. The generic
+   --v5-muted role measures 5.50:1 on --v5-surface in the light theme, so
+   inside the surface-backed containers below it is re-pointed at
+   --v5-on-surface. Those containers also hold --v5-subtle and --v5-rail
+   descendants, which --v5-on-surface clears as well, so no caption inside
+   them can drop below the floor. The block is declared last so it wins the
+   tie against the generic `.v5-muted` / `.v5-root small` rules. */
+.v5-topbar .v5-muted,
+.v5-topbar small,
+.v5-summary-strip .v5-muted,
+.v5-summary-strip small,
+.v5-widget .v5-muted,
+.v5-widget small,
+.v5-panel .v5-muted,
+.v5-panel small,
+.v5-provider-tile .v5-muted,
+.v5-provider-tile small,
+.v5-dialog .v5-muted,
+.v5-dialog small,
+.v5-save-bar .v5-muted,
+.v5-save-bar small,
+.v5-playground .v5-muted,
+.v5-playground small,
+.v5-empty .v5-muted,
+.v5-empty small,
+.v5-search-field .v5-muted,
+.v5-search-field small,
+.v5-button .v5-muted,
+.v5-button small,
+.v5-toast .v5-muted,
+.v5-toast small,
+.v5-login form .v5-muted,
+.v5-login form small {
+  color: var(--v5-on-surface);
+}
+/* Muted text on the interactive states that paint --v5-accent-soft, where
+   --v5-muted measures 4.63:1 light and 5.26:1 dark: the hovered and selected
+   table rows, the selection bar and a hovered command result. Declared after
+   the surface block so it also wins the tie when such a state sits inside a
+   surface container. */
+.v5-root tbody tr:hover .v5-muted,
+.v5-root tbody tr:hover small,
+.v5-root tr[data-selected="true"] .v5-muted,
+.v5-root tr[data-selected="true"] small,
+.v5-root .v5-selection-bar .v5-muted,
+.v5-root .v5-selection-bar small,
+.v5-root .v5-command-results > button:hover .v5-muted,
+.v5-root .v5-command-results > button:hover small {
+  color: var(--v5-muted-on-accent-soft);
 }
 @keyframes v5-loading {
   from {

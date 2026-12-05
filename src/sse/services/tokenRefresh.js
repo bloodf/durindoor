@@ -52,10 +52,37 @@ import {
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 
+// ─── App refresh runtime (core callback boundary) ─────────────────────────────
+// open-sse refresh code never imports app persistence or app OAuth services.
+// This adapter owns them and is injected as `options.runtime`; each module is
+// loaded lazily on first use so importing this file stays side-effect free.
+let xaiServiceSingleton = null;
+const refreshRuntime = Object.freeze({
+  // Transactional lease protocol: claim, dispatch once, commit or fence.
+  async exchangeAntigravityRefresh(args) {
+    const { exchangeAntigravityRefresh } = await import("../../lib/antigravity/refreshProtocol.js");
+    return exchangeAntigravityRefresh(args);
+  },
+  // Durable claim recorded before a persisted Codex grant is spent.
+  async claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint) {
+    const { claimCodexRefreshAttempt } = await import("../../lib/db/repos/connectionsRepo.js");
+    return claimCodexRefreshAttempt(connectionId, refreshToken, fingerprint);
+  },
+  // Returns the raw XaiService token fields unchanged; core maps them.
+  async refreshXaiAccessToken(refreshToken, proxyOptions) {
+    if (!xaiServiceSingleton) {
+      const { XaiService } = await import("../../lib/oauth/services/xai.js");
+      xaiServiceSingleton = new XaiService();
+    }
+    return xaiServiceSingleton.refreshAccessToken(refreshToken, proxyOptions);
+  }
+});
+const runtimeOptions = Object.freeze({ runtime: refreshRuntime });
+
 // ─── Re-exports wrapped with local logger ─────────────────────────────────────
 
 export const refreshAccessToken = (provider, refreshToken, credentials, proxyOptions = null) =>
-_refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions);
+_refreshAccessToken(provider, refreshToken, credentials, log, proxyOptions, runtimeOptions);
 
 export const refreshClaudeOAuthToken = (refreshToken, proxyOptions = null) =>
 _refreshClaudeOAuthToken(refreshToken, log, proxyOptions);
@@ -67,7 +94,7 @@ export const refreshQwenToken = (refreshToken, proxyOptions = null) =>
 _refreshQwenToken(refreshToken, log, proxyOptions);
 
 export const refreshCodexToken = (refreshToken, proxyOptions = null) =>
-_refreshCodexToken(refreshToken, log, proxyOptions);
+_refreshCodexToken(refreshToken, log, proxyOptions, null, null, runtimeOptions);
 
 export const refreshIflowToken = (refreshToken, proxyOptions = null) =>
 _refreshIflowToken(refreshToken, log, proxyOptions);
@@ -82,10 +109,10 @@ export const refreshKiroToken = (refreshToken, providerSpecificData, proxyOption
 _refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions);
 
 export const getAccessToken = (provider, credentials, proxyOptions = null) =>
-_getAccessToken(provider, credentials, log, proxyOptions);
+_getAccessToken(provider, credentials, log, proxyOptions, runtimeOptions);
 
 export const refreshTokenByProvider = (provider, credentials, proxyOptions = null) =>
-_refreshTokenByProvider(provider, credentials, log, proxyOptions);
+_refreshTokenByProvider(provider, credentials, log, proxyOptions, runtimeOptions);
 
 export const shouldRefreshCredentials = (provider, credentials) =>
 _shouldRefreshCredentials(provider, credentials);

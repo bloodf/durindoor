@@ -76,19 +76,37 @@ export default function McpGatewayKeysPage() {
     copy(body.key, `reveal_${id}`);
   }
   /**
-   * Delete and grant saves stay raw: they read the body only on a non-OK
-   * answer, falling back to `{}` for malformed JSON but failing on JSON null.
-   * `api.del`/`api.put` parse tolerantly to null for both, so the distinction
-   * would be lost; `strictJson` would instead fail on unread success bodies.
+   * Delete and grant saves read the body only on a refusal, and they read it
+   * exactly as the raw fetches did: a malformed answer falls back to `{}`,
+   * while a literal JSON null stays null — so the unguarded property read
+   * below fails on it, instead of an optional chain quietly reporting the
+   * fixed label for a body the server did send.
+   *
+   * `skipSuccessBody` settles a success as soon as the headers arrive, so a
+   * success answer whose body never arrives cannot strand the operator behind
+   * a spinner. `parseEmptyJson` keeps an empty refusal body readable, and
+   * `jsonParseFallback` keeps a malformed one readable as `{}`.
    */
   async function deleteKey(id) {
-    const res = await fetch(`/api/mcp-gateway/keys/${id}`, { method: "DELETE" });
-    if (!res.ok) { const body = await res.json().catch(() => ({})); notify({ type: "error", message: body.error ?? "delete failed" }); return; }
+    try {
+      // A headerless DELETE: the endpoint takes no JSON body, so the request
+      // must not claim to send one.
+      await api.del(`/api/mcp-gateway/keys/${id}`, { defaultHeaders: false, skipSuccessBody: true, parseEmptyJson: true, jsonParseFallback: {} });
+    } catch (caught) {
+      // Transport failures propagate; only an HTTP refusal carries a body to report.
+      if (caught?.status === undefined) throw caught;
+      notify({ type: "error", message: caught.body.error ?? "delete failed" }); return;
+    }
     notify({ type: "success", message: "Key deleted" }); setConfirmDelete(null); setEditingKey(null); await reload();
   }
   async function saveGrants(keyId, instanceIds) {
-    const res = await fetch(`/api/mcp-gateway/keys/${keyId}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grants: instanceIds }) });
-    if (!res.ok) { const body = await res.json().catch(() => ({})); notify({ type: "error", message: body.error ?? "save failed" }); return false; }
+    try {
+      await api.put(`/api/mcp-gateway/keys/${keyId}`, { grants: instanceIds }, { skipSuccessBody: true, parseEmptyJson: true, jsonParseFallback: {} });
+    } catch (caught) {
+      // Transport failures propagate; only an HTTP refusal carries a body to report.
+      if (caught?.status === undefined) throw caught;
+      notify({ type: "error", message: caught.body.error ?? "save failed" }); return false;
+    }
     notify({ type: "success", message: "Grants updated" });
     return true;
   }

@@ -141,6 +141,15 @@ const fakeClock = () => {
 };
 
 describe("xAI CLI refresh and rejected tokens", () => {
+  // Core reaches the app xAI service only through the caller's explicit
+  // `options.runtime` callback boundary; the real service and the transport
+  // fixtures below stay unchanged, so the protocol assertions still run.
+  const xaiRuntime = () => ({
+    runtime: {
+      refreshXaiAccessToken: (refreshToken, proxyOptions) => new XaiService().refreshAccessToken(refreshToken, proxyOptions)
+    }
+  });
+
   it("keeps the OAuth error code for invalid_grant routing without the description", async () => {
     vi.stubGlobal("fetch", routeFetch([
       ["openid-configuration", () => new Response("down", { status: 503 })],
@@ -152,7 +161,7 @@ describe("xAI CLI refresh and rejected tokens", () => {
 
     const { refreshXaiToken } = await import("../../open-sse/services/tokenRefresh/providers.js");
     const log = { warn: vi.fn() };
-    expect(await refreshXaiToken("refresh-revoked-2", log)).toEqual({ error: "invalid_grant" });
+    expect(await refreshXaiToken("refresh-revoked-2", log, null, xaiRuntime())).toEqual({ error: "invalid_grant" });
     expect(JSON.stringify(log.warn.mock.calls)).not.toContain("synthetic-secret-detail");
   });
 
@@ -163,7 +172,7 @@ describe("xAI CLI refresh and rejected tokens", () => {
     ]));
     await expect(new XaiService().refreshAccessToken("refresh-502")).rejects.toThrow(/^xAI token refresh failed \(HTTP 502\)$/);
     const { refreshXaiToken } = await import("../../open-sse/services/tokenRefresh/providers.js");
-    expect(await refreshXaiToken("refresh-502-b", null)).toBeNull();
+    expect(await refreshXaiToken("refresh-502-b", null, null, xaiRuntime())).toBeNull();
   });
 
   it("rejects token responses without an access token", async () => {

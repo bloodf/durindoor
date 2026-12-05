@@ -56,8 +56,13 @@ export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 // open-sse refresh code never imports app persistence or app OAuth services.
 // This adapter owns them and is injected as `options.runtime`; each module is
 // loaded lazily on first use so importing this file stays side-effect free.
+//
+// The frozen binding is exported so every app caller of the core refresh
+// entrypoints — the proactive path below, and the provider-test validation in
+// src/app/api/providers/[id]/test/testUtils.js — passes the same authoritative
+// `runtimeOptions` object instead of reaching core with no callbacks at all.
 let xaiServiceSingleton = null;
-const refreshRuntime = Object.freeze({
+export const refreshRuntime = Object.freeze({
   // Transactional lease protocol: claim, dispatch once, commit or fence.
   async exchangeAntigravityRefresh(args) {
     const { exchangeAntigravityRefresh } = await import("../../lib/antigravity/refreshProtocol.js");
@@ -77,7 +82,7 @@ const refreshRuntime = Object.freeze({
     return xaiServiceSingleton.refreshAccessToken(refreshToken, proxyOptions);
   }
 });
-const runtimeOptions = Object.freeze({ runtime: refreshRuntime });
+export const runtimeOptions = Object.freeze({ runtime: refreshRuntime });
 
 // ─── Re-exports wrapped with local logger ─────────────────────────────────────
 
@@ -434,8 +439,11 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
       // Observe (never take) the rotation lane that refreshProviderCredentials
       // serializes on, so request callers waiting on this flight arm their
       // deadline from lane acquisition, not from queue entry.
+      // `runtimeOptions` is this adapter's authoritative callback binding: the
+      // manager forwards it unchanged to core, so the Antigravity lease, Codex
+      // claim and xAI exchange callbacks are reachable on the proactive path.
       const newCreds = await observeRefreshLane(onLaneAcquired, () =>
-      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions));
+      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions, runtimeOptions));
 
       // Background force-refresh used to drop unrecoverable results silently,
       // leaving the row "active" after refresh_token_reused / invalid_grant

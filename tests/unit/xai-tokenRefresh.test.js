@@ -42,11 +42,17 @@ describe("xai/token-refresh wrapper", () => {
       },
     }));
 
+    // Core never imports the app xAI service: the exchange reaches it only
+    // through the caller's explicit `options.runtime` callback boundary, so the
+    // app service is supplied here as the callback implementation.
+    const { XaiService } = await import("../../src/lib/oauth/services/xai.js");
     const mod = await import("../../open-sse/services/tokenRefresh.js");
     const out = await mod.refreshTokenByProvider(
       "xai",
       { refreshToken: "old-refresh" },
-      null
+      null,
+      null,
+      { runtime: { refreshXaiAccessToken: (refreshToken, proxyOptions) => new XaiService().refreshAccessToken(refreshToken, proxyOptions) } }
     );
 
     expect(out).toEqual({

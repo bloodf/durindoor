@@ -1,11 +1,11 @@
-// Closed-network contract tests for the staged native Vertex Lyria music adapter.
+// Closed-network contract tests for the registered native Vertex Lyria music adapter.
 // Source: OmniRoute c71f0065a7efe9230ec23b96a12253b050c4d7ad
 // open-sse/config/musicRegistry.ts, open-sse/handlers/musicGeneration.ts,
 // open-sse/executors/vertexMedia.ts (vertexGenerateMusic).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import {
+import vertexMusicAdapter, {
   VERTEX_MUSIC_CONFIG,
   buildVertexMusicEndpoint,
   buildVertexMusicRequest,
@@ -348,25 +348,66 @@ describe("native-vertex-music: cancellation and deadlines", () => {
   });
 });
 
-// ── Staging block: unregistered state. Registration promotes ONLY this block. ──
-describe("native-vertex-music: staging (unregistered) state", () => {
+// ── Registration block: registered state. ──
+describe("native-vertex-music: registered state", () => {
   const registration = JSON.parse(readFileSync(fileURLToPath(new URL("registration.json", STAGING_DIR)), "utf8"));
 
-  it("registration.json describes the staged exports and identity", () => {
+  it("registration.json describes the registered exports and identity", async () => {
     expect(registration).toMatchObject({
+      status: "registered",
+      registeredBy: "register-native-01",
       provider: "vertex",
       aliases: ["vx"],
       serviceKinds: ["music"],
-      models: [{ id: "lyria-002" }],
-      status: "staged-unregistered",
+      models: [{ id: "lyria-002", name: "Lyria 2 (Vertex)", kind: "music" }],
+      source: {
+        repository: "OmniRoute",
+        commit: "c71f0065a7efe9230ec23b96a12253b050c4d7ad",
+        registryEntry: {
+          id: "vertex",
+          baseUrl: "https://us-central1-aiplatform.googleapis.com/v1",
+          authType: "apikey",
+          authHeader: "bearer",
+          format: "vertex-lyria",
+          models: [{ id: "lyria-002", name: "Lyria 2 (Vertex)" }],
+        },
+      },
     });
     expect(registration.exports).toEqual(expect.arrayContaining(["handleVertexMusicGeneration", "VERTEX_MUSIC_CONFIG", "listVertexMusicModels"]));
+    const mod = await import("../../open-sse/services/providerParity/native-vertex-music/index.js");
+    for (const name of registration.exports) expect(mod[name], name).toBeDefined();
+    expect(vertexMusicAdapter.generate).toBe(handleVertexMusicGeneration);
   });
 
-  it("is not wired into the live music core or vertex registry yet", async () => {
+  it("is wired into the live music core and the vertex registry", async () => {
+    const core = readFileSync(fileURLToPath(new URL("../../open-sse/handlers/musicGenerationCore.js", import.meta.url)), "utf8");
+    expect(core).toMatch(/native-vertex-music/);
+    expect(core).toMatch(/isVertexMusicProvider\(provider\)/);
+    expect(core).toMatch(/handleVertexMusicGeneration\(/);
     const { MUSIC_ADAPTERS } = await import("../../open-sse/handlers/musicGenerationCore.js");
+    // Vertex is a direct native route, never a cookie-based MUSIC_ADAPTERS entry.
     expect(Object.keys(MUSIC_ADAPTERS)).not.toContain("vertex");
     const vertex = (await import("../../open-sse/providers/registry/vertex.js")).default;
     expect(vertex.serviceKinds).toContain("music");
+    expect(vertex.models.filter((row) => row.kind === "music")).toEqual([
+      { id: "lyria-002", name: "Lyria 2 (Vertex)", kind: "music", params: ["negative_prompt", "seed", "sample_count"] },
+    ]);
+    expect(vertex.musicConfig).toEqual({
+      baseUrl: "https://us-central1-aiplatform.googleapis.com/v1",
+      authType: "apikey",
+      authHeader: "bearer",
+      format: "vertex-lyria",
+    });
+  });
+
+  it("routes vertex and its alias straight to the native handler, never to the cookie path", async () => {
+    const { handleMusicGenerationCore } = await import("../../open-sse/handlers/musicGenerationCore.js");
+    for (const provider of ["vertex", "vx"]) {
+      const result = await handleMusicGenerationCore({ provider, model: "lyria-002", body: { prompt: "x" }, credentials: saCreds(), requestId: "job-1" });
+      expect(result.success).toBe(false);
+      expect(result.status).toBe(400);
+      expect(result.error).toMatch(/synchronous and has no request id to poll/);
+      expect(result.acceptedJob).toBeUndefined();
+    }
   });
 });

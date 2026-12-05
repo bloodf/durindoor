@@ -20,7 +20,7 @@ const STRICT = { strictJson: true, parseEmptyJson: true };
 /**
  * The card renders JSON bodies from failed responses, so an HTTP error settles to
  * `{ ok: false, data }`. Network, abort and parse errors carry no status and still reject.
- * @param {Promise<unknown>} request A shared-client call made with STRICT.
+ * @param {Promise<unknown>} request A shared-client call; STRICT wherever the body is read.
  */
 const readReply = async (request) => {
   try {
@@ -74,8 +74,10 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
   const fetchModelAliases = () => loadModelAliases(setModelAliases);
 
   /**
-   * Best-effort save of the model selection when the picker closes. Resolves at the
-   * response headers without reading the body; only transport failures are logged.
+   * Best-effort save of the model selection when the picker closes. Both body skips settle the
+   * call at the response headers, so neither a success nor an error body is ever touched and a
+   * slow or endless reply cannot hold the save open. HTTP errors stay silent; only transport
+   * errors are logged.
    * @param {string[]} models Selected model ids.
    */
   const saveModels = async (models) => {
@@ -83,15 +85,11 @@ export default function CopilotToolCard({ tool, isExpanded, onToggle, baseUrl, a
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
-      // Raw fetch on purpose: this fire-and-forget save finishes when the response headers
-      // arrive and never reads the reply. The shared client always parses the body, which would
-      // hold the save open on a slow or endless reply. fetch rejects only on transport failure,
-      // so HTTP errors stay silent and only transport errors are logged.
-      await fetch(SETTINGS_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models }),
-      });
+      await readReply(post(
+        SETTINGS_URL,
+        { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, models },
+        { skipSuccessBody: true, skipErrorBody: true },
+      ));
     } catch (error) {
       console.log("Error saving models:", error);
     }

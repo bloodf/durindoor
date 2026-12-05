@@ -180,6 +180,7 @@ export async function dispatchProviderRequest({
         clientTool,
         signal: providerSignal,
         log,
+        runtime,
         proxyOptions,
         requestContext,
         attemptStartedAt: initialAttempt,

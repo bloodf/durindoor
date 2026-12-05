@@ -12,12 +12,15 @@ export function clearCliproxyapiUrlCache() {
   cachedUrl = null;
 }
 
-async function resolveCliproxyapiBaseUrl() {
+/**
+ * @param {{ getSettings?: () => Promise<object> }} [runtime] - Trusted host bindings.
+ *   Without `getSettings` the environment or default address is used.
+ */
+async function resolveCliproxyapiBaseUrl(runtime) {
   if (cachedUrl && Date.now() - cachedUrl.ts < URL_CACHE_TTL_MS) return cachedUrl.url;
 
   try {
-    const { getSettings } = await import("@/lib/localDb");
-    const settings = await getSettings();
+    const settings = await runtime?.getSettings?.();
     if (isString(settings?.cliproxyapi_url) && settings.cliproxyapi_url.trim()) {
       cachedUrl = { url: settings.cliproxyapi_url.trim().replace(/\/+$/, ""), ts: Date.now() };
       return cachedUrl.url;
@@ -78,8 +81,8 @@ export class CliproxyapiExecutor extends BaseExecutor {
   }
 
   async execute(input) {
-    const { model, body, stream, credentials, signal, log } = input;
-    const baseUrl = await resolveCliproxyapiBaseUrl();
+    const { model, body, stream, credentials, signal, log, runtime } = input;
+    const baseUrl = await resolveCliproxyapiBaseUrl(runtime);
     const url = `${baseUrl}/v1/chat/completions`;
     const transformedBody =
     body && isObject(body) ? { ...body, model: body.model || model } : body;

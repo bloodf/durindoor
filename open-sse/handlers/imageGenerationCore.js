@@ -112,7 +112,8 @@ export async function handleImageGenerationCore({
   onRequestSuccess,
   onStreamComplete,
   onUpstreamDispatch,
-  signal
+  signal,
+  adapterOverride
 }) {
   const { provider, model } = modelInfo;
   const refreshAfterAuthFailure = (executor) => refreshMediaCredentials({
@@ -175,7 +176,13 @@ export async function handleImageGenerationCore({
   const optionError = provider === "openai" ? openAIImageOptionError(body) : null;
   if (optionError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, optionError);
 
-  const adapter = getImageAdapter(provider);
+  // Adapter boundary: `adapterOverride` is a trusted, in-process argument the
+  // app handler passes for app-bound adapters (adobe-firefly-web, whose app
+  // adapter supplies a lazy DATA_DIR callback). It is never read from the
+  // body, credentials or any serialized payload, and it replaces only the
+  // registry lookup: every validation and format guard above and below runs
+  // unchanged. Without it the shared registry stays authoritative.
+  const adapter = adapterOverride ?? getImageAdapter(provider);
   if (!adapter) {
     return createErrorResult(
       HTTP_STATUS.BAD_REQUEST,

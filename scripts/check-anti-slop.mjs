@@ -17,20 +17,74 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isNumber, isString } from "../src/shared/utils/typeChecks.js";
 import { isMainModule } from "./lib/is-main-module.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OXLINT_CLI = path.join(ROOT, "node_modules", "oxlint", "dist", "cli.js");
 
 /**
+ * oxlint prints this line (before the JSON report) when the requested scope
+ * resolved to zero lintable files.
+ */
+const NO_FILES_PREFIX = "No files found to lint";
+
+/**
+ * Resolve the lint scope handed to oxlint.
+ *
+ * Without `sources` the scope is the `root` directory walk (`.`). oxlint's
+ * directory walk honors ignore rules from ancestors outside `root`, so a
+ * fixture root that lives under an ignored ancestor (a `node_modules` path, or
+ * a directory excluded by an enclosing repository's `.gitignore` /
+ * `.git/info/exclude`) silently resolves to zero files. `sources` pins an
+ * explicit scope instead: each path is passed to oxlint verbatim, which is
+ * linted even when an ancestor of `root` is ignored.
+ *
+ * Explicit sources never widen the gate: `.oxlintrc.json` `ignorePatterns`
+ * still apply to them, so dependencies and vendored files stay unlinted.
+ *
+ * @param {string} root
+ * @param {string[] | undefined} sources
+ * @returns {string[]}
+ */
+function resolveScope(root, sources) {
+  if (sources === undefined) return ["."];
+  if (!Array.isArray(sources) || sources.length === 0) {
+    throw new Error("runOxlint: sources must be a non-empty array of paths relative to root");
+  }
+
+  return sources.map((source) => {
+    if (!isString(source) || source.trim() === "") {
+      throw new Error("runOxlint: every source must be a non-empty path string");
+    }
+    const resolved = path.resolve(root, source);
+    if (!existsSync(resolved)) {
+      throw new Error(`runOxlint: source not found under root: ${source}`);
+    }
+    const relative = path.relative(root, resolved);
+    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error(`runOxlint: source must stay inside root: ${source}`);
+    }
+    // Relative on purpose: report filenames stay root-relative.
+    return relative;
+  });
+}
+
+/**
  * Invoke oxlint and return parsed JSON report.
- * @param {{ root?: string, args?: string[] }} [opts]
+ *
+ * Fail-closed by construction: an empty scope is never a pass. oxlint exits 0
+ * with `number_of_files: 0` when every requested path is ignored, so a
+ * zero-file report throws instead of being read as "0 diagnostics".
+ *
+ * @param {{ root?: string, args?: string[], sources?: string[] }} [opts]
  * @returns {{ report: object, status: number, stderr: string }}
  */
 export function runOxlint(opts = {}) {
   const root = opts.root ?? ROOT;
   const configPath = path.join(root, ".oxlintrc.json");
-  const oxlintArgs = opts.args ?? ["-c", configPath, "--quiet", "-f", "json", "."];
+  const scope = resolveScope(root, opts.sources);
+  const oxlintArgs = opts.args ?? ["-c", configPath, "--quiet", "-f", "json", ...scope];
 
   const result = spawnSync(process.execPath, [OXLINT_CLI, ...oxlintArgs], {
     cwd: root,
@@ -50,12 +104,27 @@ export function runOxlint(opts = {}) {
     );
   }
 
+  if (stdout.startsWith(NO_FILES_PREFIX)) {
+    throw new Error(
+      `oxlint linted no files (status=${result.status}, scope=${scope.join(" ")}). ` +
+        "An ignored or empty scope is never a pass: pin an explicit source, or move the " +
+        "scope out of an ignored ancestor (node_modules, or an enclosing repository's ignore rules).",
+    );
+  }
+
   let report;
   try {
     report = JSON.parse(stdout);
   } catch (err) {
     throw new Error(
       `failed to parse oxlint JSON: ${err instanceof Error ? err.message : err}\n---\n${stdout.slice(0, 500)}`,
+    );
+  }
+
+  if (!isNumber(report?.number_of_files) || report.number_of_files < 1) {
+    throw new Error(
+      `oxlint reported no linted files (number_of_files=${report?.number_of_files}, ` +
+        `scope=${scope.join(" ")}). A zero-file report is never a pass.`,
     );
   }
 
@@ -67,6 +136,11 @@ export function runOxlint(opts = {}) {
 }
 
 /**
+ * Run the gate over the repository root.
+ *
+ * A runner failure (unparseable report, failed runner, or a scope that linted
+ * nothing) fails the gate; it is never reported as a clean tree.
+ *
  * @param {string[]} argv
  * @returns {Promise<number>}
  */
@@ -78,7 +152,14 @@ export async function main(argv = process.argv.slice(2)) {
     return 1;
   }
 
-  const { report, stderr, status } = runOxlint();
+  let run;
+  try {
+    run = runOxlint();
+  } catch (err) {
+    console.error(`anti-slop gate failed: ${err instanceof Error ? err.message : String(err)}`);
+    return 1;
+  }
+  const { report, stderr, status } = run;
   if (stderr && /Failed to (parse|load)/i.test(stderr)) {
     console.error(stderr);
     return 1;

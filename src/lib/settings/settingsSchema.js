@@ -291,6 +291,7 @@ const specialTypes = {
   requireApiKey: "boolean", password: "string", mitmSudoEncrypted: "string",
   postgresUrl: "string", operatorWebhooks: "array", openrouterRouting: "object",
   quotaProviderOrder: "array", antigravityAdaptiveHealth: "object", claudeAutoPing: "object", codexAutoPing: "object",
+  entraInference: "object",
   claudeCacheTtl: "string",
   theme: "string",
   pxpipeAutoInstall: "unknown",
@@ -304,7 +305,13 @@ export const SETTINGS_SCHEMA = Object.fromEntries([
     scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key),
     merge: mergeByKey.has(key) ? "keys" : null,
   })]),
-  ...["claudeCacheTtl", "password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
+  // Keys persisted without a declared default. `entraInference` (#1113) is
+  // stored raw by src/lib/entra/settings.js and is deliberately absent from
+  // DEFAULT_SETTINGS: parseEntraConfig treats an absent key as "disabled", so
+  // any default object here (e.g. `{}`) would be read back as an invalid
+  // configuration and would change fresh-install semantics. It stays on its
+  // dedicated write path; see the refusal in validateSettingsPatch below.
+  ...["claudeCacheTtl", "password", "mitmSudoEncrypted", "postgresUrl", "operatorWebhooks", "openrouterRouting", "quotaProviderOrder", "antigravityAdaptiveHealth", "requireApiKey", "claudeAutoPing", "codexAutoPing", "modelFallbacks", "mediaRoutes", "theme", "pxpipeAutoInstall", "entraInference"].filter((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)).map((key) => [key, Object.freeze({
     type: specialTypes[key], default: undefined, secret: secretKeys.includes(key), authCritical: authCriticalKeys.includes(key), scoped: scopedKeys.includes(key), redactOnGet: redactKeys.includes(key), merge: null
   })]),
   ...["newPassword", "currentPassword", "mfaCode"].map((key) => [key, Object.freeze({
@@ -364,6 +371,18 @@ export function validateSettingsPatch(patch) {
       if (!validateCheckinConfig(value)) invalid.push(key);
       continue;
     }
+    /**
+     * Entra inference (#1113) is persisted under this key, but only
+     * `/api/auth/entra-settings` may write it: that route gates on management
+     * access, an operator principal and a dashboard session or CLI token, then
+     * validates with parseEntraConfig and checks every template key row
+     * (src/lib/entra/settings.js). The generic mass-assignment path has none of
+     * those gates, so registering the key for schema coverage must not open a
+     * second, ungated write path: every value stays invalid here and the route
+     * still answers 400 before any write, exactly as it did while the key was
+     * undeclared. The declared type documents the stored shape for consumers.
+     */
+    if (key === "entraInference") { invalid.push(key); continue; }
     if (key === "combosOnlyProviders" && (!Array.isArray(value) || value.some((entry) => !isString(entry)))) { invalid.push(key); continue; }
     if (routeValidatedKeys.has(key)) continue;
     if (value === null) {

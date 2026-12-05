@@ -1,6 +1,7 @@
 "use client";
 
 import { requestSettings } from "@/store/settingsStore";
+import api from "@/shared/utils/api";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '@/shared/ui/components/Button.jsx';
 import Toggle from '@/shared/ui/components/Toggle.jsx';
@@ -8,7 +9,14 @@ import './providers.css';
 import { isBoolean } from "@/shared/utils/typeChecks.js";
 import MotionIcon from '../motion/MotionIcon.jsx';
 
-/** Uses the incumbent auto-sync API, preserving other provider settings on PATCH. */
+/**
+ * Uses the incumbent auto-sync API, preserving other provider settings on PATCH.
+ *
+ * Status GET and "Sync now" POST go through the shared JSON client. The GET is a bare no-store read:
+ * any HTTP rejection shows the fixed label without reading the body, while an OK body parses strictly.
+ * The POST parses tolerantly ({} fallback) and judges an HTTP rejection by its parsed body; a JSON null
+ * body still fails on property access. Transport and abort errors pass through unchanged.
+ */
 export default function ReviewAutoSyncCard({ providerId, hasConnection, onModelsChange }) {
   const [status, setStatus] = useState(null);
   const [intervalHours, setIntervalHours] = useState(null);
@@ -21,9 +29,11 @@ export default function ReviewAutoSyncCard({ providerId, hasConnection, onModels
     const token = ++generation.current;
      controller.current?.abort(); controller.current = new AbortController();
     try {
-      const res = await fetch(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache:'no-store', signal:controller.current.signal });
-      if (!res.ok) throw new Error('Model sync status is unavailable.');
-      const data = await res.json(); const next = data?.providers?.[providerId];
+      const data = await api.get(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache:'no-store', signal:controller.current.signal, defaultHeaders:false, strictSuccessJson:true, parseEmptyJson:true, skipErrorBody:true }).catch((error) => {
+        if (error?.status === undefined) throw error;
+        throw new Error('Model sync status is unavailable.');
+      });
+      const next = data?.providers?.[providerId];
       if (!next || !isBoolean(next.eligible) || !isBoolean(next.enabled)) throw new Error('Model sync status is unavailable.');
       if (!mounted.current || token !== generation.current) return;
       setStatus(next); setIntervalHours(data.intervalHours || null); setPhase('ready');
@@ -63,9 +73,14 @@ export default function ReviewAutoSyncCard({ providerId, hasConnection, onModels
         const isCurrent = () => mounted.current && generation.current === token;
     setPhase('syncing'); setMessage('Syncing models…');
     try {
-      const res = await fetch('/api/models/auto-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:providerId})});
-      const data = await res.json().catch(()=>({})); const result=data.results?.[0];
-      if (!res.ok || result?.status === 'failed' || result?.error) throw new Error(data.error || result?.error || 'Sync failed.');
+      let rejected = false;
+      const data = await api.post('/api/models/auto-sync', {provider:providerId}, {parseEmptyJson:true, jsonParseFallback:{}}).catch((error) => {
+        if (error?.status === undefined) throw error;
+        rejected = true;
+        return error.body;
+      });
+      const result=data.results?.[0];
+      if (rejected || result?.status === 'failed' || result?.error) throw new Error(data.error || result?.error || 'Sync failed.');
       if (!isCurrent()) return;
       setMessage(result?.status === 'synced' ? `Synced ${result.modelCount} models.` : 'Nothing to sync.'); await load({keepMessage:true});
     } catch(error) { if(isCurrent()){setMessage(`${error.message} The previous model list is kept.`);setPhase('error');} }

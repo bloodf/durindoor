@@ -5,26 +5,36 @@
   --v5-subtle: #f0f3f1;
   --v5-rail: #f2f5f3;
   --v5-text: #202b27;
-  --v5-muted: #5f6c65;
+  /* The generic muted reading default. It measured 5.16:1 on --v5-canvas and
+     4.92:1 on --v5-subtle here, so it is strengthened to the value the
+     approved --v5-muted-on-accent-soft role already publishes. That value
+     clears the darkest backdrop this role can be painted on
+     (--v5-accent-soft, 7.24:1) and stays above the floor on --v5-canvas
+     (8.09:1), --v5-surface, --v5-subtle, --v5-rail and the tinted notice
+     backdrops, so one strengthened default keeps every muted caption
+     readable instead of adding a per-backdrop alias. */
+  --v5-muted: #454e49;
   --v5-border: #dce3df;
   --v5-accent: #126c50;
   --v5-accent-hover: #0c573f;
   --v5-on-accent: #ffffff;
   --v5-accent-soft: #e0efe7;
   /* Enhanced-contrast reading roles for the two surfaces that carry small
-     text: --v5-subtle and --v5-accent-soft. The generic --v5-muted and
-     --v5-accent roles measure 4.92:1 and 5.38:1 on those surfaces here, so
-     the rules below read from these instead. */
+     text: --v5-subtle and --v5-accent-soft. The generic --v5-accent role
+     measures 5.38:1 on --v5-accent-soft here, so the rules below read from
+     these instead. */
   --v5-on-subtle: #47514c;
   --v5-on-accent-soft: #0e553f;
   /* Enhanced-contrast reading roles for the remaining surfaces that carry
-     muted text. --v5-muted measures 5.01:1 on --v5-rail, 5.50:1 on
-     --v5-surface and 4.63:1 on --v5-accent-soft in this theme, so the
-     bounded rules below read from these instead. Each role is tuned to the
-     darkest backdrop its own rules can reach: --v5-on-rail also clears
-     --v5-surface (the navigation drawer paints its rail entries there), and
-     --v5-on-surface also clears --v5-subtle and --v5-rail (the subtle and
-     rail-backed descendants of a surface container). */
+     muted text. They were introduced when --v5-muted measured 5.01:1 on
+     --v5-rail, 5.50:1 on --v5-surface and 4.63:1 on --v5-accent-soft here.
+     The strengthened --v5-muted above now clears all three, so these roles
+     keep their approved values and their bounded rules unchanged. Each role
+     is still tuned to the darkest backdrop its own rules can reach:
+     --v5-on-rail also clears --v5-surface (the navigation drawer paints its
+     rail entries there), and --v5-on-surface also clears --v5-subtle and
+     --v5-rail (the subtle and rail-backed descendants of a surface
+     container). */
   --v5-on-rail: #49534e;
   --v5-on-surface: #48524d;
   --v5-muted-on-accent-soft: #454e49;
@@ -34,7 +44,11 @@
      --v5-danger on --v5-danger-bg 5.69:1 and --v5-info on --v5-info-bg
      5.81:1 here, so the badge and notice rules read from these instead. The
      generic semantic tokens keep their values for the icons, borders and
-     inline text that do not sit on their own tinted backdrop. */
+     inline text that do not sit on their own tinted backdrop.
+     --v5-on-danger-bg is also the strongest same-hue danger role this theme
+     publishes, so the inline error text and the filled danger button read
+     from it too: --v5-danger measured 6.52:1 on --v5-surface and 6.12:1 on
+     --v5-canvas, and even white cannot reach the floor on it. */
   --v5-on-success-bg: #155a3d;
   --v5-on-warning-bg: #73470b;
   --v5-on-danger-bg: #8b2e2e;
@@ -76,7 +90,13 @@
   --v5-subtle: #253029;
   --v5-rail: #18211c;
   --v5-text: #e7eee9;
-  --v5-muted: #a9b8af;
+  /* Dark counterpart of the strengthened muted reading default. It measured
+     6.63:1 on --v5-subtle here, so it takes the value the approved
+     --v5-muted-on-accent-soft role already publishes: 7.24:1 on the lightest
+     backdrop this role can be painted on (--v5-accent-soft) and above the
+     floor on --v5-canvas, --v5-surface, --v5-subtle, --v5-rail and the tinted
+     notice backdrops. */
+  --v5-muted: #ccd5d0;
   --v5-border: #35453b;
   --v5-accent: #91d3af;
   --v5-accent-hover: #b0e6c8;
@@ -86,16 +106,18 @@
   --v5-on-subtle: #b3c0b8;
   --v5-on-accent-soft: #ade0c4;
   /* Dark counterparts of the rail, surface and accent-soft reading roles.
-     --v5-muted already clears 7:1 on --v5-rail here (7.98:1), so that role
-     keeps its value and the dark rail keeps its current rendering; the
-     surface and accent-soft roles need a lighter neutral. */
+     The strengthened --v5-muted above now clears every backdrop these roles
+     cover, so each keeps its approved value and the dark rail, surface and
+     accent-soft captions keep their current rendering. */
   --v5-on-rail: #a9b8af;
   --v5-on-surface: #b2c0b8;
   --v5-muted-on-accent-soft: #ccd5d0;
   /* Dark counterparts of the semantic chip and notice roles. Every one of
      these pairs already clears 7:1 in this theme (7.60:1, 8.20:1, 7.70:1 and
      7.35:1), so each role keeps the value of the token it replaces and the
-     dark chips and notices render exactly as before. */
+     dark chips and notices render exactly as before. --v5-on-danger-bg also
+     resolves to the value of --v5-danger here, so the inline error text and
+     the filled danger button keep their dark rendering as well. */
   --v5-on-success-bg: #9be0b8;
   --v5-on-warning-bg: #f2cb82;
   --v5-on-danger-bg: #ffb4b0;
@@ -468,9 +490,26 @@
   background: var(--v5-accent-hover);
   border-color: var(--v5-accent-hover);
 }
+/* The pressed primary button, for a press that is not also hovered.
+   `.v5-button:active:not(:disabled)` outranks `.v5-button-primary`, so such a
+   press paints the generic pressed background (--v5-accent-soft) behind the
+   white label and measured 1.19:1 light and 1.42:1 dark. That state keeps
+   its accent-soft background and reads from the accent-soft role instead.
+   A press that is also hovered is left alone: `.v5-button-primary:hover:not(
+   :disabled)` has the same specificity as the generic pressed rule and comes
+   later, so it keeps painting --v5-accent-hover and keeps the white
+   on-accent label that already reads there. This rule declares no
+   background, so neither painted outcome changes. */
+.v5-button-primary:active:not(:disabled):not(:hover) {
+  color: var(--v5-on-accent-soft);
+}
+/* The filled danger button. White cannot reach the floor on --v5-danger
+   (6.52:1 in the light theme), so the button reads on the strongest same-hue
+   danger role this stylesheet already publishes; the dark theme resolves that
+   role to the value of --v5-danger, so the dark button is unchanged. */
 .v5-button-danger {
-  background: var(--v5-danger);
-  border-color: var(--v5-danger);
+  background: var(--v5-on-danger-bg);
+  border-color: var(--v5-on-danger-bg);
   color: var(--v5-surface);
 }
 .v5-root[data-theme="dark"] .v5-button-danger {
@@ -532,8 +571,10 @@
   display: flex;
   gap: 8px;
 }
+/* Inline error text reads on the neutral surfaces, where --v5-danger measured
+   6.52:1 on --v5-surface and 6.12:1 on --v5-canvas in the light theme. */
 .v5-error-text {
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-switch-row {
   display: flex;
@@ -1265,9 +1306,13 @@
   color: var(--v5-muted);
   font-size: 12px;
 }
+/* The pressed section tab keeps its accent underline and weight, but its
+   label read through --v5-accent measured 6.00:1 on --v5-canvas and 6.39:1 on
+   --v5-surface in the light theme, so the label reads from the strongest
+   same-hue accent reading role instead. */
 .v5-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--v5-accent);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-weight: 550;
 }
 .v5-settings-form {
@@ -1520,8 +1565,12 @@
 .v5-message-user {
   background: var(--v5-subtle);
 }
+/* The message author label. It reads on the assistant bubble's
+   --v5-surface and on the user bubble's --v5-subtle, where --v5-accent
+   measured 6.39:1 and 5.72:1 in the light theme, so it reads from the
+   strongest same-hue accent reading role instead. */
 .v5-chat-messages article strong {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-size: 11px;
 }
 .v5-chat-messages article p {
@@ -1794,13 +1843,13 @@
 .v5-component-preview > p {
   margin-bottom: 28px;
 }
-/* Muted text that reads on a --v5-surface container. The generic
-   --v5-muted role measures 5.50:1 on --v5-surface in the light theme, so
-   inside the surface-backed containers below it is re-pointed at
-   --v5-on-surface. Those containers also hold --v5-subtle and --v5-rail
-   descendants, which --v5-on-surface clears as well, so no caption inside
-   them can drop below the floor. The block is declared last so it wins the
-   tie against the generic `.v5-muted` / `.v5-root small` rules. */
+/* Muted text that reads on a --v5-surface container. These bounded rules
+   were introduced when the generic --v5-muted role measured 5.50:1 on
+   --v5-surface in the light theme; the strengthened --v5-muted above clears
+   that surface too, so the block is retained unchanged. --v5-on-surface also
+   clears the --v5-subtle and --v5-rail descendants those containers hold.
+   The block is declared last so it wins the tie against the generic
+   `.v5-muted` / `.v5-root small` rules. */
 .v5-topbar .v5-muted,
 .v5-topbar small,
 .v5-summary-strip .v5-muted,
@@ -1829,11 +1878,13 @@
 .v5-login form small {
   color: var(--v5-on-surface);
 }
-/* Muted text on the interactive states that paint --v5-accent-soft, where
-   --v5-muted measures 4.63:1 light and 5.26:1 dark: the hovered and selected
-   table rows, the selection bar and a hovered command result. Declared after
-   the surface block so it also wins the tie when such a state sits inside a
-   surface container. */
+/* Muted text on the interactive states that paint --v5-accent-soft. These
+   bounded rules were introduced when --v5-muted measured 4.63:1 light and
+   5.26:1 dark there; the strengthened --v5-muted above now clears that
+   backdrop as well, so the block is retained unchanged for the hovered and
+   selected table rows, the selection bar and a hovered command result. It is
+   declared after the surface block so it also wins the tie when such a state
+   sits inside a surface container. */
 .v5-root tbody tr:hover .v5-muted,
 .v5-root tbody tr:hover small,
 .v5-root tr[data-selected="true"] .v5-muted,

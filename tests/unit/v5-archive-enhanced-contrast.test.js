@@ -15,6 +15,13 @@
  * for each measured surface, reads the real token value for each theme, and
  * applies the WCAG contrast formula. Changing a token value, a rule, or the
  * surface a rule paints on changes the computed ratio and fails here.
+ *
+ * Documented reader limitations, unchanged by later repairs: at-rule blocks
+ * are skipped, a pseudo-element selector is treated as inert, a painted
+ * gradient or image is not a measurable flat backdrop, and the specificity
+ * of a `:not()` argument is not counted. Every chain below that relies on a
+ * `:not()` argument therefore also relies on source order, which agrees with
+ * real CSS for the selectors involved.
  */
 
 import { readFileSync } from "node:fs";
@@ -988,6 +995,259 @@ const REMAINING_SURFACES = {
     ],
     confirmed: { light: 5.6929, dark: null },
   },
+
+  /* ---------------------------------------------------------------- *
+   * The pairs the source computation confirmed on the stylesheet after
+   * the repair above. Each chain is a real element the stylesheet selects
+   * together with the backdrop its own ancestors paint, so the cascade
+   * resolves the pair the renderer would produce.
+   * ---------------------------------------------------------------- */
+
+  /* --v5-muted on --v5-canvas (5.1642:1 light): the page heading
+     description, the back link, an unpressed settings tab, a pending setup
+     step, the login description and the review footer. */
+  "page-heading-description": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "div", classes: ["v5-page-heading"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "back-link-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "div", classes: ["v5-page-heading"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-button", "v5-button-default", "v5-back"], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "settings-tab-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "form", classes: ["v5-settings-form"], attrs: {} },
+      { tag: "div", classes: ["v5-tabs"], attrs: { role: "group" } },
+      { tag: "button", classes: [], attrs: { "aria-pressed": "false" } },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "setup-step-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-setup"], attrs: {} },
+      { tag: "ol", classes: ["v5-setup-steps"], attrs: {} },
+      { tag: "li", classes: [], attrs: {} },
+      { tag: "button", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "login-description": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-login"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "p", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "review-footer-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "footer", classes: ["v5-review-footer"], attrs: {} },
+      { tag: "span", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+  "review-footer-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "footer", classes: ["v5-review-footer"], attrs: {} },
+      { tag: "button", classes: ["v5-button", "v5-button-default"], attrs: {} },
+    ],
+    confirmed: { light: 5.1642, dark: null },
+  },
+
+  /* The generic --v5-muted role on --v5-subtle (4.9209:1 light, 6.6270:1
+     dark): the console timestamps the subtle console block paints behind. */
+  "console-time-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-console"], attrs: {} },
+      { tag: "div", classes: [], attrs: {} },
+      { tag: "time", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 4.9209, dark: 6.6270 },
+  },
+
+  /* The filled danger button's own label (6.5156:1 light). White cannot
+     reach the floor on the generic danger backdrop, so the button reads on
+     the stronger same-hue danger role. */
+  "danger-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "dialog", classes: ["v5-dialog"], attrs: {} },
+      { tag: "footer", classes: [], attrs: {} },
+      { tag: "button", classes: ["v5-button", "v5-button-danger"], attrs: {} },
+    ],
+    confirmed: { light: 6.5156, dark: null },
+  },
+
+  /* The primary button's four real cascade states. A press that is not also
+     hovered is the one that measured 1.1885:1 light and 1.4229:1 dark:
+     `.v5-button:active:not(:disabled)` outranks `.v5-button-primary`, so the
+     generic pressed background landed behind the white label. That state
+     keeps its accent-soft background and reads from the accent-soft role. A
+     press that is also hovered keeps painting --v5-accent-hover, because
+     `.v5-button-primary:hover:not(:disabled)` has the same specificity as the
+     generic pressed rule and comes later, so it keeps the white on-accent
+     label. The four chains are asserted against the backdrop each one really
+     paints as well as against the floor. */
+  "hovered-primary-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-page-actions"], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-primary"],
+        attrs: {},
+        states: ["hover"],
+      },
+    ],
+    confirmed: { light: null, dark: null },
+  },
+  "pressed-primary-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-page-actions"], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-primary"],
+        attrs: {},
+        states: ["active"],
+      },
+    ],
+    confirmed: { light: 1.1885, dark: 1.4229 },
+  },
+  "hovered-pressed-primary-button-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-page-actions"], attrs: {} },
+      {
+        tag: "button",
+        classes: ["v5-button", "v5-button-primary"],
+        attrs: {},
+        states: ["active", "hover"],
+      },
+    ],
+    confirmed: { light: null, dark: null },
+  },
+
+  /* --v5-accent on --v5-canvas (6.0016:1 light) and on --v5-surface
+     (6.3896:1 light): the pressed section tab, in the settings form that
+     paints no backdrop and in the endpoint panel that paints a surface. */
+  "pressed-tab-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "form", classes: ["v5-settings-form"], attrs: {} },
+      { tag: "div", classes: ["v5-tabs"], attrs: { role: "group" } },
+      { tag: "button", classes: [], attrs: { "aria-pressed": "true" } },
+    ],
+    confirmed: { light: 6.0016, dark: null },
+  },
+  "panel-pressed-tab-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-tabs"], attrs: {} },
+      { tag: "button", classes: [], attrs: { "aria-pressed": "true" } },
+    ],
+    confirmed: { light: 6.3896, dark: null },
+  },
+
+  /* --v5-accent on --v5-surface (6.3896:1 light) and on --v5-subtle
+     (5.7188:1 light): the chat message author label, on the assistant bubble
+     and on the user bubble. */
+  "chat-author-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-playground"], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "div", classes: ["v5-chat-messages"], attrs: {} },
+      { tag: "article", classes: ["v5-message-assistant"], attrs: {} },
+      { tag: "strong", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 6.3896, dark: null },
+  },
+  "user-chat-author-label": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-playground"], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "div", classes: ["v5-chat-messages"], attrs: {} },
+      { tag: "article", classes: ["v5-message-user"], attrs: {} },
+      { tag: "strong", classes: [], attrs: {} },
+    ],
+    confirmed: { light: 5.7188, dark: null },
+  },
+
+  /* --v5-danger on --v5-surface (6.5156:1 light), on --v5-canvas
+     (6.1200:1 light) and on --v5-subtle (5.8316:1 light): the inline error
+     text. The chat composer renders its failure on the playground's surface,
+     and the copy button renders its failure inside the subtle endpoint block.
+     No current archive markup places an error message directly on the
+     canvas, so that chain asserts the pair the `.v5-error-text` role would
+     produce there rather than a rendered node. */
+  "chat-composer-error-text": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-playground"], attrs: {} },
+      { tag: "section", classes: [], attrs: {} },
+      { tag: "form", classes: ["v5-chat-composer"], attrs: {} },
+      { tag: "p", classes: ["v5-error-text"], attrs: { role: "alert" } },
+    ],
+    confirmed: { light: 6.5156, dark: null },
+  },
+  "canvas-error-text": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "main", classes: ["v5-main"], attrs: {} },
+      { tag: "p", classes: ["v5-error-text"], attrs: { role: "alert" } },
+    ],
+    confirmed: { light: 6.1200, dark: null },
+  },
+  "endpoint-copy-error-text": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-panel"], attrs: {} },
+      { tag: "div", classes: ["v5-endpoint"], attrs: {} },
+      { tag: "span", classes: ["v5-error-text"], attrs: { role: "alert" } },
+    ],
+    confirmed: { light: 5.8316, dark: null },
+  },
+  /* The login form's field error is the one rendered node where the error
+     class does not decide the colour: `.v5-login p` outranks `.v5-error-text`,
+     so the message reads the generic muted role on the form's surface
+     (5.4981:1 light). The chain is kept so that rendering stays guarded, and
+     the muted role carries the repair. */
+  "login-field-error-text": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "div", classes: ["v5-login"], attrs: {} },
+      { tag: "form", classes: [], attrs: {} },
+      { tag: "div", classes: ["v5-field"], attrs: {} },
+      { tag: "p", classes: ["v5-error-text"], attrs: {} },
+    ],
+    confirmed: { light: 5.4981, dark: null },
+  },
 };
 
 /**
@@ -1048,6 +1308,32 @@ const REMAINING_NODES = [
   { target: ".v5-notice-warning", surface: "warning-notice" },
   { target: ".v5-notice-danger", surface: "danger-notice" },
   { target: ".v5-validation-summary", surface: "validation-summary" },
+  { target: ".v5-main .v5-page-heading > div > p", surface: "page-heading-description" },
+  { target: ".v5-page-heading button.v5-back", surface: "back-link-label" },
+  { target: '.v5-settings-form .v5-tabs > button[aria-pressed="false"]', surface: "settings-tab-label" },
+  { target: ".v5-setup-steps > li > button:not([aria-current])", surface: "setup-step-label" },
+  { target: ".v5-login > div > p", surface: "login-description" },
+  { target: ".v5-review-footer > span", surface: "review-footer-label" },
+  { target: ".v5-review-footer > button.v5-button", surface: "review-footer-button-label" },
+  { target: ".v5-console > div > time", surface: "console-time-label" },
+  { target: "button.v5-button-danger", surface: "danger-button-label" },
+  { target: "button.v5-button-primary:hover", surface: "hovered-primary-button-label" },
+  { target: "button.v5-button-primary:active", surface: "pressed-primary-button-label" },
+  {
+    target: "button.v5-button-primary:hover:active",
+    surface: "hovered-pressed-primary-button-label",
+  },
+  {
+    target: '.v5-settings-form .v5-tabs > button[aria-pressed="true"]',
+    surface: "pressed-tab-label",
+  },
+  { target: '.v5-panel .v5-tabs > button[aria-pressed="true"]', surface: "panel-pressed-tab-label" },
+  { target: ".v5-chat-messages > article.v5-message-assistant > strong", surface: "chat-author-label" },
+  { target: ".v5-chat-messages > article.v5-message-user > strong", surface: "user-chat-author-label" },
+  { target: ".v5-chat-composer > p.v5-error-text", surface: "chat-composer-error-text" },
+  { target: ".v5-main > p.v5-error-text", surface: "canvas-error-text" },
+  { target: ".v5-endpoint > span.v5-error-text", surface: "endpoint-copy-error-text" },
+  { target: ".v5-login form .v5-field > p.v5-error-text", surface: "login-field-error-text" },
 ];
 
 /** Render an opaque colour back as #RRGGBB for failure messages. */
@@ -1144,7 +1430,7 @@ describe("v5 archive enhanced contrast", () => {
   });
 
   it("covers every remaining node the source computation confirmed", () => {
-    expect(REMAINING_NODES).toHaveLength(52);
+    expect(REMAINING_NODES).toHaveLength(72);
     for (const node of REMAINING_NODES) {
       expect(REMAINING_SURFACES[node.surface], `no surface models ${node.target}`).toBeDefined();
     }
@@ -1175,6 +1461,44 @@ describe("v5 archive enhanced contrast", () => {
         failures,
         `Remaining surfaces below ${ENHANCED_FLOOR}:1:\n${failures.join("\n")}`,
       ).toEqual([]);
+    },
+  );
+
+  /* The backdrop each primary button state really paints. A press that is
+     not hovered keeps the generic accent-soft background, and a press that is
+     also hovered keeps accent-hover, because the hover rule has the same
+     specificity as the generic pressed rule and comes later. Pinning the
+     resolved backdrop stops a foreground repair from silently changing which
+     paint a state uses. */
+  const PRIMARY_STATE_BACKDROPS = [
+    { surface: "primary-button-label", backdrop: "--v5-accent-strong" },
+    { surface: "hovered-primary-button-label", backdrop: "--v5-accent-hover" },
+    { surface: "pressed-primary-button-label", backdrop: "--v5-accent-soft" },
+    { surface: "hovered-pressed-primary-button-label", backdrop: "--v5-accent-hover" },
+  ];
+
+  it.each(["light", "dark"])(
+    "keeps the primary button's four %s states on the backdrop each one paints",
+    (theme) => {
+      const tokens = themeTokens(theme);
+      const failures = [];
+      for (const state of PRIMARY_STATE_BACKDROPS) {
+        const surface = REMAINING_SURFACES[state.surface];
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${state.surface}: not measurable`);
+          continue;
+        }
+        const expected = parseColor(resolveTokens(`var(${state.backdrop})`, tokens));
+        if (toHex(result.backdrop.color) !== toHex(expected)) {
+          failures.push(
+            `${theme} ${state.surface}: backdrop ${toHex(result.backdrop.color)} `
+            + `from ${result.backdrop.rule}, expected ${state.backdrop} `
+            + `${toHex(expected)}`,
+          );
+        }
+      }
+      expect(failures, `Primary states on the wrong backdrop:\n${failures.join("\n")}`).toEqual([]);
     },
   );
 

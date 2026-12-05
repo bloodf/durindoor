@@ -11,7 +11,8 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { enforceApiKeyModelPolicy, recordAcceptedJobUsage, recordApiKeyUsage, recordApiKeyUsageForResponse } from "../services/apiKeyPolicy.js";
 import { retractAcceptedUsage } from "@/lib/db/repos/usageRepo.js";
 import * as log from "../utils/logger.js";
-import { ACCEPTED_JOB_HEADER, handleComboChat } from "open-sse/services/combo.js";
+import { ACCEPTED_JOB_HEADER } from "open-sse/services/combo.js";
+import { handleComboChat } from "@/sse/services/combo.js";
 import { wantsDefaultRoute, resolveMediaRoute, defaultRouteComboOptions } from "../services/mediaRoutes.js";
 import { isString } from "../../shared/utils/typeChecks.js";
 

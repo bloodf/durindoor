@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleComboChat } from "../../open-sse/services/combo.js";
+// Core takes alias resolution as an injected port (#2255/#2314); bind the app table here.
+import { resolveProviderId } from "../../src/shared/constants/providers.js";
 
 // The billing notice observed on the wire from Pollinations.
 const NOTICE = "The account behind this API key doesn't have enough credits. Please top up or complete a quest, then try again.";
@@ -32,6 +34,7 @@ async function run(first, { models = MODELS, second = answer("sibling answer") }
     log: { info: vi.fn(), warn: vi.fn() },
     comboName: "billing",
     comboStrategy: "fallback",
+    resolveProviderId,
   });
   return { response, calls: handleSingleModel.mock.calls.length };
 }

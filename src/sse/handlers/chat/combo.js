@@ -12,8 +12,9 @@ import { resolveDecisionBackend } from "../../services/decisionBackend.js";
 import { recordTokenSaverEvent } from "@/lib/usageDb";
 import { isAutoComboId } from "open-sse/services/autoComboResolver.js";
 import { runWithTransientBackendRetry } from "open-sse/services/transientBackendRetry.js";
-import { getComboModelQuotaHealth, handleComboChat, handleFusionChat } from "open-sse/services/combo.js";
-import { getComboRoutingPolicy } from "open-sse/services/comboRoutingPolicy.js";
+import { getComboModelQuotaHealth, handleFusionChat } from "open-sse/services/combo.js";
+// App-bound combo ports: DB policy lookup and provider alias resolution.
+import { getComboRoutingPolicy, handleComboChat } from "@/sse/services/combo.js";
 import { COMBO_MODEL_TIMEOUT_MS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../../utils/logger.js";
 import { getModelQuotaFamily, getDispatchUpstreamModelId, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";

@@ -1,63 +1,32 @@
 "use server";
 
-import { NextResponse } from "next/server";
+/**
+ * jcode settings route.
+ *
+ * `~/.jcode/config.toml` lists providers. Apply writes the DurinDoor provider profile and
+ * stores the key in the companion `provider-9router.env` file, which jcode reads through
+ * `api_key_env`. Reset removes the profile and the key again.
+ */
+
 import fs from "fs/promises";
-import { readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import path from "path";
 import os from "os";
-import { exec } from "child_process";
-import { promisify } from "util";
-import { parseTOML, stringifyTOML } from "confbox";
-import { redactSecrets } from "@/shared/utils/secretRedaction";
+import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-const execAsync = promisify(exec);
+const descriptor = CLI_SETTINGS_DESCRIPTORS.jcode;
 
-const getJcodeConfigDir = () => path.join(os.homedir(), ".jcode");
-const getConfigPath = () => path.join(getJcodeConfigDir(), "config.toml");
+const PROVIDER_ID = "9router";
+const API_KEY_ENV = "JCODE_9ROUTER_API_KEY";
+const PROVIDER_ENV_FILE = "provider-9router.env";
+
+const getJcodeDir = () => path.join(os.homedir(), ".jcode");
+const getConfigPath = () => path.join(getJcodeDir(), "config.toml");
 
 const getProviderEnvPath = () => {
   const configDir = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-  return path.join(configDir, "jcode", "provider-9router.env");
-};
-
-const checkJcodeInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where jcode" : "which jcode";
-    await execAsync(command, { windowsHide: true });
-    return true;
-  } catch {
-    try {
-      await fs.access(getJcodeConfigDir());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
-const readConfig = async () => (await readExistingConfig(getConfigPath(), parseTOML)) ?? { providers: {} };
-
-const has9RouterConfig = (config) => {
-  if (!config || !config.providers) return false;
-
-  const providers = config.providers;
-
-  if (providers["9router"]) return true;
-
-  for (const [name, provider] of Object.entries(providers)) {
-    if (provider.base_url && provider.base_url.includes("localhost:20128")) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const writeConfig = async (config) => {
-  const configPath = getConfigPath();
-  const content = stringifyTOML(config);
-  await writeConfigAtomic(configPath, content, "utf-8");
+  return path.join(configDir, "jcode", PROVIDER_ENV_FILE);
 };
 
 const readProviderEnv = async () => {
@@ -90,126 +59,104 @@ const readProviderEnv = async () => {
   }
 };
 
-const writeProviderEnv = async (env) => {
-  const envPath = getProviderEnvPath();
+const buildProviderEnv = (env) => {
   let content = "# jcode provider environment variables\n";
 
   for (const [key, value] of Object.entries(env)) {
     content += `${key}="${value}"\n`;
   }
 
-  await writeConfigAtomic(envPath, content, "utf-8");
+  return content;
 };
 
-export async function GET() {
-  const isInstalled = await checkJcodeInstalled();
+const has9RouterConfig = (config) => {
+  if (!config || !config.providers) return false;
 
-  if (!isInstalled) {
-    return NextResponse.json({
-      installed: false,
-      message: "jcode not installed. Install via: curl -fsSL https://raw.githubusercontent.com/1jehuang/jcode/master/scripts/install.sh | bash",
-    });
+  const providers = config.providers;
+
+  if (providers[PROVIDER_ID]) return true;
+
+  for (const [name, provider] of Object.entries(providers)) {
+    if (provider.base_url && provider.base_url.includes("localhost:20128")) {
+      return true;
+    }
   }
 
-  let config;
-  try {
-    config = await readConfig();
-  } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: error?.code === "CLI_CONFIG_PARSE_ERROR" ? 409 : 500 });
-  }
-  const has9Router = has9RouterConfig(config);
+  return false;
+};
 
-  return NextResponse.json({
-    installed: true,
-    config: redactSecrets(config),
-    has9Router,
-    configPath: getConfigPath(),
-  });
-}
+const parseErrorStatus = (error) => (error?.code === "CLI_CONFIG_PARSE_ERROR" ? 409 : 500);
 
-export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, models } = await request.json();
+const route = createSettingsRoute({
+  ...descriptor,
+  requiresBaseUrl: false,
+  omitConfigWhenMissing: true,
+  tolerantStatus: false,
+  validate: (body) => (body?.baseUrl && body?.apiKey ? null : { error: "baseUrl and apiKey are required" }),
+  errorStatuses: {
+    check: parseErrorStatus,
+    update: parseErrorStatus,
+    reset: parseErrorStatus,
+  },
+  // A provider environment file can hold a secret; the failure must not repeat it.
+  log: {
+    check: () => console.error("Error reading jcode settings"),
+    update: () => console.error("Error configuring jcode"),
+    reset: () => console.error("Error removing jcode configuration"),
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "jcode configured successfully. Use: jcode --provider-profile 9router",
+    reset: "durindoor configuration removed from jcode",
+    noConfig: "No configuration to remove",
+  },
+  transformConfig: (config) => config ?? { providers: {} },
+  isConfigured: (_raw, config) => has9RouterConfig(config),
+  /**
+   * The provider profile is written first, the companion environment file second, so a
+   * profile never points at a key that is not stored yet.
+   */
+  write: async ({ body, stage, writeValue }, next) => {
+    await writeValue(next);
+    const env = await readProviderEnv();
+    if (stage === "apply") env[API_KEY_ENV] = body?.apiKey;
+    else delete env[API_KEY_ENV];
+    const envPath = getProviderEnvPath();
+    await fs.mkdir(path.dirname(envPath), { recursive: true });
+    await writeConfigAtomic(envPath, buildProviderEnv(env), "utf-8");
+  },
+  apply: (existing, { baseUrl, apiKey, models }) => {
+    const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    const providers = existing.providers ? { ...existing.providers } : {};
 
-    if (!baseUrl || !apiKey) {
-      return NextResponse.json(
-        { error: "baseUrl and apiKey are required" },
-        { status: 400 }
-      );
-    }
-
-    const normalizedBaseUrl = baseUrl.endsWith("/v1")
-      ? baseUrl
-      : `${baseUrl}/v1`;
-
-    let config = await readConfig();
-
-    if (!config.providers) {
-      config.providers = {};
-    }
-
-    config.providers["9router"] = {
+    providers[PROVIDER_ID] = {
       type: "openai-compatible",
       base_url: normalizedBaseUrl,
       auth: "bearer",
-      api_key_env: "JCODE_9ROUTER_API_KEY",
-      env_file: "provider-9router.env",
+      api_key_env: API_KEY_ENV,
+      env_file: PROVIDER_ENV_FILE,
       default_model: models && models.length > 0 ? models[0] : "cc/claude-opus-4-7",
       requires_api_key: true,
     };
 
-    const configDir = getJcodeConfigDir();
-    await fs.mkdir(configDir, { recursive: true });
+    return { ...existing, providers };
+  },
+  reset: (existing) => {
+    if (!existing.providers) return null;
+    const providers = { ...existing.providers };
+    delete providers[PROVIDER_ID];
+    return { ...existing, providers };
+  },
+});
 
-    await writeConfig(config);
+export async function GET() {
+  return route.GET();
+}
 
-    const xdgConfigDir = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-    const jcodeConfigDir = path.join(xdgConfigDir, "jcode");
-    await fs.mkdir(jcodeConfigDir, { recursive: true });
-
-    const env = await readProviderEnv();
-    env.JCODE_9ROUTER_API_KEY = apiKey;
-    await writeProviderEnv(env);
-
-    return NextResponse.json({
-      success: true,
-      message: "jcode configured successfully. Use: jcode --provider-profile 9router",
-      configPath: getConfigPath(),
-    });
-  } catch (error) {
-    console.error("Error configuring jcode:", error);
-    return NextResponse.json(
-      { error: error.message },
-      { status: error?.code === "CLI_CONFIG_PARSE_ERROR" ? 409 : 500 }
-    );
-  }
+export async function POST(request) {
+  return route.POST(request);
 }
 
 export async function DELETE() {
-  try {
-    const config = await readConfig();
-
-    if (!config.providers) {
-      return NextResponse.json({ success: true, message: "No configuration to remove" });
-    }
-
-    delete config.providers["9router"];
-
-    await writeConfig(config);
-
-    const env = await readProviderEnv();
-    delete env.JCODE_9ROUTER_API_KEY;
-    await writeProviderEnv(env);
-
-    return NextResponse.json({
-      success: true,
-      message: "durindoor configuration removed from jcode",
-    });
-  } catch (error) {
-    console.error("Error removing jcode configuration:", error);
-    return NextResponse.json(
-      { error: error.message },
-      { status: error?.code === "CLI_CONFIG_PARSE_ERROR" ? 409 : 500 }
-    );
-  }
+  return route.DELETE();
 }

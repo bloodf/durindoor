@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { parseTOML, stringifyTOML } from "confbox";
 import { isFunction, isRecord, isString } from "@/shared/utils/typeChecks";
 import { parseJsonc } from "./jsonc";
 import { assertWriterOwnsTarget, readExistingConfig, writeConfigAtomic } from "./readExistingConfig";
@@ -11,6 +12,60 @@ const parseObject = (raw) => {
   const value = parseJsonc(raw);
   if (!plainObject(value)) throw new Error("Expected a JSON object");
   return value;
+};
+
+const asArray = (raw) => {
+  const value = JSON.parse(raw);
+  if (!Array.isArray(value)) throw new Error("Expected a JSON array");
+  return value;
+};
+
+const jsonStringify = (value) => JSON.stringify(value, null, 2);
+
+/**
+ * Per-file encodings. The default ("jsonc") keeps the historic behaviour: a JSON object
+ * that tolerates trailing commas. A file may also be strict JSON, a JSON array, TOML or
+ * plain text.
+ */
+const FILE_FORMATS = {
+  json: {
+    parse: (raw) => {
+      const value = JSON.parse(raw);
+      if (!plainObject(value)) throw new Error("Expected a JSON object");
+      return value;
+    },
+    parseStatus: (raw) => JSON.parse(raw),
+    stringify: jsonStringify,
+  },
+  jsonc: {
+    parse: parseObject,
+    parseStatus: (raw) => parseJsonc(raw),
+    stringify: jsonStringify,
+  },
+  "json-array": {
+    parse: asArray,
+    parseStatus: (raw) => JSON.parse(raw),
+    stringify: jsonStringify,
+  },
+  "json-array-tolerant-status": {
+    parse: asArray,
+    parseStatus: (raw) => parseJsonc(raw),
+    stringify: jsonStringify,
+  },
+  toml: {
+    parse: (raw) => {
+      const value = parseTOML(raw);
+      if (!plainObject(value)) throw new Error("Expected a TOML table");
+      return value;
+    },
+    parseStatus: (raw) => parseTOML(raw),
+    stringify: (value) => stringifyTOML(value),
+  },
+  text: {
+    parse: (raw) => raw,
+    parseStatus: (raw) => raw,
+    stringify: (value) => String(value),
+  },
 };
 
 // Ordinary write-stage I/O codes tolerated for bestEffort entries only.
@@ -32,8 +87,13 @@ const OPTIONAL_WRITE_STAGE_CODES = new Set([
  * symlink to a missing folder) and later entries continue. Preflight failures,
  * ELOOP, ownership/parse refusals and required-entry errors always propagate.
  *
- * @param {{files: Object<string, {resolvePath: Function, createParent?: boolean}>}} options
- * @returns {{readFile: (key: string) => Promise<object|null>, writeFiles: (entries: Array<{key: string, value: object, bestEffort?: boolean}>) => Promise<void>}}
+ * Each file declares its own `format` ("jsonc" by default) and may set `createParent: false`
+ * to forbid creating the parent directory. A write entry carries either `value` (encoded
+ * with the file's format) or `content` (exact bytes, used where a tool's own writer owns
+ * the formatting).
+ *
+ * @param {{files: Object<string, {resolvePath: Function, format?: string, createParent?: boolean}>}} options
+ * @returns {{readFile: (key: string) => Promise<object|null>, readStatus: (key: string) => Promise<{raw: string|null, parsed: unknown|null}>, writeFiles: (entries: Array<{key: string, value?: object, content?: string, bestEffort?: boolean}>) => Promise<void>, path: (key: string) => Promise<string>}}
  */
 export function createMultiFileSettingsRoute({ files }) {
   if (!plainObject(files)) throw new Error("Expected file descriptors");
@@ -42,7 +102,9 @@ export function createMultiFileSettingsRoute({ files }) {
         (descriptor.createParent !== undefined && ![true, false].includes(descriptor.createParent))) {
       throw new Error("Invalid file descriptor");
     }
-    return [key, { ...descriptor }];
+    const format = FILE_FORMATS[descriptor.format ?? "jsonc"];
+    if (!format) throw new Error("Unknown settings file format");
+    return [key, { ...descriptor, format }];
   }));
   const descriptorFor = (key) => {
     if (!isString(key) || !descriptors.has(key)) throw new Error("Unknown settings file key");
@@ -56,7 +118,31 @@ export function createMultiFileSettingsRoute({ files }) {
 
   return {
     async readFile(key) {
-      return readExistingConfig(await resolve(descriptorFor(key)), parseObject);
+      const descriptor = descriptorFor(key);
+      return readExistingConfig(await resolve(descriptor), descriptor.format.parse);
+    },
+    /**
+     * Read a file for a status response: a missing file and an unparseable file both read
+     * as "no value", while any other read failure still propagates.
+     */
+    async readStatus(key) {
+      const descriptor = descriptorFor(key);
+      const filePath = await resolve(descriptor);
+      let raw;
+      try {
+        raw = await fs.readFile(filePath, "utf-8");
+      } catch (error) {
+        if (error?.code === "ENOENT") return { raw: null, parsed: null };
+        throw error;
+      }
+      try {
+        return { raw, parsed: descriptor.format.parseStatus(raw) };
+      } catch {
+        return { raw, parsed: null };
+      }
+    },
+    async path(key) {
+      return resolve(descriptorFor(key));
     },
     async writeFiles(entries) {
       if (!Array.isArray(entries)) throw new Error("Expected settings entries");
@@ -67,16 +153,19 @@ export function createMultiFileSettingsRoute({ files }) {
         const descriptor = descriptorFor(entry.key);
         if (seen.has(entry.key)) throw new Error("Duplicate settings file key");
         seen.add(entry.key);
-        if (!plainObject(entry.value) ||
-            (entry.bestEffort !== undefined && ![true, false].includes(entry.bestEffort))) {
+        if (entry.bestEffort !== undefined && ![true, false].includes(entry.bestEffort)) {
           throw new Error("Invalid settings value or write policy");
         }
-        return { ...entry, descriptor };
+        const hasContent = isString(entry.content);
+        const hasValue = Object.hasOwn(entry, "value");
+        if (hasContent === hasValue) throw new Error("Invalid settings value or write policy");
+        if (hasValue && !plainObject(entry.value)) throw new Error("Invalid settings value or write policy");
+        return { ...entry, descriptor, hasContent };
       });
       const prepared = [];
       for (const entry of bound) {
         const filePath = await resolve(entry.descriptor);
-        await readExistingConfig(filePath, parseObject);
+        await readExistingConfig(filePath, entry.descriptor.format.parse);
         await assertWriterOwnsTarget(filePath);
         let target;
         try {
@@ -86,8 +175,10 @@ export function createMultiFileSettingsRoute({ files }) {
         }
         if (target !== undefined) await assertWriterOwnsTarget(target);
         // Serialization failures also precede every mutation.
-        const content = JSON.stringify(entry.value, null, 2);
-        parseObject(content);
+        const content = entry.hasContent === false
+          ? entry.descriptor.format.stringify(entry.value)
+          : entry.content;
+        if (entry.hasContent === false) entry.descriptor.format.parse(content);
         prepared.push({ ...entry, filePath, content });
       }
       for (const entry of prepared) {

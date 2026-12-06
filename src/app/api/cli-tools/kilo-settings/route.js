@@ -5,14 +5,14 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
 import { createMultiFileSettingsRoute } from "@/lib/cliTools/multiFileSettingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 import path from "path";
 import os from "os";
 
 const execAsync = promisify(exec);
 
-const getDataDir = () => path.join(os.homedir(), ".local", "share", "kilo");
-const getAuthPath = () => path.join(getDataDir(), "auth.json");
-const getVscodeSettingsPath = () => path.join(os.homedir(), ".config", "Code", "User", "settings.json");
+const getAuthPath = () => CLI_SETTINGS_DESCRIPTORS.kilo.resolvePath();
+const getVscodeSettingsPath = () => CLI_SETTINGS_DESCRIPTORS.kilo.files.vscode.resolvePath();
 
 const checkInstalled = async () => {
   try {
@@ -36,10 +36,7 @@ const checkInstalled = async () => {
 // The shared adapter owns JSONC validation, ownership preflight and ordered atomic
 // writes. Route responses and the Kilo-owned keys remain local; VS Code is optional
 // and its directories must never be created for a CLI-only installation.
-const settings = createMultiFileSettingsRoute({ files: {
-  auth: { resolvePath: getAuthPath },
-  vscode: { resolvePath: getVscodeSettingsPath, createParent: false },
-} });
+const settings = createMultiFileSettingsRoute({ files: CLI_SETTINGS_DESCRIPTORS.kilo.files });
 
 const hasVscodeParent = async () => {
   try {

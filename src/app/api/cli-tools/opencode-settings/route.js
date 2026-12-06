@@ -1,139 +1,108 @@
 "use server";
 
+/**
+ * OpenCode settings route.
+ *
+ * `$XDG_CONFIG_HOME/opencode/opencode.jsonc` (or `opencode.json`) holds the provider list.
+ * Apply writes the DurinDoor provider, reset removes it (or one of its models), and a
+ * partial update clears the active model. The file is JSONC, so every write edits the
+ * existing document and its comments survive.
+ */
+
 import { NextResponse } from "next/server";
+import fs from "fs/promises";
 import { ALIAS_TO_ID } from "@/shared/constants/providers";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { getModelsByProviderId } from "open-sse/config/providerModels.js";
 import { isEffortSuffixedVariantOfListedId } from "@/shared/utils/effortSuffixedId.js";
-import { exec } from "child_process";
-import { promisify } from "util";
-import fs from "fs/promises";
-import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
-import os from "os";
-import { redactSecrets } from "@/shared/utils/secretRedaction";
-import {
-  modifyOpenCodeConfig,
-  parseOpenCodeConfig,
-  resolveOpenCodeConfigDir,
-  resolveOpenCodeConfigPath } from
-"@/shared/services/opencodeConfig";
 import { isString } from "../../../../shared/utils/typeChecks.js";
-
 import { resolveModelDisplayName } from "@/shared/utils/modelDisplayName";
+import { modifyOpenCodeConfig, parseOpenCodeConfig } from "@/shared/services/opencodeConfig";
+import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { redactSecrets } from "@/shared/utils/secretRedaction";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-const execAsync = promisify(exec);
+const descriptor = CLI_SETTINGS_DESCRIPTORS.opencode;
 
-const getConfigDir = () => resolveOpenCodeConfigDir();
-const getConfigPath = () => resolveOpenCodeConfigPath();
+const PROVIDER_ID = "9router";
 
-const checkOpenCodeInstalled = async () => {
+/** Read the config the way this route always has: a missing file is "nothing to reset". */
+const readOpenCodeConfig = async (configPath, parse) => {
+  let raw;
   try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where opencode" : "which opencode";
-    const env = isWindows ?
-    { ...process.env, PATH: `${process.env.APPDATA}\\npm;${process.env.PATH}` } :
-    process.env;
-    await execAsync(command, { windowsHide: true, env });
-    return true;
-  } catch {
-    try {
-      await fs.access(getConfigPath());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
-const readConfig = async () => {
-  try {
-    return parseOpenCodeConfig(await fs.readFile(getConfigPath(), "utf-8"));
+    raw = await fs.readFile(configPath, "utf-8");
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error?.code === "ENOENT") return null;
     throw error;
   }
+  // An empty file is an empty config, not a broken one.
+  if (!raw.trim()) return parse("{}");
+  return parse(raw);
 };
 
-const has9RouterConfig = (config) => {
-  if (!config?.provider) return false;
-  return !!config.provider["9router"];
-};
-
-// GET - Check opencode CLI and read current settings
-export async function GET() {
-  try {
-    const isInstalled = await checkOpenCodeInstalled();
-
-    if (!isInstalled) {
-      return NextResponse.json({
-        installed: false,
-        config: null,
-        message: "OpenCode CLI is not installed"
-      });
+const route = createSettingsRoute({
+  ...descriptor,
+  // The status response returns this tool's config tree; it is redacted here.
+  redact: (value) => redactSecrets(value),
+  requiresBaseUrl: false,
+  tolerantStatus: false,
+  read: readOpenCodeConfig,
+  validate: (body) => {
+    const modelsArray = Array.isArray(body?.models) ? body.models : (isString(body?.model) ? [body.model] : []);
+    if (!body?.baseUrl || modelsArray.length === 0) {
+      return { error: "baseUrl and at least one model are required" };
     }
-
-    const config = await readConfig();
-    const providerConfig = config?.provider?.["9router"];
+    return null;
+  },
+  errorMessages: {
+    check: () => "Failed to check opencode settings",
+    update: (error) => {
+      const message = String(error?.message || "");
+      return message.includes("invalid JSONC") || message.includes("refusing to overwrite")
+        ? message
+        : "Failed to apply settings";
+    },
+    reset: () => "Failed to reset opencode settings",
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "OpenCode settings applied successfully!",
+    reset: "DurinDoor settings removed from OpenCode",
+    noConfig: "No config file to reset",
+  },
+  getExtras: (config) => {
+    const providerConfig = config?.provider?.[PROVIDER_ID];
     const modelMap = providerConfig?.models || {};
-
-    return NextResponse.json({
-      installed: true,
-      config: redactSecrets(config),
-      has9Router: has9RouterConfig(config),
-      configPath: getConfigPath(),
+    return {
       opencode: {
         models: Object.keys(modelMap),
-        activeModel: config?.model?.startsWith("9router/") ? config.model.replace(/^9router\//, "") : null,
+        activeModel: config?.model?.startsWith(`${PROVIDER_ID}/`) ? config.model.replace(/^9router\//, "") : null,
         baseURL: providerConfig?.options?.baseURL || null
       }
-    });
-  } catch (error) {
-    console.log("Error checking opencode settings:", error);
-    return NextResponse.json({ error: "Failed to check opencode settings" }, { status: 500 });
-  }
-}
-
-const readSource = async (configPath) => {
-  try {
-    return await fs.readFile(configPath, "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  }
-};
-
-// POST - Apply DurinDoor as openai-compatible provider (multi-model support)
-export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, model, models, activeModel, subagentModel } = await request.json();
-
+    };
+  },
+  /** The config is edited in place, so its comments and formatting survive. */
+  write: ({ writeText }, next) => writeText(next),
+  /**
+   * Apply DurinDoor as openai-compatible provider (multi-model support)
+   */
+  apply: (existing, { baseUrl, apiKey, model, models, activeModel, subagentModel }, { raw }) => {
     const modelsArray = Array.isArray(models) ? models.slice() : isString(model) ? [model] : [];
 
-    if (!baseUrl || modelsArray.length === 0) {
-      return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
-    }
-
-    const configDir = getConfigDir();
-    const configPath = getConfigPath();
-
-    await fs.mkdir(configDir, { recursive: true });
-
-    const source = await readSource(configPath);
-    const config = source ? parseOpenCodeConfig(source) : {};
-
+    let next = raw ?? "{}";
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const effectiveSubagentModel = subagentModel || modelsArray[0];
-    const existingProvider = config.provider?.["9router"] || {};
+    const existingProvider = existing?.provider?.[PROVIDER_ID] || {};
     const keyToUse = apiKey || existingProvider.options?.apiKey || "sk_durindoor";
 
-    let next = source || "{}";
-    next = modifyOpenCodeConfig(next, ["provider", "9router", "npm"], existingProvider.npm || "@ai-sdk/openai-compatible");
-    next = modifyOpenCodeConfig(next, ["provider", "9router", "options", "baseURL"], normalizedBaseUrl);
-    next = modifyOpenCodeConfig(next, ["provider", "9router", "options", "apiKey"], keyToUse);
+    next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID, "npm"], existingProvider.npm || "@ai-sdk/openai-compatible");
+    next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID, "options", "baseURL"], normalizedBaseUrl);
+    next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID, "options", "apiKey"], keyToUse);
     for (const m of modelsArray) {
       if (!m || !isString(m)) continue;
       const saved = Object.hasOwn(existingProvider.models || {}, m) ? existingProvider.models[m] : null;
-      const modelPath = ["provider", "9router", "models", m];
+      const modelPath = ["provider", PROVIDER_ID, "models", m];
       if (!saved) {
         next = modifyOpenCodeConfig(next, modelPath, {
           name: resolveModelDisplayName(m),
@@ -161,86 +130,49 @@ export async function POST(request) {
       next = modifyOpenCodeConfig(next, ["model"], "");
     } else {
       const finalActive = activeModel || modelsArray[0];
-      if (finalActive) next = modifyOpenCodeConfig(next, ["model"], `9router/${finalActive}`);
+      if (finalActive) next = modifyOpenCodeConfig(next, ["model"], `${PROVIDER_ID}/${finalActive}`);
     }
     next = modifyOpenCodeConfig(next, ["agent", "explorer"], {
       description: "Fast explorer subagent for codebase exploration",
       mode: "subagent",
-      model: `9router/${effectiveSubagentModel}`
+      model: `${PROVIDER_ID}/${effectiveSubagentModel}`
     });
 
-    await writeConfigAtomic(configPath, next);
+    return next;
+  },
+  /**
+   * Remove the 9Router provider, or one specific model from it.
+   */
+  reset: (existing, ctx) => {
+    const source = ctx.raw ?? "";
+    if (!source) return null;
+    const config = existing;
 
-    return NextResponse.json({
-      success: true,
-      message: "OpenCode settings applied successfully!",
-      configPath
-    });
-  } catch (error) {
-    console.log("Error applying opencode settings:", error);
-    const message = error instanceof Error && error.message.includes("invalid JSONC") ?
-    error.message :
-    "Failed to apply settings";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-// PATCH - Update specific settings (e.g., clear active model)
-export async function PATCH(request) {
-  try {
-    const { clearActiveModel } = await request.json();
-    const configPath = getConfigPath();
-    const source = await readSource(configPath);
-    if (!source) return NextResponse.json({ success: true, message: "No config file found" });
-
-    if (clearActiveModel === true) {
-      const config = parseOpenCodeConfig(source);
-      if (config.model?.startsWith("9router/")) {
-        const next = modifyOpenCodeConfig(source, ["model"], "");
-        await writeConfigAtomic(configPath, next);
-      }
-    }
-
-    return NextResponse.json({ success: true, message: "Settings updated" });
-  } catch (error) {
-    console.log("Error patching opencode settings:", error);
-    return NextResponse.json({ error: "Failed to patch settings" }, { status: 500 });
-  }
-}
-
-// DELETE - Remove 9Router provider or specific models from config
-export async function DELETE(request) {
-  try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(ctx.request?.url ?? "http://localhost/");
     const modelToRemove = searchParams.get("model");
-    const configPath = getConfigPath();
-    const source = await readSource(configPath);
-    if (!source) return NextResponse.json({ success: true, message: "No config file to reset" });
-
-    const config = parseOpenCodeConfig(source);
 
     let next = source;
     let mutated = false;
-    const provider = config.provider?.["9router"];
+    const provider = config?.provider?.[PROVIDER_ID];
     if (modelToRemove) {
       if (provider?.models?.[modelToRemove]) {
         const remaining = Object.keys(provider.models).filter((model) => model !== modelToRemove);
         if (remaining.length === 0) {
-          next = modifyOpenCodeConfig(next, ["provider", "9router"], undefined);
-          if (config.model?.startsWith("9router/")) next = modifyOpenCodeConfig(next, ["model"], undefined);
+          next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID], undefined);
+          if (config.model?.startsWith(`${PROVIDER_ID}/`)) next = modifyOpenCodeConfig(next, ["model"], undefined);
           mutated = true;
         } else {
-          next = modifyOpenCodeConfig(next, ["provider", "9router", "models", modelToRemove], undefined);
-          if (config.model === `9router/${modelToRemove}`) {
-            next = modifyOpenCodeConfig(next, ["model"], `9router/${remaining[0]}`);
+          next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID, "models", modelToRemove], undefined);
+          if (config.model === `${PROVIDER_ID}/${modelToRemove}`) {
+            next = modifyOpenCodeConfig(next, ["model"], `${PROVIDER_ID}/${remaining[0]}`);
           }
           mutated = true;
         }
       }
     } else {
-      next = modifyOpenCodeConfig(next, ["provider", "9router"], undefined);
-      if (config.model?.startsWith("9router/")) next = modifyOpenCodeConfig(next, ["model"], undefined);
-      if (config.agent?.explorer?.model?.startsWith("9router/")) {
+      next = modifyOpenCodeConfig(next, ["provider", PROVIDER_ID], undefined);
+      if (config?.model?.startsWith(`${PROVIDER_ID}/`)) next = modifyOpenCodeConfig(next, ["model"], undefined);
+      if (config?.agent?.explorer?.model?.startsWith(`${PROVIDER_ID}/`)) {
         next = modifyOpenCodeConfig(next, ["agent", "explorer"], undefined);
         if (Object.keys(config.agent).length === 1) next = modifyOpenCodeConfig(next, ["agent"], undefined);
       }
@@ -248,17 +180,54 @@ export async function DELETE(request) {
     }
 
     if (!mutated) {
-      return NextResponse.json({ success: true, message: "Nothing to remove" });
+      ctx.message = "Nothing to remove";
+      return null;
     }
 
-    await writeConfigAtomic(configPath, next);
+    ctx.message = modelToRemove ? `Model "${modelToRemove}" removed` : "DurinDoor settings removed from OpenCode";
+    return next;
+  },
+  /** PATCH — update specific settings (e.g., clear active model) */
+  patch: async (request) => {
+    try {
+      const { clearActiveModel } = await request.json();
+      const configPath = await descriptor.resolvePath();
+      let source = "";
+      try {
+        source = await fs.readFile(configPath, "utf-8");
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+      if (!source) return NextResponse.json({ success: true, message: "No config file found" });
 
-    return NextResponse.json({
-      success: true,
-      message: modelToRemove ? `Model "${modelToRemove}" removed` : "DurinDoor settings removed from OpenCode"
-    });
-  } catch (error) {
-    console.log("Error resetting opencode settings:", error);
-    return NextResponse.json({ error: "Failed to reset opencode settings" }, { status: 500 });
-  }
+      if (clearActiveModel === true) {
+        const config = parseOpenCodeConfig(source);
+        if (config.model?.startsWith(`${PROVIDER_ID}/`)) {
+          const next = modifyOpenCodeConfig(source, ["model"], "");
+          await writeConfigAtomic(configPath, next);
+        }
+      }
+
+      return NextResponse.json({ success: true, message: "Settings updated" });
+    } catch (error) {
+      console.log("Error patching opencode settings:", error);
+      return NextResponse.json({ error: "Failed to patch settings" }, { status: 500 });
+    }
+  },
+});
+
+export async function GET() {
+  return route.GET();
+}
+
+export async function POST(request) {
+  return route.POST(request);
+}
+
+export async function PATCH(request) {
+  return route.PATCH(request);
+}
+
+export async function DELETE(request) {
+  return route.DELETE(request);
 }

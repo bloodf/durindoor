@@ -12,6 +12,7 @@ import fs from "fs/promises";
 import path from "path";
 import os from "os";
 import { createSettingsRoute, isPlainObject, withV1 } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
 const MANAGED_MARKERS = ["managed by DurinDoor", "managed by 9Router"];
 
@@ -32,13 +33,7 @@ const getActiveConfigPath = async () => {
 };
 
 const route = createSettingsRoute({
-  id: "codewhale",
-  displayName: "CodeWhale",
-  format: "toml",
-  header: "# CodeWhale config - managed by DurinDoor\n\n",
-  secretFields: ["api_key"],
-  messages: { notInstalled: "CodeWhale is not installed" },
-  resolvePath: getActiveConfigPath,
+  ...CLI_SETTINGS_DESCRIPTORS.codewhale,
   isConfigured: (raw, config) =>
     MANAGED_MARKERS.some((marker) => String(raw ?? "").includes(marker))
     || String(config?.openai?.base_url ?? config?.providers?.openai?.base_url ?? "").includes("20128"),

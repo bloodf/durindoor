@@ -1,32 +1,39 @@
 "use server";
 
-import { NextResponse } from "next/server";
-import { exec } from "child_process";
-import { promisify } from "util";
+/**
+ * Hermes Agent settings route — ported from decolua/9router#3235.
+ *
+ * `~/.hermes/config.yaml` carries a `model:` block. Apply replaces that block and keeps every
+ * other section; the key itself never enters the YAML — the block points at the companion
+ * `OPENAI_API_KEY` environment variable, and the secret is written to a private `~/.hermes/.env`.
+ */
+
 import fs from "fs/promises";
-import { assertWriterOwnsTarget, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import path from "path";
 import os from "os";
 import { isString } from "../../../../shared/utils/typeChecks.js";
+import { assertWriterOwnsTarget } from "@/lib/cliTools/readExistingConfig";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-const execAsync = promisify(exec);
+const descriptor = CLI_SETTINGS_DESCRIPTORS.hermes;
 
 const PROVIDER_NAME = "9router";
 const API_KEY_ENV = "OPENAI_API_KEY";
+
+// Include unindented comments only when followed by another model field.
+const MODEL_BLOCK_RE = /^model:[ \t]*\r?\n((?:[ \t]+[^ \t\r\n][^\r\n]*(?:\r?\n|$)|[ \t]*\r?\n|(?:#[^\r\n]*\r?\n(?:[ \t]*\r?\n)*)+(?=[ \t]+[^ \t\r\n]))*)/m;
 
 const getHermesDir = () => path.join(os.homedir(), ".hermes");
 const getHermesConfigPath = () => path.join(getHermesDir(), "config.yaml");
 const getHermesEnvPath = () => path.join(getHermesDir(), ".env");
 
-// Include unindented comments only when followed by another model field.
-const MODEL_BLOCK_RE = /^model:[ \t]*\r?\n((?:[ \t]+[^ \t\r\n][^\r\n]*(?:\r?\n|$)|[ \t]*\r?\n|(?:#[^\r\n]*\r?\n(?:[ \t]*\r?\n)*)+(?=[ \t]+[^ \t\r\n]))*)/m;
-
 const escapeYamlString = (value) => String(value).
-replace(/\\/g, "\\\\").
-replace(/"/g, '\\"').
-replace(/\r/g, "\\r").
-replace(/\n/g, "\\n").
-replace(/\t/g, "\\t");
+  replace(/\\/g, "\\\\").
+  replace(/"/g, '\\"').
+  replace(/\r/g, "\\r").
+  replace(/\n/g, "\\n").
+  replace(/\t/g, "\\t");
 
 const validateInput = (value, field) => {
   if (!value.trim()) return { error: `${field} must not be blank` };
@@ -71,36 +78,6 @@ const upsertEnvVar = (envText, key, value) => {
   return envText.length > 0 && !envText.endsWith("\n") ? `${envText}\n${line}\n` : `${envText}${line}\n`;
 };
 
-const removeEnvVar = (envText, key) => {
-  const re = new RegExp(`^${key}=.*\\r?\\n?`, "m");
-  return envText.replace(re, "");
-};
-
-const checkHermesInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where hermes" : "which hermes";
-    await execAsync(command, { windowsHide: true });
-    return true;
-  } catch {
-    try {
-      await fs.access(getHermesConfigPath());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
-const readConfigYaml = async () => {
-  try {
-    return await fs.readFile(getHermesConfigPath(), "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  }
-};
-
 const readEnvFile = async () => {
   const envPath = getHermesEnvPath();
   try {
@@ -127,95 +104,91 @@ const writeHermesEnvFile = async (envText) => {
   }
 };
 
+/** Read the YAML the way this route always has: a missing file is "nothing to reset". */
+const readHermesConfig = async (configPath, parse) => {
+  try {
+    return parse(await fs.readFile(configPath, "utf-8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+};
+
 // Detect 9router by base_url containing localhost/127.0.0.1 or matching tunnel URL
 const has9RouterConfig = (modelCfg) => {
   if (!modelCfg?.base_url) return false;
   return modelCfg.provider === "custom" && /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(modelCfg.base_url);
 };
 
-export async function GET() {
-  try {
-    const installed = await checkHermesInstalled();
-    if (!installed) {
-      return NextResponse.json({ installed: false, settings: null, message: "Hermes Agent is not installed" });
-    }
-    const yaml = await readConfigYaml();
-    const model = parseModelBlock(yaml);
-    return NextResponse.json({
-      installed: true,
-      settings: { model },
-      has9Router: has9RouterConfig(model),
-      configPath: getHermesConfigPath()
-    });
-  } catch {
-    console.log("Hermes settings read failed");
-    return NextResponse.json({ error: "Failed to check hermes settings" }, { status: 500 });
-  }
-}
-
-export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, model } = await request.json();
+const route = createSettingsRoute({
+  ...descriptor,
+  requiresBaseUrl: false,
+  read: readHermesConfig,
+  validate: (body) => {
+    const { baseUrl, apiKey, model } = body || {};
     if (!isString(baseUrl) || !isString(model)) {
-      return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
+      return { error: "baseUrl and model are required" };
     }
     if (apiKey != null && !isString(apiKey)) {
-      return NextResponse.json({ error: "apiKey must be a non-empty string when provided" }, { status: 400 });
+      return { error: "apiKey must be a non-empty string when provided" };
     }
     const invalidBaseUrl = validateInput(baseUrl, "baseUrl");
     const invalidModel = validateInput(model, "model");
-    const invalidApiKey = apiKey == null ? null : validateInput(apiKey, "apiKey") || (/\s/u.test(apiKey) ? { error: "apiKey must not contain whitespace" } : null);
+    const invalidApiKey = apiKey == null
+      ? null
+      : validateInput(apiKey, "apiKey") || (/\s/u.test(apiKey) ? { error: "apiKey must not contain whitespace" } : null);
     if (invalidBaseUrl || invalidModel || invalidApiKey) {
-      return NextResponse.json(invalidBaseUrl || invalidModel || invalidApiKey, { status: 400 });
+      return invalidBaseUrl || invalidModel || invalidApiKey;
     }
-
-    const dir = getHermesDir();
-    await fs.mkdir(dir, { recursive: true });
-    // Refuse before the first write so a foreign .env cannot leave a half-applied config.
+    return null;
+  },
+  errorMessages: {
+    update: () => "Failed to update hermes settings",
+    reset: () => "Failed to reset hermes settings",
+  },
+  // A request body can carry the secret; the failure must never repeat it.
+  log: {
+    check: () => console.log("Hermes settings read failed"),
+    update: () => console.log("Hermes settings update failed"),
+    reset: () => console.log("Hermes settings reset failed"),
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Hermes settings applied successfully!",
+    reset: `${PROVIDER_NAME} model block removed`,
+    noConfig: "No config file to reset",
+  },
+  transformConfig: (config) => ({ model: parseModelBlock(config ?? "") }),
+  isConfigured: (_raw, config) => has9RouterConfig(parseModelBlock(config ?? "")),
+  /**
+   * The YAML is written first, the private environment file second. The ownership of the
+   * environment file is checked before anything is written, so a foreign `.env` cannot
+   * leave a half-applied config behind.
+   */
+  write: async ({ body, writeText }, next) => {
+    const apiKey = body?.apiKey;
     if (apiKey) await assertWriterOwnsTarget(getHermesEnvPath());
-
-    const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
-
-    // Update config.yaml — replace/insert model: block, keep everything else
-    const existingYaml = await readConfigYaml();
-    const newYaml = upsertModelBlock(existingYaml, buildModelBlock(model, normalizedBaseUrl));
-    await writeConfigAtomic(getHermesConfigPath(), newYaml);
-
-    // Update .env — upsert OPENAI_API_KEY only when caller provides one
+    await writeText(next);
     if (apiKey) {
       const existingEnv = await readEnvFile();
-      const newEnv = upsertEnvVar(existingEnv, API_KEY_ENV, apiKey);
-      await writeHermesEnvFile(newEnv);
+      await writeHermesEnvFile(upsertEnvVar(existingEnv, API_KEY_ENV, apiKey));
     }
+  },
+  apply: (existing, { baseUrl, model }) => {
+    const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
+    return upsertModelBlock(existing, buildModelBlock(model, normalizedBaseUrl));
+  },
+  reset: (existing) => removeModelBlock(existing),
+});
 
-    return NextResponse.json({
-      success: true,
-      message: "Hermes settings applied successfully!",
-      configPath: getHermesConfigPath()
-    });
-  } catch (error) {
-    console.log("Hermes settings update failed");
-    return NextResponse.json({ error: "Failed to update hermes settings" }, { status: 500 });
-  }
+export async function GET() {
+  return route.GET();
+}
+
+export async function POST(request) {
+  return route.POST(request);
 }
 
 export async function DELETE() {
-  try {
-    const configPath = getHermesConfigPath();
-    let yaml = "";
-    try {
-      yaml = await fs.readFile(configPath, "utf-8");
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
-      }
-      throw error;
-    }
-    const newYaml = removeModelBlock(yaml);
-    await writeConfigAtomic(configPath, newYaml);
-    return NextResponse.json({ success: true, message: `${PROVIDER_NAME} model block removed` });
-  } catch {
-    console.log("Hermes settings reset failed");
-    return NextResponse.json({ error: "Failed to reset hermes settings" }, { status: 500 });
-  }
+  return route.DELETE();
 }

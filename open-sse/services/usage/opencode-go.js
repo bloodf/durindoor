@@ -10,6 +10,7 @@
 
 import { U, fetchReadWithTimeout, parseResetTime, toFiniteNumber } from "./shared.js";
 import { isObject, isString } from "../../utils/typeChecks.js";
+import { isAuthFailureStatus } from "../../utils/authFailureStatuses.js";
 
 const USAGE = U("opencode-go");
 export const OPENCODE_GO_USAGE_URL = USAGE.url;
@@ -69,7 +70,7 @@ export function isOpenCodeGoCreditsError(bodyText) {
 /** Keep authentication failure distinct from spent plans and transient upstream failure. */
 export function classifyOpenCodeGoValidation(response, bodyText) {
   if (response.ok || isOpenCodeGoCreditsError(bodyText)) return { valid: true, error: null };
-  if (response.status === 401 || response.status === 403) return { valid: false, error: "Invalid API key" };
+  if (isAuthFailureStatus(response.status)) return { valid: false, error: "Invalid API key" };
   return { valid: false, error: "Provider unavailable - try again later" };
 }
 

@@ -3,6 +3,7 @@ import { renderHourAuthorization } from "open-sse/services/renderhour/media.js";
 import { adobeFireflyCredentialFields } from "open-sse/services/adobeFireflyApi/auth.js";
 import { cerebriumBaseUrl } from "open-sse/config/cerebrium.js";
 import { LOCAL_CATALOG_WEB_PROVIDERS } from "@/lib/providers/localCatalogProviders.js";
+import { normalizeConnectionProxyInput } from "@/lib/providers/connectionProxyInput.js";
 import { NextResponse } from "next/server";
 import {
   getProviderConnections,
@@ -251,22 +252,6 @@ export function canDiscoverModels(connection) {
   return Boolean(connection.providerSpecificData?.copilotToken || connection.accessToken || connection.apiKey);
 }
 
-function normalizeProxyConfig(body = {}) {
-  const enabled = body?.connectionProxyEnabled === true;
-  const url = isString(body?.connectionProxyUrl) ? body.connectionProxyUrl.trim() : "";
-  const noProxy = isString(body?.connectionNoProxy) ? body.connectionNoProxy.trim() : "";
-
-  if (enabled && !url) {
-    return { error: "Connection proxy URL is required when connection proxy is enabled" };
-  }
-
-  return {
-    connectionProxyEnabled: enabled,
-    connectionProxyUrl: url,
-    connectionNoProxy: noProxy
-  };
-}
-
 async function normalizeProxyPoolId(proxyPoolId) {
   if (proxyPoolId === undefined || proxyPoolId === null || proxyPoolId === "" || proxyPoolId === "__none__") {
     return { proxyPoolId: null };
@@ -340,7 +325,7 @@ export async function createProvider(request, { shouldCommit, requireNewCookieNa
     const provider = normalizeProviderId(body.provider);
     if (provider === FIREFLY_WEB) return saveFireflyConnection(request, body);
     const { apiKey, sessionToken, name, displayName, priority, globalPriority, defaultModel, testStatus, createOnly, authType: requestedAuthType } = body;
-    const proxyConfig = normalizeProxyConfig(body);
+    const proxyConfig = normalizeConnectionProxyInput(body);
     if (proxyConfig.error) {
       return NextResponse.json({ error: proxyConfig.error }, { status: 400 });
     }

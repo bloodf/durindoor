@@ -1,9 +1,25 @@
-import { getAdapter } from "../driver.js";
+import { getAdapter, getAdapterSync } from "../driver.js";
 import { isNumber } from "../../../shared/utils/typeChecks.js";
 
 /** True when the error is a "table does not exist yet" error for apiKeyUsageTotals. */
 function isMissingApiKeyUsageTotalsTable(err) {
   return /no such table:\s*apiKeyUsageTotals/i.test(String(err?.message || err));
+}
+
+/**
+ * Committed lifetime tokens for one API key, read synchronously so callers can
+ * check and reserve inside one synchronous step. A missing totals table counts as 0.
+ * @param {string} apiKeyId
+ * @returns {number}
+ */
+export function getCommittedApiKeyTokensSync(apiKeyId) {
+  try {
+    const row = getAdapterSync().get(`SELECT totalTokens FROM apiKeyUsageTotals WHERE apiKeyId = ?`, [apiKeyId]);
+    return Number(row?.totalTokens) || 0;
+  } catch (error) {
+    if (isMissingApiKeyUsageTotalsTable(error)) return 0;
+    throw error;
+  }
 }
 
 /**

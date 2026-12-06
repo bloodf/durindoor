@@ -15,7 +15,7 @@
 //   committed usage is the only durable state, so nothing has to be repaired.
 // - A lease bounds a reservation whose response body is never consumed.
 // - Reservations are scoped by the key's stable id, never by its secret.
-import { getAdapterSync } from "@/lib/db/driver.js";
+import { getCommittedApiKeyTokensSync } from "@/lib/db/repos/apiKeyUsageTotalsRepo.js";
 import { validateApiKeyPolicy } from "@/lib/db/helpers/apiKeyPolicy.js";
 import { FORMATS } from "open-sse/translator/formats.js";
 import { isRecord, isString } from "@/shared/utils/typeChecks.js";
@@ -43,16 +43,6 @@ export function getReservedTokens(apiKeyId, { exclude = null, now = Date.now() }
   if (!apiKeyId) return 0;
   const own = exclude ? state.byRequest.get(exclude) : null;
   return liveReservations(apiKeyId, now).reduce((sum, entry) => (entry === own ? sum : sum + entry.tokens), 0);
-}
-
-function readCommittedTokens(apiKeyId) {
-  try {
-    const row = getAdapterSync().get(`SELECT totalTokens FROM apiKeyUsageTotals WHERE apiKeyId = ?`, [apiKeyId]);
-    return Number(row?.totalTokens) || 0;
-  } catch (error) {
-    if (/no such table:\s*apiKeyUsageTotals/i.test(String(error?.message || error))) return 0;
-    throw error;
-  }
 }
 
 const INLINE_MEDIA_PART_TOKENS = 1000;
@@ -180,7 +170,7 @@ export function reserveLifetimeTokens(request, keyRecord, body, now = Date.now()
   const limit = policy.ok && policy.value?.maxTokens != null ? Number(policy.value.maxTokens) : null;
   if (limit == null || !Number.isFinite(limit)) return { ok: true, body, tokens: 0 };
 
-  const used = readCommittedTokens(keyRecord.id) + getReservedTokens(keyRecord.id, { now });
+  const used = getCommittedApiKeyTokensSync(keyRecord.id) + getReservedTokens(keyRecord.id, { now });
   const inputTokens = estimateInputTokens(body);
   // Each of the `n` choices may use the full output limit.
   const choices = tokenCount(body?.n) || 1;

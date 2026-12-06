@@ -132,12 +132,15 @@ export async function applyRequestSavers({
   // snapshot and emits no header. Fail-open throughout.
   let compressionHeaderValue = null;
   let compressionStats = null;
+  // The stack's own savings (per-step breakdown + overall delta). Additive:
+  // the key is absent unless the stack actually credited a step.
+  let compressionStackStats;
   if (tokenSaverEnabled && compressionEnabled) {
     const adaptiveBudget = normalizeContextBudgetConfig(compressionAdaptive);
     const preStackSnapshot = structuredClone(translatedBody);
     try {
       const estimatedTokens = estimateTokens(translatedBody);
-      const { body: compressedBody, headerValue } = await runCompressionSeam(translatedBody, undefined, {
+      const { body: compressedBody, headerValue, stackStats } = await runCompressionSeam(translatedBody, undefined, {
         enabled: true,
         engines: compressionEngines ?? {},
         // The resolved outgoing format disambiguates minimal Claude and OpenAI bodies.
@@ -170,6 +173,7 @@ export async function applyRequestSavers({
         const tokensBefore = estimateCompressionTokens(preStackSnapshot);
         const tokensAfter = estimateCompressionTokens(compressedBody);
         compressionStats = { tokensBefore, tokensAfter, tokensSaved: Math.max(0, tokensBefore - tokensAfter) };
+        compressionStackStats = stackStats || undefined;
         xf.push(`COMPRESS:${headerValue}`);
       }
     } catch (err) {
@@ -250,5 +254,16 @@ export async function applyRequestSavers({
     }
   }
 
-  return { translatedBody, xf, rtkStats, compressionHeaderValue, compressionStats, pxpipeSummary };
+  const savers = {
+    translatedBody,
+    xf,
+    rtkStats,
+    compressionHeaderValue,
+    compressionStats,
+    pxpipeSummary
+  };
+  // Absent unless the stack credited a step, so the previous return shape
+  // (and its consumers) are untouched when no stack ran.
+  if (compressionStackStats) savers.compressionStackStats = compressionStackStats;
+  return savers;
 }

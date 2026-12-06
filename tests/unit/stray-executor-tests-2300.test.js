@@ -123,11 +123,24 @@ describe("DefaultExecutor prompt_cache_key", () => {
     it("injects provider-safe prompt_cache_key for opted-in provider", () => {
       const ex = new DefaultExecutor(PROVIDER);
       const body = { model: "model-a", messages: [{ role: "user", content: "hi" }] };
+      // The wire guard strips prompt_cache_key unless the transport declares
+      // quirks.preservePromptCacheKey (#3733), so the opted-in path needs that quirk.
+      const out = ex.transformRequest("model-a", body, true, {
+        _clientSessionId: "claude:conv-9",
+        providerSpecificData: { enablePromptCacheKey: true },
+        runtimeTransport: { format: "openai", quirks: { preservePromptCacheKey: true } },
+      });
+      expect(out.prompt_cache_key).toBe(normalizePromptCacheKey(PROVIDER, "claude:conv-9", { model: "model-a" }));
+    });
+
+    it("strips the injected key on a transport without preservePromptCacheKey", () => {
+      const ex = new DefaultExecutor(PROVIDER);
+      const body = { model: "model-a", messages: [{ role: "user", content: "hi" }] };
       const out = ex.transformRequest("model-a", body, true, {
         _clientSessionId: "claude:conv-9",
         providerSpecificData: { enablePromptCacheKey: true },
       });
-      expect(out.prompt_cache_key).toBe(normalizePromptCacheKey(PROVIDER, "claude:conv-9", { model: "model-a" }));
+      expect(out.prompt_cache_key).toBeUndefined();
     });
 
     it("does NOT inject when flag missing", () => {

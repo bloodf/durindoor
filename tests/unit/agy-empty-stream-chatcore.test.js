@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   parseRetryFromErrorMessage: vi.fn(),
   handleStreamingResponse: vi.fn(),
+  refreshWithRetry: vi.fn(),
 }));
 
 vi.mock("../../open-sse/executors/index.js", () => ({
@@ -54,8 +55,17 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
-  refreshWithRetry: vi.fn(),
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds its public exports — including
+// TOKEN_EXPIRY_BUFFER_MS and the refreshRuntime callback contract — at import
+// time, so the earlier bare factory mock left those bindings undefined and the
+// suite failed during collection, before any assertion ran
+// (`No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the ... mock`).
+// Keep the real export shape and override only the retry wrapper, which stays
+// a test double so no real network refresh runs.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
 }));
 
 vi.mock("../../open-sse/providers/capabilities.js", async (importOriginal) => ({
@@ -81,7 +91,15 @@ vi.mock("../../open-sse/handlers/chatCore/requestDetail.js", () => ({
   saveUsageStats: vi.fn(),
 }));
 
-vi.mock("../../open-sse/utils/error.js", () => ({
+// Same boundary rule for the error module: the real refresh module above
+// imports `sanitizeErrorMessage` from it at module scope, and the core's
+// provider dispatch and request normalization reach the same validators and
+// constants (`getClientStatusFromError`, `credentialErrorSecrets`, ...) through
+// it. A closed factory mock severed those bindings, so the partial mock keeps
+// the real export shape and stubs only the three upstream-error helpers this
+// suite drives.
+vi.mock("../../open-sse/utils/error.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   createErrorResult: vi.fn((status, message) => ({ success: false, status, error: message })),
   formatProviderError: vi.fn((error) => error?.message || String(error)),
   parseUpstreamError: vi.fn(async () => ({ statusCode: 429, message: "quota", resetsAtMs: undefined })),
@@ -190,5 +208,31 @@ describe("AGY empty-stream guard wiring in chatCore", () => {
 
     expect(result.success).toBe(true);
     expect(mocks.execute).toHaveBeenCalledWith(expect.objectContaining({ credentials: null }));
+  });
+
+  // Regression for the closed-mock collection failure: the app adapter binds
+  // the core refresh exports at import time, so a factory mock that dropped
+  // them broke collection before any assertion ran. The seam must keep the
+  // real export shape and stay offline.
+  it("keeps the real refresh and error export shape behind the mocked seam", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const coreError = await import("../../open-sse/utils/error.js");
+
+    // The app adapter re-exports the core buffer constant. The mocked seam must
+    // not sever that binding, and the value must be the real one.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    // The retry wrapper stays the test double: no real network refresh runs.
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+    expect(mocks.refreshWithRetry).not.toHaveBeenCalled();
+
+    // The error module keeps the real validators and constants the core
+    // imports, while the three upstream-error helpers stay stubbed.
+    expect(vi.isMockFunction(coreError.sanitizeErrorMessage)).toBe(false);
+    expect(vi.isMockFunction(coreError.getClientStatusFromError)).toBe(false);
+    expect(vi.isMockFunction(coreError.createErrorResult)).toBe(true);
+    expect(vi.isMockFunction(coreError.formatProviderError)).toBe(true);
+    expect(vi.isMockFunction(coreError.parseUpstreamError)).toBe(true);
   });
 });

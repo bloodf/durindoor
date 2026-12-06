@@ -183,4 +183,51 @@ describe("#2285 proxy.js static route list matches the route tree", () => {
     expect(url.pathname).toBe("/backend-api/codex/alpha/search");
     expect(getRouteMatcher(getRouteRegex("/backend-api/codex/alpha/search"))(url.pathname)).toEqual({});
   });
+
+  // The restored fal queue, upscale and ocr prefixes must behave like every other
+  // listed static prefix: the encoded alias reaches the real route, and nothing
+  // outside the list is decoded into one.
+  it.each([
+    ["/v1/fal/run", "/api/v1/fal/run"],
+    ["/v1/fal/realtime", "/api/v1/fal/realtime"],
+    ["/v1/images/upscale", "/api/v1/images/upscale"],
+    ["/v1/ocr", "/api/v1/ocr"],
+  ])("normalizes the encoded spelling of the restored route %s", async (plain, canonical) => {
+    const [head, ...rest] = plain.split("/").filter(Boolean);
+    const encoded = `/${head}/${rest.map((part) => encode(part)).join("/")}`;
+    const response = await proxy(req(encoded, { headers: { "x-9r-cli-token": "cli-token" } }));
+    const pathname = new URL(response.headers.get("x-middleware-rewrite")).pathname;
+    expect(pathname).toBe(canonical);
+    // The rewrite target must resolve through real Next route matching.
+    expect(getRouteMatcher(getRouteRegex(canonical))(pathname)).toEqual({});
+  });
+
+  it("routes an encoded /v1/fal/jobs/<id> without decoding the dynamic job ID", async () => {
+    const id = "job%252Fpart%2541";
+    const encoded = `/${encode("v1")}/${encode("fal")}/${encode("jobs")}/${id}`;
+    const response = await proxy(req(encoded, { headers: { "x-9r-cli-token": "cli-token" } }));
+    const pathname = new URL(response.headers.get("x-middleware-rewrite")).pathname;
+    expect(pathname).toBe(`/api/v1/fal/jobs/${id}`);
+    expect(getRouteMatcher(getRouteRegex("/api/v1/fal/jobs/[id]"))(pathname)).toEqual({ id: "job%2Fpart%41" });
+  });
+
+  it("keeps unlisted fal/ocr prefixes and double-encoded spellings unrewritten", async () => {
+    for (const path of [
+      encode("/v1/fal/unknown"),
+      "/v1/%2566al/jobs",
+      "/v1/fal/%256aobs",
+      "/v1/%256fcr",
+    ]) {
+      const response = await proxy(req(path, { headers: { "x-9r-cli-token": "cli-token" } }));
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(passes(response)).toBe(true);
+    }
+  });
+
+  it("keeps the encoded tail after a restored prefix byte-for-byte", async () => {
+    const tail = "/%75nknown%252Fpart";
+    const encoded = `/${encode("v1")}/${encode("ocr")}${tail}`;
+    const response = await proxy(req(encoded, { headers: { "x-9r-cli-token": "cli-token" } }));
+    expect(new URL(response.headers.get("x-middleware-rewrite")).pathname).toBe(`/api/v1/ocr${tail}`);
+  });
 });

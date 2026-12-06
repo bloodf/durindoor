@@ -1,16 +1,46 @@
 import "../translator/registerAll.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  getCustomModels: vi.fn(),
-  getSyncedModelCatalog: vi.fn(),
-  getSyncedModelCatalogs: vi.fn(),
-  getCachedSharedModelMetadata: vi.fn(),
-  getProviderNodes: vi.fn(),
-  getCachedLiveLimits: vi.fn(),
-  countInputTokens: vi.fn(),
-  execute: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  // The core token-refresh entrypoints that would perform an outbound OAuth
+  // exchange. They stay closed for this suite; every other export of the module
+  // keeps its real implementation (see the partial mock below).
+  const closedRefresh = Object.fromEntries([
+    "refreshAccessToken",
+    "refreshClaudeOAuthToken",
+    "refreshGoogleToken",
+    "refreshQwenToken",
+    "refreshCodexToken",
+    "refreshIflowToken",
+    "refreshGitHubToken",
+    "refreshCopilotToken",
+    "refreshCodebuddyToken",
+    "refreshClineToken",
+    "refreshGitLabDuoToken",
+    "refreshKiroToken",
+    "refreshVertexToken",
+    "refreshTokenByProvider",
+    "refreshWithRetry",
+    "getAccessToken",
+    "getAllAccessTokens",
+  ].map((name) => [name, vi.fn(async () => null)]));
+
+  return {
+    getCustomModels: vi.fn(),
+    getSyncedModelCatalog: vi.fn(),
+    getSyncedModelCatalogs: vi.fn(),
+    getCachedSharedModelMetadata: vi.fn(),
+    getProviderNodes: vi.fn(),
+    getCachedLiveLimits: vi.fn(),
+    countInputTokens: vi.fn(),
+    execute: vi.fn(),
+    // The mocked executor's credential-refresh fallback. The real one asks the
+    // provider for a new credential; this suite accepts the refresh boundary
+    // instead, so no OAuth exchange is ever attempted.
+    refreshCredentials: vi.fn(async () => null),
+    closedRefresh,
+  };
+});
 
 vi.mock("@/lib/localDb", () => ({
   getCustomModels: mocks.getCustomModels,
@@ -35,7 +65,7 @@ vi.mock("../../open-sse/executors/index.js", () => ({
   getExecutor: () => ({
     noAuth: true,
     execute: mocks.execute,
-    refreshCredentials: async () => null,
+    refreshCredentials: mocks.refreshCredentials,
     resolveEffectiveOutputReservation: (body, context) => executor.resolveEffectiveOutputReservation(body, context),
   }),
 }));
@@ -61,7 +91,25 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
     handleComplete() {}, handleError() {}, handleDisconnect() {}, abort() {},
   }),
 }));
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({ refreshWithRetry: vi.fn() }));
+// The core token-refresh module keeps its real export shape.
+//
+// The app adapter (src/sse/services/tokenRefresh.js) reads
+// TOKEN_EXPIRY_BUFFER_MS and the provider refresh helpers from this module at
+// module scope, so a two-export stub broke collection of this whole file with
+// `No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the ... mock` and none of
+// the cases below ran. The partial mock below spreads the real module, so the
+// constants, the lead-time helper and the error classifiers stay the real ones
+// the app adapter re-exports, and closes only the entrypoints that would
+// perform an outbound OAuth exchange.
+//
+// The app adapter itself is not mocked: its frozen `refreshRuntime` keeps the
+// real app callbacks bound to the chat-core runtime, and this suite never
+// reaches them — the mocked executor accepts the refresh boundary instead —
+// so the bound callbacks stay offline.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...mocks.closedRefresh,
+}));
 vi.mock("../../open-sse/handlers/chatCore/requestDetail.js", () => ({
   buildRequestDetail: (value) => value,
   extractRequestConfig: () => ({}),
@@ -419,5 +467,57 @@ describe("maximum versus actual/default output reservation", () => {
     context.modelCapabilities.maxOutput = 768;
     expect(withDefault.resolveEffectiveOutputReservation({}, context)).toBe(768);
     expect(executor.resolveEffectiveOutputReservation({}, context)).toBe(512);
+  });
+});
+
+describe("token-refresh export seam", () => {
+  it("keeps the real core export shape and binds the app refresh runtime offline", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    // The partial mock preserved the module's real constants and classifiers,
+    // so the app adapter still re-exports the authoritative expiry buffer and
+    // the lead-time helper keeps resolving against it.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    expect(coreRefresh.isUnrecoverableRefreshError({ error: "unrecoverable_refresh_error" })).toBe(true);
+
+    // The seam closes exactly the outbound entrypoints and leaves the rest of
+    // the module real: the closed ones are the module's own bindings, and the
+    // pure helpers are not mocks.
+    expect(coreRefresh.refreshAccessToken).toBe(mocks.closedRefresh.refreshAccessToken);
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.closedRefresh.refreshWithRetry);
+    expect(vi.isMockFunction(coreRefresh.refreshAccessToken)).toBe(true);
+    expect(vi.isMockFunction(coreRefresh.getRefreshLeadMs)).toBe(false);
+    expect(vi.isMockFunction(coreRefresh.TOKEN_EXPIRY_BUFFER_MS)).toBe(false);
+
+    // Runtime identity: the chat core binds the app adapter's own frozen
+    // runtime object, so the executor-refresh fallback reaches the app-owned
+    // Codex claim and xAI exchange instead of failing closed on a stub.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+    expect(Object.keys(appRefresh.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const name of Object.keys(appRefresh.refreshRuntime)) {
+      expect(typeof appRefresh.refreshRuntime[name], name).toBe("function");
+    }
+
+    // A request that succeeds never reaches the refresh boundary: neither the
+    // closed OAuth entrypoints nor the executor fallback run, so the bound app
+    // callbacks stay offline and no credential is written.
+    const caps = markedCaps({ contextWindow: 4096, maxOutput: 4096 });
+    const result = await handleChatCore(chatOptions("openai", "future-chat", caps));
+    expect(result.success).toBe(true);
+    expect(mocks.execute).toHaveBeenCalledOnce();
+    expect(mocks.refreshCredentials).not.toHaveBeenCalled();
+    const called = Object.entries(mocks.closedRefresh)
+      .filter(([, closed]) => closed.mock.calls.length > 0)
+      .map(([name]) => name);
+    expect(called).toEqual([]);
   });
 });

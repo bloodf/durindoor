@@ -1,19 +1,26 @@
 import crypto from "crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { fetchMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
 }));
 
-vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
+// Keep every other export of the module real. The chat-core dispatch stage
+// pulls in `executors/base.js`, which imports `evictResponseDispatcher` from
+// here; a factory mock that returned only `proxyAwareFetch` would leave that
+// import dangling for the stage under test.
+vi.mock("../../open-sse/utils/proxyFetch.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   proxyAwareFetch: fetchMock,
 }));
 
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { resolveSessionId } from "../../open-sse/utils/sessionManager.js";
+import { dispatchProviderRequest } from "../../open-sse/handlers/chatCore/providerDispatch.js";
 
 const body = { messages: [{ role: "user", content: "hello" }] };
 const transport = {
@@ -208,20 +215,203 @@ describe("OpenCode Go x-opencode-session (dedicated executor, upstream #3800)", 
 });
 
 describe("chatCore provider session forwarding", () => {
-  it("passes the original provider session and client tool to executor.execute", () => {
-    const source = readFileSync(
-      fileURLToPath(new URL("../../open-sse/handlers/chatCore.js", import.meta.url)),
-      "utf8",
-    );
-    // The fork routes initial, token-refresh, and error retries through a
-    // single executeProvider() wrapper, so one call site covers every attempt
-    // (upstream has two inline executor.execute call sites instead).
-    const calls = [...source.matchAll(/executor\.execute\(\{([\s\S]*?)\}\)/g)].map((match) => match[1]);
+  const CHAT_CORE_FILE = fileURLToPath(new URL("../../open-sse/handlers/chatCore.js", import.meta.url));
+  const CHAT_CORE_DIR = fileURLToPath(new URL("../../open-sse/handlers/chatCore/", import.meta.url));
 
-    expect(calls).toHaveLength(1);
-    for (const call of calls) {
-      expect(call).toMatch(/providerSessionId:\s*sessionSeed/);
-      expect(call).toMatch(/\bclientTool\b/);
+  // The chat-core stage owns its provider dispatch in `open-sse/handlers/chatCore/`
+  // (the `chatCore.js` entry point plus the stage modules it delegates to).
+  // The forwarding contract lives wherever that stage currently keeps it, so
+  // the seam is the whole stage rather than one file inside it.
+  function chatCoreStageSources() {
+    const files = [
+      CHAT_CORE_FILE,
+      ...readdirSync(CHAT_CORE_DIR, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+        .map((entry) => join(CHAT_CORE_DIR, entry.name)),
+    ];
+    return files.map((file) => ({ file, source: readFileSync(file, "utf8") }));
+  }
+
+  // The fork routes initial, token-refresh, and error retries through a
+  // single executeProvider() wrapper, so one call site covers every attempt
+  // (upstream has two inline executor.execute call sites instead).
+  function chatCoreExecuteCallSites() {
+    const sites = [];
+    for (const { file, source } of chatCoreStageSources()) {
+      for (const match of source.matchAll(/executor\.execute\(\{([\s\S]*?)\}\)/g)) {
+        sites.push({ file, body: match[1] });
+      }
     }
+    return sites;
+  }
+
+  function dispatchContext({ executor, credentials, clientTool, sessionSeed, translatedBody }) {
+    const noop = () => {};
+    return {
+      runtime: {
+        appendRequestLog: async () => {},
+        saveRequestDetail: async () => {},
+        saveRequestUsage: async () => true,
+      },
+      log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      reqTag: "[test]",
+      routingPolicy: null,
+      body: { model: "glm-5.2", messages: [{ role: "user", content: "hello" }] },
+      stream: false,
+      finalFormat: "openai",
+      targetFormat: "openai",
+      translatedBody,
+      provider: "opencode-go",
+      connectionId: credentials.connectionId,
+      cleanModel: "glm-5.2",
+      cleanUpstreamModel: "glm-5.2",
+      requestedModel: "glm-5.2",
+      credentials,
+      apiKey: null,
+      apiKeyId: null,
+      billingEpoch: 1,
+      comboId: null,
+      comboName: null,
+      comboNoLog: false,
+      clientRawRequest: { headers: {} },
+      clientTool,
+      passthrough: false,
+      claudeCacheTtl: undefined,
+      sessionSeed,
+      executor,
+      proxyOptions: null,
+      requestContext: {},
+      requestStartTime: Date.now(),
+      accountFailoverAvailable: false,
+      onProviderAttempt: undefined,
+      onCredentialsRefreshed: undefined,
+      refreshCredentials: undefined,
+      quotaReservation: null,
+      quotaReservationActive: false,
+      globalConcurrentRequests: 0,
+      concurrencyLimit: 0,
+      pendingRequest: { setReleaseConcurrencySlots: noop, isProviderRequestFinished: () => false },
+      activeSessionRequestId: "request-a",
+      providerSignal: null,
+      streamController: { handleError: noop },
+      reqLogger: { logTargetRequest: noop },
+      pxpipeSummary: null,
+      cookieUnknownProvider: false,
+      selectedCookieOutcome: false,
+      finishProviderRequest: noop,
+      finishActiveDashboardSession: noop,
+      finishTimeline: noop,
+      settleQuota: async () => {},
+      createErrorResult: (status, error) => ({ success: false, status, error }),
+      quotaUnavailable: (reason) => ({ success: false, status: 503, error: reason }),
+      recordCookieUnknown: async () => {},
+      requestAbortError: (reason) => reason,
+      cancelResponseBody: async () => {},
+      getToolNameMap: () => undefined,
+      setToolNameMap: noop,
+      getCookieAccepted: () => false,
+      setCookieAccepted: noop,
+      setSelectedAccepted: noop,
+      bindRecordMinimaxUnknown: noop,
+    };
+  }
+
+  const FORWARDED_BODY = { model: "glm-5.2", messages: [{ role: "user", content: "hello" }] };
+
+  function recordingExecutor() {
+    const calls = [];
+    const executor = {
+      execute: vi.fn(async (args) => {
+        calls.push(args);
+        return {
+          response: new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+          url: "https://upstream.invalid",
+          headers: {},
+          transformedBody: {},
+        };
+      }),
+    };
+    return { executor, calls };
+  }
+
+  it("keeps one executor.execute call site in the chat-core stage and forwards the provider session there", () => {
+    const sites = chatCoreExecuteCallSites();
+
+    expect(sites).toHaveLength(1);
+    for (const site of sites) {
+      expect(site.body).toMatch(/providerSessionId:\s*sessionSeed/);
+      expect(site.body).toMatch(/\bclientTool\b/);
+    }
+  });
+
+  it("passes the original provider session and client tool to executor.execute", async () => {
+    const { executor, calls } = recordingExecutor();
+    const credentials = makeCredentials();
+    const sessionSeed = "conversation-forwarded";
+
+    const dispatch = await dispatchProviderRequest(dispatchContext({
+      executor,
+      credentials,
+      clientTool: "claude",
+      sessionSeed,
+      translatedBody: FORWARDED_BODY,
+    }));
+
+    expect(dispatch.returned).toBe(false);
+    expect(executor.execute).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].providerSessionId).toBe(sessionSeed);
+    expect(calls[0].clientTool).toBe("claude");
+    // The credentials, provider model and translated body travel unchanged.
+    expect(calls[0].credentials).toBe(credentials);
+    expect(calls[0].model).toBe("glm-5.2");
+    expect(calls[0].body).toBe(FORWARDED_BODY);
+  });
+
+  it("re-forwards the provider session and client tool on the retry attempt", async () => {
+    const { executor, calls } = recordingExecutor();
+    const credentials = makeCredentials();
+    const sessionSeed = "conversation-retried";
+
+    const dispatch = await dispatchProviderRequest(dispatchContext({
+      executor,
+      credentials,
+      clientTool: "codex",
+      sessionSeed,
+      translatedBody: FORWARDED_BODY,
+    }));
+
+    expect(dispatch.returned).toBe(false);
+    await dispatch.executeProvider();
+
+    expect(executor.execute).toHaveBeenCalledTimes(2);
+    expect(calls[1].providerSessionId).toBe(sessionSeed);
+    expect(calls[1].clientTool).toBe("codex");
+    expect(calls[1].credentials).toBe(credentials);
+  });
+
+  it("sends the forwarded provider session and client tool as the OpenCode Go session header", async () => {
+    const executor = getExecutor("opencode-go");
+    const credentials = makeCredentials();
+    const sessionSeed = "conversation-opencode";
+
+    await dispatchProviderRequest(dispatchContext({
+      executor,
+      credentials,
+      clientTool: "codex",
+      sessionSeed,
+      translatedBody: FORWARDED_BODY,
+    }));
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const digest = crypto
+      .createHash("sha256")
+      .update(`opencode-go\0codex\0${sessionSeed}`)
+      .digest("hex")
+      .slice(0, 32);
+    expect(fetchMock.mock.calls[0][1].headers["x-opencode-session"]).toBe(`ses_${digest}`);
+    // The shared credential object is never mutated: the derived session lives
+    // on the request-local copy only.
+    expect(credentials).not.toHaveProperty("_openCodeGoAgentSession");
   });
 });

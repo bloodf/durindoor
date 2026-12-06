@@ -56,7 +56,25 @@ vi.mock("@/shared/services/providerQuotaTracker", () => ({
   refreshProviderQuota: mocks.refreshProviderQuota,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat-core
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so the previous two-export stub dropped a named export and
+// broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` — this whole file
+// never ran a single case.
+//
+// The partial mock below preserves every real export (TOKEN_EXPIRY_BUFFER_MS,
+// refreshRuntime, runtimeOptions, the refresh entrypoints, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh, which
+// would reach the provider token endpoint over the network, and the durable
+// credential write, which would touch localDb. The real adapter is
+// import-side-effect free — its app callbacks (the Codex claim, the xAI
+// exchange, the Antigravity lease) load lazily on first use — so loading it
+// here performs no credential, network or database access, and the frozen
+// `refreshRuntime` stays the authoritative binding the chat core receives.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
   updateProviderCredentials: vi.fn(),
 }));
 
@@ -64,8 +82,14 @@ vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
 }));
 
+// The project-id service fetches a Google Cloud project ID over the network
+// and starts its periodic cache cleanup on module load, so it stays mocked.
+// The mock is a closed boundary: it hands out every export the real adapter
+// (src/sse/services/tokenRefresh.js) imports — the fetch and the cache
+// eviction — so the adapter links without ever reaching the network.
 vi.mock("../../open-sse/services/projectId.js", () => ({
   getProjectIdForConnection: vi.fn(),
+  removeConnection: vi.fn(),
 }));
 
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
@@ -1376,5 +1400,39 @@ describe("account-aware combo lock ordering", () => {
     deps.providerAllowsPublicNoAuthFallback = () => true;
     rows.a[1].until = 200;
     expect(await rankComboModelsByLocks(models, 100, deps)).toEqual(models);
+  });
+});
+
+describe("app token-refresh adapter boundary", () => {
+  it("keeps the real frozen refresh runtime bound to the chat core seam", async () => {
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    // The partial mock hands out the adapter's own frozen runtime object — not
+    // a copy, a noop or undefined. A stub that satisfied "refreshRuntime is
+    // defined" with an empty object would fail here, and a stub that dropped
+    // the export broke collection before any assertion could run.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(Object.keys(appRefresh.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const port of Object.values(appRefresh.refreshRuntime)) {
+      expect(typeof port).toBe("function");
+    }
+
+    // Identity: the chat core binds that exact object, and the adapter's own
+    // runtime options carry it too, so every app caller shares one authority.
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+    expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
+
+    // The real constant keeps its real value, and only the two seams this
+    // suite must not execute are stubbed: the network refresh and the durable
+    // credential write.
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(vi.isMockFunction(appRefresh.checkAndRefreshToken)).toBe(true);
+    expect(vi.isMockFunction(appRefresh.updateProviderCredentials)).toBe(true);
+    expect(appRefresh.updateProviderCredentials).not.toHaveBeenCalled();
   });
 });

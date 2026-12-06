@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getCustomModels: vi.fn(),
   getSyncedModelCatalog: vi.fn(),
   markAccountUnavailable: vi.fn(),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
+  updateProviderCredentials: vi.fn(),
 }));
 
 vi.mock("@/lib/localDb", () => ({
@@ -47,9 +49,22 @@ vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: mocks.enforceApiKeyModelPolicy,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
-  checkAndRefreshToken: vi.fn(async (_p, c) => c),
-  updateProviderCredentials: vi.fn(),
+// The app token-refresh adapter keeps its real public surface. The chat core
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so the previous two-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and this whole file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the provider token endpoint, and the durable credential
+// write, which would touch localDb. The real adapter is import-side-effect
+// free — its app callbacks load lazily on first use — so loading it here
+// performs no credential or network access, and the app-owned Codex claim,
+// xAI exchange and Antigravity lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: mocks.checkAndRefreshToken,
+  updateProviderCredentials: mocks.updateProviderCredentials,
 }));
 
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({
@@ -214,5 +229,36 @@ describe("isNonChatModel", () => {
     expect(isNonChatModel("openrouter", "typesafe/jev-1.13")).toBe(true);
     expect(isNonChatModel("openrouter", "openai/gpt-5")).toBe(false);
     expect(isNonChatModel("does-not-exist", "nope")).toBe(false);
+  });
+});
+
+describe("token-refresh mock seam", () => {
+  // Regression for the collection failure this file hit after the app/core
+  // boundary extraction: the token-refresh mock replaced the whole module, so
+  // `refreshRuntime` was undefined and src/sse/services/chatCoreRuntime.js —
+  // which reads it at module scope — threw
+  // `No "refreshRuntime" export is defined on the ... mock` while importing.
+  // The suite then collected zero tests and every guard below went unproven.
+  it("keeps the app adapter's real frozen refresh runtime bound to the chat core runtime", async () => {
+    const { refreshRuntime, runtimeOptions, TOKEN_EXPIRY_BUFFER_MS } = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    // Identity, not a copy, a noop or undefined: the chat core runtime holds
+    // the adapter's own frozen runtime object.
+    expect(Object.isFrozen(refreshRuntime)).toBe(true);
+    expect(chatCoreRuntime.refreshRuntime).toBe(refreshRuntime);
+    expect(Object.isFrozen(runtimeOptions)).toBe(true);
+    expect(runtimeOptions.runtime).toBe(refreshRuntime);
+
+    // The three app-owned callback ports survive the seam, so the dispatch
+    // executor-refresh fallback still reaches the Codex claim, the xAI
+    // exchange and the Antigravity lease instead of failing closed.
+    for (const port of ["claimCodexRefreshAttempt", "exchangeAntigravityRefresh", "refreshXaiAccessToken"]) {
+      expect(typeof refreshRuntime[port]).toBe("function");
+    }
+
+    // The real refresh-lead constant survives too, instead of collapsing to
+    // undefined the way a two-export stub would.
+    expect(TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
   });
 });

@@ -1,12 +1,13 @@
 // NanoGPT documented audio formats (#2034): pcm speech and srt/vtt
-// transcription on the documented-format adapters, staged and unregistered.
-// Closed mocks only: every request goes to an injected transport, an
-// unexpected request fails the test, and every key is synthetic. Format
-// evidence: OmniRoute c71f0065 audioSpeech.ts / audioTranscription.ts default
-// branches forward any response_format; NanoGPT documents pcm for tts-1 and
-// tts-1-hd (docs.nano-gpt.com/api-reference/endpoint/speech.md) and srt/vtt for
-// whisper-1 (public GET /api/v1/audio-models?type=stt). Passing here says
-// nothing about the live service.
+// transcription on the documented-format adapters, registered by
+// register-wave2-tts-stt and dispatched by the public speech and
+// transcription routes. Closed mocks only: every request goes to an injected
+// transport, an unexpected request fails the test, and every key is synthetic.
+// Format evidence: OmniRoute c71f0065 audioSpeech.ts / audioTranscription.ts
+// default branches forward any response_format; NanoGPT documents pcm for
+// tts-1 and tts-1-hd (docs.nano-gpt.com/api-reference/endpoint/speech.md) and
+// srt/vtt for whisper-1 (public GET /api/v1/audio-models?type=stt). Passing here
+// says nothing about the live service.
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,7 @@ import * as staged from "../../open-sse/services/providerParity/native-nanogpt-t
 import {
   NANOGPT_DOCUMENTED_STT_MODELS,
   NANOGPT_STT_MODELS,
+  NANOGPT_TTS_MODELS,
   checkNanogptPcm,
   createNanogptDocumentedSttAdapter,
   createNanogptDocumentedTtsAdapter,
@@ -24,6 +26,9 @@ import {
   resolveNanogptContainer,
   validSubtitles,
 } from "../../open-sse/services/providerParity/native-nanogpt-tts-stt/index.js";
+import { TTS_ADAPTERS, getTtsAdapter } from "../../open-sse/handlers/ttsProviders/index.js";
+import { handleSttCore } from "../../open-sse/handlers/sttCore.js";
+import nanogptRegistry from "../../open-sse/providers/registry/nanogpt.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
 const SPEECH_URL = "https://nano-gpt.com/api/v1/audio/speech";
@@ -82,10 +87,13 @@ async function sentEntries(call) {
   return [...(await request.formData()).entries()].filter(([name]) => name !== "file");
 }
 
-describe("NanoGPT documented formats: staging and evidence", () => {
+describe("NanoGPT documented formats: registration and evidence", () => {
   it("registers the documented-format instances and keeps the original defaults", () => {
     for (const name of Object.keys(REGISTRATION.exports)) expect(staged[name], name).toBeDefined();
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    // The audio unit registered this module, so the documented-format
+    // adapters are the ones the public routes dispatch to.
+    expect(REGISTRATION.status).toBe("registered");
+    expect(REGISTRATION.registeredBy).toBe("register-wave2-tts-stt");
     const changes = REGISTRATION.integrationPoints.map((point) => point.change).join("\n");
     expect(changes).toContain("nanogpt: nanogptDocumentedTtsAdapter");
     expect(changes).toContain("nanogptDocumentedSttAdapter.transcribe(");
@@ -93,6 +101,51 @@ describe("NanoGPT documented formats: staging and evidence", () => {
     expect(nanogptDocumentedSttAdapter.responseFormats).toEqual(["json", "text", "verbose_json", "srt", "vtt"]);
     expect(staged.nanogptTtsAdapter.responseFormats).not.toContain("pcm");
     expect(staged.nanogptSttAdapter.responseFormats).toEqual(["json", "text", "verbose_json"]);
+  });
+
+  it("names the registered tts and stt identity on the existing provider entry", () => {
+    // The entry kept its llm, embedding and image rows; the audio unit
+    // appended tts and stt with their own model rows.
+    expect(nanogptRegistry.serviceKinds).toEqual(["llm", "embedding", "image", "tts", "stt"]);
+    expect(nanogptRegistry.models.filter((row) => row.kind === "tts")).toEqual(NANOGPT_TTS_MODELS.map(({ id, name }) => ({ id, name, kind: "tts" })));
+    // The rows keep the base models, whose formats are the conservative
+    // subset; the documented srt/vtt formats belong to the documented
+    // adapter, not to the registered row metadata.
+    expect(nanogptRegistry.models.filter((row) => row.kind === "stt")).toEqual(NANOGPT_STT_MODELS.map(({ id, name }) => ({ id, name, kind: "stt" })));
+  });
+
+  it("dispatches the public speech and transcription routes to the documented adapters", async () => {
+    // The public speech registry serves the documented adapter, so pcm is
+    // reachable through the route; the original adapter keeps its subset.
+    expect(TTS_ADAPTERS.nanogpt?.adapter).toBe(nanogptDocumentedTtsAdapter);
+    expect(getTtsAdapter("nanogpt")).toBe(nanogptDocumentedTtsAdapter);
+    // The public transcription entry point routes nanogpt to the documented
+    // adapter: the srt request below reaches the vendor with the selected
+    // key, while the original adapter refuses it before any send.
+    const { fetchImpl, calls } = transport(bytes(SRT, "application/x-subrip"));
+    vi.stubGlobal("fetch", fetchImpl);
+    let result;
+    try {
+      result = await handleSttCore({
+        provider: "nanogpt",
+        model: "whisper-1",
+        formData: form([["response_format", "srt"]]),
+        credentials: CRED,
+        sttConfig: nanogptRegistry.sttConfig,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(result).toMatchObject({ success: true, usageValue: undefined, nativeUnits: {} });
+    expect(result.response.headers.get("content-type")).toMatch(/^application\/x-subrip/);
+    expect(await result.response.text()).toBe(SRT);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(TRANSCRIPTION_URL);
+    expect(calls[0].init.headers).toEqual({ Authorization: `Bearer ${KEY}` });
+    // The original adapter refuses the very same request before any send.
+    const original = transport();
+    expect(await createNanogptSttAdapter({ fetchImpl: original.fetchImpl }).transcribe({ model: "whisper-1", formData: form([["response_format", "srt"]]), credentials: CRED })).toMatchObject({ status: 400, local: true });
+    expect(original.fetchImpl).not.toHaveBeenCalled();
   });
 
   it("cites the pinned source and the vendor documents for each added and refused format", () => {

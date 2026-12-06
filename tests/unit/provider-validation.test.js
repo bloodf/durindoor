@@ -2,6 +2,7 @@
  * Unit tests for /api/provider-nodes/validate endpoint
  *
  * Tests cover:
+ *  - Hosted Firecrawl key validation against the pinned v2 search endpoint
  *  - OpenAI-compatible validation via /models
  *  - Anthropic-compatible validation via /models
  *  - Fallback to /chat/completions when modelId provided
@@ -23,15 +24,61 @@ describe("Provider Validation API", () => {
     global.fetch = originalFetch;
   });
 
-  it("validates hosted Firecrawl keys against the v2 scrape endpoint", async () => {
+  // Hosted Firecrawl is a web-search provider: the registry entry
+  // (open-sse/providers/registry/firecrawl.js) pins the hosted search endpoint,
+  // and a web-only provider is probed at its searchConfig, so the credential
+  // check posts to https://api.firecrawl.dev/v2/search. The v2 scrape endpoint
+  // is the fetch transport, not the key check.
+  it("validates hosted Firecrawl keys against the v2 search endpoint", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const response = await POST(new Request("http://localhost/api/providers/validate", {
       method: "POST",
       body: JSON.stringify({ provider: "firecrawl", apiKey: "test-key" }),
     }));
     expect(await response.json()).toEqual({ valid: true, error: null });
-    expect(global.fetch).toHaveBeenCalledWith("https://api.firecrawl.dev/v2/scrape", expect.objectContaining({
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith("https://api.firecrawl.dev/v2/search", expect.objectContaining({
       method: "POST",
+      headers: expect.objectContaining({
+        Authorization: "Bearer test-key",
+        "Content-Type": "application/json",
+      }),
+    }));
+  });
+
+  it("rejects a hosted Firecrawl key the v2 search endpoint refuses", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401, statusText: "Unauthorized" });
+
+    const response = await POST(new Request("http://localhost/api/providers/validate", {
+      method: "POST",
+      body: JSON.stringify({ provider: "firecrawl", apiKey: "bad-key" }),
+    }));
+
+    expect(await response.json()).toEqual({ valid: false, error: "Invalid API key" });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith("https://api.firecrawl.dev/v2/search", expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ Authorization: "Bearer bad-key" }),
+    }));
+  });
+
+  // The key check is pinned to the hosted origin: a saved base URL must not
+  // redirect the credential to another host.
+  it("keeps the hosted Firecrawl key check on the pinned hosted origin", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+
+    const response = await POST(new Request("http://localhost/api/providers/validate", {
+      method: "POST",
+      body: JSON.stringify({
+        provider: "firecrawl",
+        apiKey: "test-key",
+        providerSpecificData: { baseUrl: "https://attacker.example" },
+      }),
+    }));
+
+    expect(await response.json()).toEqual({ valid: true, error: null });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith("https://api.firecrawl.dev/v2/search", expect.objectContaining({
       headers: expect.objectContaining({ Authorization: "Bearer test-key" }),
     }));
   });

@@ -5,4 +5,4 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/shell/HeaderLanguage", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/components/HeaderLanguage.stories.jsx","standalone":true}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const CompactTrigger = { ...reviewStory(original.CompactTrigger, {"source":"src/shared/components/HeaderLanguage.stories.jsx","standalone":true}) };
+export const CompactTrigger = { ...reviewStory(original.CompactTrigger, {"source":"src/shared/components/HeaderLanguage.stories.jsx","standalone":true}), tags: ["play-fn"] };

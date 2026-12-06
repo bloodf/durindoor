@@ -91,7 +91,10 @@ export const THINKING_CONFIG = {
 export const OAUTH_PROVIDERS = byCategory("oauth");
 export const APIKEY_PROVIDERS = byCategory("apikey");
 
-// Web Cookie Providers (use browser session cookie instead of API key)
+// Web Cookie Providers (use browser session cookie instead of API key).
+// A provider without a resolved `cookieImport` profile keeps a credential path of its own (UC
+// imports through its own opt-in route), so `cookieImport` is absent for it and no generic
+// import button is offered.
 export const WEB_COOKIE_PROVIDERS = byCategory("webCookie");
 
 // Media provider kinds — each kind maps to a route and endpoint config

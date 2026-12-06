@@ -32,7 +32,21 @@ vi.mock("../../src/sse/services/auth.js", () => ({
 }));
 vi.mock("@/shared/services/providerCredentials", () => ({ refreshAndUpdateCredentials: vi.fn() }));
 vi.mock("@/shared/services/providerQuotaTracker", () => ({ refreshProviderQuota: vi.fn() }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({ updateProviderCredentials: vi.fn() }));
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads
+// `refreshRuntime` at module scope, so a one-export stub broke collection
+// with `No "refreshRuntime" export is defined on the ... mock` and this file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs
+// only the durable credential write, which must not reach localDb here. The
+// real adapter is import-side-effect free — its app callbacks load lazily on
+// first use — so loading it here performs no credential or network access
+// and the app-owned Codex claim, xAI exchange and Antigravity lease callbacks
+// stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  updateProviderCredentials: vi.fn(),
+}));
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({ handleChatCore: vi.fn() }));
 vi.mock("../../open-sse/services/projectId.js", () => ({ getProjectIdForConnection: vi.fn() }));
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({ enforceApiKeyModelPolicy: vi.fn(async () => null) }));
@@ -210,5 +224,26 @@ describe("passthrough empty-terminal guard", () => {
   it("still replaces a genuinely empty success terminal with the empty-content error", async () => {
     const out = await through(FORMATS.OPENAI, frame({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + DONE);
     expect(out).toContain(EMPTY_ERROR);
+  });
+});
+
+describe("app/core boundary fidelity", () => {
+  it("keeps the real frozen refresh runtime bound into the chat core runtime", async () => {
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+    // The refresh mock seam must not strip the adapter's real public surface.
+    // The app-owned Codex claim, xAI exchange and Antigravity lease callbacks
+    // stay bound so the dispatch executor-refresh fallback reaches them
+    // instead of failing closed.
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(Object.keys(appRefresh.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
+    expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+    // The durable credential write stays stubbed: it must not reach localDb.
+    expect(vi.isMockFunction(appRefresh.updateProviderCredentials)).toBe(true);
   });
 });

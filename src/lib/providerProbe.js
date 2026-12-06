@@ -4,6 +4,7 @@ import { PROVIDERS } from "open-sse/config/providers.js";
 import { normalizeAccountIdPlaceholder } from "open-sse/executors/default.js";
 import { openaiToCommandCodeRequest } from "open-sse/translator/request/openai-to-commandcode.js";
 import { assertOutboundUrlAllowed, getProviderValidationGuard, guardedProbeFetch, OutboundUrlGuardError } from "open-sse/utils/outboundUrlGuard.js";
+import { isAuthFailureStatus } from "open-sse/utils/authFailureStatuses.js";
 import { buildNextAuthSessionCookie, extractKimiJwt, kimiWebOrigin, KIMI_WEB_DISCOVERY_HEADERS } from "@/lib/providers/webCookieAuth.js";
 import { ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import { BEDROCK_CREDENTIAL_MODE } from "open-sse/config/bedrock.js";
@@ -27,7 +28,6 @@ import { validateFreebuffToken } from "open-sse/executors/freebuff.js";
 import { readQwenCloudModelCatalog, resolveQwenCloudModelsUrl } from "open-sse/config/qwenCloud.js";
 import { runWithAppTlsRuntime } from "@/sse/services/tlsRuntime.js";
 
-const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const temporaryFailure = (status = null) => ({ valid: false, unavailable: true, status, error: status === null ? "Provider unavailable - network request failed" : "Provider unavailable - try again later" });
 
 const CHAT_PROBE_ACCEPT_STATUSES = new Set([400, 422, 429]);
@@ -172,7 +172,7 @@ export async function validateDevinCloudAgentProvider({ apiKey, fetcher = fetch 
     }
     return { valid: false, status: null, unavailable: true, error: "Provider unavailable - network request failed" };
   }
-  if (AUTH_FAILURE_STATUSES.has(response.status)) {
+  if (isAuthFailureStatus(response.status)) {
     return { valid: false, status: response.status, error: "Invalid API key" };
   }
   if (response.ok) return { valid: true, status: response.status };
@@ -197,7 +197,7 @@ export async function validateDifyProvider({ apiKey, fetcher = fetch }) {
   }
   const failed = responses.find((response) => !response.ok);
   if (!failed) return { valid: true, status: 200 };
-  if (AUTH_FAILURE_STATUSES.has(failed.status)) return { valid: false, status: failed.status, error: "Invalid API key" };
+  if (isAuthFailureStatus(failed.status)) return { valid: false, status: failed.status, error: "Invalid API key" };
   return { valid: false, status: failed.status, error: `Dify app validation failed (HTTP ${failed.status})` };
 }
 
@@ -228,7 +228,7 @@ export async function validateBedrockSignedProvider({ apiKey, providerSpecificDa
     // denies this model (not enabled, or a policy scoped to other models). Bad keys, bad
     // signatures and expired tokens arrive as other 403 names.
     if (error?.name === "AccessDeniedException") return { valid: true, status };
-    if (AUTH_FAILURE_STATUSES.has(status)) {
+    if (isAuthFailureStatus(status)) {
       // Our own configuration errors (e.g. a temporary key with no session token) say what to fix
       // and never contain key material; everything else stays generic.
       const message = error?.name === "InvalidCredentials" ? error.message : "Invalid AWS credentials";
@@ -240,7 +240,7 @@ export async function validateBedrockSignedProvider({ apiKey, providerSpecificDa
 }
 
 function getChatProbeError(status) {
-  if (AUTH_FAILURE_STATUSES.has(status)) return "Invalid API key";
+  if (isAuthFailureStatus(status)) return "Invalid API key";
   if (status === 404) return "Provider validation endpoint not found";
   if (status >= 500) return "Provider unavailable - try again later";
   return `Provider validation failed (HTTP ${status ?? "unknown"})`;
@@ -537,7 +537,7 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
     if (!probe.fallback) return temporaryFailure();
   }
   if (probe.accepts === "qwen-catalog") {
-    if (AUTH_FAILURE_STATUSES.has(res.status)) {
+    if (isAuthFailureStatus(res.status)) {
       return { valid: false, status: res.status, error: getChatProbeError(res.status) };
     }
     if (!res.ok) return temporaryFailure(res.status);
@@ -570,7 +570,7 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
     if (valid) return { valid: true, status: res?.status };
     return { valid: false, status: res?.status, error: getChatProbeError(res?.status) };
   }
-  if (res && (res.ok || !probe.fallback || AUTH_FAILURE_STATUSES.has(res.status))) {
+  if (res && (res.ok || !probe.fallback || isAuthFailureStatus(res.status))) {
     if (res.status >= 500) return temporaryFailure(res.status);
     const result = { valid: res.ok, status: res.status };
     if (!res.ok) result.error = getChatProbeError(res.status);

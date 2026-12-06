@@ -8,6 +8,7 @@ import registerNodes from "./providers/nodes.js";
 import registerModels from "./providers/models.js";
 import registerOAuth from "./providers/oauth.js";
 import registerQuota from "./providers/quota.js";
+import registerUcSignIn from "./providers/uc.js";
 
 export default function register(router, context) {
   const { store } = context;
@@ -18,5 +19,5 @@ export default function register(router, context) {
   store.define(DISABLED_MODELS, seedDisabledModels);
   store.define(PRICING, () => ({}));
 
-  [registerConnections, registerNodes, registerModels, registerOAuth, registerQuota].forEach((sub) => sub(router, context));
+  [registerConnections, registerNodes, registerModels, registerOAuth, registerQuota, registerUcSignIn].forEach((sub) => sub(router, context));
 }

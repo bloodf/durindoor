@@ -52,15 +52,25 @@ function parseLine(line) {
 }
 
 /**
- * The terminated lines of a streamed body. Each read waits at most `idleMs`,
- * then fails with a 504 NotrackBodyError; the signal stops a pending read at
- * once. A body that ends or fails early is cancelled without waiting on the
- * provider. One incremental decoder serves the whole body, so a codepoint or
- * line split across reads is joined before parsing. At EOF the decoder is
- * flushed and a final line without a newline is still yielded; the caller runs
- * it through parseLine like any other, so a complete event is kept while a
- * truncated or malformed tail is refused. A line longer than
- * MAX_PROVIDER_BODY_BYTES is refused.
+ * NoTrack's final-line rule, shared by both reply shapes: the upstream's last
+ * event often arrives without its terminating newline, and a complete data
+ * event at EOF is delivered like any other — dropping it truncated the answer.
+ * A final data line that is truncated, malformed, or not a JSON object is
+ * neither delivered nor ignored: it refuses the body, so no success is reported
+ * for it. This does not detect every cut-off body: a body cut exactly after a
+ * complete event, with no terminal frame, is indistinguishable from a finished
+ * one and is accepted.
+ */
+
+/**
+ * The lines of a streamed body. Each read waits at most `idleMs`, then fails
+ * with a 504 NotrackBodyError; the signal stops a pending read at once. A body
+ * that ends or fails early is cancelled without waiting on the provider. One
+ * incremental decoder serves the whole body, so a codepoint or line split
+ * across reads is joined before parsing. At EOF the decoder is flushed and a
+ * final line without a newline is still yielded; the caller runs it through
+ * parseLine like any other, so the shared final-line rule holds here as well.
+ * A line longer than MAX_PROVIDER_BODY_BYTES is refused.
  */
 async function* bodyLines(body, signal, idleMs = PROVIDER_BODY_TIMEOUT_MS) {
   const reader = body.getReader();
@@ -178,8 +188,9 @@ export class NotrackWebExecutor extends WebSessionExecutor {
   /**
    * The text of a buffered reply, read within PROVIDER_BODY_TIMEOUT_MS and
    * MAX_PROVIDER_BODY_BYTES. `delta` chunks are joined; a `message` frame is
-   * used only when no delta arrived. A final line without a newline is parsed
-   * like the others: a complete event counts, a truncated or malformed one
+   * used only when no delta arrived. The shared final-line rule applies here
+   * as in the streamed shape: a final line without a newline is parsed like the
+   * others, so a complete event counts and a truncated or malformed one
    * refuses the body. A body without any text frame, or with an unusable or
    * error frame, throws a NotrackBodyError.
    */
@@ -205,10 +216,11 @@ export class NotrackWebExecutor extends WebSessionExecutor {
   }
 
   /**
-   * OpenAI chunks for the text already read and the rest of `lines`. Only a
-   * body that ends cleanly gets `finish_reason: "stop"` and `[DONE]`; a later
-   * unusable frame, error frame, body failure or deadline errors the stream
-   * with no success terminal. Cancelling the reply cancels the upstream body.
+   * OpenAI chunks for the text already read and the rest of `lines`. A body
+   * that reaches EOF with every frame parsed gets `finish_reason: "stop"` and
+   * `[DONE]`; a later malformed or truncated frame, error frame, body failure or
+   * deadline errors the stream with no success terminal. Cancelling the reply
+   * cancels the upstream body.
    */
   stream(lines, firstText, model, local) {
     // Abort ends a pending read; return() ends a reader parked at a yield. Either way the body is cancelled.

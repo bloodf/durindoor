@@ -212,7 +212,10 @@ afterAll(async () => {
 
 describe("batch identity and discovery", () => {
   it("preserves existing connections and advertises only supported kinds", () => {
-    expect(fal.serviceKinds).toEqual(["image", "video", "music"]);
+    // The fal-ai connection serves image, video and music from this batch, plus
+    // realtime from the later fal-realtime registration wave on the same
+    // connection. Asserted exactly: no other kind may be advertised.
+    expect(fal.serviceKinds).toEqual(["image", "video", "music", "realtime"]);
     expect(fal.aliases).toContain("fal");
     expect(getVideoGenerationAdapter("fal")).toBe(getVideoGenerationAdapter("fal-ai"));
     expect(getImageAdapter("kie")).toBeTruthy();

@@ -189,20 +189,73 @@ for (const [name, change] of [
 
 it("packages worker assets offline using the existing CLI copy helper and runs the copied worker", async () => {
   const require = createRequire(import.meta.url);
-  const { copyRecursive } = require("../../cli/scripts/build-cli.js");
+  // The same helper module closes the relative-import graph of the payload.
+  const { copyRecursive, copyRelativeDependencies } = require("../../cli/scripts/build-cli.js");
   const manifest = require("../../scripts/packaging-manifest.json");
   expect(manifest).toContainEqual({ path: "open-sse", directory: true });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ds-pack-"));
   const cwd = process.cwd();
   const sourceRoot = fileURLToPath(new URL("../../", import.meta.url));
+  // The packaged worker and the module it imports, relative to the fixture root.
+  const workerRelative = "open-sse/executors/deepseek-web/deepseek-pow-worker.mjs";
+  const dependencyRelative = "open-sse/utils/typeChecks.js";
+  const fixtureWorker = path.join(root, workerRelative);
+  const fixtureDependency = path.join(root, dependencyRelative);
   try {
     copyRecursive(path.resolve(sourceRoot, "open-sse/executors/deepseek-web"), path.join(root, "open-sse/executors/deepseek-web"));
+    // The copied worker imports ../../utils/typeChecks.js. The pure predicate
+    // relocation moved that module into open-sse/utils, so copying only the
+    // executor subtree left the import dangling and the packaged worker died
+    // with ERR_MODULE_NOT_FOUND. Close the dependency graph so the copied
+    // worker resolves the import inside the fixture.
+    copyRelativeDependencies(
+      path.resolve(sourceRoot, "open-sse/executors/deepseek-web"),
+      path.join(root, "open-sse/executors/deepseek-web"),
+      { dependencySourceRoot: sourceRoot, dependencyDestRoot: root },
+    );
     const typeChecks = manifest.find(entry => entry.path === "src/shared/utils/typeChecks.js");
     expect(typeChecks).toBeTruthy();
     fs.mkdirSync(path.join(root, "src/shared/utils"), { recursive: true });
     fs.copyFileSync(path.resolve(sourceRoot, typeChecks.path), path.join(root, typeChecks.path));
-    expect(fs.existsSync(path.join(root, "open-sse/executors/deepseek-web/deepseek-pow-worker.mjs"))).toBe(true);
+    expect(fs.existsSync(fixtureWorker)).toBe(true);
+    // The copied payload holds the worker and the dependency it imports.
+    expect(fs.existsSync(fixtureDependency)).toBe(true);
+    // The manifest-listed type-predicate shim resolves to the same closed
+    // dependency inside the fixture.
+    expect(fs.existsSync(path.resolve(root, "src/shared/utils", "../../../open-sse/utils/typeChecks.js"))).toBe(true);
+    // The copied worker resolves its dependency to the fixture's own copy and
+    // not to the source tree file, whatever the fixture location is.
+    const resolvedDependency = fs.realpathSync(path.resolve(path.dirname(fixtureWorker), "../../utils/typeChecks.js"));
+    expect(resolvedDependency).toBe(fs.realpathSync(fixtureDependency));
+    expect(resolvedDependency).not.toBe(fs.realpathSync(path.resolve(sourceRoot, dependencyRelative)));
+    // Frozen source bytes and file modes survive the copy.
+    for (const relative of [workerRelative, dependencyRelative]) {
+      const copied = path.join(root, relative);
+      const source = path.resolve(sourceRoot, relative);
+      expect(fs.readFileSync(copied)).toEqual(fs.readFileSync(source));
+      expect(fs.statSync(copied).mode & 0o777).toBe(fs.statSync(source).mode & 0o777);
+    }
+    // The fixture is closed: every copied file stays inside the fixture and
+    // none carries a source-tree path that would import back into the host tree.
+    const copiedFiles = [];
+    const walk = directory => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        expect(entry.isSymbolicLink()).toBe(false);
+        const full = path.join(directory, entry.name);
+        if (entry.isDirectory()) walk(full); else copiedFiles.push(full);
+      }
+    };
+    walk(root);
+    expect(copiedFiles.length).toBeGreaterThan(0);
+    for (const file of copiedFiles) {
+      expect(fs.realpathSync(file).startsWith(fs.realpathSync(root))).toBe(true);
+      expect(fs.readFileSync(file, "utf8")).not.toContain(sourceRoot);
+    }
+    // The packaged runtime lookup resolves to the copied worker, not the host.
     process.chdir(root);
+    expect(fs.realpathSync(path.join(process.cwd(), workerRelative))).toBe(fs.realpathSync(fixtureWorker));
+    expect(fs.realpathSync(fixtureWorker)).not.toBe(fs.realpathSync(path.resolve(sourceRoot, workerRelative)));
+    // The real copied worker solves the synthetic nonce over the closed fixture.
     expect(JSON.parse(Buffer.from(await solveChallenge(challenge()), "base64")).answer).toBe(3);
   } finally { process.chdir(cwd); fs.rmSync(root, { recursive: true, force: true }); }
 });

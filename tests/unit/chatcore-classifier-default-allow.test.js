@@ -56,7 +56,18 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds its public exports — including
+// TOKEN_EXPIRY_BUFFER_MS — at import time, and the app chat-core runtime
+// binding (src/sse/services/chatCoreRuntime.js) pulls that adapter in, so a
+// bare factory mock severed the constant binding and the suite failed during
+// collection with `No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the
+// ... mock` before any assertion ran. Keep the real export shape — the
+// constant, the validators and the provider refresh helpers stay authoritative
+// — and override only the retry wrapper, which stays a test double so no real
+// network refresh runs.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: mocks.refreshWithRetry,
 }));
 
@@ -175,6 +186,31 @@ describe("detectClassifierFormat", () => {
 
   it("detects 'severity' when stop_sequences includes </severity>", () => {
     expect(detectClassifierFormat(claudeBody({ stopSequences: ["</severity>"] }))).toBe("severity");
+  });
+});
+
+describe("classifier default-allow refresh boundary", () => {
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    // The app adapter re-exports the core buffer constant. The mocked seam must
+    // not sever that binding, and the core value must be the real one rather
+    // than an undefined placeholder — severing it is what broke collection
+    // with `No "TOKEN_EXPIRY_BUFFER_MS" export is defined on the ... mock`.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    // The real provider refresh helpers stay in place; only the retry wrapper
+    // is a test double, so no real network refresh runs.
+    expect(typeof coreRefresh.refreshWithRetry).toBe("function");
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+    expect(typeof coreRefresh.getRefreshLeadMs).toBe("function");
+    // The app adapter's frozen runtime contract stays bound for the chat core,
+    // so the dispatch executor-refresh fallback still reaches the app-owned
+    // refresh callbacks instead of failing closed.
+    expect(typeof appRefresh.refreshRuntime).toBe("object");
+    expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+    expect(appRefresh.runtimeOptions.runtime).toBe(appRefresh.refreshRuntime);
   });
 });
 

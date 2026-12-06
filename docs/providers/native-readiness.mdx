@@ -1,7 +1,10 @@
 ---
 title: Native provider readiness
 description: Which native provider adapters the gateway registers, which are only synthetic-tested, and which are source-disabled or unproved, with the limits that apply to each.
+status: unreleased
 ---
+
+<Callout type="warn">Not yet available in this release: this readiness guide is pending qualification and release. It records source-base state only.</Callout>
 
 This page states the readiness of native provider adapters at the current source base. Use it to decide what to expect from each provider before you connect it. It is not a health report, a live-support promise, or an activation step. No provider here has been checked against its live service, and reading this page enables nothing.
 
@@ -33,7 +36,7 @@ This page states the readiness of native provider adapters at the current source
 
 Both use the same opt-in variable, `DURINDOOR_UC_CONSUMER_SIGNIN=1`, but they take different credentials and handle tokens differently.
 
-| | Chat | Speech |
+| Topic | Chat | Speech |
 | --- | --- | --- |
 | Opt-in | Off returns HTTP 403 `uc_disabled` before any network call. | Off returns HTTP 403 `UC speech is not enabled` before any credential is read. |
 | Credential | The connection's dashboard sign-in metadata. API keys do not qualify. | `ucClientCookie`, `ucSid` and `ucUid`, with optional `ucCookies`. API keys and OAuth tokens are never read. |

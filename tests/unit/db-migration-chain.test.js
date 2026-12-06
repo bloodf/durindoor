@@ -7,6 +7,37 @@ import Database from "better-sqlite3";
 import { SCHEMA_VERSION, TABLES, buildCreateTableSql } from "../../src/lib/db/schema.js";
 
 import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.js";
+
+// ─── Accepted migration-chain contract ──────────────────────────────────
+// The SQLite registry (`src/lib/db/migrations/index.js`) must hold exactly
+// these versions, in this order:
+//   001..018 — baseline schema chain.
+//   020..028 — usage/quota chain; 028 is the unknown-cost repair.
+//   030..041 — post-028 chain; 041 (entra-principals) is the latest.
+// Two versions are absent by design and must stay absent:
+//   019 — PostgreSQL-only cutover log
+//         (`migrations/postgres/019-pg-cutover-log.js`); SQLite declares that
+//         same table in the declarative schema, so no SQLite migration runs it.
+//   029 — never allocated in either registry.
+// The chain is compared element-by-element, never by length alone, so a
+// dropped, duplicated, or unexpectedly registered version fails loudly and a
+// bare count can never mask a swapped version.
+const EXPECTED_SQLITE_MIGRATION_VERSIONS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+  20, 21, 22, 23, 24, 25, 26, 27, 28,
+  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
+];
+
+// The seeded fixture is a real v27 database, so the chain that must still
+// run on reopen is exactly the registered versions above 27.
+const EXPECTED_MIGRATIONS_AFTER_V27 = EXPECTED_SQLITE_MIGRATION_VERSIONS.filter((version) => version > 27);
+
+// `_meta.appliedMigrations` is the exact set of registered versions that ran;
+// `_meta.schemaVersion` only records the highest of them.
+function appliedVersions(db) {
+  return JSON.parse(db.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value);
+}
+
 let tempDir;
 const originalDataDir = process.env.DATA_DIR;
 
@@ -29,6 +60,26 @@ afterEach(async () => {
 });
 
 describe("Schema migrations", () => {
+  it("registers exactly the expected SQLite migration versions (019 PG-only, 029 absent, 041 latest)", async () => {
+    const { MIGRATIONS, latestVersion } = await import("@/lib/db/migrations/index.js");
+    const versions = MIGRATIONS.map((migration) => migration.version);
+
+    // Exact chain, not a count: a swapped or dropped version fails here.
+    expect(versions).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS);
+    expect(versions).not.toContain(19);
+    expect(versions).not.toContain(29);
+    expect(latestVersion()).toBe(42);
+    expect(SCHEMA_VERSION).toBe(42);
+
+    // 019 is PostgreSQL-only: it lives in the PG registry and nowhere else.
+    const { PG_MIGRATIONS, pgLatestVersion } = await import("@/lib/db/migrations/postgres/index.js");
+    const pgVersions = PG_MIGRATIONS.map((migration) => migration.version);
+    expect(pgVersions).toContain(19);
+    expect(pgVersions).not.toContain(29);
+    expect(pgVersions).toEqual([...EXPECTED_SQLITE_MIGRATION_VERSIONS, 19].sort((a, b) => a - b));
+    expect(pgLatestVersion()).toBe(42);
+  });
+
   async function seedVersion27() {
     const { createBetterSqliteAdapter } = await import("@/lib/db/adapters/betterSqliteAdapter.js");
     const { applyVersionedMigrations } = await import("@/lib/db/migrate.js");
@@ -42,7 +93,10 @@ describe("Schema migrations", () => {
       // this fixture; 026 has already created/seeded its durable column.
       applyVersionedMigrations(db, MIGRATIONS.filter((migration) => migration.version <= 27));
       expect(db.get(`SELECT value FROM _meta WHERE key='schemaVersion'`).value).toBe("27");
-      const applied = JSON.parse(db.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value);
+      const applied = appliedVersions(db);
+      // The seeded prefix is the exact registry chain up to 27: 019 (PG-only)
+      // and 029 (never allocated) stay absent, and 028 has not run yet.
+      expect(applied).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS.filter((version) => version <= 27));
       expect(applied).toContain(26);
       expect(applied).toContain(27);
       expect(applied).not.toContain(28);
@@ -83,14 +137,23 @@ describe("Schema migrations", () => {
     expect(db.get(`SELECT COUNT(*) AS count FROM usageHistory`).count).toBe(0);
     expect(db.all(`SELECT * FROM apiKeyUsageTotals ORDER BY apiKeyId`)).toEqual(before);
     expect(db.get(`SELECT value FROM _meta WHERE key='schemaVersion'`).value).toBe(String(SCHEMA_VERSION));
-    expect(JSON.parse(db.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value))
-      .toEqual([...appliedBefore, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    // The upgrade runs every registered version above 27 and records the
+    // exact set; 041 (entra-principals) is the tail of that chain.
+    expect(appliedVersions(db)).toEqual([...appliedBefore, ...EXPECTED_MIGRATIONS_AFTER_V27]);
+    expect(appliedVersions(db)).toContain(41);
+    // A version stamp alone proves nothing: 041 must have created its table
+    // with the published column layout.
+    expect(db.all(`PRAGMA table_info(entraPrincipals)`).map((column) => column.name)).toEqual([
+      "tid", "oid", "shadowApiKeyId", "templateApiKeyId", "fingerprint",
+      "templateFingerprint", "templateExpiresAt", "shadowExpiresAtCeiling",
+      "lastGroups", "createdAt", "updatedAt",
+    ]);
 
     const again = await reopen();
     expect(again.all(`SELECT * FROM apiKeyUsageTotals ORDER BY apiKeyId`)).toEqual(before);
     expect(again.get(`SELECT COUNT(*) AS count FROM usageHistory`).count).toBe(0);
-    expect(JSON.parse(again.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value))
-      .toEqual([...appliedBefore, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    expect(appliedVersions(again)).toEqual([...appliedBefore, ...EXPECTED_MIGRATIONS_AFTER_V27]);
+    expect(again.all(`PRAGMA table_info(entraPrincipals)`).map((column) => column.name)).toContain("shadowApiKeyId");
   });
 
   it("rolls back real 028 after its first repair write, then retries and reopens", async () => {
@@ -128,15 +191,17 @@ describe("Schema migrations", () => {
     expect(repaired.all(`SELECT * FROM apiKeyUsageTotals ORDER BY apiKeyId`)).toEqual(expected);
     expect(repaired.get(`SELECT value FROM _meta WHERE key='schemaVersion'`).value).toBe(String(SCHEMA_VERSION));
     const appliedBefore = JSON.parse(markersBefore.find((row) => row.key === "appliedMigrations").value);
-    expect(JSON.parse(repaired.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value))
-      .toEqual([...appliedBefore, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    // The failed attempt rolled back to the seeded prefix, so the retry must
+    // re-run the same chain tail, 041 included.
+    expect(appliedBefore).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS.filter((version) => version <= 27));
+    expect(appliedVersions(repaired)).toEqual([...appliedBefore, ...EXPECTED_MIGRATIONS_AFTER_V27]);
+    expect(repaired.all(`PRAGMA table_info(entraPrincipals)`).map((column) => column.name)).toContain("shadowApiKeyId");
     repaired.exec(`CREATE TRIGGER forbid_repair_repeat BEFORE UPDATE OF unknownCostRequests ON apiKeyUsageTotals
       BEGIN SELECT RAISE(ABORT, 'recorded 028 must not run again'); END`);
 
     const again = await reopen();
     expect(again.all(`SELECT * FROM apiKeyUsageTotals ORDER BY apiKeyId`)).toEqual(expected);
-    expect(JSON.parse(again.get(`SELECT value FROM _meta WHERE key='appliedMigrations'`).value))
-      .toEqual([...appliedBefore, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    expect(appliedVersions(again)).toEqual([...appliedBefore, ...EXPECTED_MIGRATIONS_AFTER_V27]);
   });
 
   it("fresh DB → applies migrations & stamps schemaVersion", async () => {
@@ -145,6 +210,9 @@ describe("Schema migrations", () => {
     const db = await getAdapter();
     const row = db.get(`SELECT value FROM _meta WHERE key='schemaVersion'`);
     expect(parseInt(row.value, 10)).toBe(latestVersion());
+    expect(row.value).toBe("42");
+    // A fresh database runs the whole registered chain, 019 and 029 excluded.
+    expect(appliedVersions(db)).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS);
 
     const tables = db.all(`SELECT name FROM sqlite_master WHERE type='table'`).map(t => t.name);
     expect(tables).toEqual(expect.arrayContaining([
@@ -152,6 +220,7 @@ describe("Schema migrations", () => {
       "providerQuotaSnapshots", "quotaFetchStates", "quotaReservations",
       "quotaReservationItems", "proxyPools", "apiKeys",
       "apiKeyUsageTotals", "combos", "kv", "usageHistory", "usageDaily", "usageDailyRollups", "requestDetails",
+      "entraPrincipals",
     ]));
     expect(db.all(`PRAGMA table_info(usageHistory)`).map((column) => column.name)).toContain("usageEventId");
     expect(db.all(`PRAGMA index_list(usageHistory)`).some((index) => index.name === "idx_uh_usage_event" && index.unique === 1)).toBe(true);

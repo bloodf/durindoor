@@ -196,9 +196,21 @@ export function EmptyState({
     </div>
   );
 }
+/**
+ * The loading container is busy and carries an author-provided name, so it
+ * needs a role that accepts one: a bare <div> has the implicit role=generic,
+ * where aria-label is prohibited (axe aria-prohibited-attr, reported as an
+ * incomplete that blocks certification). role="status" is a nameable polite
+ * live region, so the author-provided name is valid and the busy state and
+ * loading text stay exposed while the visible skeleton layout is untouched.
+ * This component only ever renders the busy state: aria-busy is never cleared
+ * before unmount. The DOM assertions cover that presence and these semantics;
+ * they do not measure what any assistive technology actually announces.
+ */
 export function Skeleton() {
   return (
     <div
+      role="status"
       aria-busy="true"
       aria-label="Loading page"
       className="v5-skeleton-layout"

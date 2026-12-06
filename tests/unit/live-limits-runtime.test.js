@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   countInputTokens: vi.fn(),
+  refreshWithRetry: vi.fn(),
 }));
 
 const { BaseExecutor } = await import("../../open-sse/executors/base.js");
@@ -56,7 +57,17 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({ refreshWithRetry: vi.fn() }));
+// The core refresh module is mocked partially. The app adapter
+// (src/sse/services/tokenRefresh.js) binds the core export shape at import
+// time — TOKEN_EXPIRY_BUFFER_MS, getRefreshLeadMs and the provider refresh
+// functions — so a bare factory mock left those bindings undefined and the
+// suite failed during collection before any assertion ran. Keep the real
+// export shape and override only the retry wrapper, the one binding that
+// could reach a provider, so this suite stays offline.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  refreshWithRetry: mocks.refreshWithRetry,
+}));
 vi.mock("../../open-sse/translator/concerns/modality.js", () => ({ stripUnsupportedModalities: vi.fn(() => false), hasMediaBlocks: vi.fn(() => false) }));
 vi.mock("../../open-sse/translator/concerns/prefetch.js", () => ({ prefetchRemoteImages: vi.fn(async () => 0) }));
 vi.mock("../../open-sse/handlers/chatCore/requestDetail.js", () => ({
@@ -86,7 +97,7 @@ const {
   resolveLiveOpenAIModels,
   warmLiveModelLimits,
 } = await import("../../open-sse/services/liveModelLimits.js");
-const { handleAppChatCore: handleChatCore } = await import("../../src/sse/services/chatCoreRuntime.js");
+const { handleAppChatCore: handleChatCore, chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
 
 const PROVIDER = "test";
 const MODEL = "gpt-5-test";
@@ -142,6 +153,44 @@ describe("live model limits in request preflight", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     clearLiveModelLimitsCache();
+  });
+
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    try {
+      // The app adapter re-exports the core buffer constant and binds the
+      // core lead helper at import time. The mocked seam must not sever those
+      // bindings, and the core values must be the real ones rather than the
+      // undefined placeholders a bare factory mock leaves behind.
+      expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+      expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+      expect(coreRefresh.getRefreshLeadMs("unknown-provider")).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+      // The provider refresh entrypoints stay real functions, not stubs.
+      expect(typeof coreRefresh.refreshAccessToken).toBe("function");
+
+      // The frozen app runtime contract stays bound for chatCore, and the
+      // runtime chatCore is handed is that exact object.
+      expect(Object.isFrozen(appRefresh.refreshRuntime)).toBe(true);
+      expect(chatCoreRuntime.refreshRuntime).toBe(appRefresh.refreshRuntime);
+
+      // The app-owned callbacks stay real — not stubbed to no-ops — and load
+      // their persistence/network modules lazily, so this seam writes no
+      // credential and reaches no provider.
+      for (const name of ["exchangeAntigravityRefresh", "claimCodexRefreshAttempt", "refreshXaiAccessToken"]) {
+        expect(typeof appRefresh.refreshRuntime[name]).toBe("function");
+        expect(vi.isMockFunction(appRefresh.refreshRuntime[name])).toBe(false);
+      }
+
+      // The retry wrapper remains the test double: no real network refresh runs.
+      expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mocks.execute).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("permits input above the static window when the live window is larger", async () => {

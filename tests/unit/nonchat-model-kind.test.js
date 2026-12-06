@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ combo: null, policy: null, settings: {}, customModels: [], syncedCatalogs: {}, credentials: vi.fn(), noAuth: vi.fn(), mark: vi.fn(), ttsCore: vi.fn(), apiKeyId: null, nodes: [] }));
-vi.mock("@/lib/localDb", () => ({ getSettings: vi.fn(async () => state.settings), getCombos: vi.fn(async () => []), getProviderNodes: vi.fn(async ({ type }) => state.nodes.filter((node) => node.type === type)), getApiKeyByKey: vi.fn(), getComboForModel: vi.fn(async () => null), getCustomModels: vi.fn(async () => state.customModels), getSyncedModelCatalog: vi.fn(async (provider) => state.syncedCatalogs[provider]) }));
+// The app combo boundary (src/sse/services/combo.js) injects the app DB lookup
+// `getComboByName` into the core routing policy, so the fixture must expose it.
+// No combo row matches here: the policy lookup resolves to "unrestricted".
+vi.mock("@/lib/localDb", () => ({ getSettings: vi.fn(async () => state.settings), getCombos: vi.fn(async () => []), getComboByName: vi.fn(async () => null), getProviderNodes: vi.fn(async ({ type }) => state.nodes.filter((node) => node.type === type)), getApiKeyByKey: vi.fn(), getComboForModel: vi.fn(async () => null), getCustomModels: vi.fn(async () => state.customModels), getSyncedModelCatalog: vi.fn(async (provider) => state.syncedCatalogs[provider]) }));
 vi.mock("@/sse/services/auth.js", () => ({
   resolveClientApiKey: vi.fn(async () => ({ apiKey: null, auth: { ok: true, apiKeyId: state.apiKeyId, billingEpoch: null } })),
   getProviderCredentialsWithQuotaPreflight: state.credentials, getNoAuthProviderCredentials: state.noAuth,

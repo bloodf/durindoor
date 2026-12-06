@@ -63,7 +63,15 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   }),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+// The core refresh module is mocked partially: the app adapter
+// (src/sse/services/tokenRefresh.js) binds its public exports — including
+// TOKEN_EXPIRY_BUFFER_MS and the refreshRuntime callback contract — at import
+// time, so a bare factory mock left those bindings undefined and the suite
+// failed during collection before any assertion ran. Keep the real export
+// shape and override only the retry wrapper, which stays a test double so no
+// real network refresh runs.
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: mocks.refreshWithRetry,
 }));
 
@@ -114,6 +122,21 @@ describe("thinking suffix at the chatCore provider boundary", () => {
       success: true,
       response: providerResponse,
     }));
+  });
+
+  it("keeps the core refresh export shape the app adapter binds", async () => {
+    const coreRefresh = await import("../../open-sse/services/tokenRefresh.js");
+    const appRefresh = await import("../../src/sse/services/tokenRefresh.js");
+
+    // The app adapter re-exports the core buffer constant. The mocked seam
+    // must not sever that binding, and the core value must be the real one
+    // rather than an undefined placeholder.
+    expect(coreRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(appRefresh.TOKEN_EXPIRY_BUFFER_MS).toBe(coreRefresh.TOKEN_EXPIRY_BUFFER_MS);
+    // The frozen app runtime contract stays bound for chatCore.
+    expect(typeof appRefresh.refreshRuntime).toBe("object");
+    // The retry wrapper remains the test double: no real network refresh runs.
+    expect(coreRefresh.refreshWithRetry).toBe(mocks.refreshWithRetry);
   });
 
   it.each([true, false])("passes conversation TTL to the actual Claude executor, passthrough=%s", async (passthrough) => {

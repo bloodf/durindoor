@@ -9,36 +9,61 @@
 // model resolver, executor, and shared handleComboChat dispatch loop run.
 // Existing direct getWeightedModels tests cover the pure helper; this file
 // proves weights reach real modality dispatch and retryable fallback.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+//
+// Persistence contract (checkpoint 33fedb): this HTTP fixture is
+// database-free and must stay that way. The dispatch path reaches the
+// application database through exactly two seams — the model-visibility kv
+// read (hiddenModelLookup) and the billing-epoch stamp captured before
+// dispatch (requestCorrelation) — and both are stubbed below with the values
+// a freshly migrated database returns. On top of that the fixture runs
+// against a disposable DATA_DIR of its own, so a seam that is added later
+// cannot mutate or lock the database another worker shares. Both halves are
+// asserted in "fixture database isolation" below: no adapter is opened, no
+// database file is created, and any database path the fixture resolves stays
+// inside its own directory.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __setOriginalFetchForTesting } from "../../open-sse/utils/proxyFetch.js";
 
-const mocks = vi.hoisted(() => ({
-  enforceApiKeyModelPolicy: vi.fn(async () => null),
-  getApiKeyByKey: vi.fn(async () => null),
-  getCombos: vi.fn(async () => []),
-  getComboByName: vi.fn(async () => null),
-  getComboForModel: vi.fn(async () => null),
-  getCustomModels: vi.fn(async () => []),
-  getDisabledModels: vi.fn(async () => ({})),
-  getModelAliases: vi.fn(async () => ({})),
-  getProviderNodes: vi.fn(async () => []),
-  getProviderConnections: vi.fn(async () => []),
-  getApiKeyUsageLimitStatus: vi.fn(async () => ({ allowed: true, remaining: null })),
-  getQuotaReservationPressure: vi.fn(async () => 0),
-   getSettings: vi.fn(async () => ({ requireApiKey: false, comboStrategy: "weighted" })),
-   filterDisabledComboModels: async (models) => models,
-  getAutoComboCatalog: vi.fn(async () => ({})),
-  recordApiKeyUsageForResponse: vi.fn(async (_apiKey, response) => response),
-  // Mirrors unrestricted no-auth selection after the canonical helper strips
-  // its synthetic `noauth` connection metadata.
-  getNoAuthProviderCredentials: vi.fn(async () => ({})),
-  getProviderCredentialsWithQuotaPreflight: vi.fn(async () => ({
-    apiKey: "test-key",
-    connectionId: "test-connection",
-    connectionName: "test-connection",
-    _connection: { id: "test-connection" },
-  })),
-}));
+const mocks = vi.hoisted(() => {
+  // The settings a freshly migrated database holds: no `enableProxyTimeline`,
+  // no `enableSessionCapture`, so neither optional persistence path is on.
+  const settings = { requireApiKey: false, comboStrategy: "weighted" };
+  return {
+    enforceApiKeyModelPolicy: vi.fn(async () => null),
+    getApiKeyByKey: vi.fn(async () => null),
+    getCombos: vi.fn(async () => []),
+    getComboByName: vi.fn(async () => null),
+    getComboForModel: vi.fn(async () => null),
+    getCustomModels: vi.fn(async () => []),
+    getDisabledModels: vi.fn(async () => ({})),
+    getModelAliases: vi.fn(async () => ({})),
+    getProviderNodes: vi.fn(async () => []),
+    getProviderConnections: vi.fn(async () => []),
+    getApiKeyUsageLimitStatus: vi.fn(async () => ({ allowed: true, remaining: null })),
+    getQuotaReservationPressure: vi.fn(async () => 0),
+    getSettings: vi.fn(async () => settings),
+    // The synchronous twin of getSettings. The proxy-timeline repo reads it
+    // on the dispatch path to decide whether it may persist a trace; without
+    // it the read throws inside the repo and every request logs a spurious
+    // "settings lookup failed" error.
+    getSettingsSync: vi.fn(() => settings),
+    filterDisabledComboModels: async (models) => models,
+    getAutoComboCatalog: vi.fn(async () => ({})),
+    recordApiKeyUsageForResponse: vi.fn(async (_apiKey, response) => response),
+    // Mirrors unrestricted no-auth selection after the canonical helper strips
+    // its synthetic `noauth` connection metadata.
+    getNoAuthProviderCredentials: vi.fn(async () => ({})),
+    getProviderCredentialsWithQuotaPreflight: vi.fn(async () => ({
+      apiKey: "test-key",
+      connectionId: "test-connection",
+      connectionName: "test-connection",
+      _connection: { id: "test-connection" },
+    })),
+  };
+});
 
 vi.mock("@/lib/localDb", () => ({
   getApiKeyByKey: mocks.getApiKeyByKey,
@@ -62,7 +87,10 @@ vi.mock("@/lib/usageDb", () => ({
   saveRequestUsage: vi.fn(async () => {}),
   trackPendingRequest: vi.fn(),
 }));
-vi.mock("@/lib/db/repos/settingsRepo", () => ({ getSettings: mocks.getSettings }));
+vi.mock("@/lib/db/repos/settingsRepo", () => ({
+  getSettings: mocks.getSettings,
+  getSettingsSync: mocks.getSettingsSync,
+}));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: mocks.getDisabledModels }));
 vi.mock("@/shared/services/providerRateLimitEvidence", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -83,7 +111,20 @@ vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: mocks.enforceApiKeyModelPolicy,
   recordApiKeyUsageForResponse: mocks.recordApiKeyUsageForResponse,
 }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so a two-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and this whole file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the provider token endpoint, and the durable credential
+// write, which would touch localDb. The real adapter is import-side-effect
+// free — its app callbacks load lazily on first use — so loading it here
+// performs no credential or network access, and the app-owned Codex claim,
+// xAI exchange and Antigravity lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
   updateProviderCredentials: vi.fn(),
 }));
@@ -102,8 +143,84 @@ vi.mock("../../src/sse/utils/requestCorrelation.js", async (importOriginal) => (
   ...(await importOriginal()),
   withRequestCorrelation: (fn) => async (request) => fn(request),
   getRequestId: () => "test-req",
+  // The billing epoch is stamped from the application database before every
+  // dispatch. A freshly migrated database has no epoch row yet, so the stamp
+  // resolves to null. Stubbing it here keeps this HTTP fixture from opening a
+  // database file while preserving the real stamp contract.
+  captureRequestBillingEpoch: vi.fn(async () => null),
 }));
+// The key/value store is the one persistence boundary the dispatch path still
+// reads directly: the model-visibility snapshot asks it for the
+// "modelVisibility" scope, and the thought-signature store asks it for the
+// signature scope. Both scopes are empty in a freshly migrated database, so
+// the store is replaced with an empty in-memory one — every reader keeps its
+// real code path and observes exactly what a fresh database would return.
+vi.mock("../../src/lib/db/helpers/kvStore.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  makeKv: vi.fn(() => {
+    const rows = new Map();
+    return {
+      async get(key, fallback = null) {
+        return rows.has(key) ? rows.get(key) : fallback;
+      },
+      async getAll() {
+        return Object.fromEntries(rows);
+      },
+      async set(key, value) {
+        rows.set(key, value);
+      },
+      async update(key, mergeFn) {
+        const out = mergeFn(rows.has(key) ? rows.get(key) : null);
+        if (out !== undefined) rows.set(key, out);
+        return out;
+      },
+      async setMany(values) {
+        for (const [key, value] of Object.entries(values)) rows.set(key, value);
+      },
+      async remove(key) {
+        rows.delete(key);
+      },
+      async clear() {
+        rows.clear();
+      },
+    };
+  }),
+}));
+
+// Disposable data directory for this fixture, installed before the handler
+// graph is imported so every module resolves its database paths against it.
+// The worker data directory the other test files share stays untouched: the
+// fixture reads no persisted state (see the persistence contract above), and
+// anything it would open lands here instead.
+const originalDataDir = process.env.DATA_DIR;
+const fixtureDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-combo-weighted-"));
+process.env.DATA_DIR = fixtureDataDir;
+// Drop any adapter state so the re-imported driver opens nothing that an
+// earlier module already resolved against another data directory.
+delete global._dbAdapter;
+delete global._proxyTimelineAdapter;
+vi.resetModules();
 const { handleChat } = await import("../../src/sse/handlers/chat.js");
+
+let fixtureCleaned = false;
+/** Remove the disposable directory and restore the shared data directory. */
+function cleanupFixture() {
+  if (fixtureCleaned) return;
+  fixtureCleaned = true;
+  // Nothing was opened, so nothing has to be closed — but a seam that opened an
+  // adapter must not hold a file handle on the disposable directory.
+  try { global._dbAdapter?.instance?.close?.(); } catch {}
+  try { global._proxyTimelineAdapter?.instance?.close?.(); } catch {}
+  delete global._dbAdapter;
+  delete global._proxyTimelineAdapter;
+  if (originalDataDir === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = originalDataDir;
+  fs.rmSync(fixtureDataDir, { recursive: true, force: true });
+}
+// The directory is created while the module is collected, so a run that only
+// collects the file (`vitest list`) never reaches afterAll. The exit hook
+// removes it there as well.
+process.once("exit", cleanupFixture);
 
 
 const originalFetch = globalThis.fetch;
@@ -185,6 +302,22 @@ const SEARCH_COMBO = {
 };
 
 function safeJson(s) { try { return JSON.parse(s); } catch { return null; } }
+
+/** Every SQLite database file (main, WAL, timeline) below a directory. */
+function sqliteFilesUnder(root) {
+  const found = [];
+  const walk = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.sqlite($|-)/.test(entry.name)) found.push(full);
+    }
+  };
+  walk(root);
+  return found;
+}
 
 // Builds a fetch mock that recognizes every upstream URL used by the five
 // modality combos above, and can be told to fail the heavy or light member's
@@ -299,6 +432,10 @@ afterEach(() => {
   restoreProxyFetch = () => {};
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  cleanupFixture();
 });
 
 describe("weighted combo dispatch: heavy member chosen first", () => {
@@ -522,5 +659,103 @@ describe("combo response validation", () => {
       body: { provider: "fixture", content: { format: "markdown", text: "fallback", length: 8 } },
       calls: ["p/first", "p/first", "p/second"],
     });
+  });
+});
+
+describe("token-refresh runtime seam", () => {
+  it("binds the real app refresh runtime into the chat core runtime without going online", async () => {
+    setCombo(CHAT_COMBO);
+    const upstreamFetch = makeFetch();
+    globalThis.fetch = upstreamFetch;
+    restoreProxyFetch = __setOriginalFetchForTesting(upstreamFetch);
+
+    const {
+      checkAndRefreshToken,
+      refreshRuntime,
+      runtimeOptions,
+      TOKEN_EXPIRY_BUFFER_MS,
+      updateProviderCredentials,
+    } = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    const req = new Request("http://localhost/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "weighted-chat", messages: [{ role: "user", content: "hi" }] }),
+    });
+    const res = await handleChat(req);
+    expect(res.status, await res.clone().text()).toBe(200);
+
+    // Identity: the chat core runtime must hold the adapter's own frozen
+    // runtime object — not a copy, a noop or undefined. A mock that satisfied
+    // "refreshRuntime is defined" with an empty object would fail here.
+    expect(chatCoreRuntime.refreshRuntime).toBe(refreshRuntime);
+    expect(Object.isFrozen(chatCoreRuntime.refreshRuntime)).toBe(true);
+
+    // The three app-owned callback ports survive the mock seam, so the
+    // dispatch executor-refresh fallback still reaches the Codex claim, the
+    // xAI exchange and the Antigravity lease instead of failing closed.
+    expect(Object.keys(chatCoreRuntime.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const callback of Object.values(chatCoreRuntime.refreshRuntime)) {
+      expect(typeof callback).toBe("function");
+    }
+
+    // The rest of the adapter's public surface stays real as well, so the
+    // refresh-lead buffer and the shared runtime options keep their real
+    // values instead of collapsing to undefined.
+    expect(runtimeOptions.runtime).toBe(refreshRuntime);
+    expect(Object.isFrozen(runtimeOptions)).toBe(true);
+    expect(TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+
+    // Only the two entrypoints this suite must not execute are stubbed — the
+    // proactive refresh (provider token endpoint) and the durable credential
+    // write (localDb). Everything else, including the app callbacks above,
+    // stays bound and offline: this dispatch contacted no token endpoint.
+    expect(vi.isMockFunction(checkAndRefreshToken)).toBe(true);
+    expect(vi.isMockFunction(updateProviderCredentials)).toBe(true);
+    for (const [url] of upstreamFetch.mock.calls) {
+      expect(String(url)).not.toMatch(/oauth|token|authorize/i);
+    }
+  });
+});
+
+// Regression for the checkpoint 33fedb failure ("database is locked" → 500 on
+// the weighted chat route): this HTTP fixture used to open the application
+// database in the data directory the other workers share, so a concurrent
+// writer could lock it and fail the request. The fixture must not touch a
+// database another worker owns — not by reading it, writing it, or creating it.
+describe("fixture database isolation", () => {
+  it("opens no database and creates no database file", async () => {
+    // The driver module is loaded by the handler graph, but no adapter was
+    // ever opened: `instance`, `initPromise` and `file` stay empty.
+    expect(global._dbAdapter?.instance ?? null).toBeNull();
+    expect(global._dbAdapter?.initPromise ?? null).toBeNull();
+    expect(global._dbAdapter?.file ?? null).toBeNull();
+    expect(global._proxyTimelineAdapter?.instance ?? null).toBeNull();
+    expect(global._proxyTimelineAdapter?.file ?? null).toBeNull();
+
+    // Nothing was created inside the fixture's own disposable data directory
+    // either — the fixture is database-free, not merely relocated.
+    expect(sqliteFilesUnder(fixtureDataDir)).toEqual([]);
+  });
+
+  it("resolves any database path inside its own disposable data directory", async () => {
+    const { currentDataFile, currentProxyTimelineFile } = await import("../../src/lib/db/paths.js");
+    const ownRoot = path.resolve(fixtureDataDir) + path.sep;
+    expect(path.resolve(currentDataFile()).startsWith(ownRoot)).toBe(true);
+    expect(path.resolve(currentProxyTimelineFile()).startsWith(ownRoot)).toBe(true);
+
+    // The worker data directory the other test files share is a different
+    // tree, and it is never the database this fixture resolves.
+    expect(process.env.DATA_DIR).toBe(fixtureDataDir);
+    if (originalDataDir) {
+      const sharedDbFile = path.resolve(path.join(originalDataDir, "db", "data.sqlite"));
+      expect(path.resolve(fixtureDataDir)).not.toBe(path.resolve(originalDataDir));
+      expect(path.resolve(currentDataFile())).not.toBe(sharedDbFile);
+    }
   });
 });

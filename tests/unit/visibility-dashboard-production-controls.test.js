@@ -14,8 +14,9 @@
  *
  * The fake server below reproduces the existing API semantics exactly (see the route and repo
  * files cited in each block). It never asserts behaviour the API does not have: the settings
- * PATCH replaces the whole `combosOnlyProviders` array, and the provider-models PATCH merges
- * model flags the way modelVisibilityRepo does.
+ * PATCH applies one provider-scoped `combosOnlyProviderChange` command by merging it against
+ * the stored list with the same shared helper the route uses, and the provider-models PATCH
+ * merges model flags the way modelVisibilityRepo does.
  *
  * Limits are stated where they exist: DOM-level assertions prove structure, class wiring and
  * state, never visual acceptance. Visual/layout acceptance is attempted in the Chromium block
@@ -31,7 +32,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import ModelVisibilityControls from "../../src/app/(dashboard)/dashboard/providers/[id]/ModelVisibilityControls.jsx";
 import { Button, Card } from "@/shared/components";
-import { canonicalVisibilityProvider, normalizeCombosOnlyProviders } from "@/shared/utils/providerCombosOnly.js";
+import { applyCombosOnlyProviderChange, canonicalVisibilityProvider, COMBOS_ONLY_PROVIDER_CHANGE_KEY, isProviderCombosOnly, parseCombosOnlyProviderChange } from "@/shared/utils/providerCombosOnly.js";
 import { normalizeVisibilityMode, resolveExplicitVisibility } from "@/shared/utils/modelVisibility.js";
 import { getProviderByAlias, resolveProviderId } from "@/shared/constants/providers.js";
 
@@ -67,6 +68,9 @@ const REPO_ROOT = findRepoRoot(process.cwd()) || path.resolve(process.cwd(), "..
  *  - GET/PATCH /api/settings          src/app/api/settings/route.js
  *  - GET /api/provider-nodes          src/app/api/provider-nodes/route.js
  *  - visibility flag merge            src/lib/db/repos/modelVisibilityRepo.js
+ *  - provider default merge           src/shared/utils/providerCombosOnly.js
+ *    (applyCombosOnlyProviderChange, the helper src/app/api/settings/route.js merges
+ *    the `combosOnlyProviderChange` command with inside its settings transaction)
  *  - settings array replace           src/lib/db/repos/settingsRepo.js (mergeSettingsPatch:
  *    only `merge: "keys"` keys are merged, every other key is replaced wholesale)
  */
@@ -120,7 +124,7 @@ function createFakeApi(initial = {}) {
             hiddenModelsByProvider: {},
             combosOnlyModelsByProvider: {},
             explicitVisibleModelsByProvider: {},
-            providerCombosOnly: normalizeCombosOnlyProviders(state.settings.combosOnlyProviders, state.nodes).includes(providerId),
+            providerCombosOnly: isProviderCombosOnly(provider, state.settings, state.nodes),
           },
         };
       }
@@ -159,13 +163,30 @@ function createFakeApi(initial = {}) {
     if (path === "/api/settings") {
       if (upper === "GET") return { status: 200, body: { ...state.settings } };
       if (upper === "PATCH") {
+        // #2718: one provider-scoped command, merged against the stored list inside the
+        // settings transaction by the route. The control sends this command and never
+        // reads the list first, so a concurrent save for another provider cannot be
+        // dropped by a stale read-modify-write.
+        if (Object.hasOwn(body || {}, COMBOS_ONLY_PROVIDER_CHANGE_KEY)) {
+          const command = parseCombosOnlyProviderChange(body[COMBOS_ONLY_PROVIDER_CHANGE_KEY]);
+          if (!command) return { status: 400, body: { error: `Invalid ${COMBOS_ONLY_PROVIDER_CHANGE_KEY}` } };
+          if (Object.hasOwn(body, "combosOnlyProviders")) {
+            return { status: 400, body: { error: `Send either combosOnlyProviders or ${COMBOS_ONLY_PROVIDER_CHANGE_KEY}, not both` } };
+          }
+          // The route merges against the stored row it reads inside the transaction, so
+          // foreign providers keep their stored spelling and order.
+          state.settings.combosOnlyProviders = applyCombosOnlyProviderChange(state.settings.combosOnlyProviders, command, state.nodes);
+          return { status: 200, body: { ...state.settings } };
+        }
+        // The legacy whole-array replacement stays accepted by the route. The control
+        // does not send it any more; it is modelled here because the route honours it.
         const raw = body?.combosOnlyProviders;
         if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== "string")) {
           return { status: 400, body: { error: "Invalid combosOnlyProviders" } };
         }
         // settingsRepo.mergeSettingsPatch replaces every non-`merge: "keys"` key wholesale.
         state.settings.combosOnlyProviders = [...new Set(raw.map((entry) => entry.trim()).filter(Boolean))];
-        return { status: 200, body: { ok: true } };
+        return { status: 200, body: { ...state.settings } };
       }
     }
 
@@ -416,8 +437,12 @@ describe("provider default (combos only)", () => {
     await clickElement(host.querySelector('input[type="checkbox"]'));
 
     const patch = api.log.find((entry) => entry.method === "PATCH" && entry.path === "/api/settings");
-    expect(patch.body).toEqual({ combosOnlyProviders: ["openai"] });
+    // #2718: the control writes one provider-scoped command, not a copy of the whole list.
+    expect(patch.body).toEqual({ combosOnlyProviderChange: { provider: "openai", enabled: true } });
     expect(api.state.settings.combosOnlyProviders).toEqual(["openai"]);
+    // The control never reads the stored list before writing it, so it cannot write back
+    // a stale copy of a list another save has since changed.
+    expect(api.log.some((entry) => entry.method === "GET" && entry.path === "/api/settings")).toBe(false);
 
     // The component reloads after the write and the rows now inherit the provider default.
     expect(api.log.filter((entry) => entry.method === "GET" && entry.path === "/api/provider-models").length).toBeGreaterThanOrEqual(2);
@@ -433,7 +458,8 @@ describe("provider default (combos only)", () => {
     await clickElement(host.querySelector('input[type="checkbox"]'));
 
     const patch = api.log.find((entry) => entry.method === "PATCH" && entry.path === "/api/settings");
-    expect(patch.body).toEqual({ combosOnlyProviders: ["anthropic", "openai"] });
+    expect(patch.body).toEqual({ combosOnlyProviderChange: { provider: "openai", enabled: true } });
+    // The merge keeps the foreign provider in its stored spelling and order.
     expect(api.state.settings.combosOnlyProviders).toEqual(["anthropic", "openai"]);
   });
 
@@ -444,7 +470,8 @@ describe("provider default (combos only)", () => {
     await clickElement(host.querySelector('input[type="checkbox"]'));
 
     const patch = api.log.find((entry) => entry.method === "PATCH" && entry.path === "/api/settings");
-    expect(patch.body).toEqual({ combosOnlyProviders: ["anthropic"] });
+    expect(patch.body).toEqual({ combosOnlyProviderChange: { provider: "openai", enabled: false } });
+    // Only this provider's entries go; the other provider's default stays.
     expect(api.state.settings.combosOnlyProviders).toEqual(["anthropic"]);
   });
 
@@ -455,6 +482,30 @@ describe("provider default (combos only)", () => {
 
     expect(api.log.some((entry) => entry.method === "PATCH" && entry.path === "/api/provider-models")).toBe(false);
     expect(api.state.records.openai || {}).toEqual({});
+  });
+
+  it("shows a rejected provider default, keeps the stored list untouched and allows a retry", async () => {
+    api.state.settings.combosOnlyProviders = ["anthropic"];
+    await renderVisibility();
+    api.fail("PATCH", "/api/settings", { status: 500, body: { error: "Save failed" } });
+
+    await clickElement(host.querySelector('input[type="checkbox"]'));
+
+    // The refused command is reported and nothing is stored.
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Save failed");
+    expect(host.textContent).not.toContain("Provider default saved.");
+    expect(api.state.settings.combosOnlyProviders).toEqual(["anthropic"]);
+    // The control is usable again and does not show the refused default as saved.
+    expect(host.querySelector('input[type="checkbox"]').disabled).toBe(false);
+    expect(host.querySelector('input[type="checkbox"]').checked).toBe(false);
+
+    // The retry succeeds and the server merges the command into the stored list.
+    api.clearFailures();
+    await clickElement(host.querySelector('input[type="checkbox"]'));
+
+    expect(api.state.settings.combosOnlyProviders).toEqual(["anthropic", "openai"]);
+    expect(host.querySelector('input[type="checkbox"]').checked).toBe(true);
+    expect(host.textContent).toContain("Provider default saved.");
   });
 });
 
@@ -557,18 +608,19 @@ describe("save outcomes, busy state, focus and keyboard reachability", () => {
 });
 
 /* ------------------------------------------------------------------ *
- * Settings array race: reproduced against the existing API semantics. *
+ * Provider default writes: one provider-scoped command per save.     *
  * ------------------------------------------------------------------ */
 
-describe("provider default array race (reproduced, not fixed)", () => {
+describe("provider default writes are atomic per provider", () => {
   /**
-   * The dashboard writes the provider default with a read (GET /api/settings) followed by a
-   * whole-array write (PATCH /api/settings). Two overlapping writes therefore race: the second
-   * write replaces the array the first one had just persisted. This block reproduces that with
-   * the shipped component and the existing API semantics. It documents the defect; it does not
-   * assert that the defect is fixed, and the fix belongs to the settings API, not to this test.
+   * The dashboard writes the provider default as one provider-scoped
+   * `combosOnlyProviderChange` command (#2718). The server merges it against the stored
+   * list inside the settings transaction, so the control never reads the list first and
+   * two controls saving two providers cannot drop each other's default. This block
+   * reproduces that with the shipped component and the route's merge semantics: the
+   * merge reads the stored list when the write lands, not when the request was sent.
    */
-  it("loses one of two concurrent provider default writes", async () => {
+  it("keeps both provider defaults when two providers are saved concurrently", async () => {
     const second = document.createElement("div");
     document.body.appendChild(second);
     const secondRoot = createRoot(second);
@@ -579,29 +631,37 @@ describe("provider default array race (reproduced, not fixed)", () => {
       await flush();
     });
 
-    // Both clients read the same list before either write lands: the read is held open until
-    // both reads are in flight, exactly like two operators toggling two providers at once.
-    const release = api.hold("GET", "/api/settings");
+    // Both commands are in flight at the same time, exactly like two operators toggling
+    // two providers at once.
+    const release = api.hold("PATCH", "/api/settings");
     await act(async () => {
       host.querySelector('input[type="checkbox"]').click();
       second.querySelector('input[type="checkbox"]').click();
       await flush();
     });
-    expect(api.log.filter((entry) => entry.method === "GET" && entry.path === "/api/settings")).toHaveLength(2);
-
-    release();
-    await act(async () => { await flush(); await flush(); });
 
     const writes = api.log.filter((entry) => entry.method === "PATCH" && entry.path === "/api/settings");
     expect(writes).toHaveLength(2);
+    // Each control writes only its own provider, and neither reads the stored list first.
+    const commands = writes
+      .map((entry) => entry.body.combosOnlyProviderChange)
+      .sort((left, right) => left.provider.localeCompare(right.provider));
+    expect(commands).toEqual([
+      { provider: "anthropic", enabled: true },
+      { provider: "openai", enabled: true },
+    ]);
+    expect(api.log.some((entry) => entry.method === "GET" && entry.path === "/api/settings")).toBe(false);
+
+    release();
+    await act(async () => { await flush(); await flush(); });
 
     // Both clients report success ...
     expect(host.textContent).toContain("Provider default saved.");
     expect(second.textContent).toContain("Provider default saved.");
 
-    // ... but only one of the two provider defaults survives the whole-array replace.
-    expect(api.state.settings.combosOnlyProviders).toHaveLength(1);
-    expect(["openai", "anthropic"]).toContain(api.state.settings.combosOnlyProviders[0]);
+    // ... and neither provider default is lost: each command is merged against the list
+    // as it stands when the write lands.
+    expect([...api.state.settings.combosOnlyProviders].sort()).toEqual(["anthropic", "openai"]);
 
     await act(async () => { secondRoot.unmount(); });
     second.remove();
@@ -1093,7 +1153,7 @@ describe.skipIf(!browserToolchain.available)("chromium fixture with the shipped 
     await page.waitForSelector('text=Provider default saved.');
 
     const patch = browserApi.log.find((entry) => entry.method === "PATCH" && entry.path === "/api/settings");
-    expect(patch.body).toEqual({ combosOnlyProviders: ["openai"] });
+    expect(patch.body).toEqual({ combosOnlyProviderChange: { provider: "openai", enabled: true } });
     expect(browserApi.state.settings.combosOnlyProviders).toEqual(["openai"]);
     expect(external).toEqual([]);
 

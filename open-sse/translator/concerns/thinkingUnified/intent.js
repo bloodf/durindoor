@@ -1,7 +1,11 @@
 /** Extract client intent without mutating request fields; precedence lives here. */
-import { getCapabilitiesForModel } from "../../../providers/capabilities.js";
+import { getCapabilitiesForModel, isGemini4PlusModel } from "../../../providers/capabilities.js";
 import { isObject, isString } from "../../../utils/typeChecks.js";
 import { declaresNoReasoningTier } from "./effortTiers.js";
+
+// Gemini family ids. `gemma-*` rows share the Gemini wire but are a different
+// model family, so they keep their own handling.
+const GEMINI_FAMILY = /(?:^|\/)gemini-/i;
 
 /**
  * Thinking intent implied by a catalog-resolved `-<effort>` model ID (OmniRoute
@@ -25,13 +29,133 @@ export function catalogEffortIntent(body, effort, providerThinking = null) {
   return extractThinking(body) ? null : { mode: "level", level: effort };
 }
 
+// Gemini thinking configs, in the order the wire accepts them. Keep candidate
+// order explicit so a blank or unsupported nested override does not hide a
+// valid fallback at another spelling/path.
+function geminiThinkingConfigs(body) {
+  return [
+    body.thinkingConfig,
+    body.thinking_config,
+    body.generationConfig?.thinkingConfig,
+    body.generationConfig?.thinking_config,
+    body.generation_config?.thinkingConfig,
+    body.generation_config?.thinking_config,
+    body.request?.thinkingConfig,
+    body.request?.thinking_config,
+    body.request?.generationConfig?.thinkingConfig,
+    body.request?.generationConfig?.thinking_config,
+    body.request?.generation_config?.thinkingConfig,
+    body.request?.generation_config?.thinking_config,
+  ];
+}
+
+// Explicit Gemini thinking levels, in wire order.
+function geminiExplicitLevels(body) {
+  return [
+    ...geminiThinkingConfigs(body).flatMap((config) => config && isObject(config)
+      ? [config.thinkingLevel, config.thinking_level] : []),
+    body.thinkingLevel,
+    body.thinking_level,
+  ];
+}
+
+/**
+ * First explicit level this lane recognizes: an unknown native Gemini string,
+ * or a non-string value. Normally skipped (passthrough lets the upstream judge
+ * it); a none-only model refuses it below (#2648).
+ * @returns {{ level: string|null, unrecognizedLevel: string|null }}
+ */
+function pickExplicitGeminiLevel(candidates, nativeGeminiLevels) {
+  let unrecognizedLevel = null;
+  for (const candidate of candidates) {
+    if (candidate === undefined || candidate === null || candidate === false) continue;
+    if (!isString(candidate)) {
+      unrecognizedLevel ??= JSON.stringify(candidate) ?? String(candidate);
+      continue;
+    }
+    if (!candidate.trim()) continue;
+    const trimmed = candidate.trim();
+    if (nativeGeminiLevels) {
+      const level = trimmed.toLowerCase();
+      if (["minimal", "low", "medium", "high"].includes(level)) return { level, unrecognizedLevel };
+      if (level !== "none" && level !== "off") unrecognizedLevel ??= level;
+      continue;
+    }
+    return { level: trimmed.toLowerCase(), unrecognizedLevel };
+  }
+  return { level: null, unrecognizedLevel };
+}
+
+/**
+ * The explicit Claude budget: `thinking` with `type: "enabled"` and a numeric
+ * `budget_tokens`. `budget_tokens: 0` is the dynamic-thinking sentinel, so it
+ * still counts as an explicit budget (upstream OmniRoute #6813 / #21280).
+ */
+function explicitThinkingBudget(body) {
+  const t = body.thinking;
+  if (!isObject(t) || t.type !== "enabled") return null;
+  const budget = Number(t.budget_tokens);
+  if (!Number.isFinite(budget)) return null;
+  return budget > 0 ? { mode: "budget", budget } : { mode: "auto" };
+}
+
+/** The Gemini-native thinking budget, in wire order. */
+function geminiConfigBudget(body) {
+  for (const tc of geminiThinkingConfigs(body)) {
+    if (!tc || !isObject(tc)) continue;
+    const tb = Number(tc.thinkingBudget);
+    if (Number.isFinite(tb)) {
+      if (tb === 0) return { mode: "none" };
+      if (tb < 0) return { mode: "auto" };
+      return { mode: "budget", budget: tb };
+    }
+    const tbSnake = Number(tc.thinking_budget);
+    if (Number.isFinite(tbSnake)) {
+      if (tbSnake === 0) return { mode: "none" };
+      if (tbSnake < 0) return { mode: "auto" };
+      return { mode: "budget", budget: tbSnake };
+    }
+  }
+  return null;
+}
+
+/**
+ * The explicit thinking control a request carries: a level or a budget. Both
+ * outrank `output_config.effort` on Gemini 4 (upstream OmniRoute #21280).
+ */
+function explicitGeminiControl(body, nativeGeminiLevels) {
+  const { level } = pickExplicitGeminiLevel(geminiExplicitLevels(body), nativeGeminiLevels);
+  if (level) return { mode: "level", level };
+  return explicitThinkingBudget(body) || geminiConfigBudget(body);
+}
+
 // Extract unified thinking intent from a request body (post-translation, mixed shapes).
 // Returns { mode, budget?, level? } or null when no thinking intent present.
 export function extractThinking(body, model = null, provider = null, modelCapabilities = null) {
   if (!body || !isObject(body)) return null;
 
-  // Claude output_config.effort (explicit) — priority over adaptive thinking
-  const oc = body.output_config?.effort;
+  const caps = modelCapabilities || getCapabilitiesForModel(provider, model || "");
+  const nativeGeminiLevels = caps?.thinkingFormat === "gemini-level";
+  const gemini4Plus = isGemini4PlusModel(model);
+
+  // The OpenAI-shaped `output_config.effort` reaches a Gemini native-level
+  // model from Gemini 4 onwards; an earlier one (3.x) stays on
+  // `reasoning_effort` (upstream OmniRoute #21280, row C099). A budget-based
+  // Gemini (2.5) keeps its historical `output_config.effort` handling, and
+  // every non-Gemini target keeps the Claude-native control.
+  const honoursOutputConfigEffort =
+  !(GEMINI_FAMILY.test(String(model || "")) && nativeGeminiLevels && !gemini4Plus);
+
+  // Gemini 4 and later: an explicit level or budget outranks
+  // `output_config.effort` (upstream OmniRoute #21280, row C094).
+  if (gemini4Plus) {
+    const explicit = explicitGeminiControl(body, nativeGeminiLevels);
+    if (explicit) return explicit;
+  }
+
+  // Claude output_config.effort (explicit) — priority over adaptive thinking.
+  // The OpenAI-shaped read is gated above; the Claude-native one is not.
+  const oc = honoursOutputConfigEffort ? body.output_config?.effort : null;
   if (isString(oc) && oc) {
     const e = oc.toLowerCase();
     if (e === "none" || e === "off") return { mode: "none" };
@@ -47,6 +171,10 @@ export function extractThinking(body, model = null, provider = null, modelCapabi
    * Only Z.AI's generic enabled shape without a budget defers to its effort.
    */
   const t = body.thinking;
+  // A boolean `thinking: false` is a disable control, not an absent one
+  // (upstream OmniRoute #21280): the body carries no budget and no level, so
+  // it would otherwise fall through as "no thinking intent".
+  if (t === false) return { mode: "none" };
   if (t && isObject(t)) {
     if (t.type === "disabled") return { mode: "none" };
     if (t.type === "between_tools") {
@@ -82,66 +210,11 @@ export function extractThinking(body, model = null, provider = null, modelCapabi
     return value ? { mode: "auto" } : { mode: "none" };
   }
 
-  // Gemini shape. Keep candidate order explicit so a blank or unsupported
-  // nested override does not hide a valid fallback at another spelling/path.
-  const geminiConfigs = [
-    body.thinkingConfig,
-    body.thinking_config,
-    body.generationConfig?.thinkingConfig,
-    body.generationConfig?.thinking_config,
-    body.generation_config?.thinkingConfig,
-    body.generation_config?.thinking_config,
-    body.request?.thinkingConfig,
-    body.request?.thinking_config,
-    body.request?.generationConfig?.thinkingConfig,
-    body.request?.generationConfig?.thinking_config,
-    body.request?.generation_config?.thinkingConfig,
-    body.request?.generation_config?.thinking_config,
-  ];
-  const explicitLevels = [
-    ...geminiConfigs.flatMap((config) => config && isObject(config)
-      ? [config.thinkingLevel, config.thinking_level] : []),
-    body.thinkingLevel,
-    body.thinking_level,
-  ];
-  const caps = modelCapabilities || getCapabilitiesForModel(provider, model || "");
-  const nativeGeminiLevels = caps?.thinkingFormat === "gemini-level";
-  // First explicit level this lane does not recognize: an unknown native
-  // Gemini string, or a non-string value. Normally skipped (passthrough lets
-  // the upstream judge it); a none-only model refuses it below (#2648).
-  let unrecognizedLevel = null;
-  for (const candidate of explicitLevels) {
-    if (candidate === undefined || candidate === null || candidate === false) continue;
-    if (!isString(candidate)) {
-      unrecognizedLevel ??= JSON.stringify(candidate) ?? String(candidate);
-      continue;
-    }
-    if (!candidate.trim()) continue;
-    const trimmed = candidate.trim();
-    if (nativeGeminiLevels) {
-      const level = trimmed.toLowerCase();
-      if (["minimal", "low", "medium", "high"].includes(level)) return { mode: "level", level };
-      if (level !== "none" && level !== "off") unrecognizedLevel ??= level;
-      continue;
-    }
-    return { mode: "level", level: trimmed.toLowerCase() };
-  }
-  for (const tc of geminiConfigs) {
-    if (tc && isObject(tc)) {
-    const tb = Number(tc.thinkingBudget);
-    if (Number.isFinite(tb)) {
-      if (tb === 0) return { mode: "none" };
-      if (tb < 0) return { mode: "auto" };
-      return { mode: "budget", budget: tb };
-    }
-    const tbSnake = Number(tc.thinking_budget);
-    if (Number.isFinite(tbSnake)) {
-      if (tbSnake === 0) return { mode: "none" };
-      if (tbSnake < 0) return { mode: "auto" };
-      return { mode: "budget", budget: tbSnake };
-    }
-    }
-  }
+  // Gemini shape.
+  const { level: explicitLevel, unrecognizedLevel } = pickExplicitGeminiLevel(geminiExplicitLevels(body), nativeGeminiLevels);
+  if (explicitLevel) return { mode: "level", level: explicitLevel };
+  const configBudget = geminiConfigBudget(body);
+  if (configBudget) return configBudget;
   // A model declaring no reasoning tier must see an explicit but unrecognized
   // level as a reasoning request, so applyThinking answers with a local 400
   // instead of forwarding it unchanged. Other models keep native passthrough.
@@ -165,4 +238,3 @@ export function extractThinking(body, model = null, provider = null, modelCapabi
 export function captureThinking(body, model = null, provider = null, modelCapabilities = null) {
   return extractThinking(body, model, provider, modelCapabilities);
 }
-

@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/keys/ApiKeyLimitsCard", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const ConfiguredLimits = { ...reviewStory(original.ConfiguredLimits, {"source":"src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx","standalone":false}) };
-export const NoConfiguredLimits = { ...reviewStory(original.NoConfiguredLimits, {"source":"src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx","standalone":false}) };
+export const ConfiguredLimits = { ...reviewStory(original.ConfiguredLimits, {"source":"src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const NoConfiguredLimits = { ...reviewStory(original.NoConfiguredLimits, {"source":"src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx","standalone":false}), tags: ["play-fn"] };

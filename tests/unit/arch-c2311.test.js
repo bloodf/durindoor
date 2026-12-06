@@ -65,6 +65,14 @@ const run = (testCase, extra = {}) => testCase.make().execute({ body: { messages
 const route = (handler) => mocks.proxyAwareFetch.mockImplementation(async (url, init) => handler(String(url), init));
 const content = async (response) => (await response.json()).choices[0].message.content;
 const streamed = async (response) => (await response.text()).split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)).choices[0].delta.content || "").join("");
+/** The bytes a streamed reply delivered before it failed, and whether it failed. */
+const delivered = async (response) => {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "", failed = false;
+  try { for (;;) { const { done, value } = await reader.read(); if (done) break; text += decoder.decode(value, { stream: true }); } } catch { failed = true; }
+  return { text, failed };
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -162,9 +170,35 @@ describe("SSE fixtures parse as before", () => {
     expect(await streamed((await run(EXECUTORS[3], { stream: true })).response)).toBe("hello world");
   });
 
-  it("notrack-web ignores a final line the upstream never terminated", async () => {
-    route(() => new Response(`${notrackLine({ type: "delta", chunk: "kept" })}data:${JSON.stringify({ type: "delta", chunk: "cut" })}`));
-    expect(await content((await run(EXECUTORS[3])).response)).toBe("kept");
+  // The upstream's last event often arrives without its terminating newline.
+  // It is a complete event, so it is delivered like any other; dropping it
+  // truncated the answer. A tail that is not a complete event is refused
+  // instead, so an upstream that was cut off never reports a clean success.
+  it("notrack-web delivers a final line the upstream never terminated, in both reply shapes", async () => {
+    const body = () => new Response(`${notrackLine({ type: "delta", chunk: "before " })}data:${JSON.stringify({ type: "delta", chunk: "after" })}`);
+    route(body);
+    expect(await content((await run(EXECUTORS[3])).response)).toBe("before after");
+    route(body);
+    expect(await streamed((await run(EXECUTORS[3], { stream: true })).response)).toBe("before after");
+  });
+
+  it("notrack-web refuses a final line the upstream cut in half", async () => {
+    const body = () => new Response(`${notrackLine({ type: "delta", chunk: "kept" })}data:${JSON.stringify({ type: "delta", chunk: "cut" }).slice(0, -2)}`);
+    route(body);
+    const buffered = await run(EXECUTORS[3]);
+    expect(buffered.response.status).toBe(502);
+    expect(buffered.claudeRequestScoped).toBe(true);
+    const failure = await buffered.response.json();
+    expect(failure.error.message).toBe("Notrack returned an unusable response");
+    expect(failure.choices).toBeUndefined();
+    route(body);
+    const streaming = await run(EXECUTORS[3], { stream: true });
+    expect(streaming.response.status).toBe(200);
+    const { text, failed } = await delivered(streaming.response);
+    expect(failed).toBe(true);
+    expect(text).toContain('"content":"kept"');
+    expect(text).not.toContain("[DONE]");
+    expect(text).not.toContain('"finish_reason":"stop"');
   });
 
   it("tencent-aistudio-web folds an SSE body into one completion", async () => {

@@ -32,6 +32,7 @@ import { buildToolModeResponse } from "./chatgptWebTools.js";
 import { isGeminiSignedOut, snapshotGeminiDom, waitForGeminiAnswer } from "./gemini-web-dom.js";
 import { prepareToolMessages } from "../translator/webTools.js";
 import { errorResponse, sanitizeErrorMessage } from "../utils/error.js";
+import { isAuthFailureStatus } from "../utils/authFailureStatuses.js";
 import { resolveConnectProxyForRequest } from "../utils/proxyFetch.js";
 import { getProviderValidationGuard, guardedProbeFetch, OutboundUrlGuardError } from "../utils/outboundUrlGuard.js";
 import { resolvePlaywrightProxy } from "../services/browserPool.js";
@@ -732,7 +733,7 @@ export class GeminiWebExecutor extends BaseExecutor {
       const navigation = await page.goto(GEMINI_WEB_URL, { waitUntil: "domcontentloaded", timeout: 20_000 });
       throwIfAborted(signal);
       // A redirect to the Google sign-in page is an expired or missing session.
-      if (AUTH_FAILURE_STATUSES.has(navigation?.status?.()) || SIGN_IN_PAGE.test(String(page.url?.() ?? ""))) return this.result(input, sessionExpired());
+      if (isAuthFailureStatus(navigation?.status?.()) || SIGN_IN_PAGE.test(String(page.url?.() ?? ""))) return this.result(input, sessionExpired());
       await page.waitForSelector(COMPOSER_SELECTOR, { timeout: 10_000 });
       // A signed-out page still has a composer, so readiness alone proves nothing.
       if (await isGeminiSignedOut(page)) return this.result(input, signedOut());
@@ -843,8 +844,6 @@ export class GeminiWebExecutor extends BaseExecutor {
 
 // ─── Connection validation ──────────────────────────────────────────────────
 
-const AUTH_FAILURE_STATUSES = new Set([401, 403]);
-
 /**
  * Read-only session check: GET gemini.google.com/app with the pasted cookies. A
  * signed-in page carries the `SNlM0e` token; a signed-out landing page answers
@@ -879,7 +878,7 @@ export async function validateGeminiWebSession({ apiKey, fetcher = fetch }) {
   }
 
   const { status } = response;
-  if (AUTH_FAILURE_STATUSES.has(status)) {
+  if (isAuthFailureStatus(status)) {
     return { valid: false, status, error: "Invalid or expired __Secure-1PSID cookie - re-capture it from gemini.google.com" };
   }
   if (status === 429) return { valid: false, status, unavailable: true, error: "Gemini is rate limiting this session - try again later" };

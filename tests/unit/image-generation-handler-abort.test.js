@@ -8,7 +8,8 @@ const m = vi.hoisted(() => ({
   comboModels: vi.fn(),
   noAuth: vi.fn(),
   wantsDefault: vi.fn(),
-  route: vi.fn()
+  route: vi.fn(),
+  comboByName: vi.fn()
 }));
 
 vi.mock("../../open-sse/handlers/imageGenerationCore.js", () => ({ handleImageGenerationCore: m.core }));
@@ -19,10 +20,18 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   clearAccountError: vi.fn(),
   resolveClientApiKey: vi.fn(async () => ({ apiKey: null, auth: { ok: true, apiKeyId: null, billingEpoch: null } }))
 }));
+// The app combo wrapper (src/sse/services/combo.js) binds the app database's
+// `getComboByName` into the core routing policy, so the database mock exposes
+// the same lookup the app uses. The core policy itself stays real: it resolves
+// the combo through that binding, and without an injected lookup it fails
+// closed instead of treating the combo as unrestricted.
 vi.mock("@/lib/localDb", () => ({
   getSettings: vi.fn(async () => ({})),
   getApiKeyByKey: vi.fn(async () => null),
-  getComboForModel: vi.fn(async () => null)
+  getComboForModel: vi.fn(async () => null),
+  getComboByName: m.comboByName,
+  getProviderConnections: vi.fn(async () => []),
+  getApiKeyProviderConnectionIds: vi.fn(async () => [])
 }));
 vi.mock("../../src/sse/services/model.js", () => ({
   getModelInfo: vi.fn(async (model) => {
@@ -33,24 +42,33 @@ vi.mock("../../src/sse/services/model.js", () => ({
   getComboCanonicalName: vi.fn(async () => null)
 }));
 vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
-  updateProviderCredentials: vi.fn(),
-  checkAndRefreshToken: vi.fn(async (_p, creds) => creds)
+  updateProviderCredentials: vi.fn(async () => true),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials)
 }));
+// The handler records accepted and cancelled work on the ledger too, so the
+// whole usage surface is mocked instead of only its success path.
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: vi.fn(async () => null),
-  recordApiKeyUsageForResponse: vi.fn(async (_k, response) => response)
+  recordApiKeyUsage: vi.fn(async () => undefined),
+  recordApiKeyUsageForResponse: vi.fn(async (_key, response) => response),
+  recordCancelledUsage: vi.fn(async () => undefined)
 }));
 vi.mock("../../src/sse/utils/requestCorrelation.js", () => ({
   captureRequestBillingEpoch: vi.fn(async () => {}),
   getRequestId: vi.fn(() => "req-1"),
   withRequestCorrelation: (fn) => fn
 }));
-vi.mock("../../src/sse/services/mediaRoutes.js", () => ({
-  wantsDefaultRoute: (...a) => m.wantsDefault(...a),
-  resolveMediaRoute: (...a) => m.route(...a),
-  defaultRouteComboOptions: () => ({})
-}));
-vi.mock("../../open-sse/services/comboRoutingPolicy.js", () => ({ getComboRoutingPolicy: vi.fn(async () => null) }));
+// Only the database-backed route resolution is stubbed. The default-route
+// combo options stay the production ones, because they decide the combo
+// strategy and the empty-body retry the abort path depends on.
+vi.mock("../../src/sse/services/mediaRoutes.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    wantsDefaultRoute: (...args) => m.wantsDefault(...args),
+    resolveMediaRoute: (...args) => m.route(...args)
+  };
+});
 
 const { handleImageGeneration } = await import("../../src/sse/handlers/imageGeneration.js");
 
@@ -72,8 +90,23 @@ function request(controller, model = "runwayml/gen4_image") {
 
 describe("image generation handler: client abort", () => {
   beforeEach(() => {
+    // Every test owns its mock state. A queued `mockImplementationOnce` from an
+    // earlier test would otherwise answer this test's core call with another
+    // test's controller, and the abort assertions would count foreign calls.
     vi.clearAllMocks();
+    m.core.mockReset();
+    m.credentials.mockReset();
+    m.markUnavailable.mockReset();
+    m.comboModels.mockReset();
+    m.noAuth.mockReset();
+    m.wantsDefault.mockReset();
+    m.route.mockReset();
+    m.comboByName.mockReset();
+
+    m.core.mockResolvedValue({ success: true, response: new Response("ok"), accounting: {} });
     m.comboModels.mockResolvedValue(null);
+    // No persisted combo row: the routing policy resolves to unrestricted.
+    m.comboByName.mockResolvedValue(null);
     m.wantsDefault.mockReturnValue(false);
     // Bounded: a second account lookup means the handler fell through to another account.
     m.credentials
@@ -115,6 +148,10 @@ describe("image generation handler: client abort", () => {
     expect(m.core).toHaveBeenCalledTimes(1);
     expect(m.core.mock.calls[0][0].signal).toBe(req.signal);
     expect(m.markUnavailable).not.toHaveBeenCalled();
+    // The named combo resolved its routing policy through the app database
+    // binding, and the abort stopped it before a second account was tried.
+    expect(m.comboByName).toHaveBeenCalledWith("my-combo");
+    expect(m.credentials).toHaveBeenCalledTimes(1);
   });
 
   // The core reports 502 here, so only the combo's own signal check can stop it.
@@ -133,6 +170,7 @@ describe("image generation handler: client abort", () => {
     const response = await handleImageGeneration(request(ctrl, "my-combo"));
     expect(response.status).toBe(499);
     expect(m.core).toHaveBeenCalledTimes(1);
+    expect(m.credentials).toHaveBeenCalledTimes(1);
   });
 
   it("default-route combo stops on client abort even when the core reports a plain failure", async () => {
@@ -144,6 +182,7 @@ describe("image generation handler: client abort", () => {
     const response = await handleImageGeneration(request(ctrl, "default"));
     expect(response.status).toBe(499);
     expect(m.core).toHaveBeenCalledTimes(1);
+    expect(m.credentials).toHaveBeenCalledTimes(1);
   });
 
   it("no-auth providers also receive request.signal", async () => {

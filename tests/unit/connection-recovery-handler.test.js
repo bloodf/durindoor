@@ -68,7 +68,22 @@ vi.mock("@/shared/services/providerQuotaTracker", () => ({
   refreshProviderQuota: mocks.refreshProviderQuota,
 }));
 
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The chat
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so the old two-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and this whole file
+// never ran a case. The partial mock below preserves every real export
+// (TOKEN_EXPIRY_BUFFER_MS, refreshRuntime, runtimeOptions, ...) — including the
+// adapter's own frozen `refreshRuntime`, so the runtime binding keeps the
+// adapter identity instead of a rebuilt copy — and stubs only the two
+// entrypoints this suite must not execute: the proactive refresh, which would
+// reach the provider token endpoint, and the durable credential write, which
+// would touch localDb. The real adapter is import-side-effect free (its app
+// callbacks load lazily on first use), so loading it here performs no
+// credential or network access.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: vi.fn(async (_provider, credentials) => credentials),
   updateProviderCredentials: vi.fn(),
 }));
 
@@ -81,8 +96,14 @@ vi.mock("../../open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
 }));
 
+// Closed boundary, kept complete: the app adapter's `releaseConnection`
+// needs `removeConnection` alongside the network fetch, so the boundary
+// serves both. The fetch is the network callback and stays stubbed; the
+// eviction only drops an in-memory cache entry the stubbed fetch never
+// populates.
 vi.mock("../../open-sse/services/projectId.js", () => ({
   getProjectIdForConnection: vi.fn(),
+  removeConnection: vi.fn(),
 }));
 
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({
@@ -249,5 +270,36 @@ describe("real chat recovery selection", () => {
       expect(mocks.markAccountUnavailable).not.toHaveBeenCalled();
       expect(mocks.updateProviderConnection).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); releaseSlot("codex"); _resetGates(); resetPayloadAdmission(); }
+  });
+
+  it("keeps the app adapter's frozen refresh runtime bound to the chat core runtime", async () => {
+    // Regression guard for the app/core boundary extraction. The chat runtime
+    // binding reads the adapter's `refreshRuntime` at module scope, so an
+    // adapter stub without that export broke collection before a single case
+    // in this file ran. The adapter identity must survive the mock seam, and
+    // only the side-effecting entrypoints stay stubbed.
+    const adapter = await import("../../src/sse/services/tokenRefresh.js");
+    const { chatCoreRuntime } = await import("../../src/sse/services/chatCoreRuntime.js");
+
+    expect(Object.isFrozen(adapter.refreshRuntime)).toBe(true);
+    expect(chatCoreRuntime.refreshRuntime).toBe(adapter.refreshRuntime);
+    expect(Object.keys(adapter.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const callback of Object.values(adapter.refreshRuntime)) {
+      expect(typeof callback).toBe("function");
+    }
+    // The adapter's real constants and validators survive the seam.
+    expect(adapter.TOKEN_EXPIRY_BUFFER_MS).toBe(5 * 60 * 1000);
+    expect(Object.isFrozen(adapter.runtimeOptions)).toBe(true);
+    expect(adapter.runtimeOptions.runtime).toBe(adapter.refreshRuntime);
+    expect(adapter.shouldRefreshCredentials).toBeTypeOf("function");
+    expect(adapter.getAccessToken).toBeTypeOf("function");
+    // Only the proactive network refresh and the durable credential write are
+    // stubbed, so this suite still performs no external call and no DB write.
+    expect(vi.isMockFunction(adapter.checkAndRefreshToken)).toBe(true);
+    expect(vi.isMockFunction(adapter.updateProviderCredentials)).toBe(true);
   });
 });

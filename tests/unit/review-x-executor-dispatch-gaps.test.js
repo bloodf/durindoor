@@ -166,18 +166,38 @@ describe("PromptQL thread dispatch", () => {
 });
 
 describe("connection proxy outside fetch", () => {
+  // Accepted contract (native-lmarena-chat-catalog port): LmarenaExecutor.runChat
+  // resolves the Arena UUID *before* it reads the cookie, and an unknown model
+  // NAME is refused with a 400 without any TLS send — create-evaluation needs an
+  // Arena UUID, so nothing is guessed. These send-level cases therefore have to
+  // name a model the resolver accepts. An explicit UUID outside the catalog is
+  // sent as-is (uuid-passthrough), which keeps them independent of the dated
+  // catalog scrape. Both stream modes must still reach the TLS client on the
+  // exact connectionProxyUrl, and a strict route with no proxy must still
+  // refuse before any send rather than falling back to direct or env egress.
+  const ARENA_UUID = "00000000-0000-4000-8000-000000000000";
+
   it.each([false, true])("routes the LMArena TLS send through it (stream=%s)", async (stream) => {
     const tls = vi.fn(async () => ({ status: 200, text: "data: {\"text\":\"hi\"}\n\n", body: null }));
     setLmarenaTls(tls);
-    await new LmarenaExecutor().execute({ model: "m", body: { messages }, stream, credentials: { cookie: "a=b" }, proxyOptions: PROXY });
+    await new LmarenaExecutor().execute({ model: ARENA_UUID, body: { messages }, stream, credentials: { cookie: "a=b" }, proxyOptions: PROXY });
     expect(tls.mock.calls[0][1].proxyUrl).toBe(PROXY.connectionProxyUrl);
   });
 
   it("fails an LMArena send closed when a strict proxy has no route", async () => {
     const tls = vi.fn();
     setLmarenaTls(tls);
-    await expect(new LmarenaExecutor().execute({ model: "m", body: { messages }, stream: true, credentials: { cookie: "a=b" }, proxyOptions: { strictProxy: true, disableEnvProxy: true } }))
+    await expect(new LmarenaExecutor().execute({ model: ARENA_UUID, body: { messages }, stream: true, credentials: { cookie: "a=b" }, proxyOptions: { strictProxy: true, disableEnvProxy: true } }))
       .rejects.toThrow(/strictProxy/);
+    expect(tls).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown Arena model name without sending", async () => {
+    const tls = vi.fn();
+    setLmarenaTls(tls);
+    const result = await new LmarenaExecutor().execute({ model: "m", body: { messages }, stream: true, credentials: { cookie: "a=b" }, proxyOptions: PROXY });
+    expect(result.response.status).toBe(400);
+    expect((await result.response.json()).error.code).toBe("lmarena_unknown_model");
     expect(tls).not.toHaveBeenCalled();
   });
 

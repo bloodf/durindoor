@@ -286,9 +286,18 @@ export default function Modal({
     if (backdropPointerRef.current && event.target === event.currentTarget && closeOnOverlay) requestClose();
     backdropPointerRef.current = false;
   };
+  // The modal surface carries no entry animation. `fade-in` and `slide-in-top`
+  // both start at `opacity: 0`, so the whole dialog body is fully transparent
+  // until the animation runs, and WebKit can leave a top-layer dialog's
+  // animation pending long past the mount frame: measured on the f1e3f9af
+  // WebKit dark desktop run, the panel still computed `opacity: 0` more than a
+  // second after the dialog opened and only started animating when a later
+  // frame was forced. Content that is invisible until an animation happens to
+  // tick is not a state the dialog may be in, so the modal surface paints
+  // opaque from the first frame and keeps only the reduced-motion guard.
   const surfaceClass = drawer
     ? "slide-in-right flex h-full min-w-0 max-w-full flex-col border-s border-dd-border bg-dd-surface shadow-dd-elevated motion-reduce:animate-none"
-    : `fade-in slide-in-top flex max-h-[85vh] min-w-0 w-full flex-col overflow-hidden rounded-dd-lg border border-dd-border bg-dd-surface shadow-dd-elevated motion-reduce:animate-none ${SIZES[size] ?? SIZES.md}`;
+    : `flex max-h-[85vh] min-w-0 w-full flex-col overflow-hidden rounded-dd-lg border border-dd-border bg-dd-surface shadow-dd-elevated motion-reduce:animate-none ${SIZES[size] ?? SIZES.md}`;
   const dialogClass = drawer
     ? "fixed inset-0 m-0 flex h-full w-full max-w-none items-stretch justify-end overflow-hidden border-0 bg-transparent p-0 backdrop:bg-dd-backdrop backdrop:backdrop-blur-sm rtl:justify-start [&:not([open])]:hidden"
     : "fixed inset-0 m-0 flex h-full w-full max-w-none items-center justify-center overflow-hidden border-0 bg-transparent p-4 backdrop:bg-dd-backdrop backdrop:backdrop-blur-sm [&:not([open])]:hidden";

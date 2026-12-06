@@ -64248,7 +64248,7 @@
       "id": "src/shared/ui/components/Modal.jsx#Modal",
       "sourcePath": "src/shared/ui/components/Modal.jsx",
       "symbol": "Modal",
-      "sourceSha256": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+      "sourceSha256": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -64275,7 +64275,7 @@
             "keyboard"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx Keyboard play closes dialog and restores visible trigger `Open Keyboard modal`.",
@@ -64292,7 +64292,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Nested resolves to durin-ds-overlays-modal--nested; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -64309,7 +64309,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Busy resolves to durin-ds-overlays-modal--busy; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -64326,7 +64326,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export Cancel resolves to durin-ds-overlays-modal--cancel; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -64341,7 +64341,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx LongContent play opens dialog and asserts final chronicle entry visible.",
@@ -64358,7 +64358,7 @@
             "mobile"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "Modal.stories.jsx Mobile play opens dialog and asserts responsive copy visible.",
@@ -64374,7 +64374,7 @@
             "narrow"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Modal.jsx": "3c8c0e5cff29054642a061f7f88d8d8a4e53ecf08a2a8e0357ddc5e6d553e22a",
+            "src/shared/ui/components/Modal.jsx": "f691c86ed0f542b95f4a92da864b8b43e85c45886b3342b774afc9b63a42a12b",
             "src/shared/ui/components/Modal.stories.jsx": "17668bc4ce24660faafa99941a3a274a206fc7dc1a1e4f4ee5ac8c14bd2f270c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Modal.stories.jsx meta title Durin DS/Overlays/Modal export NarrowOverflow resolves to durin-ds-overlays-modal--narrow-overflow; its actual production component parent reaches src/shared/ui/components/Modal.jsx#Modal.",
@@ -107790,7 +107790,7 @@
     {
       "storyId": "production-providers-addapikeymodal--open",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -107840,7 +107840,7 @@
     {
       "storyId": "production-providers-addapikeymodal--pending",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -107890,7 +107890,7 @@
     {
       "storyId": "production-providers-addapikeymodal--save-error",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -107940,7 +107940,7 @@
     {
       "storyId": "production-providers-addapikeymodal--azure-fixed-to-pool-save",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -107980,7 +107980,7 @@
     {
       "storyId": "production-providers-addapikeymodal--azure-invalid-empty-pool-draft",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -108020,7 +108020,7 @@
     {
       "storyId": "production-providers-addapikeymodal--azure-pending-save-rejected-retry",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "ec407aa7776367d57d8195d447a728f564b2df039ede3ee12df65fa7c481659d",
+      "sourceSha256": "0c2a750bf3e8b06eff54082f100033f7a8ef5e23352ab11f1db6601ef0e8513e",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",

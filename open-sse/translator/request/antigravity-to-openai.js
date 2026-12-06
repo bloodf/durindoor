@@ -6,7 +6,7 @@ import { ROLE, OPENAI_BLOCK } from "../schema/index.js";
 import { budgetToEffort } from "../concerns/thinking.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { geminiCliOutputText } from "../formats/gemini.js";
-import { applyGeminiStopSequences, applyGeminiToolChoice, geminiTurnRole } from "./gemini-to-openai.js";
+import { applyGeminiStopSequences, applyGeminiToolChoice, geminiTurnRole } from "../concerns/geminiTurn.js";
 
 // Convert Antigravity request to OpenAI format
 // Antigravity body: { project, model, userAgent, requestType, requestId, request: { contents, systemInstruction, tools, toolConfig, generationConfig, sessionId } }

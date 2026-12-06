@@ -164,12 +164,14 @@ describe("impl-gemini4-fixed-tier-21280: an explicit control still wins", () => 
     expect(translated?.generationConfig?.thinkingConfig).toEqual({ thinkingLevel: "low", includeThoughts: true });
   });
 
-  it("never overrides an explicit `thinking: false` opt-out", () => {
-    // extractThinking only reads the object shape, so the opt-out is read here.
-    // The Gemini 4 disabled-thinking contract itself is parity row C094.
+  it("yields the fixed-tier level with the thoughts off for a boolean `thinking: false` opt-out", () => {
+    // A boolean `thinking: false` is a disable control, not an absent one: the
+    // fixed tier still supplies its level while the thoughts stay off. That is
+    // the disabled-thinking contract of parity row C094, and it reads the same
+    // way as the object-shaped opt-out above.
     const body = { model: "gemini-4-hydrogen-medium", generationConfig: { maxOutputTokens: 65536 }, thinking: false };
     applyThinking(FORMATS.GEMINI, "gemini-4-hydrogen-medium", body, "gemini");
-    expect(body.generationConfig.thinkingConfig).toBeUndefined();
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low", includeThoughts: false });
   });
 });
 

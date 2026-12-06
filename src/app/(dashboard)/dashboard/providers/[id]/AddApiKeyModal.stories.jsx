@@ -74,7 +74,12 @@ export const AzureFixedToPoolSave = {
   parameters: { storyFixture: azureFixture() },
   play: async ({ args }) => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Add Azure OpenAI API Key" }));
-    await expect(dialog.getByText("Azure OpenAI Configuration")).toBeVisible();
+    // The legend lives inside the modal's animated panel (Modal.jsx `fade-in
+    // slide-in-top`, opacity 0 at keyframe 0%), and this is the play's first
+    // statement, so it runs in the mount frame while the ancestor is still
+    // transparent. Wait for the entry animation to settle; the assertion stays
+    // a real visibility check and still fails if the legend never shows.
+    await waitFor(() => expect(dialog.getByText("Azure OpenAI Configuration")).toBeVisible());
     // Reads the visible deployment-mode control in either shell.
     await expectDeploymentMode(dialog, "fixed");
     await expect(dialog.getByLabelText("API Version")).toHaveValue("2024-10-01-preview");

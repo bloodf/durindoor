@@ -37,6 +37,13 @@ const config = {
     const { createProviderMetadataPlugin } = await import("./provider-metadata.mjs");
     const providerMetadata = await createProviderMetadataPlugin(projectRoot);
     return mergeConfig(viteConfig, {
+      // `staticDirs` is the single owner of public/ and /monaco/vs. The Vite
+      // preview build runs concurrently with Storybook's own static copy and
+      // would otherwise copy `<root>/public` into the same outDir, so two
+      // writers race on every public subdirectory: `fs/promises cp` mkdirs a
+      // subdirectory non-recursively and throws EEXIST when Vite's copyDir
+      // created it first. Disabling Vite's publicDir leaves one producer.
+      publicDir: false,
       define: { "process.env.NEXT_PUBLIC_CLOUD_URL": JSON.stringify("https://cloud.example.test") },
       plugins: [{
         name: "v5-review-control-boundary",

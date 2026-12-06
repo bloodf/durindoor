@@ -5,6 +5,7 @@ import { antigravityClientBindingBlocks, antigravityClientBindingError } from "o
 import { getExecutor } from "open-sse/executors/index.js";
 import { serializeRefresh } from "open-sse/services/refreshSerializer.js";
 import { claimRefreshFlight, findJoinableRefreshFlight, refreshFlightIdentity } from "open-sse/services/refreshCoordinator.js";
+import { withinConnectionRefreshOwnership } from "open-sse/services/tokenRefresh/dedup.js";
 import { resolveCredentialProxyOptions } from "open-sse/services/oauthCredentialManager.js";
 import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";
 import {
@@ -55,8 +56,6 @@ const DEFAULT_REFRESH_CALLER_TIMEOUT_MS = 15_000;
 // are owned by open-sse/services/refreshCoordinator.js and shared with the
 // proactive checkAndRefreshToken path (#2313).
 const REQUEST_REFRESH_KIND = "request";
-// Antigravity must reload under the same flight that owns the eventual write.
-const antigravityRefreshInflight = new Map();
 
 function assertRefreshActive(signal, shouldCommit) {
   if (signal?.aborted) throw new DOMException("Provider credential refresh aborted", "AbortError");
@@ -94,10 +93,6 @@ function createRefreshLogger(log) {
     ));
   }
   return output;
-}
-
-function refreshKey(connection) {
-  return JSON.stringify([connection.provider, connection.id]);
 }
 
 /**
@@ -306,26 +301,22 @@ proxyOptions = null,
 {
   assertRefreshActive(signal, shouldCommit);
   if ((connection.provider === "antigravity" || connection.provider === "agy") && !antigravityReloaded) {
-    const key = refreshKey(connection);
-    let operation = antigravityRefreshInflight.get(key);
-    if (!operation) {
-      operation = (async () => {
-        const latest = await getProviderConnectionByIdImpl(connection.id);
-        if (!latest || latest.provider !== connection.provider) throw providerConnectionNotFoundError();
-        // A newer credential already supersedes the token rejected by this request.
-        if (!providerRefreshContextMatches(latest, providerRefreshContext(connection))) {
-          return { connection: latest, refreshed: false };
-        }
-        return refreshAndUpdateCredentials(latest, force, proxyOptions, {
-          getExecutorImpl, getProviderConnectionByIdImpl, updateProviderConnectionImpl,
-          now, log, reconcileDelays, wait, callerTimeoutMs, antigravityReloaded: true
-        });
-      })();
-      antigravityRefreshInflight.set(key, operation);
-      operation.catch(() => {}).finally(() => {
-        if (antigravityRefreshInflight.get(key) === operation) antigravityRefreshInflight.delete(key);
+    // Antigravity must reload under the flight that owns the eventual write.
+    // It used to keep a second per-connection inflight map here (#2313); the
+    // coordinator flight below is now the only owner, so this reload only
+    // chooses the row to present and the flight decides who refreshes it.
+    const operation = (async () => {
+      const latest = await getProviderConnectionByIdImpl(connection.id);
+      if (!latest || latest.provider !== connection.provider) throw providerConnectionNotFoundError();
+      // A newer credential already supersedes the token rejected by this request.
+      if (!providerRefreshContextMatches(latest, providerRefreshContext(connection))) {
+        return { connection: latest, refreshed: false };
+      }
+      return refreshAndUpdateCredentials(latest, force, proxyOptions, {
+        getExecutorImpl, getProviderConnectionByIdImpl, updateProviderConnectionImpl,
+        now, log, reconcileDelays, wait, callerTimeoutMs, antigravityReloaded: true
       });
-    }
+    })();
     return callerWait(operation, signal, shouldCommit, callerTimeoutMs);
   }
   // Capture the exact issuer and credential context before invoking provider
@@ -588,10 +579,20 @@ proxyOptions = null,
   // this caller's abort and lane-started deadline, then the stored row is
   // reloaded: a newer published credential is returned instead of presenting
   // the same refresh token again.
+  //
+  // This flight is the one owner of per-connection dedup (#2313). Running the
+  // owner's operation inside the ownership scope published by
+  // open-sse/services/tokenRefresh/dedup.js makes the credential lock and the
+  // token dedup below it delegate instead of de-duplicating the same refresh a
+  // second time under a different key; the full order is documented there.
   const claim = await claimRefreshFlight(flightIdentity, {
     kind: REQUEST_REFRESH_KIND,
     shareResults: true,
-    start: runRefresh,
+    start: (signalLaneAcquired) => withinConnectionRefreshOwnership({
+      connectionKey: flightIdentity?.connectionKey ?? null,
+      provider: connection.provider,
+      refreshToken: connection.refreshToken ?? null
+    }, () => runRefresh(signalLaneAcquired)),
     waitFor: (flight) => callerWait(flight.settled, signal, shouldCommit, callerTimeoutMs, flight.laneAcquired),
     reevaluate: async () => {
       const latest = await getProviderConnectionByIdImpl(connection.id);

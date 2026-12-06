@@ -1,6 +1,89 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { MEMORY_CONFIG } from "../../config/runtimeConfig.js";
 import { digestMemoryKey } from "../../utils/memoryKey.js";
 import { isObject } from "../../utils/typeChecks.js";
+
+/**
+ * ## Refresh lock order (#2313)
+ *
+ * One connection's refresh is de-duplicated by exactly one layer: the flight
+ * owned by `open-sse/services/refreshCoordinator.js`, keyed by connection +
+ * credential epoch + effective proxy route. Everything else either serialises a
+ * *different* concern or delegates to that flight. The order, outermost first:
+ *
+ * 1. **Connection flight** (`refreshCoordinator.js`) — the only per-connection
+ *    dedup owner. At most one flight per connection; a same-kind caller with an
+ *    identical key joins it, any other caller waits for its durable publication
+ *    and re-evaluates the stored row.
+ * 2. **Rotation-group lane** (`refreshSerializer.js`) — cross-connection
+ *    serialisation for providers sharing one OAuth client. Its
+ *    `AsyncLocalStorage` reentrancy set keeps a nested lane call from queueing
+ *    behind its own outer lane (durindoor#951); that guard is load-bearing and
+ *    must stay.
+ * 3. **Credential lock** (`oauthCredentialManager.withCredentialRefreshLock`)
+ *    and **token dedup** (this module) — no longer a second and third
+ *    per-connection layer. While a flight owns the connection they delegate:
+ *    they take no entry of their own, so a connection's refresh cannot be
+ *    de-duplicated twice under two different keys. Standalone callers with no
+ *    flight (media credentials, executors invoked directly) keep their own
+ *    bounded dedup exactly as before.
+ * 4. **Publication guards** — the compare-and-swap commit and the Antigravity
+ *    lease, which decide whose result is stored.
+ *
+ * Ownership is published through the AsyncLocalStorage below, so only code
+ * genuinely nested inside an owner's flight reads as "already owned"; a sibling
+ * refresh running in a separate chain does not.
+ */
+
+/** @type {AsyncLocalStorage<Map<string, { provider: string, refreshToken: string|null }>>} */
+const connectionOwnership = new AsyncLocalStorage();
+
+/**
+ * Run `fn` as the owner of one stored connection's refresh.
+ *
+ * @param {object} input
+ * @param {string|null} input.connectionKey Digest of provider + connection id.
+ * @param {string} [input.provider] Provider identifier of the owned connection.
+ * @param {string|null} [input.refreshToken] Refresh token the owner presented.
+ * @param {() => T} fn
+ * @returns {T}
+ * @template T
+ */
+export function withinConnectionRefreshOwnership({ connectionKey, provider = "", refreshToken = null }, fn) {
+  const held = connectionOwnership.getStore();
+  const owned = new Map(held ?? []);
+  if (connectionKey) owned.set(connectionKey, { provider, refreshToken });
+  return connectionOwnership.run(owned, fn);
+}
+
+/**
+ * True when a flight in this call chain already owns `connectionKey`.
+ *
+ * @param {string|null} connectionKey
+ * @returns {boolean}
+ */
+export function isConnectionRefreshOwned(connectionKey) {
+  if (!connectionKey) return false;
+  return connectionOwnership.getStore()?.has(connectionKey) === true;
+}
+
+/**
+ * True when this call chain already owns a connection whose presented refresh
+ * token is `oldToken` — i.e. the token dedup below would only be re-keying a
+ * refresh the connection flight already de-duplicates.
+ *
+ * @param {string} oldToken
+ * @returns {boolean}
+ */
+export function ownsConnectionRefreshToken(oldToken) {
+  if (!oldToken) return false;
+  const owned = connectionOwnership.getStore();
+  if (!owned) return false;
+  for (const entry of owned.values()) {
+    if (entry.refreshToken && entry.refreshToken === oldToken) return true;
+  }
+  return false;
+}
 
 const refreshDedupCache = new Map();
 const permanentRefreshErrors = new Set([
@@ -113,6 +196,11 @@ export function proxyRouteFingerprint(proxyOptions = null) {
  */
 export async function dedupRefresh(provider, oldToken, fn, log, proxyOptions = null) {
   if (!oldToken) return fn();
+  // Delegation (#2313): when a connection flight in this chain already owns the
+  // refresh that presented `oldToken`, that flight is the dedup owner. Taking a
+  // second, token-keyed entry here would de-duplicate one connection's refresh
+  // under two different keys and could serve a result the flight never owned.
+  if (ownsConnectionRefreshToken(oldToken)) return fn();
 
   const key = refreshCacheKey(provider, oldToken, proxyOptions);
   const hit = refreshDedupCache.get(key);

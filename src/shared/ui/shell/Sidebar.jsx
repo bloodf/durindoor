@@ -1,7 +1,30 @@
+/**
+ * Storybook preview fixture — not the shipped dashboard sidebar.
+ *
+ * Production renders `src/shared/components/Sidebar.js` through
+ * `src/shared/components/layouts/DashboardLayout.js`, and that component reads
+ * the current route itself. This module only backs the Storybook shell
+ * previews, where a story picks the active route to display.
+ *
+ * The preview is therefore a second sidebar with its own markup. Its role is
+ * declared here so nothing can mistake it for the shipped shell:
+ * `SHELL_FIXTURE_ID` marks the rendered element and `SHIPPED_SHELL_MODULE`
+ * names the module production actually ships. The brand facts the preview
+ * would otherwise drift on — the logo and the version label — are delegated
+ * to the shipped shell instead of being copied here.
+ */
 import { useState } from "react";
 
 import { DOCS_URL } from "@/shared/constants/docs";
+import { APP_CONFIG } from "@/shared/constants/config";
+import { BRAND_LOGO_ALT, BRAND_LOGO_SRC } from "@/shared/components/SidebarNavIcons.js";
 import { StatusDot } from "@/shared/ui/components/StatusDot";
+
+/** Identifies the Storybook-only shell preview modules. */
+export const SHELL_FIXTURE_ID = "durindoor-ds-shell-preview";
+
+/** The shipped module this fixture previews. Production renders this one. */
+export const SHIPPED_SHELL_MODULE = "@/shared/components/Sidebar.js";
 
 /**
  * Canonical dashboard navigation consumed by shell and page previews.
@@ -146,7 +169,11 @@ export function Sidebar({
     .join(" ");
 
   return (
-    <aside className={rootClasses} aria-label="Dashboard navigation">
+    <aside
+      data-shell-fixture={SHELL_FIXTURE_ID}
+      className={rootClasses}
+      aria-label="Dashboard navigation"
+    >
       <div
         className={
           collapsed
@@ -158,8 +185,8 @@ export function Sidebar({
           {/* Static public asset required by shell branding. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/icons/icon-512.png`}
-            alt={collapsed ? "DurinDoor" : ""}
+            src={BRAND_LOGO_SRC}
+            alt={collapsed ? APP_CONFIG.name : BRAND_LOGO_ALT}
             className="h-7 w-7 object-contain"
           />
         </div>
@@ -170,8 +197,8 @@ export function Sidebar({
               : "min-w-0 overflow-hidden whitespace-nowrap leading-tight opacity-100 transition-opacity duration-150"
           }
         >
-          <div className="truncate text-[15px] font-semibold text-dd-text">DurinDoor</div>
-          <div className="text-xs text-dd-muted">v3.18.1</div>
+          <div className="truncate text-[15px] font-semibold text-dd-text">{APP_CONFIG.name}</div>
+          <div className="text-xs text-dd-muted">v{APP_CONFIG.version}</div>
         </div>
       </div>
 

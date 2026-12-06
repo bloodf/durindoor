@@ -5,4 +5,4 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/cli-tools/MitmLinkCard", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/cli-tools/components/MitmLinkCard.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const AntigravityMitm = { ...reviewStory(original.AntigravityMitm, {"source":"src/app/(dashboard)/dashboard/cli-tools/components/MitmLinkCard.stories.jsx","standalone":false}) };
+export const AntigravityMitm = { ...reviewStory(original.AntigravityMitm, {"source":"src/app/(dashboard)/dashboard/cli-tools/components/MitmLinkCard.stories.jsx","standalone":false}), tags: ["play-fn"] };

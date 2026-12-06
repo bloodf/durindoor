@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/combos/Connection usage", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/combos/components/ComboUsageReport.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const ComboReportLoaded = { ...reviewStory(original.ComboReportLoaded, {"source":"src/app/(dashboard)/dashboard/combos/components/ComboUsageReport.stories.jsx","standalone":false}) };
-export const ComboReportError = { ...reviewStory(original.ComboReportError, {"source":"src/app/(dashboard)/dashboard/combos/components/ComboUsageReport.stories.jsx","standalone":false}) };
+export const ComboReportLoaded = { ...reviewStory(original.ComboReportLoaded, {"source":"src/app/(dashboard)/dashboard/combos/components/ComboUsageReport.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const ComboReportError = { ...reviewStory(original.ComboReportError, {"source":"src/app/(dashboard)/dashboard/combos/components/ComboUsageReport.stories.jsx","standalone":false}), tags: ["play-fn"] };

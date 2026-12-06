@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/settings/CapabilityMatrix", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/settings/database/components/CapabilityMatrix.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const ActiveAndGated = { ...reviewStory(original.ActiveAndGated, {"source":"src/app/(dashboard)/dashboard/settings/database/components/CapabilityMatrix.stories.jsx","standalone":false}) };
-export const Empty = { ...reviewStory(original.Empty, {"source":"src/app/(dashboard)/dashboard/settings/database/components/CapabilityMatrix.stories.jsx","standalone":false}) };
+export const ActiveAndGated = { ...reviewStory(original.ActiveAndGated, {"source":"src/app/(dashboard)/dashboard/settings/database/components/CapabilityMatrix.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const Empty = { ...reviewStory(original.Empty, {"source":"src/app/(dashboard)/dashboard/settings/database/components/CapabilityMatrix.stories.jsx","standalone":false}), tags: ["play-fn"] };

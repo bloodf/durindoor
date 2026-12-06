@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/providers/FireflyBrowserPanel", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/providers/[id]/FireflyBrowserPanel.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const Disabled = { ...reviewStory(original.Disabled, {"source":"src/app/(dashboard)/dashboard/providers/[id]/FireflyBrowserPanel.stories.jsx","standalone":false}) };
-export const Configured = { ...reviewStory(original.Configured, {"source":"src/app/(dashboard)/dashboard/providers/[id]/FireflyBrowserPanel.stories.jsx","standalone":false}) };
+export const Disabled = { ...reviewStory(original.Disabled, {"source":"src/app/(dashboard)/dashboard/providers/[id]/FireflyBrowserPanel.stories.jsx","standalone":false}), tags: [] };
+export const Configured = { ...reviewStory(original.Configured, {"source":"src/app/(dashboard)/dashboard/providers/[id]/FireflyBrowserPanel.stories.jsx","standalone":false}), tags: [] };

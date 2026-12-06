@@ -5,4 +5,4 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/Motion/Actions", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/ui/v5/motion/Motion.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const SaveAndReadback = { ...reviewStory(original.SaveAndReadback, {"source":"src/shared/ui/v5/motion/Motion.stories.jsx","standalone":false}) };
+export const SaveAndReadback = { ...reviewStory(original.SaveAndReadback, {"source":"src/shared/ui/v5/motion/Motion.stories.jsx","standalone":false}), tags: ["play-fn"] };

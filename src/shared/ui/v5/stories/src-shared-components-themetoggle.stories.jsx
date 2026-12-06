@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/shell/ThemeToggle", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/components/ThemeToggle.stories.jsx","standalone":true}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const Default = { ...reviewStory(original.Default, {"source":"src/shared/components/ThemeToggle.stories.jsx","standalone":true}) };
-export const Card = { ...reviewStory(original.Card, {"source":"src/shared/components/ThemeToggle.stories.jsx","standalone":true}) };
+export const Default = { ...reviewStory(original.Default, {"source":"src/shared/components/ThemeToggle.stories.jsx","standalone":true}), tags: ["play-fn"] };
+export const Card = { ...reviewStory(original.Card, {"source":"src/shared/components/ThemeToggle.stories.jsx","standalone":true}), tags: ["play-fn"] };

@@ -45,6 +45,7 @@ import {
   OutboundUrlGuardError,
 } from "open-sse/utils/outboundUrlGuard.js";
 import { sanitizeErrorMessage } from "open-sse/utils/error.js";
+import { AUTH_FAILURE_STATUSES, isAuthFailureStatus } from "open-sse/utils/authFailureStatuses.js";
 import {
   isOpenAICompatibleProvider,
   isAnthropicCompatibleProvider,
@@ -55,7 +56,6 @@ import { detectBedrockCredentialMode } from "open-sse/shared/awsCredentials.js";
 import { ANTHROPIC_VALIDATION_MODEL } from "@/shared/constants/anthropicValidation";
 
 const PROBE_TIMEOUT_MS = 5000;
-const AUTH_FAILURE_STATUSES = new Set([401, 403]);
 const REGISTRY_BY_ID = new Map(REGISTRY.map((e) => [e.id, e]));
 const isRegistryNoAuth = (providerId) => REGISTRY_BY_ID.get(providerId)?.noAuth === true;
 const hasProxyRoute = (proxy) => Boolean(
@@ -120,7 +120,7 @@ async function probeOpenAICompatible(connection, effectiveProxy, fetcher) {
     const headers = connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : {};
     const res = await proxyAware(url, withTimeout({ headers }), effectiveProxy, fetcher);
     if (res.ok) return { valid: true, status: res.status };
-    if (AUTH_FAILURE_STATUSES.has(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
+    if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
     return { valid: false, status: res.status, error: `HTTP ${res.status}` };
   } catch (err) {
     if (err instanceof OutboundUrlGuardError) return { valid: false, status: null, blocked: true, error: err.message };
@@ -160,7 +160,7 @@ async function probeAnthropicCompatible(connection, effectiveProxy, fetcher) {
     if (res.ok || [400, 422, 429].includes(res.status)) {
       return { valid: true, status: res.status, error: null };
     }
-    if (AUTH_FAILURE_STATUSES.has(res.status)) {
+    if (isAuthFailureStatus(res.status)) {
       return { valid: false, status: res.status, error: "Invalid API key" };
     }
     return { valid: false, status: res.status, error: `HTTP ${res.status}` };
@@ -191,7 +191,7 @@ async function probeLocalOpenAI(connection, effectiveProxy, fetcher) {
     const headers = connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : {};
     const res = await proxyAware(url, withTimeout({ headers }), effectiveProxy, fetcher);
     if (res.ok) return { valid: true, status: res.status };
-    if (AUTH_FAILURE_STATUSES.has(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
+    if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
     return { valid: false, status: res.status, error: `HTTP ${res.status}` };
   } catch (err) {
     if (err instanceof OutboundUrlGuardError) return { valid: false, status: null, blocked: true, error: err.message };
@@ -365,7 +365,7 @@ export async function probeConnectionHealth(connection, opts = {}) {
           const headers = connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : {};
           const res = await proxyAware(modelsUrl, withTimeout({ headers }), effectiveProxy, fetcher);
           if (res.ok) return { valid: true, status: res.status };
-          if (AUTH_FAILURE_STATUSES.has(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
+          if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
           return { valid: false, status: res.status, error: `HTTP ${res.status}` };
         } catch (err) {
           if (err instanceof OutboundUrlGuardError) return { valid: false, status: null, blocked: true, error: err.message };

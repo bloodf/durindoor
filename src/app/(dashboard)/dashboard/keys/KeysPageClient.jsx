@@ -268,6 +268,9 @@ export default function KeysPageClient() {
   // The modal is the only place the literal value is rendered.
   const [oneTimeSecret, setOneTimeSecret] = useState(null);
   const keyWrites = useRef(new Set());
+  // Bumped after a confirmed revoke so the limits card re-reads its own key
+  // list instead of showing the revoked key until its next poll.
+  const [limitsRevision, setLimitsRevision] = useState(0);
   const [confirmState, setConfirmState] = useState(null);
   const [combos, setCombos] = useState([]);
   const [newKeyAllowedCombos, setNewKeyAllowedCombos] = useState([]);
@@ -523,6 +526,11 @@ export default function KeysPageClient() {
             throw new Error(error.body.error || "Key could not be revoked. Access remains active. Retry.");
           });
           setKeys((prev) => prev.filter((key) => key.id !== id));
+          // The limits card reads its own key list and only refreshes on its own
+          // poll, so a revoked key would stay listed there until that poll. Ask
+          // it to re-read now: it still renders what the backend returns, so a
+          // revoke the server did not apply stays visible.
+          setLimitsRevision((value) => value + 1);
           setConfirmState(null); setKeyStatus({ type: "success", message: "API key revoked" });
         } catch (error) {
           setConfirmState((prev) => ({ ...prev, pending: false, error: error.message || "Key could not be revoked. Retry." }));
@@ -858,7 +866,7 @@ export default function KeysPageClient() {
         </CardContent>
       </Card>
 
-      <ApiKeyLimitsCard />
+      <ApiKeyLimitsCard revision={limitsRevision} />
 
       {/* Add Key Modal */}
       <Modal

@@ -65,7 +65,7 @@
   --v5-on-info-bg: #2e4e88;
   /* Resting background of the primary button. --v5-on-accent on --v5-accent
      measures 6.39:1 here; this darker green carries the same white label at
-     7.25:1 while staying lighter than --v5-accent-hover, so the hover state
+     7.234:1 while staying lighter than --v5-accent-hover, so the hover state
      still reads as a change. */
   --v5-accent-strong: #106349;
   --v5-success: #176444;
@@ -365,6 +365,17 @@
    the generic muted role. */
 .v5-sidebar small {
   color: var(--v5-on-rail);
+}
+/* The profile caption is a `small` inside a rail entry, so hovering the entry
+   repaints the backdrop behind it with --v5-subtle while the rule above kept
+   the rail role: 6.6270:1 in the dark theme, below the enhanced floor. The
+   hovered caption reads from the subtle role that backdrop belongs to. This is
+   foreground-only, so the resting caption keeps the rail role and the entry's
+   own resting, hover and pressed paint are unchanged. The mobile navigation
+   drawer renders the same caption with no .v5-sidebar ancestor, so it is
+   outside this rule and keeps inheriting the entry's hover foreground. */
+.v5-sidebar .v5-nav-item:hover small {
+  color: var(--v5-on-subtle);
 }
 /* The avatar glyph shares the --v5-accent-soft chip, so it reads with the
    same enhanced role as the active rail label above. */

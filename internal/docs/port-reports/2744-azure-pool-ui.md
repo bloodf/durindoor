@@ -68,3 +68,19 @@ Tests: `tests/unit/azure-deployment-pool-ui-2744.test.js` only. `node node_modul
 Limitations: happy-dom has no layout engine, so the unit asserts the declared floor, not a rendered rectangle. `getBoundingClientRect` is not stubbed and no browser 44px pass is claimed. The painted height of the native select, its scrollport clip and its centre hit-test are still owed to the browser sweep, and the unchanged E2E geometry case remains the acceptance for this defect. No browser, server, Docker, build, inventory or generator run was performed here.
 
 Base: `d537925142a0cc51049695d6acb7d20b3300a69b`. Evidence: raw failure artifact `.orq/orders/private-checkpoint-artifacts/qa-d537925-azure0000-failed.tgz`, sha256 `c4ba4760622a1ceccb783bbfbbad9b58faeaecbdd541383f851811b35fb08bdc`.
+
+## Inventory refresh blocked at storybook:build, #2744
+
+Attempted at HEAD `a04f8ad30`, which includes the deployment-mode height fix `4aa1f64f3`. The refresh stopped at step two. Nothing in the generated or inventory outputs changed, and no runtime, browser, unit or approval claim is made.
+
+- `node scripts/gen-v5-stories.mjs` exited 0: 209 source-backed review surfaces, 1242 scenarios. `node scripts/gen-v5-stories.mjs --check` exited 0: "V5 stories are up to date." Git status showed no changes.
+- `pnpm run storybook:build` exited 1. Vite failed with `symbol "V5NativeSelect" has already been declared` at `src/shared/components/AzureDeploymentPoolFields.js:8`.
+- Root cause: the comment added in `4aa1f64f3` at line 50 contains the literal token `<select>`. The build-time transform in `.storybook/main.js` matches `/<\/?select\b/` on any source file and prepends its own `import { V5NativeSelect }`. The file already imports `V5NativeSelect`, so the build sees a duplicate declaration. The file before `4aa1f64f3` contained no such match.
+- The failed build wrote `storybook-static/index.json` at 05:14:49, which is the indexer output of that failed run. It was not used to write any inventory.
+- Read-only `node scripts/sync-storybook-inventory.mjs --check` against that index exited 1 ("Storybook inventory differs"). Its diagnostic values were builtIndexSha256 `529b7e91ff20b57aeff1afcc99df109049592190e911e96d3d6ca109fa993ac0`, sourceCensusSha256 `aa14e3cfd38d1ebcbf15ff0c89df11bdc1d56b48429b34d43d1368c5062b06a9`, pendingRows 509, retainedApprovedRows 174, pendingReferences 1533, runtimeStatus pending.
+- Read-only `node scripts/check-storybook-coverage.mjs --mode inventory` reported `AzureDeploymentPoolFields.js#AzureDeploymentPoolFields: stale source hash`, which is the expected consequence of the producer change in `4aa1f64f3`.
+- Not run, because the build gate failed: `sync-storybook-inventory.mjs --write`, the post-write `--check`, and the final coverage pass over a fresh index.
+
+Unblock: the owner of `src/shared/components/AzureDeploymentPoolFields.js` should reword the comment so it contains no literal `<select` tag, for example "native select". Then rerun the canonical chain: generator and `--check`, `storybook:build`, sync `--write` and `--check`, and coverage `--mode inventory`. This report does not change the producer, the story harness, `.storybook/**`, or any other code.
+
+Counts are unchanged from the last reconciled inventory: 209 surfaces, 1242 scenarios, pendingRows 509, retainedApprovedRows 174, pendingReferences 1533. The 44px deployment-mode height is still unverified in a browser; the failing-geometry record above (436x18) is the only measured evidence, and no PASS is claimed from source or happy-dom.

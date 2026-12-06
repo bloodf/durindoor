@@ -13,9 +13,17 @@
 // (`open-sse` package alias), which only resolves under the app/vitest runtime.
 // We therefore resolve it LAZILY inside apply() so this adapter (and the
 // compression registry) stay synchronous and alias-free at module load.
+//
+// The headroom engine must know the body's REAL format. The proxy speaks
+// OpenAI messages; Claude, Gemini, Kiro and OpenAI Responses bodies each need
+// their own translation path in rtk/headroom.js. Assuming "openai" for one of
+// those shapes sends the wrong payload to the proxy and writes the OpenAI
+// answer back over the original content, so the format is resolved from the
+// body shape instead.
 
 import { createCompressionStats } from "../stats.js";
 import { isBoolean, isFunction, isNumber, isObject, isString } from "../../../utils/typeChecks.js";
+import { FORMATS } from "../../../translator/formats.js";
 
 const ENGINE_ID = "headroom";
 
@@ -33,6 +41,40 @@ function cloneBody(body) {
   } catch {
     return { ok: false };
   }
+}
+
+/**
+ * Claude request shape: the Anthropic version marker, or the max_tokens +
+ * system/stop_sequences pair that only the Anthropic Messages API carries.
+ *
+ * @param {object} body Request body.
+ * @returns {boolean} True when the body is Claude-shaped.
+ */
+function isClaudeBody(body) {
+  if (body.anthropic_version) return true;
+  return Array.isArray(body.messages) && body.max_tokens !== undefined &&
+    (body.system !== undefined || body.stop_sequences !== undefined);
+}
+
+/**
+ * Detect the real body format from the payload shape.
+ *
+ * Mirrors the runner's detection (handlers/chatCore/compressionHook.js) and
+ * adds the OpenAI Responses shape (body.input), which the runner only knows
+ * from the resolved target format. The order matters: a Responses body is
+ * detected before the Claude markers, and a Gemini body before both.
+ *
+ * @param {object} body Request body.
+ * @returns {string|null} Format id, or null when the shape is unknown.
+ */
+function detectBodyFormat(body) {
+  if (!isObject(body)) return null;
+  if (Array.isArray(body.contents) || Array.isArray(body.request?.contents)) return FORMATS.GEMINI;
+  if (body.conversationState || body.conversation_state) return FORMATS.KIRO;
+  if (Array.isArray(body.input)) return FORMATS.OPENAI_RESPONSES;
+  if (isClaudeBody(body)) return FORMATS.CLAUDE;
+  if (Array.isArray(body.messages)) return FORMATS.OPENAI;
+  return null;
 }
 
 export const headroomEngine = {
@@ -67,13 +109,26 @@ export const headroomEngine = {
     const enabled = step.enabled ?? cfg.enabled ?? cfg.headroom?.enabled ?? false;
     const url = step.url ?? cfg.url ?? cfg.headroom?.url ?? null;
     const model = step.model ?? cfg.model ?? body?.model ?? null;
-    const format = step.format ?? cfg.format ?? "openai";
+    // The body's real format beats the generic "openai" default; an explicit
+    // step.format / cfg.format still beats the detected shape.
+    const explicitFormat = isString(step.format) ? step.format :
+    (isString(cfg.format) ? cfg.format : null);
+    const detectedFormat = detectBodyFormat(body);
+    const format = explicitFormat ?? detectedFormat ?? FORMATS.OPENAI;
     const compressUserMessages = step.compressUserMessages ?? cfg.compressUserMessages;
     const timeoutMs = step.timeoutMs ?? cfg.timeoutMs;
 
     // Disabled / unconfigured: deterministic no-op. Never touch the (heavy,
     // alias-bound) translator graph for an engine that isn't going to run.
     if (!enabled || !url) return { body, compressed: false, stats: null };
+
+    // A body that is not OpenAI-shaped must never reach the proxy as OpenAI:
+    // the proxy answers with OpenAI messages and would overwrite the original
+    // Claude/Gemini/Responses content. Such a body stays a no-op unless the
+    // resolved format is its own shape.
+    if (format === FORMATS.OPENAI && detectedFormat && detectedFormat !== FORMATS.OPENAI) {
+      return { body, compressed: false, stats: null };
+    }
 
     const cloned = cloneBody(body);
     if (!cloned.ok) {

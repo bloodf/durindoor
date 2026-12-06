@@ -5,4 +5,4 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Pages/providers/ProviderDetailError", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/providers/[id]/error.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const ErrorBoundary = { ...reviewStory(original.ErrorBoundary, {"source":"src/app/(dashboard)/dashboard/providers/[id]/error.stories.jsx","standalone":false}) };
+export const ErrorBoundary = { ...reviewStory(original.ErrorBoundary, {"source":"src/app/(dashboard)/dashboard/providers/[id]/error.stories.jsx","standalone":false}), tags: ["play-fn"] };

@@ -13,7 +13,8 @@ import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.
 // these versions, in this order:
 //   001..018 — baseline schema chain.
 //   020..028 — usage/quota chain; 028 is the unknown-cost repair.
-//   030..041 — post-028 chain; 041 (entra-principals) is the latest.
+//   030..041 — post-028 chain; 041 (entra-principals) preceded the head.
+//   042 — usage cache-read completeness flag; the current latest.
 // Two versions are absent by design and must stay absent:
 //   019 — PostgreSQL-only cutover log
 //         (`migrations/postgres/019-pg-cutover-log.js`); SQLite declares that
@@ -25,7 +26,7 @@ import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.
 const EXPECTED_SQLITE_MIGRATION_VERSIONS = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
   20, 21, 22, 23, 24, 25, 26, 27, 28,
-  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
 ];
 
 // The seeded fixture is a real v27 database, so the chain that must still
@@ -60,7 +61,7 @@ afterEach(async () => {
 });
 
 describe("Schema migrations", () => {
-  it("registers exactly the expected SQLite migration versions (019 PG-only, 029 absent, 041 latest)", async () => {
+  it("registers exactly the expected SQLite migration versions (019 PG-only, 029 absent, 042 latest)", async () => {
     const { MIGRATIONS, latestVersion } = await import("@/lib/db/migrations/index.js");
     const versions = MIGRATIONS.map((migration) => migration.version);
 
@@ -68,8 +69,8 @@ describe("Schema migrations", () => {
     expect(versions).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS);
     expect(versions).not.toContain(19);
     expect(versions).not.toContain(29);
-    expect(latestVersion()).toBe(41);
-    expect(SCHEMA_VERSION).toBe(41);
+    expect(latestVersion()).toBe(42);
+    expect(SCHEMA_VERSION).toBe(42);
 
     // 019 is PostgreSQL-only: it lives in the PG registry and nowhere else.
     const { PG_MIGRATIONS, pgLatestVersion } = await import("@/lib/db/migrations/postgres/index.js");
@@ -77,7 +78,7 @@ describe("Schema migrations", () => {
     expect(pgVersions).toContain(19);
     expect(pgVersions).not.toContain(29);
     expect(pgVersions).toEqual([...EXPECTED_SQLITE_MIGRATION_VERSIONS, 19].sort((a, b) => a - b));
-    expect(pgLatestVersion()).toBe(41);
+    expect(pgLatestVersion()).toBe(42);
   });
 
   async function seedVersion27() {
@@ -210,7 +211,7 @@ describe("Schema migrations", () => {
     const db = await getAdapter();
     const row = db.get(`SELECT value FROM _meta WHERE key='schemaVersion'`);
     expect(parseInt(row.value, 10)).toBe(latestVersion());
-    expect(row.value).toBe("41");
+    expect(row.value).toBe("42");
     // A fresh database runs the whole registered chain, 019 and 029 excluded.
     expect(appliedVersions(db)).toEqual(EXPECTED_SQLITE_MIGRATION_VERSIONS);
 

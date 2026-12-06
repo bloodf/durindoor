@@ -9,7 +9,8 @@ import { USAGE_DAILY_ROLLUP_TABLE } from "./helpers/usageDailyRollups.js";
 // shared version to carry the same name in both migration sets.
 // 40 is the passkey credential table. It follows combo custom-prompt 39.
 // 41 is the Entra principal binding table.
-export const SCHEMA_VERSION = 41;
+// 42 is the cache-read completeness flag on usageHistory.
+export const SCHEMA_VERSION = 42;
 
 export const PRAGMA_SQL = `
 PRAGMA busy_timeout = 5000;
@@ -263,6 +264,14 @@ export const TABLES = {
       promptTokens: "INTEGER DEFAULT 0",
       completionTokens: "INTEGER DEFAULT 0",
       cachedTokens: "REAL NOT NULL DEFAULT 0",
+      // Whether `cachedTokens` is a count the upstream actually reported. The
+      // numeric column is NOT NULL DEFAULT 0, so the write path coalesces a
+      // missing cache read to 0; this flag is recorded from the raw usage
+      // BEFORE that coalescing, so an unknown read is never read back as a
+      // known zero. 1 = known (an explicit 0 included), NULL = unknown.
+      // Rows written before this column existed stay NULL unless their retained
+      // token data proves the count was known; it is never backfilled by guess.
+      cachedTokensComplete: "INTEGER",
       reasoningTokens: "REAL NOT NULL DEFAULT 0",
       cacheCreationTokens: "REAL NOT NULL DEFAULT 0",
       cost: "REAL DEFAULT 0",

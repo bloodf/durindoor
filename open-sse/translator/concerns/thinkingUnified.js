@@ -6,18 +6,43 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { getOpencodeGoEffortTiers } from "../../providers/thinkingLevels.js";
 import { PROVIDERS } from "../../providers/index.js";
 import { FORMATS } from "../formats.js";
-import { parseSuffix } from "./thinkingSuffix.js";
+import { parseSuffix, parseGemini4FixedTier } from "./thinkingSuffix.js";
 import { isObject, isString } from "../../utils/typeChecks.js";
 import { extractThinking } from "./thinkingUnified/intent.js";
 import { assertDeclaredEffortsCanReason, normalizeToDeclaredTiers } from "./thinkingUnified/effortTiers.js";
 import { resolveFormat, toLevel, stripAll, applyFormat } from "./thinkingUnified/native.js";
 
-export { parseSuffix, stripThinkingSuffix } from "./thinkingSuffix.js";
+export { parseSuffix, stripThinkingSuffix, parseGemini4FixedTier } from "./thinkingSuffix.js";
 export { catalogEffortIntent, extractThinking, captureThinking } from "./thinkingUnified/intent.js";
 export {
   declaresNoReasoningTier, unsupportedReasoningEffortError, assertDeclaredEffortsCanReason,
   clampTierToSupported, normalizeToDeclaredTiers, resolveOpenAiEffort,
 } from "./thinkingUnified/effortTiers.js";
+
+// Routes that carry the native Gemini 4 tier contract: the direct Gemini API,
+// Vertex and the Gemini CLI. The Antigravity route keeps its catalog presets
+// (open-sse/providers/registry/antigravity.js) and is deliberately out of scope.
+const GEMINI_4_DIRECT_ROUTES = new Set(["gemini", "vertex", "gemini-cli"]);
+
+/**
+ * Gemini 4 fixed-tier default for the direct Gemini routes (OmniRoute PR #21280,
+ * parity row C093, upstream commit 3a9330c381564ca07a163e34c40c25921c0fb250).
+ *
+ * A `gemini-4-<family>-<tier>` id carries its own tier and a bare
+ * `gemini-4-<family>` id carries that family's default level. The tier is a
+ * default, never an override: an explicit client control — a level, a budget,
+ * an effort, or a thinking opt-out — always wins over it.
+ */
+function gemini4FixedTierIntent(provider, model, body) {
+  if (!GEMINI_4_DIRECT_ROUTES.has(provider)) return null;
+  const spec = parseGemini4FixedTier(model);
+  if (!spec?.defaultLevel) return null;
+  // `thinking: false` is an explicit opt-out. extractThinking only reads the
+  // object shape, so the fixed tier must not re-enable thinking here
+  // (upstream applies its default after the same opt-out check).
+  if (body?.thinking === false) return null;
+  return { mode: "level", level: spec.defaultLevel };
+}
 
 // Public entry: normalize thinking for the resolved target format.
 // Mutates and returns body. No-op when model has no reasoning capability.
@@ -28,7 +53,10 @@ export function applyThinking(targetFormat, model, body, provider = null, intent
 
   const { cleanModel, override } = parseSuffix(model);
   const caps = modelCapabilities || getCapabilitiesForModel(provider, cleanModel);
-  const cfg = override || intent || extractThinking(body, cleanModel, provider, caps);
+  // The Gemini 4 fixed tier fills in only when the request carries no thinking
+  // control at all, so an explicit level, budget, effort or opt-out still wins.
+  const fixedTier = gemini4FixedTierIntent(provider, cleanModel, body);
+  const cfg = override || intent || extractThinking(body, cleanModel, provider, caps) || fixedTier;
   // Declared efforts that cannot enable reasoning refuse a reasoning request
   // here, before any early return or format-specific rendering (#2648).
   assertDeclaredEffortsCanReason(cfg, caps, provider, cleanModel);

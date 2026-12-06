@@ -38,7 +38,7 @@
  * what proves these assertions detect the defect rather than restate a
  * constant.
  *
- * Documented limitations, unchanged by this repair:
+ * Documented limitations:
  * - The floor is computed from declarations, so it is a lower bound the source
  *   guarantees, never the rendered rectangle. A control whose own content is
  *   already taller than its declared floor (the two-line rail profile entry,
@@ -56,6 +56,9 @@
  *   link keeps its off-screen resting position and its `:focus` offset, and
  *   that its box clears the floor; it does not assert that the link is
  *   permanently visible.
+ * - The edit-mode widget actions are not part of that receipt: no browser
+ *   measurement covers them. They are asserted from the declared floor only,
+ *   so their rendered geometry at any width is still owed to a browser.
  */
 
 import { readFileSync } from "node:fs";
@@ -493,6 +496,8 @@ const ORIGINAL_DECLARATIONS = [
   { selector: ".v5-topbar .v5-icon-button", property: "width", value: "28px", media: "(max-width: 640px)" },
   { selector: ".v5-topbar .v5-avatar", property: "width", value: "26px", media: "(max-width: 640px)" },
   { selector: ".v5-topbar .v5-avatar", property: "height", value: "26px", media: "(max-width: 640px)" },
+  { selector: ".v5-widget-actions .v5-icon-button", property: "width", value: "26px", media: null },
+  { selector: ".v5-widget-actions .v5-icon-button", property: "min-height", value: "26px", media: null },
 ];
 
 /** Rules the repair added outright; the original source has no such rule. */
@@ -760,8 +765,37 @@ const TARGETS = [
   },
 ];
 
-/** The controls the mobile bucket measures from this same markup. */
-const MOBILE_TARGETS = ["topbar-theme-toggle", "topbar-notifications", "topbar-avatar"];
+/**
+ * The controls the mobile bucket measures from this same markup. The workspace
+ * picker and the command trigger carry the shared `.v5-button` floor, so the
+ * 390 bucket checks them alongside the topbar controls at the width the sweep
+ * already uses; no width, story or assertion kind is added.
+ */
+const MOBILE_TARGETS = [
+  "topbar-theme-toggle",
+  "topbar-notifications",
+  "topbar-avatar",
+  "workspace-picker",
+  "command-trigger",
+];
+
+/**
+ * The navigation trigger is hidden by the desktop rule and only exists at the
+ * mobile bucket, so it has no entry in the desktop receipt's `TARGETS` list
+ * and is measured at the 390 width alone.
+ */
+const MOBILE_ONLY_TARGETS = [
+  {
+    id: "mobile-menu",
+    find: (root) => [...root.querySelectorAll('button[aria-label="Open navigation"]')],
+  },
+];
+
+/** Every control the mobile bucket measures, desktop-receipt entries first. */
+const mobileTargets = () => [
+  ...TARGETS.filter((entry) => MOBILE_TARGETS.includes(entry.id)),
+  ...MOBILE_ONLY_TARGETS,
+];
 
 let host;
 let root;
@@ -833,11 +867,16 @@ describe("v5 archive widget control target size", () => {
     expect(misses).toEqual([]);
   });
 
-  it("keeps the 44px floor on the topbar controls at the mobile width", () => {
+  it("keeps the 44px floor on the measured controls at the mobile width", () => {
     const rules = rulesAt(MOBILE_WIDTH);
     const misses = [];
-    for (const target of TARGETS.filter((entry) => MOBILE_TARGETS.includes(entry.id))) {
-      for (const element of target.find(host)) {
+    for (const target of mobileTargets()) {
+      const elements = target.find(host);
+      expect(
+        elements.length,
+        `${target.id} is not rendered by the producer`,
+      ).toBeGreaterThan(0);
+      for (const element of elements) {
         const reason = missReason(chainOf(element), rules);
         if (reason !== null) misses.push(`${target.id}: ${reason}`);
       }
@@ -870,10 +909,10 @@ describe("v5 archive widget control target size", () => {
     expect(stillMeasured).toEqual([]);
   });
 
-  it("reports the mobile topbar controls below the floor again on the original source", () => {
+  it("reports the mobile controls below the floor again on the original source", () => {
     const rules = rulesAt(MOBILE_WIDTH, ORIGINAL_RULES);
     const stillMeasured = [];
-    for (const target of TARGETS.filter((entry) => MOBILE_TARGETS.includes(entry.id))) {
+    for (const target of mobileTargets()) {
       for (const element of target.find(host)) {
         const reason = missReason(chainOf(element), rules);
         if (reason === null || reason === "notMeasured") {
@@ -910,5 +949,104 @@ describe("v5 archive skip link focus behaviour", () => {
     const rules = rulesAt(DESKTOP_WIDTH, ORIGINAL_RULES);
     const reason = missReason(chainOf(skip(), ["focus"]), rules);
     expect(reason).toBe("height floor 0px");
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * The edit-mode widget actions, which the desktop receipt never measured.
+ * ------------------------------------------------------------------ */
+
+describe("v5 archive edit-mode widget action target size", () => {
+  let editHost;
+  let editRoot;
+
+  beforeEach(async () => {
+    editHost = document.createElement("div");
+    document.body.append(editHost);
+    editRoot = createRoot(editHost);
+    await act(async () => {
+      editRoot.render(
+        React.createElement(AdminReview, { page: "usage", initialEditing: true }),
+      );
+    });
+  });
+
+  afterEach(async () => {
+    await act(async () => editRoot.unmount());
+    editHost.remove();
+  });
+
+  const actionGroups = () => [...editHost.querySelectorAll(".v5-widget-actions")];
+  const actionButtons = () => [
+    ...editHost.querySelectorAll(".v5-widget-actions button.v5-icon-button"),
+  ];
+  const labelled = (button) => button.getAttribute("aria-label");
+
+  it("renders the edit-mode widget actions as the labelled controls the producer declares", () => {
+    const groups = actionGroups();
+    expect(groups.length).toBeGreaterThan(0);
+    for (const group of groups) {
+      const buttons = [...group.querySelectorAll("button.v5-icon-button")];
+      expect(buttons.map(labelled)).toEqual([
+        expect.stringMatching(/^Move .+ earlier$/),
+        expect.stringMatching(/^Move .+ later$/),
+        expect.stringMatching(/^Edit .+$/),
+        expect.stringMatching(/^Hide .+$/),
+      ]);
+      for (const button of buttons) {
+        expect(button.tagName).toBe("BUTTON");
+        expect(button.classList.contains("v5-button")).toBe(true);
+        expect(button.querySelector(".v5-icon")).not.toBeNull();
+      }
+    }
+    // The move wiring still knows where each widget sits in the order.
+    const first = [...groups[0].querySelectorAll("button.v5-icon-button")];
+    const last = [...groups[groups.length - 1].querySelectorAll("button.v5-icon-button")];
+    expect(first[0].disabled).toBe(true);
+    expect(last[1].disabled).toBe(true);
+  });
+
+  it("gives every edit-mode widget action a 44px floor on both axes", () => {
+    const misses = [];
+    for (const width of [DESKTOP_WIDTH, MOBILE_WIDTH]) {
+      const rules = rulesAt(width);
+      for (const button of actionButtons()) {
+        const reason = missReason(chainOf(button), rules);
+        if (reason !== null) misses.push(`${width}px ${labelled(button)}: ${reason}`);
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+
+  it("keeps the action row wrapping and its painted background", () => {
+    for (const width of [DESKTOP_WIDTH, MOBILE_WIDTH]) {
+      const rules = rulesAt(width);
+      for (const group of actionGroups()) {
+        expect(winningDeclaration(chainOf(group), "display", rules)?.value).toBe("flex");
+        expect(winningDeclaration(chainOf(group), "flex-wrap", rules)?.value).toBe("wrap");
+      }
+      for (const button of actionButtons()) {
+        expect(winningDeclaration(chainOf(button), "background", rules)?.value).toBe(
+          "var(--v5-subtle)",
+        );
+        expect(winningDeclaration(chainOf(button), "border", rules)?.value).toBe("0");
+      }
+    }
+  });
+
+  it("reports the edit-mode widget actions below the floor again on the original source", () => {
+    const stillMeasured = [];
+    for (const width of [DESKTOP_WIDTH, MOBILE_WIDTH]) {
+      const rules = rulesAt(width, ORIGINAL_RULES);
+      for (const button of actionButtons()) {
+        const reason = missReason(chainOf(button), rules);
+        if (reason === null || reason === "notMeasured") {
+          stillMeasured.push(
+            `${width}px ${labelled(button)}: ${reason ?? "clears the floor"}`,
+          );
+        }
+      }
+    }
+    expect(stillMeasured).toEqual([]);
   });
 });

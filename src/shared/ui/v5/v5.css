@@ -896,11 +896,18 @@
   gap: 3px;
   flex-wrap: wrap;
 }
+/* The edit-mode widget actions. This rule outranks the shared
+   `.v5-icon-button` floor (0,2,0 against 0,1,0), so it has to restate that
+   floor rather than shrink it: the 26px box it used to declare left these
+   controls 44px wide and 26px high. Both axes are declared here so the row
+   does not depend on the shared `.v5-button` min-width alone. This is the
+   floor the source guarantees, not a rendered rectangle: no browser receipt
+   covers edit mode, so the measured geometry of this state is still owed. */
 .v5-widget-actions .v5-icon-button {
   border: 0;
   background: var(--v5-subtle);
-  width: 26px;
-  min-height: 26px;
+  width: 44px;
+  min-height: 44px;
   padding: 4px;
 }
 .v5-drag-handle {
@@ -2090,8 +2097,10 @@
     flex-wrap: nowrap;
   }
   /* The 44px floor is not a desktop-only rule, so the compact topbar keeps it
-     at this breakpoint too. The rail is hidden here and the workspace picker
-     already shrinks, so the wider controls still fit the row. */
+     at this breakpoint too. This block declares the floor only. Whether the
+     wider controls still fit the topbar row at this width is a rendered
+     question that declarations cannot answer, so it is left to browser
+     validation rather than asserted here. */
   .v5-topbar .v5-icon-button {
     border: 0;
     background: transparent;

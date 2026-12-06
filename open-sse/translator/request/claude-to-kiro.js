@@ -25,7 +25,7 @@
 import { createKiroToolNames } from "../../utils/kiroToolNames.js";
 import { register } from "../registry.js";
 import { FORMATS } from "../formats.js";
-import { validateKiroOutputLimit } from "./openai-to-kiro.js";
+import { validateKiroOutputLimit } from "../concerns/kiroOutputLimit.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import {
   resolveKiroModel,

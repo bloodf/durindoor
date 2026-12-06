@@ -94,8 +94,6 @@ afterEach(() => {
 
 describe("migration 041 and schema", () => {
   it("registers version 41 on both engines with the declared table shape", () => {
-    // The registry head moved to 042 (usage cache-read completeness); 041 stays
-    // registered on both engines with the same shape.
     expect(SCHEMA_VERSION).toBe(42);
     expect(latestVersion()).toBe(42);
     expect(MIGRATIONS.filter((m) => m.version === 41)).toEqual([migration041]);

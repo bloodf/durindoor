@@ -1,4 +1,6 @@
 // Shared by the write path, daily rollups and the scalar-column backfill.
+import { isNumber, isRecord } from "../../../shared/utils/typeChecks.js";
+
 export function usageTokenColumns(tokens = {}) {
   return {
     cachedTokens: tokens?.cached_tokens || tokens?.cache_read_input_tokens || 0,
@@ -19,7 +21,9 @@ const CACHE_READ_ALIASES = [
   (tokens) => tokens?.input_tokens_details?.cached_tokens,
 ];
 
-const isCount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+// A reported cache-read count: a finite, nonnegative number. Anything else is
+// not a count the upstream sent, so it cannot make the column known.
+const isCount = (value) => isNumber(value) && Number.isFinite(value) && value >= 0;
 
 /**
  * Completeness of the cache-read count in a RAW usage object — the object as it
@@ -50,7 +54,7 @@ export function usageCacheReadCompleteness(tokens) {
  * @returns {1|null} 1 only where retained data proves the count was known
  */
 export function retainedCacheReadCompleteness(tokens) {
-  if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) return null;
+  if (!isRecord(tokens)) return null;
   if (isCount(tokens.cache_read_input_tokens)) return 1;
   return isCount(tokens.cached_tokens) && tokens.cached_tokens > 0 ? 1 : null;
 }

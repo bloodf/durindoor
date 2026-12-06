@@ -13,8 +13,7 @@ import { disposeLoadedRequestDetailsRepo } from "../utils/requestDetailsCleanup.
 // these versions, in this order:
 //   001..018 — baseline schema chain.
 //   020..028 — usage/quota chain; 028 is the unknown-cost repair.
-//   030..041 — post-028 chain; 041 (entra-principals) preceded the head.
-//   042 — usage cache-read completeness flag; the current latest.
+//   030..041 — post-028 chain; 041 (entra-principals) is the latest.
 // Two versions are absent by design and must stay absent:
 //   019 — PostgreSQL-only cutover log
 //         (`migrations/postgres/019-pg-cutover-log.js`); SQLite declares that
@@ -61,7 +60,7 @@ afterEach(async () => {
 });
 
 describe("Schema migrations", () => {
-  it("registers exactly the expected SQLite migration versions (019 PG-only, 029 absent, 042 latest)", async () => {
+  it("registers exactly the expected SQLite migration versions (019 PG-only, 029 absent, 041 latest)", async () => {
     const { MIGRATIONS, latestVersion } = await import("@/lib/db/migrations/index.js");
     const versions = MIGRATIONS.map((migration) => migration.version);
 

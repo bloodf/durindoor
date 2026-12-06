@@ -32,7 +32,7 @@ import { toLocalDateKey } from "../../../usagePeriods.js";
 import { adjustApiKeyUsageSync, incrementApiKeyUsageSync } from "../apiKeyUsageTotalsRepo.js";
 import { apiKeyUsageScope, hasStableApiKeyIdColumn, usageKeyIdentity } from "../../helpers/apiKeyAttribution.js";
 import { QUOTA_WRITE_LOCK_SQL, QUOTA_WRITE_LOCK_SQL_PG } from "../quotaSql.js";
-import { isNumber, isObject, isString } from "../../../../shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "../../../../shared/utils/typeChecks.js";
 import { USAGE_COST_FIELDS } from "../../../../shared/utils/usageCostAllocation.js";
 import { usageTokenColumns, usageCacheReadCompleteness } from "../../migrations/usage-token-columns.js";
 import { normalizeLedgerTokens } from "../../helpers/ledgerTokens.js";
@@ -248,7 +248,7 @@ export async function saveRequestUsage(entry) {
     // absent count from an explicit zero) passes `cacheReadKnown` explicitly;
     // anything but a boolean is ignored and the raw usage decides.
     const rawTokens = entry.tokens ?? {};
-    const cachedTokensComplete = typeof entry.cacheReadKnown === "boolean" ?
+    const cachedTokensComplete = isBoolean(entry.cacheReadKnown) ?
       (entry.cacheReadKnown ? 1 : null) :
       usageCacheReadCompleteness(rawTokens);
     entry.tokens = normalizeLedgerTokens(entry.tokens ?? {});

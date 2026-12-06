@@ -39,7 +39,7 @@ const markers = (db) => db.all("SELECT key, value FROM _meta ORDER BY key");
 
 describe("migration 031 parity", () => {
   it("registers migration 031 in both engines", () => {
-    // The registry head moved to 042 (usage cache-read completeness); both
+    // The registry head moved to 041 (Entra principal bindings, #2887); both
     // engines must agree on it and on the shared 031 migration object.
     expect(latestVersion()).toBe(42);
     expect(pgLatestVersion()).toBe(latestVersion());

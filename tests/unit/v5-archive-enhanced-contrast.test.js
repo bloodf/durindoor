@@ -1306,6 +1306,48 @@ const REMAINING_SURFACES = {
   },
 };
 
+/* ------------------------------------------------------------------ *
+ * The hovered rail caption.
+ *
+ * The profile caption is a `small` inside a rail entry. `.v5-sidebar small`
+ * (0,1,1) gives it the rail reading role, while `.v5-nav-item:hover` (0,2,0)
+ * repaints the entry's own backdrop with --v5-subtle. The caption's
+ * foreground therefore sits on a backdrop the rail role was never tuned for:
+ * 6.6270:1 in the dark theme, below the enhanced floor. The repair is
+ * foreground-only, so the hovered caption reads from the subtle role that
+ * backdrop belongs to and every background stays as it was.
+ *
+ * The chain is the real markup the AdminReview sidebar renders
+ * (`aside.v5-sidebar > div.v5-sidebar-bottom > button.v5-nav-item > span >
+ * small`), so the cascade resolves the pair the renderer would produce. The
+ * mobile navigation drawer renders the same caption with no `.v5-sidebar`
+ * ancestor, so `.v5-sidebar small` never applies there and the caption
+ * inherits the entry's own hover foreground; that node is already guarded by
+ * `drawer-nav-caption` and is deliberately not modelled a second time.
+ * ------------------------------------------------------------------ */
+
+const HOVERED_CAPTION_SURFACES = {
+  "hovered-rail-profile-caption": {
+    chain: (theme) => [
+      ROOT(theme),
+      { tag: "aside", classes: ["v5-sidebar"], attrs: {} },
+      { tag: "div", classes: ["v5-sidebar-bottom"], attrs: {} },
+      { tag: "button", classes: ["v5-nav-item"], attrs: {}, states: ["hover"] },
+      { tag: "span", classes: [], attrs: {} },
+      { tag: "small", classes: [], attrs: {} },
+    ],
+    confirmed: { light: null, dark: 6.6270 },
+  },
+};
+
+/** The real element each hovered caption chain above models. */
+const HOVERED_CAPTION_NODES = [
+  {
+    target: ".v5-sidebar .v5-sidebar-bottom > button.v5-nav-item:hover > span > small",
+    surface: "hovered-rail-profile-caption",
+  },
+];
+
 /**
  * Every remaining node, mapped onto the surface that owns it. The targets
  * name the real element the stylesheet selects, so a surface nothing points
@@ -1715,5 +1757,137 @@ describe("v5 archive enhanced contrast", () => {
       }
     }
     expect(failures, `Surfaces that are not solid:\n${failures.join("\n")}`).toEqual([]);
+  });
+
+  it("covers every hovered rail caption node", () => {
+    expect(HOVERED_CAPTION_NODES).toHaveLength(1);
+    for (const node of HOVERED_CAPTION_NODES) {
+      expect(
+        HOVERED_CAPTION_SURFACES[node.surface],
+        `no surface models ${node.target}`,
+      ).toBeDefined();
+    }
+    // A surface nothing points at would silently stop being guarded.
+    const covered = new Set(HOVERED_CAPTION_NODES.map((node) => node.surface));
+    expect(
+      [...Object.keys(HOVERED_CAPTION_SURFACES)].filter((name) => !covered.has(name)),
+    ).toEqual([]);
+  });
+
+  it.each(["light", "dark"])(
+    "keeps every hovered rail %s caption at or above 7:1",
+    (theme) => {
+      const failures = [];
+      for (const [name, surface] of Object.entries(HOVERED_CAPTION_SURFACES)) {
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: foreground or backdrop is not measurable`);
+          continue;
+        }
+        if (result.ratio < ENHANCED_FLOOR) {
+          failures.push(
+            `${theme} ${name}: ${result.ratio.toFixed(2)}:1 `
+            + `(${toHex(result.foreground.color)} on ${toHex(result.backdrop.color)}; `
+            + `foreground ${result.foreground.rule} on backdrop ${result.backdrop.rule})`,
+          );
+        }
+      }
+      expect(failures, `Hovered captions below ${ENHANCED_FLOOR}:1:\n${failures.join("\n")}`).toEqual([]);
+    },
+  );
+
+  /* The hovered caption must read the subtle role the stylesheet publishes for
+     the backdrop its hovered parent paints, and the resting caption must not:
+     the repair is confined to the hover state. Both are checked against the
+     role the stylesheet resolves for the theme, not against a copied palette
+     value, and the hovered backdrop is pinned so a foreground repair cannot
+     silently change which paint the state uses. */
+  it.each(["light", "dark"])(
+    "reads the hovered rail %s caption from the subtle role and keeps the resting caption on the rail role",
+    (theme) => {
+      const tokens = themeTokens(theme);
+      const expected = parseColor(resolveTokens("var(--v5-on-subtle)", tokens));
+      const rail = parseColor(resolveTokens("var(--v5-on-rail)", tokens));
+      const backdrop = parseColor(resolveTokens("var(--v5-subtle)", tokens));
+      const failures = [];
+      for (const name of Object.keys(HOVERED_CAPTION_SURFACES)) {
+        const result = measure(HOVERED_CAPTION_SURFACES[name], theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        if (toHex(result.foreground.color) !== toHex(expected)) {
+          failures.push(
+            `${theme} ${name}: foreground ${toHex(result.foreground.color)} from `
+            + `${result.foreground.rule}, expected --v5-on-subtle ${toHex(expected)}`,
+          );
+        }
+        if (toHex(result.backdrop.color) !== toHex(backdrop)) {
+          failures.push(
+            `${theme} ${name}: backdrop ${toHex(result.backdrop.color)} from `
+            + `${result.backdrop.rule}, expected --v5-subtle ${toHex(backdrop)}`,
+          );
+        }
+        if (result.ratio < ENHANCED_FLOOR) {
+          failures.push(`${theme} ${name}: ${result.ratio.toFixed(2)}:1 is below the floor`);
+        }
+      }
+      // The resting caption keeps its own pair, so the resting paint is unchanged.
+      const resting = measure(REMAINING_SURFACES["rail-profile-caption"], theme);
+      if (!resting) {
+        failures.push(`${theme} rail-profile-caption: not measurable`);
+      } else if (toHex(resting.foreground.color) !== toHex(rail)) {
+        failures.push(
+          `${theme} rail-profile-caption: resting foreground `
+          + `${toHex(resting.foreground.color)} from ${resting.foreground.rule}, `
+          + `expected --v5-on-rail ${toHex(rail)}`,
+        );
+      }
+      expect(failures, `Hovered caption on the wrong role:\n${failures.join("\n")}`).toEqual([]);
+    },
+  );
+
+  it("improves every hovered rail caption the source computation measured below the floor", () => {
+    const failures = [];
+    for (const [name, surface] of Object.entries(HOVERED_CAPTION_SURFACES)) {
+      for (const theme of ["light", "dark"]) {
+        const confirmed = surface.confirmed[theme];
+        // null means the pair already cleared the floor in that theme, so
+        // there is no measurement to improve on.
+        if (confirmed === null) continue;
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        // The source computation printed the ratio truncated to two decimals,
+        // so compare the truncated value against the printed one: the surface
+        // must now measure strictly above what was recorded.
+        const truncated = Math.floor(result.ratio * 100) / 100;
+        if (truncated <= confirmed) {
+          failures.push(
+            `${theme} ${name}: ${truncated.toFixed(2)}:1 did not improve on the measured `
+            + `${confirmed.toFixed(4)}:1`,
+          );
+        }
+      }
+    }
+    expect(failures, `Hovered captions that did not improve:\n${failures.join("\n")}`).toEqual([]);
+  });
+
+  it("resolves every hovered rail caption to solid colours in both themes", () => {
+    const failures = [];
+    for (const [name, surface] of Object.entries(HOVERED_CAPTION_SURFACES)) {
+      for (const theme of ["light", "dark"]) {
+        const result = measure(surface, theme);
+        if (!result) {
+          failures.push(`${theme} ${name}: not measurable`);
+          continue;
+        }
+        if (result.foreground.color.a !== 1) failures.push(`${theme} ${name}: translucent foreground`);
+        if (result.backdrop.color.a !== 1) failures.push(`${theme} ${name}: translucent backdrop`);
+      }
+    }
+    expect(failures, `Hovered captions that are not solid:\n${failures.join("\n")}`).toEqual([]);
   });
 });

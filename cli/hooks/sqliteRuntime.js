@@ -3,8 +3,11 @@
 // sql.js is bundled in bin/app already; node:sqlite / bun:sqlite are built-in.
 const { execSync, spawn, spawnSync } = require("child_process");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+// The runtime lives inside the shared data directory, so it resolves DATA_DIR
+// through the same contract as the launcher: a relative DATA_DIR resolves
+// against cwd and the platform default matches the server contract.
+const { getAppDataDir } = require("../src/cli/appDataDir");
 
 // Exact on purpose: this is passed to npm through a shell on Windows, where a "^" range is mangled.
 // Must satisfy the app's better-sqlite3 range in package.json (guarded by tests/unit/node-version-alignment.test.js).
@@ -13,15 +16,8 @@ const BETTER_SQLITE3_INSTALL_TIMEOUT = 30000;
 const BACKGROUND_INSTALL_TIMEOUT = 120000;
 const SQL_JS_VERSION = "1.14.1";
 
-function getDataDir() {
-  if (process.env.DATA_DIR) return process.env.DATA_DIR;
-  return process.platform === "win32"
-    ? path.join(process.env.APPDATA || os.homedir(), "9router")
-    : path.join(os.homedir(), ".9router");
-}
-
 function getRuntimeDir() {
-  return path.join(getDataDir(), "runtime");
+  return path.join(getAppDataDir(), "runtime");
 }
 
 function getRuntimeNodeModules() {

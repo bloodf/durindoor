@@ -36,7 +36,7 @@ describe("getDistinctProviders (OOM-safe)", () => {
 
   it("providers route responds from getDistinctProviders (behavioral)", async () => {
     const getDistinctProviders = vi.fn(async () => ["anthropic", "openai"]);
-    vi.doMock("@/lib/requestDetailsDb", () => ({ getDistinctProviders }));
+    vi.doMock("@/lib/db/index.js", () => ({ getDistinctProviders }));
     vi.doMock("@/lib/localDb", () => ({ getProviderNodes: async () => [] }));
     vi.doMock("@/shared/constants/providers", () => ({
       AI_PROVIDERS: {},

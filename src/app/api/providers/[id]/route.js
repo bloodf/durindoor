@@ -21,6 +21,7 @@ import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
 import { canManageAccessConfig, isOperatorRequest } from "@/dashboardGuard";
 import { omitMaskedProviderSecrets, pickSafeProviderSpecificData, stripConnectionSecrets } from "@/lib/providerRouteHandlers.js";
 import { sanitizeConnectionProxyUrl } from "@/shared/utils/proxyUrlRedaction.js";
+import { normalizeConnectionProxyInput } from "@/lib/providers/connectionProxyInput.js";
 import { AI_PROVIDERS, isSystemoneCompatibleProvider, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import { checkBedrockProfileInput } from "open-sse/shared/awsCredentials.js";
 import { adobeFireflyCredentialFields } from "open-sse/services/adobeFireflyApi/auth.js";
@@ -76,33 +77,6 @@ function sanitizeProviderConnection(connection) {
     );
   }
   return result;
-}
-
-function normalizeProxyConfig(body = {}) {
-  const hasAnyProxyField =
-  Object.prototype.hasOwnProperty.call(body, "connectionProxyEnabled") ||
-  Object.prototype.hasOwnProperty.call(body, "connectionProxyUrl") ||
-  Object.prototype.hasOwnProperty.call(body, "connectionNoProxy");
-
-  if (!hasAnyProxyField) return { hasAnyProxyField: false };
-
-  const enabled = body?.connectionProxyEnabled === true;
-  const url = isString(body?.connectionProxyUrl) ? body.connectionProxyUrl.trim() : "";
-  const noProxy = isString(body?.connectionNoProxy) ? body.connectionNoProxy.trim() : "";
-
-  if (enabled && !url) {
-    return {
-      hasAnyProxyField: true,
-      error: "Connection proxy URL is required when connection proxy is enabled"
-    };
-  }
-
-  return {
-    hasAnyProxyField: true,
-    connectionProxyEnabled: enabled,
-    connectionProxyUrl: url,
-    connectionNoProxy: noProxy
-  };
 }
 
 // Connection fields that choose where a stored credential is sent: base and
@@ -408,7 +382,7 @@ export async function PUT(request, { params }) {
       );
     }
 
-    const proxyConfig = normalizeProxyConfig(body);
+    const proxyConfig = normalizeConnectionProxyInput(body);
     if (proxyConfig.error) {
       return NextResponse.json({ error: proxyConfig.error }, { status: 400 });
     }

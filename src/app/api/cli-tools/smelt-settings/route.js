@@ -11,18 +11,14 @@
 import path from "path";
 import os from "os";
 import { createSettingsRoute, isPlainObject, withV1 } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
 const MANAGED_BY = "durindoor";
 const LEGACY_MANAGED_BY = "9router";
 const MANAGED_KEYS = ["baseUrl", "apiKey", "model", "_managedBy"];
 
 const route = createSettingsRoute({
-  id: "smelt",
-  displayName: "Smelt",
-  format: "json",
-  secretFields: ["apiKey"],
-  messages: { notInstalled: "Smelt is not installed" },
-  resolvePath: () => path.join(os.homedir(), ".smelt", "config.json"),
+  ...CLI_SETTINGS_DESCRIPTORS.smelt,
   isConfigured: (_raw, config) => {
     if (!isPlainObject(config)) return false;
     return config._managedBy === MANAGED_BY

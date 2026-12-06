@@ -1,4 +1,4 @@
-import { mirrorCompressionPatch } from "../../../shared/utils/compressionConfig.js";
+import { COMPRESSION_ALIASES, mirrorCompressionPatch, resolveCompressionConfig } from "../../../shared/utils/compressionConfig.js";
 import { getAdapter, getAdapterSync } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { DEFAULT_SETTINGS_SCHEMA as DEFAULT_SETTINGS, DEFAULT_QUOTA_TRACKER_STATE, SETTINGS_SCHEMA } from "../../settings/settingsSchema.js";
@@ -57,6 +57,46 @@ export function mergeCompressionEngines(stored, incoming) {
     merged[id] = isRecord(entry) ? { ...baseEntry, ...entry } : entry;
   }
   return merged;
+}
+
+/**
+ * The compression switches as the gateway must act on them, plus which
+ * spelling decided each one.
+ *
+ * The stored row keeps both spellings -- the flat toggle and its
+ * compressionEngines entry -- because a restored or imported row can carry
+ * two values that disagree (the map write path mirrors the two spellings
+ * into each other, but a backup restore writes the row verbatim). The shared
+ * resolver decides which one wins, so the flat switch and the map can never
+ * send two different engines down the same request path.
+ *
+ * `sources` records that decision for every aliased switch:
+ *
+ *   "map"     the compressionEngines entry decided the switch;
+ *   "flat"    the stored flat toggle decided it (the map did not, or the
+ *             master switch kept the map from turning it on);
+ *   "both"    the two spellings agree;
+ *   "default" neither spelling was stored, so the default decided it.
+ *
+ * The stored row is never rewritten: only the view handed to readers is
+ * normalised, so an install keeps the behaviour it already has.
+ *
+ * @param {object} raw the stored settings row
+ * @returns {{config: object, sources: Record<string, string>}}
+ */
+export function resolveCompressionSettings(raw) {
+  const config = resolveCompressionConfig(raw);
+  const sources = {};
+  for (const [id, flat] of Object.entries(COMPRESSION_ALIASES)) {
+    const stored = raw?.[flat];
+    const flatValue = (stored ?? DEFAULT_SETTINGS[flat]) === true;
+    const mapValue = config.compressionEngines?.[id]?.enabled === true;
+    const resolved = config[flat] === true;
+    if (resolved !== flatValue) sources[flat] = "map";
+    else if (mapValue === flatValue) sources[flat] = "both";
+    else sources[flat] = stored === undefined ? "default" : "flat";
+  }
+  return { config, sources };
 }
 
 /**
@@ -146,6 +186,15 @@ function mergeWithDefaults(raw) {
       merged[key] = defVal;
     }
   }
+  // The compression switches have two spellings: the flat toggle and its
+  // compressionEngines entry. They are read through the one resolver, so every
+  // reader of the stored settings -- runtime dispatch, the per-key
+  // token-saver policy, auto-configure, the dashboard -- acts on the same
+  // value, and the row records which spelling decided each switch. The row
+  // itself keeps both spellings and is never rewritten.
+  const { config, sources } = resolveCompressionSettings(raw);
+  for (const [id, flat] of Object.entries(COMPRESSION_ALIASES)) merged[flat] = config[flat];
+  merged.compressionConfigSources = sources;
   return merged;
 }
 

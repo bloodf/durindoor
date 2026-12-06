@@ -26,6 +26,7 @@ import path from "path";
 import os from "os";
 import { isString } from "@/shared/utils/typeChecks";
 import { createSettingsRoute, isPlainObject, withV1 } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 import { getCombos } from "@/lib/localDb";
 import { getModelInfo, loadCustomCapabilities, parseModel } from "@/sse/services/model";
 import { getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
@@ -170,12 +171,7 @@ const resetProvider = (existing) => {
 };
 
 const route = createSettingsRoute({
-  id: "pi",
-  displayName: "Pi",
-  format: "json",
-  secretFields: ["apiKey"],
-  messages: { applied: "Pi settings applied! Use /model in Pi to select a DurinDoor model." },
-  resolvePath: resolveModelsJsonPath,
+  ...CLI_SETTINGS_DESCRIPTORS.pi,
   isConfigured: hasDurinDoorConfig,
   apply: applyProvider,
   reset: resetProvider,

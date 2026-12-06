@@ -17,6 +17,11 @@ import Field, { useFieldContext } from "./Field.jsx";
  * merged with Field's id (deduped — an externally-authored Field already
  * clones the same id onto this element, so context and props can overlap).
  * Both sizes retain a 44px minimum target.
+ *
+ * `className` and `inputClassName` both land on the native input:
+ * `inputClassName` is the legacy escape hatch kept for the old
+ * `src/shared/components/Input.js` path (issue #2305), which now re-exports
+ * this component instead of shipping a second implementation.
  */
 const Input = forwardRef(function Input(
   {
@@ -28,6 +33,7 @@ const Input = forwardRef(function Input(
     required = false,
     disabled = false,
     className,
+    inputClassName,
     id,
     ...rest
   },
@@ -48,7 +54,7 @@ const Input = forwardRef(function Input(
     [...new Set([fieldDescribedBy, callerDescribedBy].filter(Boolean))].join(" ") || undefined;
   const ariaInvalid = Boolean(error) || outerField?.invalid || rest["aria-invalid"] || undefined;
 
-  const inputClassName = [
+  const controlClassName = [
     "w-full rounded-dd border border-dd-border bg-dd-surface text-dd-text outline-none transition-colors placeholder:text-dd-subtle",
     size === "sm" ? "min-h-11 px-2.5 text-xs" : "min-h-11 px-3 text-[13px]",
     icon ? (size === "sm" ? "pl-8" : "pl-9") : null,
@@ -56,6 +62,7 @@ const Input = forwardRef(function Input(
     "aria-invalid:border-dd-danger aria-invalid:hover:border-dd-danger aria-invalid:focus:border-dd-danger",
     "disabled:cursor-not-allowed disabled:opacity-60",
     className,
+    inputClassName,
   ]
     .filter(Boolean)
     .join(" ");
@@ -70,7 +77,7 @@ const Input = forwardRef(function Input(
         type: "text",
         required,
         disabled,
-        className: inputClassName,
+        className: controlClassName,
         ...rest,
         "aria-invalid": ariaInvalid,
         "aria-describedby": mergedDescribedBy,

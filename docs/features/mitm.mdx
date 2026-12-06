@@ -24,7 +24,7 @@ Before starting, close the IDE, test the target model directly through DurinDoor
 
 1. **Generate the certificate.** Start the server once; it creates the root CA if it does not exist.
 2. **Trust the certificate.** Click **Trust Cert**. This adds the root CA to the system keychain or certificate store, so it needs your sudo password (UAC on Windows).
-3. **Start the server.** It listens on port 443. If another process holds 443, the card names the owner and asks before stopping it.
+3. **Start the server.** It serves on port 443. On Windows it listens there directly. On Linux and macOS it listens unprivileged on port 8443, and a redirect set up with sudo forwards port 443 to it. If another process holds 443, the card names the owner and asks before stopping it.
 4. **Turn on DNS for a tool.** Each tool card adds that tool's hosts to the hosts file as `127.0.0.1`.
 5. **Map models.** On the tool card, pick a DurinDoor model for each model name the IDE sends.
 

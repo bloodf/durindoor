@@ -1,19 +1,42 @@
 # `src/shared/ui` — Durin DS
 
-This directory contains production UI primitives alongside Storybook previews.
-The components under `src/shared/ui/components/` are production primitives used
-by about 156 importers. The pages under `src/shared/ui/pages/` and the shell
-under `src/shared/ui/shell/` are Storybook previews; they are not the shipped
-dashboard pages or shell. The shipped shell is implemented by
-`src/shared/components/Sidebar.js` and `src/shared/components/Header.js`, which
-have their own Storybook stories.
+This directory holds the dashboard's production primitives alongside the
+Storybook previews that exercise them. The two are not interchangeable, so
+every path in the map below records whether the shipped app imports it.
+
+## What ships and what does not
+
+**Production.** The React primitives in `components/` are rendered by the
+dashboard: 186 non-story source files outside `src/shared/ui/` import them,
+and the adapters in `src/shared/components/` compose the primitives and
+renderers under `components/` so the older call sites keep working.
+`tokens.css` is imported by `src/app/layout.js`, so the `--dd-*` custom
+properties ship with the app. `editorTheme.js` and
+`login/durinDoorBackdrop.js` are imported by the translator workspace and by
+the shipped login view.
+
+`v5/` is mixed. The shipped slice is `v5/production/` — the `DURINDOOR_UI_V5`
+switch, its client hook and the token file the root layout imports — plus
+`v5/NativeSelect.jsx`, `v5/motion/MotionIcon.jsx`,
+`v5/login/GateScene.jsx`, `v5/providers/providers.css`,
+`v5/usage/UsageWidgetLayout.jsx` and the app-imported files under
+`v5/combos/` and `v5/dashboards/`. The rest of `v5/` is the Storybook review
+lane and the archived prototype; [v5/DESIGN.md](./v5/DESIGN.md) names each
+file and lane.
+
+**Preview.** The pages under `pages/` and the shell under `shell/` are
+Storybook previews. No production file imports either directory: the mocked
+pages and the preview shell exist to be rendered in Storybook, not to be the
+shipped dashboard. The shipped shell is implemented by
+`src/shared/components/Sidebar.js` and `src/shared/components/Header.js`,
+which have their own Storybook stories.
 
 ## Run the previews
 
 ```bash
 # From the repository root of your isolated worktree:
-npm install --no-audit --no-fund
-npm run storybook            # http://localhost:6006
+pnpm install --frozen-lockfile
+pnpm run storybook            # http://localhost:6006
 ```
 
 The Theme toolbar (sun/moon, top of the canvas) flips between
@@ -21,13 +44,17 @@ The Theme toolbar (sun/moon, top of the canvas) flips between
 
 ## Directory map
 
-| Path | Contents |
-| --- | --- |
-| `tokens.css` | Raw `--dd-*` custom properties + Tailwind v4 `@theme inline` mapping. Self-contained Tailwind root. |
-| `components/` | Production React primitives, each with matching `*.stories.jsx` files. |
-| `shell/` | Storybook preview shell, header and sidebar; these preview the UI and are not the shipped shell. |
-| `foundation/Palette.stories.jsx` | Token proof: swatches, shape/elevation, typography. |
-| `pages/<slug>/` | Mocked dashboard page previews; each has `<Slug>Page.jsx` and `<Slug>Page.stories.jsx`. |
+| Path | Status | Contents |
+| --- | --- | --- |
+| `tokens.css` | Production | Raw `--dd-*` custom properties + Tailwind v4 `@theme inline` mapping. Imported by `src/app/layout.js`. Self-contained Tailwind root. |
+| `components/` | Production | Production React primitives, each with matching `*.stories.jsx` files. |
+| `editorTheme.js` | Production | Translator workspace theme. |
+| `login/` | Production | `durinDoorBackdrop.js`, imported by the shipped login view. |
+| `v5/production/` | Production | The `DURINDOOR_UI_V5` switch, its client hook and the V5 token file the root layout imports. |
+| `v5/` | Mixed | The shipped V5 slice, the Storybook review lane and the archived prototype. [v5/DESIGN.md](./v5/DESIGN.md) names each file and lane. |
+| `shell/` | Preview | Storybook preview shell, header and sidebar; these preview the UI and are not the shipped shell. |
+| `foundation/` | Preview | Token proof: swatches, shape/elevation, typography. |
+| `pages/` | Preview | Mocked dashboard page previews, one directory per slug: `<Slug>Page.jsx` and `<Slug>Page.stories.jsx`. |
 
 ## Conventions
 
@@ -56,3 +83,5 @@ The Theme toolbar (sun/moon, top of the canvas) flips between
 
 - [internal/docs/design-system.mdx](../../../internal/docs/design-system.mdx)
   tokens, primitives, Storybook, and authoring rules
+- [v5/DESIGN.md](./v5/DESIGN.md) the V5 lanes: shipped slice, review lane and
+  archived prototype

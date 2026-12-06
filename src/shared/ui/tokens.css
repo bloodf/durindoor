@@ -64,6 +64,14 @@
   --dd-on-danger: #FFFFFF;
   --dd-backdrop: rgba(0, 0, 0, 0.6);
 
+  /* Status tints — the 10% wash of each status role over --dd-surface, baked
+     to an opaque colour. A `/10` alpha modifier resolves to an oklab() alpha
+     that contrast tooling cannot read; these tokens carry the same pixels. */
+  --dd-success-soft: #E7EDE9;
+  --dd-warning-soft: #F2EBE6;
+  --dd-danger-soft: #F3E8E8;
+  --dd-info-soft: #E8EBF5;
+
   /* Radii (theme-independent) */
   --dd-radius: 8px;
   --dd-radius-lg: 12px;
@@ -126,6 +134,12 @@
   --dd-on-danger: #FFFFFF;
   --dd-backdrop: rgba(0, 0, 0, 0.6);
 
+  /* Status tints — the same 10% wash over this theme's --dd-surface. */
+  --dd-success-soft: #252D23;
+  --dd-warning-soft: #312C1F;
+  --dd-danger-soft: #312522;
+  --dd-info-soft: #25292C;
+
   /* 2px solid focus perimeter; emerald changes every served surface by >=3:1. */
   --dd-focus-ring: #10E882;
   --dd-focus: 0 0 0 2px var(--dd-surface), 0 0 0 4px var(--dd-focus-ring);
@@ -173,12 +187,16 @@
 
   /* Status */
   --color-dd-success: var(--dd-success);
+  --color-dd-success-soft: var(--dd-success-soft);
   --color-dd-warning: var(--dd-warning);
+  --color-dd-warning-soft: var(--dd-warning-soft);
   --color-dd-danger: var(--dd-danger);
+  --color-dd-danger-soft: var(--dd-danger-soft);
   --color-dd-danger-hover: var(--dd-danger-hover);
   --color-dd-danger-action: var(--dd-danger-action);
   --color-dd-danger-action-hover: var(--dd-danger-action-hover);
   --color-dd-info: var(--dd-info);
+  --color-dd-info-soft: var(--dd-info-soft);
   --color-dd-on-danger: var(--dd-on-danger);
   --color-dd-backdrop: var(--dd-backdrop);
 

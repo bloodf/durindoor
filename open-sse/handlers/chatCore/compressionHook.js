@@ -18,7 +18,7 @@
 //   both. The offline eval (eval/runFidelityEval.js) flags "input-mutated".
 //   getEngine throws on unknown ids.
 //
-// Returns { body, headerValue }:
+// Returns { body, headerValue, stackStats }:
 //   - body: possibly-compressed body; original reference on disabled/no-op.
 //   - headerValue: string for the X-DurinDoor-Compression response header when at
 //     least one engine actually compressed (result.compressed === true) and the
@@ -26,6 +26,11 @@
 //       "<engineId>[,<engineId>...]|<overallSavingsPercent>%"
 //     overallSavingsPercent is computed from the stack INPUT vs final OUTPUT
 //     token estimate (NOT a sum of per-engine percentages), rounded to 2 dp.
+//   - stackStats: the stack's savings, or null when no step was credited:
+//       { engines, steps, tokensBefore, tokensAfter, tokensSaved, savingsPercent }
+//     `steps` holds one entry per credited engine with that step's own token
+//     savings, so the caller can report WHERE the stack saved. Additive:
+//     `body` and `headerValue` keep their existing contract.
 //
 // `deps` is an optional DI override used ONLY by tests/embedding hosts. When
 // present it substitutes the real functions; production uses the static imports.
@@ -82,6 +87,25 @@ function bodyFormat(body) {
 }
 
 /**
+ * Per-step savings of one credited stack step.
+ *
+ * The engine's own stats are the source of truth (originalTokens /
+ * compressedTokens); a step whose engine reports no stats falls back to the
+ * token estimate of its input/output bodies.
+ */
+function describeStackStep(engine, input, output, stats) {
+  const tokensBefore = Number.isFinite(stats?.originalTokens) ? stats.originalTokens : estimateCompressionTokens(input);
+  const tokensAfter = Number.isFinite(stats?.compressedTokens) ? stats.compressedTokens : estimateCompressionTokens(output);
+  return {
+    engine,
+    tokensBefore,
+    tokensAfter,
+    tokensSaved: Math.max(0, tokensBefore - tokensAfter),
+    savingsPercent: tokensBefore > 0 ? Math.round((tokensBefore - tokensAfter) / tokensBefore * 10000) / 100 : 0
+  };
+}
+
+/**
  * Run the compression engine loop.
  *
  * @param {object} body translatedBody (final provider shape)
@@ -98,10 +122,10 @@ function bodyFormat(body) {
  *        protectCachedPrefix: true (OpenRouter anthropic/* only) rolls back any
  *        step that rewrites the cached prefix (tools + messages through the last
  *        cache_control marker), so a prompt-cache hit is never invalidated.
- * @returns {Promise<{body: object, headerValue: string|null}>}
+ * @returns {Promise<{body: object, headerValue: string|null, stackStats: object|null}>}
  */
 export async function runCompressionSeam(body, deps, cfg = {}) {
-  const none = { body, headerValue: null };
+  const none = { body, headerValue: null, stackStats: null };
   if (!cfg?.enabled) return none; // disabled: never touch engines
 
   const isEngineAvailable = deps?.isEngineAvailable ?? realIsEngineAvailable;
@@ -165,6 +189,7 @@ export async function runCompressionSeam(body, deps, cfg = {}) {
   // ONLY this step and the loop continues.
   let working = body;
   const compressedEngineIds = [];
+  const stepStats = [];
   for (const id of engineIds) {
     const stepInput = working;
     try {
@@ -206,6 +231,9 @@ export async function runCompressionSeam(body, deps, cfg = {}) {
       // advertised, and the engine must not appear in the header list.
       if (res.compressed === true && stepOutSerialized !== JSON.stringify(stepInput)) {
         compressedEngineIds.push(id);
+        // The step's own savings: the hook knows them per engine, so it keeps
+        // them for the telemetry report (the header value stays unchanged).
+        stepStats.push(describeStackStep(id, stepInput, stepOutput, res.stats));
       }
     } catch (e) {
       cfg.log?.warn?.("COMPRESS", `engine ${id} failed, step rolled back: ${e?.message || e}`);
@@ -226,6 +254,16 @@ export async function runCompressionSeam(body, deps, cfg = {}) {
 
   return {
     body: working,
-    headerValue: `${compressedEngineIds.join(",")}|${savingsPercent}%`
+    headerValue: `${compressedEngineIds.join(",")}|${savingsPercent}%`,
+    // The stack's savings: credited steps, per-step savings and the overall
+    // token delta (the same estimate the header percent is derived from).
+    stackStats: {
+      engines: [...compressedEngineIds],
+      steps: stepStats,
+      tokensBefore: inputTokens,
+      tokensAfter: outputTokens,
+      tokensSaved: Math.max(0, inputTokens - outputTokens),
+      savingsPercent
+    }
   };
 }

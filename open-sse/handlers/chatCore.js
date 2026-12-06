@@ -87,6 +87,43 @@ FORMATS.CLAUDE]
 const COMPRESSION_HEADER = "X-DurinDoor-Compression";
 
 /**
+ * Compression-stack savings for the token-saver telemetry event.
+ *
+ * The compression seam reports the steps it credited and what each one saved
+ * (`stackStats`); `compressionStats` carries the stack's overall token delta and
+ * the seam's header value carries the credited engine ids plus the overall
+ * savings percent. Everything lands under the fresh `stack` key, so no
+ * pre-existing event field changes value or meaning.
+ *
+ * Returns null when no stack step ran — the event stays additive.
+ *
+ * @param {object|null} stackStats per-step savings from the compression seam
+ * @param {object|null} compressionStats overall stack token delta
+ * @param {string|null} headerValue seam header value ("<engineIds>|<percent>%")
+ * @returns {object|null}
+ */
+function buildStackSavings(stackStats, compressionStats, headerValue) {
+  const header = headerValue ? String(headerValue) : "";
+  const [headerEngines, headerPercent] = header.split("|");
+  const engines = Array.isArray(stackStats?.engines) && stackStats.engines.length
+    ? [...stackStats.engines]
+    : headerEngines ? headerEngines.split(",").map((id) => id.trim()).filter(Boolean) : [];
+  const steps = Array.isArray(stackStats?.steps) ? stackStats.steps : [];
+  if (!engines.length && !steps.length) return null;
+  const headerSavings = Number.parseFloat(headerPercent);
+  return {
+    engines,
+    steps,
+    tokensBefore: stackStats?.tokensBefore ?? compressionStats?.tokensBefore ?? 0,
+    tokensAfter: stackStats?.tokensAfter ?? compressionStats?.tokensAfter ?? 0,
+    tokensSaved: stackStats?.tokensSaved ?? compressionStats?.tokensSaved ?? 0,
+    savingsPercent: Number.isFinite(stackStats?.savingsPercent)
+      ? stackStats.savingsPercent
+      : (Number.isFinite(headerSavings) ? headerSavings : 0)
+  };
+}
+
+/**
  * Stamp the X-DurinDoor-Compression response header onto a handler result.
  *
  * chatCore's terminal handlers (forced-SSE→JSON, non-stream, stream) each build
@@ -831,7 +868,7 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
     translatedBody.tools = defaultClaudeToolType(translatedBody.tools);
   }
 
-  const { translatedBody: savedBody, xf, rtkStats, compressionHeaderValue, compressionStats, pxpipeSummary } = await applyRequestSavers({
+  const { translatedBody: savedBody, xf, rtkStats, compressionHeaderValue, compressionStats, compressionStackStats, pxpipeSummary } = await applyRequestSavers({
     translatedBody,
     provider,
     preTranslateRtk,
@@ -891,40 +928,46 @@ async function runChatCore({ routingPolicy, body, modelInfo, credentials: rawCre
       const hrAfter = headroomDiagnostics?.after?.bodyBytes || 0;
       const hrState = headroomStats ? "compressed" : headroomEnabled ? "skipped" : "disabled";
       const hrDiagnostic = hrState === "skipped" ? classifyHeadroomDiagnostic(headroomDiagnostics, headroomStats, headroomEnabled) : null;
-      onTokenSaverEvent(normalizeCompressionEvent({
-        stages: [
-          ...(headroomStats ? ["headroom"] : []),
-          ...(rtkStats?.hits?.length ? ["rtk"] : []),
-          ...(compressionHeaderValue?.split("|")[0].split(",") ?? []),
-          ...(xf.some((value) => value.startsWith("CAVEMAN-PROMPT:")) ? ["caveman-prompt"] : []),
-          ...(pxpipeSummary?.applied ? ["pxpipe"] : []),
-        ],
-        rtk: rtkStats ? {
-          requestsWithHits: rtkStats.hits?.length ? 1 : 0,
-          hits: rtkStats.hits?.length || 0,
-          bytesBefore: rtkStats.bytesBefore,
-          bytesAfter: rtkStats.bytesAfter,
-          bytesSaved: Math.max(0, (rtkStats.bytesBefore || 0) - (rtkStats.bytesAfter || 0))
-        } : null,
-        headroom: {
-          state: hrState,
-          tokensBefore: headroomStats?.tokens_before,
-          tokensAfter: headroomStats?.tokens_after,
-          tokensSaved: headroomStats?.tokens_saved,
-          bodyBytesBefore: hrBefore,
-          bodyBytesAfter: hrAfter,
-          phantomSavings: headroomStats ? isHeadroomPhantomSavings(headroomStats, headroomDiagnostics) : false,
-          diagnostic: hrDiagnostic
-        },
-        compression: compressionStats,
-        pxpipe: pxpipeSummary ? {
-          applied: pxpipeSummary.applied,
-          tokensBeforeEst: pxpipeSummary.tokensBeforeEst,
-          tokensAfterEst: pxpipeSummary.tokensAfterEst,
-          tokensSavedEst: pxpipeSummary.tokensSavedEst,
-          imageCount: pxpipeSummary.imageCount
-        } : null
-      }));
+      onTokenSaverEvent({
+        ...normalizeCompressionEvent({
+          stages: [
+            ...(headroomStats ? ["headroom"] : []),
+            ...(rtkStats?.hits?.length ? ["rtk"] : []),
+            ...(compressionHeaderValue?.split("|")[0].split(",") ?? []),
+            ...(xf.some((value) => value.startsWith("CAVEMAN-PROMPT:")) ? ["caveman-prompt"] : []),
+            ...(pxpipeSummary?.applied ? ["pxpipe"] : []),
+          ],
+          rtk: rtkStats ? {
+            requestsWithHits: rtkStats.hits?.length ? 1 : 0,
+            hits: rtkStats.hits?.length || 0,
+            bytesBefore: rtkStats.bytesBefore,
+            bytesAfter: rtkStats.bytesAfter,
+            bytesSaved: Math.max(0, (rtkStats.bytesBefore || 0) - (rtkStats.bytesAfter || 0))
+          } : null,
+          headroom: {
+            state: hrState,
+            tokensBefore: headroomStats?.tokens_before,
+            tokensAfter: headroomStats?.tokens_after,
+            tokensSaved: headroomStats?.tokens_saved,
+            bodyBytesBefore: hrBefore,
+            bodyBytesAfter: hrAfter,
+            phantomSavings: headroomStats ? isHeadroomPhantomSavings(headroomStats, headroomDiagnostics) : false,
+            diagnostic: hrDiagnostic
+          },
+          compression: compressionStats,
+          pxpipe: pxpipeSummary ? {
+            applied: pxpipeSummary.applied,
+            tokensBeforeEst: pxpipeSummary.tokensBeforeEst,
+            tokensAfterEst: pxpipeSummary.tokensAfterEst,
+            tokensSavedEst: pxpipeSummary.tokensSavedEst,
+            imageCount: pxpipeSummary.imageCount
+          } : null
+        }),
+        // Compression-stack savings (#2289): the credited stack steps and what
+        // each of them saved. A fresh key, so every field above keeps its
+        // value; null when no stack step ran.
+        stack: buildStackSavings(compressionStackStats, compressionStats, compressionHeaderValue)
+      });
     } catch {/* stats must not break requests */}
   }
 

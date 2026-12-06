@@ -12,18 +12,16 @@
  *
  * Security: `model`/`apiKey` must not contain `"` or newlines (TOML injection)
  * and `baseUrl` must be http(s); GET never returns the saved `api_key`.
+ *
+ * The config is edited as text: a TOML round-trip would drop the marker comment
+ * and any table this route does not own.
  */
 
-import { NextResponse } from "next/server";
-import { exec } from "child_process";
-import { promisify } from "util";
-import fs from "fs/promises";
-import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
-import path from "path";
-import os from "os";
 import { isString } from "../../../../shared/utils/typeChecks.js";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-const execAsync = promisify(exec);
+const descriptor = CLI_SETTINGS_DESCRIPTORS["grok-build"];
 
 const PROVIDER_NAME = "DurinDoor";
 const MODEL_SLOT = "9router";
@@ -39,40 +37,6 @@ const MODELS_SECTION_RE = /^\[models\][ \t]*\r?\n((?:(?!\[)[^\r\n]*\r?\n?)*)/m;
 
 // Marker written on Apply so Reset can restore the previous [models].default
 const PREV_DEFAULT_RE = /^# durindoor-prev-default = "([^"]*)"[ \t]*\r?\n?/m;
-
-const getGrokDir = () => process.env.GROK_HOME || path.join(os.homedir(), ".grok");
-const getGrokConfigPath = () => path.join(getGrokDir(), "config.toml");
-const getGrokBinPath = () => path.join(getGrokDir(), "bin", "grok");
-
-const checkGrokInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where grok" : "which grok";
-    await execAsync(command, { windowsHide: true });
-    return true;
-  } catch {
-    try {
-      await fs.access(getGrokBinPath());
-      return true;
-    } catch {
-      try {
-        await fs.access(getGrokConfigPath());
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-};
-
-const readConfigToml = async () => {
-  try {
-    return await fs.readFile(getGrokConfigPath(), "utf-8");
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
-  }
-};
 
 const getTomlField = (body, key) => {
   const m = body.match(new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*"([^"]*)"`, "m"));
@@ -126,7 +90,7 @@ const upsertModelSection = (toml, section) => {
 };
 
 const removeModelSection = (toml) =>
-toml.replace(MODEL_SECTION_RE, "").replace(/\n{3,}/g, "\n\n");
+  toml.replace(MODEL_SECTION_RE, "").replace(/\n{3,}/g, "\n\n");
 
 // Set or insert default = "..." inside existing [models], or create the section
 const setModelsDefault = (toml, value) => {
@@ -171,12 +135,6 @@ const clearModelsDefaultIfOurs = (toml) => {
   return next;
 };
 
-const hasRouterConfig = (modelCfg, defaultModel) => {
-  if (!modelCfg?.base_url) return false;
-  if (defaultModel !== MODEL_SLOT) return false;
-  return true;
-};
-
 // Reject values that could break out of (or mutate) their quoted TOML string:
 // quotes, backslashes (escape the closing quote / inject escapes), control chars.
 const isSafeTomlString = (value) => !/[\\"\x00-\x1F\x7F]/.test(value);
@@ -193,105 +151,73 @@ const normalizeBaseUrl = (baseUrl) => {
   return normalized.endsWith("/v1") ? normalized : `${normalized}/v1`;
 };
 
-export async function GET() {
-  try {
-    const installed = await checkGrokInstalled();
-    if (!installed) {
-      return NextResponse.json({
-        installed: false,
-        settings: null,
-        message: "Grok Build is not installed"
-      });
+const hasRouterConfig = (modelCfg, defaultModel) => {
+  if (!modelCfg?.base_url) return false;
+  if (defaultModel !== MODEL_SLOT) return false;
+  return true;
+};
+
+const route = createSettingsRoute({
+  ...descriptor,
+  requiresBaseUrl: false,
+  validate: (body) => {
+    const { baseUrl, apiKey, model } = body || {};
+    if (!baseUrl || !model) return { error: "baseUrl and model are required" };
+    if (!isString(baseUrl)) return { error: "baseUrl must be a string" };
+    if (!isString(model) || !isSafeTomlString(model)) {
+      return { error: "model contains characters unsafe for TOML" };
     }
+    if (apiKey != null && (!isString(apiKey) || !isSafeTomlString(apiKey))) {
+      return { error: "apiKey contains characters unsafe for TOML" };
+    }
+    if (!normalizeBaseUrl(baseUrl)) return { error: "baseUrl must be a valid http(s) URL" };
+    return null;
+  },
+  errorMessages: {
+    update: () => "Failed to update grok-build settings",
+    reset: () => "Failed to reset grok-build settings",
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Grok Build settings applied successfully!",
+    reset: `${PROVIDER_NAME} model slot removed from Grok Build`,
+    noConfig: "No config file to reset",
+  },
+  transformConfig: (config) => ({
+    model: parseModelSection(config ?? ""),
+    default: parseModelsDefault(config ?? ""),
+  }),
+  isConfigured: (raw) => {
+    const toml = raw ?? "";
+    return hasRouterConfig(parseModelSection(toml), parseModelsDefault(toml));
+  },
+  apply: (existing, { baseUrl, apiKey, model }) => {
+    const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
+    const existingKey = getExistingApiKey(existing);
+    const keyToWrite = apiKey?.trim() || existingKey || "sk_durindoor";
 
-    const toml = await readConfigToml();
-    const model = parseModelSection(toml);
-    const defaultModel = parseModelsDefault(toml);
+    let toml = rememberPrevDefault(existing);
+    toml = upsertModelSection(toml, buildModelSection(model, normalizedBaseUrl, keyToWrite));
+    toml = setModelsDefault(toml, MODEL_SLOT);
+    return toml;
+  },
+  reset: (existing) => {
+    let toml = removeModelSection(existing);
+    toml = clearModelsDefaultIfOurs(toml);
+    return toml;
+  },
+  postExtras: () => ({ modelSlot: MODEL_SLOT }),
+  deleteExtras: ({ path }) => ({ configPath: path }),
+});
 
-    return NextResponse.json({
-      installed: true,
-      settings: {
-        model,
-        default: defaultModel
-      },
-      has9Router: hasRouterConfig(model, defaultModel),
-      configPath: getGrokConfigPath()
-    });
-  } catch (error) {
-    console.log("Error checking grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to check grok-build settings" }, { status: 500 });
-  }
+export async function GET() {
+  return route.GET();
 }
 
 export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, model } = await request.json();
-    if (!baseUrl || !model) {
-      return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
-    }
-    if (!isString(baseUrl)) {
-      return NextResponse.json({ error: "baseUrl must be a string" }, { status: 400 });
-    }
-    if (!isString(model) || !isSafeTomlString(model)) {
-      return NextResponse.json({ error: "model contains characters unsafe for TOML" }, { status: 400 });
-    }
-    if (apiKey != null && (!isString(apiKey) || !isSafeTomlString(apiKey))) {
-      return NextResponse.json({ error: "apiKey contains characters unsafe for TOML" }, { status: 400 });
-    }
-    const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
-    if (!normalizedBaseUrl) {
-      return NextResponse.json({ error: "baseUrl must be a valid http(s) URL" }, { status: 400 });
-    }
-
-    const dir = getGrokDir();
-    await fs.mkdir(dir, { recursive: true });
-
-    let toml = await readConfigToml();
-    const existingKey = getExistingApiKey(toml);
-    const keyToWrite = apiKey?.trim() || existingKey || "sk_durindoor";
-
-    toml = rememberPrevDefault(toml);
-    toml = upsertModelSection(toml, buildModelSection(model, normalizedBaseUrl, keyToWrite));
-    toml = setModelsDefault(toml, MODEL_SLOT);
-
-    await writeConfigAtomic(getGrokConfigPath(), toml);
-
-    return NextResponse.json({
-      success: true,
-      message: "Grok Build settings applied successfully!",
-      configPath: getGrokConfigPath(),
-      modelSlot: MODEL_SLOT
-    });
-  } catch (error) {
-    console.log("Error updating grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to update grok-build settings" }, { status: 500 });
-  }
+  return route.POST(request);
 }
 
 export async function DELETE() {
-  try {
-    const configPath = getGrokConfigPath();
-    let toml = "";
-    try {
-      toml = await fs.readFile(configPath, "utf-8");
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
-      }
-      throw error;
-    }
-
-    toml = removeModelSection(toml);
-    toml = clearModelsDefaultIfOurs(toml);
-    await writeConfigAtomic(configPath, toml);
-
-    return NextResponse.json({
-      success: true,
-      message: `${PROVIDER_NAME} model slot removed from Grok Build`,
-      configPath
-    });
-  } catch (error) {
-    console.log("Error resetting grok-build settings:", error);
-    return NextResponse.json({ error: "Failed to reset grok-build settings" }, { status: 500 });
-  }
+  return route.DELETE();
 }

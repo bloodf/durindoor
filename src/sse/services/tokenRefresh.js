@@ -18,7 +18,6 @@ import {
   refreshIflowToken as _refreshIflowToken,
   refreshGitHubToken as _refreshGitHubToken,
   refreshCopilotToken as _refreshCopilotToken,
-  getAccessToken as _getAccessToken,
   refreshTokenByProvider as _refreshTokenByProvider,
   refreshKiroToken as _refreshKiroToken,
   getRefreshLeadMs as _getRefreshLeadMs } from
@@ -84,6 +83,28 @@ export const refreshRuntime = Object.freeze({
 });
 export const runtimeOptions = Object.freeze({ runtime: refreshRuntime });
 
+// ─── Token-refresh operations ───────────────────────────────────────────────
+//
+// This module is the app's single token-refresh boundary: one implementation
+// per operation, and every historical name for an operation is exported as
+// the same function object. A handler therefore cannot end up on a second,
+// subtly different refresh path by habit (durindoor#2313).
+//
+//   refreshCredentials  exchange the stored refresh token at the provider.
+//                       `refreshTokenByProvider` is the canonical name;
+//                       `getAccessToken` is the historical alias of it.
+//   refreshAndLock     exchange the refresh token under the rotation lock and
+//                       merge the result into the sending credential set.
+//                       `refreshProviderCredentials`.
+//   refreshAndPersist  exchange, then persist through the guarded writer.
+//                       `checkAndRefreshToken`.
+//   persistCredentials  persist an already-refreshed credential set.
+//                       `updateProviderCredentials`.
+//
+// The provider-scoped re-exports below are the one implementation of each
+// provider's own token exchange; they share this module's logger and runtime
+// binding, so no provider refresh can forget the app-owned callbacks.
+
 // ─── Re-exports wrapped with local logger ─────────────────────────────────────
 
 export const refreshAccessToken = (provider, refreshToken, credentials, proxyOptions = null) =>
@@ -113,11 +134,32 @@ _refreshCopilotToken(githubAccessToken, log, proxyOptions);
 export const refreshKiroToken = (refreshToken, providerSpecificData, proxyOptions = null) =>
 _refreshKiroToken(refreshToken, providerSpecificData, log, proxyOptions);
 
-export const getAccessToken = (provider, credentials, proxyOptions = null) =>
-_getAccessToken(provider, credentials, log, proxyOptions, runtimeOptions);
-
+// ─── Operation: exchange the stored refresh token at the provider ───────────
+//
+// The one implementation of the provider exchange at this boundary: the core
+// dispatch, driven with this module's local logger and its frozen runtime
+// binding.
+//
+// `refreshTokenByProvider` is the canonical name. `getAccessToken` is the
+// historical name for the same operation and is exported as the same function
+// object, so both names run the identical code path. The core keeps its own
+// `getAccessToken` for the core's own callers; this boundary always
+// dispatches by provider, which also serves the providers that publish only a
+// registry refresh URL (qoder and friends) instead of refusing them.
 export const refreshTokenByProvider = (provider, credentials, proxyOptions = null) =>
 _refreshTokenByProvider(provider, credentials, log, proxyOptions, runtimeOptions);
+
+export const getAccessToken = refreshTokenByProvider;
+
+// ─── Operation: exchange the refresh token under the rotation lock ──────────
+//
+// The canonical managed exchange: the core manager owns the rotation lock,
+// the cross-account serializer and the credential merge, so a handler
+// triggered exchange and the background scheduler's exchange are the same
+// operation. This is the implementation behind the proactive refresh path
+// below, so the managed exchange exists exactly once in this module.
+export const refreshProviderCredentials = (provider, credentials, proxyOptions = null) =>
+_refreshProviderCredentials(provider, credentials, log, proxyOptions, runtimeOptions);
 
 export const shouldRefreshCredentials = (provider, credentials) =>
 _shouldRefreshCredentials(provider, credentials);
@@ -442,8 +484,9 @@ export async function checkAndRefreshToken(provider, credentials, proxyOptions =
       // `runtimeOptions` is this adapter's authoritative callback binding: the
       // manager forwards it unchanged to core, so the Antigravity lease, Codex
       // claim and xAI exchange callbacks are reachable on the proactive path.
+      // The managed exchange is this module's one implementation of it.
       const newCreds = await observeRefreshLane(onLaneAcquired, () =>
-      _refreshProviderCredentials(provider, creds, log, effectiveProxyOptions, runtimeOptions));
+      refreshProviderCredentials(provider, creds, effectiveProxyOptions));
 
       // Background force-refresh used to drop unrecoverable results silently,
       // leaving the row "active" after refresh_token_reused / invalid_grant

@@ -22,3 +22,17 @@ Scoped ESLint could not initialize: `Cannot find module 'next/dist/compiled/babe
 ## Remaining acceptance
 
 Real Chromium, keyboard/focus, responsive checks and Storybook registration remain required in the project-end batch. They were not run and visual acceptance is not claimed. Full suite, build, server, browser, Docker, inventory and story edits are outside this unit.
+
+## Storybook inventory reconciliation
+
+Reconciled after both story source commits: `9d5347f72` (edit-modal Azure workflow) and `fa588366a` (add-key modal Azure pool plays). This is generated inventory evidence only. It is not unit, browser or runtime acceptance.
+
+- `node scripts/gen-v5-stories.mjs` regenerated 209 source-backed review surfaces with 1242 scenarios. `--check` passed. Only the three declared generated outputs changed: `src/shared/ui/v5/review-manifest.js`, `src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx`, `src-shared-components-editconnectionmodal.stories.jsx`.
+- `pnpm run storybook:build` exited 0.
+- `scripts/sync-storybook-inventory.mjs --write` and `--check` passed: pendingRows 509, retainedApprovedRows 174, pendingReferences 1533, runtimeStatus pending. `scripts/check-storybook-coverage.mjs --mode inventory` passed; no coverage is claimed.
+- Added reference story IDs (20; scenario IDs unchanged at 1047):
+  - `v5-review-pages-providers-addapikeymodal--azure-fixed-to-pool-save`, `--azure-invalid-empty-pool-draft`, `--azure-pending-save-rejected-retry`
+  - `v5-review-workflows-shared-config-editconnectionmodal--azure-saved-pool-reopen`, `--azure-fixed-save-clears-stale-pool`, `--azure-empty-draft-blocks-save`, `--azure-save-pending`, `--azure-save-failure-retries`, `--azure-keyboard-edit`, `--azure-fields-absent-for-other-provider`
+  - the matching `production-providers-addapikeymodal--*` and `production-shared-config-editconnectionmodal--*` IDs for the same ten scenarios.
+- Preservation: no prior story ID, scenario ID or required scenario ID was removed. Reference story IDs went 1525 to 1545. The brief's 33504 qualified-key figure could not be reproduced from `tests/e2e/storybook-surfaces.json`. Scenario plus axes keys and reference story IDs went 2836 to 2856 with 0 removed. The expected 12-profile case increase was not observed as such; the measured increase is the 20 story IDs above.
+- Remaining owed: real Chromium phone and desktop renders, keyboard/focus traversal, and error-state browser checks for the Azure add and edit flows. None were run.

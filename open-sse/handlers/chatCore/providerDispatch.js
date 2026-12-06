@@ -165,6 +165,31 @@ export async function dispatchProviderRequest({
     if (Number.isSafeInteger(allocated) && allocated > 0) latestProviderAttemptStartedAt = allocated;
     return latestProviderAttemptStartedAt;
   };
+  /**
+   * Execute the provider attempt. This is the ONLY `executor.execute()` call
+   * site of the chat-core stage: the initial attempt, the credential-refresh
+   * retry and the in-stream error retries all run through it, so every
+   * attempt carries the same request bindings.
+   *
+   * Two bindings are load-bearing for provider session affinity and MUST stay
+   * on this call:
+   *
+   * - `providerSessionId: sessionSeed` — the fork-resolved session identity of
+   *   the conversation. Providers that key their upstream session on it (the
+   *   OpenCode Go `x-opencode-session` header, upstream #3800) translate it
+   *   into an opaque, Agent-scoped id.
+   * - `clientTool` — the detected downstream Agent. It namespaces that
+   *   translation so two Agents reusing the same raw conversation id never
+   *   share an upstream session.
+   *
+   * Dropping either binding silently breaks provider session affinity while
+   * every request still succeeds, so the forwarding is covered by
+   * `tests/unit/opencode-go-session.test.js`.
+   *
+   * @param {{ canChangeAccount?: boolean }} [options] - Whether a failure may
+   *   move to another account/connection.
+   * @returns {Promise<object>} The validated executor result.
+   */
   const executeProvider = async ({ canChangeAccount = true } = {}) => {
     if (providerSignal?.aborted) throw requestAbortError(providerSignal.reason);
     const initialAttempt = beginProviderAttempt();

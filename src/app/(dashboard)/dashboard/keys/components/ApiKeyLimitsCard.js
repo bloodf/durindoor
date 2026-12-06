@@ -78,8 +78,17 @@ const readLimits = (url) => api.get(url, READ_OPTIONS).then(
   },
 );
 
-/** Keys-page card: each key's configured limits, used and remaining. */
-export default function ApiKeyLimitsCard() {
+/**
+ * Keys-page card: each key's configured limits, used and remaining.
+ *
+ * `revision` is an optional re-read signal from the page that owns the key
+ * list. The card keeps its own key list and otherwise only refreshes on its
+ * own poll, so a key revoked on the page stayed listed here until that poll
+ * fired. Bumping `revision` re-runs the same paired read immediately; the card
+ * still renders whatever the backend returns, so a revoke the server did not
+ * apply keeps showing the key.
+ */
+export default function ApiKeyLimitsCard({ revision = 0 }) {
   const [keys, setKeys] = useState(null);
   const [usage, setUsage] = useState({});
   const [isLoading, setIsLoading] = useState(true);
@@ -112,7 +121,7 @@ export default function ApiKeyLimitsCard() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [retryNonce, uiV5]);
+  }, [retryNonce, uiV5, revision]);
 
   if (!keys || keys.length === 0) {
     if (uiV5 && isLoading) return <Card padding={false}><CardContent role="status" className="text-sm text-dd-muted">Loading API key limits…</CardContent></Card>;
@@ -166,3 +175,9 @@ export default function ApiKeyLimitsCard() {
     </Card>
   );
 }
+
+ApiKeyLimitsCard.propTypes = {
+  // Optional: callers that do not own a key list (the usage page, Storybook)
+  // render the card without it and keep the poll-only refresh.
+  revision: PropTypes.number,
+};

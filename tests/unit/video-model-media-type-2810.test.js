@@ -4,7 +4,23 @@ vi.mock("@/sse/services/admission.js", () => ({ admit: async () => ({ settings: 
 vi.mock("@/sse/services/apiKeyPolicy.js", () => ({ enforceApiKeyModelPolicy: m.policy, recordAcceptedJobUsage: vi.fn(), recordApiKeyUsage: vi.fn(), recordApiKeyUsageForResponse: vi.fn() }));
 vi.mock("@/sse/services/auth.js", () => ({ getProviderCredentialsWithQuotaPreflight: m.credentials, markAccountUnavailable: vi.fn(), clearAccountError: vi.fn() }));
 vi.mock("@/sse/services/model.js", () => ({ getModelInfo: async (id) => ({ provider: "xai", model: id.split("/").at(-1) }) }));
-vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: async (_p, c) => c, updateProviderCredentials: vi.fn() }));
+// The app token-refresh adapter keeps its real public surface. `video.js` reads
+// the frozen `refreshRuntime` binding when it dispatches and passes it to the
+// core as the app-owned refresh callback boundary; a factory mock that
+// returned only the two call sites dropped that export, so the dispatch path
+// threw `No "refreshRuntime" export is defined on the ... mock` and every
+// request that reached the provider answered 500 instead of 200. The partial
+// mock below preserves every real export (TOKEN_EXPIRY_BUFFER_MS,
+// refreshRuntime, runtimeOptions, ...) and stubs only the two entrypoints this
+// suite must not execute: the proactive provider refresh, which would reach
+// the network, and the durable credential write, which would touch localDb.
+// The real adapter is import-side-effect free — its app callbacks load lazily
+// on first use — so loading it here performs no credential or network access.
+vi.mock("@/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkAndRefreshToken: async (_p, c) => c,
+  updateProviderCredentials: vi.fn(),
+}));
 vi.mock("@/lib/localDb", () => ({ getSettings: async () => ({}), getApiKeyByKey: vi.fn(), getProviderConnectionById: vi.fn(), getApiKeyProviderConnectionIds: async () => [] }));
 vi.mock("@/lib/db/repos/usageRepo.js", () => ({ retractAcceptedUsage: vi.fn(), getBillingEpoch: async () => null }));
 vi.mock("@/lib/db/repos/mediaJobsRepo.js", () => ({ createMediaJob: vi.fn(), getMediaJob: vi.fn(), finishMediaJob: vi.fn() }));

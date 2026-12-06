@@ -306,7 +306,10 @@ export default function Dashboard({
   return (
     <>
       <div className="v5-dashboard-toolbar">
-        <div className="v5-segmented" aria-label="Usage period">
+        {/* Same repair as the connection form segment: role="group" gives the
+            container a named role that permits aria-label, so the period label
+            stays while the aria-pressed toggles keep working. */}
+        <div className="v5-segmented" role="group" aria-label="Usage period">
           {[
             ["24h", "24 hours"],
             ["7d", "7 days"],

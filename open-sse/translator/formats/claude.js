@@ -17,12 +17,12 @@ import { adjustMaxTokens } from "./maxTokens.js";
 import { applyCloaking } from "../../utils/claudeCloaking.js";
 import { resolveSessionId } from "../../utils/sessionManager.js";
 import { isValidClaudeSignature } from "../../utils/claudeSignature.js";
-import { PROVIDERS } from "../../providers/index.js";
 import { isClaudeModel } from "../../providers/models/helpers.js";
 import { isLegacyHaikuModel } from "../../providers/capabilities.js";
 import { resolveClaudeCacheTtl } from "../../config/runtimeConfig.js";
 import { isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { applyAssistantPrefillPolicy } from "../concerns/assistantPrefillPolicy.js";
+import { getClaudeProviderQuirks } from "../concerns/claudeProviderQuirks.js";
 import { flattenRootCombinators, toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
 import {
   CACHE_CONTROL_5M,
@@ -239,7 +239,7 @@ export function normalizeClaudePassthrough(body, model = "", provider = "claude"
   // Claude-format providers running other models (decolua/9router#5129).
   const dropsClaudeThinking = Boolean(model) && !isClaudeModel(model) &&
   provider !== "ollama" && provider !== "ollama-local" &&
-  !PROVIDERS[provider]?.quirks?.preserveNativeClaudeThinking;
+  !getClaudeProviderQuirks(provider).preserveNativeClaudeThinking;
   const thinkingEnabled = body.thinking?.type === "enabled";
   const removedServerToolIds = new Set();
   const emptiedByServerToolFilter = new Set();
@@ -358,14 +358,15 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
       if (!body.system.length) delete body.system;
     }
   }
-  const dropsClaudeCacheControl = PROVIDERS[provider]?.quirks?.dropClaudeCacheControl ||
+  const providerQuirks = getClaudeProviderQuirks(provider);
+  const dropsClaudeCacheControl = providerQuirks.dropClaudeCacheControl ||
   provider === "ollama" ||
   provider === "ollama-local";
   const allowCacheControl = !dropsClaudeCacheControl;
   // Most MiniMax Claude-compatible models reject Anthropic output_config, but
   // M3.1 accepts its native effort and JSON schema format.
-  const preserveOutputConfig = PROVIDERS[provider]?.quirks?.preserveOutputConfigModels?.includes(body.model);
-  if (PROVIDERS[provider]?.quirks?.dropOutputConfig && !preserveOutputConfig) {
+  const preserveOutputConfig = providerQuirks.preserveOutputConfigModels?.includes(body.model);
+  if (providerQuirks.dropOutputConfig && !preserveOutputConfig) {
     delete body.output_config;
   }
 
@@ -523,7 +524,7 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
   // compatible routes. This includes server tools and client toolsets; gateway
   // only forwards them, never executes their calls.
   if (body.tools && Array.isArray(body.tools)) {
-    const supportedToolTypes = PROVIDERS[provider]?.quirks?.claudeSupportedToolTypes;
+    const supportedToolTypes = providerQuirks.claudeSupportedToolTypes;
     const hasToolTypeWhitelist = Array.isArray(supportedToolTypes);
     const nativeClaudeRoute = provider === "claude" || provider === "anthropic" || provider?.startsWith("anthropic-compatible");
     if (!nativeClaudeRoute) {

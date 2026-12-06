@@ -135,8 +135,10 @@ export default function DataTable({
           }
         />
       ) : (
+        /** Named region: a role-less div cannot carry aria-label without tripping aria-prohibited-attr. */
         <div
           className="v5-table-scroll"
+          role="region"
           tabIndex={0}
           aria-label="Scrollable results"
         >

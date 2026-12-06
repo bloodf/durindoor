@@ -42,6 +42,47 @@ function parseThinkingSuffix(model) {
   return { cleanModel: model, override: null };
 }
 
+/**
+ * Gemini 4 native thinking tiers (OmniRoute PR #21280, parity row C093, upstream
+ * commit 3a9330c381564ca07a163e34c40c25921c0fb250).
+ *
+ * A `gemini-4-<family>-<tier>` id carries its own tier; a bare `gemini-4-<family>`
+ * id carries that family's default level. Upstream defaults bare Carbon to
+ * `medium`; DurinDoor keeps Carbon on `high` (owner decision — the preserved
+ * difference in `tests/unit/antigravity-current-source-parity.test.js` and
+ * `internal/docs/port-reports/review-omni-21280-gemini-tiers.md`). Argon has no
+ * bare default: upstream keeps Argon's output-cap-aware legacy fallback.
+ */
+const GEMINI_4_TIERS = {
+  argon: { levels: ["low", "medium", "high"], defaultLevel: null },
+  carbon: { levels: ["low", "medium", "high"], defaultLevel: "high" },
+  hydrogen: { levels: ["low", "medium", "high", "xhigh"], defaultLevel: "high" },
+  neon: { levels: ["low", "medium", "high", "xhigh"], defaultLevel: "high" },
+};
+
+const GEMINI_4_TIER_ID = /^gemini-4-(argon|carbon|hydrogen|neon)(?:-(low|medium|high|xhigh))?$/;
+
+/**
+ * Parse a Gemini 4 model id into its family, its fixed tier and the default
+ * level that a bare family id carries.
+ *
+ * A variant that is not a known tier (`gemini-4-hydrogen-sonar`) never inherits
+ * its family's default, exactly as upstream keeps it out of the tier table.
+ *
+ * @param {unknown} model
+ * @returns {{ family: string, tier: string | null, levels: string[], defaultLevel: string | null } | null}
+ */
+export function parseGemini4FixedTier(model) {
+  if (!isString(model)) return null;
+  const id = model.slice(model.lastIndexOf("/") + 1).trim().toLowerCase();
+  // Upstream reads a bare `gemini-4` as Argon.
+  const match = GEMINI_4_TIER_ID.exec(id === "gemini-4" ? "gemini-4-argon" : id);
+  if (!match) return null;
+  const family = GEMINI_4_TIERS[match[1]];
+  const tier = match[2] && family.levels.includes(match[2]) ? match[2] : null;
+  return { family: match[1], tier, levels: family.levels, defaultLevel: tier || family.defaultLevel };
+}
+
 /** Whether the service-tier control applies to this provider.
  * Without a provider context the historical behavior is kept: the suffix is a
  * tier control. With a provider, only providers whose upstream accepts the

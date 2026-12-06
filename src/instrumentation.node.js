@@ -48,7 +48,7 @@ export async function ensureHeadroomProxy() {
 }
 
 /**
- * Node.js-only boot work: rename the process, revive the Headroom proxy and
+ * Node.js-only boot work: revive the Headroom proxy and
  * start the background schedulers.
  * Only ever called from the guarded block in instrumentation.js.
  */
@@ -63,11 +63,6 @@ export function bootstrapNodejsRuntime() {
       run: ({ bootstrapRuntime }) => bootstrapRuntime(),
     },
   ];
-
-  // Rename process to distinguish 9router from generic next-server
-  if (process.title.startsWith("next-server")) {
-    process.title = process.title.replace("next-server", "9router");
-  }
 
   // The process-global recorder is idempotent across repeated boot calls and
   // module reloads. Its unref'd timer does not hold the process open at exit.

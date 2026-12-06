@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleComboChat } from "../../open-sse/services/combo.js";
+import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
+import * as tokenRefresh from "../../src/sse/services/tokenRefresh.js";
 
 vi.mock("open-sse/index.js", () => ({}), { virtual: true });
 const chatMocks = vi.hoisted(() => ({
@@ -24,7 +26,22 @@ vi.mock("../../src/sse/services/auth.js", () => ({
   isProviderConnectionModelLocked: vi.fn(() => false), providerAllowsPublicNoAuthFallback: vi.fn(() => false),
 }));
 vi.mock("../../open-sse/handlers/chatCore.js", () => ({ handleChatCore: chatMocks.handleChatCore }));
-vi.mock("../../src/sse/services/tokenRefresh.js", () => ({ updateProviderCredentials: vi.fn() }));
+// The app token-refresh adapter keeps its real public surface. The chat-core
+// runtime binding (src/sse/services/chatCoreRuntime.js) reads `refreshRuntime`
+// at module scope, so a one-export stub broke collection with
+// `No "refreshRuntime" export is defined on the ... mock` and every cooldown
+// timing case in this file failed before it could assert anything. The partial
+// mock below preserves every real export (the frozen `refreshRuntime`,
+// `runtimeOptions`, `TOKEN_EXPIRY_BUFFER_MS`, ...) and stubs only the durable
+// credential write this suite must not perform, because it would touch
+// localDb. The real adapter is import-side-effect free — its app callbacks
+// load lazily on first use — so loading it here performs no credential or
+// network access, and the app-owned Codex claim, xAI exchange and Antigravity
+// lease callbacks stay bound and offline.
+vi.mock("../../src/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  updateProviderCredentials: vi.fn(),
+}));
 vi.mock("@/shared/services/providerCredentials", () => ({ refreshAndUpdateCredentials: vi.fn() }));
 vi.mock("../../open-sse/services/projectId.js", () => ({ getProjectIdForConnection: vi.fn() }));
 vi.mock("../../src/sse/services/apiKeyPolicy.js", () => ({ enforceApiKeyModelPolicy: vi.fn(async () => null) }));
@@ -134,5 +151,31 @@ describe("cooldown retry timing", () => {
       expect(response.status).toBe(429);
       expect(response.headers.get("retry-after")).toBe("60");
     } finally { vi.restoreAllMocks(); }
+  });
+});
+
+// Regression guard for the mock seam above: the chat-core runtime binding must
+// hold the token-refresh adapter's own frozen runtime object. A narrowed
+// stub (missing `refreshRuntime`) breaks module collection and silently
+// removes every cooldown timing case in this file, so the identity, the
+// frozen shape and the three app-owned callback ports are pinned here.
+describe("token-refresh runtime binding", () => {
+  it("keeps the adapter's frozen refresh runtime in the chat-core runtime", () => {
+    expect(chatCoreRuntime.refreshRuntime).toBe(tokenRefresh.refreshRuntime);
+    expect(Object.isFrozen(chatCoreRuntime.refreshRuntime)).toBe(true);
+    // The app-owned Codex claim, xAI exchange and Antigravity lease ports
+    // stay bound, so the dispatch executor-refresh fallback still reaches
+    // them instead of failing closed.
+    expect(Object.keys(chatCoreRuntime.refreshRuntime).sort()).toEqual([
+      "claimCodexRefreshAttempt",
+      "exchangeAntigravityRefresh",
+      "refreshXaiAccessToken",
+    ]);
+    for (const callback of Object.values(chatCoreRuntime.refreshRuntime)) {
+      expect(typeof callback).toBe("function");
+    }
+    // The rest of the adapter's public surface stays real too, so the
+    // shared runtime options keep their real values.
+    expect(tokenRefresh.runtimeOptions.runtime).toBe(tokenRefresh.refreshRuntime);
   });
 });

@@ -47,7 +47,14 @@ export default function AzureDeploymentPoolFields({ value, onChange, disabled = 
     <div className="flex flex-col gap-3">
       <Input label="Azure Endpoint" value={value.azureEndpoint} onChange={(e) => update({ azureEndpoint: e.target.value })} placeholder="https://your-resource.openai.azure.com" />
       <Field label="Deployment mode">
-        <V5NativeSelect aria-label="Deployment mode" value={pooled ? "pool" : "fixed"} onChange={(e) => update({ deploymentMode: e.target.value })}>
+        {/* The default shell renders a native select element, and the adapter forwards
+            className to it. Without the shared control height it fell back to
+            the user-agent box (18px) instead of the 44px every DS control uses,
+            so it missed the interactive target floor. `min-h-11` is the sizing
+            token the DS Input and Select declare; `w-full` is their width token.
+            Both are sizing only, so the V5 shell keeps its own border and
+            background declarations untouched. */}
+        <V5NativeSelect className="min-h-11 w-full" aria-label="Deployment mode" value={pooled ? "pool" : "fixed"} onChange={(e) => update({ deploymentMode: e.target.value })}>
           <option value="fixed">Fixed deployment</option><option value="pool">Deployment pool</option>
         </V5NativeSelect>
       </Field>

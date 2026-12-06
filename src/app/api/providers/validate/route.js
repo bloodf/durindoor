@@ -37,6 +37,7 @@ import { ANTHROPIC_VALIDATION_MODEL } from "@/shared/constants/anthropicValidati
 import { isByteplusKeyAccepted } from "@/lib/providers/byteplusKeyProbe.js";
 import { renderHourAuthorization } from "open-sse/services/renderhour/media.js";
 import { adobeFireflyCredentialFields, createAdobeTokenCache, resolveAdobeFireflyAuth } from "open-sse/services/adobeFireflyApi/auth.js";
+import { exchangeGigaChatApiKey } from "@/lib/providers/gigachatToken.js";
 
 const CLIENT_VALIDATION_ERROR = "URL validation failed";
 
@@ -189,24 +190,6 @@ async function probeMediaProvider(provider, apiKey, signal) {
   } catch {
     return { valid: false, unavailable: true, error: "Credential check unavailable - try again later" };
   }
-}
-
-async function exchangeGigaChatApiKey(apiKey) {
-  const cfg = PROVIDERS.gigachat;
-  const res = await fetchValidationProbe(cfg.tokenUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-      Authorization: `Basic ${apiKey}`,
-      RqUID: crypto.randomUUID()
-    },
-    body: new URLSearchParams({ scope: cfg.tokenScope || "GIGACHAT_API_PERS" }),
-  });
-
-  if (!res.ok) return null;
-  const token = await res.json().catch(() => null);
-  return token?.access_token || null;
 }
 
 /**
@@ -571,7 +554,7 @@ async function validateProviderKey(request) {
       }
 
       if (provider === "gigachat") {
-        const accessToken = await exchangeGigaChatApiKey(apiKey);
+        const accessToken = await exchangeGigaChatApiKey(apiKey, (url, opts) => fetchValidationProbe(url, opts));
         if (!accessToken) {
           return NextResponse.json({ valid: false, error: "Invalid API key" });
         }

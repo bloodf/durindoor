@@ -131,9 +131,28 @@ function replayTurn(callId) {
 }
 
 describe("thought-signature persistence boundary (#2314)", () => {
-  it("keeps the shared store free of app database imports; the app adapter owns them", () => {
-    expect(importsOf("open-sse/services/thoughtSignatureStore.js")).toEqual(["../../src/shared/utils/typeChecks.js"]);
+  it("keeps the shared store free of app database imports; the app adapter owns them", async () => {
+    // The type predicates were relocated into the shared runtime layer, so the
+    // pure implementation now lives in open-sse and
+    // `src/shared/utils/typeChecks.js` is only the app compatibility re-export.
+    // The store imports the canonical pure module directly, which keeps it
+    // app-independent. Pin that exact path: the DB boundary below must stay
+    // about the app database, not about a particular helper location.
+    expect(importsOf("open-sse/services/thoughtSignatureStore.js")).toEqual(["../utils/typeChecks.js"]);
     expect(rawSource("open-sse/services/thoughtSignatureStore.js")).not.toMatch(/src\/lib|@\/lib|makeKv|driver\.js/);
+    // The one module the store may import is itself pure: it imports nothing and
+    // reaches no app database, so it cannot smuggle the driver in transitively.
+    expect(importsOf("open-sse/utils/typeChecks.js")).toEqual([]);
+    expect(rawSource("open-sse/utils/typeChecks.js")).not.toMatch(/src\/lib|@\/lib|makeKv|driver\.js|require\(/);
+    // The app surface is a bare re-export of that same module, and the relocated
+    // import resolves to the identical bindings, so it cannot diverge.
+    expect(importsOf("src/shared/utils/typeChecks.js")).toEqual([]);
+    expect(rawSource("src/shared/utils/typeChecks.js")).toMatch(/^export \* from "\.\.\/\.\.\/\.\.\/open-sse\/utils\/typeChecks\.js";$/m);
+    const canonical = await import("../../open-sse/utils/typeChecks.js");
+    const appSurface = await import("../../src/shared/utils/typeChecks.js");
+    for (const name of ["isString", "isFunction", "isRecord"]) {
+      expect(appSurface[name]).toBe(canonical[name]);
+    }
     expect(importsOf("src/sse/services/thoughtSignaturePersistence.js")).toEqual(expect.arrayContaining([
       "@/lib/db/driver.js", "@/lib/db/helpers/jsonCol.js", "@/lib/db/helpers/kvStore.js",
     ]));

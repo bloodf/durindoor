@@ -1,10 +1,11 @@
-// Agnes native image and video adapters, staged and unregistered (#2034).
+// Agnes native image and video adapters, registered on the public image and
+// video dispatch (#2034).
 // Closed mocks only: every request is answered below, an unexpected request
 // fails the test, and every key is synthetic. Wire shapes follow OmniRoute
 // c71f0065 (imageGeneration.ts buildAgnesImageRequestBody, videoGeneration/job.ts
 // Agnes presets, tests/unit/agnes-provider.test.ts). Passing here says nothing
 // about the live service.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as staged from "../../open-sse/services/providerParity/native-agnes-video-image/index.js";
@@ -18,8 +19,8 @@ import {
   createAgnesImageAdapter,
   createAgnesVideoAdapter,
 } from "../../open-sse/services/providerParity/native-agnes-video-image/index.js";
-import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
-import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import { getImageAdapter, IMAGE_ADAPTERS } from "../../open-sse/handlers/imageProviders/index.js";
+import { getVideoGenerationAdapter, VIDEO_GENERATION_ADAPTERS } from "../../open-sse/handlers/videoProviders/index.js";
 import agnesRegistry from "../../open-sse/providers/registry/agnes.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -35,6 +36,8 @@ const IMAGE_OUT = "https://platform-outputs.agnes-ai.space/image.png";
 const B64 = "aGVsbG8gYWduZXM=";
 const REGISTRATION = JSON.parse(readFileSync(new URL(
   "../../open-sse/services/providerParity/native-agnes-video-image/registration.json", import.meta.url), "utf8"));
+// The repo-relative helper the manifest's own paths are checked against.
+const repoFile = (file) => new URL(`../../${file}`, import.meta.url);
 
 const json = (value, status = 200, headers = {}) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
@@ -44,14 +47,16 @@ const transportError = (code) => Object.assign(new TypeError("fetch failed"), { 
 const originalFetch = global.fetch;
 let calls;
 let clock;
+let fetchMock;
 
 function serve(...steps) {
-  global.fetch = vi.fn(async (url, init) => {
+  fetchMock = vi.fn(async (url, init) => {
     calls.push({ url: String(url), init, body: init?.body ? JSON.parse(init.body) : undefined });
     const step = steps.shift();
     if (!step) throw new Error(`Unexpected request: ${url}`);
     return isFunction(step) ? step(String(url), init) : step;
   });
+  global.fetch = fetchMock;
 }
 
 const polling = () => ({
@@ -86,19 +91,68 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Staging-only negatives. Registration replaces this block with positive
-// registry identity checks; every other block works staged or registered.
-describe("staging state (isolated)", () => {
-  it("stays unregistered and leaves the existing agnes chat entry unchanged", () => {
+// The registration manifest of this parity bundle records the accepted public
+// adapter: the image and video adapters are wired into the public dispatch and
+// the provider catalog. These are the positive registry identity checks that
+// replace the old staging block, and they hold only while the adapters really
+// are registered. Every other block checks the wire contract and holds
+// registered or not.
+describe("registered state", () => {
+  it("the public image and video dispatch resolve this bundle's adapters", () => {
+    expect(Object.keys(IMAGE_ADAPTERS)).toContain("agnes");
+    expect(Object.keys(VIDEO_GENERATION_ADAPTERS)).toContain("agnes");
     expect(getImageAdapter("agnes")).toBe(agnesImageAdapter);
     expect(getVideoGenerationAdapter("agnes")).toBe(agnesVideoAdapter);
+  });
+
+  it("the provider catalog advertises the image and video kinds and keeps the agnes chat entry", () => {
     expect(agnesRegistry.serviceKinds).toEqual(["llm", "image", "video"]);
     expect(agnesRegistry.authType).toBe("apikey");
     expect(agnesRegistry.transport.baseUrl).toBe(`${ORIGIN}/v1/chat/completions`);
+    // The chat rows keep their own catalog; the media rows are typed.
+    expect(agnesRegistry.models.filter((row) => !row.kind).map((row) => row.id))
+      .toEqual(["agnes-2.0-flash", "agnes-2.5-flash", "agnes-3.0-flash", "agnes-3.0-pro"]);
+    const imageRows = agnesRegistry.models.filter((row) => row.kind === "image");
+    expect(imageRows.map((row) => row.id)).toEqual(AGNES_IMAGE_MODELS.map((model) => model.id));
+    expect(imageRows.map((row) => row.name)).toEqual(AGNES_IMAGE_MODELS.map((model) => model.name));
+    const videoRows = agnesRegistry.models.filter((row) => row.kind === "video");
+    expect(videoRows.map((row) => row.id)).toEqual(AGNES_VIDEO_MODELS.map((model) => model.id));
+    expect(videoRows.map((row) => row.name)).toEqual(AGNES_VIDEO_MODELS.map((model) => model.name));
+  });
+
+  it("the manifest aliases are the catalog aliases and every one of them dispatches", () => {
+    // The registry answers to its id, its alias and any extra aliases; the
+    // manifest declares exactly that set.
+    const registryAliases = [agnesRegistry.id, agnesRegistry.alias, ...(agnesRegistry.aliases ?? [])];
+    expect(new Set(REGISTRATION.provider.aliases)).toEqual(new Set(registryAliases));
+    for (const alias of REGISTRATION.provider.aliases) {
+      expect(getImageAdapter(alias)).toBe(agnesImageAdapter);
+      expect(getVideoGenerationAdapter(alias)).toBe(agnesVideoAdapter);
+    }
+  });
+
+  it("no passthrough media config is registered for agnes", () => {
+    // The native adapter is the only media path: no /v1/images/edits
+    // passthrough and no async /v1/videos job proxy.
+    expect(agnesRegistry.imageConfig).toBeUndefined();
+    expect(agnesRegistry.videoConfig).toBeUndefined();
+  });
+
+  it("the identity the pinned source does not carry stays unregistered", () => {
+    // agnes-cn has no image or video entry in the source.
+    expect(REGISTRATION.provider.notAdded["agnes-cn"]).toBeTruthy();
+    expect(getImageAdapter("agnes-cn")).toBeNull();
+    expect(getVideoGenerationAdapter("agnes-cn")).toBeNull();
+  });
+
+  it("the registered dispatch stays closed here: no request leaves the mock", () => {
+    expect(global.fetch).toBe(fetchMock);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
   });
 });
 
-describe("staged module metadata", () => {
+describe("registered module metadata", () => {
 
   it("exports the pinned source registry fields", () => {
     expect(staged.AGNES_IMAGE_URL).toBe(IMAGE_URL);
@@ -119,15 +173,55 @@ describe("staged module metadata", () => {
   });
 
   it("describes the same ids, models and endpoints in registration.json", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
     expect(REGISTRATION.provider.canonicalId).toBe("agnes");
+    expect(REGISTRATION.provider.aliases).toEqual(["agnes"]);
     expect(REGISTRATION.provider.addServiceKinds).toEqual(["image", "video"]);
     expect(REGISTRATION.models.image.map((m) => m.id)).toEqual(AGNES_IMAGE_MODELS.map((m) => m.id));
     expect(REGISTRATION.models.video.map((m) => [m.id, m.jobPreset])).toEqual(AGNES_VIDEO_MODELS.map((m) => [m.id, m.jobPreset]));
     expect(REGISTRATION.endpoints.image.url).toBe(IMAGE_URL);
     expect(REGISTRATION.endpoints.videoSubmit.url).toBe(SUBMIT_URL);
+    expect(REGISTRATION.endpoints.videoStatusV20.url).toBe(`${ORIGIN}/agnesapi?video_id={id}&model_name={model}`);
+    expect(REGISTRATION.endpoints.videoStatusV25.url).toBe(`${SUBMIT_URL}/{id}`);
+    expect(REGISTRATION.responseFormats).toEqual({ image: ["url", "b64_json"], video: ["url"] });
     for (const name of Object.keys(REGISTRATION.exports)) expect(staged).toHaveProperty(name);
+  });
+
+  it("the manifest and the registered code agree on the provider id", () => {
+    expect(REGISTRATION.provider.canonicalId).toBe(staged.AGNES_PROVIDER_ID);
+    expect(REGISTRATION.provider.canonicalId).toBe(agnesRegistry.id);
+    expect(REGISTRATION.provider.existingRegistryEntry).toBe("open-sse/providers/registry/agnes.js");
+  });
+
+  it("the manifest names the public files that carry the wiring", () => {
+    const files = REGISTRATION.integrationPoints.map((entry) => entry.file);
+    expect(files).toEqual(expect.arrayContaining([
+      "open-sse/handlers/imageProviders/index.js",
+      "open-sse/handlers/videoProviders/index.js",
+      "open-sse/providers/registry/agnes.js",
+      "docs/providers/catalog.mdx",
+    ]));
+    for (const file of files) {
+      expect(existsSync(repoFile(file)), `missing integration file ${file}`).toBe(true);
+    }
+    expect(existsSync(repoFile(REGISTRATION.module))).toBe(true);
+    expect(existsSync(repoFile(REGISTRATION.provider.existingRegistryEntry))).toBe(true);
+  });
+
+  it("the bundle keeps the accepted bounds of the source preset path", () => {
+    // The source presets poll every 2 s for at most 60 polls, and the job
+    // itself is bounded to 300 s.
+    expect(staged.AGNES_VIDEO_POLL_INTERVAL_MS).toBe(2_000);
+    expect(staged.AGNES_VIDEO_MAX_POLLS).toBe(60);
+    expect(staged.AGNES_VIDEO_TIMEOUT_MS).toBe(300_000);
+    expect(staged.AGNES_VIDEO_SUBMIT_TIMEOUT_MS).toBe(30_000);
+    expect(staged.AGNES_VIDEO_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(staged.AGNES_IMAGE_TIMEOUT_MS).toBe(180_000);
+    // The two source job presets: V2.0 answers video_id, 2.5 answers id.
+    expect(Object.keys(staged.AGNES_VIDEO_JOB_PRESETS)).toEqual(["agnes-video-job", "agnes-video-2.5-job"]);
+    expect(staged.AGNES_VIDEO_JOB_PRESETS["agnes-video-job"].taskIdPath).toBe("video_id");
+    expect(staged.AGNES_VIDEO_JOB_PRESETS["agnes-video-2.5-job"].taskIdPath).toBe("id");
   });
 });
 

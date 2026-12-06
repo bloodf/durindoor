@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/shell/LanguageSwitcher", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/components/LanguageSwitcher.stories.jsx","standalone":true}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const Success = { ...reviewStory(original.Success, {"source":"src/shared/components/LanguageSwitcher.stories.jsx","standalone":true}) };
-export const RequestError = { ...reviewStory(original.RequestError, {"source":"src/shared/components/LanguageSwitcher.stories.jsx","standalone":true}) };
+export const Success = { ...reviewStory(original.Success, {"source":"src/shared/components/LanguageSwitcher.stories.jsx","standalone":true}), tags: ["play-fn"] };
+export const RequestError = { ...reviewStory(original.RequestError, {"source":"src/shared/components/LanguageSwitcher.stories.jsx","standalone":true}), tags: ["play-fn"] };

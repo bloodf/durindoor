@@ -1,3 +1,44 @@
+/**
+ * Gemini → Claude Response Translator (DIRECT route, no OpenAI pivot)
+ *
+ * Registered on the direct route by ../index.js; reached when the upstream
+ * format is Gemini and the client format is Claude.
+ *
+ * WHY THIS ROUTE EXISTS — it carries the Gemini thought signature across the
+ * Claude round trip, which the OpenAI Chat pivot drops.
+ *
+ * A Gemini functionCall part may carry a provider-issued `thoughtSignature`.
+ * Gemini 3+ rejects a `functionCall` part that arrives without it (see the
+ * note in ../../executors/antigravity.js), so the signature must survive the
+ * reply and come back on the next request.
+ *
+ * This route keeps the upstream call id as the client-visible tool_use id
+ * (`content_block_start.content_block.id`) and stores the signature under that
+ * same id in the keyed store. The request leg
+ * (../request/claude-to-gemini.js) resolves the keyed store on the id the
+ * client sent back and replays `thoughtSignature` on the `functionCall` part.
+ *
+ * The OpenAI Chat pivot cannot do this. gemini-to-openai.js re-encodes the id
+ * as `agsig1_…` (concerns/signatureTransport.js) and stores the signature in
+ * the session-scoped store; openai-to-claude.js forwards that re-encoded id to
+ * the client unchanged. The request leg then looks the signature up by the
+ * client-visible id without decoding it, so the lookup misses: the replayed
+ * `functionCall` part carries no `thoughtSignature`, and the `agsig1_…`
+ * transport id is sent upstream as `functionCall.id`.
+ *
+ * Fields that also differ from the hub path (measured, not assumed): the
+ * usage `input_tokens` here is the raw `promptTokenCount` (the hub reports it
+ * net of `cache_read_input_tokens`), `output_tokens` here is
+ * `candidatesTokenCount + thoughtsTokenCount` (the hub reports
+ * `totalTokenCount - promptTokenCount` and the thinking tokens separately as
+ * `reasoning_tokens`), Gemini ANSI escapes in text are passed through (the hub
+ * strips them), the internal reasoning placeholder is emitted (the hub
+ * suppresses it), tool arguments are not sanitized (the hub repairs
+ * `file_path` aliases and coerces `Read` limits), consecutive thought parts
+ * become one `thinking` block each (the hub coalesces them), and the upstream
+ * `responseId` is kept as the message id (the hub replaces ids shorter than
+ * eight characters).
+ */
 import { register } from "../registry.js";
 import { FORMATS } from "../formats.js";
 import { CLAUDE_BLOCK } from "../schema/blocks.js";

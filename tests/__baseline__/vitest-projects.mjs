@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -45,6 +45,16 @@ function resolveLocalImport(target) {
     ...resolutionExtensions.map((extension) => target + extension),
     ...resolutionExtensions.slice(1).map((extension) => resolve(target, `index${extension}`)),
   ].find(isFile);
+}
+/**
+ * Only a node_modules directory inside the configured root is a real dependency
+ * tree. A node_modules segment above the root (a private TMPDIR such as
+ * node_modules/.cache/orq/tmp, or a fixture deliberately nested under one) is an
+ * accidental ancestor of this project, so it must not stop the traversal of the
+ * project's own sources.
+ */
+function isDependencyTreeFile(file, repoRoot) {
+  return relative(repoRoot, file).split(sep).includes("node_modules");
 }
 /** Conservatively classify malformed source as integration. */
 export function isIntegrationSource(source) {
@@ -112,7 +122,7 @@ export function createFileClassifier(testsDir, repoRoot = root) {
         const resolved = resolveLocalImport(target);
         // Fail closed: an unresolved local import may hide resource use.
         if (!resolved) { results.set(entryPath, true); return true; }
-        if (resolved.startsWith(repoRoot + "/") && !resolved.includes("/node_modules/")) pending.push(resolved);
+        if (resolved.startsWith(repoRoot + "/") && !isDependencyTreeFile(resolved, repoRoot)) pending.push(resolved);
       }
     }
     for (const file of seen) results.set(file, false);

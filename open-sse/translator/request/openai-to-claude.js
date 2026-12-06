@@ -7,7 +7,6 @@ import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { safeParseJSON } from "../concerns/json.js";
 import { parseDataUri } from "../concerns/image.js";
 import { extractTextContent } from "../formats/gemini.js";
-import { applyAssistantPrefillPolicy } from "../concerns/assistantPrefillPolicy.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, CLAUDE_NATIVE_BLOCKS, CLAUDE_NATIVE_TOOLS, CLAUDE_NATIVE_REQUEST_FIELDS } from "../schema/index.js";
 import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 import { effortToBudget } from "../concerns/thinking.js";
@@ -16,7 +15,8 @@ import { effortToBudget } from "../concerns/thinking.js";
 // Previously "proxy_" was used but this is a detectable fingerprint difference.
 import { isObject, isRecord, isString } from "../../utils/typeChecks.js";
 import { toClaudeInputSchema } from "../concerns/claudeInputSchema.js";
-const CLAUDE_OAUTH_TOOL_PREFIX = "";
+import { openaiToClaudeRequestForAntigravity } from "../concerns/antigravityClaudeRequest.js";
+export const CLAUDE_OAUTH_TOOL_PREFIX = "";
 
 /** A message `content` that is one bare block object becomes a one-item block array. */
 function wrapBareContentBlock(content) {
@@ -540,52 +540,6 @@ function convertOpenAIToolChoice(choice) {
   }
 
   return { type: "auto" };
-}
-
-// OpenAI -> Claude format for Antigravity (without system prompt modifications)
-function openaiToClaudeRequestForAntigravity(model, body, stream) {
-  const result = openaiToClaudeRequest(model, body, stream);
-
-  // Strip prefix from tool names for Antigravity (doesn't use Claude OAuth)
-  if (result.tools && Array.isArray(result.tools)) {
-    result.tools = result.tools.map((tool) => {
-      if (tool.name && tool.name.startsWith(CLAUDE_OAUTH_TOOL_PREFIX)) {
-        return {
-          ...tool,
-          name: tool.name.slice(CLAUDE_OAUTH_TOOL_PREFIX.length)
-        };
-      }
-      return tool;
-    });
-  }
-
-  // Strip prefix from tool_use in messages
-  if (result.messages && Array.isArray(result.messages)) {
-    result.messages = result.messages.map((msg) => {
-      if (!msg.content || !Array.isArray(msg.content)) {
-        return msg;
-      }
-
-      const updatedContent = msg.content.map((block) => {
-        if (block.type === CLAUDE_BLOCK.TOOL_USE && block.name && block.name.startsWith(CLAUDE_OAUTH_TOOL_PREFIX)) {
-          return {
-            ...block,
-            name: block.name.slice(CLAUDE_OAUTH_TOOL_PREFIX.length)
-          };
-        }
-        return block;
-      });
-
-      return { ...msg, content: updatedContent };
-    });
-  }
-
-  // Vertex AI (used by Antigravity) rejects conversations ending with an assistant
-  // message ("This model does not support assistant message prefill"). Repair the
-  // tail like other Claude targets so partial text and tool calls survive (9router #3936).
-  applyAssistantPrefillPolicy(result);
-
-  return result;
 }
 
 // Export for use in other translators

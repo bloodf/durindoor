@@ -9,6 +9,13 @@
  * The rules themselves live in @/shared/utils/cookieImportContract.js, which the
  * dashboard import UI reads too, so the client and the server agree on which
  * origins and cookie names a provider approves.
+ *
+ * A web-cookie provider may own a credential path of its own and then have no
+ * contract here. UC (uncensored.com) is that case: it proves the pasted Clerk
+ * values with a server-side session mint and stores `ucClientCookie`, `ucSid`
+ * and `ucUid`, which a cookie header cannot carry. `getCookieImportContract`
+ * returns null for it, and the extension has no capture entry for it either, so
+ * no generic path can store a credential the provider could never use.
  */
 
 import REGISTRY from "open-sse/providers/registry/index.js";
@@ -34,7 +41,7 @@ export { MAX_COOKIE_VALUE_LENGTH, validateImportedLocalStorage };
 
 /**
  * Importable contract for a provider id, or null when the provider does not
- * support cookie import.
+ * support cookie import, or when it owns a credential path of its own (UC).
  * @param {string} providerId
  * `authType` is the auth type of the connection an import creates or replaces:
  * "cookie" for a web-cookie provider, the registry auth type for a provider

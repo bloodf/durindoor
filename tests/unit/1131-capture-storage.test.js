@@ -94,12 +94,18 @@ describe.each(postgresUrl ? ["PostgreSQL server"] : ["SQLite", "PostgreSQL SQL f
   it("registers capture migration 032 in SQLite and PostgreSQL", async () => {
     const { MIGRATIONS, latestVersion } = await import("@/lib/db/migrations/index.js");
     const { PG_MIGRATIONS, pgLatestVersion } = await import("@/lib/db/migrations/postgres/index.js");
-    expect(latestVersion()).toBe(40);
-    expect(pgLatestVersion()).toBe(40);
+    // The registry head is migration 041 (Entra principal bindings, #2887),
+    // which landed after the passkey migration 040. Both engines ship that same
+    // head migration, and capture 032 stays registered in both.
+    expect(latestVersion()).toBe(42);
+    expect(pgLatestVersion()).toBe(42);
     expect(PG_MIGRATIONS.at(-1)).toBe(MIGRATIONS.at(-1));
     const captureMigration = MIGRATIONS.find(({ version }) => version === 32);
     expect(captureMigration).toMatchObject({ version: 32, name: "session-capture" });
     expect(PG_MIGRATIONS.find(({ version }) => version === 32)).toBe(captureMigration);
+    const headMigration = MIGRATIONS.find(({ version }) => version === 41);
+    expect(headMigration).toMatchObject({ version: 41, name: "entra-principals" });
+    expect(PG_MIGRATIONS.find(({ version }) => version === 41)).toBe(headMigration);
   });
 
   it("requires operator opt-in and explicit request consent", async () => {

@@ -44,6 +44,7 @@ import { buildClineHeaders } from "@/shared/utils/clineAuth";
 import { providerRefreshContext } from "@/shared/utils/providerCredentialContext";
 import { applyCodexAccountHeader } from "open-sse/shared/codexAccountId.js";
 import { sanitizeErrorMessage } from "open-sse/utils/error.js";
+import { exchangeGigaChatApiKey } from "@/lib/providers/gigachatToken.js";
 import { rotationGroupFor } from "open-sse/services/refreshSerializer.js";
 import { OPENCODE_GO_USAGE_URL, classifyOpenCodeGoValidation } from "open-sse/services/usage/opencode-go.js";
 import { OutboundUrlGuardError, guardedProbeFetch } from "open-sse/utils/outboundUrlGuard.js";
@@ -632,24 +633,6 @@ export function resolveLocalOpenAICompatibleBaseUrl(connection) {
   return raw.replace(/\/chat\/completions\/?$/, "").replace(/\/+$/, "");
 }
 
-async function exchangeGigaChatApiKey(apiKey, effectiveProxy = null) {
-  const cfg = PROVIDERS.gigachat;
-  const res = await fetchWithConnectionProxy(cfg.tokenUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-      Authorization: `Basic ${apiKey}`,
-      RqUID: crypto.randomUUID()
-    },
-    body: new URLSearchParams({ scope: cfg.tokenScope || "GIGACHAT_API_PERS" })
-  }, effectiveProxy);
-
-  if (!res.ok) return null;
-  const token = await res.json().catch(() => null);
-  return token?.access_token || null;
-}
-
 async function testRegistryOpenAIConnection(connection, effectiveProxy = null) {
   const cfg = PROVIDERS[connection.provider];
   if (!cfg || cfg.format !== "openai" || !cfg.baseUrl) return null;
@@ -826,7 +809,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
           return { valid, error: valid ? null : "Invalid API token or Account ID" };
         }
       case "gigachat":{
-          const accessToken = await exchangeGigaChatApiKey(connection.apiKey, effectiveProxy);
+          const accessToken = await exchangeGigaChatApiKey(connection.apiKey, (url, opts) => fetchWithConnectionProxy(url, opts, effectiveProxy));
           if (!accessToken) return { valid: false, error: "Invalid API key" };
           const res = await fetchWithConnectionProxy(PROVIDERS.gigachat.modelsUrl || "https://gigachat.devices.sberbank.ru/api/v1/models", {
             headers: { Authorization: `Bearer ${accessToken}` }

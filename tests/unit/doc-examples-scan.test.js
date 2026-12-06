@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectDocExampleFiles, scanDocExamples } from "../utils/docExamples.js";
 
 const temporary = [];
-function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-doc-examples-"));
+function fixture(parent = os.tmpdir()) {
+  const root = fs.mkdtempSync(path.join(parent, "durindoor-doc-examples-"));
   temporary.push(root);
   for (const file of [".env.example", "README.md", "docker-compose.yml", "docs/a.md", "docs/nested/a.mdx", "docs/UPPER.MDX",
     "website/.hidden/a.yaml", "website/.next/a.md", "website/node_modules-lookalike/a.md",
@@ -33,6 +33,24 @@ function oldFiles(root) {
   return files;
 }
 
+/**
+ * Accepted contract: an excluded dependency directory is a `node_modules`
+ * directory inside the scanned tree, at any depth below the scanned root.
+ *
+ * The check is relative to that root on purpose. The private temporary
+ * directory of this environment lives under `node_modules/.cache/orq/tmp`, so
+ * an absolute-path check would reject the fixture root itself: a `node_modules`
+ * ancestor is a storage location, not the dependency tree the scanner prunes.
+ * A descendant `node_modules` directory stays refused at every depth, while
+ * lookalike names (`node_modules-lookalike`) and build directories (`.next`)
+ * stay traversable, exactly as the scanner treats them.
+ */
+function isExcludedDependencyPath(root, directory) {
+  const relative = path.relative(root, String(directory));
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`)) return false;
+  return relative.split(path.sep).includes("node_modules");
+}
+
 describe("document example scan retains security coverage", () => {
   it("collects exactly the previous file set, including hidden/build docs and similar directory names", () => {
     const root = fixture();
@@ -43,11 +61,45 @@ describe("document example scan retains security coverage", () => {
   });
   it("does not enumerate an excluded dependency directory", () => {
     const root = fixture(); const read = fs.readdirSync.bind(fs);
+    const visited = [];
     vi.spyOn(fs, "readdirSync").mockImplementation((directory, options) => {
-      if (String(directory).split(path.sep).includes("node_modules")) throw new Error("excluded dependency traversal");
+      visited.push(String(directory));
+      if (isExcludedDependencyPath(root, directory)) throw new Error("excluded dependency traversal");
       return read(directory, options);
     });
     expect(collectDocExampleFiles(root).length).toBe(9);
+    // No dependency directory below the fixture root was enumerated.
+    expect(visited.filter((directory) => isExcludedDependencyPath(root, directory))).toEqual([]);
+    // The guard still refuses a real descendant dependency directory at every depth.
+    expect(isExcludedDependencyPath(root, path.join(root, "website/node_modules"))).toBe(true);
+    expect(isExcludedDependencyPath(root, path.join(root, "website/node_modules/pkg"))).toBe(true);
+    expect(isExcludedDependencyPath(root, path.join(root, "website/deep/node_modules/pkg"))).toBe(true);
+    // Lookalike and build directories stay traversable.
+    expect(isExcludedDependencyPath(root, path.join(root, "website/node_modules-lookalike"))).toBe(false);
+    expect(isExcludedDependencyPath(root, path.join(root, "website/.next"))).toBe(false);
+  });
+  it("scans a fixture root that lives under a node_modules ancestor", () => {
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), "durindoor-doc-examples-ancestor-"));
+    temporary.push(outer);
+    const ancestor = path.join(outer, "node_modules");
+    fs.mkdirSync(ancestor, { recursive: true });
+    const root = fixture(ancestor);
+    // The fixture really sits below a `node_modules` ancestor.
+    expect(root.split(path.sep)).toContain("node_modules");
+    const read = fs.readdirSync.bind(fs);
+    vi.spyOn(fs, "readdirSync").mockImplementation((directory, options) => {
+      if (isExcludedDependencyPath(root, directory)) throw new Error("excluded dependency traversal");
+      return read(directory, options);
+    });
+    // An ancestor `node_modules` must not make the scanner refuse the tree.
+    expect(collectDocExampleFiles(root).length).toBe(9);
+    expect(collectDocExampleFiles(root)).toContain(path.join(root, "website/node_modules-lookalike/a.md"));
+    // A descendant `node_modules` stays refused at every depth below that root.
+    expect(isExcludedDependencyPath(root, path.join(root, "website/node_modules"))).toBe(true);
+    expect(isExcludedDependencyPath(root, path.join(root, "website/deep/node_modules/pkg"))).toBe(true);
+    // The ancestor itself is storage, not an excluded dependency tree.
+    expect(isExcludedDependencyPath(root, ancestor)).toBe(false);
+    expect(isExcludedDependencyPath(root, path.join(ancestor, ".."))).toBe(false);
   });
   it("keeps the literal parser and excludes variable/angle-bracket placeholders", () => {
     const root = fixture();

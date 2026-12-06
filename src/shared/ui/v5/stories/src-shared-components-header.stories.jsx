@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/shell/Header", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/components/Header.stories.jsx","standalone":true}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const SessionAndSearch = { ...reviewStory(original.SessionAndSearch, {"source":"src/shared/components/Header.stories.jsx","standalone":true}) };
-export const MobileMenu = { ...reviewStory(original.MobileMenu, {"source":"src/shared/components/Header.stories.jsx","standalone":true}) };
+export const SessionAndSearch = { ...reviewStory(original.SessionAndSearch, {"source":"src/shared/components/Header.stories.jsx","standalone":true}), tags: ["play-fn"] };
+export const MobileMenu = { ...reviewStory(original.MobileMenu, {"source":"src/shared/components/Header.stories.jsx","standalone":true}), tags: [] };

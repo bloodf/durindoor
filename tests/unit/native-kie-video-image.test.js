@@ -1,9 +1,10 @@
-// KIE.AI native image and video adapters, staged and unregistered (#2034).
-// Closed mocks only: every request is answered below, an unexpected request
-// fails the test, and every key is synthetic. Wire shapes follow OmniRoute
-// c71f0065 (executors/kie.ts, utils/kieTask.ts, handleKieImageGeneration and
-// handleKieVideoGeneration). Passing here says nothing about the live service.
-import { readFileSync } from "node:fs";
+// KIE.AI native image and video adapters, registered on the public image and
+// video dispatch (#2034). Closed mocks only: every request is answered below,
+// an unexpected request fails the test, and every key is synthetic. Wire shapes
+// follow OmniRoute c71f0065 (executors/kie.ts, utils/kieTask.ts,
+// handleKieImageGeneration and handleKieVideoGeneration). Passing here says
+// nothing about the live service.
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as staged from "../../open-sse/services/providerParity/native-kie-video-image/index.js";
@@ -19,8 +20,8 @@ import {
   kieTaskState,
   kieVideoAdapter,
 } from "../../open-sse/services/providerParity/native-kie-video-image/index.js";
-import { getImageAdapter } from "../../open-sse/handlers/imageProviders/index.js";
-import { getVideoGenerationAdapter } from "../../open-sse/handlers/videoProviders/index.js";
+import { getImageAdapter, IMAGE_ADAPTERS } from "../../open-sse/handlers/imageProviders/index.js";
+import { getVideoGenerationAdapter, VIDEO_GENERATION_ADAPTERS } from "../../open-sse/handlers/videoProviders/index.js";
 import kieRegistry from "../../open-sse/providers/registry/kie.js";
 import { isFunction } from "../../src/shared/utils/typeChecks.js";
 
@@ -36,6 +37,8 @@ const IMAGE_A = "https://tempfile.aiquickdraw.com/i/image-a.png";
 const IMAGE_B = "https://tempfile.aiquickdraw.com/i/image-b.png";
 const REGISTRATION = JSON.parse(readFileSync(new URL(
   "../../open-sse/services/providerParity/native-kie-video-image/registration.json", import.meta.url), "utf8"));
+// The repo-relative helper the manifest's own paths are checked against.
+const repoFile = (file) => new URL(`../../${file}`, import.meta.url);
 
 const json = (value, status = 200, headers = {}) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
@@ -49,14 +52,16 @@ const transportError = (code) => Object.assign(new TypeError("fetch failed"), { 
 const originalFetch = global.fetch;
 let calls;
 let clock;
+let fetchMock;
 
 function serve(...steps) {
-  global.fetch = vi.fn(async (url, init) => {
+  fetchMock = vi.fn(async (url, init) => {
     calls.push({ url: String(url), init, body: init?.body ? JSON.parse(init.body) : undefined });
     const step = steps.shift();
     if (!step) throw new Error(`Unexpected request: ${url}`);
     return isFunction(step) ? step(String(url), init) : step;
   });
+  global.fetch = fetchMock;
 }
 
 const polling = () => ({
@@ -92,19 +97,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Isolated registration block: the positive registry identity checks. Every
-// other block works staged or registered.
-describe("canonical registration (isolated)", () => {
-  it("registers native media and preserves the existing kie chat entry", () => {
+// The registration manifest of this parity bundle records the accepted public
+// adapter: the image and video adapters are wired into the public dispatch and
+// the provider catalog. These are the positive registry identity checks that
+// replace the old staging block, and they hold only while the adapters really
+// are registered. Every other block checks the wire contract and holds
+// registered or not.
+describe("registered state", () => {
+  it("the public image and video dispatch resolve this bundle's adapters", () => {
+    expect(Object.keys(IMAGE_ADAPTERS)).toContain("kie");
+    expect(Object.keys(VIDEO_GENERATION_ADAPTERS)).toContain("kie");
     expect(getImageAdapter("kie")).toBe(staged.kieImageAdapter);
     expect(getVideoGenerationAdapter("kie")).toBe(staged.kieVideoAdapter);
+  });
+
+  it("the provider catalog advertises the image and video kinds and keeps the kie chat entry", () => {
     expect(kieRegistry.serviceKinds).toEqual(["llm", "image", "video", "tts", "stt"]);
     expect(kieRegistry.authType).toBe("apikey");
     expect(kieRegistry.transport.baseUrl).toBe(`${ORIGIN}/v1/chat/completions`);
+    const imageRows = kieRegistry.models.filter((row) => row.kind === "image");
+    expect(imageRows.map((row) => row.id)).toEqual(KIE_IMAGE_MODELS.map((model) => model.id));
+    expect(imageRows.map((row) => row.name)).toEqual(KIE_IMAGE_MODELS.map((model) => model.name));
+    const videoRows = kieRegistry.models.filter((row) => row.kind === "video");
+    const supportedVideo = KIE_VIDEO_MODELS.filter((model) => !KIE_VIDEO_UNSUPPORTED_MODELS.includes(model.id));
+    expect(videoRows.map((row) => row.id)).toEqual(supportedVideo.map((model) => model.id));
+    expect(videoRows.map((row) => row.name)).toEqual(supportedVideo.map((model) => model.name));
+  });
+
+  it("the image-to-video rows the source cannot serve stay out of the catalog", () => {
+    const videoRows = kieRegistry.models.filter((row) => row.kind === "video");
+    for (const id of KIE_VIDEO_UNSUPPORTED_MODELS) {
+      expect(videoRows.map((row) => row.id)).not.toContain(id);
+    }
+  });
+
+  it("the registered dispatch stays closed here: no request leaves the mock", () => {
+    expect(global.fetch).toBe(fetchMock);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
   });
 });
 
-describe("staged module metadata", () => {
+describe("registered module metadata", () => {
   it("exports the pinned source registry fields", () => {
     expect(staged.KIE_ORIGIN).toBe(ORIGIN);
     expect(staged.KIE_MARKET_STATUS_URL).toBe(RECORD);
@@ -125,7 +159,7 @@ describe("staged module metadata", () => {
   });
 
   it("describes the same ids, models and endpoints in registration.json", () => {
-    expect(REGISTRATION.status).toBe("staged-unregistered");
+    expect(REGISTRATION.status).toBe("registered");
     expect(REGISTRATION.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
     expect(REGISTRATION.provider.canonicalId).toBe("kie");
     expect(REGISTRATION.provider.aliases).toEqual(["kie"]);
@@ -136,6 +170,41 @@ describe("staged module metadata", () => {
     expect(REGISTRATION.endpoints.marketCreate.url).toBe(CREATE);
     expect(REGISTRATION.endpoints.marketStatus.url).toBe(`${RECORD}?taskId={taskId}`);
     for (const name of Object.keys(REGISTRATION.exports)) expect(staged).toHaveProperty(name);
+  });
+
+  it("the manifest and the registered code agree on the provider id and aliases", () => {
+    expect(REGISTRATION.provider.canonicalId).toBe(staged.KIE_PROVIDER_ID);
+    expect(REGISTRATION.provider.canonicalId).toBe(kieRegistry.id);
+    // The registry answers to its id, its alias and any extra aliases; the
+    // manifest declares exactly that set.
+    const registryAliases = [kieRegistry.id, kieRegistry.alias, ...(kieRegistry.aliases ?? [])];
+    expect(new Set(REGISTRATION.provider.aliases)).toEqual(new Set(registryAliases));
+    // Every declared alias resolves on both public dispatches.
+    for (const alias of REGISTRATION.provider.aliases) {
+      expect(getImageAdapter(alias)).toBe(staged.kieImageAdapter);
+      expect(getVideoGenerationAdapter(alias)).toBe(staged.kieVideoAdapter);
+    }
+  });
+
+  it("the manifest names the public files that carry the wiring", () => {
+    const files = REGISTRATION.integrationPoints.map((entry) => entry.file);
+    expect(files).toEqual(expect.arrayContaining([
+      "open-sse/handlers/imageProviders/index.js",
+      "open-sse/handlers/videoProviders/index.js",
+      "open-sse/providers/registry/kie.js",
+      "docs/providers/catalog.mdx",
+    ]));
+    for (const file of files) {
+      expect(existsSync(repoFile(file)), `missing integration file ${file}`).toBe(true);
+    }
+    expect(existsSync(repoFile(REGISTRATION.module))).toBe(true);
+    expect(existsSync(repoFile(REGISTRATION.provider.existingRegistryEntry))).toBe(true);
+  });
+
+  it("the bundle keeps the accepted bounds of the source executor path", () => {
+    // open-sse/config/videoRegistry.ts polls every 2.5 s for at most 300 s.
+    expect(staged.KIE_POLL_INTERVAL_MS).toBe(2_500);
+    expect(staged.KIE_JOB_TIMEOUT_MS).toBe(300_000);
   });
 });
 

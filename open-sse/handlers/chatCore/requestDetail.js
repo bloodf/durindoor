@@ -1,7 +1,21 @@
 import { COLORS } from "../../utils/stream.js";
 import { canonicalizeUsage, reasoningIsSubsetOfOutput } from "../../utils/usageTracking.js";
-import { toOpenAIUsage } from "../../translator/concerns/usage.js";
-import { isObject } from "../../utils/typeChecks.js";
+import { toOpenAIUsage, selectCacheReadTokens } from "../../translator/concerns/usage.js";
+import { isObject, isNumber } from "../../utils/typeChecks.js";
+
+/**
+ * Whether the raw usage reports a cache-read count at all. Read BEFORE
+ * canonicalizeUsage(), which coalesces a missing count to 0 and so cannot tell
+ * an absent cache read from an explicit zero. Gemini reports it as
+ * cachedContentTokenCount, an alias the OpenAI projection drops when zero, so
+ * that field is read here too.
+ */
+function hasReportedCacheRead(usage) {
+  if (!isObject(usage)) return false;
+  const gemini = usage.cachedContentTokenCount;
+  if (isNumber(gemini) && Number.isFinite(gemini) && gemini >= 0) return true;
+  return selectCacheReadTokens(usage) !== undefined;
+}
 
 const OPTIONAL_PARAMS = [
 "temperature", "top_p", "top_k",
@@ -175,6 +189,9 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
   // Canonicalize before deciding what to persist. Cache-only, reasoning-only,
   // total-only, cost-only, and zero-token successful requests are all valid
   // committed events even when their visible input/output counters are zero.
+  // Completeness of the cache read is captured first: canonicalization below
+  // turns an absent count into 0, and the ledger must not store that as known.
+  const cacheReadKnown = hasReportedCacheRead(tokens);
   const { tokens: normalized, reportedTotalTokens } = reconcileReportedTotal(canonicalizeUsage(providerNormalized) || {
     prompt_tokens: tokens.prompt_tokens ?? tokens.input_tokens ?? 0,
     completion_tokens: tokens.completion_tokens ?? tokens.output_tokens ?? 0
@@ -193,6 +210,9 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
     model: model || "unknown",
     modality: "chat",
     tokens: normalized,
+    // Recorded beside cachedTokens so an unknown cache read is never read back
+    // as a known zero. The raw usage decided this, not the canonicalized count.
+    cacheReadKnown,
     ...(reportedTotalTokens === undefined ? null : { meta: { reportedTotalTokens } }),
     timestamp: new Date().toISOString(),
     connectionId: connectionId || undefined,

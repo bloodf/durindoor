@@ -1,4 +1,4 @@
-// fal.ai queue video generation, staged and unregistered. Closed mocks only:
+// fal.ai queue video generation, registered. Closed mocks only:
 // every request is answered below, an unexpected request fails the test, and
 // every credential is synthetic. Passing here says nothing about the live
 // service.
@@ -127,8 +127,8 @@ afterEach(() => {
 });
 
 // Isolated registration block: the only assertions that depend on the adapter
-// being registered (positive registry identity checks). Every other block holds
-// staged and registered alike.
+// being registered (positive registry identity checks). Every other block pins
+// the request, response and refusal contract that staged and registered share.
 describe("canonical and alias registration", () => {
   it("registers the real fal video adapter under both identities", () => {
     expect(getVideoGenerationAdapter("fal-ai")).toBe(defaultAdapter);
@@ -149,7 +149,10 @@ describe("metadata", () => {
 
   it("registration.json describes the exports, ids, models and integration points", () => {
     const registration = JSON.parse(readFileSync(new URL("../../open-sse/services/providerParity/native-fal-ai-video/registration.json", import.meta.url), "utf8"));
-    expect(registration.status).toBe("staged-unregistered");
+    // The video adapter is registered, not staged: register-native-02 shipped
+    // the fal-ai video row, so the contract file records "registered". The
+    // pinned source entry and the exported ids and models below are unchanged.
+    expect(registration.status).toBe("registered");
     expect(registration.source.commit).toBe("c71f0065a7efe9230ec23b96a12253b050c4d7ad");
     expect(registration.source.registryEntry).toEqual({
       id: "fal-ai", baseUrl: "https://queue.fal.run", authType: "apikey", authHeader: "key", format: "fal-ai-video",

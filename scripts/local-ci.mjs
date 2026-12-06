@@ -376,12 +376,46 @@ export function artifactCommands(src, packDirectory, version) {
   ];
 }
 
+/**
+ * The website runtime install of the full unit plan.
+ *
+ * The full unit inventory renders website components with the website's own
+ * React and ReactDOM copies, imported by explicit path from
+ * ../../website/node_modules. A component under website/src resolves its bare
+ * "react" import from the website's own install, so the test has to render it
+ * with that same physical copy: two copies of React carry two hook
+ * dispatchers, and mixing them breaks the render. Without this install the
+ * explicit import does not even resolve and the suite fails while collecting
+ * the file, before a single assertion runs. The install is frozen and
+ * dependency-only: no dependency update, no lockfile write, no browser
+ * download and no website build.
+ */
+export function websiteRuntimeDependencyCommands(src) {
+  const install = ["install", "--frozen-lockfile"];
+  return [["pnpm-install-website", "pnpm", install, { cwd: path.join(src, "website") }]];
+}
+
+/**
+ * The canonical dependency plan of the full unit inventory.
+ *
+ * The website runtime belongs to this plan, not to the conditional website
+ * build job. The inventory carries website component suites (for example
+ * tests/unit/website-demo-password.test.js) that need the website's own React
+ * and ReactDOM copies, and it carries them in every run, independently of
+ * which files a checkpoint changed, so the website install is unconditional.
+ *
+ * Every install is frozen and dependency-only: no dependency update, no
+ * lockfile write, no browser download, no website build and no new test
+ * package. Each command keeps its own 300-second ceiling and the private
+ * snapshot environment of the runner.
+ */
 export function fullTestDependencyCommands(src) {
   const install = ["install", "--frozen-lockfile"];
   return [
     ["pnpm-install-root", "pnpm", install],
     ["pnpm-install-cli", "pnpm", install, { cwd: path.join(src, "cli") }],
     ["pnpm-install-tests", "pnpm", install, { cwd: path.join(src, "tests") }],
+    ...websiteRuntimeDependencyCommands(src),
   ];
 }
 
@@ -914,9 +948,11 @@ if (rootVersion !== cliVersion) {
 }
 
 // vitest + no-regression gate (independent of lint-and-build / website-build outcome)
+// The canonical plan carries the website runtime install, so the website
+// dependencies are present for every full checkpoint, including the ones that
+// skip the conditional website build job. The install runs once, in this job.
 await job("vitest", [
   ...fullTestDependencyCommands(dirs.src),
-  ["pnpm-install-website", "pnpm", pnpmInstall, { cwd: web }],
 ]);
 // Discover with the same configuration as execution; never substitute tracked-file globs.
 const testEnv = { HOME: dirs.testHome, DATA_DIR: dirs.testData, BASELINE_BASE_REF: BASE };

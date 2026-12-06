@@ -66,7 +66,18 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
   })),
 }));
 
-vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
+/** The core refresh module is a dependency of the app refresh adapter
+ * (`src/sse/services/tokenRefresh.js`), which reads the real
+ * `TOKEN_EXPIRY_BUFFER_MS` constant and the refresh callbacks from it at
+ * module load. A closed mock breaks every test in this file as soon as the
+ * adapter re-exports a new binding from this module.
+ *
+ * Spread the real module, for the same reason as the rtk/headroom mocks above:
+ * the constant, the validators and the provider-refresh identity stay real, and
+ * only `refreshWithRetry` — the retry wrapper around a provider refresh, i.e.
+ * the network/credential-write callback — is stubbed. */
+vi.mock("../../open-sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   refreshWithRetry: vi.fn(),
 }));
 

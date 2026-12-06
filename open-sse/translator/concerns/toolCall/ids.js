@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isObject, isString } from "../../../utils/typeChecks.js";
 import { FORMATS } from "../../formats.js";
-import { coerceResponsesArguments, buildDeclaredToolTypes, resolveDeclaredCustom } from "../../formats/responsesApi.js";
+import { coerceResponsesArguments, buildDeclaredToolTypes, resolveDeclaredCustom } from "./declaredTools.js";
 
 /**
  * Tool-call ID normalization layer.

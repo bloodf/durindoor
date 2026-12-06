@@ -21,7 +21,19 @@ vi.mock("@/sse/services/auth.js", async (original) => ({
 vi.mock("@/sse/services/model.js", () => ({
   getModelInfo: async (id) => { const [provider, ...model] = id.split("/"); return { provider, model: model.join("/") }; },
 }));
-vi.mock("@/sse/services/tokenRefresh.js", () => ({
+// The app token-refresh adapter keeps its real public surface. The video
+// handler (src/sse/handlers/video.js) binds `refreshRuntime` at the request
+// seam and forwards it to the video proxy core, so a two-export stub broke
+// every video submission with `No "refreshRuntime" export is defined on the
+// ... mock` (HTTP 500). The partial mock below preserves every real export
+// (refreshRuntime, runtimeOptions, TOKEN_EXPIRY_BUFFER_MS, ...) and stubs only
+// the two entrypoints this suite must not execute: the proactive refresh,
+// which would reach the network, and the durable credential write. The real
+// adapter is import-side-effect free — its app callbacks load lazily on first
+// use — and the core only reaches them on an upstream 401/403, which this
+// fixture never produces, so no credential or network access happens.
+vi.mock("@/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   checkAndRefreshToken: async (_provider, credentials) => credentials,
   updateProviderCredentials: async () => { throw new Error("Unexpected credential refresh"); },
 }));
@@ -255,4 +267,20 @@ it.each(cases)("$modality: changed billing epoch rejects stale pending ownership
   expect(rows().map((row) => row.status)).toEqual(["accepted"]);
   expect(receipts()).toHaveLength(1);
   expect(jobs()[0].terminal).toBeUndefined();
+});
+
+it("the token-refresh seam keeps the app-owned refresh runtime the video handler binds", async () => {
+  const { refreshRuntime } = await import("@/sse/services/tokenRefresh.js");
+  // The video handler (src/sse/handlers/video.js) forwards the app's frozen
+  // refresh runtime to the video proxy core, so the seam must expose the real
+  // binding. The mock stubs the refresh entrypoints only; it must not strip
+  // the app-owned Codex claim, xAI exchange and Antigravity lease callbacks
+  // that the 401/403 retry path needs instead of failing closed.
+  expect(Object.isFrozen(refreshRuntime)).toBe(true);
+  expect(Object.keys(refreshRuntime).sort()).toEqual([
+    "claimCodexRefreshAttempt",
+    "exchangeAntigravityRefresh",
+    "refreshXaiAccessToken"
+  ]);
+  for (const port of Object.values(refreshRuntime)) expect(typeof port).toBe("function");
 });

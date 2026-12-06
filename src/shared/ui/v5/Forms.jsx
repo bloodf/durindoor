@@ -143,7 +143,15 @@ export function ConnectionForm({
             />
           )}
         </Field>
-        <div className="v5-segmented" aria-label="Authentication method">
+        {/* A bare div may not carry aria-label (axe's aria-prohibited-attr names
+            only roles that support author naming), so the segment declares the
+            group role. The visible label and the aria-pressed toggles are
+            unchanged; only the grouping semantics are repaired. */}
+        <div
+          className="v5-segmented"
+          role="group"
+          aria-label="Authentication method"
+        >
           <button
             type="button"
             aria-pressed={method === "key"}
@@ -402,7 +410,13 @@ export function SettingsForm({
   };
   return (
     <form className="v5-settings-form" onSubmit={save}>
-      <div className="v5-tabs" aria-label="Settings sections">
+      {/* Same repair as the .v5-segmented groups above: this container is a bare
+          div with an implicit role=generic, where aria-label is prohibited
+          (axe aria-prohibited-attr, reported as an incomplete that blocks
+          certification). role="group" makes the existing name valid. The
+          section buttons keep type="button", aria-pressed and the tab state,
+          so switching, dirty tracking, save and discard are unchanged. */}
+      <div className="v5-tabs" role="group" aria-label="Settings sections">
         {["General", "Behavior", "Advanced"].map((label) => (
           <button
             type="button"

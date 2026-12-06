@@ -42,6 +42,20 @@ function write(root, relative, contents) {
   return file;
 }
 
+/** Every file with the given name below a directory, sorted for a stable comparison. */
+function findFiles(root, name) {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (entry.name === name) found.push(file);
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
 /** Records argv/env, fabricates the compile output, and can fail on demand. */
 const NEXT_STUB = `const fs = require("fs");
 const path = require("path");
@@ -163,11 +177,31 @@ function runApp(repo, args, extraEnv = {}) {
 }
 
 /**
+ * Split the production build script into the part that defines the copy
+ * helpers and the part that runs as the build. The helpers are module local,
+ * so only the production part can call one: a helper the production part
+ * never names is out of reach of every stage.
+ */
+function splitBuildCliSource() {
+  const source = fs.readFileSync(path.join(ROOT, "cli", "scripts", "build-cli.js"), "utf8");
+  const boundary = source.indexOf("if (require.main === module) {");
+  if (boundary === -1) throw new Error("build-cli.js no longer runs its build behind require.main");
+  return { helpers: source.slice(0, boundary), production: source.slice(boundary) };
+}
+
+/**
  * Run cli/scripts/build-cli.js in a vm with an inert mock child. Execution stops
  * at packaging step 2, which is enough to prove what each stage did and did not
  * do before it.
+ *
+ * @param {string} repo Synthetic repository the build runs against.
+ * @param {string[]} [argv] Arguments handed to the entrypoint.
+ * @param {object} [options] Harness options.
+ * @param {boolean} [options.stopAtCliApp] Stop at the step that cleans
+ *   `cli/app` (default). Set to false to let the run continue into the copy
+ *   step, which is where the production build copies its payload.
  */
-function runCli(repo, argv = []) {
+function runCli(repo, argv = [], options = {}) {
   const cliDir = path.join(repo, "cli");
   const appDir = repo;
   const cliAppDir = path.join(cliDir, "app");
@@ -205,7 +239,7 @@ function runCli(repo, argv = []) {
   fsMock.existsSync = vi.fn((file) => {
     if (String(file) === cliAppDir) {
       observed.markerAtStep2 = fs.existsSync(markerPath);
-      throw stop;
+      if (options.stopAtCliApp !== false) throw stop;
     }
     return fs.existsSync(file);
   });
@@ -350,10 +384,62 @@ describe("the default build is unchanged", () => {
     const homeBefore = fs.existsSync(path.join(ROOT, "cli", ".build-home"));
     const distBefore = fs.existsSync(path.join(ROOT, DIST));
     const exported = require("../../cli/scripts/build-cli.js");
-    expect(Object.keys(exported)).toEqual(["copyRecursive"]);
+    // The copy helper the production build uses, plus the dependency-closure
+    // helper the offline packaging tests use. Nothing else is exported.
+    expect(Object.keys(exported)).toEqual(["copyRecursive", "copyRelativeDependencies"]);
     expect(exported.copyRecursive).toBeInstanceOf(Function);
+    expect(exported.copyRelativeDependencies).toBeInstanceOf(Function);
     expect(fs.existsSync(path.join(ROOT, "cli", ".build-home"))).toBe(homeBefore);
     expect(fs.existsSync(path.join(ROOT, DIST))).toBe(distBefore);
+  });
+
+  it("keeps the dependency-closure helper out of the production build", () => {
+    const { helpers, production } = splitBuildCliSource();
+    // The closure helper is defined and exported for the offline packaging
+    // tests, and the production build never names it or its internals.
+    expect(helpers).toContain("function copyRelativeDependencies(");
+    expect(helpers).toContain("module.exports = { copyRecursive, copyRelativeDependencies };");
+    expect(production).not.toContain("copyRelativeDependencies");
+    expect(production).not.toContain("copyModuleDependencies");
+    expect(production).not.toContain("relativeImportSpecifiers");
+    expect(production).not.toContain("resolveRelativeImport");
+    expect(production).not.toContain("RELATIVE_IMPORT_PATTERN");
+    expect(production).not.toContain("isInsideRoot");
+    // The production build still copies through copyRecursive alone.
+    expect(production).toContain("copyRecursive(");
+  });
+
+  it("copies the payload as it is and never runs the dependency closure", () => {
+    const repo = makeRepo();
+    // The payload imports a file outside the copied tree. Only the dependency
+    // closure would pull that file into the package.
+    write(repo, path.join(".next", "standalone", "server.js"), 'require("../shared/dep.js");\n');
+    write(repo, path.join(".next", "shared", "dep.js"), "module.exports = 'dep';\n");
+    // The runtime packages the build insists on, so the run reaches the
+    // packaging steps instead of stopping at a missing dependency.
+    for (const name of ["https-proxy-agent", "socks-proxy-agent", "jsonc-parser", "stream-json"]) {
+      write(repo, path.join("node_modules", name, "package.json"), JSON.stringify({ name, version: "1.0.0", main: "index.js" }));
+      write(repo, path.join("node_modules", name, "index.js"), "module.exports = {};\n");
+    }
+
+    const run = runCli(repo, [], { stopAtCliApp: false });
+
+    // The payload was copied byte for byte, the way copyRecursive copies.
+    expect(fs.readFileSync(path.join(repo, "cli", "app", "server.js"), "utf8")).toBe('require("../shared/dep.js");\n');
+    // The dependency the payload leaves behind never entered the package.
+    expect(findFiles(repo, "dep.js")).toEqual([path.join(repo, ".next", "shared", "dep.js")]);
+    // The run reached the packaging steps: this harness has no MITM builder.
+    expect(run.observed.errors).toEqual(["❌ MITM build failed"]);
+    expect(run.observed.exits).toEqual([1]);
+  });
+
+  it("keeps the staged paths out of the copy step", () => {
+    const repo = makeRepo();
+    const dist = makeDist(repo);
+    writeMarker(dist, { stage: "compile" });
+    const run = runCli(repo, ["--stage=materialize"]);
+    expect(run.observed.exits).toEqual([0]);
+    expect(fs.existsSync(path.join(repo, "cli", "app"))).toBe(false);
   });
 
   it("keeps importing build-app.mjs inert", async () => {

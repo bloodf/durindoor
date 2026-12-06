@@ -1709,3 +1709,15 @@ export function resolveModelLimits(provider, model, customCaps = null, connectio
 export function isGemini4Model(model) {
   return /(?:^|\/)gemini-4(?:$|[-.])/i.test(String(model || ""));
 }
+
+/**
+ * Gemini 4 and later, whatever the major version (upstream OmniRoute #21280
+ * `isGemini4PlusModel`). The OpenAI-shaped `output_config.effort` control
+ * reaches a Gemini model only from this generation on; an earlier Gemini keeps
+ * the reasoning-only behaviour.
+ *
+ * `isGemini4Model` above stays as it is: it names the exact `gemini-4` major.
+ */
+export function isGemini4PlusModel(model) {
+  return /(?:^|\/)gemini-(?:[4-9]|[1-9]\d+)(?:$|[-.])/i.test(String(model || ""));
+}

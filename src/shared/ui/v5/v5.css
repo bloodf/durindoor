@@ -5,12 +5,69 @@
   --v5-subtle: #f0f3f1;
   --v5-rail: #f2f5f3;
   --v5-text: #202b27;
-  --v5-muted: #5f6c65;
+  /* The generic muted reading default. It measured 5.16:1 on --v5-canvas and
+     4.92:1 on --v5-subtle here, so it is strengthened to the value the
+     approved --v5-muted-on-accent-soft role already publishes. That value
+     clears the darkest backdrop this role can be painted on
+     (--v5-accent-soft, 7.24:1) and stays above the floor on --v5-canvas
+     (8.09:1), --v5-surface, --v5-subtle, --v5-rail and the tinted notice
+     backdrops, so one strengthened default keeps every muted caption
+     readable instead of adding a per-backdrop alias. */
+  --v5-muted: #454e49;
   --v5-border: #dce3df;
   --v5-accent: #126c50;
   --v5-accent-hover: #0c573f;
   --v5-on-accent: #ffffff;
   --v5-accent-soft: #e0efe7;
+  /* Enhanced-contrast reading roles for the two surfaces that carry small
+     text: --v5-subtle and --v5-accent-soft. The generic --v5-accent role
+     measures 5.38:1 on --v5-accent-soft here, so the rules below read from
+     these instead. */
+  --v5-on-subtle: #47514c;
+  --v5-on-accent-soft: #0e553f;
+  /* Enhanced-contrast reading roles for the remaining surfaces that carry
+     muted text. They were introduced when --v5-muted measured 5.01:1 on
+     --v5-rail, 5.50:1 on --v5-surface and 4.63:1 on --v5-accent-soft here.
+     The strengthened --v5-muted above now clears all three, so these roles
+     keep their approved values and their bounded rules unchanged. Each role
+     is still tuned to the darkest backdrop its own rules can reach:
+     --v5-on-rail also clears --v5-surface (the navigation drawer paints its
+     rail entries there), and --v5-on-surface also clears --v5-subtle and
+     --v5-rail (the subtle and rail-backed descendants of a surface
+     container). */
+  --v5-on-rail: #49534e;
+  --v5-on-surface: #48524d;
+  --v5-muted-on-accent-soft: #454e49;
+  /* Enhanced-contrast reading roles for the semantic chips and notices. Each
+     role is the text colour for its own tinted backdrop: --v5-success on
+     --v5-success-bg measures 6.32:1, --v5-warning on --v5-warning-bg 5.66:1,
+     --v5-danger on --v5-danger-bg 5.69:1 and --v5-info on --v5-info-bg
+     5.81:1 here, so the badge and notice rules read from these instead. The
+     generic semantic tokens keep their values for the icons, borders and
+     inline text that do not sit on their own tinted backdrop.
+     --v5-on-danger-bg is also the strongest same-hue danger role this theme
+     publishes, so the inline error text and the filled danger button read
+     from it too: --v5-danger measured 6.52:1 on --v5-surface and 6.12:1 on
+     --v5-canvas, and even white cannot reach the floor on it. */
+  --v5-on-success-bg: #155a3d;
+  --v5-on-warning-bg: #73470b;
+  --v5-on-danger-bg: #8b2e2e;
+  /* The danger reading role for the interaction surfaces. The filled danger
+     button keeps its resting fill, but the generic button hover and pressed
+     rules repaint that fill with --v5-subtle and --v5-accent-soft, so its label
+     needs a danger foreground that clears the floor on both. --v5-on-danger-bg
+     itself measures 6.99:1 on --v5-accent-soft, so this role is that same hue
+     stepped only as far as the binding backdrop requires: 7.23:1 on
+     --v5-accent-soft and 7.69:1 on --v5-subtle. --v5-on-danger-bg keeps its
+     value, so the resting button, the inline error text, the danger badge, the
+     danger notice and the validation summary are unchanged. */
+  --v5-danger-reading: #882c2c;
+  --v5-on-info-bg: #2e4e88;
+  /* Resting background of the primary button. --v5-on-accent on --v5-accent
+     measures 6.39:1 here; this darker green carries the same white label at
+     7.234:1 while staying lighter than --v5-accent-hover, so the hover state
+     still reads as a change. */
+  --v5-accent-strong: #106349;
   --v5-success: #176444;
   --v5-success-bg: #e8f4ed;
   --v5-warning: #89550d;
@@ -43,12 +100,46 @@
   --v5-subtle: #253029;
   --v5-rail: #18211c;
   --v5-text: #e7eee9;
-  --v5-muted: #a9b8af;
+  /* Dark counterpart of the strengthened muted reading default. It measured
+     6.63:1 on --v5-subtle here, so it takes the value the approved
+     --v5-muted-on-accent-soft role already publishes: 7.24:1 on the lightest
+     backdrop this role can be painted on (--v5-accent-soft) and above the
+     floor on --v5-canvas, --v5-surface, --v5-subtle, --v5-rail and the tinted
+     notice backdrops. */
+  --v5-muted: #ccd5d0;
   --v5-border: #35453b;
   --v5-accent: #91d3af;
   --v5-accent-hover: #b0e6c8;
   --v5-on-accent: #11291d;
   --v5-accent-soft: #2b4235;
+  /* Dark counterpart of the enhanced-contrast reading roles above. */
+  --v5-on-subtle: #b3c0b8;
+  --v5-on-accent-soft: #ade0c4;
+  /* Dark counterparts of the rail, surface and accent-soft reading roles.
+     The strengthened --v5-muted above now clears every backdrop these roles
+     cover, so each keeps its approved value and the dark rail, surface and
+     accent-soft captions keep their current rendering. */
+  --v5-on-rail: #a9b8af;
+  --v5-on-surface: #b2c0b8;
+  --v5-muted-on-accent-soft: #ccd5d0;
+  /* Dark counterparts of the semantic chip and notice roles. Every one of
+     these pairs already clears 7:1 in this theme (7.60:1, 8.20:1, 7.70:1 and
+     7.35:1), so each role keeps the value of the token it replaces and the
+     dark chips and notices render exactly as before. --v5-on-danger-bg also
+     resolves to the value of --v5-danger here, so the inline error text and
+     the filled danger button keep their dark rendering as well. */
+  --v5-on-success-bg: #9be0b8;
+  --v5-on-warning-bg: #f2cb82;
+  --v5-on-danger-bg: #ffb4b0;
+  /* Dark counterpart of the danger reading role above. --v5-on-danger-bg
+     measures 6.42:1 on --v5-accent-soft here, so this role is that same hue
+     lightened only as far as the binding backdrop requires: 7.19:1 on
+     --v5-accent-soft and 9.06:1 on --v5-subtle. */
+  --v5-danger-reading: #ffc4bf;
+  --v5-on-info-bg: #afc8f8;
+  /* --v5-on-accent on --v5-accent already measures 8.94:1 here, so the dark
+     primary button keeps its current resting background. */
+  --v5-accent-strong: #91d3af;
   --v5-success: #9be0b8;
   --v5-success-bg: #253e2f;
   --v5-warning: #f2cb82;
@@ -155,12 +246,23 @@
   white-space: nowrap;
   border: 0;
 }
+/* The skip link carries the same white-on-accent label as the primary
+   button, so it reads on the same resting background role. */
+/* The 44px floor is declared on the link's own border box, because the
+   runtime measures the control itself and not a wrapper or a pseudo-element.
+   The resting `top: -80px` and the `:focus` offset below are unchanged: the
+   link stays off-screen until it is focused, so this repair does not make it
+   permanently visible. */
 .v5-skip {
   position: fixed;
   left: 16px;
   top: -80px;
   z-index: 20;
-  background: var(--v5-accent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  background: var(--v5-accent-strong);
   color: var(--v5-on-accent);
   padding: 12px;
   border-radius: 6px;
@@ -212,13 +314,20 @@
 .v5-sidebar nav section {
   margin-bottom: 14px;
 }
+/* The inactive rail entries paint on --v5-rail, where --v5-muted measured
+   5.01:1 in the light render, so they read from the rail role instead. */
 .v5-nav-group {
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: space-between;
   padding: 9px 10px;
-  color: var(--v5-muted);
+  /* The rail group header is itself the disclosure control, so it carries the
+     44px floor on both axes; the rail scrolls, so the taller header clips
+     nothing. */
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--v5-on-rail);
   font-size: 11px !important;
   font-weight: 500;
   border: 0;
@@ -233,17 +342,23 @@
   padding: 9px 10px;
   width: 100%;
   text-align: left;
-  color: var(--v5-muted);
+  color: var(--v5-on-rail);
   border-radius: 6px;
-  min-height: 38px;
+  /* Every rail entry is a control, including the two-line profile entry, which
+     already exceeded this floor. Both axes are declared so the floor does not
+     depend on the rail width at any breakpoint. */
+  min-height: 44px;
+  min-width: 44px;
   margin: 2px 0;
 }
 .v5-nav-item:hover {
   background: var(--v5-subtle);
   color: var(--v5-text);
 }
+/* The active rail entry paints on --v5-accent-soft, where --v5-accent
+   measured 6.27:1 in the dark render. */
 .v5-nav-item[aria-current="page"] {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   background: var(--v5-accent-soft);
   font-weight: 600;
 }
@@ -251,6 +366,7 @@
   margin-left: auto;
   font-size: 10px;
   background: var(--v5-surface);
+  color: var(--v5-on-surface);
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -262,11 +378,30 @@
   display: block;
   font-size: 10px;
 }
+/* The brand and profile captions are small text painted on the rail, so they
+   read from the same rail role as the inactive entries above rather than from
+   the generic muted role. */
+.v5-sidebar small {
+  color: var(--v5-on-rail);
+}
+/* The profile caption is a `small` inside a rail entry, so hovering the entry
+   repaints the backdrop behind it with --v5-subtle while the rule above kept
+   the rail role: 6.6270:1 in the dark theme, below the enhanced floor. The
+   hovered caption reads from the subtle role that backdrop belongs to. This is
+   foreground-only, so the resting caption keeps the rail role and the entry's
+   own resting, hover and pressed paint are unchanged. The mobile navigation
+   drawer renders the same caption with no .v5-sidebar ancestor, so it is
+   outside this rule and keeps inheriting the entry's hover foreground. */
+.v5-sidebar .v5-nav-item:hover small {
+  color: var(--v5-on-subtle);
+}
+/* The avatar glyph shares the --v5-accent-soft chip, so it reads with the
+   same enhanced role as the active rail label above. */
 .v5-avatar {
   display: grid;
   place-items: center;
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   border-radius: 50%;
   border: 0;
   width: 30px;
@@ -274,6 +409,14 @@
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
+}
+/* Only the avatar that is itself the control takes the 44px floor. The rail
+   profile entry renders the same glyph as a passive `span` inside a rail
+   button that already clears the floor, so the glyph keeps its 30px paint and
+   the passive text is not resized by a target-size rule. */
+.v5-root button.v5-avatar {
+  width: 44px;
+  height: 44px;
 }
 .v5-collapsed .v5-sidebar {
   width: 72px;
@@ -308,7 +451,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-breadcrumb strong {
@@ -323,7 +466,7 @@
 }
 .v5-command-trigger {
   font-size: 11px !important;
-  color: var(--v5-muted) !important;
+  color: var(--v5-on-surface) !important;
 }
 .v5-root kbd {
   font-family: inherit;
@@ -368,7 +511,10 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 34px;
+  /* Every button is a control, so the shared floor lives here rather than on
+     each call site. A label wider than the floor is unaffected. */
+  min-height: 44px;
+  min-width: 44px;
   padding: 7px 12px;
   border-radius: 6px;
   border: 1px solid var(--v5-border);
@@ -388,26 +534,68 @@
 .v5-button:active:not(:disabled) {
   background: var(--v5-accent-soft);
 }
+/* The white label reads on the resting background role, not on --v5-accent,
+   where it measured 6.39:1 in the light render. */
 .v5-button-primary {
-  background: var(--v5-accent);
-  border-color: var(--v5-accent);
+  background: var(--v5-accent-strong);
+  border-color: var(--v5-accent-strong);
   color: var(--v5-on-accent);
 }
 .v5-button-primary:hover:not(:disabled) {
   background: var(--v5-accent-hover);
   border-color: var(--v5-accent-hover);
 }
+/* The pressed primary button, for a press that is not also hovered.
+   `.v5-button:active:not(:disabled)` outranks `.v5-button-primary`, so such a
+   press paints the generic pressed background (--v5-accent-soft) behind the
+   white label and measured 1.19:1 light and 1.42:1 dark. That state keeps
+   its accent-soft background and reads from the accent-soft role instead.
+   A press that is also hovered is left alone: `.v5-button-primary:hover:not(
+   :disabled)` has the same specificity as the generic pressed rule and comes
+   later, so it keeps painting --v5-accent-hover and keeps the white
+   on-accent label that already reads there. This rule declares no
+   background, so neither painted outcome changes. */
+.v5-button-primary:active:not(:disabled):not(:hover) {
+  color: var(--v5-on-accent-soft);
+}
+/* The filled danger button. White cannot reach the floor on --v5-danger
+   (6.52:1 in the light theme), so the button reads on the strongest same-hue
+   danger role this stylesheet already publishes; the dark theme resolves that
+   role to the value of --v5-danger, so the dark button is unchanged. */
 .v5-button-danger {
-  background: var(--v5-danger);
-  border-color: var(--v5-danger);
+  background: var(--v5-on-danger-bg);
+  border-color: var(--v5-on-danger-bg);
   color: var(--v5-surface);
 }
 .v5-root[data-theme="dark"] .v5-button-danger {
   color: #391b1b;
 }
+/* The filled danger button's hovered and pressed label. The generic
+   `.v5-button:hover:not(:disabled)` and `.v5-button:active:not(:disabled)`
+   rules outrank `.v5-button-danger` and repaint the fill with --v5-subtle and
+   --v5-accent-soft, while the label kept the resting pair: 1.12:1 and 1.19:1
+   in the light theme, 1.14:1 and 1.44:1 in the dark theme. Those backdrops are
+   the states' real paint and are left alone; only the label is repaired, and it
+   reads from the same-hue danger reading role instead. Neither rule declares a
+   background, so no painted outcome changes, and the `:not(:disabled)` filter
+   keeps a disabled button on its resting pair. */
+.v5-button-danger:hover:not(:disabled),
+.v5-button-danger:active:not(:disabled) {
+  color: var(--v5-danger-reading);
+}
+/* The dark resting label rule above is 0,3,0, which the unscoped state rule
+   matches once a real engine counts the `:not()` argument, so the dark state is
+   scoped to the theme root as well. That settles the repair on specificity in a
+   real engine and in the test reader alike instead of on source order. */
+.v5-root[data-theme="dark"] .v5-button-danger:hover:not(:disabled),
+.v5-root[data-theme="dark"] .v5-button-danger:active:not(:disabled) {
+  color: var(--v5-danger-reading);
+}
 .v5-icon-button {
   padding: 7px;
-  width: 34px;
+  /* An icon-only button has no label to size it, so both axes are declared. */
+  width: 44px;
+  min-height: 44px;
   flex-shrink: 0;
 }
 .v5-root .v5-mobile-menu {
@@ -422,11 +610,14 @@
   border-radius: 6px;
   padding: 9px 11px;
   width: 100%;
-  min-height: 38px;
+  /* Text fields, selects and textareas are operated directly, so they share the
+     same 44px floor as the buttons, on both axes. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-root input::placeholder,
 .v5-root textarea::placeholder {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   opacity: 1;
 }
 .v5-root input[aria-invalid="true"] {
@@ -461,8 +652,10 @@
   display: flex;
   gap: 8px;
 }
+/* Inline error text reads on the neutral surfaces, where --v5-danger measured
+   6.52:1 on --v5-surface and 6.12:1 on --v5-canvas in the light theme. */
 .v5-error-text {
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-switch-row {
   display: flex;
@@ -532,23 +725,23 @@
 }
 .v5-badge-neutral {
   background: var(--v5-subtle);
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
 }
 .v5-badge-success {
   background: var(--v5-success-bg);
-  color: var(--v5-success);
+  color: var(--v5-on-success-bg);
 }
 .v5-badge-warning {
   background: var(--v5-warning-bg);
-  color: var(--v5-warning);
+  color: var(--v5-on-warning-bg);
 }
 .v5-badge-danger {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-badge-info {
   background: var(--v5-info-bg);
-  color: var(--v5-info);
+  color: var(--v5-on-info-bg);
 }
 .v5-notice {
   display: flex;
@@ -557,7 +750,7 @@
   padding: 14px 16px;
   border-radius: 8px;
   background: var(--v5-info-bg);
-  color: var(--v5-info);
+  color: var(--v5-on-info-bg);
   margin-bottom: 20px;
 }
 .v5-notice > .v5-icon {
@@ -578,15 +771,15 @@
 }
 .v5-notice-success {
   background: var(--v5-success-bg);
-  color: var(--v5-success);
+  color: var(--v5-on-success-bg);
 }
 .v5-notice-warning {
   background: var(--v5-warning-bg);
-  color: var(--v5-warning);
+  color: var(--v5-on-warning-bg);
 }
 .v5-notice-danger {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
 }
 .v5-dashboard-toolbar {
   display: flex;
@@ -606,11 +799,14 @@
 .v5-segmented button {
   border: 0;
   background: transparent;
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
   padding: 5px 13px;
   font-size: 11px;
   border-radius: 4px;
-  min-height: 28px;
+  /* A segment is a toggle button, so the option itself carries the floor
+     rather than the group around it. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-segmented button[aria-pressed="true"] {
   background: var(--v5-surface);
@@ -647,7 +843,7 @@
   border-left: 1px solid var(--v5-border);
 }
 .v5-summary-strip span {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   display: block;
 }
@@ -700,18 +896,25 @@
   gap: 3px;
   flex-wrap: wrap;
 }
+/* The edit-mode widget actions. This rule outranks the shared
+   `.v5-icon-button` floor (0,2,0 against 0,1,0), so it has to restate that
+   floor rather than shrink it: the 26px box it used to declare left these
+   controls 44px wide and 26px high. Both axes are declared here so the row
+   does not depend on the shared `.v5-button` min-width alone. This is the
+   floor the source guarantees, not a rendered rectangle: no browser receipt
+   covers edit mode, so the measured geometry of this state is still owed. */
 .v5-widget-actions .v5-icon-button {
   border: 0;
   background: var(--v5-subtle);
-  width: 26px;
-  min-height: 26px;
+  width: 44px;
+  min-height: 44px;
   padding: 4px;
 }
 .v5-drag-handle {
   display: flex;
   border: 0;
   background: transparent;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   padding: 4px;
   cursor: grab !important;
   touch-action: none;
@@ -754,7 +957,7 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 8px 0 32px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -762,7 +965,7 @@
   display: flex;
   justify-content: space-between;
   margin-left: 46px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -782,7 +985,7 @@
 .v5-chart text {
   font-family: Inter, sans-serif;
   font-size: 10px;
-  fill: var(--v5-muted);
+  fill: var(--v5-on-surface);
 }
 .v5-distribution {
   padding: 0 22px 24px;
@@ -833,7 +1036,7 @@
 }
 .v5-budget > div:first-child span {
   display: block;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-budget > div:first-child strong {
@@ -865,7 +1068,7 @@
   align-items: flex-start;
 }
 .v5-panel-heading p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 5px;
   max-width: 70ch;
@@ -887,7 +1090,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   border: 1px solid var(--v5-border);
   background: var(--v5-surface);
   border-radius: 6px;
@@ -897,7 +1100,8 @@
 }
 .v5-root .v5-search-field input {
   border: 0;
-  min-height: 34px;
+  /* The input is the control; the label around it only paints the field. */
+  min-height: 44px;
   padding: 8px 0;
   font-size: 11px;
   background: transparent;
@@ -905,7 +1109,7 @@
 }
 .v5-table-toolbar select {
   font-size: 11px;
-  min-height: 34px;
+  min-height: 44px;
 }
 .v5-table-toolbar > .v5-muted {
   font-size: 10px;
@@ -923,7 +1127,7 @@
   font-size: 11px;
 }
 .v5-root th {
-  color: var(--v5-muted);
+  color: var(--v5-on-subtle);
   font-weight: 450;
   background: var(--v5-subtle);
   text-align: left;
@@ -940,6 +1144,10 @@
   gap: 6px;
   font-size: 10px;
   padding: 0;
+  /* The sort button is the control, so the floor is on the button and not on
+     the header cell; the header row grows with it. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-root td {
   padding: 12px;
@@ -968,8 +1176,9 @@
 .v5-root td .v5-icon-button {
   border: 0;
   background: transparent;
-  width: 26px;
-  min-height: 26px;
+  /* The row's inspect control keeps the floor on both axes. */
+  width: 44px;
+  min-height: 44px;
   padding: 4px;
 }
 .v5-check-cell {
@@ -982,9 +1191,16 @@
   font-weight: 550;
   padding: 0;
   text-align: left;
+  /* The row link is the control that opens the row, so its own box takes the
+     floor. `min-width` matters here: a short model name such as `gpt-4.1` is
+     narrower than 44px on its own. */
+  min-height: 44px;
+  min-width: 44px;
 }
+/* A hovered row link sits on the hovered row's --v5-accent-soft, where
+   --v5-accent measured 5.38:1 light and 6.28:1 dark. */
 .v5-root .v5-row-link:hover {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -996,7 +1212,7 @@
   padding: 12px 22px;
   border-top: 1px solid var(--v5-border);
   font-size: 10px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-pagination > span {
   margin-right: auto;
@@ -1008,17 +1224,19 @@
   margin-right: 6px;
 }
 .v5-pagination select {
-  min-height: 28px;
+  min-height: 44px;
   padding: 4px 7px;
   font-size: 10px;
 }
+/* The selection bar paints on --v5-accent-soft, where --v5-accent measured
+   5.38:1 light and 6.28:1 dark, so it reads from the accent-soft role. */
 .v5-selection-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 22px;
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-size: 11px;
 }
 .v5-provider-strip {
@@ -1109,7 +1327,7 @@
 }
 .v5-dialog header p {
   font-size: 12px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   line-height: 1.6;
   margin-top: 7px;
   max-width: 60ch;
@@ -1162,7 +1380,7 @@
 }
 .v5-validation-summary {
   background: var(--v5-danger-bg);
-  color: var(--v5-danger);
+  color: var(--v5-on-danger-bg);
   border-radius: 8px;
   padding: 14px 18px;
   margin-bottom: 20px;
@@ -1190,9 +1408,13 @@
   color: var(--v5-muted);
   font-size: 12px;
 }
+/* The pressed section tab keeps its accent underline and weight, but its
+   label read through --v5-accent measured 6.00:1 on --v5-canvas and 6.39:1 on
+   --v5-surface in the light theme, so the label reads from the strongest
+   same-hue accent reading role instead. */
 .v5-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--v5-accent);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-weight: 550;
 }
 .v5-settings-form {
@@ -1215,7 +1437,7 @@
 .v5-save-bar > span {
   flex: 1;
   font-size: 12px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-two-column {
   display: grid;
@@ -1232,7 +1454,7 @@
 }
 .v5-key-value dt,
 .v5-key-value > span {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-key-value dd {
   margin: 0;
@@ -1294,7 +1516,7 @@
   padding: 4px;
 }
 .v5-step-number {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
 }
@@ -1312,7 +1534,7 @@
   font-size: 11px;
 }
 .v5-route-preview p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 7px;
   line-height: 1.7;
@@ -1365,7 +1587,7 @@
   font-variant-numeric: tabular-nums;
 }
 .v5-capacity-list p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
   margin-top: 10px;
 }
@@ -1386,7 +1608,7 @@
   font-weight: 500;
 }
 .v5-event-list li > span:last-child {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 11px;
 }
 .v5-playground {
@@ -1427,7 +1649,7 @@
 .v5-chat-intro {
   text-align: center;
   padding: 70px 20px;
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
 }
 .v5-chat-intro h2 {
   color: var(--v5-text);
@@ -1445,8 +1667,12 @@
 .v5-message-user {
   background: var(--v5-subtle);
 }
+/* The message author label. It reads on the assistant bubble's
+   --v5-surface and on the user bubble's --v5-subtle, where --v5-accent
+   measured 6.39:1 and 5.72:1 in the light theme, so it reads from the
+   strongest same-hue accent reading role instead. */
 .v5-chat-messages article strong {
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
   font-size: 11px;
 }
 .v5-chat-messages article p {
@@ -1489,9 +1715,11 @@
   text-align: left;
   border-radius: 7px;
 }
+/* The current setup step paints on --v5-accent-soft, the same pair the
+   selection bar reads, so it uses the same accent-soft role. */
 .v5-setup-steps button[aria-current="step"] {
   background: var(--v5-accent-soft);
-  color: var(--v5-accent);
+  color: var(--v5-on-accent-soft);
 }
 .v5-setup-steps span {
   display: grid;
@@ -1551,14 +1779,14 @@
   border-radius: 12px;
 }
 .v5-empty-icon {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   margin-bottom: 20px;
 }
 .v5-empty h2 {
   font-size: 20px;
 }
 .v5-empty p {
-  color: var(--v5-muted);
+  color: var(--v5-on-surface);
   font-size: 13px;
   line-height: 1.8;
   max-width: 56ch;
@@ -1586,6 +1814,15 @@
 .v5-login p {
   color: var(--v5-muted);
   margin-top: 10px;
+}
+/* The login form's field error carries `.v5-error-text`, but `.v5-login p`
+   above is 0,1,1 and outranks that 0,1,0 role, so the rendered message read the
+   generic muted role instead of its authored danger foreground. This restores
+   the error role for that paragraph. It declares no other property, so the
+   paragraph keeps the login form's own typography and the surface the form
+   paints behind it. */
+.v5-login p.v5-error-text {
+  color: var(--v5-on-danger-bg);
 }
 .v5-login form {
   background: var(--v5-surface);
@@ -1717,6 +1954,58 @@
 .v5-component-preview > p {
   margin-bottom: 28px;
 }
+/* Muted text that reads on a --v5-surface container. These bounded rules
+   were introduced when the generic --v5-muted role measured 5.50:1 on
+   --v5-surface in the light theme; the strengthened --v5-muted above clears
+   that surface too, so the block is retained unchanged. --v5-on-surface also
+   clears the --v5-subtle and --v5-rail descendants those containers hold.
+   The block is declared last so it wins the tie against the generic
+   `.v5-muted` / `.v5-root small` rules. */
+.v5-topbar .v5-muted,
+.v5-topbar small,
+.v5-summary-strip .v5-muted,
+.v5-summary-strip small,
+.v5-widget .v5-muted,
+.v5-widget small,
+.v5-panel .v5-muted,
+.v5-panel small,
+.v5-provider-tile .v5-muted,
+.v5-provider-tile small,
+.v5-dialog .v5-muted,
+.v5-dialog small,
+.v5-save-bar .v5-muted,
+.v5-save-bar small,
+.v5-playground .v5-muted,
+.v5-playground small,
+.v5-empty .v5-muted,
+.v5-empty small,
+.v5-search-field .v5-muted,
+.v5-search-field small,
+.v5-button .v5-muted,
+.v5-button small,
+.v5-toast .v5-muted,
+.v5-toast small,
+.v5-login form .v5-muted,
+.v5-login form small {
+  color: var(--v5-on-surface);
+}
+/* Muted text on the interactive states that paint --v5-accent-soft. These
+   bounded rules were introduced when --v5-muted measured 4.63:1 light and
+   5.26:1 dark there; the strengthened --v5-muted above now clears that
+   backdrop as well, so the block is retained unchanged for the hovered and
+   selected table rows, the selection bar and a hovered command result. It is
+   declared after the surface block so it also wins the tie when such a state
+   sits inside a surface container. */
+.v5-root tbody tr:hover .v5-muted,
+.v5-root tbody tr:hover small,
+.v5-root tr[data-selected="true"] .v5-muted,
+.v5-root tr[data-selected="true"] small,
+.v5-root .v5-selection-bar .v5-muted,
+.v5-root .v5-selection-bar small,
+.v5-root .v5-command-results > button:hover .v5-muted,
+.v5-root .v5-command-results > button:hover small {
+  color: var(--v5-muted-on-accent-soft);
+}
 @keyframes v5-loading {
   from {
     opacity: 0.5;
@@ -1807,14 +2096,19 @@
     gap: 5px;
     flex-wrap: nowrap;
   }
+  /* The 44px floor is not a desktop-only rule, so the compact topbar keeps it
+     at this breakpoint too. This block declares the floor only. Whether the
+     wider controls still fit the topbar row at this width is a rendered
+     question that declarations cannot answer, so it is left to browser
+     validation rather than asserted here. */
   .v5-topbar .v5-icon-button {
     border: 0;
     background: transparent;
-    width: 28px;
+    width: 44px;
   }
   .v5-topbar .v5-avatar {
-    width: 26px;
-    height: 26px;
+    width: 44px;
+    height: 44px;
   }
   .v5-page-heading {
     display: block;

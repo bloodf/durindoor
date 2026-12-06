@@ -3,8 +3,9 @@ import {
   isUnrecoverableRefreshError,
   refreshTokenByProvider } from
 "./tokenRefresh.js";
-import { proxyRouteFingerprint } from "./tokenRefresh/dedup.js";
+import { proxyRouteFingerprint, isConnectionRefreshOwned } from "./tokenRefresh/dedup.js";
 import { serializeRefresh } from "./refreshSerializer.js";
+import { refreshFlightIdentity } from "./refreshCoordinator.js";
 import { PROVIDER_OAUTH } from "../providers/index.js";
 import { MEMORY_CONFIG } from "../config/runtimeConfig.js";
 import { digestMemoryKey } from "../utils/memoryKey.js";
@@ -289,7 +290,41 @@ function getRefreshLockKey(provider, credentials, proxyOptions) {
   );
 }
 
+/**
+ * Digest of the stored connection this credential belongs to, or null when the
+ * credentials are not bound to a stored connection.
+ *
+ * Only a real connection id counts: the fallbacks in `getRefreshLockKey`
+ * (email, name, token tail) identify a *caller*, not a connection, and must
+ * never be promoted to flight ownership.
+ */
+function connectionOwnershipKey(provider, credentials) {
+  const connectionId = credentials?.connectionId;
+  if (!connectionId) return null;
+  return refreshFlightIdentity({
+    provider,
+    connectionId,
+    refreshContext: null,
+    proxyOptions: null
+  })?.connectionKey ?? null;
+}
+
+/**
+ * Run `refreshFn` once per connection identity and effective proxy route.
+ *
+ * This is not a second per-connection dedup layer (#2313). When a refresh flight
+ * in this call chain already owns the connection — the request path claims one in
+ * `src/shared/services/providerCredentials.js` — the flight is the owner and this
+ * lock delegates to it: it takes no entry of its own and runs `refreshFn`
+ * directly. Callers with no flight (media credentials, an executor refreshing on
+ * its own, the proactive path's own nested call) keep the bounded, TTL-guarded
+ * dedup below.
+ *
+ * See the "Refresh lock order" block in ./tokenRefresh/dedup.js for the order
+ * every layer participates in.
+ */
 export async function withCredentialRefreshLock(provider, credentials, refreshFn, proxyOptions = null) {
+  if (isConnectionRefreshOwned(connectionOwnershipKey(provider, credentials))) return refreshFn();
   const key = getRefreshLockKey(provider, credentials, proxyOptions);
   const existing = refreshLocks.get(key);
   if (existing && existing.expiresAt > Date.now()) return existing.promise;
@@ -357,9 +392,9 @@ export async function refreshProviderCredentials(provider, credentials, log, pro
     // rotation group (e.g. Codex + openai share one Auth0 client_id; all Claude
     // accounts share the anthropic-oauth family). Two sibling accounts must
     // never POST to /oauth/token concurrently, or Auth0/Anthropic refresh_token
-    // family revocation bricks the losers. The per-token withCredentialRefreshLock
-    // dedup above cannot see cross-account collisions; non-rotating providers
-    // pass straight through serializeRefresh with no locking.
+    // family revocation bricks the losers. Neither the connection flight above
+    // nor the per-identity lock can see cross-account collisions; non-rotating
+    // providers pass straight through serializeRefresh with no locking.
     const refreshed = await serializeRefresh(provider, () =>
     refreshTokenByProvider(
       provider,

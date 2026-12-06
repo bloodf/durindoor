@@ -17,6 +17,7 @@ import {
   resolveKiroProfileArn } from
 "../../config/kiroConstants.js";
 import { parseDataUri } from "../concerns/image.js";
+import { validateKiroOutputLimit } from "../concerns/kiroOutputLimit.js";
 import { DEFAULT_IMAGE_MIME } from "../schema/index.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 
@@ -612,20 +613,10 @@ function convertMessages(messages, tools, model, toolName) {
   return { history: mergedHistory, currentMessage };
 }
 
-/** Reject explicit output ceilings on either translated Kiro request route. */
-export function validateKiroOutputLimit(body) {
-  const requestedMaxTokens = body.max_tokens ?? body.max_completion_tokens;
-  if (requestedMaxTokens != null) {
-    const field = body.max_tokens != null ? "max_tokens" : "max_completion_tokens";
-    const valid = Number.isFinite(requestedMaxTokens) &&
-      Number.isInteger(requestedMaxTokens) && requestedMaxTokens > 0;
-    const error = new Error(valid
-      ? `Kiro cannot enforce ${field} output ceilings; omit the limit or choose a provider that supports it.`
-      : `${field} must be a finite positive integer.`);
-    error.statusCode = HTTP_STATUS.BAD_REQUEST;
-    throw error;
-  }
-}
+// The output-ceiling guard now lives in concerns/kiroOutputLimit.js so both
+// Kiro request translators can share it without one request module importing
+// another. It is re-exported here so existing importers keep working.
+export { validateKiroOutputLimit };
 
 /**
  * Build Kiro payload from OpenAI format

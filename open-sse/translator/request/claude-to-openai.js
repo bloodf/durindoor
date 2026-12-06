@@ -8,23 +8,13 @@ import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK, CLAUDE_NATIVE_BLOCKS, CLAUDE_NATIVE_TOOLS, CLAUDE_NATIVE_REQUEST_FIELDS, OPENAI_SERVICE_TIERS, CLAUDE_TO_OPENAI_SERVICE_TIER } from "../schema/index.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { normalizeToolSchema } from "../concerns/toolSchema.js";
+import { claudeDocumentToOpenAIPart } from "../concerns/claudeDocument.js";
 import { isBoolean, isObject, isString } from "../../utils/typeChecks.js";
 
-/** Convert supported top-level Claude documents without fetching remote URLs. */
-export function claudeDocumentToOpenAIPart(block) {
-  const source = block.source;
-  let part;
-  if (source?.type === "text" && isString(source.data) && source.data) {
-    part = { type: OPENAI_BLOCK.TEXT, text: block.title ? `[${block.title}]\n${source.data}` : source.data };
-  } else if (source?.type === "url" && isString(source.url) && /^https?:\/\//i.test(source.url)) {
-    part = { type: OPENAI_BLOCK.TEXT, text: `[Document${block.title ? `: ${block.title}` : ""}] ${source.url}` };
-  } else if (source?.type === "base64" && isString(source.data) && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(source.data) && source.data.length > 0 && (source.media_type === undefined || source.media_type === "application/pdf")) {
-    const file = { file_data: encodeDataUri("application/pdf", source.data) };
-    if (isString(block.title) && block.title) file.filename = block.title;
-    part = { type: OPENAI_BLOCK.FILE, file };
-  }
-  return part;
-}
+// The document converter lives in concerns/ so sibling request translators can
+// share it without importing another request module. Re-exported here to keep
+// the existing import path working.
+export { claudeDocumentToOpenAIPart };
 
 function stripAnthropicBillingHeader(text) {
   if (!isString(text)) return "";

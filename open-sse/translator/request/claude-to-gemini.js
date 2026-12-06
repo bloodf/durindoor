@@ -7,7 +7,7 @@ import { isObject, isString } from "../../utils/typeChecks.js";
 import { createGeminiToolNameAliaser } from "../concerns/toolCall.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 import { normalizeToolSchema } from "../concerns/toolSchema.js";
-import { claudeDocumentToOpenAIPart } from "./claude-to-openai.js";
+import { claudeDocumentToOpenAIPart } from "../concerns/claudeDocument.js";
 
 function historicalToolResult(name, content) {
   return `[Historical tool result for ${name}]: ${content}`;

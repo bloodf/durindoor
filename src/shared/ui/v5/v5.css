@@ -248,11 +248,20 @@
 }
 /* The skip link carries the same white-on-accent label as the primary
    button, so it reads on the same resting background role. */
+/* The 44px floor is declared on the link's own border box, because the
+   runtime measures the control itself and not a wrapper or a pseudo-element.
+   The resting `top: -80px` and the `:focus` offset below are unchanged: the
+   link stays off-screen until it is focused, so this repair does not make it
+   permanently visible. */
 .v5-skip {
   position: fixed;
   left: 16px;
   top: -80px;
   z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
   background: var(--v5-accent-strong);
   color: var(--v5-on-accent);
   padding: 12px;
@@ -313,6 +322,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 9px 10px;
+  /* The rail group header is itself the disclosure control, so it carries the
+     44px floor on both axes; the rail scrolls, so the taller header clips
+     nothing. */
+  min-height: 44px;
+  min-width: 44px;
   color: var(--v5-on-rail);
   font-size: 11px !important;
   font-weight: 500;
@@ -330,7 +344,11 @@
   text-align: left;
   color: var(--v5-on-rail);
   border-radius: 6px;
-  min-height: 38px;
+  /* Every rail entry is a control, including the two-line profile entry, which
+     already exceeded this floor. Both axes are declared so the floor does not
+     depend on the rail width at any breakpoint. */
+  min-height: 44px;
+  min-width: 44px;
   margin: 2px 0;
 }
 .v5-nav-item:hover {
@@ -391,6 +409,14 @@
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
+}
+/* Only the avatar that is itself the control takes the 44px floor. The rail
+   profile entry renders the same glyph as a passive `span` inside a rail
+   button that already clears the floor, so the glyph keeps its 30px paint and
+   the passive text is not resized by a target-size rule. */
+.v5-root button.v5-avatar {
+  width: 44px;
+  height: 44px;
 }
 .v5-collapsed .v5-sidebar {
   width: 72px;
@@ -485,7 +511,10 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 34px;
+  /* Every button is a control, so the shared floor lives here rather than on
+     each call site. A label wider than the floor is unaffected. */
+  min-height: 44px;
+  min-width: 44px;
   padding: 7px 12px;
   border-radius: 6px;
   border: 1px solid var(--v5-border);
@@ -564,7 +593,9 @@
 }
 .v5-icon-button {
   padding: 7px;
-  width: 34px;
+  /* An icon-only button has no label to size it, so both axes are declared. */
+  width: 44px;
+  min-height: 44px;
   flex-shrink: 0;
 }
 .v5-root .v5-mobile-menu {
@@ -579,7 +610,10 @@
   border-radius: 6px;
   padding: 9px 11px;
   width: 100%;
-  min-height: 38px;
+  /* Text fields, selects and textareas are operated directly, so they share the
+     same 44px floor as the buttons, on both axes. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-root input::placeholder,
 .v5-root textarea::placeholder {
@@ -769,7 +803,10 @@
   padding: 5px 13px;
   font-size: 11px;
   border-radius: 4px;
-  min-height: 28px;
+  /* A segment is a toggle button, so the option itself carries the floor
+     rather than the group around it. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-segmented button[aria-pressed="true"] {
   background: var(--v5-surface);
@@ -859,11 +896,18 @@
   gap: 3px;
   flex-wrap: wrap;
 }
+/* The edit-mode widget actions. This rule outranks the shared
+   `.v5-icon-button` floor (0,2,0 against 0,1,0), so it has to restate that
+   floor rather than shrink it: the 26px box it used to declare left these
+   controls 44px wide and 26px high. Both axes are declared here so the row
+   does not depend on the shared `.v5-button` min-width alone. This is the
+   floor the source guarantees, not a rendered rectangle: no browser receipt
+   covers edit mode, so the measured geometry of this state is still owed. */
 .v5-widget-actions .v5-icon-button {
   border: 0;
   background: var(--v5-subtle);
-  width: 26px;
-  min-height: 26px;
+  width: 44px;
+  min-height: 44px;
   padding: 4px;
 }
 .v5-drag-handle {
@@ -1056,7 +1100,8 @@
 }
 .v5-root .v5-search-field input {
   border: 0;
-  min-height: 34px;
+  /* The input is the control; the label around it only paints the field. */
+  min-height: 44px;
   padding: 8px 0;
   font-size: 11px;
   background: transparent;
@@ -1064,7 +1109,7 @@
 }
 .v5-table-toolbar select {
   font-size: 11px;
-  min-height: 34px;
+  min-height: 44px;
 }
 .v5-table-toolbar > .v5-muted {
   font-size: 10px;
@@ -1099,6 +1144,10 @@
   gap: 6px;
   font-size: 10px;
   padding: 0;
+  /* The sort button is the control, so the floor is on the button and not on
+     the header cell; the header row grows with it. */
+  min-height: 44px;
+  min-width: 44px;
 }
 .v5-root td {
   padding: 12px;
@@ -1127,8 +1176,9 @@
 .v5-root td .v5-icon-button {
   border: 0;
   background: transparent;
-  width: 26px;
-  min-height: 26px;
+  /* The row's inspect control keeps the floor on both axes. */
+  width: 44px;
+  min-height: 44px;
   padding: 4px;
 }
 .v5-check-cell {
@@ -1141,6 +1191,11 @@
   font-weight: 550;
   padding: 0;
   text-align: left;
+  /* The row link is the control that opens the row, so its own box takes the
+     floor. `min-width` matters here: a short model name such as `gpt-4.1` is
+     narrower than 44px on its own. */
+  min-height: 44px;
+  min-width: 44px;
 }
 /* A hovered row link sits on the hovered row's --v5-accent-soft, where
    --v5-accent measured 5.38:1 light and 6.28:1 dark. */
@@ -1169,7 +1224,7 @@
   margin-right: 6px;
 }
 .v5-pagination select {
-  min-height: 28px;
+  min-height: 44px;
   padding: 4px 7px;
   font-size: 10px;
 }
@@ -2041,14 +2096,19 @@
     gap: 5px;
     flex-wrap: nowrap;
   }
+  /* The 44px floor is not a desktop-only rule, so the compact topbar keeps it
+     at this breakpoint too. This block declares the floor only. Whether the
+     wider controls still fit the topbar row at this width is a rendered
+     question that declarations cannot answer, so it is left to browser
+     validation rather than asserted here. */
   .v5-topbar .v5-icon-button {
     border: 0;
     background: transparent;
-    width: 28px;
+    width: 44px;
   }
   .v5-topbar .v5-avatar {
-    width: 26px;
-    height: 26px;
+    width: 44px;
+    height: 44px;
   }
   .v5-page-heading {
     display: block;

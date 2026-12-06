@@ -1,87 +1,17 @@
 "use client";
 
 /**
- * The UI Input uses different Field wrappers and control classes, so its
- * current props cannot preserve this legacy DOM and styling.
- */
-
-import InputControl from "../ui/components/InputControl.jsx";
-import { useId } from "react";
-import { cn } from "@/shared/utils/cn";
-
-/**
- * Durin DS — Input (production lane: shared-actions).
+ * Legacy import path for the shared Input.
  *
- * Keeps existing label/hint/error wrapper and `inputClassName` escape hatch;
- * every remaining prop reaches the native input. Error state has an announced
- * message and token-backed border. Input text remains 16px on narrow screens
- * to avoid iOS focus zoom, while desktop keeps compact dashboard density.
+ * The one implementation lives in `src/shared/ui/components/Input.jsx` (the
+ * Durin DS / V5 component). This module only re-exports it, so every legacy
+ * importer — the shared components barrel, `./Input` imports, the production
+ * story file and the tests that pin this path — keeps resolving the same
+ * component and a fix lands once instead of twice (issue #2305).
+ *
+ * Prop names, defaults and the default export name are unchanged, and the
+ * legacy-only `inputClassName` escape hatch still lands on the native input.
+ * One target moved with the merge: `className` now follows the shared
+ * component and styles the native input instead of the field wrapper.
  */
-export default function Input({
-  label,
-  type = "text",
-  placeholder,
-  value,
-  onChange,
-  error,
-  hint,
-  icon,
-  disabled = false,
-  required = false,
-  className,
-  inputClassName,
-  id,
-  ...props
-}) {
-  const generatedId = useId();
-  const inputId = id ?? generatedId;
-  const hintId = `${inputId}-hint`;
-  const errorId = `${inputId}-error`;
-  const messageId = error ? errorId : hint ? hintId : undefined;
-  const describedBy = [...new Set([messageId, props["aria-describedby"]].filter(Boolean))].join(" ") || undefined;
-
-  return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      {label && (
-        <label htmlFor={inputId} className="text-xs font-medium text-dd-muted">
-          {label}
-          {required && (
-            <span aria-hidden="true" className="ml-1 text-dd-danger">
-              *
-            </span>
-          )}
-        </label>
-      )}
-      <InputControl
-        icon={icon}
-        iconPadding="pl-3"
-        inputProps={{
-          ...props,
-          id: inputId, type, placeholder, value, onChange, required, disabled,
-          "aria-invalid": error ? true : props["aria-invalid"],
-          "aria-describedby": describedBy,
-          className: cn(
-            "min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-3 text-[16px] text-dd-text outline-none transition-colors placeholder:text-dd-subtle sm:text-[13px]",
-            "hover:border-dd-border-subtle focus:border-dd-accent focus-visible:shadow-dd-focus",
-            "aria-invalid:border-dd-danger aria-invalid:hover:border-dd-danger aria-invalid:focus:border-dd-danger",
-            "disabled:cursor-not-allowed disabled:opacity-60",
-            icon && "pl-9",
-            inputClassName
-          )
-        }}
-      />
-      {error ? (
-        <p id={errorId} role="alert" className="flex items-center gap-1 text-xs text-dd-danger">
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-none">
-            error
-          </span>
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={hintId} className="text-xs text-dd-subtle">
-          {hint}
-        </p>
-      ) : null}
-    </div>
-  );
-}
+export { default } from "../ui/components/Input.jsx";

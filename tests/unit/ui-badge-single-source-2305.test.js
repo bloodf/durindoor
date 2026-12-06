@@ -23,10 +23,10 @@ const BASE_CLASSES = "inline-flex items-center rounded-full font-medium whitespa
 const LEGACY_TONES = {
   default: { tone: "neutral", classes: "border border-dd-border bg-dd-surface-2 text-dd-muted", dot: "bg-dd-muted" },
   primary: { tone: "accent", classes: "bg-dd-accent-soft text-dd-accent", dot: "bg-dd-accent" },
-  success: { tone: "success", classes: "bg-dd-success/10 text-dd-success", dot: "bg-dd-success" },
-  warning: { tone: "warning", classes: "bg-dd-warning/10 text-dd-warning", dot: "bg-dd-warning" },
-  error: { tone: "danger", classes: "bg-dd-danger/10 text-dd-danger", dot: "bg-dd-danger" },
-  info: { tone: "info", classes: "bg-dd-info/10 text-dd-info", dot: "bg-dd-info" },
+  success: { tone: "success", classes: "bg-dd-success-soft text-dd-success", dot: "bg-dd-success" },
+  warning: { tone: "warning", classes: "bg-dd-warning-soft text-dd-warning", dot: "bg-dd-warning" },
+  error: { tone: "danger", classes: "bg-dd-danger-soft text-dd-danger", dot: "bg-dd-danger" },
+  info: { tone: "info", classes: "bg-dd-info-soft text-dd-info", dot: "bg-dd-info" },
 };
 
 const PRODUCTION_SIZES = {

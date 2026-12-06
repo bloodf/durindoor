@@ -7,11 +7,12 @@ import { cn } from "@/shared/utils/cn";
  *
  * Small pill for metadata and semantic status. Gold (`accent`) marks
  * interactive/featured info; green/amber/red/blue are strictly semantic
- * (success/warning/danger/info). Colored tones use a 10% alpha tint of the
- * matching `--dd-*` token (Tailwind v4 `color-mix` opacity modifier), accent
- * uses the dedicated `--dd-accent-soft` token, and neutral is a bordered
- * `dd-surface-2` chip — every utility resolves through `var(--dd-*)`, so
- * badges follow the "Theme" toolbar toggle.
+ * (success/warning/danger/info). Colored tones paint the opaque
+ * `--dd-*-soft` tint token — the 10% wash of the matching `--dd-*` token
+ * over the surface, baked to a solid colour — and accent uses the dedicated
+ * `--dd-accent-soft` token; neutral is a bordered `dd-surface-2` chip — every
+ * utility resolves through `var(--dd-*)`, so badges follow the "Theme"
+ * toolbar toggle.
  *
  * Class names are complete literal strings (Tailwind v4 scans source text);
  * tone/size variants are lookup maps of full literals.
@@ -31,10 +32,10 @@ import { cn } from "@/shared/utils/cn";
 const TONE_CLASSES = {
   neutral: "border border-dd-border bg-dd-surface-2 text-dd-muted",
   accent: "bg-dd-accent-soft text-dd-accent",
-  success: "bg-dd-success/10 text-dd-success",
-  warning: "bg-dd-warning/10 text-dd-warning",
-  danger: "bg-dd-danger/10 text-dd-danger",
-  info: "bg-dd-info/10 text-dd-info",
+  success: "bg-dd-success-soft text-dd-success",
+  warning: "bg-dd-warning-soft text-dd-warning",
+  danger: "bg-dd-danger-soft text-dd-danger",
+  info: "bg-dd-info-soft text-dd-info",
 };
 
 const TONE_BY_VARIANT = {

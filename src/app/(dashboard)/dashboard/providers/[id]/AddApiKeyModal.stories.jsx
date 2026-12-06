@@ -33,6 +33,36 @@ async function fillAzureCredential(dialog) {
   await userEvent.type(dialog.getByLabelText("Organization"), AZURE_ORGANIZATION);
 }
 
+// Deployment mode is one production control with two real shells: a native
+// <select> in the default shell, and the V5 adapter's combobox once the V5
+// switch is on. The adapter also renders a hidden native select whose onChange
+// is a no-op, so a selectOptions on it changes nothing — these helpers resolve
+// the visible control by role and drive/read whichever shell is rendered.
+const DEPLOYMENT_MODE_LABELS = { fixed: "Fixed deployment", pool: "Deployment pool" };
+
+const deploymentModeControl = (scope) => scope.getByRole("combobox", { name: "Deployment mode" });
+
+/** Assert the mode the visible control reports: native value, or V5 option label. */
+async function expectDeploymentMode(scope, mode) {
+  const control = deploymentModeControl(scope);
+  if (control.tagName === "SELECT") {
+    await expect(control).toHaveValue(mode);
+    return;
+  }
+  await expect(control).toHaveTextContent(DEPLOYMENT_MODE_LABELS[mode]);
+}
+
+/** Drive the visible control to a mode: native select, or V5 trigger + option. */
+async function selectDeploymentMode(scope, mode) {
+  const control = deploymentModeControl(scope);
+  if (control.tagName === "SELECT") {
+    await userEvent.selectOptions(control, mode);
+    return;
+  }
+  await userEvent.click(control);
+  await userEvent.click(await within(document.body).findByRole("option", { name: DEPLOYMENT_MODE_LABELS[mode] }));
+}
+
 /**
  * Fixed → pool switching on the real form. The fixed save trims the deployment
  * and sends an empty pool; the pool save normalizes the comma list (trimmed,
@@ -45,7 +75,8 @@ export const AzureFixedToPoolSave = {
   play: async ({ args }) => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Add Azure OpenAI API Key" }));
     await expect(dialog.getByText("Azure OpenAI Configuration")).toBeVisible();
-    await expect(dialog.getByLabelText("Deployment mode")).toHaveValue("fixed");
+    // Reads the visible deployment-mode control in either shell.
+    await expectDeploymentMode(dialog, "fixed");
     await expect(dialog.getByLabelText("API Version")).toHaveValue("2024-10-01-preview");
 
     const name = dialog.getByLabelText("Name");
@@ -78,8 +109,9 @@ export const AzureFixedToPoolSave = {
       },
     }));
 
-    // Switching the mode swaps the deployment input for the pool list.
-    await userEvent.selectOptions(dialog.getByLabelText("Deployment mode"), "pool");
+    // Switching the mode swaps the deployment input for the pool list. The V5
+    // hidden select ignores changes, so drive the visible control.
+    await selectDeploymentMode(dialog, "pool");
     await expect(dialog.queryByLabelText("Deployment Name")).toBeNull();
     const pool = dialog.getByLabelText("Deployment names");
     await userEvent.type(pool, " Alpha, Beta, alpha , , Beta ");
@@ -123,8 +155,8 @@ export const AzureInvalidEmptyPoolDraft = {
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(args.onSave).not.toHaveBeenCalled();
 
-    // Nor is it a deployment pool.
-    await userEvent.selectOptions(dialog.getByLabelText("Deployment mode"), "pool");
+    // Nor is it a deployment pool. Drive the visible mode control.
+    await selectDeploymentMode(dialog, "pool");
     const pool = dialog.getByLabelText("Deployment names");
     await userEvent.type(pool, " , , ");
     await expect(pool).toHaveAttribute("aria-invalid", "true");
@@ -146,7 +178,8 @@ export const AzurePendingSaveRejectedRetry = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Add Azure OpenAI API Key" }));
     await fillAzureCredential(dialog);
     await userEvent.type(dialog.getByLabelText("Azure Endpoint"), AZURE_ENDPOINT);
-    await userEvent.selectOptions(dialog.getByLabelText("Deployment mode"), "pool");
+    // Drive the visible mode control; the V5 hidden select is inert.
+    await selectDeploymentMode(dialog, "pool");
     const pool = dialog.getByLabelText("Deployment names");
     await userEvent.type(pool, " Gamma, Delta, Gamma ");
     await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
@@ -170,7 +203,8 @@ export const AzurePendingSaveRejectedRetry = {
     await expect(await dialog.findByText("Could not save connection. Your changes are still here. Try again.")).toBeVisible();
     await expect(dialog.getByLabelText("Deployment names")).toHaveValue(" Gamma, Delta, Gamma ");
     await expect(dialog.getByLabelText("Azure Endpoint")).toHaveValue(AZURE_ENDPOINT);
-    await expect(dialog.getByLabelText("Deployment mode")).toHaveValue("pool");
+    // The rejected save keeps the draft: pool mode still selected.
+    await expectDeploymentMode(dialog, "pool");
     await waitFor(() => expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled());
 
     // The retry sends the same normalized pool.

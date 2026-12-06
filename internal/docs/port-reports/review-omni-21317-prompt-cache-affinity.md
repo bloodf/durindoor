@@ -50,7 +50,7 @@ A change that matches upstream would have to change the resolver and both call s
 ## Existing tests and documentation
 
 - The code comment at `default.js:94-101` states that the key is opt-in ("We do NOT enable it by default") and "scoped to the gateway API key, connection, model and session".
-- `open-sse/executors/default.promptCacheKey.test.js` covers: no-op without the flag, the `_clientSessionId` path, the connection-fallback shape (`falls back to resolveSessionId (connectionId) when no captured session`), stability across calls with the same connection, and client-session precedence. The fallback test asserts only the key shape, not its value.
+- `tests/unit/stray-executor-tests-2300.test.js` covers: no-op without the flag, the `_clientSessionId` path, the connection-fallback shape (`falls back to resolveSessionId (connectionId) when no captured session`), stability across calls with the same connection, and client-session precedence. The fallback test asserts only the key shape, not its value.
 - `tests/unit/portor-19803-prompt-cache-key-scope.test.js` covers gateway key, connection, session, model and provider separation, explicit-key precedence, and that the key does not contain the raw key id or session.
 - Public operator docs (`docs/`) do not mention `enablePromptCacheKey`. The opt-in is documented in the code and internal tests only.
 

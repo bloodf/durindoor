@@ -1,6 +1,9 @@
 import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
+import { cn } from "@/shared/utils/cn";
 
 /**
+ * Durin DS — Pagination.
+ *
  * @param {object} props
  * @param {number} props.page Current page (1-based).
  * @param {number} props.pageCount Total page count.
@@ -10,6 +13,14 @@ import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
  * @param {number|"all"} [props.rowsPerPage]
  * @param {Array<number|"all">} [props.rowsPerPageOptions=[10,25,50,100,"all"]]
  * @param {(value: number|"all") => void} [props.onRowsPerPageChange]
+ *
+ * The legacy production API is resolved here too, so the legacy module
+ * (`@/shared/components/Pagination`) re-exports this component instead of
+ * carrying a second implementation (#2305). Legacy props map onto the DS
+ * props: `currentPage` → `page`, `pageSize` → `rowsPerPage`, `totalItems` →
+ * `total`, `onPageChange` → `onPage`, `onPageSizeChange` →
+ * `onRowsPerPageChange`; the legacy-only `className` lands on the legacy
+ * wrapper row.
  * Small screens show the current page and previous/next controls.
  */
 function toSafePage(value) {
@@ -46,8 +57,11 @@ const PAGE_BUTTON = "flex min-h-11 min-w-11 items-center justify-center rounded-
 const PAGE_GHOST = `${PAGE_BUTTON} text-dd-muted hover:bg-dd-surface-2 hover:text-dd-text`;
 const PAGE_CURRENT = `${PAGE_BUTTON} bg-dd-accent text-dd-on-accent`;
 const DEFAULT_ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100, "all"];
+const LEGACY_WRAPPER = "flex flex-col items-center justify-between gap-4 py-4 px-2 sm:flex-row";
+const LEGACY_ROWS_LABEL = "text-xs text-dd-muted";
 
-export default function Pagination({
+/** The single pager markup: navigation, page items and the rows-per-page select. */
+function PaginationNav({
   page,
   pageCount,
   total,
@@ -97,5 +111,78 @@ export default function Pagination({
         </button>
       </div>
     </nav>
+  );
+}
+
+/** A legacy prop is present, so the caller uses the production API. */
+function isLegacyPagination(props) {
+  return props.currentPage !== undefined
+    || props.pageSize !== undefined
+    || props.totalItems !== undefined
+    || props.onPageChange !== undefined
+    || props.onPageSizeChange !== undefined;
+}
+
+export default function Pagination(props) {
+  if (!isLegacyPagination(props)) {
+    const {
+      page,
+      pageCount,
+      total,
+      rowsLabel,
+      onPage,
+      rowsPerPage,
+      rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
+      onRowsPerPageChange,
+    } = props;
+    return (
+      <PaginationNav
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        rowsLabel={rowsLabel}
+        onPage={onPage}
+        rowsPerPage={rowsPerPage}
+        rowsPerPageOptions={rowsPerPageOptions}
+        onRowsPerPageChange={onRowsPerPageChange}
+      />
+    );
+  }
+
+  const {
+    currentPage,
+    pageSize,
+    totalItems,
+    onPageChange,
+    onPageSizeChange,
+    rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
+    className,
+  } = props;
+  const isAll = pageSize === "all";
+  // Guarantee the controlled value always has a matching <option>: a caller
+  // mid-migration to the canonical `[10,25,50,100,"all"]` set (e.g. still
+  // passing `pageSize={20}`) must not render a phantom-selected native select.
+  const resolvedOptions = !isAll && !rowsPerPageOptions.includes(pageSize)
+    ? [...rowsPerPageOptions.filter((option) => option !== "all"), pageSize].sort((a, b) => a - b).concat(rowsPerPageOptions.includes("all") ? ["all"] : [])
+    : rowsPerPageOptions;
+  const totalPages = isAll ? 1 : Math.max(1, Math.ceil(totalItems / pageSize));
+  const startItem = totalItems > 0 ? (isAll ? 1 : (currentPage - 1) * pageSize + 1) : 0;
+  const endItem = isAll ? totalItems : Math.min(currentPage * pageSize, totalItems);
+  const legacyRowsLabel = totalItems > 0 ? `Showing ${startItem} to ${endItem} of ${totalItems} results` : "No results";
+
+  return (
+    <div className={cn(LEGACY_WRAPPER, className)}>
+      <div className={LEGACY_ROWS_LABEL}>{legacyRowsLabel}</div>
+      <PaginationNav
+        page={currentPage}
+        pageCount={totalPages}
+        total={totalItems}
+        rowsLabel=""
+        onPage={onPageChange}
+        rowsPerPage={onPageSizeChange ? pageSize : undefined}
+        rowsPerPageOptions={resolvedOptions}
+        onRowsPerPageChange={onPageSizeChange}
+      />
+    </div>
   );
 }

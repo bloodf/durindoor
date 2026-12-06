@@ -12,13 +12,16 @@
  *   key buckets use public identities (database id or salted HMAC).
  * - Lookups of connection, node and key labels degrade to the safe fallback
  *   diagnostic instead of failing the report.
+ * - A recent bucket reports its cache-read total together with a completeness
+ *   flag: the total is known only when every row of the bucket recorded a
+ *   cache-read count, so an unknown read is never presented as a known zero.
  */
 import { getAdapter } from "../../driver.js";
 import { parseJson } from "../../helpers/jsonCol.js";
 import { addCostSplit, addLatency } from "../../helpers/usageCounters.js";
 import { usageHistoryKeyColumnsSql, usageKeyIdentity, usageKeyStatsKey } from "../../helpers/apiKeyAttribution.js";
 import { addLocalCalendarDays, getUsageCalendarCutoff, getUsagePeriodDays, localDateFromKey } from "../../../usagePeriods.js";
-import { isString } from "../../../../shared/utils/typeChecks.js";
+import { isNumber, isString } from "../../../../shared/utils/typeChecks.js";
 import { deriveLatencyRates } from "../../../../shared/utils/usageFormat.js";
 import { logFallback } from "./safeDiagnostics.js";
 import { fingerprintApiKey, getOrCreateUsageIdentitySalt, maskApiKey } from "./keyIdentity.js";
@@ -223,22 +226,37 @@ export async function getUsageStats(period = "all", opts = {}) {
   const bucketMap = {};
   for (let i = 0; i < 10; i++) {
     const ts = currentMinuteStart.getTime() - (9 - i) * 60 * 1000;
-    bucketMap[ts] = { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0, unknownCostRequests: 0 };
+    // `cachedInputTokens` is the bucket's cache-read total and
+    // `cachedInputTokensComplete` says whether that total is known. An empty
+    // bucket holds no unknown row, so its total is a known zero.
+    bucketMap[ts] = { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0, unknownCostRequests: 0, cachedInputTokens: 0, cachedInputTokensComplete: true };
     stats.last10Minutes.push(bucketMap[ts]);
   }
   const recent10 = db.all(
-    `SELECT SUBSTR(timestamp, 1, 16) AS timestamp, COUNT(*) AS requests, SUM(promptTokens) AS promptTokens, SUM(completionTokens) AS completionTokens, SUM(cost) AS cost, SUM(CASE WHEN cost IS NULL THEN 1 ELSE 0 END) AS unknownCostRequests FROM usageHistory WHERE timestamp >= ? AND timestamp <= ? GROUP BY SUBSTR(timestamp, 1, 16)`,
+    `SELECT SUBSTR(timestamp, 1, 16) AS timestamp, COUNT(*) AS requests, SUM(promptTokens) AS promptTokens, SUM(completionTokens) AS completionTokens, SUM(cost) AS cost, SUM(CASE WHEN cost IS NULL THEN 1 ELSE 0 END) AS unknownCostRequests, SUM(CASE WHEN cachedTokensComplete IS NULL THEN NULL ELSE cachedTokens END) AS cachedInputTokens, SUM(CASE WHEN cachedTokensComplete IS NULL THEN 1 ELSE 0 END) AS unknownCachedInputRequests FROM usageHistory WHERE timestamp >= ? AND timestamp <= ? GROUP BY SUBSTR(timestamp, 1, 16)`,
     [tenMinutesAgo.toISOString(), now.toISOString()]
   );
   for (const r of recent10) {
     const tt = new Date(`${r.timestamp}:00.000Z`).getTime();
     const minuteStart = Math.floor(tt / 60000) * 60000;
     if (bucketMap[minuteStart]) {
-      bucketMap[minuteStart].requests += Number(r.requests);
-      bucketMap[minuteStart].promptTokens += r.promptTokens || 0;
-      bucketMap[minuteStart].completionTokens += r.completionTokens || 0;
-      bucketMap[minuteStart].cost += r.cost || 0;
-      bucketMap[minuteStart].unknownCostRequests += Number(r.unknownCostRequests) || 0;
+      const bucket = bucketMap[minuteStart];
+      bucket.requests += Number(r.requests);
+      bucket.promptTokens += r.promptTokens || 0;
+      bucket.completionTokens += r.completionTokens || 0;
+      bucket.cost += r.cost || 0;
+      bucket.unknownCostRequests += Number(r.unknownCostRequests) || 0;
+      // `cachedTokens` is NOT NULL DEFAULT 0, so the numeric column alone
+      // cannot tell a reported zero from an absent count: only the recorded
+      // flag says which. A group whose rows are all unknown sums to NULL
+      // (unknown), and a group with an unknown row keeps the sum of its known
+      // rows and is marked incomplete. The flag is never inferred from the
+      // numeric column, and a legacy row that retained no token data stays
+      // unknown instead of counting as a known zero.
+      if (Number(r.unknownCachedInputRequests) || 0) bucket.cachedInputTokensComplete = false;
+      const groupCachedReads = isNumber(r.cachedInputTokens) && Number.isFinite(r.cachedInputTokens) ? r.cachedInputTokens : null;
+      if (groupCachedReads === null) bucket.cachedInputTokens = null;
+      else if (bucket.cachedInputTokens !== null) bucket.cachedInputTokens += groupCachedReads;
     }
   }
 

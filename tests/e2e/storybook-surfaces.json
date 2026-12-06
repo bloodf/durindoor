@@ -47948,7 +47948,7 @@
       "id": "src/shared/components/AzureDeploymentPoolFields.js#AzureDeploymentPoolFields",
       "sourcePath": "src/shared/components/AzureDeploymentPoolFields.js",
       "symbol": "AzureDeploymentPoolFields",
-      "sourceSha256": "7bb0ce7d7995613724aa54984faf6c4f57faf1c37f5dcd80e362bc0fd881d1f1",
+      "sourceSha256": "543a878b25a3f8f60141e89caf475351a1c24ad19b08cbd026bc58ff1f34d0a9",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -109083,7 +109083,7 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "529b7e91ff20b57aeff1afcc99df109049592190e911e96d3d6ca109fa993ac0",
-    "sourceCensusSha256": "428b3c74d515091907779b0b728a40ac82334a5583c35616ed50461cd4cc4fee",
+    "sourceCensusSha256": "55c3f85f4e3ad20cc233461e6fcd6fed6a0e7d7a26c290de4b74c8b42d8a28e0",
     "pendingRows": 509,
     "retainedApprovedRows": 174,
     "pendingReferences": 1533,

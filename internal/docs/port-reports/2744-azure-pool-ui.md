@@ -22,3 +22,25 @@ Scoped ESLint could not initialize: `Cannot find module 'next/dist/compiled/babe
 ## Remaining acceptance
 
 Real Chromium, keyboard/focus, responsive checks and Storybook registration remain required in the project-end batch. They were not run and visual acceptance is not claimed. Full suite, build, server, browser, Docker, inventory and story edits are outside this unit.
+
+## Storybook inventory reconciliation
+
+Reconciled after both story source commits: `9d5347f72` (edit-modal Azure workflow) and `fa588366a` (add-key modal Azure pool plays). This is generated inventory evidence only. It is not unit, browser or runtime acceptance.
+
+- `node scripts/gen-v5-stories.mjs` regenerated 209 source-backed review surfaces with 1242 scenarios. `--check` passed. Only the three declared generated outputs changed: `src/shared/ui/v5/review-manifest.js`, `src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx`, `src-shared-components-editconnectionmodal.stories.jsx`.
+- `pnpm run storybook:build` exited 0.
+- `scripts/sync-storybook-inventory.mjs --write` and `--check` passed: pendingRows 509, retainedApprovedRows 174, pendingReferences 1533, runtimeStatus pending. `scripts/check-storybook-coverage.mjs --mode inventory` passed; no coverage is claimed.
+- Added reference story IDs (20; scenario IDs unchanged at 1047):
+  - `v5-review-pages-providers-addapikeymodal--azure-fixed-to-pool-save`, `--azure-invalid-empty-pool-draft`, `--azure-pending-save-rejected-retry`
+  - `v5-review-workflows-shared-config-editconnectionmodal--azure-saved-pool-reopen`, `--azure-fixed-save-clears-stale-pool`, `--azure-empty-draft-blocks-save`, `--azure-save-pending`, `--azure-save-failure-retries`, `--azure-keyboard-edit`, `--azure-fields-absent-for-other-provider`
+  - the matching `production-providers-addapikeymodal--*` and `production-shared-config-editconnectionmodal--*` IDs for the same ten scenarios.
+- Preservation: no prior story ID, scenario ID or required scenario ID was removed. Reference story IDs went 1525 to 1545. The brief's 33504 qualified-key figure could not be reproduced from `tests/e2e/storybook-surfaces.json`. Scenario plus axes keys and reference story IDs went 2836 to 2856 with 0 removed. The expected 12-profile case increase was not observed as such; the measured increase is the 20 story IDs above.
+- Remaining owed: real Chromium phone and desktop renders, keyboard/focus traversal, and error-state browser checks for the Azure add and edit flows. None were run.
+
+## Review41 inventory refresh
+
+Refreshed after both native Azure fixes (`0516cda48`, `3a6c73a6b`) were integrated. The generator was re-run and reproduced the committed outputs without a diff: `gen-v5-stories.mjs --check` passed with 209 source-backed review surfaces and 1242 scenarios. `pnpm run storybook:build` passed (output stays in the ignored `storybook-static/`). `sync-storybook-inventory.mjs --write` and `--check` passed: 683 rows, pendingRows 509, retainedApprovedRows 174, pendingReferences 1533, runtimeStatus pending. `check-storybook-coverage.mjs --mode inventory` passed; no coverage is claimed.
+
+Only `tests/e2e/storybook-surfaces.json` changed. Measured against HEAD: 0 row IDs, 0 reference story IDs and 0 scenario IDs added or removed; 0 review statuses, approvals, required or approved scenario IDs changed. The change is 31 refreshed source hashes for `src/shared/components/EditConnectionModal.stories.jsx` and `src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx`, plus 15 `historicalReferenceReview` records that nest the prior review under the new one, so earlier review history is retained rather than overwritten.
+
+Counts: the twenty added story IDs recorded in the earlier pass were already present in HEAD, so this refresh adds none. The 33504 figure is the earlier isolated Playwright project-and-case key count and is not a static inventory ID; it is not reproduced here. Fresh image-list measurement of those twenty IDs is still required. No runtime PASS, approval or profile count is claimed by this refresh.

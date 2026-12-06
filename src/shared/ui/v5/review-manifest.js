@@ -1285,12 +1285,18 @@ export const REVIEW_SURFACES = [
     "states": [
       "Open",
       "Pending",
-      "SaveError"
+      "SaveError",
+      "AzureFixedToPoolSave",
+      "AzureInvalidEmptyPoolDraft",
+      "AzurePendingSaveRejectedRetry"
     ],
     "storyIds": [
       "v5-review-pages-providers-addapikeymodal--open",
       "v5-review-pages-providers-addapikeymodal--pending",
-      "v5-review-pages-providers-addapikeymodal--save-error"
+      "v5-review-pages-providers-addapikeymodal--save-error",
+      "v5-review-pages-providers-addapikeymodal--azure-fixed-to-pool-save",
+      "v5-review-pages-providers-addapikeymodal--azure-invalid-empty-pool-draft",
+      "v5-review-pages-providers-addapikeymodal--azure-pending-save-rejected-retry"
     ],
     "pathname": "/dashboard/providers/openai",
     "routePattern": "/dashboard/providers/[^/]+",
@@ -3018,7 +3024,14 @@ export const REVIEW_SURFACES = [
       "TestFailureBadge",
       "Closed",
       "SavePending",
-      "SaveError"
+      "SaveError",
+      "AzureSavedPoolReopen",
+      "AzureFixedSaveClearsStalePool",
+      "AzureEmptyDraftBlocksSave",
+      "AzureSavePending",
+      "AzureSaveFailureRetries",
+      "AzureKeyboardEdit",
+      "AzureFieldsAbsentForOtherProvider"
     ],
     "storyIds": [
       "v5-review-workflows-shared-config-editconnectionmodal--api-key-open-ai",
@@ -3033,7 +3046,14 @@ export const REVIEW_SURFACES = [
       "v5-review-workflows-shared-config-editconnectionmodal--test-failure-badge",
       "v5-review-workflows-shared-config-editconnectionmodal--closed",
       "v5-review-workflows-shared-config-editconnectionmodal--save-pending",
-      "v5-review-workflows-shared-config-editconnectionmodal--save-error"
+      "v5-review-workflows-shared-config-editconnectionmodal--save-error",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-saved-pool-reopen",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-fixed-save-clears-stale-pool",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-empty-draft-blocks-save",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-save-pending",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-save-failure-retries",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-keyboard-edit",
+      "v5-review-workflows-shared-config-editconnectionmodal--azure-fields-absent-for-other-provider"
     ],
     "pathname": "/dashboard/providers",
     "routePattern": null,

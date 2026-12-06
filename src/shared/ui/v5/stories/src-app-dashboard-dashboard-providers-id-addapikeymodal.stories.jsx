@@ -8,3 +8,6 @@ export default meta;
 export const Open = { ...reviewStory(original.Open, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };
 export const Pending = { ...reviewStory(original.Pending, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };
 export const SaveError = { ...reviewStory(original.SaveError, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };
+export const AzureFixedToPoolSave = { ...reviewStory(original.AzureFixedToPoolSave, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };
+export const AzureInvalidEmptyPoolDraft = { ...reviewStory(original.AzureInvalidEmptyPoolDraft, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };
+export const AzurePendingSaveRejectedRetry = { ...reviewStory(original.AzurePendingSaveRejectedRetry, {"source":"src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx","standalone":false}) };

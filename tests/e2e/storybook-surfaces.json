@@ -13957,7 +13957,7 @@
       "id": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx#ApiKeyRow",
       "sourcePath": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx",
       "symbol": "ApiKeyRow",
-      "sourceSha256": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+      "sourceSha256": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -13978,7 +13978,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "KeysPageClient.stories.jsx#Default fixture",
@@ -13994,7 +13994,7 @@
           ],
           "proposedSourceEvidence": "KeysPageClient KeyLimits fixture renders real API key row named Production key; play proves limits card content.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "expectedVisibleText": "Production key"
@@ -14064,7 +14064,7 @@
       "id": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx#KeySecretNotice",
       "sourcePath": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx",
       "symbol": "KeySecretNotice",
-      "sourceSha256": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+      "sourceSha256": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -14089,7 +14089,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14102,7 +14102,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14115,7 +14115,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14128,7 +14128,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14141,7 +14141,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14154,7 +14154,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -14170,7 +14170,7 @@
       "id": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx#KeysPageClient",
       "sourcePath": "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx",
       "symbol": "KeysPageClient",
-      "sourceSha256": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+      "sourceSha256": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -14193,7 +14193,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "KeysPageClient.stories.jsx#Default",
@@ -14209,7 +14209,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "KeysPageClient.stories.jsx#Empty",
@@ -14224,7 +14224,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "KeysPageClient.stories.jsx#KeyLimits",
@@ -14240,7 +14240,7 @@
           ],
           "proposedSourceEvidence": "Actual lightweight KeysPage wrapper imports KeysPageClient; empty API fixture and play assert Create Key.",
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afb8162966ae0ce7e9645bf211913013c317ce476a8c15e35dd27f1e3162a33e",
+            "src/app/(dashboard)/dashboard/keys/KeysPageClient.jsx": "afd244856a83b6390d029f490a3513401683ce123f091a5ef4c063022a4ebeb1",
             "src/app/(dashboard)/dashboard/keys/page.stories.jsx": "424765edd9d3d04399f7d7881f176ab33708d3e21949efca2f01fbbf84eee642"
           },
           "expectedVisibleText": "Create Key"
@@ -14343,7 +14343,7 @@
       "id": "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js#ApiKeyLimitsCard",
       "sourcePath": "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js",
       "symbol": "ApiKeyLimitsCard",
-      "sourceSha256": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+      "sourceSha256": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -14366,7 +14366,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "ApiKeyLimitsCard renders heading API key limits; KeyLimits play proves it."
@@ -14380,7 +14380,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
             "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx": "5541f2b8bda051f0a15cd5314cbb2c6bbb9d5a7655064c9e2ff06afb4cf983bc",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -14398,7 +14398,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
             "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx": "5541f2b8bda051f0a15cd5314cbb2c6bbb9d5a7655064c9e2ff06afb4cf983bc",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -14495,7 +14495,7 @@
       "id": "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js#LimitRow",
       "sourcePath": "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js",
       "symbol": "LimitRow",
-      "sourceSha256": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+      "sourceSha256": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -14517,7 +14517,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
             "src/app/(dashboard)/dashboard/keys/KeysPageClient.stories.jsx": "0b5438266df29027d7efd96f5efa0f896ae02dd0dbb926d2e98e839056e2bb5b"
           },
           "proposedSourceEvidence": "configured rpm limit creates LimitRow label Requests / minute; KeyLimits play proves label and remaining value."
@@ -14532,7 +14532,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "78b3877f27271ae3effe208b46e1667ab14e3cf4c33db95426fb13adfac21b91",
+            "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js": "bfa187ffb041b946b4a3c8acb297dce450dec4ef21777f4cf3b5f8da335bdc2a",
             "src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.stories.jsx": "5541f2b8bda051f0a15cd5314cbb2c6bbb9d5a7655064c9e2ff06afb4cf983bc",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -50482,7 +50482,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "ApiKeyOpenAI opens the actual API-key form and invokes Check; no OAuth-email expectation.",
           "expectedVisibleText": "Edit Connection"
@@ -50496,7 +50496,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "OAuthAccount shows its configured generic account identity and no API-key input.",
           "expectedVisibleText": "[email protected]"
@@ -50510,7 +50510,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "AzurePanel displays its actual provider-specific configuration.",
           "expectedVisibleText": "Azure OpenAI Configuration"
@@ -50524,7 +50524,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "GooglePsePanel displays its own configuration and edits the engine ID.",
           "expectedVisibleText": "Google Programmable Search"
@@ -50538,7 +50538,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "CodexFingerprintPanel opens and closes the actual OAuth fingerprint selector.",
           "expectedVisibleText": "OAuth fingerprint mode"
@@ -50552,7 +50552,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "CloudflareAccountIdPanel renders its own provider panel.",
           "expectedVisibleText": "Cloudflare Workers AI"
@@ -50566,7 +50566,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "SnowflakeAccountIdPanel renders its own provider panel.",
           "expectedVisibleText": "Snowflake Cortex"
@@ -50581,7 +50581,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "OpenAIResponsesStore toggles the actual store switch and leaves it checked.",
           "expectedVisibleText": "OpenAI Responses store"
@@ -50596,7 +50596,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "RegionPickerXiaomi renders the actual Region combobox, not account email.",
           "expectedVisibleText": "Region"
@@ -50610,7 +50610,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "TestFailureBadge invokes a failed production connection test and shows the Failed outcome.",
           "expectedVisibleText": "Failed"
@@ -50625,7 +50625,7 @@
           ],
           "sourceHashes": {
             "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
-            "src/shared/components/EditConnectionModal.stories.jsx": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778"
+            "src/shared/components/EditConnectionModal.stories.jsx": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c"
           },
           "proposedSourceEvidence": "Closed sets isOpen=false and play asserts no Edit Connection dialog.",
           "expectedAbsentRole": {
@@ -74321,7 +74321,7 @@
       "id": "src/shared/ui/v5/Dashboard.jsx#Dashboard",
       "sourcePath": "src/shared/ui/v5/Dashboard.jsx",
       "symbol": "Dashboard",
-      "sourceSha256": "056772f31f36f54ed0ba343e265f45cd34a985ecbb8144fe3a370c5675fb433e",
+      "sourceSha256": "6fc103c3658cb6415a46a504be2740ba5ef032e8f2d77363582913a6d831008b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74341,7 +74341,7 @@
       "id": "src/shared/ui/v5/Dashboard.jsx#Distribution",
       "sourcePath": "src/shared/ui/v5/Dashboard.jsx",
       "symbol": "Distribution",
-      "sourceSha256": "056772f31f36f54ed0ba343e265f45cd34a985ecbb8144fe3a370c5675fb433e",
+      "sourceSha256": "6fc103c3658cb6415a46a504be2740ba5ef032e8f2d77363582913a6d831008b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74361,7 +74361,7 @@
       "id": "src/shared/ui/v5/Dashboard.jsx#TrafficChart",
       "sourcePath": "src/shared/ui/v5/Dashboard.jsx",
       "symbol": "TrafficChart",
-      "sourceSha256": "056772f31f36f54ed0ba343e265f45cd34a985ecbb8144fe3a370c5675fb433e",
+      "sourceSha256": "6fc103c3658cb6415a46a504be2740ba5ef032e8f2d77363582913a6d831008b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74381,7 +74381,7 @@
       "id": "src/shared/ui/v5/Dashboard.jsx#Widget",
       "sourcePath": "src/shared/ui/v5/Dashboard.jsx",
       "symbol": "Widget",
-      "sourceSha256": "056772f31f36f54ed0ba343e265f45cd34a985ecbb8144fe3a370c5675fb433e",
+      "sourceSha256": "6fc103c3658cb6415a46a504be2740ba5ef032e8f2d77363582913a6d831008b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74401,7 +74401,7 @@
       "id": "src/shared/ui/v5/Dashboard.jsx#WidgetContent",
       "sourcePath": "src/shared/ui/v5/Dashboard.jsx",
       "symbol": "WidgetContent",
-      "sourceSha256": "056772f31f36f54ed0ba343e265f45cd34a985ecbb8144fe3a370c5675fb433e",
+      "sourceSha256": "6fc103c3658cb6415a46a504be2740ba5ef032e8f2d77363582913a6d831008b",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74421,7 +74421,7 @@
       "id": "src/shared/ui/v5/DataTable.jsx#DataTable",
       "sourcePath": "src/shared/ui/v5/DataTable.jsx",
       "symbol": "DataTable",
-      "sourceSha256": "537f357cdf7e6376f76779365ea257d0292f795ad4d30ecbcc8e7114051f9a63",
+      "sourceSha256": "3ecfb464a73a3017152c0e65805deebb1bd3331bae772cd9c39e948d02907675",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74441,7 +74441,7 @@
       "id": "src/shared/ui/v5/Forms.jsx#ComboEditor",
       "sourcePath": "src/shared/ui/v5/Forms.jsx",
       "symbol": "ComboEditor",
-      "sourceSha256": "ac4132d16da2982473e4c882dd0d811f290bb691fd5d2b056a1f2f3d1d101071",
+      "sourceSha256": "5bad94902b6a858446cf82caa718a5452fb01e352367bda617e059ed2b0457b4",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74461,7 +74461,7 @@
       "id": "src/shared/ui/v5/Forms.jsx#ConnectionForm",
       "sourcePath": "src/shared/ui/v5/Forms.jsx",
       "symbol": "ConnectionForm",
-      "sourceSha256": "ac4132d16da2982473e4c882dd0d811f290bb691fd5d2b056a1f2f3d1d101071",
+      "sourceSha256": "5bad94902b6a858446cf82caa718a5452fb01e352367bda617e059ed2b0457b4",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74481,7 +74481,7 @@
       "id": "src/shared/ui/v5/Forms.jsx#ResourceEditor",
       "sourcePath": "src/shared/ui/v5/Forms.jsx",
       "symbol": "ResourceEditor",
-      "sourceSha256": "ac4132d16da2982473e4c882dd0d811f290bb691fd5d2b056a1f2f3d1d101071",
+      "sourceSha256": "5bad94902b6a858446cf82caa718a5452fb01e352367bda617e059ed2b0457b4",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -74501,7 +74501,7 @@
       "id": "src/shared/ui/v5/Forms.jsx#SettingsForm",
       "sourcePath": "src/shared/ui/v5/Forms.jsx",
       "symbol": "SettingsForm",
-      "sourceSha256": "ac4132d16da2982473e4c882dd0d811f290bb691fd5d2b056a1f2f3d1d101071",
+      "sourceSha256": "5bad94902b6a858446cf82caa718a5452fb01e352367bda617e059ed2b0457b4",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75529,7 +75529,7 @@
       "id": "src/shared/ui/v5/components.jsx#Badge",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Badge",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75549,7 +75549,7 @@
       "id": "src/shared/ui/v5/components.jsx#Button",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Button",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75569,7 +75569,7 @@
       "id": "src/shared/ui/v5/components.jsx#CopyButton",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "CopyButton",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75589,7 +75589,7 @@
       "id": "src/shared/ui/v5/components.jsx#Dialog",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Dialog",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75609,7 +75609,7 @@
       "id": "src/shared/ui/v5/components.jsx#EmptyState",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "EmptyState",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75629,7 +75629,7 @@
       "id": "src/shared/ui/v5/components.jsx#Field",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Field",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75649,7 +75649,7 @@
       "id": "src/shared/ui/v5/components.jsx#Icon",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Icon",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75669,7 +75669,7 @@
       "id": "src/shared/ui/v5/components.jsx#IconButton",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "IconButton",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75689,7 +75689,7 @@
       "id": "src/shared/ui/v5/components.jsx#Notice",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Notice",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75709,7 +75709,7 @@
       "id": "src/shared/ui/v5/components.jsx#Panel",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Panel",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75729,7 +75729,7 @@
       "id": "src/shared/ui/v5/components.jsx#Skeleton",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Skeleton",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -75749,7 +75749,7 @@
       "id": "src/shared/ui/v5/components.jsx#Switch",
       "sourcePath": "src/shared/ui/v5/components.jsx",
       "symbol": "Switch",
-      "sourceSha256": "2f93b8577b003efb95c7c1444bf5baedcacdc278278dfdd141783708b73abc88",
+      "sourceSha256": "b922642d6d1107f20616288b7de7991a5cac1a80640bb08d5d1e8568397c6301",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -83038,17 +83038,67 @@
     {
       "storyId": "v5-review-pages-providers-addapikeymodal--open",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
-      "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-addapikeymodal--open",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+        "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
     },
     {
       "storyId": "v5-review-pages-providers-addapikeymodal--pending",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
-      "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-addapikeymodal--pending",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+        "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "v5-review-pages-providers-addapikeymodal--save-error",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-pages-providers-addapikeymodal--save-error",
+        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+        "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "v5-review-pages-providers-addapikeymodal--azure-fixed-to-pool-save",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -83056,9 +83106,19 @@
       "reviewEvidence": null
     },
     {
-      "storyId": "v5-review-pages-providers-addapikeymodal--save-error",
+      "storyId": "v5-review-pages-providers-addapikeymodal--azure-invalid-empty-pool-draft",
       "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
-      "sourceSha256": "c6e223b5fafac40e8352f0b5d09afb649614a6227404e677f97393423596d827",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-pages-providers-addapikeymodal--azure-pending-save-rejected-retry",
+      "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-providers-id-addapikeymodal.stories.jsx",
+      "sourceSha256": "50532b6cd724c8a7b92d8d6c0c20ab4cc44c95c64cb9ac8f1ea0b9d863737f4b",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -87988,7 +88048,7 @@
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--api-key-open-ai",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -87997,18 +88057,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--api-key-open-ai",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--api-key-open-ai",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--o-auth-account",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88017,18 +88087,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--o-auth-account",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--o-auth-account",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-panel",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88037,18 +88117,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-panel",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-panel",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--google-pse-panel",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88057,18 +88147,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--google-pse-panel",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--google-pse-panel",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--codex-fingerprint-panel",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88077,18 +88177,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--codex-fingerprint-panel",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--codex-fingerprint-panel",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--cloudflare-account-id-panel",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88097,18 +88207,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--cloudflare-account-id-panel",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--cloudflare-account-id-panel",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--snowflake-account-id-panel",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88117,18 +88237,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--snowflake-account-id-panel",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--snowflake-account-id-panel",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--open-ai-responses-store",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88137,18 +88267,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--open-ai-responses-store",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--open-ai-responses-store",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--region-picker-xiaomi",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88157,18 +88297,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--region-picker-xiaomi",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--region-picker-xiaomi",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--test-failure-badge",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88177,18 +88327,28 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--test-failure-badge",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
         "runtimeStatus": "pending",
-        "reviewEvidence": null
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--test-failure-badge",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
       }
     },
     {
       "storyId": "v5-review-workflows-shared-config-editconnectionmodal--closed",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88197,7 +88357,37 @@
       "historicalReferenceReview": {
         "storyId": "v5-review-workflows-shared-config-editconnectionmodal--closed",
         "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-        "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "v5-review-workflows-shared-config-editconnectionmodal--closed",
+          "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+          "sourceSha256": "a319f6b4aac184072835559fb70347227560d1db66d987abedd9c5ddd555cc8e",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-pending",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-pending",
+        "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
         "reviewStatus": "pending",
         "reviewedBy": null,
         "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88206,9 +88396,29 @@
       }
     },
     {
-      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-pending",
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-error",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-error",
+        "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+        "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-saved-pool-reopen",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -88216,9 +88426,59 @@
       "reviewEvidence": null
     },
     {
-      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--save-error",
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-fixed-save-clears-stale-pool",
       "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
-      "sourceSha256": "1b8912daafb5a1c2303ba3bd0e741a6faf5e98fd7296f0974519a3f81507674d",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-empty-draft-blocks-save",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-save-pending",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-save-failure-retries",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-keyboard-edit",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null
+    },
+    {
+      "storyId": "v5-review-workflows-shared-config-editconnectionmodal--azure-fields-absent-for-other-provider",
+      "sourcePath": "./src/shared/ui/v5/stories/src-shared-components-editconnectionmodal.stories.jsx",
+      "sourceSha256": "9d93f95241b31759ab5789ea330e778b795dd700a22d58bc976cc67816015718",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
@@ -94036,22 +94296,202 @@
     {
       "storyId": "production-shared-config-editconnectionmodal--save-pending",
       "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
-      "sourceSha256": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--save-pending",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-shared-config-editconnectionmodal--save-pending",
+          "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+          "sourceSha256": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
     },
     {
       "storyId": "production-shared-config-editconnectionmodal--save-error",
       "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
-      "sourceSha256": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--save-error",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-shared-config-editconnectionmodal--save-error",
+          "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+          "sourceSha256": "52978695e44ce02a5d03186b6fff6ead57f037b558c06804e9138e464f5f8778",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-saved-pool-reopen",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-saved-pool-reopen",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-fixed-save-clears-stale-pool",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-fixed-save-clears-stale-pool",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-empty-draft-blocks-save",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-empty-draft-blocks-save",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-save-pending",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-save-pending",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-save-failure-retries",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-save-failure-retries",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-keyboard-edit",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-keyboard-edit",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-shared-config-editconnectionmodal--azure-fields-absent-for-other-provider",
+      "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+      "sourceSha256": "b24492dc266bf243e176862475ea8a06e0819c353f5cf5842a8ae229a431cd2c",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-shared-config-editconnectionmodal--azure-fields-absent-for-other-provider",
+        "sourcePath": "./src/shared/components/EditConnectionModal.stories.jsx",
+        "sourceSha256": "de52df86ad5037115b389041e8bfb1e9dce40999f3ee92a854fba6d927802f8c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
     },
     {
       "storyId": "production-shared-auth-ghecopilotauthmodal--default",
@@ -94840,32 +95280,152 @@
     {
       "storyId": "production-providers-addapikeymodal--open",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--open",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-addapikeymodal--open",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+          "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
     },
     {
       "storyId": "production-providers-addapikeymodal--pending",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--pending",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-addapikeymodal--pending",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+          "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
     },
     {
       "storyId": "production-providers-addapikeymodal--save-error",
       "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
-      "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
       "reviewStatus": "pending",
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--save-error",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null,
+        "historicalReferenceReview": {
+          "storyId": "production-providers-addapikeymodal--save-error",
+          "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+          "sourceSha256": "faecb3c5bc64c37d595384dbde0a9ff2b95dd21da169a1947e8457caeb651e24",
+          "reviewStatus": "pending",
+          "reviewedBy": null,
+          "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+          "runtimeStatus": "pending",
+          "reviewEvidence": null
+        }
+      }
+    },
+    {
+      "storyId": "production-providers-addapikeymodal--azure-fixed-to-pool-save",
+      "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--azure-fixed-to-pool-save",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-providers-addapikeymodal--azure-invalid-empty-pool-draft",
+      "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--azure-invalid-empty-pool-draft",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
+    },
+    {
+      "storyId": "production-providers-addapikeymodal--azure-pending-save-rejected-retry",
+      "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+      "sourceSha256": "0ee977b223b480e18cc2ee9a9bc44f88385eee994b9e22f9d9b8839d70b9e43f",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+      "runtimeStatus": "pending",
+      "reviewEvidence": null,
+      "historicalReferenceReview": {
+        "storyId": "production-providers-addapikeymodal--azure-pending-save-rejected-retry",
+        "sourcePath": "./src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.stories.jsx",
+        "sourceSha256": "42db04de1c889d845d9c6219b9796d4c66980bc35b0beec4863975589834f15c",
+        "reviewStatus": "pending",
+        "reviewedBy": null,
+        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
+        "runtimeStatus": "pending",
+        "reviewEvidence": null
+      }
     },
     {
       "storyId": "production-providers-addcustommodelmodal--open",
@@ -108402,11 +108962,11 @@
   ],
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
-    "builtIndexSha256": "2bc2cc57b511c8cbaa84baffac20565d72590969684ff41108bfe4195a9522bd",
-    "sourceCensusSha256": "6b454debc2ca8094cbf0c99376fe36a93145558dbd7bf01f3cc636779405ae01",
+    "builtIndexSha256": "529b7e91ff20b57aeff1afcc99df109049592190e911e96d3d6ca109fa993ac0",
+    "sourceCensusSha256": "428b3c74d515091907779b0b728a40ac82334a5583c35616ed50461cd4cc4fee",
     "pendingRows": 509,
     "retainedApprovedRows": 174,
-    "pendingReferences": 1513,
+    "pendingReferences": 1533,
     "runtimeStatus": "pending"
   }
 }

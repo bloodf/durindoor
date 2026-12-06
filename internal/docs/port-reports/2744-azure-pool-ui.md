@@ -84,3 +84,15 @@ Attempted at HEAD `a04f8ad30`, which includes the deployment-mode height fix `4a
 Unblock: the owner of `src/shared/components/AzureDeploymentPoolFields.js` should reword the comment so it contains no literal `<select` tag, for example "native select". Then rerun the canonical chain: generator and `--check`, `storybook:build`, sync `--write` and `--check`, and coverage `--mode inventory`. This report does not change the producer, the story harness, `.storybook/**`, or any other code.
 
 Counts are unchanged from the last reconciled inventory: 209 surfaces, 1242 scenarios, pendingRows 509, retainedApprovedRows 174, pendingReferences 1533. The 44px deployment-mode height is still unverified in a browser; the failing-geometry record above (436x18) is the only measured evidence, and no PASS is claimed from source or happy-dom.
+
+## Canonical chain after the comment correction, #2744
+
+The blocker above is resolved. The only producer change is the wording of one JSX comment in `src/shared/components/AzureDeploymentPoolFields.js` line 50: "a native <select>" became "a native select element". The executable AST is unchanged from `4aa1f64f3`, and no transform, harness, markup, sizing, handler or test changed. That comment token was the trigger for the build-time duplicate `V5NativeSelect` import.
+
+Results, run with the private credential-free env at this head:
+- `node scripts/gen-v5-stories.mjs` exit 0 (209 surfaces, 1242 scenarios); `--check` exit 0. No generator output changed.
+- `pnpm run storybook:build` exit 0.
+- `node scripts/sync-storybook-inventory.mjs --write` exit 0; `--check` exit 0 (pendingRows 509, retainedApprovedRows 174, pendingReferences 1533, runtimeStatus pending).
+- `node scripts/check-storybook-coverage.mjs --mode inventory` exit 0: "Storybook inventory valid; pending rows remain unapproved and no coverage is claimed."
+
+Measured against `4aa1f64f3`: 683 row IDs, 1047 scenario IDs and all review statuses and approved classifications unchanged; 0 removed. The manifest diff is two `sourceSha256` lines (the producer-changed `AzureDeploymentPoolFields.js` source hash and the story source it feeds) and the `sourceCensusSha256`. Pending status and approvals are untouched. No runtime PASS, browser check, Vitest run or approval is claimed. The 44px height remains unverified in a browser.

@@ -8,7 +8,6 @@ import REGISTRY from "../providers/registry/index.js";
  * Shared combo (model combo) handling with fallback support
  */
 
-import { createHash } from "node:crypto";
 import { checkFallbackError, formatRetryAfter } from "./accountFallback.js";
 import { isWrongModelError } from "../config/errorConfig.js";
 import { errorResponse, unavailableResponse, getClientStatusFromError, sanitizeErrorMessage } from "../utils/error.js";
@@ -19,7 +18,7 @@ import { isUnavailableNotice } from "../utils/unavailableNotice.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { filterByContextRequirements, sortByContextSize, validateContextRequirementsMembers } from "./combo/contextRequirements.js";
 import { createAffinityRelease, preferCommittedMember, commitSuccessfulComboMember } from "./combo/affinity.js";
-import { explicitConversationSeed } from "./combo/sessionAffinity.js";
+import { collectText, getConversationCacheKey, normalizeFingerprintText } from "./combo/conversationKey.js";
 import { normalizeStickyLimit, recordRoundRobinServed, hasWeightedRotation } from "./combo/rotation.js";
 import { updateComboModelScore } from "./combo/scoring.js";
 import { planComboModels } from "./combo/planning.js";
@@ -35,7 +34,7 @@ import { JEV_STATE_CHAR_BUDGET, JEV_TIER_TO_TASK_LEVEL } from "../config/jev.js"
 
 // Hard capabilities = input modalities; missing one drops request data (e.g. image
 // stripped). Must be prioritized. Soft (e.g. search) only degrades a feature.
-import { isBoolean, isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
+import { isFunction, isNumber, isObject, isString } from "../utils/typeChecks.js";
 import { isCustomProviderId } from "../utils/providerPrefix.js";
 const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
@@ -789,37 +788,6 @@ async function classifyTaskLevelWithJev(body, log, signal, backend = null) {
   return { level, tier: classified.tier, confidence: classified.confidence, source: classified.source || "jev" };
 }
 
-function normalizeFingerprintText(value, maxChars = 12000) {
-  return String(value || "").
-  replace(/\s+/g, " ").
-  trim().
-  slice(0, maxChars);
-}
-
-function collectText(value, out = []) {
-  if (value == null) return out;
-  if (isString(value) || isNumber(value) || isBoolean(value)) {
-    out.push(String(value));
-    return out;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) collectText(item, out);
-    return out;
-  }
-  if (!isObject(value)) return out;
-
-  if (isString(value.text)) out.push(value.text);
-  if (isString(value.input_text)) out.push(value.input_text);
-  if (isString(value.output_text)) out.push(value.output_text);
-  if (isString(value.content)) out.push(value.content);else
-  if (Array.isArray(value.content)) collectText(value.content, out);
-  if (Array.isArray(value.parts)) collectText(value.parts, out);
-  if (isString(value.query)) out.push(value.query);
-  if (isString(value.url)) out.push(value.url);
-
-  return out;
-}
-
 function estimatePromptChars(body) {
   const contents = body.contents || body.request?.contents;
   const parts = [
@@ -1015,163 +983,10 @@ function isHeavyRequest(body) {
   return classifyTask(body).weight >= TASK_LEVEL_WEIGHT.heavy;
 }
 
-function firstRoleText(items, roles, contentKey = "content") {
-  if (!Array.isArray(items)) return "";
-  for (const item of items) {
-    if (!item || !isObject(item)) continue;
-    if (!roles.has(item.role)) continue;
-    const content = contentKey === "parts" ? item.parts : item.content;
-    const text = normalizeFingerprintText(collectText(content).join("\n"));
-    if (text) return text;
-  }
-  return "";
-}
-
-function allRoleText(items, roles, contentKey = "content") {
-  if (!Array.isArray(items)) return "";
-  return normalizeFingerprintText(items.
-  filter((item) => item && isObject(item) && roles.has(item.role)).
-  map((item) => collectText(contentKey === "parts" ? item.parts : item.content).join("\n")).
-  filter(Boolean).
-  join("\n"));
-}
-
-function firstNonEmptyTools(body) {
-  const candidates = [
-  body?.tools,
-  body?.request?.tools,
-  body?.tool_config?.tools,
-  body?.toolConfig?.tools];
-  for (const items of candidates) {
-    if (Array.isArray(items) && items.length > 0) return items;
-  }
-  return [];
-}
-
-function stableToolFingerprint(tools, maxChars = 16384) {
-  if (!Array.isArray(tools) || tools.length === 0) return "";
-  const seen = new WeakSet();
-  const parts = [];
-  let budget = maxChars;
-
-  const emit = (chunk) => {
-    if (budget <= 0) return false;
-    const collapsed = chunk.replace(/\s+/g, " ");
-    const text = collapsed.length > budget ? collapsed.slice(0, budget) : collapsed;
-    parts.push(text);
-    budget -= text.length;
-    return true;
-  };
-  const ignored = (value) => value === undefined || isFunction(value);
-  const stack = [{ kind: "value", value: tools }];
-
-  // Continuations schedule one child at a time, bounding stack growth for
-  // wide schemas. Separators are emitted only after ignored values are skipped.
-  while (stack.length > 0 && budget > 0) {
-    const frame = stack.pop();
-
-    if (frame.kind === "array") {
-      let index = frame.index;
-      while (index < frame.items.length && ignored(frame.items[index])) index++;
-      if (index === frame.items.length) {
-        emit("]");
-        continue;
-      }
-      if (frame.wrote && !emit(",")) break;
-      stack.push({ ...frame, index: index + 1, wrote: true });
-      stack.push({ kind: "value", value: frame.items[index] });
-      continue;
-    }
-
-    if (frame.kind === "object") {
-      let index = frame.index;
-      while (index < frame.keys.length && ignored(frame.value[frame.keys[index]])) index++;
-      if (index === frame.keys.length) {
-        emit("}");
-        continue;
-      }
-      const key = frame.keys[index];
-      if (frame.wrote && !emit(",")) break;
-      if (!emit(`${JSON.stringify(key)}:`)) break;
-      stack.push({ ...frame, index: index + 1, wrote: true });
-      stack.push({ kind: "value", value: frame.value[key] });
-      continue;
-    }
-
-    const value = frame.value;
-    if (value === null) {
-      emit("null");
-      continue;
-    }
-    if (isString(value) || isNumber(value) || isBoolean(value)) {
-      emit(JSON.stringify(value));
-      continue;
-    }
-    if (!isObject(value)) continue;
-    if (seen.has(value)) {
-      emit("[Circular]");
-      continue;
-    }
-    seen.add(value);
-
-    if (Array.isArray(value)) {
-      if (!emit("[")) break;
-      if (value.length === 0) { emit("]"); continue; }
-      stack.push({ kind: "array", items: value, index: 0, wrote: false });
-      continue;
-    }
-
-    if (!emit("{")) break;
-    const keys = Object.keys(value).sort();
-    if (keys.length === 0) { emit("}"); continue; }
-    stack.push({ kind: "object", value, keys, index: 0, wrote: false });
-  }
-
-  return normalizeFingerprintText(parts.join(""), maxChars);
-}
-
-function hashConversationSeed(seed, maxChars) {
-  const normalized = normalizeFingerprintText(seed, maxChars);
-  if (!normalized) return null;
-  return createHash("sha1").update(normalized).digest("hex").slice(0, 24);
-}
-
-/**
- * Derive a stable cache-affinity key from explicit thread metadata when present,
- * otherwise from the immutable start of the prompt (system + first user turn).
- * Appended turns should not move an existing conversation to another model.
- */
-export function getConversationCacheKey(body) {
-  if (!body || !isObject(body)) return null;
-
-  const explicitSeed = explicitConversationSeed(body);
-  if (explicitSeed) return hashConversationSeed(explicitSeed);
-
-  const systemRoles = new Set(["system", "developer"]);
-  const userRoles = new Set(["user"]);
-  const contents = body.contents || body.request?.contents;
-
-  const tools = firstNonEmptyTools(body);
-  const toolFingerprint = stableToolFingerprint(tools);
-  const seedParts = [
-  collectText(body.system).join("\n"),
-  collectText(body.instructions).join("\n"),
-  allRoleText(body.messages, systemRoles),
-  allRoleText(body.input, systemRoles),
-  allRoleText(contents, systemRoles, "parts"),
-  firstRoleText(body.messages, userRoles),
-  isString(body.input) ? body.input : firstRoleText(body.input, userRoles),
-  firstRoleText(contents, userRoles, "parts"),
-  body.query,
-  body.url].
-  filter(Boolean).
-  join("\n");
-
-  if (!toolFingerprint) return hashConversationSeed(seedParts);
-  const promptFingerprint = normalizeFingerprintText(seedParts);
-  if (!promptFingerprint) return null;
-  return hashConversationSeed(`${promptFingerprint}\n${toolFingerprint}`, 12000 + 1 + toolFingerprint.length);
-}
+// The conversation-fingerprint cluster lives in combo/conversationKey.js
+// (#2314). combo.js re-exports getConversationCacheKey so the historical
+// import path — and the PLANNING_HELPERS wiring below — keeps working.
+export { getConversationCacheKey };
 
 /**
  * Get combo models from combos data. `auto/<family>` resolves BEFORE the slash

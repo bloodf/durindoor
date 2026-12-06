@@ -97,8 +97,8 @@ describe.each(postgresUrl ? ["PostgreSQL server"] : ["SQLite", "PostgreSQL SQL f
     // The registry head is migration 041 (Entra principal bindings, #2887),
     // which landed after the passkey migration 040. Both engines ship that same
     // head migration, and capture 032 stays registered in both.
-    expect(latestVersion()).toBe(41);
-    expect(pgLatestVersion()).toBe(41);
+    expect(latestVersion()).toBe(42);
+    expect(pgLatestVersion()).toBe(42);
     expect(PG_MIGRATIONS.at(-1)).toBe(MIGRATIONS.at(-1));
     const captureMigration = MIGRATIONS.find(({ version }) => version === 32);
     expect(captureMigration).toMatchObject({ version: 32, name: "session-capture" });

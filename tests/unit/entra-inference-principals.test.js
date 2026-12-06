@@ -94,11 +94,11 @@ afterEach(() => {
 
 describe("migration 041 and schema", () => {
   it("registers version 41 on both engines with the declared table shape", () => {
-    expect(SCHEMA_VERSION).toBe(41);
-    expect(latestVersion()).toBe(41);
+    expect(SCHEMA_VERSION).toBe(42);
+    expect(latestVersion()).toBe(42);
     expect(MIGRATIONS.filter((m) => m.version === 41)).toEqual([migration041]);
     expect(migration041.name).toBe("entra-principals");
-    expect(pgIndex.pgLatestVersion()).toBe(41);
+    expect(pgIndex.pgLatestVersion()).toBe(42);
     expect(pg041).toBe(migration041);
     expect(pgIndex.PG_MIGRATIONS.filter((m) => m.version === 41)).toEqual([migration041]);
 

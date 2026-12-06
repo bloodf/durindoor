@@ -41,7 +41,7 @@ describe("migration 031 parity", () => {
   it("registers migration 031 in both engines", () => {
     // The registry head moved to 041 (Entra principal bindings, #2887); both
     // engines must agree on it and on the shared 031 migration object.
-    expect(latestVersion()).toBe(41);
+    expect(latestVersion()).toBe(42);
     expect(pgLatestVersion()).toBe(latestVersion());
     expect(MIGRATIONS.find((migration) => migration.version === 31)).toBe(sqliteMigration);
     expect(PG_MIGRATIONS.find((migration) => migration.version === 31)).toBe(pgMigration);

@@ -32,9 +32,9 @@ import { toLocalDateKey } from "../../../usagePeriods.js";
 import { adjustApiKeyUsageSync, incrementApiKeyUsageSync } from "../apiKeyUsageTotalsRepo.js";
 import { apiKeyUsageScope, hasStableApiKeyIdColumn, usageKeyIdentity } from "../../helpers/apiKeyAttribution.js";
 import { QUOTA_WRITE_LOCK_SQL, QUOTA_WRITE_LOCK_SQL_PG } from "../quotaSql.js";
-import { isNumber, isObject, isString } from "../../../../shared/utils/typeChecks.js";
+import { isBoolean, isNumber, isObject, isString } from "../../../../shared/utils/typeChecks.js";
 import { USAGE_COST_FIELDS } from "../../../../shared/utils/usageCostAllocation.js";
-import { usageTokenColumns } from "../../migrations/usage-token-columns.js";
+import { usageTokenColumns, usageCacheReadCompleteness } from "../../migrations/usage-token-columns.js";
 import { normalizeLedgerTokens } from "../../helpers/ledgerTokens.js";
 import { aggregateEntryToDay } from "./aggregation.js";
 import { refreshLastSeenSync, upsertLastSeen } from "./lastSeen.js";
@@ -140,16 +140,16 @@ function addDayDeltaSync(db, row, delta) {
 
 /* Upgrade an accepted row in place: one request, now with the terminal usage.
  * Accepted rows never carry tokens or cost, so the new values are the delta. */
-function settleAcceptedRowSync(db, row, entry, costSplit) {
+function settleAcceptedRowSync(db, row, entry, costSplit, cachedTokensComplete) {
   const tokens = entry.tokens;
   // The row keeps its creation timestamp. Survives a restart for the health check.
   entry.meta = { ...entry.meta, completedAt: entry.timestamp };
   const columns = usageTokenColumns(tokens);
   db.run(`UPDATE usageHistory SET promptTokens = ?, completionTokens = ?, cost = ?, status = ?, tokens = ?, meta = ?,
-    cachedTokens = ?, reasoningTokens = ?, cacheCreationTokens = ?, ${USAGE_COST_FIELDS.map((field) => `${field} = ?`).join(", ")}
+    cachedTokens = ?, cachedTokensComplete = ?, reasoningTokens = ?, cacheCreationTokens = ?, ${USAGE_COST_FIELDS.map((field) => `${field} = ?`).join(", ")}
     WHERE id = ? AND status = 'accepted'`, [
     tokens.prompt_tokens, tokens.completion_tokens, entry.cost, entry.status || "ok", stringifyJson(tokens), stringifyJson(entry.meta),
-    columns.cachedTokens, columns.reasoningTokens, columns.cacheCreationTokens, ...USAGE_COST_FIELDS.map((field) => costSplit[field]), row.id,
+    columns.cachedTokens, cachedTokensComplete, columns.reasoningTokens, columns.cacheCreationTokens, ...USAGE_COST_FIELDS.map((field) => costSplit[field]), row.id,
   ]);
   const unknownCostRequests = (entry.cost === null ? 1 : 0) - 1;
   addDayDeltaSync(db, row, { tokens, cost: entry.cost, requests: 0, unknownCostRequests, ...costSplit });
@@ -206,6 +206,11 @@ async function commitUsageTransaction(db, entry, write) {
  * commits with accounting and survives history resets. strict propagates
  * validation and storage errors; successful duplicates return true.
  *
+ * cachedTokensComplete records whether the cache-read count was reported at all:
+ * it is read from the raw tokens before normalization and before the write-time
+ * coalescing to 0, so an unknown cache read is never stored as a known zero. A
+ * caller whose usage was already canonicalized passes `cacheReadKnown`.
+ *
  * apiKeyId is the stable id of the key that was admitted for this event. It
  * is authoritative over the stored secret: only the id survives a later
  * secret change, so the request stays attached to the key's budgets. The
@@ -237,6 +242,15 @@ export async function saveRequestUsage(entry) {
     if (entry.tokens != null && (!isObject(entry.tokens) || Array.isArray(entry.tokens))) {
       throw new TypeError("Usage tokens must be an object");
     }
+    // Cache-read completeness is read from the RAW usage, before
+    // normalizeLedgerTokens() and usageTokenColumns() coalesce a missing count
+    // to 0. A caller that already canonicalized its usage (and so cannot tell an
+    // absent count from an explicit zero) passes `cacheReadKnown` explicitly;
+    // anything but a boolean is ignored and the raw usage decides.
+    const rawTokens = entry.tokens ?? {};
+    const cachedTokensComplete = isBoolean(entry.cacheReadKnown) ?
+      (entry.cacheReadKnown ? 1 : null) :
+      usageCacheReadCompleteness(rawTokens);
     entry.tokens = normalizeLedgerTokens(entry.tokens ?? {});
     let priced;
     if (entry.cost !== undefined) {
@@ -337,7 +351,7 @@ export async function saveRequestUsage(entry) {
         if (existing) {
           // A terminal event with the job's identity settles its accepted row.
           if (existing.status === "accepted" && !accepted) {
-            settleAcceptedRowSync(db, existing, entry, costSplit);
+            settleAcceptedRowSync(db, existing, entry, costSplit, cachedTokensComplete);
             attributedApiKeyId = apiKeyIdForSync(db, existing.apiKey, existing.apiKeyId);
             setUsageEventReceiptSync(db, usageEventId, "1");
             settled = true;
@@ -384,15 +398,17 @@ export async function saveRequestUsage(entry) {
         "timestamp", "provider", "model", "connectionId", "apiKey", "endpoint",
         "promptTokens", "completionTokens", "cost", "status", "tokens", "meta",
         "usageEventId", "comboId", "comboName", "usageSessionId", "usageProjectId",
-        "cachedTokens", "reasoningTokens", "cacheCreationTokens",
+        "cachedTokens", "cachedTokensComplete", "reasoningTokens", "cacheCreationTokens",
         "latencyMs", "ttftMs", ...USAGE_COST_FIELDS,
       ];
+      const tokenColumns = usageTokenColumns(tokens);
       const historyValues = [
         entry.timestamp, entry.provider || null, entry.model || null,
         entry.connectionId || null, apiKeyId && entry.provider !== "mcp-gateway" ? null : (usageKeyIdentity(null, entry.apiKey, entry.provider) || null), entry.endpoint || null,
         promptTokens, completionTokens, entry.cost, entry.status || "ok",
         stringifyJson(tokens), stringifyJson(entry.meta), usageEventId || null,
-        entry.comboId || null, entry.comboName || null, usageSessionId, usageProjectId, ...Object.values(usageTokenColumns(tokens)),
+        entry.comboId || null, entry.comboName || null, usageSessionId, usageProjectId,
+        tokenColumns.cachedTokens, cachedTokensComplete, tokenColumns.reasoningTokens, tokenColumns.cacheCreationTokens,
         latencyMs, ttftMs, ...USAGE_COST_FIELDS.map((field) => costSplit[field]),
       ];
       // A database that predates the stable id keeps its old shape; its rows

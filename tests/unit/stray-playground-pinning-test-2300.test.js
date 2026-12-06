@@ -1,3 +1,18 @@
+// Ported from src/app/(dashboard)/dashboard/playground/playgroundConnectionPinning.test.js
+// (issue #2300), which was colocated under src/ and never ran because the vitest
+// root is tests/. The original is deleted; every import and vi.mock path now uses
+// the @/ and open-sse/ aliases instead of relative paths.
+//
+// Covers the playground connection pin: the x-connection-id header and the
+// connectionId / connection_id body fields select the preferred connection for
+// the provider preflight, unknown or wrong-provider pins fail with 400, the pin
+// fields are stripped before upstream dispatch, and a pinned connection never
+// rotates to another account.
+//
+// Two mocks are partial: @/sse/services/model.js and @/sse/services/tokenRefresh.js
+// now export more than the colocated file listed, and the chat handler pulls in
+// the missing ones while it resolves the model.
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("open-sse/index.js", () => ({}), { virtual: true });
@@ -27,12 +42,13 @@ vi.mock("@/lib/localDb", () => ({
   getQuotaReservationPressure: vi.fn(async () => new Map()),
 }));
 
-vi.mock("../../../../sse/services/model.js", () => ({
+vi.mock("@/sse/services/model.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   getComboModels: mocks.getComboModels,
   getModelInfo: mocks.getModelInfo,
 }));
 
-vi.mock("../../../../sse/services/auth.js", () => ({
+vi.mock("@/sse/services/auth.js", () => ({
   getProviderCredentials: mocks.getProviderCredentials,
   getProviderCredentialsWithQuotaPreflight: mocks.getProviderCredentials,
   projectProviderCredentials: mocks.projectProviderCredentials,
@@ -56,23 +72,24 @@ vi.mock("@/shared/services/providerQuotaTracker", () => ({
   refreshProviderQuota: mocks.refreshProviderQuota,
 }));
 
-vi.mock("../../../../sse/services/tokenRefresh.js", () => ({
+vi.mock("@/sse/services/tokenRefresh.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   updateProviderCredentials: vi.fn(),
 }));
 
-vi.mock("../../../../../open-sse/handlers/chatCore.js", () => ({
+vi.mock("open-sse/handlers/chatCore.js", () => ({
   handleChatCore: mocks.handleChatCore,
 }));
 
-vi.mock("../../../../../open-sse/services/projectId.js", () => ({
+vi.mock("open-sse/services/projectId.js", () => ({
   getProjectIdForConnection: vi.fn(),
 }));
 
-vi.mock("../../../../sse/services/apiKeyPolicy.js", () => ({
+vi.mock("@/sse/services/apiKeyPolicy.js", () => ({
   enforceApiKeyModelPolicy: vi.fn(async () => null),
 }));
 
-const { handleChat } = await import("../../../../sse/handlers/chat.js");
+const { handleChat } = await import("@/sse/handlers/chat.js");
 
 function request(body, { headers = {} } = {}) {
   const mergedHeaders = { "Content-Type": "application/json", ...headers };
@@ -229,7 +246,15 @@ describe("connection pinning", () => {
       response: new Response(JSON.stringify({ error: "capacity unavailable" }), { status: 503 }),
     }));
     const response = await handleChat(request({}, { headers: { "x-connection-id": "conn-two" } }));
-    expect(mocks.handleChatCore).toHaveBeenCalledTimes(1);
+    // A 503 is a transient backend status, so the bounded transient backend
+    // retry replays the request. The pin is what has to hold across those
+    // replays: every dispatch stays on conn-two, so no account is rotated to
+    // and no cooldown is written.
+    expect(mocks.handleChatCore).toHaveBeenCalled();
+    expect(mocks.handleChatCore.mock.calls.length).toBeLessThanOrEqual(3);
+    for (const [call] of mocks.handleChatCore.mock.calls) {
+      expect(call.connectionId).toBe("conn-two");
+    }
     expect(response.status).toBe(503);
     expect(mocks.markAccountUnavailable).not.toHaveBeenCalled();
   });

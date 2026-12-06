@@ -16,6 +16,16 @@ MITM needs system trust and owned redirect entries. The request wrapper stamps m
 - [src/mitm/controlProof.js](../../../../src/mitm/controlProof.js)
 - [custom-server.js](../../../../custom-server.js)
 
+### Current behaviour matching the operator guide
+
+These points are current and match the [operator guide](../../../../docs/features/mitm.mdx). The guide stays authoritative for wording; the snapshot below does not contain these points.
+
+- **Prerequisites.** Close the IDE before starting. Test the target model directly through DurinDoor. Configure the base URL and API key on the MITM card. Administrator access is needed for certificate trust, port 443, and hosts-file changes.
+- **Listener.** The server serves on port 443. On Windows it listens on 443 directly (`src/mitm/manager.js`). On Linux and macOS it listens unprivileged on `MITM_NODE_PORT` 8443 (`src/mitm/config.js`), and a sudo-set redirect forwards 443 to it (`src/mitm/redirectLifecycle.js`).
+- **Card indicators.** The MITM server card shows **Cert**, **Trusted**, and **Server** (`MitmServerCard.js`). A green Server indicator alone does not show that the IDE accepted the certificate or reached the mapped model.
+- **Verify.** Reopen the IDE, send a short request, and confirm the mapped model and request in **Dashboard → Usage**.
+- **Remove.** Disable the tool's DNS redirect and stop the server. Remove the DurinDoor root CA from the OS trust store if interception is no longer used. Restart the IDE and check normal vendor access. For a failed cleanup, follow the troubleshooting procedure linked from the guide. Do not delete arbitrary hosts-file entries.
+
 ### Verification entrypoints
 
 - [tests/unit/mitm-root-ca.test.js](../../../../tests/unit/mitm-root-ca.test.js)

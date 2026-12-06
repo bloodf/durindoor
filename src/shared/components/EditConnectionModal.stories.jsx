@@ -497,7 +497,7 @@ export const AzureFieldsAbsentForOtherProvider = {
     const body = within(document.body);
     const dialog = await body.findByRole("dialog", { name: "Edit Connection" });
     // Another provider keeps its own control and never shows the Azure fields.
-    await expect(within(dialog).getByRole("switch", { name: "OpenAI Responses store" })).toBeVisible();
+    await waitFor(() => expect(within(dialog).getByRole("switch", { name: "OpenAI Responses store" })).toBeVisible());
     expect(within(dialog).queryByLabelText("Deployment mode")).toBeNull();
     expect(within(dialog).queryByLabelText("Deployment names")).toBeNull();
     expect(within(dialog).queryByLabelText("Deployment Name")).toBeNull();

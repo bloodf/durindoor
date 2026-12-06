@@ -5,5 +5,5 @@ import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
 const meta = { ...originalMeta, title: "V5 review/Workflows/Shared-Support/Footer", parameters: reviewParameters(originalMeta.parameters, {"source":"src/shared/components/Footer.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
-export const Default = { ...reviewStory(original.Default, {"source":"src/shared/components/Footer.stories.jsx","standalone":false}) };
-export const NarrowViewport = { ...reviewStory(original.NarrowViewport, {"source":"src/shared/components/Footer.stories.jsx","standalone":false}) };
+export const Default = { ...reviewStory(original.Default, {"source":"src/shared/components/Footer.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const NarrowViewport = { ...reviewStory(original.NarrowViewport, {"source":"src/shared/components/Footer.stories.jsx","standalone":false}), tags: ["play-fn"] };

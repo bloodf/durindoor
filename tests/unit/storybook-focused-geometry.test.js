@@ -41,10 +41,27 @@ const SKIP_STYLES = `
  * keeps its resting box. `scrollIntoView` is recorded and otherwise inert, so
  * the only variable between the two measurement orders is when focus happens.
  *
+ * Four focus failures are modelled, because the gate must survive all of them:
+ * `unfocusable` never takes focus; `silentFirstFocus` ignores the first
+ * `focus()` call and honours later ones; `redirects` moves focus to another
+ * node inside the call itself; `frameSteals` moves focus to another node on a
+ * later animation frame, i.e. asynchronously, after `focus()` already returned.
+ *
  * @param {{ html: string, styles?: string, boxes: Record<string, number[]>, focusBoxes?: Record<string, number[]>,
- *   unfocusable?: string[], redirects?: Record<string, { to: string, times: number }>, topLayer?: string[] }} options
+ *   unfocusable?: string[], silentFirstFocus?: string[], redirects?: Record<string, { to: string, times: number }>,
+ *   frameSteals?: { frame: number, to: string }[], topLayer?: string[] }} options
  */
-function mount({ html, styles = "", boxes, focusBoxes = {}, unfocusable = [], redirects = {}, topLayer = [] }) {
+function mount({
+  html,
+  styles = "",
+  boxes,
+  focusBoxes = {},
+  unfocusable = [],
+  silentFirstFocus = [],
+  redirects = {},
+  frameSteals = [],
+  topLayer = [],
+}) {
   document.head.innerHTML = `<style>${styles}</style>`;
   document.body.innerHTML = html;
   Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: VIEWPORT.width });
@@ -59,6 +76,7 @@ function mount({ html, styles = "", boxes, focusBoxes = {}, unfocusable = [], re
     const nativeFocus = element.focus.bind(element);
     const nativeMatches = element.matches.bind(element);
     const redirect = redirects[element.id];
+    let focusCalls = 0;
     // The document element supplies the viewport the measurement clips against;
     // every other element's client box is the modelled paint area.
     const clientBox = element === document.documentElement
@@ -84,7 +102,9 @@ function mount({ html, styles = "", boxes, focusBoxes = {}, unfocusable = [], re
         configurable: true,
         value: (options) => {
           calls.push(`focus:${element.id}`);
+          focusCalls += 1;
           if (unfocusable.includes(element.id)) return;
+          if (silentFirstFocus.includes(element.id) && focusCalls === 1) return;
           if (redirect && redirect.times > 0) {
             redirect.times -= 1;
             document.getElementById(redirect.to).focus(options);
@@ -115,9 +135,22 @@ function mount({ html, styles = "", boxes, focusBoxes = {}, unfocusable = [], re
       return hit;
     },
   });
+  let frames = 0;
   return {
     calls,
-    env: { document, getComputedStyle: computeStyle, requestAnimationFrame: (callback) => window.requestAnimationFrame(callback) },
+    env: {
+      document,
+      getComputedStyle: computeStyle,
+      requestAnimationFrame: (callback) => window.requestAnimationFrame(() => {
+        frames += 1;
+        // A layout or focus effect that runs on a later frame, long after
+        // `focus()` returned - the asynchronous counterpart of `redirects`.
+        for (const steal of frameSteals) {
+          if (steal.frame === frames) document.getElementById(steal.to).focus({ preventScroll: true });
+        }
+        callback();
+      }),
+    },
   };
 }
 
@@ -150,11 +183,12 @@ async function measureScrollThenFocus(node, env) {
   return controlRecord(node, measured, holdsFocus(node, editorHost, env));
 }
 
-const skipLink = () => mount({
+const skipLink = (overrides = {}) => mount({
   html: `<div id="storybook-root"><a class="v5-skip" id="skip" href="#v5-main">Skip to workspace</a><button id="action">Save</button></div>`,
   styles: SKIP_STYLES,
   boxes: { "storybook-root": [0, 0, 1280, 720], skip: SKIP_RESTING, action: [16, 120, 120, 44] },
   focusBoxes: { skip: SKIP_FOCUSED },
+  ...overrides,
 });
 
 describe("measurement order", () => {
@@ -264,15 +298,111 @@ describe("failures the corrected order still reports", () => {
     expect(record.status).toBe("fail");
   });
 
-  it("recovers a focus stolen once while the layout settled", async () => {
-    const { env } = mount({
+  it("fails when the first focus attempt is redirected away, even though the single re-assert would hold", async () => {
+    const { env, calls } = mount({
       html: `<div id="storybook-root"><button id="target">Save</button><button id="decoy">Other</button></div>`,
       boxes: { "storybook-root": [0, 0, 1280, 720], target: [10, 10, 120, 44], decoy: [10, 80, 120, 44] },
       redirects: { target: { to: "decoy", times: 1 } },
     });
     const record = await measureFocusedControl(document.getElementById("target"), env);
+    // The re-assert ran and did take focus, so the sample below is the focused
+    // geometry of a perfectly reachable control. The record still reports the
+    // first attempt's failure: a control whose own focus handler turns focus
+    // away on the first call is not one a user can reach by tabbing to it.
+    expect(calls.filter((call) => call === "focus:target")).toHaveLength(2);
+    expect(record.hitTest).toBe(true);
+    expect(record.targetSize).toBe(true);
+    expect(record.focused).toBe(false);
+    expect(record.status).toBe("fail");
+  });
+});
+
+describe("first focus attempt is mandatory", () => {
+  it("fails a control that silently declines the first focus call even though the re-assert takes", async () => {
+    const { env, calls } = mount({
+      html: `<div id="storybook-root"><button id="target">Save</button></div>`,
+      boxes: { "storybook-root": [0, 0, 1280, 720], target: [10, 10, 120, 44] },
+      silentFirstFocus: ["target"],
+    });
+    const record = await measureFocusedControl(document.getElementById("target"), env);
+    // No decoy, no redirect: focus simply never arrived on the first call.
+    // Nothing but the captured first-attempt result can catch this.
+    expect(calls).toEqual(["focus:target", "focus:target", "scroll:target"]);
+    expect(record.hitTest).toBe(true);
+    expect(record.targetSize).toBe(true);
+    expect(record.focused).toBe(false);
+    expect(record.status).toBe("fail");
+  });
+
+  it("keeps a control whose focus is stolen asynchronously while the layout settles", async () => {
+    const { env, calls } = mount({
+      html: `<div id="storybook-root"><button id="target">Save</button><button id="decoy">Other</button></div>`,
+      boxes: { "storybook-root": [0, 0, 1280, 720], target: [10, 10, 120, 44], decoy: [10, 80, 120, 44] },
+      frameSteals: [{ frame: 1, to: "decoy" }],
+    });
+    const record = await measureFocusedControl(document.getElementById("target"), env);
+    // The first attempt genuinely took focus; the steal is a later layout
+    // effect, which is exactly what the single re-assert exists for. This is
+    // the recovery the redirect case above must not be allowed to borrow.
+    expect(calls).toEqual(["focus:target", "focus:decoy", "focus:target", "scroll:target"]);
+    expect(record.hitTest).toBe(true);
+    expect(record.targetSize).toBe(true);
     expect(record.focused).toBe(true);
     expect(record.status).toBe("pass");
+  });
+
+  it("fails when focus is stolen asynchronously again after the re-assert", async () => {
+    const { env } = mount({
+      html: `<div id="storybook-root"><button id="target">Save</button><button id="decoy">Other</button></div>`,
+      boxes: { "storybook-root": [0, 0, 1280, 720], target: [10, 10, 120, 44], decoy: [10, 80, 120, 44] },
+      frameSteals: [{ frame: 1, to: "decoy" }, { frame: 3, to: "decoy" }],
+    });
+    const record = await measureFocusedControl(document.getElementById("target"), env);
+    // The first attempt held, so requiring it is not what fails this control:
+    // the focus state read at measurement time is false, and that half of the
+    // conjunction is what the record reports.
+    expect(record.focused).toBe(false);
+    expect(record.status).toBe("fail");
+  });
+
+  it("fails when focus is stolen asynchronously while the scroll settles", async () => {
+    const { env } = mount({
+      html: `<div id="storybook-root"><button id="target">Save</button><button id="decoy">Other</button></div>`,
+      boxes: { "storybook-root": [0, 0, 1280, 720], target: [10, 10, 120, 44], decoy: [10, 80, 120, 44] },
+      frameSteals: [{ frame: 3, to: "decoy" }],
+    });
+    const record = await measureFocusedControl(document.getElementById("target"), env);
+    // No re-assert is triggered at all here: focus survived both settle frames
+    // and was lost on the scroll frame, after the re-assert window closed.
+    expect(record.focused).toBe(false);
+    expect(record.status).toBe("fail");
+  });
+
+  it("measures the focused skip box when focus is stolen asynchronously and re-asserted", async () => {
+    const { env } = skipLink({ frameSteals: [{ frame: 1, to: "action" }] });
+    const record = await measureFocusedControl(document.getElementById("skip"), env);
+    // The focused geometry this whole fix exists to measure is preserved
+    // through the re-assert path: y=12, never the resting y=-80.
+    expect(record.rect.y).toBe(12);
+    expect(record.visibleRect).toEqual({ x: 16, y: 12, width: 180, height: 44 });
+    expect(record.hitTest).toBe(true);
+    expect(record.targetSize).toBe(true);
+    expect(record.focused).toBe(true);
+    expect(record.status).toBe("pass");
+  });
+
+  it("fails the skip link when the first focus attempt is redirected away, though the focused box is measured", async () => {
+    const { env } = skipLink({ redirects: { skip: { to: "action", times: 1 } } });
+    const record = await measureFocusedControl(document.getElementById("skip"), env);
+    // Geometry is the focused box and the target is reachable, so every other
+    // check passes - and the record still fails, because the first attempt did
+    // not land. The strengthened assertion cannot be satisfied by geometry.
+    expect(record.rect.y).toBe(12);
+    expect(record.visibleRect).toEqual({ x: 16, y: 12, width: 180, height: 44 });
+    expect(record.hitTest).toBe(true);
+    expect(record.targetSize).toBe(true);
+    expect(record.focused).toBe(false);
+    expect(record.status).toBe("fail");
   });
 });
 

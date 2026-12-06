@@ -22,6 +22,13 @@
  * stolen while the layout settled, is reported as `focused: false` and fails.
  * Nothing is dropped for failing to focus or for being unmeasurable.
  *
+ * The first focus attempt is also part of the contract. Its result is read in
+ * the same task as the `focus()` call, and the record requires *both* that
+ * result and the focus state at measurement time. A later re-assert exists only
+ * for layout movement that happens after focus was genuinely taken; it can
+ * never convert a control that refused focus on the first attempt into a
+ * passing one.
+ *
  * Every stage is exported so
  * tests/unit/storybook-focused-geometry.test.js can drive both this order and
  * the superseded scroll-then-focus order through the same code. The module is
@@ -202,9 +209,17 @@ export function controlRecord(node, measured, focused) {
 
 /**
  * Measure one control in the correct order: focus, settle, scroll, measure,
- * then read focus. A focus handler that steals focus on the next frame is
- * re-asserted once so the sample cannot describe a node that lost focus while
- * the layout settled; if focus is still not held, the record says so.
+ * then read focus.
+ *
+ * The result of the first `focus()` call is captured before any frame runs and
+ * is required, together with the focus state at measurement time, for the
+ * record to report `focused: true`. That makes the first attempt mandatory: a
+ * control whose own focus handler redirects focus away synchronously, or that
+ * silently declines the first call, fails even though a later re-assert would
+ * succeed. The single re-assert still covers a focus stolen *after* focus was
+ * taken - a layout effect that moves focus on the next frame - so a sample is
+ * not built from a node that lost focus while the layout settled; it cannot
+ * retroactively repair the first attempt.
  *
  * @param {Element} node candidate control
  * @param {{ document: Document, getComputedStyle: (element: Element) => CSSStyleDeclaration, requestAnimationFrame: (callback: FrameRequestCallback) => number }} env
@@ -212,6 +227,8 @@ export function controlRecord(node, measured, focused) {
 export async function measureFocusedControl(node, env) {
   const { target, editorHost } = resolveMeasurementTarget(node);
   focusControl(node);
+  // Same task as the call above: nothing that runs later can rewrite it.
+  const firstAttemptFocused = holdsFocus(node, editorHost, env);
   await settleLayout(env, FOCUS_SETTLE_FRAMES);
   if (!holdsFocus(node, editorHost, env)) {
     focusControl(node);
@@ -220,7 +237,7 @@ export async function measureFocusedControl(node, env) {
   scrollTargetIntoView(target);
   await settleLayout(env, SCROLL_SETTLE_FRAMES);
   const measured = measureTarget(node, target, env);
-  return controlRecord(node, measured, holdsFocus(node, editorHost, env));
+  return controlRecord(node, measured, firstAttemptFocused && holdsFocus(node, editorHost, env));
 }
 
 /**

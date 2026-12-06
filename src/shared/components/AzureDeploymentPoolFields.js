@@ -47,7 +47,7 @@ export default function AzureDeploymentPoolFields({ value, onChange, disabled = 
     <div className="flex flex-col gap-3">
       <Input label="Azure Endpoint" value={value.azureEndpoint} onChange={(e) => update({ azureEndpoint: e.target.value })} placeholder="https://your-resource.openai.azure.com" />
       <Field label="Deployment mode">
-        {/* The default shell renders a native <select>, and the adapter forwards
+        {/* The default shell renders a native select element, and the adapter forwards
             className to it. Without the shared control height it fell back to
             the user-agent box (18px) instead of the 44px every DS control uses,
             so it missed the interactive target floor. `min-h-11` is the sizing

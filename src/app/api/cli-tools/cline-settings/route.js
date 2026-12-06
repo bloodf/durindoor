@@ -5,14 +5,12 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
 import { createMultiFileSettingsRoute } from "@/lib/cliTools/multiFileSettingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 import path from "path";
 import os from "os";
 
 const execAsync = promisify(exec);
 
-const getDataDir = () => path.join(os.homedir(), ".cline", "data");
-const getGlobalStatePath = () => path.join(getDataDir(), "globalState.json");
-const getSecretsPath = () => path.join(getDataDir(), "secrets.json");
 
 const checkInstalled = async () => {
   try {
@@ -36,10 +34,9 @@ const checkInstalled = async () => {
 // The shared boundary reads JSONC and preflights every target before any mkdir/write.
 // Cline owns response compatibility and field merges; writes remain state then secrets,
 // preserving unrelated subtrees and credentials. Ordered atomic writes are not a transaction.
-const settings = createMultiFileSettingsRoute({ files: {
-  globalState: { resolvePath: getGlobalStatePath },
-  secrets: { resolvePath: getSecretsPath },
-} });
+const settings = createMultiFileSettingsRoute({ files: CLI_SETTINGS_DESCRIPTORS.cline.files });
+
+const settingsPath = () => CLI_SETTINGS_DESCRIPTORS.cline.resolvePath();
 
 const has9RouterConfig = (globalState) => {
   if (!globalState) return false;
@@ -65,7 +62,7 @@ export async function GET() {
         openAiModelId: globalState?.openAiModelId,
       },
       has9Router: has9RouterConfig(globalState),
-      globalStatePath: getGlobalStatePath(),
+      globalStatePath: settingsPath(),
     });
   } catch (error) {
     console.log("Error checking cline settings:", error);
@@ -96,7 +93,7 @@ export async function POST(request) {
       { key: "secrets", value: secrets },
     ]);
 
-    return NextResponse.json({ success: true, message: "Cline settings applied successfully!", globalStatePath: getGlobalStatePath() });
+    return NextResponse.json({ success: true, message: "Cline settings applied successfully!", globalStatePath: settingsPath() });
   } catch (error) {
     console.log("Error updating cline settings:", error);
     return NextResponse.json({ error: ["CLI_CONFIG_PARSE_ERROR", "CLI_CONFIG_FOREIGN_OWNER"].includes(error?.code) ? error.message : "Failed to update cline settings" }, { status: ["CLI_CONFIG_PARSE_ERROR", "CLI_CONFIG_FOREIGN_OWNER"].includes(error?.code) ? 409 : 500 });

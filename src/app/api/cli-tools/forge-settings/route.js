@@ -11,16 +11,12 @@
 import path from "path";
 import os from "os";
 import { createSettingsRoute, withV1 } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
 const MANAGED_MARKERS = ["managed by DurinDoor", "managed by 9Router"];
 
 const route = createSettingsRoute({
-  id: "forge",
-  displayName: "ForgeCode",
-  format: "toml",
-  header: "# ForgeCode config - managed by DurinDoor\n\n",
-  secretFields: ["api_key"],
-  resolvePath: () => path.join(os.homedir(), ".forge", "config.toml"),
+  ...CLI_SETTINGS_DESCRIPTORS.forge,
   isConfigured: (raw, config) =>
     MANAGED_MARKERS.some((marker) => String(raw ?? "").includes(marker))
     || String(config?.openai?.base_url ?? "").includes("20128"),

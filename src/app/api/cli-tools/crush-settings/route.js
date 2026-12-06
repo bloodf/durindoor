@@ -11,16 +11,13 @@
 import path from "path";
 import os from "os";
 import { createSettingsRoute, isPlainObject, withV1 } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
 const PROVIDER_ID = "durindoor";
 const LEGACY_PROVIDER_ID = "9router";
 
 const route = createSettingsRoute({
-  id: "crush",
-  displayName: "Crush",
-  format: "json",
-  secretFields: ["api_key"],
-  resolvePath: () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "crush", "crush.json"),
+  ...CLI_SETTINGS_DESCRIPTORS.crush,
   isConfigured: (_raw, config) => {
     const providers = config?.providers;
     if (!isPlainObject(providers)) return false;

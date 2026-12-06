@@ -1,123 +1,81 @@
 "use server";
 
-import { NextResponse } from "next/server";
-import { isDurinDoorDroidModel } from "@/shared/utils/droidConfig";
-import { exec } from "child_process";
-import { promisify } from "util";
-import fs from "fs/promises";
-import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
-import path from "path";
-import os from "os";
-import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser";
-import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { readExistingConfig } from "@/lib/cliTools/readExistingConfig";
-import { isRecord, isString } from "../../../../shared/utils/typeChecks.js";
+/**
+ * Factory Droid settings route.
+ *
+ * `~/.factory/settings.json` lists `customModels`. Apply replaces DurinDoor's own entries
+ * (and only those) and keeps every user entry; reset removes them again. The file is JSONC,
+ * so the write edits the existing document in place and its comments survive.
+ */
 
-const execAsync = promisify(exec);
+import { applyEdits, modify } from "jsonc-parser";
+import { isDurinDoorDroidModel } from "@/shared/utils/droidConfig";
+import { isString } from "../../../../shared/utils/typeChecks.js";
+import { redactSecrets } from "@/shared/utils/secretRedaction";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
+
+const descriptor = CLI_SETTINGS_DESCRIPTORS.droid;
+
 const JSONC_FORMAT_OPTIONS = { insertSpaces: true, tabSize: 2 };
 
-const getDroidDir = () => path.join(os.homedir(), ".factory");
-const getDroidSettingsPath = () => path.join(getDroidDir(), "settings.json");
+const refusedToClobber = (error) => String(error?.message || "").includes("refusing to overwrite it");
 
-const parseDroidSettings = (raw) => {
-  const errors = [];
-  const parsed = parseJsonc(raw, errors, { allowTrailingComma: true, disallowComments: false });
-  if (errors.length > 0 || !isRecord(parsed)) {
-    throw new Error("expected a JSONC object");
-  }
-  return { parsed, raw };
+/**
+ * Rewrite `customModels` inside the existing document. An existing file keeps its comments
+ * and formatting; a new file is written as plain JSON.
+ */
+const writeCustomModels = ({ path, raw, writeText }, next) => {
+  const customModels = Array.isArray(next?.customModels) ? next.customModels : undefined;
+  const content = raw !== null && raw !== undefined
+    ? applyEdits(raw, modify(raw, ["customModels"], customModels, { formattingOptions: JSONC_FORMAT_OPTIONS }))
+    : JSON.stringify(next, null, 2);
+  return writeText(content);
 };
 
-// Check if droid CLI is installed (via which/where or config file exists)
-const checkDroidInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where droid" : "which droid";
-    const env = isWindows ?
-    { ...process.env, PATH: `${process.env.APPDATA}\\npm;${process.env.PATH}` } :
-    process.env;
-    await execAsync(command, { windowsHide: true, env });
-    return true;
-  } catch {
-    try {
-      await fs.access(getDroidSettingsPath());
-      return true;
-    } catch {
-      return false;
+const route = createSettingsRoute({
+  ...descriptor,
+  // The status response returns this tool's config tree; it is redacted here.
+  redact: (value) => redactSecrets(value),
+  requiresBaseUrl: false,
+  validate: (body) => {
+    const models = Array.isArray(body?.models) ? body.models : (isString(body?.model) ? [body.model] : []);
+    if (!body?.baseUrl || models.length === 0) {
+      return { error: "baseUrl and at least one model are required" };
     }
-  }
-};
-
-// Read current settings.json (JSONC-tolerant for status checks)
-const readSettings = async () => {
-  try {
-    const settingsPath = getDroidSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    return parseDroidSettings(content).parsed;
-  } catch (error) {
     return null;
-  }
-};
-
-// Check if settings has DurinDoor customModels
-const has9RouterConfig = (settings) => {
-  if (!settings || !settings.customModels) return false;
-  return settings.customModels.some((m) => isDurinDoorDroidModel(m));
-};
-
-// GET - Check droid CLI and read current settings
-export async function GET() {
-  try {
-    const isInstalled = await checkDroidInstalled();
-
-    if (!isInstalled) {
-      return NextResponse.json({
-        installed: false,
-        settings: null,
-        message: "Factory Droid CLI is not installed"
-      });
+  },
+  errorMessages: {
+    update: (error) => (refusedToClobber(error) ? error.message : "Failed to update droid settings"),
+    reset: (error) => (refusedToClobber(error) ? error.message : "Failed to reset droid settings"),
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Factory Droid settings applied successfully!",
+    reset: "DurinDoor settings removed successfully",
+    noConfig: "No settings file to reset",
+  },
+  // Mark the DurinDoor entries so the dashboard can tell them from the user's own models.
+  transformConfig: (config) => (config && Array.isArray(config.customModels)
+    ? {
+      ...config,
+      customModels: config.customModels.map((model) => (isDurinDoorDroidModel(model)
+        ? { ...model, durinDoorManaged: true }
+        : model)),
     }
-
-    const settings = await readSettings();
-
-    return NextResponse.json({
-      installed: true,
-      settings: redactSecrets(settings && Array.isArray(settings.customModels) ? {
-        ...settings,
-        customModels: settings.customModels.map((model) => isDurinDoorDroidModel(model) ? { ...model, durinDoorManaged: true } : model)
-      } : settings),
-      has9Router: has9RouterConfig(settings),
-      settingsPath: getDroidSettingsPath()
-    });
-  } catch (error) {
-    console.log("Error checking droid settings:", error);
-    return NextResponse.json({ error: "Failed to check droid settings" }, { status: 500 });
-  }
-}
-
-// POST - Update DurinDoor customModels (merge with existing settings)
-// Accepts either `model` (string, legacy single-model) or `models` (array of strings, multi-model)
-// Also accepts `activeModel` to set which model is active/primary
-export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, model, models, activeModel } = await request.json();
-
+    : config),
+  isConfigured: (_raw, config) => Boolean(
+    config?.customModels && config.customModels.some((model) => isDurinDoorDroidModel(model)),
+  ),
+  write: writeCustomModels,
+  /**
+   * Update DurinDoor customModels (merge with existing settings).
+   * Accepts either `model` (string, legacy single-model) or `models` (array of strings,
+   * multi-model). Also accepts `activeModel` to set which model is active/primary.
+   */
+  apply: (settings, { baseUrl, apiKey, model, models, activeModel }) => {
     // Accept either `models` (array) or `model` (string, legacy)
     const modelsArray = Array.isArray(models) ? models.slice() : isString(model) ? [model] : [];
-
-    if (!baseUrl || modelsArray.length === 0) {
-      return NextResponse.json({ error: "baseUrl and at least one model are required" }, { status: 400 });
-    }
-
-    const droidDir = getDroidDir();
-    const settingsPath = getDroidSettingsPath();
-
-    // Read existing settings before creating directory or writing; refuse unparseable files.
-    const existing = await readExistingConfig(settingsPath, parseDroidSettings);
-    const settings = existing?.parsed ?? {};
-    const existingRaw = existing?.raw ?? null;
-
-    await fs.mkdir(droidDir, { recursive: true });
 
     const existingCustomModels = Array.isArray(settings.customModels) ? settings.customModels : [];
     const managedModels = existingCustomModels.filter(isDurinDoorDroidModel);
@@ -161,67 +119,24 @@ export async function POST(request) {
     }
     settings.customModels.forEach((m, i) => { m.index = i; });
 
-    // Write settings, preserving JSONC comments and formatting on existing files
-    const nextContent = existingRaw !== null
-      ? applyEdits(
-          existingRaw,
-          modify(existingRaw, ["customModels"], settings.customModels, { formattingOptions: JSONC_FORMAT_OPTIONS })
-        )
-      : JSON.stringify(settings, null, 2);
-    await writeConfigAtomic(settingsPath, nextContent);
+    return settings;
+  },
+  // Remove DurinDoor customModels only (keep other settings)
+  reset: (settings) => {
+    if (!Array.isArray(settings.customModels)) return null;
+    const remaining = settings.customModels.filter((m) => !isDurinDoorDroidModel(m));
+    return { ...settings, customModels: remaining.length > 0 ? remaining : undefined };
+  },
+});
 
-    return NextResponse.json({
-      success: true,
-      message: "Factory Droid settings applied successfully!",
-      settingsPath
-    });
-  } catch (error) {
-    console.log("Error updating droid settings:", error);
-    const refusedToClobber = String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to update droid settings" },
-      { status: 500 }
-    );
-  }
+export async function GET() {
+  return route.GET();
 }
 
-// DELETE - Remove DurinDoor customModels only (keep other settings)
+export async function POST(request) {
+  return route.POST(request);
+}
+
 export async function DELETE() {
-  try {
-    const settingsPath = getDroidSettingsPath();
-
-    // Read existing settings; refuse unparseable files without modifying them.
-    const existing = await readExistingConfig(settingsPath, parseDroidSettings);
-    if (!existing) {
-      return NextResponse.json({
-        success: true,
-        message: "No settings file to reset"
-      });
-    }
-
-    const { parsed: settings, raw: existingRaw } = existing;
-
-    // Remove DurinDoor customModels
-    if (Array.isArray(settings.customModels)) {
-      const remaining = settings.customModels.filter((m) => !isDurinDoorDroidModel(m));
-      const nextCustomModels = remaining.length > 0 ? remaining : undefined;
-      const nextContent = applyEdits(
-        existingRaw,
-        modify(existingRaw, ["customModels"], nextCustomModels, { formattingOptions: JSONC_FORMAT_OPTIONS })
-      );
-      await writeConfigAtomic(settingsPath, nextContent);
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: "DurinDoor settings removed successfully"
-    });
-  } catch (error) {
-    console.log("Error resetting droid settings:", error);
-    const refusedToClobber = String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to reset droid settings" },
-      { status: 500 }
-    );
-  }
+  return route.DELETE();
 }

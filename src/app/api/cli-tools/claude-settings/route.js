@@ -1,148 +1,86 @@
 "use server";
 
-import { NextResponse } from "next/server";
-import { exec } from "child_process";
-import { promisify } from "util";
-import fs from "fs/promises";
-import { writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
-import path from "path";
-import os from "os";
+/**
+ * Claude Code settings route.
+ *
+ * `~/.claude/settings.json` carries an `env` block. Apply merges the caller's env into the
+ * existing one, normalizes `ANTHROPIC_BASE_URL` to a single `/v1` suffix and strips the
+ * DurinDoor provider prefix (`cc/`) from the `ANTHROPIC_DEFAULT_*_MODEL` values, which
+ * Claude Code forwards verbatim to Anthropic. Reset removes exactly the keys DurinDoor owns.
+ *
+ * The shared handler owns the parse, the atomic write, the redaction and the response
+ * envelope; this file owns the merge policy.
+ */
+
+import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { readExistingConfig } from "@/lib/cliTools/readExistingConfig";
-import { isObject, isRecord, isString } from "../../../../shared/utils/typeChecks.js";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-const parseClaudeSettingsObject = (raw) => {
-  const parsed = JSON.parse(raw);
-  if (!isRecord(parsed)) {
-    throw new Error("expected an object");
-  }
-  return parsed;
-};
+const descriptor = CLI_SETTINGS_DESCRIPTORS.claude;
 
-const execAsync = promisify(exec);
+// Fields to remove when resetting
+const RESET_ENV_KEYS = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+  "ANTHROPIC_DEFAULT_FABLE_MODEL",
+  "API_TIMEOUT_MS",
+  "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
 
-// Get claude settings path based on OS
-const getClaudeSettingsPath = () => {
-  const homeDir = os.homedir();
-  return path.join(homeDir, ".claude", "settings.json");
-};
+// Strip the DurinDoor provider prefix (e.g. "cc/") from the ANTHROPIC_DEFAULT_*_MODEL
+// values. These vars are read by Claude Code and embedded verbatim into the Task tool /
+// subagent schema's `model` field, which is forwarded straight to Anthropic. A
+// "cc/claude-opus-4-8" value is rejected by Anthropic with a 400 (#2642). The bare model id
+// ("claude-opus-4-8") still routes correctly through DurinDoor, so the prefix must not be
+// persisted into Claude Code's settings.
+const MODEL_ENV_KEYS = [
+  "ANTHROPIC_DEFAULT_OPUS_MODEL",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+  "ANTHROPIC_DEFAULT_FABLE_MODEL"];
 
+const refusedToClobber = (error) => String(error?.message || "").includes("refusing to overwrite it");
 
-// Check if claude CLI is installed (via which/where or config file exists)
-const checkClaudeInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where claude" : "which claude";
-    const env = isWindows ?
-    { ...process.env, PATH: `${process.env.APPDATA}\\npm;${process.env.PATH}` } :
-    process.env;
-    await execAsync(command, { windowsHide: true, env });
-    return true;
-  } catch {
-    try {
-      await fs.access(getClaudeSettingsPath());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-};
-
-// Read current settings
-const readSettings = async () => {
-  try {
-    const settingsPath = getClaudeSettingsPath();
-    const content = await fs.readFile(settingsPath, "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
-  }
-};
-
-// GET - Check claude CLI and read current settings
-export async function GET() {
-  try {
-    const isInstalled = await checkClaudeInstalled();
-
-    if (!isInstalled) {
-      return NextResponse.json({
-        installed: false,
-        settings: null,
-        message: "Claude CLI is not installed"
-      });
-    }
-
-    const settings = await readSettings();
-    const has9Router = !!settings?.env?.ANTHROPIC_BASE_URL;
-
-    return NextResponse.json({
-      installed: true,
-      settings: redactSecrets(settings),
-      has9Router: has9Router,
-      settingsPath: getClaudeSettingsPath()
-    });
-  } catch (error) {
-    console.log("Error checking claude settings:", error);
-    return NextResponse.json(
-      { error: "Failed to check claude settings" },
-      { status: 500 }
-    );
-  }
-}
-
-// POST - Backup old fields and write new settings
-export async function POST(request) {
-  try {
-    const { env, maxContextTokens } = await request.json();
-
-    if (!env || !isObject(env)) {
-      return NextResponse.json(
-        { error: "Invalid env object" },
-        { status: 400 }
-      );
-    }
-
-    const settingsPath = getClaudeSettingsPath();
-    const claudeDir = path.dirname(settingsPath);
-
-    // Read current settings before creating directory or writing; refuse unparseable files.
-    const currentSettings = (await readExistingConfig(settingsPath, parseClaudeSettingsObject)) ?? {};
-
-    // Ensure .claude directory exists
-    await fs.mkdir(claudeDir, { recursive: true });
+const route = createSettingsRoute({
+  ...descriptor,
+  // The status response returns this tool's config tree; it is redacted here.
+  redact: (value) => redactSecrets(value),
+  requiresBaseUrl: false,
+  includePathInPost: false,
+  validate: (body) => (body?.env && isObject(body.env) ? null : { error: "Invalid env object" }),
+  errorMessages: {
+    update: (error) => (refusedToClobber(error) ? error.message : "Failed to update claude settings"),
+    reset: (error) => (refusedToClobber(error) ? error.message : "Failed to reset claude settings"),
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Settings updated successfully",
+    reset: "Settings reset successfully",
+    noConfig: "No settings file to reset",
+  },
+  apply: (currentSettings, { env, maxContextTokens }) => {
+    const nextEnv = { ...env };
 
     // Normalize ANTHROPIC_BASE_URL to ensure a single /v1 suffix
-    if (env.ANTHROPIC_BASE_URL) {
-      const trimmedBaseUrl = env.ANTHROPIC_BASE_URL.replace(/\/+$/, "");
-      env.ANTHROPIC_BASE_URL = trimmedBaseUrl.endsWith("/v1") ?
-      trimmedBaseUrl :
-      `${trimmedBaseUrl}/v1`;
+    if (nextEnv.ANTHROPIC_BASE_URL) {
+      const trimmedBaseUrl = nextEnv.ANTHROPIC_BASE_URL.replace(/\/+$/, "");
+      nextEnv.ANTHROPIC_BASE_URL = trimmedBaseUrl.endsWith("/v1")
+        ? trimmedBaseUrl
+        : `${trimmedBaseUrl}/v1`;
     }
 
-    // Strip the DurinDoor provider prefix (e.g. "cc/") from the
-    // ANTHROPIC_DEFAULT_*_MODEL values. These vars are read by Claude Code and
-    // embedded verbatim into the Task tool / subagent schema's `model` field,
-    // which is forwarded straight to Anthropic. A "cc/claude-opus-4-8" value is
-    // rejected by Anthropic with a 400 (#2642). The bare model id
-    // ("claude-opus-4-8") still routes correctly through DurinDoor, so the prefix
-    // must not be persisted into Claude Code's settings.
-    for (const key of [
-    "ANTHROPIC_DEFAULT_OPUS_MODEL",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL"])
-    {
-      if (isString(env[key])) {
-        env[key] = env[key].replace(/^cc\//, "");
+    for (const key of MODEL_ENV_KEYS) {
+      if (isString(nextEnv[key])) {
+        nextEnv[key] = nextEnv[key].replace(/^cc\//, "");
       }
     }
 
     // Keep an existing token (real key or earlier config); only add when absent — Reset clears it.
     if (currentSettings.env?.ANTHROPIC_AUTH_TOKEN) {
-      delete env.ANTHROPIC_AUTH_TOKEN;
+      delete nextEnv.ANTHROPIC_AUTH_TOKEN;
     }
 
     // Merge new env with existing settings
@@ -151,7 +89,7 @@ export async function POST(request) {
       hasCompletedOnboarding: true,
       env: {
         ...(currentSettings.env || {}),
-        ...env
+        ...nextEnv
       }
     };
 
@@ -163,74 +101,32 @@ export async function POST(request) {
       delete newSettings.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
     }
 
-    // Write new settings
-    await writeConfigAtomic(settingsPath, JSON.stringify(newSettings, null, 2));
-
-    return NextResponse.json({
-      success: true,
-      message: "Settings updated successfully"
-    });
-  } catch (error) {
-    console.log("Error updating claude settings:", error);
-    const refusedToClobber = String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to update claude settings" },
-      { status: 500 }
-    );
-  }
-}
-
-// Fields to remove when resetting
-const RESET_ENV_KEYS = [
-"ANTHROPIC_BASE_URL",
-"ANTHROPIC_AUTH_TOKEN",
-"ANTHROPIC_DEFAULT_OPUS_MODEL",
-"ANTHROPIC_DEFAULT_SONNET_MODEL",
-"ANTHROPIC_DEFAULT_HAIKU_MODEL",
-"ANTHROPIC_DEFAULT_FABLE_MODEL",
-"API_TIMEOUT_MS",
-"CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
-
-
-// DELETE - Reset settings (remove env fields)
-export async function DELETE() {
-  try {
-    const settingsPath = getClaudeSettingsPath();
-
-    // Read current settings; refuse unparseable files without modifying them.
-    const currentSettings = await readExistingConfig(settingsPath, parseClaudeSettingsObject);
-    if (!currentSettings) {
-      return NextResponse.json({
-        success: true,
-        message: "No settings file to reset"
-      });
-    }
-
-    // Remove specified env fields
-    if (currentSettings.env) {
+    return newSettings;
+  },
+  reset: (currentSettings) => {
+    const next = { ...currentSettings };
+    if (next.env) {
       RESET_ENV_KEYS.forEach((key) => {
-        delete currentSettings.env[key];
+        delete next.env[key];
       });
 
       // Clean up empty env object
-      if (Object.keys(currentSettings.env).length === 0) {
-        delete currentSettings.env;
+      if (Object.keys(next.env).length === 0) {
+        delete next.env;
       }
     }
+    return next;
+  },
+});
 
-    // Write updated settings
-    await writeConfigAtomic(settingsPath, JSON.stringify(currentSettings, null, 2));
+export async function GET() {
+  return route.GET();
+}
 
-    return NextResponse.json({
-      success: true,
-      message: "Settings reset successfully"
-    });
-  } catch (error) {
-    console.log("Error resetting claude settings:", error);
-    const refusedToClobber = String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to reset claude settings" },
-      { status: 500 }
-    );
-  }
+export async function POST(request) {
+  return route.POST(request);
+}
+
+export async function DELETE() {
+  return route.DELETE();
 }

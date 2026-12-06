@@ -1,93 +1,64 @@
 "use server";
 
-import { NextResponse } from "next/server";
-import fs from "fs/promises";
-import path from "path";
-import os from "os";
+/**
+ * GitHub Copilot (VS Code chat language models) settings route.
+ *
+ * `chatLanguageModels.json` is a list of provider entries. Apply replaces (or appends) the
+ * single "DurinDoor" entry and leaves every other entry alone; reset removes only that
+ * entry. The file is read leniently for the status response and strictly before a write,
+ * so an unreadable or non-array file is never replaced.
+ */
+
 import { redactSecrets } from "@/shared/utils/secretRedaction";
-import { readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS } from "@/lib/cliTools/settingsDescriptors";
 
-// Resolve chatLanguageModels.json path per OS
-const getConfigPath = () => {
-  const home = os.homedir();
-  const platform = os.platform();
-  if (platform === "win32") {
-    return path.join(process.env.APPDATA || home, "Code", "User", "chatLanguageModels.json");
-  }
-  if (platform === "darwin") {
-    return path.join(home, "Library", "Application Support", "Code", "User", "chatLanguageModels.json");
-  }
-  return path.join(home, ".config", "Code", "User", "chatLanguageModels.json");
-};
+const descriptor = CLI_SETTINGS_DESCRIPTORS.copilot;
 
-const readConfig = async () => {
-  try {
-    const content = await fs.readFile(getConfigPath(), "utf-8");
-    // Tolerate JSONC (trailing commas) and treat unparseable files as "no config"
-    // rather than throwing a 500 that the UI misreads as "tool not installed".
-    const stripped = content.replace(/,(\s*[}\]])/g, "$1");
-    return JSON.parse(stripped);
-  } catch (error) {
-    return null;
-  }
-};
+const PROVIDER_NAME = "DurinDoor";
 
-const has9RouterConfig = (config) => {
-  if (!Array.isArray(config)) return false;
-  return config.some((entry) => entry.name === "DurinDoor");
-};
+const refusedToClobber = (error) => String(error?.message || "").includes("refusing to overwrite it");
 
-const get9RouterEntry = (config) => {
-  if (!Array.isArray(config)) return null;
-  return config.find((entry) => entry.name === "DurinDoor") || null;
-};
-
-// GET - Read current copilot config
-export async function GET() {
-  try {
-    const config = await readConfig();
-    const entry = get9RouterEntry(config);
-
-    return NextResponse.json({
-      installed: true,
-      config: redactSecrets(config),
-      has9Router: has9RouterConfig(config),
-      configPath: getConfigPath(),
+const route = createSettingsRoute({
+  ...descriptor,
+  // The status response returns this tool's config tree; it is redacted here.
+  redact: (value) => redactSecrets(value),
+  requiresBaseUrl: false,
+  // VS Code owns this file; there is no Copilot CLI to look for.
+  isInstalled: async () => true,
+  validate: (body) => (body?.baseUrl && body?.models?.length ? null : { error: "baseUrl and models are required" }),
+  errorMessages: {
+    update: (error) => (refusedToClobber(error) ? error.message : "Failed to update copilot settings"),
+    reset: () => "Failed to reset copilot settings",
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Copilot settings applied! Reload VS Code to take effect.",
+    reset: "DurinDoor removed from Copilot config",
+    noConfig: "No config file to reset",
+  },
+  isConfigured: (_raw, config) => Array.isArray(config) && config.some((entry) => entry.name === PROVIDER_NAME),
+  getExtras: (config) => {
+    const entry = Array.isArray(config) ? config.find((item) => item.name === PROVIDER_NAME) || null : null;
+    return {
       currentModel: entry?.models?.[0]?.id || null,
       currentUrl: entry?.models?.[0]?.url || null,
-    });
-  } catch (error) {
-    console.log("Error checking copilot settings:", error);
-    return NextResponse.json({ error: "Failed to check copilot settings" }, { status: 500 });
-  }
-}
-
-// POST - Apply DurinDoor config to chatLanguageModels.json
-export async function POST(request) {
-  try {
-    const { baseUrl, apiKey, models } = await request.json();
-
-    if (!baseUrl || !models?.length) {
-      return NextResponse.json({ error: "baseUrl and models are required" }, { status: 400 });
-    }
-
-    const configPath = getConfigPath();
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
-
+    };
+  },
+  apply: (existing, { baseUrl, apiKey, models }, { path }) => {
     // Existing bytes must be readable and structurally valid before this route
     // replaces its DurinDoor entry and writes the complete provider array back.
-    const existingConfig = await readExistingConfig(configPath, JSON.parse);
-    if (existingConfig !== null && !Array.isArray(existingConfig)) {
-      throw new Error(`${configPath} is not a provider array; refusing to overwrite it`);
+    if (!Array.isArray(existing)) {
+      throw new Error(`${path} is not a provider array; refusing to overwrite it`);
     }
-    const config = existingConfig ?? [];
+    const config = existing;
 
     const endpointUrl = `${baseUrl}/chat/completions#models.ai.azure.com`;
-    const idx = config.findIndex((entry) => entry.name === "DurinDoor");
+    const idx = config.findIndex((entry) => entry.name === PROVIDER_NAME);
     const keyToUse = apiKey || (idx >= 0 ? config[idx]?.apiKey : null) || "sk_durindoor";
 
     const newEntry = {
-      name: "DurinDoor",
+      name: PROVIDER_NAME,
       vendor: "azure",
       apiKey: keyToUse,
       models: models.map((id) => ({
@@ -101,56 +72,28 @@ export async function POST(request) {
       })),
     };
 
-    // Replace existing 9Router entry or append
+    // Replace existing entry or append
     if (idx >= 0) {
       config[idx] = newEntry;
     } else {
       config.push(newEntry);
     }
 
-    await writeConfigAtomic(configPath, JSON.stringify(config, null, 2));
+    return config;
+  },
+  reset: (existing) => (Array.isArray(existing)
+    ? existing.filter((entry) => entry.name !== PROVIDER_NAME)
+    : []),
+});
 
-    return NextResponse.json({
-      success: true,
-      message: "Copilot settings applied! Reload VS Code to take effect.",
-      configPath,
-    });
-  } catch (error) {
-    console.log("Error updating copilot settings:", error);
-    const refusedToClobber = String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to update copilot settings" },
-      { status: 500 },
-    );
-  }
+export async function GET() {
+  return route.GET();
 }
 
-// DELETE - Remove DurinDoor entry from chatLanguageModels.json
+export async function POST(request) {
+  return route.POST(request);
+}
+
 export async function DELETE() {
-  try {
-    const configPath = getConfigPath();
-
-    let config = [];
-    try {
-      const existing = await fs.readFile(configPath, "utf-8");
-      const parsed = JSON.parse(existing);
-      config = Array.isArray(parsed) ? parsed : [];
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        return NextResponse.json({ success: true, message: "No config file to reset" });
-      }
-      throw error;
-    }
-
-    config = config.filter((e) => e.name !== "DurinDoor");
-    await writeConfigAtomic(configPath, JSON.stringify(config, null, 2));
-
-    return NextResponse.json({
-      success: true,
-      message: "DurinDoor removed from Copilot config",
-    });
-  } catch (error) {
-    console.log("Error resetting copilot settings:", error);
-    return NextResponse.json({ error: "Failed to reset copilot settings" }, { status: 500 });
-  }
+  return route.DELETE();
 }

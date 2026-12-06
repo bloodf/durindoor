@@ -1,29 +1,32 @@
 "use server";
 
-import { migrateCodexFeatureFlags } from "@/shared/utils/codexConfig";
+/**
+ * Codex settings route.
+ *
+ * `~/.codex/config.toml` points Codex at a model provider, `auth.json` holds the key and
+ * `.durindoor-backup.json` remembers the values DurinDoor replaced, so a reset can give the
+ * user's own model and provider back. The generated model catalog is best-effort: a failure
+ * there is a warning, not a failed apply.
+ *
+ * The three files are written as one transaction: a failure restores the earlier bytes.
+ */
 
-import { NextResponse } from "next/server";
-import { exec } from "child_process";
-import { promisify } from "util";
 import fs from "fs/promises";
 import path from "path";
-import os from "os";
 import { parseTOML, stringifyTOML } from "confbox";
-import { isObject, isRecord } from "../../../../shared/utils/typeChecks.js";
+import { migrateCodexFeatureFlags } from "@/shared/utils/codexConfig";
+import { isRecord } from "../../../../shared/utils/typeChecks.js";
 import { assertWriterOwnsTarget, readExistingConfig, writeConfigAtomic } from "@/lib/cliTools/readExistingConfig";
 import { createFileTransaction } from "@/lib/cliTools/fileTransaction";
 import { buildCodexModelCatalog, loadBundledCodexCatalog } from "@/lib/cliTools/codexModelCatalog";
 import { parseContextWindow, applyCatalogContext } from "@/lib/cliTools/codexContext";
 import { redactSecrets } from "@/shared/utils/secretRedaction";
+import { createSettingsRoute } from "@/lib/cliTools/settingsRoute";
+import { CLI_SETTINGS_DESCRIPTORS, CODEX_SETTINGS_PATHS } from "@/lib/cliTools/settingsDescriptors";
 
-const execAsync = promisify(exec);
+const descriptor = CLI_SETTINGS_DESCRIPTORS.codex;
 
-const getCodexDir = () => path.join(os.homedir(), ".codex");
-const getCodexConfigPath = () => path.join(getCodexDir(), "config.toml");
-const getCodexAuthPath = () => path.join(getCodexDir(), "auth.json");
-const getCodexBackupPath = () => path.join(getCodexDir(), ".durindoor-backup.json");
-const getCodexCatalogPath = () => path.join(getCodexDir(), "durindoor-models.json");
-const getLegacyCodexCatalogPath = () => path.join(getCodexDir(), "9router-models.json");
+const PROVIDER_ID = "9router";
 
 const captureField = (obj, key) =>
   isRecord(obj) && Object.hasOwn(obj, key)
@@ -43,7 +46,7 @@ const parsedToWritable = (obj) => obj ?? {};
 
 const redactCodexTokens = (value) => {
   if (Array.isArray(value)) return value.map(redactCodexTokens);
-  if (!value || !isObject(value)) return value;
+  if (!value || !isRecord(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [
     key,
     /token$/i.test(key) && child != null && child !== ""
@@ -88,9 +91,11 @@ const deleteNestedSection = (obj, dottedKey) => {
   delete cur[keys[keys.length - 1]];
 };
 
-// Write the DurinDoor model catalog so Codex's /model picker lists routable
-// (prefixed) ids instead of bare bundled slugs. Fail-open: returns a warning
-// instead of throwing so Apply still succeeds without the catalog.
+/**
+ * Write the DurinDoor model catalog so Codex's /model picker lists routable
+ * (prefixed) ids instead of bare bundled slugs. Fail-open: returns a warning
+ * instead of throwing so Apply still succeeds without the catalog.
+ */
 const writeModelCatalog = async (selectedModels, files, contextWindow) => {
   let bundled;
   try {
@@ -125,7 +130,7 @@ const writeModelCatalog = async (selectedModels, files, contextWindow) => {
     return { warning: "Codex bundled catalog has no usable template; /model picker was not updated" };
   }
 
-  const catalogPath = getCodexCatalogPath();
+  const catalogPath = CODEX_SETTINGS_PATHS.getCatalogPath();
   try {
     const content = JSON.stringify(catalog);
     const current = await fs.readFile(catalogPath, "utf-8").catch(() => null);
@@ -138,103 +143,67 @@ const writeModelCatalog = async (selectedModels, files, contextWindow) => {
   return { catalogPath, count };
 };
 
-// Check if codex CLI is installed (via which/where or config file exists)
-const checkCodexInstalled = async () => {
-  try {
-    const isWindows = os.platform() === "win32";
-    const command = isWindows ? "where codex" : "which codex";
-    const env = isWindows ?
-    { ...process.env, PATH: `${process.env.APPDATA}\\npm;${process.env.PATH}` } :
-    process.env;
-    await execAsync(command, { windowsHide: true, env });
-    return true;
-  } catch {
+const route = createSettingsRoute({
+  ...descriptor,
+  requiresBaseUrl: false,
+  resetOnMissing: true,
+  tolerantStatus: false,
+  validate: (body) => {
     try {
-      await fs.access(getCodexConfigPath());
-      return true;
-    } catch {
-      return false;
+      parseContextWindow(body?.contextWindow);
+    } catch (error) {
+      return { error: error.message };
     }
-  }
-};
-
-// Read current config.toml
-const readConfig = async () => {
-  try {
-    const configPath = getCodexConfigPath();
-    const content = await fs.readFile(configPath, "utf-8");
-    return content;
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
-};
-
-// Check if config has DurinDoor settings
-const has9RouterConfig = (config) => {
-  if (!config) return false;
-  return config.includes("model_provider = \"9router\"") || config.includes("[model_providers.9router]");
-};
-
-// GET - Check codex CLI and read current settings
-export async function GET() {
-  try {
-    const isInstalled = await checkCodexInstalled();
-
-    if (!isInstalled) {
-      return NextResponse.json({
-        installed: false,
-        config: null,
-        message: "Codex CLI is not installed"
-      });
+    if (!body?.baseUrl || !body?.apiKey || !body?.model) {
+      return { error: "baseUrl, apiKey and model are required" };
     }
-
-    const config = await readConfig();
-    const redactedConfig = config
-      ? stringifyTOML(redactSecrets(redactCodexTokens(parseTOML(config))))
-      : config;
-
-    return NextResponse.json({
-      installed: true,
-      config: redactedConfig,
-      has9Router: has9RouterConfig(config),
-      configPath: getCodexConfigPath()
-    });
-  } catch (error) {
-    console.log("Error checking codex settings:", error);
-    return NextResponse.json({ error: "Failed to check codex settings" }, { status: 500 });
-  }
-}
-
-// POST - Update DurinDoor settings (merge with existing config)
-export async function POST(request) {
-  const files = createFileTransaction();
-  try {
-    const { baseUrl, apiKey, model, subagentModel, contextWindow } = await request.json();
-    let context;
-    try { context = parseContextWindow(contextWindow); } catch (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
-    }
-
-    if (!baseUrl || !apiKey || !model) {
-      return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
-    }
-
-    const codexDir = getCodexDir();
-    const configPath = getCodexConfigPath();
-    const authPath = getCodexAuthPath();
-    const backupPath = getCodexBackupPath();
-
-    // Ensure directory exists
-    await fs.mkdir(codexDir, { recursive: true });
+    return null;
+  },
+  errorMessages: {
+    check: () => "Failed to check codex settings",
+    update: (error) => {
+      const refusedToClobber = error?.code === "CLI_CONFIG_FOREIGN_OWNER"
+        || String(error?.message || "").includes("refusing to overwrite it");
+      return refusedToClobber ? error.message : "Failed to update codex settings";
+    },
+    reset: (error) => {
+      const refusedToClobber = error?.code === "CLI_CONFIG_FOREIGN_OWNER"
+        || String(error?.message || "").includes("refusing to overwrite it");
+      return refusedToClobber ? error.message : "Failed to reset codex settings";
+    },
+  },
+  messages: {
+    ...descriptor.messages,
+    applied: "Codex settings applied successfully!",
+    reset: "DurinDoor settings removed successfully",
+    noConfig: "No config file to reset",
+  },
+  // The status reports the redacted config as the tool stores it.
+  transformConfig: (config) => (config
+    ? stringifyTOML(redactSecrets(redactCodexTokens(config)))
+    : config),
+  isConfigured: (raw) => {
+    if (!raw) return false;
+    return raw.includes("model_provider = \"9router\"") || raw.includes("[model_providers.9router]");
+  },
+  /**
+   * The config, the auth file and the backup are written as one transaction: a failure
+   * restores the earlier bytes of every file the transaction touched.
+   */
+  apply: async (existingConfig, { baseUrl, apiKey, model, subagentModel, contextWindow }, ctx) => {
+    const context = parseContextWindow(contextWindow);
+    const authPath = CODEX_SETTINGS_PATHS.getAuthPath();
+    const backupPath = CODEX_SETTINGS_PATHS.getBackupPath();
+    const files = createFileTransaction();
+    ctx.files = files;
+    // Ensure the Codex directory exists before the first write.
+    await fs.mkdir(CODEX_SETTINGS_PATHS.getDir(), { recursive: true });
+    ctx.authPath = authPath;
+    ctx.backupPath = backupPath;
 
     // Parse existing files before any write. Otherwise a bad auth.json
     // could reject the request only after config.toml had already been replaced.
-    const [existingConfig, existingAuth, existingBackup] = await Promise.all([
-      readExistingConfig(
-        configPath,
-        (raw) => parseConfigObject(raw, (value) => parsedToWritable(parseTOML(value))),
-      ),
+    const [existingAuth, existingBackup] = await Promise.all([
       readExistingConfig(authPath, (raw) => parseConfigObject(raw, JSON.parse)),
       readExistingConfig(backupPath, (raw) => parseConfigObject(raw, JSON.parse)),
     ]);
@@ -249,7 +218,7 @@ export async function POST(request) {
 
     // Remember user-owned values on first apply so reset restores them instead of deleting them.
     const backupBase = existingBackup ?? (
-      existingConfig?.model_provider === "9router"
+      existingConfig?.model_provider === PROVIDER_ID
         ? {
             config: {
               model: { had: false },
@@ -282,14 +251,14 @@ export async function POST(request) {
 
     const written = {
       model,
-      model_provider: "9router",
+      model_provider: PROVIDER_ID,
       subagentModel: effectiveSubagentModel,
       OPENAI_API_KEY: apiKey,
       auth_mode: "apikey",
     };
     if (writtenCatalogPath) written.model_catalog_json = writtenCatalogPath;
 
-    const nextBackup = {
+    ctx.nextBackup = {
       config: backupBase.config,
       auth: backupBase.auth,
       written,
@@ -297,7 +266,7 @@ export async function POST(request) {
 
     // Update only DurinDoor related fields (api_key goes to auth.json, not config.toml)
     parsed.model = model;
-    parsed.model_provider = "9router";
+    parsed.model_provider = PROVIDER_ID;
     if (catalog.catalogPath) parsed.model_catalog_json = catalog.catalogPath;
 
     // Update or create 9router provider section (display name DurinDoor) (no api_key - Codex reads from auth.json)
@@ -317,51 +286,56 @@ export async function POST(request) {
       model: effectiveSubagentModel
     });
 
-    // Persist backup first, then write the merged config.toml and auth.json
-    await files.write(backupPath, JSON.stringify(nextBackup, null, 2), (target, content) =>
-      fs.writeFile(target, content, { mode: 0o600 }));
-    const configContent = stringifyTOML(parsed);
-    await files.write(configPath, configContent);
-
     // Force apikey mode (keep existing tokens untouched for ChatGPT login reuse)
     authData.OPENAI_API_KEY = apiKey;
     authData.auth_mode = "apikey";
-    await files.write(authPath, JSON.stringify(authData, null, 2));
+    ctx.authData = authData;
+    ctx.catalog = catalog;
 
-    return NextResponse.json({
-      success: true,
-      message: "Codex settings applied successfully!",
-      configPath,
-      ...(catalog.catalogPath
-        ? { catalogPath: catalog.catalogPath, catalogModelCount: catalog.count }
-        : { catalogWarning: catalog.warning }),
-    });
-  } catch (error) {
-    console.log("Error updating codex settings:", error);
-    await files.rollback();
-    const refusedToClobber = error?.code === "CLI_CONFIG_FOREIGN_OWNER" || String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to update codex settings" },
-      { status: 500 },
-    );
-  }
-}
+    return parsed;
+  },
+  write: async (ctx, next) => {
+    if (ctx.stage === "reset") {
+      // The auth file is restored first, then the config, then the generated files go.
+      if (ctx.authAction) await ctx.authAction();
+      await writeConfigAtomic(ctx.path, stringifyTOML(next));
+      await fs.unlink(ctx.backupPath).catch((err) => {
+        if (err?.code !== "ENOENT") throw err;
+      });
+      await fs.unlink(CODEX_SETTINGS_PATHS.getCatalogPath()).catch((err) => {
+        if (err?.code !== "ENOENT") throw err;
+      });
+      return;
+    }
 
-// DELETE - Remove DurinDoor settings only (restore backed-up user values, keep other settings)
-export async function DELETE() {
-  try {
-    const configPath = getCodexConfigPath();
-    const authPath = getCodexAuthPath();
-    const backupPath = getCodexBackupPath();
-    const catalogPath = getCodexCatalogPath();
-    const legacyCatalogPath = getLegacyCodexCatalogPath();
+    const files = ctx.files;
+    try {
+      // Persist backup first, then write the merged config.toml and auth.json
+      await files.write(ctx.backupPath, JSON.stringify(ctx.nextBackup, null, 2), (target, content) =>
+        fs.writeFile(target, content, { mode: 0o600 }));
+      await files.write(ctx.path, stringifyTOML(next));
+      await files.write(ctx.authPath, JSON.stringify(ctx.authData, null, 2));
+    } catch (error) {
+      await files.rollback();
+      throw error;
+    }
+  },
+  postExtras: (ctx) => (ctx.catalog?.catalogPath
+    ? { catalogPath: ctx.catalog.catalogPath, catalogModelCount: ctx.catalog.count }
+    : { catalogWarning: ctx.catalog?.warning }),
+  /**
+   * Remove DurinDoor settings only (restore backed-up user values, keep other settings)
+   */
+  reset: async (existingConfig, ctx) => {
+    const configPath = ctx.path;
+    const authPath = CODEX_SETTINGS_PATHS.getAuthPath();
+    const backupPath = CODEX_SETTINGS_PATHS.getBackupPath();
+    const catalogPath = CODEX_SETTINGS_PATHS.getCatalogPath();
+    const legacyCatalogPath = CODEX_SETTINGS_PATHS.getLegacyCatalogPath();
+    ctx.backupPath = backupPath;
 
     // Read and parse existing config, auth, and backup safely
-    const [existingConfig, existingAuth, existingBackup] = await Promise.all([
-      readExistingConfig(
-        configPath,
-        (raw) => parseConfigObject(raw, (value) => parsedToWritable(parseTOML(value))),
-      ),
+    const [existingAuth, existingBackup] = await Promise.all([
       readExistingConfig(authPath, (raw) => parseConfigObject(raw, JSON.parse)),
       readExistingConfig(backupPath, (raw) => parseConfigObject(raw, JSON.parse)),
     ]);
@@ -373,14 +347,12 @@ export async function DELETE() {
       await fs.unlink(catalogPath).catch((err) => {
         if (err?.code !== "ENOENT") throw err;
       });
-      return NextResponse.json({
-        success: true,
-        message: "No config file to reset"
-      });
+      ctx.message = "No config file to reset";
+      return null;
     }
 
     const parsed = migrateCodexFeatureFlags(existingConfig);
-    if (parsed.model_provider === "9router") delete parsed.model_context_window;
+    if (parsed.model_provider === PROVIDER_ID) delete parsed.model_context_window;
 
     // Remove 9router provider section and clean up empty [model_providers]
     deleteNestedSection(parsed, "model_providers.9router");
@@ -391,10 +363,10 @@ export async function DELETE() {
     if (existingBackup) {
       const written = isRecord(existingBackup.written) ? existingBackup.written : {};
 
-      if (parsed.model === written.model || parsed.model_provider === "9router") {
+      if (parsed.model === written.model || parsed.model_provider === PROVIDER_ID) {
         restoreField(parsed, "model", existingBackup.config?.model);
       }
-      if (parsed.model_provider === (written.model_provider || "9router")) {
+      if (parsed.model_provider === (written.model_provider || PROVIDER_ID)) {
         restoreField(parsed, "model_provider", existingBackup.config?.model_provider);
       }
       if (
@@ -424,16 +396,18 @@ export async function DELETE() {
           restoreField(existingAuth, "auth_mode", existingBackup.auth?.auth_mode);
         }
 
-        if (Object.keys(existingAuth).length === 0) {
-          await fs.unlink(authPath);
-        } else {
-          await writeConfigAtomic(authPath, JSON.stringify(existingAuth, null, 2));
-        }
+        ctx.authAction = async () => {
+          if (Object.keys(existingAuth).length === 0) {
+            await fs.unlink(authPath);
+          } else {
+            await writeConfigAtomic(authPath, JSON.stringify(existingAuth, null, 2));
+          }
+        };
       }
 
     } else {
       // No backup (legacy or user-only config): only remove fields when DurinDoor owns model_provider.
-      const ownedByDurinDoor = parsed.model_provider === "9router";
+      const ownedByDurinDoor = parsed.model_provider === PROVIDER_ID;
       if (ownedByDurinDoor) {
         delete parsed.model;
         delete parsed.model_provider;
@@ -445,11 +419,13 @@ export async function DELETE() {
         if (existingAuth) {
           delete existingAuth.OPENAI_API_KEY;
           delete existingAuth.auth_mode;
-          if (Object.keys(existingAuth).length === 0) {
-            await fs.unlink(authPath);
-          } else {
-            await writeConfigAtomic(authPath, JSON.stringify(existingAuth, null, 2));
-          }
+          ctx.authAction = async () => {
+            if (Object.keys(existingAuth).length === 0) {
+              await fs.unlink(authPath);
+            } else {
+              await writeConfigAtomic(authPath, JSON.stringify(existingAuth, null, 2));
+            }
+          };
         }
       }
       if (parsed.model_catalog_json === catalogPath || parsed.model_catalog_json === legacyCatalogPath) {
@@ -457,26 +433,18 @@ export async function DELETE() {
       }
     }
 
-    // Write updated config and remove generated catalog file if present
-    const configContent = stringifyTOML(parsed);
-    await writeConfigAtomic(configPath, configContent);
-    if (existingBackup) await fs.unlink(backupPath).catch((err) => {
-      if (err?.code !== "ENOENT") throw err;
-    });
-    await fs.unlink(catalogPath).catch((err) => {
-      if (err?.code !== "ENOENT") throw err;
-    });
+    return parsed;
+  },
+});
 
-    return NextResponse.json({
-      success: true,
-      message: "DurinDoor settings removed successfully"
-    });
-  } catch (error) {
-    console.log("Error resetting codex settings:", error);
-    const refusedToClobber = error?.code === "CLI_CONFIG_FOREIGN_OWNER" || String(error?.message || "").includes("refusing to overwrite it");
-    return NextResponse.json(
-      { error: refusedToClobber ? error.message : "Failed to reset codex settings" },
-      { status: 500 },
-    );
-  }
+export async function GET() {
+  return route.GET();
+}
+
+export async function POST(request) {
+  return route.POST(request);
+}
+
+export async function DELETE() {
+  return route.DELETE();
 }

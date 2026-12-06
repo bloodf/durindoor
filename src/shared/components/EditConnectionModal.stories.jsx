@@ -466,9 +466,16 @@ export const AzureKeyboardEdit = {
     // One Tab moves into the form.
     await userEvent.tab();
     await waitFor(() => expect(within(dialog).getByLabelText("Name")).toHaveFocus());
-    // The pool names are typed with the keyboard.
+    // The pool names are replaced with the keyboard. The field still holds the
+    // saved "Pool-A, Pool-B" draft, so the draft is selected with Ctrl+A and
+    // deleted with Backspace before typing; otherwise the typed names would be
+    // appended to the saved ones. user-event keeps this a genuine keyboard edit:
+    // Ctrl+A selects the field text and Control suppresses the keypress, so no
+    // stray "a" is inserted.
     const names = within(dialog).getByLabelText("Deployment names");
     names.focus();
+    await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    await waitFor(() => expect(names).toHaveValue(""));
     await userEvent.keyboard("Keyboard-A, Keyboard-B");
     await waitFor(() => expect(names).toHaveValue("Keyboard-A, Keyboard-B"));
     // Enter submits the focused save button.

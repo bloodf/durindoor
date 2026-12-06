@@ -174,82 +174,27 @@ async function runAxe(page, storyId) {
   return { status: empty ? "pass" : "fail", tags: TAGS, scope, ...result };
 }
 
+// Focused-geometry measurement is authored as a module so unit tests exercise
+// it directly, and injected as source here because page.evaluate cannot import
+// one. See ./helpers/focused-geometry.js for why the order is focus, settle,
+// scroll, measure, then read focus: measuring first records the *unfocused*
+// box of a control whose focus state moves it - the v5 skip link rests at
+// `top: -80px` and `.v5-skip:focus` moves it to `top: 12px` - beside a
+// `focused: true` flag, which fails a control for geometry no user ever sees.
+const FOCUSED_GEOMETRY_SOURCE = readFileSync(new URL("./helpers/focused-geometry.js", import.meta.url), "utf8").replace(/\bexport /g, "");
+
 async function geometry(page) {
-  return page.evaluate(async () => {
-    const root = [...document.querySelectorAll("dialog:modal")].at(-1) ?? document.querySelector("#storybook-root");
-    const controls = [];
-    const opener = document.activeElement;
-    const topLayer = (element) => element.matches(":modal, :popover-open")
-      || element === document.fullscreenElement;
-    for (const node of root.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]")) {
-      if (!node.isConnected || node.tabIndex < 0 || node.matches(":disabled") || node.closest("[inert]")) continue;
-      // Closed native disclosures remove their content from the interaction
-      // surface even when cached layout rectangles remain nonzero. Their first
-      // summary stays actionable; open disclosures and all modal controls remain measured.
-      let hiddenDisclosure = false;
-      for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
-        if (ancestor.matches("details:not([open])") && !ancestor.querySelector(":scope > summary")?.contains(node)) {
-          hiddenDisclosure = true;
-          break;
-        }
-      }
-      if (hiddenDisclosure) continue;
-      const style = getComputedStyle(node);
-      if (style.visibility !== "visible" || style.display === "none" || !node.getClientRects().length) continue;
-      // Measure the surface a user actually points at. Checkboxes/radios are
-      // operated through their label; a code editor is operated through its
-      // focusable wrapper, not the element the editor parks at the caret to
-      // receive keystrokes and IME composition. Monaco uses either a hidden
-      // textarea or, with the newer EditContext path, a `.native-edit-context`
-      // div; both are positioned at the caret and cannot be resized without
-      // breaking caret math, so the wrapper is the honest target.
-      const editorHost = node.matches("textarea.inputarea, .native-edit-context")
-        ? node.closest(".dd-monaco-surface[tabindex]")
-        : null;
-      const target = editorHost
-        ?? (node.matches("input[type=checkbox],input[type=radio]") && node.labels?.length ? node.labels[0] : node);
-      // Center through native nested-scrollport traversal instead of leaving a
-      // fitting control on a fractional clip edge. Instant scrolling completes
-      // preparation before measurement; oversized targets still use strict clips.
-      target.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const rect = target.getBoundingClientRect();
-      // A tall keyboard region can extend beyond a modal's scrollport. Hit-test
-      // its actually visible intersection, not a center outside the painted area.
-      // Clipping reduces the effective target too; it never relaxes the 44px floor.
-      let left = Math.max(0, rect.left);
-      let top = Math.max(0, rect.top);
-      let right = Math.min(document.documentElement.clientWidth, rect.right);
-      let bottom = Math.min(document.documentElement.clientHeight, rect.bottom);
-      // Top-layer boxes escape clips imposed by their DOM ancestors. Apply
-      // clips inside/on the boundary, but never overflow-hidden body above it.
-      // A role=dialog or merely open dialog is not a top-layer boundary.
-      for (let ancestor = topLayer(target) ? null : target.parentElement; ancestor; ancestor = ancestor.parentElement) {
-        const ancestorStyle = getComputedStyle(ancestor);
-        const clip = ancestor.getBoundingClientRect();
-        if (/^(auto|scroll|hidden|clip)$/.test(ancestorStyle.overflowX)) {
-          left = Math.max(left, clip.left + ancestor.clientLeft);
-          right = Math.min(right, clip.left + ancestor.clientLeft + ancestor.clientWidth);
-        }
-        if (/^(auto|scroll|hidden|clip)$/.test(ancestorStyle.overflowY)) {
-          top = Math.max(top, clip.top + ancestor.clientTop);
-          bottom = Math.min(bottom, clip.top + ancestor.clientTop + ancestor.clientHeight);
-        }
-        if (topLayer(ancestor)) break;
-      }
-      const visibleRect = { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
-      const hitPoint = { x: left + visibleRect.width / 2, y: top + visibleRect.height / 2 };
-      const center = visibleRect.width > 0 && visibleRect.height > 0 ? document.elementFromPoint(hitPoint.x, hitPoint.y) : null;
-      const hitTest = center === target || (center !== null && target.contains(center));
-      const inlineLink = node.tagName === "A" && getComputedStyle(node).display === "inline" && node.parentElement?.closest("p,li");
-      const targetSize = !!inlineLink || (visibleRect.width >= 44 && visibleRect.height >= 44);
-      node.focus({ preventScroll: true });
-      const focused = document.activeElement === node || (!!editorHost && editorHost.contains(document.activeElement));
-      controls.push({ name: node.getAttribute("aria-label") || node.textContent.trim(), rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, visibleRect, hitPoint, hitTest, targetSize, focused, status: hitTest && targetSize && focused ? "pass" : "fail" });
-    }
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
-    return controls;
-  });
+  return page.evaluate(async (source) => {
+    const { measureFocusedControls, resolveMeasurementRoot } = (new Function(`${source}; return { measureFocusedControls, resolveMeasurementRoot };`))();
+    // Wrapped rather than passed by reference: getComputedStyle and
+    // requestAnimationFrame are WebIDL operations on the window and throw
+    // "Illegal invocation" when called with any other receiver.
+    return measureFocusedControls(resolveMeasurementRoot(document), {
+      document,
+      getComputedStyle: (element) => getComputedStyle(element),
+      requestAnimationFrame: (callback) => requestAnimationFrame(callback),
+    });
+  }, FOCUSED_GEOMETRY_SOURCE);
 }
 
 function save(artifactDir, entry) {

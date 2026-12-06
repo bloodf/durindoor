@@ -17,6 +17,7 @@ import { handlePonytailCommands, DEFAULT_PONYTAIL_HELP, resolvePonytailStream } 
 import { resolveTokenSaverEnabled } from "open-sse/rtk/index.js";
 import { resolveKeyTokenSaverFlags } from "@/lib/tokenSaver/keyPolicy.js";
 import { isString } from "../../shared/utils/typeChecks.js";
+import { resolveCompressionConfig } from "../../shared/utils/compressionConfig.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { FORMATS, detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import { detectFormat } from "open-sse/services/provider.js";
@@ -127,9 +128,15 @@ async function handleChatHandler(request, clientRawRequest = null, requestId = g
   }
   // One snapshot from the authenticated key row. Request body fields are not a source,
   // and this does not read the raw key again or write settings.
+  // The compression switches are read through the one resolver, so the per-key
+  // policy inherits the same values the dispatch path acts on: the flat toggle
+  // and its compressionEngines entry never disagree here.
   let tokenSaverFlags;
   try {
-    tokenSaverFlags = resolveKeyTokenSaverFlags(settings, authenticatedKeyRecord);
+    tokenSaverFlags = resolveKeyTokenSaverFlags(
+      { ...settings, ...resolveCompressionConfig(settings) },
+      authenticatedKeyRecord,
+    );
   } catch (error) {
     log.warn("AUTH", "Invalid API key token saver policy", { message: error?.message });
     return errorResponse(HTTP_STATUS.SERVER_ERROR, "Invalid API key policy");

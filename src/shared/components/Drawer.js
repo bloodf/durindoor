@@ -1,26 +1,12 @@
 "use client";
 
-import DSDrawer from "@/shared/ui/components/Drawer.jsx";
-
-const WIDTH_PX = { sm: 400, md: 500, lg: 600, xl: 800 };
-
 /**
- * Legacy `{ isOpen, width: "sm"|"md"|"lg"|"xl"|"full" }` API composed over
- * the authoritative Durin DS `Drawer` (built on DS `Modal`'s native dialog).
- * DS supplies a numeric-or-CSS `width` to its drawer surface; `full` maps to
- * `"100%"` so the inline width style wins over the primitive's default 420px.
+ * Legacy import path for the drawer.
+ *
+ * The one drawer implementation lives in the Durin DS component
+ * (`@/shared/ui/components/Drawer.jsx`), which also understands the legacy
+ * `isOpen` prop and the legacy `width` tokens ("sm"|"md"|"lg"|"xl"|"full",
+ * defaulting to "md"). This module only re-exports it, so every existing
+ * importer keeps working and a fix lands once instead of twice.
  */
-export default function Drawer({ isOpen, onClose, title, children, width = "md", className }) {
-  const isFull = width === "full";
-  return (
-    <DSDrawer
-      open={isOpen}
-      onClose={onClose}
-      title={title}
-      width={isFull ? "100%" : WIDTH_PX[width] ?? 500}
-      className={className}
-    >
-      {children}
-    </DSDrawer>
-  );
-}
+export { default } from "@/shared/ui/components/Drawer.jsx";

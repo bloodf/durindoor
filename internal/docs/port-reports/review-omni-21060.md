@@ -37,28 +37,28 @@ Dispositions 4, 6 and 8 are merges of the upstream release branch. The four labe
 ### Commit 1: `a22519dd` (needs implementation)
 
 Present locally:
-- MiniMax China ASR registry entry with `asr-1.0` as kind `stt` at [minimax-cn.js:101](open-sse/providers/registry/minimax-cn.js:101), `serviceKinds` including `stt` at [minimax-cn.js:106](open-sse/providers/registry/minimax-cn.js:106), and `sttConfig` at `https://api.minimax.cn/v1/speech_to_text` with bearer auth at [minimax-cn.js:108](open-sse/providers/registry/minimax-cn.js:108).
-- Dispatch by format `minimax-stt` at [sttCore.js:600-601](open-sse/handlers/sttCore.js:600). The STT route parses `minimax-cn/asr-1.0` through `getModelInfo` at [stt.js:124-126](src/sse/handlers/stt.js:124).
-- Language moved from multipart to header at [sttCore.js:398-401](open-sse/handlers/sttCore.js:398). Existing test: [native-speech-adapters.test.js:76-95](tests/unit/native-speech-adapters.test.js:76), which covers the `minimax` (international) host only.
-- Upstream's `minimax-media-servicekinds` expectation (China STT derived from the registry) matches [minimax-cn.js:106](open-sse/providers/registry/minimax-cn.js:106).
+- MiniMax China ASR registry entry with `asr-1.0` as kind `stt` at [minimax-cn.js:101](../../../open-sse/providers/registry/minimax-cn.js), `serviceKinds` including `stt` at [minimax-cn.js:106](../../../open-sse/providers/registry/minimax-cn.js), and `sttConfig` at `https://api.minimax.cn/v1/speech_to_text` with bearer auth at [minimax-cn.js:108](../../../open-sse/providers/registry/minimax-cn.js).
+- Dispatch by format `minimax-stt` at [sttCore.js:600-601](../../../open-sse/handlers/sttCore.js). The STT route parses `minimax-cn/asr-1.0` through `getModelInfo` at [stt.js:124-126](../../../src/sse/handlers/stt.js).
+- Language moved from multipart to header at [sttCore.js:398-401](../../../open-sse/handlers/sttCore.js). Existing test: [native-speech-adapters.test.js:76-95](../../../tests/unit/native-speech-adapters.test.js), which covers the `minimax` (international) host only.
+- Upstream's `minimax-media-servicekinds` expectation (China STT derived from the registry) matches [minimax-cn.js:106](../../../open-sse/providers/registry/minimax-cn.js).
 
 Missing locally:
-- No WebM-to-WAV conversion. `transcribeNativeSpeech` forwards the upload unchanged at [sttCore.js:390-411](open-sse/handlers/sttCore.js:390). The `.webm` MIME mapping at [sttCore.js:55](open-sse/handlers/sttCore.js:55) does not convert anything.
-- No 50 MB handler cap. The route caps every STT upload at 25 MiB at [stt.js:62-72](src/sse/handlers/stt.js:62).
-- No language validation before upload. Upstream rejects a malformed language with 400 before any upload. Locally the value is trimmed and set as a header at [sttCore.js:399-401](open-sse/handlers/sttCore.js:399) with no check. The test at [native-speech-adapters.test.js:76-95](tests/unit/native-speech-adapters.test.js:76) only sends `en`.
+- No WebM-to-WAV conversion. `transcribeNativeSpeech` forwards the upload unchanged at [sttCore.js:390-411](../../../open-sse/handlers/sttCore.js). The `.webm` MIME mapping at [sttCore.js:55](../../../open-sse/handlers/sttCore.js) does not convert anything.
+- No 50 MB handler cap. The route caps every STT upload at 25 MiB at [stt.js:62-72](../../../src/sse/handlers/stt.js).
+- No language validation before upload. Upstream rejects a malformed language with 400 before any upload. Locally the value is trimmed and set as a header at [sttCore.js:399-401](../../../open-sse/handlers/sttCore.js) with no check. The test at [native-speech-adapters.test.js:76-95](../../../tests/unit/native-speech-adapters.test.js) only sends `en`.
 - No separate handler module. `open-sse/handlers/minimaxTranscription.*` does not exist (`ls` of `open-sse/handlers` shows no `minimax` file).
 
-What the implementation unit must build: a MiniMax-only pre-upload step that converts WebM to 16 kHz mono WAV, capped at 500 seconds and 50 MB, and validates `language` before any upload. The conversion can reuse the Gemini Live converter at [convert.js:238](open-sse/services/providerParity/native-google-stt/convert.js:238) through the `convertAudio` hook at [request.js:132-136](open-sse/services/providerParity/native-google-stt/request.js:132). It must not reuse the Gemini-specific ffmpeg message at [convert.js:50-52](open-sse/services/providerParity/native-google-stt/convert.js:50).
+What the implementation unit must build: a MiniMax-only pre-upload step that converts WebM to 16 kHz mono WAV, capped at 500 seconds and 50 MB, and validates `language` before any upload. The conversion can reuse the Gemini Live converter at [convert.js:238](../../../open-sse/services/providerParity/native-google-stt/convert.js) through the `convertAudio` hook at [request.js:132-136](../../../open-sse/services/providerParity/native-google-stt/request.js). It must not reuse the Gemini-specific ffmpeg message at [convert.js:50-52](../../../open-sse/services/providerParity/native-google-stt/convert.js).
 
 ### Commit 2: `8bff7197` (missing)
 
-The upstream change adds a changelog fragment under `changelog.d/features/`. Locally there is no `changelog.d/` directory, and [CHANGELOG.md](CHANGELOG.md) has no MiniMax ASR entry (`grep` for `21060`, `minimax` ASR and `speech_to_text` found nothing). The implementation unit must add the user-facing entry in `CHANGELOG.md`, not a fragment file.
+The upstream change adds a changelog fragment under `changelog.d/features/`. Locally there is no `changelog.d/` directory, and [CHANGELOG.md](../../../CHANGELOG.md) has no MiniMax ASR entry (`grep` for `21060`, `minimax` ASR and `speech_to_text` found nothing). The implementation unit must add the user-facing entry in `CHANGELOG.md`, not a fragment file.
 
 ### Commit 3: `30cfc17c` (needs implementation)
 
 Two parts:
 
-- WebM error reporting (needs implementation). Upstream maps conversion errors to status-specific messages without leaking decoder output and distinguishes a missing ffmpeg (`FfmpegNotFoundError`). Locally there is no MiniMax path to map errors on, and the Gemini converter's ffmpeg message at [convert.js:50-52](open-sse/services/providerParity/native-google-stt/convert.js:50) names Gemini.
+- WebM error reporting (needs implementation). Upstream maps conversion errors to status-specific messages without leaking decoder output and distinguishes a missing ffmpeg (`FfmpegNotFoundError`). Locally there is no MiniMax path to map errors on, and the Gemini converter's ffmpeg message at [convert.js:50-52](../../../open-sse/services/providerParity/native-google-stt/convert.js) names Gemini.
 - Bridge priority (deliberate divergence, to be confirmed). Upstream reorders `AUDIO_TRANSCRIPTION_PROVIDERS` so the audio bridge auto-picks existing providers first. Locally neither `AUDIO_TRANSCRIPTION_PROVIDERS` nor `selectAudioBridgeModel` exists under `src/` or `open-sse/`, so there is no ordering to port. The bridge exists in upstream only through the release-branch merges (commit 4). No local record of this choice was found, so the divergence is inferred, not documented.
 
 ### Commit 5: `5af0932c` (needs implementation)
@@ -67,7 +67,7 @@ Splits the new MiniMax handler into helpers (`buildMiniMaxTranscriptionBody`, `b
 
 ### Commit 7: `40ab1917` (deliberate divergence)
 
-Upstream gates the ffmpeg install behind the build argument `OMNIROUTE_INSTALL_FFMPEG=0` and switches to `apk`. Locally the runtime stage installs ffmpeg unconditionally at [Dockerfile:86-89](Dockerfile:86). The comment at [Dockerfile:86-87](Dockerfile:86) records that ffmpeg is always present for Codex speech-to-text, which is a reason independent of MiniMax. The opt-in argument does not exist anywhere in the local tree (`grep` found no `OMNIROUTE_INSTALL_FFMPEG`). The `apk` package manager matches the local Alpine base. The divergence is the always-on install, not the mechanism.
+Upstream gates the ffmpeg install behind the build argument `OMNIROUTE_INSTALL_FFMPEG=0` and switches to `apk`. Locally the runtime stage installs ffmpeg unconditionally at [Dockerfile:86-89](../../../Dockerfile). The comment at [Dockerfile:86-87](../../../Dockerfile) records that ffmpeg is always present for Codex speech-to-text, which is a reason independent of MiniMax. The opt-in argument does not exist anywhere in the local tree (`grep` found no `OMNIROUTE_INSTALL_FFMPEG`). The `apk` package manager matches the local Alpine base. The divergence is the always-on install, not the mechanism.
 
 ## Verdict for the ledger row
 

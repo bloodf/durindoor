@@ -74,10 +74,10 @@ export const AzureFixedToPoolSave = {
   parameters: { storyFixture: azureFixture() },
   play: async ({ args }) => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Add Azure OpenAI API Key" }));
-    // The legend lives inside the modal's animated panel (Modal.jsx `fade-in
-    // slide-in-top`), so it may not be visible while the entry animation is
-    // still running. The waitFor lets that animation settle; the assertion
-    // stays a real visibility check and still fails if the legend never shows.
+    // The assertion stays a real visibility check on the legend and still fails
+    // if the legend never shows. The bounded waitFor only absorbs a render that
+    // lands the dialog a frame late; the modal surface no longer paints itself
+    // transparent, so the legend is visible as soon as it is mounted.
     await waitFor(() => expect(dialog.getByText("Azure OpenAI Configuration")).toBeVisible());
     // Reads the visible deployment-mode control in either shell.
     await expectDeploymentMode(dialog, "fixed");

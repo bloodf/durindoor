@@ -1,4 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Fixture storage isolation (#2790): currentDataDir() reads process.env.DATA_DIR
+// before the mocked DATA_DIR below, so an inherited gate DATA_DIR makes every
+// fork worker open the same SQLite file. Claim a private directory before the
+// first application import, then close that handle before removing it and
+// restore the inherited value.
+const isolated = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs");
+  const os = process.getBuiltinModule("node:os");
+  const path = process.getBuiltinModule("node:path");
+  const had = Object.hasOwn(process.env, "DATA_DIR");
+  const previous = process.env.DATA_DIR;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adobe-firefly-web-registration-data-"));
+  process.env.DATA_DIR = dir;
+  return { dir, had, previous };
+});
 
 const m = vi.hoisted(() => ({
   dir: "", launcher: null, operator: true,
@@ -67,6 +83,7 @@ vi.mock("../../open-sse/services/fireflyWebUi/browser.js", async (original) => (
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { closeAdapterWithin } from "./helpers/closeAdapterWithin.js";
 import { PNG, MP4, fakeLauncher, syntheticWorkspace, syntheticMapping, addResult } from "../fixtures/fireflyWebUi/fakeBrowser.js";
 import { mergeProviderSpecificData } from "../../src/lib/db/helpers/mergeProviderMetadata.js";
 import { PROFILE_MARKER, profileDir } from "../../open-sse/services/fireflyWebUi/profile.js";
@@ -99,8 +116,22 @@ beforeEach(() => {
   m.credentials.mockImplementation(async () => { const row = rows.values().next().value; return row ? { ...row, connectionId: row.id } : null; });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); fs.rmSync(m.dir, { recursive: true, force: true }); });
+afterAll(async () => {
+  try {
+    await closeAdapterWithin(globalThis._dbAdapter, isolated.dir);
+    fs.rmSync(isolated.dir, { recursive: true, force: true });
+  } finally {
+    if (isolated.had) process.env.DATA_DIR = isolated.previous;
+    else delete process.env.DATA_DIR;
+  }
+});
 
 describe("registered consumer Firefly lifecycle and public media paths (closed mocks)", () => {
+  it("runs against a private DATA_DIR inside the OS temp dir, never the inherited one", () => {
+    expect(process.env.DATA_DIR).toBe(isolated.dir);
+    expect(path.resolve(process.env.DATA_DIR).startsWith(path.resolve(os.tmpdir()) + path.sep)).toBe(true);
+    expect(process.env.DATA_DIR).not.toBe(isolated.previous);
+  });
   it("creates a disabled auth-none profile, redacts handles, rejects handle replacement and creates distinct profiles", async () => {
     const response = await create(); expect(response.status).toBe(201);
     const value = await response.json(); expect(value.connection.authType).toBe("none");

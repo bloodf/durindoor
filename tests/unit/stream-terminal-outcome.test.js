@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
+import { GEMINI_FINISH } from "../../open-sse/translator/schema/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { createUpstreamTerminalTracker } from "../../open-sse/utils/streamTerminal.js";
 import {
@@ -470,4 +471,52 @@ describe("raw upstream terminal outcomes", () => {
     ]);
     expect(terminal).not.toHaveBeenCalled();
   });
+});
+
+
+describe("bounded Antigravity accounting trailers", () => {
+  const terminal = { response: { candidates: [{ index: 0, finishReason: GEMINI_FINISH.STOP }] } };
+  const tracker = () => createUpstreamTerminalTracker({ format: FORMATS.ANTIGRAVITY, deferSuccessCallback: true, allowGeminiUsageTrailers: true });
+  it("accepts metadata, an identical empty terminal and DONE once", () => {
+    const value = tracker();
+    value.observe({ chunk: terminal });
+    value.observe({ chunk: { response: { usageMetadata: { totalTokenCount: 12 } } } });
+    value.observe({ chunk: terminal });
+    value.observe({ rawDone: true });
+    expect(value.outcome).toBe("success");
+    expect(value.finalize()).toBe(true);
+    expect(value.finalize()).toBe(false);
+    value.observe({ rawDone: true });
+    expect(value.outcome).toBe("failure");
+  });
+  it.each([
+    { response: { error: { message: "failed" } } },
+    { response: { candidates: [{ index: 0, finishReason: GEMINI_FINISH.STOP, content: { parts: [{ text: "late" }] } }] } },
+    { response: { candidates: [{ index: 1, finishReason: GEMINI_FINISH.STOP }] } },
+    { response: { candidates: [{ index: 0, finishReason: GEMINI_FINISH.MAX_TOKENS }] } },
+    { response: { candidateCount: 2, usageMetadata: { totalTokenCount: 12 } } },
+    { candidates: [], response: { candidates: [{ index: 0, finishReason: GEMINI_FINISH.STOP, content: { parts: [{ text: "late" }] } }], usageMetadata: { totalTokenCount: 12 } } },
+    { unexpected: true },
+  ])("keeps invalid post-terminal frames sticky (%j)", chunk => {
+    const value = tracker();
+    value.observe({ chunk: terminal });
+    value.observe({ chunk });
+    value.observe({ chunk: terminal });
+    expect(value.outcome).toBe("failure");
+    expect(value.finalize()).toBe(false);
+  });
+  it("does not allow metadata or DONE to complete an incomplete turn", () => {
+    const value = tracker();
+    value.observe({ chunk: { response: { usageMetadata: { totalTokenCount: 12 } } } });
+    expect(value.outcome).toBe("pending");
+    value.observe({ rawDone: true });
+    expect(value.outcome).toBe("failure");
+  });
+});
+
+it("does not borrow an outer terminal from a wrapped incomplete Antigravity frame", () => {
+  const tracker = createUpstreamTerminalTracker({ format: FORMATS.ANTIGRAVITY, deferSuccessCallback: true, allowGeminiUsageTrailers: true });
+  tracker.observe({ chunk: { candidates: [{ finishReason: GEMINI_FINISH.STOP }], response: { candidates: [{ content: { parts: [{ text: "partial" }] } }] } } });
+  expect(tracker.outcome).toBe("pending");
+  expect(tracker.finalize()).toBe(false);
 });

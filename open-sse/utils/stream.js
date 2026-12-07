@@ -390,6 +390,7 @@ export function createSSEStream(options = {}) {
     format: targetFormat,
     onCoherentTerminal,
     deferSuccessCallback: true,
+    allowGeminiUsageTrailers: mode === STREAM_MODE.TRANSLATE && ["antigravity", "agy"].includes(provider),
     expectedChoiceCount: terminalBody?.n,
     expectedCandidateCount: terminalBody?.candidate_count ??
     terminalBody?.candidateCount ??
@@ -815,6 +816,15 @@ export function createSSEStream(options = {}) {
       }
     }
   });
+  // Preserve completion on client cancellation after a verified Antigravity
+  // terminal, without committing accounting before trailing usage is read.
+  transformStream.finalizeReceivedTerminal = () => {
+    if (mode !== STREAM_MODE.TRANSLATE || !["antigravity", "agy"].includes(provider) ||
+        upstreamTerminal.outcome !== "success" || streamErrorPayload) return false;
+    finalizeTranslatedStream();
+    upstreamTerminal.finalize();
+    return true;
+  };
   transformStream.getStreamSnapshot = getStreamSnapshot;
   transformStream.hasTokenLimitTerminal = hasTokenLimitTerminal;
   // Keep interruption snapshots stable; terminal classification also needs

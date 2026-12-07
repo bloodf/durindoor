@@ -55,6 +55,8 @@ function boot({ env = {}, platform = "linux", isTTY = false, stdoutTTY = true, i
     "./src/cli/waitServerReady": { waitServerReady: forbidden },
     "./src/cli/host": { getProbeHost: () => "127.0.0.1", getDisplayHost: () => "localhost" },
     "./src/cli/utils/launcherProcess": { canBindLauncherPort: forbidden },
+    // Real pure helpers; their only effect port (exec) is injected by the launcher.
+    "./src/cli/portListener": require("../../cli/src/cli/portListener.js"),
     "./src/lib/processScan": { collectAppPids: forbidden, killAppPids: forbidden, ownProcessChain: forbidden, portOccupantToKill: forbidden },
     "../src/lib/startup/listenConfig.cjs": require("../../src/lib/startup/listenConfig.cjs"),
     "./package.json": { name: "durindoor", version: "4.11.0" },

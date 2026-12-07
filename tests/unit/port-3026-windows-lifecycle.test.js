@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -20,9 +21,12 @@ function fakeChild() {
 
 function load(file, modules, globals = {}) {
   const module = { exports: {} };
+  // Unmocked relative requires resolve from the loaded source's own directory,
+  // as Node would resolve them for that file.
+  const fileDir = path.dirname(fileURLToPath(new URL(`../../cli/${file}`, import.meta.url)));
   vm.runInNewContext(read(file), {
     module, __dirname: path.resolve("cli"), console,
-    require: (name) => modules[name] ?? require(name),
+    require: (name) => modules[name] ?? require(name.startsWith(".") ? path.resolve(fileDir, name) : name),
     ...globals,
   });
   return module.exports;

@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { toId, storyNameFromExport } from 'storybook/internal/csf';
+import { isMainModule } from './lib/is-main-module.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = path.join(root, 'src/shared/ui/v5/stories');
@@ -666,4 +667,5 @@ function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+// Canonical comparison: a run through a symlinked checkout must still execute (OmniRoute #20678).
+if (isMainModule(import.meta.url)) main();

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { antigravityGeminiResponse, formatGoogleRpcStreamError } from "../antigravityGeminiNative.js";
 import { translateResponse } from "../../translator/index.js";
 import { extractUsage, mergeUsage, hasValidUsage, addBufferToUsage, filterUsageForFormat, enrichUsageCost, logUsage } from "../usageTracking.js";
@@ -313,7 +314,8 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
         if (ctx.dropUnrequestedUsageChunk && isUsageOnlyChunk(item)) continue;
         item = ctx.projectResponsesTerminalMargin(item);
         // Filter empty chunks
-        if (!hasValuableContent(item, ctx.sourceFormat)) {
+        const usageOnly = ctx.sourceFormat === FORMATS.OPENAI && isUsageOnlyChunk(item) && hasValidUsage(item.usage);
+        if (!usageOnly && !hasValuableContent(item, ctx.sourceFormat)) {
           continue; // Skip this empty chunk
         }
 
@@ -330,13 +332,17 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
         } else if (ctx.state.finishReason && isFinishChunk && directChatToClaude && ctx.state.claudeMeasuredUsage) {
           // Emit exact measured input and cache counts on direct Chat→Claude streams without buffer padding (upstream #5890).
           item.usage = filterUsageForFormat(ctx.withTps(enrichUsageCost(item.usage, ctx.provider, ctx.model)), ctx.sourceFormat);
-        } else if (ctx.state.finishReason && isFinishChunk && ctx.state.usage) {
+        } else if (ctx.state.finishReason && (isFinishChunk || usageOnly) && ctx.state.usage) {
           // Add buffer and filter usage for client (but keep original in state.usage for logging)
           // Preserve the translated Claude cache details for OpenAI clients.
           const translatedUsage = ctx.targetFormat === FORMATS.CLAUDE && ctx.sourceFormat === FORMATS.OPENAI
             && item.usage?.prompt_tokens !== undefined ? item.usage : ctx.state.usage;
           const buffered = addBufferToUsage(translatedUsage, ctx.provider);
-          item.usage = filterUsageForFormat(ctx.withTps(enrichUsageCost(buffered, ctx.provider, ctx.model)), ctx.sourceFormat);
+          const clientUsage = filterUsageForFormat(enrichUsageCost(buffered, ctx.provider, ctx.model), ctx.sourceFormat);
+          // Compare before adding time-dependent throughput; retain changed receipts.
+          if (usageOnly && isDeepStrictEqual(clientUsage, ctx.state.lastTranslatedClientUsage)) continue;
+          ctx.state.lastTranslatedClientUsage = clientUsage;
+          item.usage = ctx.withTps(clientUsage);
         }
 
         const output = formatSSE(item, ctx.sourceFormat);

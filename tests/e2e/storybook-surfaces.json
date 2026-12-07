@@ -47968,7 +47968,7 @@
       "id": "src/shared/components/Badge.js#Badge",
       "sourcePath": "src/shared/components/Badge.js",
       "symbol": "Badge",
-      "sourceSha256": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+      "sourceSha256": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
       "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -47991,7 +47991,7 @@
             "default"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+            "src/shared/components/Badge.js": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Playground args children Badge and play finds Badge.",
@@ -48006,7 +48006,7 @@
             "dots"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+            "src/shared/components/Badge.js": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "AllVariants renders Default, Primary, Success, Warning, Error, and Info twice with dot variants.",
@@ -48021,7 +48021,7 @@
             "icons"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+            "src/shared/components/Badge.js": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "Sizes renders sm, md, lg text and icon-bearing badges.",
@@ -48036,7 +48036,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+            "src/shared/components/Badge.js": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "WithDotAndIcon renders Healthy, Degraded, Offline, Beta, and Featured; play finds Healthy.",
@@ -48050,7 +48050,7 @@
             "status list"
           ],
           "sourceHashes": {
-            "src/shared/components/Badge.js": "d11e1acd4adf37dae81100a35fd944ccf54f0ca483abee59abe877ea0dcff881",
+            "src/shared/components/Badge.js": "7c6c8bb393a1ba79792de504d8b387b2805d9d73d370bfb54b5e9cd49669f0ad",
             "src/shared/components/Badge.stories.jsx": "2190210edf2cbe52254a84b01b82df48bc1bacf1bf372eb9bca3cb4f81d6820e"
           },
           "proposedSourceEvidence": "StatusInList renders anthropic/claude-sonnet-4.5 with Rate limited; play asserts both.",
@@ -50402,18 +50402,16 @@
       "id": "src/shared/components/Drawer.js#Drawer",
       "sourcePath": "src/shared/components/Drawer.js",
       "symbol": "Drawer",
-      "sourceSha256": "b4ba578c64a6070e09271e8e16e51d1a3928547418b0ef598e8718425a5e2374",
-      "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source/CSF audit: Drawer maps through colocated production stories.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "sourceSha256": "95dc14c28c86b3ff0f219f9bfa11869ba38fe224f50ab85b3c6288f6a2589cab",
+      "proposedClassification": "nonvisual",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "production-shared-overlays-drawer--default"
       ],
-      "approvedScenarioIds": [
-        "production-shared-overlays-drawer--default"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "production-shared-overlays-drawer--default",
@@ -50424,7 +50422,7 @@
             "close-reopen"
           ],
           "sourceHashes": {
-            "src/shared/components/Drawer.js": "b4ba578c64a6070e09271e8e16e51d1a3928547418b0ef598e8718425a5e2374",
+            "src/shared/components/Drawer.js": "95dc14c28c86b3ff0f219f9bfa11869ba38fe224f50ab85b3c6288f6a2589cab",
             "src/shared/components/Drawer.stories.jsx": "d4ad8ad2a544d854d9f264f140a8b2e79bd77524abd26741165cec055a4c08fc"
           },
           "proposedSourceEvidence": "Default opens Request details Drawer, closes it through Close control, then reopens and asserts its dialog.",
@@ -50433,19 +50431,52 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source/CSF audit: Drawer maps through colocated production stories.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "historicalSourceReviewFindings": [
         "Open drawer content only transient in current story final state."
       ],
       "proposedSourceReviewNotes": "Current source/CSF audit: Drawer maps through colocated production stories.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "b4ba578c64a6070e09271e8e16e51d1a3928547418b0ef598e8718425a5e2374",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "production-shared-overlays-drawer--default"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "production-shared-overlays-drawer--default",
+              "storyId": "production-shared-overlays-drawer--default",
+              "runtimeArtifactId": "production-shared-overlays-drawer--default",
+              "axes": [
+                "drawer",
+                "close-reopen"
+              ],
+              "sourceHashes": {
+                "src/shared/components/Drawer.js": "b4ba578c64a6070e09271e8e16e51d1a3928547418b0ef598e8718425a5e2374",
+                "src/shared/components/Drawer.stories.jsx": "d4ad8ad2a544d854d9f264f140a8b2e79bd77524abd26741165cec055a4c08fc"
+              },
+              "proposedSourceEvidence": "Default opens Request details Drawer, closes it through Close control, then reopens and asserts its dialog.",
+              "expectedVisibleText": "Request details",
+              "expectedSha256": "b4ba578c64a6070e09271e8e16e51d1a3928547418b0ef598e8718425a5e2374"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source/CSF audit: Drawer maps through colocated production stories.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/components/EditConnectionModal.js#EditConnectionModal",
@@ -52100,8 +52131,8 @@
       "id": "src/shared/components/Input.js#Input",
       "sourcePath": "src/shared/components/Input.js",
       "symbol": "Input",
-      "sourceSha256": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
-      "proposedClassification": "visual",
+      "sourceSha256": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
+      "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -52127,7 +52158,7 @@
             "disabled"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
+            "src/shared/components/Input.js": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "FormStates renders Search models hint, API key validation error, Read-only endpoint, and Disabled key.",
@@ -52142,7 +52173,7 @@
             "validation"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
+            "src/shared/components/Input.js": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "EditConnectionModalFields renders Base URL error and API key placeholder.",
@@ -52156,7 +52187,7 @@
             "read-only URL"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
+            "src/shared/components/Input.js": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "ReadOnlyAuthUrl renders labeled Authorization URL native input with supplied value. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -52173,7 +52204,7 @@
             "number inputs"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
+            "src/shared/components/Input.js": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "NumericPolicyLimits renders lifetime token and USD number inputs. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -52190,7 +52221,7 @@
             "controlled input"
           ],
           "sourceHashes": {
-            "src/shared/components/Input.js": "637b36333db62b09cc7420cee2ab8d006f9bc25f090a40b99edd52649161c61c",
+            "src/shared/components/Input.js": "e5a497decf428136e465d7496c3b9fe858e558b253450d7700288660d16ab967",
             "src/shared/components/Input.stories.jsx": "aaf70c615c53a0202b7fc48d6bf41c229aa83c255b3d32652a5c2b43daadb955"
           },
           "proposedSourceEvidence": "WorkingValue types claude into Filter and asserts output claude.",
@@ -55558,8 +55589,8 @@
       "id": "src/shared/components/Pagination.js#Pagination",
       "sourcePath": "src/shared/components/Pagination.js",
       "symbol": "Pagination",
-      "sourceSha256": "e107060d317f76264112c379c1f9d965d3fd74812725770eaa4c79aa0caa3811",
-      "proposedClassification": "visual",
+      "sourceSha256": "f23ea570794e3d7ceca405d58e6e23977130039a2f1b5ddc19b50aa6b3f6de94",
+      "proposedClassification": "nonvisual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -55581,7 +55612,7 @@
             "page size"
           ],
           "sourceHashes": {
-            "src/shared/components/Pagination.js": "e107060d317f76264112c379c1f9d965d3fd74812725770eaa4c79aa0caa3811",
+            "src/shared/components/Pagination.js": "f23ea570794e3d7ceca405d58e6e23977130039a2f1b5ddc19b50aa6b3f6de94",
             "src/shared/components/Pagination.stories.jsx": "52901d1ca6e3553b6b5a8ce933c988ed56ce275e5d9620297095eff045118a05"
           },
           "proposedSourceEvidence": "Interactive clicks Next page, asserts current page 3, then selects 50 rows.",
@@ -55595,7 +55626,7 @@
             "noncanonical controlled page size"
           ],
           "sourceHashes": {
-            "src/shared/components/Pagination.js": "e107060d317f76264112c379c1f9d965d3fd74812725770eaa4c79aa0caa3811",
+            "src/shared/components/Pagination.js": "f23ea570794e3d7ceca405d58e6e23977130039a2f1b5ddc19b50aa6b3f6de94",
             "src/shared/components/Pagination.stories.jsx": "52901d1ca6e3553b6b5a8ce933c988ed56ce275e5d9620297095eff045118a05"
           },
           "proposedSourceEvidence": "TransitionalPageSizeTwenty asserts native rows combobox value 20. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -55612,7 +55643,7 @@
             "all rows"
           ],
           "sourceHashes": {
-            "src/shared/components/Pagination.js": "e107060d317f76264112c379c1f9d965d3fd74812725770eaa4c79aa0caa3811",
+            "src/shared/components/Pagination.js": "f23ea570794e3d7ceca405d58e6e23977130039a2f1b5ddc19b50aa6b3f6de94",
             "src/shared/components/Pagination.stories.jsx": "52901d1ca6e3553b6b5a8ce933c988ed56ce275e5d9620297095eff045118a05"
           },
           "proposedSourceEvidence": "AllRows asserts combobox all and range label.",
@@ -55626,7 +55657,7 @@
             "empty"
           ],
           "sourceHashes": {
-            "src/shared/components/Pagination.js": "e107060d317f76264112c379c1f9d965d3fd74812725770eaa4c79aa0caa3811",
+            "src/shared/components/Pagination.js": "f23ea570794e3d7ceca405d58e6e23977130039a2f1b5ddc19b50aa6b3f6de94",
             "src/shared/components/Pagination.stories.jsx": "52901d1ca6e3553b6b5a8ce933c988ed56ce275e5d9620297095eff045118a05"
           },
           "proposedSourceEvidence": "Empty passes totalItems 0; Pagination renders No results.",
@@ -61179,7 +61210,7 @@
       "id": "src/shared/ui/components/Badge.jsx#Badge",
       "sourcePath": "src/shared/ui/components/Badge.jsx",
       "symbol": "Badge",
-      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "sourceSha256": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -61203,7 +61234,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export playground directly renders visible canvas text 'Badge'.",
@@ -61219,7 +61250,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Badge.stories.jsx meta title Durin DS/Surfaces/Badge export Tones resolves to durin-ds-surfaces-badge--tones; its actual production component parent reaches src/shared/ui/components/Badge.jsx#Badge.",
@@ -61235,7 +61266,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export with icons directly renders visible canvas text 'Healthy', 'Degraded'.",
@@ -61251,7 +61282,7 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Badge.stories.jsx export in context directly renders visible canvas text 'openai/gpt-5', 'Healthy'.",
@@ -61358,8 +61389,8 @@
       "id": "src/shared/ui/components/Badge.jsx#BadgeMarkup",
       "sourcePath": "src/shared/ui/components/Badge.jsx",
       "symbol": "BadgeMarkup",
-      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
-      "proposedClassification": "visual",
+      "sourceSha256": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
+      "proposedClassification": "nonvisual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
       "reviewedBy": null,
@@ -61381,7 +61412,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61394,7 +61425,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61407,7 +61438,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61420,7 +61451,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61436,7 +61467,7 @@
       "id": "src/shared/ui/components/Badge.jsx#LegacyBadge",
       "sourcePath": "src/shared/ui/components/Badge.jsx",
       "symbol": "LegacyBadge",
-      "sourceSha256": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+      "sourceSha256": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -61459,7 +61490,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61472,7 +61503,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61485,7 +61516,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -61498,7 +61529,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Badge.jsx": "f62f9a7fb913415ce48f359ea47cd96bcb1f8ebcbc49c1a89408b0f7888c6432",
+            "src/shared/ui/components/Badge.jsx": "dff6ae35a8f1560f23ee6aef78454e19bd4c2dc454ff6eb7e928ecf32e2cf9fe",
             "src/shared/ui/components/Badge.stories.jsx": "dafaf50705a67c1f810874e5d4ba1708386515a65025af6c83e619f885deef43"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -63134,12 +63165,12 @@
       "id": "src/shared/ui/components/Drawer.jsx#Drawer",
       "sourcePath": "src/shared/ui/components/Drawer.jsx",
       "symbol": "Drawer",
-      "sourceSha256": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+      "sourceSha256": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
       "proposedClassification": "visual",
-      "approvedClassification": "visual",
-      "proposedCoverageRationale": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "reviewStatus": "approved",
-      "reviewedBy": "Independent source review",
+      "approvedClassification": null,
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
       "requiredScenarioIds": [
         "durin-ds-overlays-drawer--keyboard",
         "durin-ds-overlays-drawer--busy",
@@ -63147,13 +63178,7 @@
         "durin-ds-overlays-drawer--long-content",
         "durin-ds-overlays-drawer--mobile"
       ],
-      "approvedScenarioIds": [
-        "durin-ds-overlays-drawer--keyboard",
-        "durin-ds-overlays-drawer--busy",
-        "durin-ds-overlays-drawer--cancel",
-        "durin-ds-overlays-drawer--long-content",
-        "durin-ds-overlays-drawer--mobile"
-      ],
+      "approvedScenarioIds": [],
       "storyScenarios": [
         {
           "id": "durin-ds-overlays-drawer--keyboard",
@@ -63166,7 +63191,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
             "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Drawer.stories.jsx meta title Durin DS/Overlays/Drawer export Keyboard resolves to durin-ds-overlays-drawer--keyboard; its actual production component parent reaches src/shared/ui/components/Drawer.jsx#Drawer.",
@@ -63184,7 +63209,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
             "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Drawer.stories.jsx meta title Durin DS/Overlays/Drawer export Busy resolves to durin-ds-overlays-drawer--busy; its actual production component parent reaches src/shared/ui/components/Drawer.jsx#Drawer.",
@@ -63199,7 +63224,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
             "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
           },
           "proposedSourceEvidence": "Drawer.stories.jsx Cancel play opens dialog `Cancel drawer` and leaves it open.",
@@ -63214,7 +63239,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
             "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
           },
           "proposedSourceEvidence": "Drawer.stories.jsx LongContent play opens dialog and asserts `Scrollable drawer item 20` visible.",
@@ -63230,7 +63255,7 @@
             "mobile"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8",
             "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
           },
           "proposedSourceEvidence": "Drawer.stories.jsx Mobile play opens dialog `Mobile drawer` and leaves it open.",
@@ -63238,14 +63263,9 @@
         }
       ],
       "approvedException": null,
-      "reviewEvidence": {
-        "scope": "source-contract-only",
-        "provenance": "catalogReconciliation.sourceContractReview",
-        "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-        "runtimeStatus": "pending"
-      },
+      "reviewEvidence": null,
       "sourceReviewFindings": [],
-      "sourceReviewStatus": "approved-source-contract-runtime-pending",
+      "sourceReviewStatus": "pending-independent-source-review",
       "boundedSourceReview": {
         "id": "src/shared/ui/components/Drawer.jsx#Drawer",
         "sourceSha256": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
@@ -63278,7 +63298,114 @@
         ]
       },
       "proposedSourceReviewNotes": "Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
-      "runtimeStatus": "pending"
+      "runtimeStatus": "pending",
+      "unresolvedHistoricalScenarioIds": [],
+      "historicalSourceApprovals": [
+        {
+          "sourceSha256": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+          "reviewStatus": "approved",
+          "reviewedBy": "Independent source review",
+          "approvedClassification": "visual",
+          "approvedScenarioIds": [
+            "durin-ds-overlays-drawer--keyboard",
+            "durin-ds-overlays-drawer--busy",
+            "durin-ds-overlays-drawer--cancel",
+            "durin-ds-overlays-drawer--long-content",
+            "durin-ds-overlays-drawer--mobile"
+          ],
+          "approvedException": null,
+          "storyScenarios": [
+            {
+              "id": "durin-ds-overlays-drawer--keyboard",
+              "storyId": "durin-ds-overlays-drawer--keyboard",
+              "runtimeArtifactId": "durin-ds-overlays-drawer--keyboard",
+              "axes": [
+                "keyboard",
+                "expanded",
+                "controls",
+                "text"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+                "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Drawer.stories.jsx meta title Durin DS/Overlays/Drawer export Keyboard resolves to durin-ds-overlays-drawer--keyboard; its actual production component parent reaches src/shared/ui/components/Drawer.jsx#Drawer.",
+              "expectedVisibleText": "Open Edit connection"
+            },
+            {
+              "id": "durin-ds-overlays-drawer--busy",
+              "storyId": "durin-ds-overlays-drawer--busy",
+              "runtimeArtifactId": "durin-ds-overlays-drawer--busy",
+              "axes": [
+                "expanded",
+                "drawer-layout",
+                "disabled",
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+                "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
+              },
+              "proposedSourceEvidence": "src/shared/ui/components/Drawer.stories.jsx meta title Durin DS/Overlays/Drawer export Busy resolves to durin-ds-overlays-drawer--busy; its actual production component parent reaches src/shared/ui/components/Drawer.jsx#Drawer.",
+              "expectedVisibleText": "Saving connection"
+            },
+            {
+              "id": "durin-ds-overlays-drawer--cancel",
+              "storyId": "durin-ds-overlays-drawer--cancel",
+              "runtimeArtifactId": "durin-ds-overlays-drawer--cancel",
+              "axes": [
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+                "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
+              },
+              "proposedSourceEvidence": "Drawer.stories.jsx Cancel play opens dialog `Cancel drawer` and leaves it open.",
+              "expectedVisibleText": "Cancel drawer"
+            },
+            {
+              "id": "durin-ds-overlays-drawer--long-content",
+              "storyId": "durin-ds-overlays-drawer--long-content",
+              "runtimeArtifactId": "durin-ds-overlays-drawer--long-content",
+              "axes": [
+                "text",
+                "controls"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+                "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
+              },
+              "proposedSourceEvidence": "Drawer.stories.jsx LongContent play opens dialog and asserts `Scrollable drawer item 20` visible.",
+              "expectedVisibleText": "Scrollable drawer item 20"
+            },
+            {
+              "id": "durin-ds-overlays-drawer--mobile",
+              "storyId": "durin-ds-overlays-drawer--mobile",
+              "runtimeArtifactId": "durin-ds-overlays-drawer--mobile",
+              "axes": [
+                "text",
+                "controls",
+                "mobile"
+              ],
+              "sourceHashes": {
+                "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31",
+                "src/shared/ui/components/Drawer.stories.jsx": "ebce01763584cf868e5cc0304f302e9bee040011022af7496724c444b659710c"
+              },
+              "proposedSourceEvidence": "Drawer.stories.jsx Mobile play opens dialog `Mobile drawer` and leaves it open.",
+              "expectedVisibleText": "Mobile drawer"
+            }
+          ],
+          "reviewEvidence": {
+            "scope": "source-contract-only",
+            "provenance": "catalogReconciliation.sourceContractReview",
+            "sourceReason": "Current source and actual CSF ownership proposal. Existing CSF imports actual production shared UI surface or parent state; runtime proof remains pending.",
+            "runtimeStatus": "pending"
+          },
+          "sourceReviewStatus": "approved-source-contract-runtime-pending"
+        }
+      ]
     },
     {
       "id": "src/shared/ui/components/EmptyState.jsx#EmptyState",
@@ -63703,7 +63830,7 @@
       "id": "src/shared/ui/components/Input.jsx#Input",
       "sourcePath": "src/shared/ui/components/Input.jsx",
       "symbol": "Input",
-      "sourceSha256": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+      "sourceSha256": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -63728,7 +63855,7 @@
             "control"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Default resolves to durin-ds-forms-input--default; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending.",
@@ -63744,7 +63871,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithIcon resolves to durin-ds-forms-input--with-icon; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63761,7 +63888,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Small resolves to durin-ds-forms-input--small; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63777,7 +63904,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Disabled resolves to durin-ds-forms-input--disabled; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63794,7 +63921,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithHint resolves to durin-ds-forms-input--with-hint; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63812,7 +63939,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export WithError resolves to durin-ds-forms-input--with-error; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -63830,7 +63957,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Input.stories.jsx meta title Durin DS/Forms/Input export Password resolves to durin-ds-forms-input--password; its actual production component parent reaches src/shared/ui/components/Input.jsx#Input.",
@@ -64070,7 +64197,7 @@
       "id": "src/shared/ui/components/Input.jsx#control",
       "sourcePath": "src/shared/ui/components/Input.jsx",
       "symbol": "control",
-      "sourceSha256": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+      "sourceSha256": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -64091,7 +64218,7 @@
             "labeled-parent"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Input.jsx": "908c3cf3a08e84fe3b69ecc007651e2fd7d8d3a15d61357f7fdcaaa1e9aa6d52",
+            "src/shared/ui/components/Input.jsx": "05716f4f30a5e9c4a67ba406e0f99a7f8e8a1c8f2f87cd919c88a4ed043f6e90",
             "src/shared/ui/components/Input.stories.jsx": "69a12ad7db222b806114c9f3cc8ba6507fa5ecd088684cd975898d6cb3e94c06"
           },
           "proposedSourceEvidence": "Actual labeled parent export mounts the private control/switch and renders its consumer-visible label; an unlabeled default is not assigned an empty or aria-only expectation.",
@@ -64614,7 +64741,7 @@
       "id": "src/shared/ui/components/Pagination.jsx#Pagination",
       "sourcePath": "src/shared/ui/components/Pagination.jsx",
       "symbol": "Pagination",
-      "sourceSha256": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+      "sourceSha256": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -64640,7 +64767,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export FirstPage resolves to durin-ds-data-pagination--first-page; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64657,7 +64784,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export MiddlePage resolves to durin-ds-data-pagination--middle-page; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64673,7 +64800,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export LastPage resolves to durin-ds-data-pagination--last-page; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64688,7 +64815,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export TotalFallback resolves to durin-ds-data-pagination--total-fallback; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64704,7 +64831,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export WithRowsPerPage resolves to durin-ds-data-pagination--with-rows-per-page; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64720,7 +64847,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/components/Pagination.jsx": "40ecd8b0f6d276dc602bc19aced6e76f9821b5c0259c676fe641d84dc66966ec",
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
             "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
           },
           "proposedSourceEvidence": "src/shared/ui/components/Pagination.stories.jsx meta title Durin DS/Data/Pagination export SinglePage resolves to durin-ds-data-pagination--single-page; its actual production component parent reaches src/shared/ui/components/Pagination.jsx#Pagination.",
@@ -64856,6 +64983,112 @@
           "sourceReviewStatus": "approved-source-contract-runtime-pending"
         }
       ]
+    },
+    {
+      "id": "src/shared/ui/components/Pagination.jsx#PaginationNav",
+      "sourcePath": "src/shared/ui/components/Pagination.jsx",
+      "symbol": "PaginationNav",
+      "sourceSha256": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+      "proposedClassification": "visual",
+      "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
+      "reviewStatus": "pending",
+      "reviewedBy": null,
+      "approvedClassification": null,
+      "approvedScenarioIds": [],
+      "approvedException": null,
+      "requiredScenarioIds": [
+        "durin-ds-data-pagination--first-page",
+        "durin-ds-data-pagination--middle-page",
+        "durin-ds-data-pagination--last-page",
+        "durin-ds-data-pagination--total-fallback",
+        "durin-ds-data-pagination--with-rows-per-page",
+        "durin-ds-data-pagination--single-page"
+      ],
+      "storyScenarios": [
+        {
+          "id": "durin-ds-data-pagination--first-page",
+          "storyId": "durin-ds-data-pagination--first-page",
+          "runtimeArtifactId": "durin-ds-data-pagination--first-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-data-pagination--middle-page",
+          "storyId": "durin-ds-data-pagination--middle-page",
+          "runtimeArtifactId": "durin-ds-data-pagination--middle-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-data-pagination--last-page",
+          "storyId": "durin-ds-data-pagination--last-page",
+          "runtimeArtifactId": "durin-ds-data-pagination--last-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-data-pagination--total-fallback",
+          "storyId": "durin-ds-data-pagination--total-fallback",
+          "runtimeArtifactId": "durin-ds-data-pagination--total-fallback",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-data-pagination--with-rows-per-page",
+          "storyId": "durin-ds-data-pagination--with-rows-per-page",
+          "runtimeArtifactId": "durin-ds-data-pagination--with-rows-per-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "durin-ds-data-pagination--single-page",
+          "storyId": "durin-ds-data-pagination--single-page",
+          "runtimeArtifactId": "durin-ds-data-pagination--single-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/shared/ui/components/Pagination.jsx": "14031cc004de01ae4bc2c22da453b8d757072158691bb99f5ccf26e63b154aff",
+            "src/shared/ui/components/Pagination.stories.jsx": "e3813ede994e10d550d7e0713e04ce9db4064bb2bca7a95b01b5b9ef35f94e30"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        }
+      ],
+      "unresolvedHistoricalScenarioIds": [],
+      "reviewEvidence": null,
+      "sourceReviewStatus": "pending-independent-source-review",
+      "runtimeStatus": "pending",
+      "historicalSourceApprovals": []
     },
     {
       "id": "src/shared/ui/components/PromptDialog.jsx#PromptDialog",
@@ -72528,9 +72761,9 @@
           "sourceHashes": {
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
-            "src/shared/ui/components/Drawer.jsx": "20e954ee8222dec5fa2dc198a9d6f49e49d6d5427789a77d35bbdf1d956dec31"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
+            "src/shared/ui/components/Drawer.jsx": "3956c192fe9155bee2a06d364147153f7a200b0c97e3a718b5b1828ad13bfeb8"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export FullDashboardShell resolves to durin-ds-shell--full-dashboard-shell; its actual production component parent reaches src/shared/ui/shell/DashboardShell.jsx#DashboardShell.",
           "expectedVisibleText": "Manage upstream model connections"
@@ -72586,7 +72819,7 @@
       "id": "src/shared/ui/shell/Header.jsx#Header",
       "sourcePath": "src/shared/ui/shell/Header.jsx",
       "symbol": "Header",
-      "sourceSha256": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
+      "sourceSha256": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -72608,10 +72841,10 @@
             "icon"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000"
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export HeaderWithPageTitle resolves to durin-ds-shell--header-with-page-title; its actual production component parent reaches src/shared/ui/shell/Header.jsx#Header. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending."
         },
@@ -72623,10 +72856,10 @@
             "graphical-source"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000"
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export HeaderBare resolves to durin-ds-shell--header-bare; its actual production component parent reaches src/shared/ui/shell/Header.jsx#Header. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending."
         },
@@ -72638,10 +72871,10 @@
             "graphical-source"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000"
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export HeaderWithActions resolves to durin-ds-shell--header-with-actions; its actual production component parent reaches src/shared/ui/shell/Header.jsx#Header. No visible-text matcher is fabricated for this genuinely non-text surface; actual CSF/graphical runtime evidence is required, and all approvals remain pending."
         },
@@ -72655,10 +72888,10 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2",
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000"
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55"
           },
           "proposedSourceEvidence": "Actual Header toggle inverts the initial native colorScheme and restores it, independent of light/dark matrix starting theme.",
           "expectedVisibleText": "Providers"
@@ -72759,7 +72992,7 @@
       "id": "src/shared/ui/shell/Sidebar.jsx#NavIcon",
       "sourcePath": "src/shared/ui/shell/Sidebar.jsx",
       "symbol": "NavIcon",
-      "sourceSha256": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+      "sourceSha256": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -72780,10 +73013,10 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx export SidebarCollapsed resolves to durin-ds-shell--sidebar-collapsed; it mounts src/shared/ui/shell/Sidebar.jsx#NavIcon. SidebarCollapsed has graphical private NavIcon only; repair adds visible contextual caption Collapsed navigation and validates navigation icon controls. Reference-only Durin DS mock-page or shell coverage, not production route evidence.",
           "expectedVisibleText": "Collapsed navigation"
@@ -72839,7 +73072,7 @@
       "id": "src/shared/ui/shell/Sidebar.jsx#Sidebar",
       "sourcePath": "src/shared/ui/shell/Sidebar.jsx",
       "symbol": "Sidebar",
-      "sourceSha256": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+      "sourceSha256": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -72864,10 +73097,10 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export SidebarCollapsed resolves to durin-ds-shell--sidebar-collapsed; its actual production component parent reaches src/shared/ui/shell/Sidebar.jsx#Sidebar.",
           "expectedVisibleText": "Collapsed navigation"
@@ -72880,10 +73113,10 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx export SidebarDefault resolves to durin-ds-shell--sidebar-default; it mounts src/shared/ui/shell/Sidebar.jsx#Sidebar. SidebarDefault renders visible Monitor navigation group. Reference-only Durin DS mock-page or shell coverage, not production route evidence.",
           "expectedVisibleText": "Monitor"
@@ -72896,10 +73129,10 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx export SidebarProvidersActive resolves to durin-ds-shell--sidebar-providers-active; it mounts src/shared/ui/shell/Sidebar.jsx#Sidebar. SidebarProvidersActive renders visible Providers item. Reference-only Durin DS mock-page or shell coverage, not production route evidence.",
           "expectedVisibleText": "Providers"
@@ -72912,10 +73145,10 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx export SidebarTokenSaverExpanded resolves to durin-ds-shell--sidebar-token-saver-expanded; it mounts src/shared/ui/shell/Sidebar.jsx#Sidebar. SidebarTokenSaverExpanded renders visible Token Saver branch. Reference-only Durin DS mock-page or shell coverage, not production route evidence.",
           "expectedVisibleText": "Token Saver"
@@ -72931,10 +73164,10 @@
             "text"
           ],
           "sourceHashes": {
-            "src/shared/ui/shell/Sidebar.jsx": "7345de5df10de9d3cfa37d78b8e6e940ad6e514c181d1d0f60416bd393148000",
+            "src/shared/ui/shell/Sidebar.jsx": "8a564786797a11e9e0007ddbd2a330ad987e3115c960e750081cfeb1d3b49e55",
             "src/shared/ui/shell/Shell.stories.jsx": "a5da5f1681f32175b31ba871d5a2a5a970f89bc7bc85547b5486eb0f135782aa",
             "src/shared/ui/shell/DashboardShell.jsx": "cfea8fd231404f64b551f296bed041f6e522e00c60c49ca57a10801777c27bd2",
-            "src/shared/ui/shell/Header.jsx": "db0b1ec6281d1e42d4fa762aa14b99a47facc8c0d7ddeb2496b9b5ecd3dba6f2"
+            "src/shared/ui/shell/Header.jsx": "ed8046c0a5c9ba6da506039d1db42edea167e2dfb8879af1fe0fef2d1d0fa428"
           },
           "proposedSourceEvidence": "src/shared/ui/shell/Shell.stories.jsx meta title Durin DS/Shell export SidebarInteractions resolves to durin-ds-shell--sidebar-interactions; its actual production component parent reaches src/shared/ui/shell/Sidebar.jsx#Sidebar.",
           "expectedVisibleText": "Expand sidebar"
@@ -121593,9 +121826,9 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "3de33a6b6c99ca4c39f9f2c1f1cbf9eeb2fb6e3cbfc07ba347788672f1bdc613",
-    "sourceCensusSha256": "dbb33f4bb2180f91419f93d9091c01fc707f09b95619e33e293a9a61c885d96d",
-    "pendingRows": 509,
-    "retainedApprovedRows": 174,
+    "sourceCensusSha256": "414055ba9f9b471eb919c5ba165d10768d7fb5a7f8bd2c82ef5354a2098b4277",
+    "pendingRows": 512,
+    "retainedApprovedRows": 172,
     "pendingReferences": 1533,
     "runtimeStatus": "pending"
   }

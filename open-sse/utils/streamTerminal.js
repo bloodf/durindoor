@@ -185,7 +185,8 @@ export function createUpstreamTerminalTracker({ format = null, onCoherentTermina
     if (chunk?.error || chunk?.response?.error || geminiPromptFeedbackError(chunk)) return fail();
     const promptBlock = chunk?.promptFeedback?.blockReason || chunk?.response?.promptFeedback?.blockReason;
     if (promptBlock) return succeedApplication("gemini_prompt_block");
-    const candidates = geminiCandidates(chunk);
+    const response = allowGeminiUsageTrailers ? chunk?.response || chunk : chunk;
+    const candidates = allowGeminiUsageTrailers ? (Array.isArray(response?.candidates) ? response.candidates : []) : geminiCandidates(chunk);
     expectedCandidates = positiveInteger(
       chunk?.candidate_count ?? chunk?.candidateCount ??
       chunk?.response?.candidate_count ?? chunk?.response?.candidateCount
@@ -214,7 +215,9 @@ export function createUpstreamTerminalTracker({ format = null, onCoherentTermina
     if (!isRecord(chunk) || chunk.error || chunk.response?.error || geminiPromptFeedbackError(chunk)) return fail();
     const response = chunk.response || chunk;
     if (response.promptFeedback || chunk.promptFeedback) return fail();
-    const candidates = geminiCandidates(chunk);
+    // Match the translator's envelope precedence, including mixed envelopes.
+    if (response.candidates != null && !Array.isArray(response.candidates)) return fail();
+    const candidates = Array.isArray(response.candidates) ? response.candidates : [];
     const count = positiveInteger(response.candidateCount ?? response.candidate_count ?? chunk.candidateCount ?? chunk.candidate_count);
     if (count && count !== (expectedCandidates || seenCandidates.size)) return fail();
     const usage = response.usageMetadata || chunk.usageMetadata;

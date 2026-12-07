@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../translator/registerAll.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import { GEMINI_FINISH, ROLE } from "../../open-sse/translator/schema/index.js";
-import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
+import { buildOnStreamComplete, handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
 import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 vi.mock("@/lib/usageDb.js", () => ({ appendRequestLog: vi.fn(async () => {}), trackPendingRequest: vi.fn(), saveRequestDetail: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}) }));
@@ -120,4 +120,52 @@ it("a synchronous usage persistence failure does not escape completion or retry 
   const saveRequestUsage = vi.fn(() => { throw new Error("fixture persistence failure"); });
   expect(() => saveUsageStats({ provider: "antigravity", model: "gemini-fixture", tokens: { prompt_tokens: 3, completion_tokens: 9, total_tokens: 12 }, silent: true, runtime: { ...chatCoreRuntime, saveRequestUsage } })).not.toThrow();
   expect(saveRequestUsage).toHaveBeenCalledTimes(1);
+});
+
+
+it.each(["detail", "usage", "logger"])("real completion callbacks isolate synchronous %s failure", async fault => {
+  const saveRequestDetail = vi.fn(async () => {});
+  if (fault === "detail") saveRequestDetail.mockImplementationOnce(async () => {}).mockImplementationOnce(() => { throw new Error("detail adapter failure"); });
+  const saveRequestUsage = vi.fn(async () => {});
+  if (fault === "usage") saveRequestUsage.mockImplementation(() => { throw new Error("usage adapter failure"); });
+  const finishTimelineTrace = vi.fn();
+  const bridgeRuntime = { ...chatCoreRuntime, saveRequestDetail, saveRequestUsage, finishTimelineTrace, recordTimelineEvent: vi.fn(), appendRequestLog: vi.fn(async () => {}) };
+  const log = { line: vi.fn(() => { if (fault === "logger") throw new Error("logger failure"); }) };
+  const onRequestSuccess = vi.fn();
+  const requestStartTime = Date.now();
+  const body = { messages: [] };
+  const callbacks = buildOnStreamComplete({ provider: "antigravity", model: "gemini-fixture", requestStartTime, body, stream: true, log, runtime: bridgeRuntime, terminalProvenance: "upstream", onRequestSuccess });
+  const onStreamComplete = vi.fn(callbacks.onStreamComplete);
+  const onStreamAbandoned = vi.fn(callbacks.onStreamAbandoned);
+  const trailing = frame(12); delete trailing.response.candidates;
+  const bytes = new TextEncoder().encode([frame(), trailing].map(value => `data: ${JSON.stringify(value)}\n\n`).join(""));
+  const upstream = new ReadableStream({ start(controller) { controller.enqueue(bytes); } });
+  const streamController = createStreamController({});
+  const result = await handleStreamingResponse({
+    providerResponse: new Response(upstream, { headers: { "content-type": "text/event-stream" } }),
+    provider: "antigravity", model: "gemini-fixture", targetFormat: FORMATS.ANTIGRAVITY,
+    sourceFormat: FORMATS.OPENAI, body, stream: true, requestStartTime, streamController,
+    ...callbacks, onStreamComplete, onStreamAbandoned, runtime: bridgeRuntime, traceId: "fixture-real-completion",
+  });
+  const reader = result.response.body.getReader();
+  try {
+    let wire = "";
+    while (!wire.includes('"finish_reason":"stop"')) {
+      const { value, done } = await reader.read();
+      expect(done).toBe(false); wire += new TextDecoder().decode(value);
+    }
+    expect(onStreamComplete).not.toHaveBeenCalled();
+    await reader.cancel();
+    expect(onStreamComplete).toHaveBeenCalledTimes(1);
+    expect(onStreamAbandoned).not.toHaveBeenCalled();
+    expect(saveRequestDetail).toHaveBeenCalledTimes(2); // Placeholder plus one completion attempt.
+    expect(saveRequestUsage).toHaveBeenCalledTimes(1);
+    expect(saveRequestUsage.mock.calls[0][0].tokens).toMatchObject({ prompt_tokens: 3, completion_tokens: 9, total_tokens: 12 });
+    expect(finishTimelineTrace).toHaveBeenCalledWith("fixture-real-completion", { status: "ok" });
+    expect(onRequestSuccess).toHaveBeenCalledTimes(1);
+    callbacks.onStreamComplete({ content: "duplicate" }, { total_tokens: 99 });
+    callbacks.onStreamAbandoned("late duplicate");
+    expect(saveRequestUsage).toHaveBeenCalledTimes(1);
+    expect(saveRequestDetail).toHaveBeenCalledTimes(2);
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); streamController.abort("fixture cleanup"); }
 });

@@ -452,20 +452,24 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     // instead of recording a green turn (upstream 9router #5092).
     const producedNothing = !streamError && isEmptyCompletion(contentObj, usage, summary);
 
-    runtime.saveRequestDetail(buildRequestDetail({
-      comboNoLog,
-      provider, model, connectionId,
-      latency,
-      tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(body, stream),
-      providerRequest: finalBody || translatedBody || null,
-      providerResponse: summary?.providerResponse ?? safeContent,
-      response: { content: safeContent, thinking: safeThinking, tool_calls: toolCallNames, type: "streaming", ...(streamError ? { error: streamError } : null) },
-      pxpipe,
-      status: streamError || producedNothing ? "error" : "success"
-    }, { id: streamDetailId })).catch((err) => {
-      console.error("[RequestDetail] Failed to update streaming content:", err.message);
-    });
+    try {
+      runtime.saveRequestDetail(buildRequestDetail({
+        comboNoLog,
+        provider, model, connectionId,
+        latency,
+        tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },
+        request: extractRequestConfig(body, stream),
+        providerRequest: finalBody || translatedBody || null,
+        providerResponse: summary?.providerResponse ?? safeContent,
+        response: { content: safeContent, thinking: safeThinking, tool_calls: toolCallNames, type: "streaming", ...(streamError ? { error: streamError } : null) },
+        pxpipe,
+        status: streamError || producedNothing ? "error" : "success"
+      }, { id: streamDetailId })).catch((err) => {
+        console.error("[RequestDetail] Failed to update streaming content:", err.message);
+      });
+    } catch (err) {
+      console.error("[RequestDetail] Failed to update streaming content:", err?.message);
+    }
 
     /**
      * Upstream PR #3111 logs resolved route/session identity from the provider
@@ -475,7 +479,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     // The TTFT fallback above keeps request logs readable, but stored usage
     // needs one "not measured" value: 0, as the other handlers write.
     saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency: ttftAt ? latency : { ...latency, ttft: 0 }, status: streamError ? "error" : null, label: "STREAM USAGE", silent: true, runtime });
-    if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model, sessionId }));
+    try { if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model, sessionId })); } catch { /* Diagnostics must not interrupt completion. */ }
 
     // A streamed Claude refusal (stop_reason "refusal") never accumulates delta
     // text (translate mode only appends parsed.delta.text; the synthetic
@@ -500,7 +504,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
     !contentObj?.thinking?.trim?.() &&
     !hasOutputTokens(usage))
     {
-      log?.warn?.("CHATCORE", `${provider}/${model} stream completed with no usable output`);
+      try { log?.warn?.("CHATCORE", `${provider}/${model} stream completed with no usable output`); } catch { /* Continue provider cleanup. */ }
       try {Promise.resolve(onEmptyStream(contentObj?.upstreamError)).catch(() => console.error("[Stream] empty-stream cooldown failed"));}
       catch {console.error("[Stream] empty-stream cooldown failed");}
     }
@@ -525,7 +529,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
 
     // Completion only. Cancellation has no measured final output to judge,
     // and a missing usage object is not a low-output measurement.
-    warnMeasuredLowToolOutput({ provider, model, usage, tools: body?.tools });
+    try { warnMeasuredLowToolOutput({ provider, model, usage, tools: body?.tools }); } catch { /* Diagnostics must not change completion. */ }
   };
 
   // Finalize the placeholder row when the stream ends without onStreamComplete
@@ -545,26 +549,30 @@ export function buildOnStreamComplete({ provider, model, connectionId, comboId =
       ttft: snapshot?.ttftAt ? snapshot.ttftAt - requestStartTime : 0,
       total: Date.now() - requestStartTime
     };
-    runtime.saveRequestDetail(buildRequestDetail({
-      comboNoLog,
-      provider, model, connectionId,
-      latency,
-      tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },
-      request: extractRequestConfig(body, stream),
-      providerRequest: finalBody || translatedBody || null,
-      providerResponse: safeContent,
-      response: { content: safeContent, thinking: snapshot?.thinking || null, type: "streaming" },
-      pxpipe,
-      status: "cancelled"
-    }, { id: streamDetailId })).catch((err) => {
-      console.error("[RequestDetail] Failed to finalize interrupted stream:", err.message);
-    });
+    try {
+      runtime.saveRequestDetail(buildRequestDetail({
+        comboNoLog,
+        provider, model, connectionId,
+        latency,
+        tokens: usage || { prompt_tokens: 0, completion_tokens: 0 },
+        request: extractRequestConfig(body, stream),
+        providerRequest: finalBody || translatedBody || null,
+        providerResponse: safeContent,
+        response: { content: safeContent, thinking: snapshot?.thinking || null, type: "streaming" },
+        pxpipe,
+        status: "cancelled"
+      }, { id: streamDetailId })).catch((err) => {
+        console.error("[RequestDetail] Failed to finalize interrupted stream:", err.message);
+      });
+    } catch (err) {
+      console.error("[RequestDetail] Failed to finalize interrupted stream:", err?.message);
+    }
 
     // Partial provider/estimated usage is billable even when client cancellation
     // prevents transform flush. Mark it cancelled so persistence cannot convert
     // chatCore's asynchronously finalized error session back to done.
     saveUsageStats({ usageAttribution: clientRawRequest?.usageAttribution, provider, model, tokens: usage, connectionId, comboId, comboName, apiKey, apiKeyId, billingEpoch, endpoint: clientRawRequest?.endpoint, usageEventId, latency, status: "cancelled", label: "STREAM USAGE (cancelled)", silent: true, runtime });
-    if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model }).replace(/^DONE /, "CANCELLED "));
+    try { if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency, provider, model }).replace(/^DONE /, "CANCELLED ")); } catch { /* Diagnostics must not interrupt accounting. */ }
   };
 
   return { onStreamComplete, onCoherentTerminal, onStreamAbandoned, streamDetailId };

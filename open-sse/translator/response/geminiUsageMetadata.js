@@ -20,9 +20,10 @@
 // absent when the upstream reports none. Reasoning that the upstream total counts on
 // top of the output count (see reasoningIsSubsetOfOutput) is not subtracted again.
 import { reasoningIsSubsetOfOutput } from "../../utils/usageTracking.js";
+import { isString } from "../../utils/typeChecks.js";
 
 function tokenCount(value) {
-  const count = typeof value === "string" ? Number(value) : value;
+  const count = isString(value) ? Number(value) : value;
   return Number.isInteger(count) && count >= 0 ? count : undefined;
 }
 

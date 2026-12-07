@@ -4,11 +4,28 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const postinstall = fs.readFileSync(new URL("../../cli/hooks/postinstall.js", import.meta.url), "utf8");
 const tray = fs.readFileSync(new URL("../../cli/hooks/trayRuntime.js", import.meta.url), "utf8");
 const sqlite = fs.readFileSync(new URL("../../cli/hooks/sqliteRuntime.js", import.meta.url), "utf8");
 const launcher = fs.readFileSync(new URL("../../cli/cli.js", import.meta.url), "utf8");
+const appDataDirSource = fs.readFileSync(new URL("../../cli/src/cli/appDataDir.js", import.meta.url), "utf8");
+const appDataDirDir = fileURLToPath(new URL("../../cli/src/cli/", import.meta.url));
+const requireReal = createRequire(import.meta.url);
+
+// The real shared data-directory resolver the SQLite runtime requires, evaluated
+// against the same mocked process so it reads the fixture DATA_DIR, never the
+// inherited environment.
+function loadAppDataDir(processMock) {
+  const appDataDirModule = { exports: {} };
+  vm.runInNewContext(appDataDirSource, {
+    module: appDataDirModule, exports: appDataDirModule.exports, process: processMock, console, __dirname: appDataDirDir,
+    require: (name) => ({ fs, os, path })[name] ?? requireReal(path.resolve(appDataDirDir, name)),
+  });
+  return appDataDirModule.exports;
+}
 
 describe("CLI runtime installation", () => {
   it("only checks runtime dependencies at postinstall", () => {
@@ -28,9 +45,11 @@ describe("CLI runtime installation", () => {
       const spawn = vi.fn(() => child);
       const spawnSync = vi.fn();
       const hookModule = { exports: {} };
+      const processMock = { platform: "linux", env: { DATA_DIR: root } };
+      const appDataDir = loadAppDataDir(processMock);
       vm.runInNewContext(sqlite, {
-        module: hookModule, process: { platform: "linux", env: { DATA_DIR: root } },
-        require: (name) => ({ fs, os, path, child_process: { spawn, spawnSync } })[name],
+        module: hookModule, process: processMock,
+        require: (name) => ({ fs, os, path, child_process: { spawn, spawnSync }, "../src/cli/appDataDir": appDataDir })[name],
       });
       const pending = hookModule.exports.installBetterSqliteInBackground();
       expect(spawn).toHaveBeenCalledWith("npm", expect.arrayContaining(["better-sqlite3@12.11.1", "--save-exact"]),

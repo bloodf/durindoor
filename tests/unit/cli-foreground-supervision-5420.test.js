@@ -11,7 +11,7 @@ const policySource = fs.readFileSync(new URL("../../cli/src/lib/foregroundSuperv
 const scannerSource = fs.readFileSync(new URL("../../cli/src/lib/processScan.js", import.meta.url), "utf8");
 const handoffSource = fs.readFileSync(new URL("../../cli/src/cli/workerExit.js", import.meta.url), "utf8");
 // The real launcher modules cli.js wires; evaluated in the same VM sandbox.
-const launcherSources = Object.fromEntries(["launcherArgs", "launcherSpinner", "launcherEnvironment", "launcherUpdateCheck"]
+const launcherSources = Object.fromEntries(["launcherArgs", "launcherSpinner", "launcherEnvironment", "launcherUpdateCheck", "portListener"]
   .map(name => [`./src/cli/${name}`, fs.readFileSync(new URL(`../../cli/src/cli/${name}.js`, import.meta.url), "utf8")]));
 async function flush() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
 function boot({ platform = "linux", args = ["--foreground"], stale = false,

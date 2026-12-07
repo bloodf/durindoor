@@ -6,13 +6,29 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const AUTOSTART = "../../cli/src/cli/tray/autostart.js";
+const APP_DATA_DIR = "../../cli/src/cli/appDataDir.js";
 const cliSource = fs.readFileSync(new URL("../../cli/cli.js", import.meta.url), "utf8");
 const appUpdaterSource = fs.readFileSync(new URL("../../src/lib/appUpdater.js", import.meta.url), "utf8");
 let root;
 let savedEnv;
 let savedPlatform;
+let savedAppDataDirExports;
+let cwdEntries;
 
+// Under a faked win32 the production resolver builds a Windows data directory
+// (a POSIX DATA_DIR is rejected, then %APPDATA%\9router is joined with path.win32).
+// On a POSIX host that backslash path is a relative name, so the autostart
+// decision marker would be written into the current working directory. Resolve
+// the faked-Windows data directory inside this test's own temporary root instead;
+// every other platform keeps the real resolver.
 function loadAutostart() {
+  const appDataDirModule = require.cache[require.resolve(APP_DATA_DIR)] ?? (require(APP_DATA_DIR), require.cache[require.resolve(APP_DATA_DIR)]);
+  savedAppDataDirExports ??= appDataDirModule.exports;
+  const real = savedAppDataDirExports;
+  appDataDirModule.exports = {
+    ...real,
+    getAppDataDir: (...args) => process.platform === "win32" ? path.join(root, "win32-appdata", "9router") : real.getAppDataDir(...args),
+  };
   delete require.cache[require.resolve(AUTOSTART)];
   return require(AUTOSTART);
 }
@@ -28,6 +44,7 @@ beforeEach(() => {
   process.env.DISPLAY = ":0";
   savedPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+  cwdEntries = fs.readdirSync(process.cwd()).sort();
 });
 
 afterEach(() => {
@@ -38,6 +55,10 @@ afterEach(() => {
   }
   fs.rmSync(root, { recursive: true, force: true });
   delete require.cache[require.resolve(AUTOSTART)];
+  if (savedAppDataDirExports) require.cache[require.resolve(APP_DATA_DIR)].exports = savedAppDataDirExports;
+  savedAppDataDirExports = undefined;
+  // The fixture must not leave files in the checkout it runs from.
+  expect(fs.readdirSync(process.cwd()).sort()).toEqual(cwdEntries);
 });
 
 describe("tray and autostart preserve the selected bind address", () => {
@@ -72,6 +93,7 @@ describe("tray and autostart preserve the selected bind address", () => {
     expect(enableAutoStart(cliPath, { host: "127.0.0.1", port: 23456 })).toBe(true);
     const vbs = fs.readFileSync(path.join(winStartupDir, "9router.vbs"), "utf8");
     expect(vbs).toContain('--host ""127.0.0.1"" --port 23456');
+    expect(fs.existsSync(path.join(root, "win32-appdata", "9router", "autostart-decided"))).toBe(true);
   });
 
   it("includes the running host and port in the updater relaunch", () => {

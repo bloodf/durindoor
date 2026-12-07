@@ -20,6 +20,14 @@ describe("script entry guards through a symlinked checkout (OmniRoute #20678)", 
     expect(`${run.stdout}${run.stderr}`).toContain("docs/providers/catalog.mdx");
   }, 70_000);
 
+  it("runs gen-v5-stories --check when invoked via the symlink", () => {
+    const run = spawnSync(process.execPath, [path.join(linkedRoot, "scripts/gen-v5-stories.mjs"), "--check"], {
+      cwd: repoRoot, encoding: "utf8", timeout: 60_000,
+    });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain("V5 stories are up to date.");
+  }, 70_000);
+
   it("leaves no raw argv[1] entry comparisons in scripts/", () => {
     const raw = /^(?=.*import\.meta\.url)(?=.*process\.argv\[1\])(?=.*===).*$/m;
     const offenders = fs.readdirSync(path.join(repoRoot, "scripts"))

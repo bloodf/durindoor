@@ -126,13 +126,22 @@ describe("passkey migration 40", () => {
     expect(PG_MIGRATIONS.map((migration) => migration.version).filter((version) => version === 41)).toEqual([41]);
     expect(MIGRATIONS.find((migration) => migration.version === 41)?.name).toBe("entra-principals");
     expect(PG_MIGRATIONS.find((migration) => migration.version === 41)?.name).toBe("entra-principals");
-    expect(latestVersion()).toBe(41);
-    expect(pgLatestVersion()).toBe(41);
+    // The usage cache-read completeness migration 042 (#2913) is the latest in
+    // both engines. It only adds a nullable column to an existing usageHistory
+    // table, so it must leave this passkey-only database unchanged.
+    expect(MIGRATIONS.map((migration) => migration.version).filter((version) => version === 42)).toEqual([42]);
+    expect(PG_MIGRATIONS.map((migration) => migration.version).filter((version) => version === 42)).toEqual([42]);
+    expect(MIGRATIONS.find((migration) => migration.version === 42)?.name).toBe("usage-cache-read-completeness");
+    expect(PG_MIGRATIONS.find((migration) => migration.version === 42)?.name).toBe("usage-cache-read-completeness");
+    expect(latestVersion()).toBe(42);
+    expect(pgLatestVersion()).toBe(42);
 
-    // A version 39 database is two migrations behind: 040 (passkeys) and 041
-    // (Entra principal bindings) both run, and the chain is then idempotent.
+    // A version 39 database is three migrations behind: 040 (passkeys), 041
+    // (Entra principal bindings) and 042 (usage cache-read completeness) all
+    // run, and the chain is then idempotent.
     const first = applyVersionedMigrations(db, MIGRATIONS);
-    expect(first).toMatchObject({ applied: 2, from: 39, to: 41 });
+    expect(first).toMatchObject({ applied: 3, from: 39, to: 42 });
+    expect(db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'usageHistory'`)).toEqual([]);
     const second = applyVersionedMigrations(db, MIGRATIONS);
     expect(second.applied).toBe(0);
     expect(db.get(`SELECT key FROM apiKeys WHERE id = ?`, ["k1"]).key).toBe("opaque-key-secret");

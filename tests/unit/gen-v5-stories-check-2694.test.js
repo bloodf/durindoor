@@ -15,6 +15,8 @@ describe('V5 story freshness check', () => {
     cpSync(path.join(root, 'src'), path.join(copy, 'src'), { recursive: true });
     mkdirSync(path.join(copy, 'scripts'));
     cpSync(path.join(root, 'scripts/gen-v5-stories.mjs'), path.join(copy, 'scripts/gen-v5-stories.mjs'));
+    // The script's entry guard imports the shared symlink-safe helper.
+    cpSync(path.join(root, 'scripts/lib/is-main-module.mjs'), path.join(copy, 'scripts/lib/is-main-module.mjs'));
     symlinkSync(path.join(root, 'node_modules'), path.join(copy, 'node_modules'), 'dir');
   });
   afterAll(() => { if (copy) rmSync(copy, { recursive: true, force: true }); });

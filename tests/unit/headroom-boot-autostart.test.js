@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -133,7 +134,7 @@ describe("headroom proxy autostart at gateway boot", () => {
     expect(mocks.startHeadroomProxy).not.toHaveBeenCalled();
   });
 
-  it("register() renames the process and never throws or blocks when the proxy fails", async () => {
+  it("register() leaves the process title to custom-server.js and never throws or blocks when the proxy fails", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     // The Headroom boot path reads the settings row before it can decide to
     // start a proxy. This test owns that read, so it can settle the failure
@@ -153,8 +154,10 @@ describe("headroom proxy autostart at gateway boot", () => {
     try {
       expect(() => register()).not.toThrow();
       // The node boot module loads through a dynamic import; wait for it.
-      await vi.waitFor(() => expect(process.title).toBe("9router (v16)"));
       await vi.waitFor(() => expect(mocks.startOperationalMetricsRuntime).toHaveBeenCalledTimes(1));
+      // custom-server.js owns the process title (#2292). The Node boot path ran
+      // and left the caller's title exactly as it found it.
+      expect(process.title).toBe("next-server (v16)");
       await vi.dynamicImportSettled();
       // register() must not await the 8s startup probe; the rejection is
       // swallowed asynchronously without surfacing an unhandled rejection.
@@ -168,6 +171,17 @@ describe("headroom proxy autostart at gateway boot", () => {
       process.title = original;
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("process title ownership at gateway boot (#2292)", () => {
+  it("custom-server.js sets and locks the intended title on the process it owns", () => {
+    const { setProcessTitle } = createRequire(import.meta.url)("../../custom-server.js");
+    const owned = { title: "next-server (v16)" };
+    setProcessTitle(owned);
+    expect(owned.title).toBe("9router next-server");
+    owned.title = "next-server (v16)";
+    expect(owned.title).toBe("9router next-server");
   });
 });
 

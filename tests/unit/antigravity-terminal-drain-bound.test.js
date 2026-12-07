@@ -176,6 +176,17 @@ describe("#1073 — the Antigravity terminal drain window is bounded", () => {
     expect(result.upstream.cancelled).toBe(true);
   });
 
+  it("finalizes once with updated usage when the bounded drain expires", async () => {
+    useFakeClock();
+    const late = { response: { usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 9, totalTokenCount: 12 } } };
+    const result = await replay([TERMINAL_FRAME, late]);
+    expect(result.error).toBeNull();
+    expect(result.upstream.reads).toBeLessThan(60);
+    expect(result.upstream.cancelled).toBe(true);
+    expect(result.usage).toEqual([12]);
+    expect(result.stops).toBe(1);
+  });
+
   it("keeps the existing end reason for an unrelated read error", async () => {
     const failing = () => new ReadableStream({
       pull(controller) { controller.error(new Error("socket reset")); },

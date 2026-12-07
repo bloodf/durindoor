@@ -333,6 +333,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   streamController.setInterruptionFinalizer?.((reason) => {
     const normalizedReason = reason?.message ? classifyStreamAbandonReason(reason) :
     reason || "client_disconnected";
+    if (!reason?.message && transformStream.finalizeReceivedTerminal?.()) return;
     onStreamAbandoned?.(normalizedReason, transformStream.getStreamSnapshot?.() || null);
   });
   // Server-side first-raw-byte state, so the account loop can keep the client

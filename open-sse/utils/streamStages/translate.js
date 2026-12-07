@@ -276,17 +276,8 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
 
     ctx.currentOpenAIResponsesEvent = null;
 
-    // Antigravity terminal chunks carry final content and usageMetadata.
-    if ((ctx.provider === "antigravity" || ctx.provider === "agy") && parsed.response?.candidates?.some?.((candidate) => candidate?.finishReason) && ctx.onStreamComplete && !ctx.onStreamCompleteFired) {
-      if (!hasValidUsage(ctx.state.usage) && ctx.totalContentLength > 0) ctx.state.usage = mergeUsage(ctx.state.usage, ctx.estimateStreamUsage(ctx.totalContentLength, FORMATS.GEMINI));
-      ctx.onStreamCompleteFired = true;
-      ctx.onStreamComplete({
-        ...ctx.getAccumulatedCompletion(),
-        ...(ctx.hadToolCalls ? { hadToolCalls: true } : null),
-        ...(ctx.toolCallNames.size ? { toolCallNames: [...ctx.toolCallNames] } : null),
-        ...(ctx.streamErrorPayload ? { upstreamError: ctx.streamErrorPayload } : null)
-      }, ctx.state.usage, ctx.ttftAt, ctx.completionSummary(ctx.state.usage));
-    }
+    // Antigravity may update usage during its bounded terminal drain. Finalize
+    // once at EOF, or from the latest snapshot if the client disconnects.
 
     // Provider-specific normalization must also run in TRANSLATE mode:
     // SenseNova maps delta.reasoning -> delta.reasoning_content so

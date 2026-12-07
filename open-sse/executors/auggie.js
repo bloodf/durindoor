@@ -232,11 +232,14 @@ export class AuggieExecutor extends BaseExecutor {
     const responseId = `chatcmpl-auggie-${Date.now()}`;
     const created = Math.floor(Date.now() / 1000);
     let child = null;
+    let stop = () => {};
 
     const sseStream = new ReadableStream({
       start(controller) {
         const enc = new TextEncoder();
-        const emit = (data) => controller.enqueue(enc.encode(data));
+        const emit = (data) => {
+          if (!finished) controller.enqueue(enc.encode(data));
+        };
         let closed = false;
         let roleEmitted = false;
         let finished = false;
@@ -301,10 +304,12 @@ export class AuggieExecutor extends BaseExecutor {
           child.stdin.end();
         } catch {}
 
-        signal?.addEventListener("abort", () => {
-          if (child && !child.killed) child.kill("SIGTERM");
+        // Finish before killing: buffered stdout/error/close events can arrive during termination.
+        stop = () => {
           finish();
-        }, { once: true });
+          if (child && !child.killed) child.kill("SIGTERM");
+        };
+        signal?.addEventListener("abort", stop, { once: true });
 
         child.on("error", (error) => {
           const message = error?.message || String(error);
@@ -327,7 +332,7 @@ export class AuggieExecutor extends BaseExecutor {
         });
       },
       cancel() {
-        if (child && !child.killed) child.kill("SIGTERM");
+        stop();
       }
     });
 

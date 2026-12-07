@@ -15,20 +15,25 @@
 // internal/docs/v5-protocol-conformance.md.
 //
 // Responses names (input_tokens, output_tokens, *_tokens_details) are read when the
-// Chat names are absent (OmniRoute #20224). A Chat total is never recomputed here;
-// a Responses report without total_tokens gets input + output. Detail fields stay
+// Chat names are absent (OmniRoute #20224). Missing or invalid totals use normalized
+// prompt + completion counts (OmniRoute #22211). Valid upstream totals win. Detail fields stay
 // absent when the upstream reports none. Reasoning that the upstream total counts on
 // top of the output count (see reasoningIsSubsetOfOutput) is not subtracted again.
 import { reasoningIsSubsetOfOutput } from "../../utils/usageTracking.js";
+import { isString } from "../../utils/typeChecks.js";
+
+function tokenCount(value) {
+  const count = isString(value) ? Number(value) : value;
+  return Number.isInteger(count) && count >= 0 ? count : undefined;
+}
 
 export function buildGeminiUsageMetadata(usage) {
   if (!usage) return null;
 
-  const prompt = usage.prompt_tokens || usage.input_tokens || 0;
-  const completion = usage.completion_tokens || usage.output_tokens || 0;
+  const prompt = tokenCount(usage.prompt_tokens) || tokenCount(usage.input_tokens) || 0;
+  const completion = tokenCount(usage.completion_tokens) || tokenCount(usage.output_tokens) || 0;
   const reasoning = usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens;
   const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens;
-  const responsesTotal = (usage.input_tokens || 0) + (usage.output_tokens || 0);
 
   return {
     promptTokenCount: prompt,
@@ -36,7 +41,7 @@ export function buildGeminiUsageMetadata(usage) {
     candidatesTokenCount: reasoning && reasoningIsSubsetOfOutput(usage) ?
     Math.max(0, completion - reasoning) :
     completion,
-    totalTokenCount: usage.total_tokens || responsesTotal,
+    totalTokenCount: tokenCount(usage.total_tokens) || prompt + completion,
     ...(reasoning ? { thoughtsTokenCount: reasoning } : null),
     ...(cached ? { cachedContentTokenCount: cached } : null)
   };

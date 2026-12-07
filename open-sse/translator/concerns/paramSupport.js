@@ -122,8 +122,11 @@ const STRIP_RULES = [
 {
   provider: "nvidia",
   drop: ["client_metadata", "prompt_cache_key", "service_tier", "anthropic_beta", "thinking_budget", "user_id", "custom_field", "text"],
-  renameMessageFields: { reasoning: "reasoning_content" }
+  renameMessageFields: { reasoning: "reasoning_content" },
+  coerceToolSchemaNumbers: true
 },
+// NIM MiniMax rejects native thinking with a misleading content-safety error (9Router 4bdec1c827).
+{ provider: "nvidia", match: /minimax/i, drop: ["thinking"] },
 // Mistral's OpenAI-compatible API validates the body strictly and rejects the
 // Anthropic/Z.ai-native `thinking` object with 422 extra_forbidden. It only
 // accepts `reasoning_effort`, so drop any stray native thinking field that
@@ -173,6 +176,38 @@ function matches(rule, model) {
  */
 function matchesProvider(selector, provider) {
   return selector instanceof RegExp ? selector.test(provider) : selector === provider;
+}
+
+// Visit schema positions only: defaults, examples, enums and property names are user data.
+// NVIDIA NIM silently returns empty completions for string-valued numeric constraints.
+const NUMERIC_SCHEMA_KEYS = new Set([
+  "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems",
+  "minProperties", "maxProperties", "multipleOf"
+]);
+const SCHEMA_MAP_KEYS = ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"];
+const SCHEMA_CHILD_KEYS = ["items", "prefixItems", "additionalItems", "additionalProperties", "unevaluatedItems",
+  "unevaluatedProperties", "contains", "propertyNames", "allOf", "anyOf", "oneOf", "not", "if", "then", "else", "contentSchema"];
+
+function coerceToolSchemaNumbers(tools) {
+  const pending = tools.map((tool) => tool?.function?.parameters ?? tool?.parameters);
+  const seen = new WeakSet();
+  while (pending.length) {
+    const schema = pending.pop();
+    if (!schema || !isObject(schema) || Array.isArray(schema) || seen.has(schema)) continue;
+    seen.add(schema);
+    for (const key of NUMERIC_SCHEMA_KEYS) {
+      const value = schema[key];
+      if (isString(value) && value.trim() && Number.isFinite(Number(value))) schema[key] = Number(value);
+    }
+    for (const key of SCHEMA_MAP_KEYS) {
+      if (schema[key] && isObject(schema[key]) && !Array.isArray(schema[key])) pending.push(...Object.values(schema[key]));
+    }
+    for (const key of SCHEMA_CHILD_KEYS) {
+      const child = schema[key];
+      if (Array.isArray(child)) pending.push(...child);
+      else pending.push(child);
+    }
+  }
 }
 
 function clampNumber(body, key, ceiling) {
@@ -241,6 +276,7 @@ export function stripUnsupportedParams(provider, model, body, caps = null, rules
   for (const rule of rules) {
     if (rule.provider && !matchesProvider(rule.provider, provider)) continue;
     if (!matches(rule, model)) continue;
+    if (rule.coerceToolSchemaNumbers && Array.isArray(body.tools)) coerceToolSchemaNumbers(body.tools);
     // Rename before clamps; a client-supplied target wins even when it is zero.
     for (const [from, to] of Object.entries(rule.renameParams || {})) {
       if (body[from] === undefined) continue;

@@ -72,6 +72,8 @@ export default {
     { id: "moonshotai/Kimi-K2.7-Code-Highspeed", name: "Kimi K2.7 Code HighSpeed" },
     { id: "moonshotai/Kimi-K2.6", name: "Kimi K2.6" },
     { id: "moonshotai/Kimi-K2.5", name: "Kimi K2.5" },
+    // 9Router #5951: make the provider-supported model discoverable offline too.
+    { id: "zai-org/GLM-5.4", name: "GLM 5.4" },
     { id: "zai-org/GLM-5.2", name: "GLM 5.2" },
     { id: "zai-org/GLM-5.2-Fast", name: "GLM 5.2 Fast" },
     { id: "zai-org/GLM-5.1", name: "GLM 5.1" },

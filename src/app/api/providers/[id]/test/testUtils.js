@@ -1,3 +1,4 @@
+import { GIGACHAT_MODELS_URL } from "open-sse/providers/registry/gigachat.js";
 import { probeCodeBuddyKey } from "open-sse/executors/codebuddy-auth.js";
 import { buildKiroIdentityHeaders } from "../../../../../../open-sse/shared/kiroHeaders.js";
 import { fetchOpenCodeServerModels } from "open-sse/services/opencodeServer.js";
@@ -811,7 +812,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
       case "gigachat":{
           const accessToken = await exchangeGigaChatApiKey(connection.apiKey, (url, opts) => fetchWithConnectionProxy(url, opts, effectiveProxy));
           if (!accessToken) return { valid: false, error: "Invalid API key" };
-          const res = await fetchWithConnectionProxy(PROVIDERS.gigachat.modelsUrl || "https://gigachat.devices.sberbank.ru/api/v1/models", {
+          const res = await fetchWithConnectionProxy(PROVIDERS.gigachat.modelsUrl || GIGACHAT_MODELS_URL, {
             headers: { Authorization: `Bearer ${accessToken}` }
           }, effectiveProxy);
           const valid = res.status !== 401 && res.status !== 403;

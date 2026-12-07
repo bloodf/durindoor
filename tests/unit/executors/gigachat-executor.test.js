@@ -16,8 +16,13 @@ describe("GigaChatExecutor", () => {
 
   it("routes chat traffic to GigaChat chat completions", () => {
     expect(executor.buildUrl("GigaChat-2-Max", true)).toBe(
-      "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+      "https://api.giga.chat/v1/chat/completions",
     );
+  });
+
+  it("keeps an explicitly selected runtime endpoint", () => {
+    const baseUrl = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
+    expect(executor.buildUrl("GigaChat-2-Max", true, 0, { runtimeTransport: { baseUrl } })).toBe(baseUrl);
   });
 
   it("uses the exchanged access token as bearer auth", () => {

@@ -201,3 +201,12 @@ describe("provider staging ownership", () => {
     }
   });
 });
+
+
+it("promotes GigaChat only with its registered token-exchanging executor", () => {
+  expect(STAGED_PROVIDERS.gigachat).toBeUndefined();
+  expect(manifest.modules.some(({ provider }) => provider === "gigachat")).toBe(false);
+  expect(hasSpecializedExecutor("gigachat")).toBe(true);
+  expect(REGISTERED_EXECUTOR_IDS).toContain("gigachat");
+  expect(REGISTRY.find(({ id }) => id === "gigachat")?.transport?.executor).toBe("gigachat");
+});

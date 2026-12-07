@@ -41,6 +41,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `gemini-cli` | GeminiCLIExecutor | `./gemini-cli.js` |
 | `gemini-interactions` | GeminiInteractionsExecutor | `./gemini-interactions.js` |
 | `ghe-copilot` | GheCopilotExecutor | `./ghe-copilot.js` |
+| `gigachat` | GigaChatExecutor | `./gigachat.js` |
 | `github` | GithubExecutor | `./github.js` |
 | `gitlab-duo` | GitlabExecutor | `./gitlab.js` |
 | `grok-cli` | GrokCliExecutor | `./grok-cli.js` |
@@ -260,7 +261,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `gemini-web` | openai | webCookie | `https://gemini.google.com/app` |
 | `getgoapi` |  | apikey | `https://api.getgoapi.com/v1/chat/completions` |
 | `ghe-copilot` |  | oauth | `https://api.githubcopilot.com/chat/completions` |
-| `gigachat` |  | apikey | `https://gigachat.devices.sberbank.ru/api/v1/chat/completions` |
+| `gigachat` |  | apikey | `https://api.giga.chat/v1/chat/completions` |
 | `gisoo` |  | apikey | `https://gisoo.pro/api/v1/chat/completions` |
 | `github` |  | oauth | `https://api.githubcopilot.com/chat/completions` |
 | `github-models` |  | apikey | `https://models.github.ai/inference/chat/completions` |

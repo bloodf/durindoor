@@ -10,10 +10,6 @@
  * provider's staged page, which states that it cannot be added yet.
  */
 export const STAGED_PROVIDERS = {
-  gigachat: {
-    staged: true,
-    reason: "The catalog entry uses DefaultExecutor; GigaChatExecutor is not registered.",
-  },
   cliproxyapi: {
     staged: true,
     reason: "CliproxyapiExecutor is reachable only through an unused proxy module.",

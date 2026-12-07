@@ -1,3 +1,4 @@
+import { GIGACHAT_MODELS_URL } from "open-sse/providers/registry/gigachat.js";
 import { probeCodeBuddyKey } from "open-sse/executors/codebuddy-auth.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
@@ -558,7 +559,7 @@ async function validateProviderKey(request) {
         if (!accessToken) {
           return NextResponse.json({ valid: false, error: "Invalid API key" });
         }
-        const res = await fetchValidationProbe(PROVIDERS.gigachat.modelsUrl || "https://gigachat.devices.sberbank.ru/api/v1/models", {
+        const res = await fetchValidationProbe(PROVIDERS.gigachat.modelsUrl || GIGACHAT_MODELS_URL, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         isValid = res.status !== 401 && res.status !== 403;

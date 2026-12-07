@@ -1,13 +1,6 @@
 {
   "modules": [
     {
-      "module": "open-sse/executors/gigachat.js",
-      "staged": true,
-      "provider": "gigachat",
-      "catalogProvider": "gigachat",
-      "reason": "GigaChatExecutor is not in the executor map; the listed gigachat provider dispatches through DefaultExecutor."
-    },
-    {
       "module": "open-sse/executors/cliproxyapi.js",
       "staged": true,
       "provider": "cliproxyapi",

@@ -43,12 +43,12 @@ describe("OmniRoute simple/default provider validation", () => {
 
   it("validates GigaChat keys by exchanging the saved authorization key first", async () => {
     const fetchSpy = vi.fn(async (url, options = {}) => {
-      if (String(url).includes("/api/v2/oauth")) {
+      if (String(url) === "https://ngw.devices.sberbank.ru:9443/api/v2/oauth") {
         expect(options.headers.Authorization).toBe("Basic basic-secret");
         expect(options.body.get("scope")).toBe("GIGACHAT_API_PERS");
         return new Response(JSON.stringify({ access_token: "access-token" }), { status: 200 });
       }
-      if (String(url).includes("/api/v1/models")) {
+      if (String(url) === "https://api.giga.chat/v1/models") {
         expect(options.headers.Authorization).toBe("Bearer access-token");
         return new Response(JSON.stringify({ data: [] }), { status: 200 });
       }
@@ -118,11 +118,11 @@ describe("OmniRoute simple/default provider validation", () => {
       providerSpecificData: {},
     });
     const fetchSpy = vi.fn(async (url, options = {}) => {
-      if (String(url).includes("/api/v2/oauth")) {
+      if (String(url) === "https://ngw.devices.sberbank.ru:9443/api/v2/oauth") {
         expect(options.headers.Authorization).toBe("Basic basic-secret");
         return new Response(JSON.stringify({ access_token: "access-token" }), { status: 200 });
       }
-      if (String(url).includes("/api/v1/models")) {
+      if (String(url) === "https://api.giga.chat/v1/models") {
         expect(options.headers.Authorization).toBe("Bearer access-token");
         return new Response(JSON.stringify({ data: [] }), { status: 200 });
       }

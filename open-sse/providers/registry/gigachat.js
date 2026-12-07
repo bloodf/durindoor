@@ -1,3 +1,7 @@
+// Official REST endpoint; the legacy host stops serving requests on 2026-12-25.
+// https://developers.sber.ru/docs/ru/gigachat/api/reference/rest/gigachat-api
+export const GIGACHAT_MODELS_URL = "https://api.giga.chat/v1/models";
+
 export default {
   id: "gigachat",
   alias: "gigachat",
@@ -11,10 +15,10 @@ export default {
   category: "apikey",
   authType: "apikey",
   transport: {
-    baseUrl: "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+    baseUrl: "https://api.giga.chat/v1/chat/completions",
     tokenUrl: "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
     tokenScope: "GIGACHAT_API_PERS",
-    modelsUrl: "https://gigachat.devices.sberbank.ru/api/v1/models",
+    modelsUrl: GIGACHAT_MODELS_URL,
     authHeader: "bearer",
   },
   models: [

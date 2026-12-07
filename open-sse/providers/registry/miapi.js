@@ -1,5 +1,5 @@
 // OmniRoute #22297 transport port. Official API documentation: https://miapi.uk
-// Keep account-specific discovery; no free-quota or pricing claim is inferred.
+// Validate through authenticated chat: MIAPI has no models endpoint; AIHubMix models are public.
 export default {
   "id": "miapi",
   "priority": 120,
@@ -12,7 +12,7 @@ export default {
     "textIcon": "MI",
     "website": "https://miapi.uk",
     "notice": {
-      "text": "OpenAI-compatible API-key provider. Sync the model list using your account key. Availability and limits depend on the provider account.",
+      "text": "OpenAI-compatible API-key provider. MIAPI Grounded is preconfigured; enter other account model IDs manually. Key validation sends a one-token chat probe.",
       "apiKeyUrl": "https://miapi.uk"
     }
   },
@@ -20,7 +20,7 @@ export default {
   "authType": "apikey",
   "transport": {
     "baseUrl": "https://api.miapi.uk/v1/chat/completions",
-    "validateUrl": "https://api.miapi.uk/v1/models"
+    "probeUsesBaseUrl": true
   },
   "models": [
     {
@@ -28,9 +28,5 @@ export default {
       "name": "MIAPI Grounded"
     }
   ],
-  "modelsFetcher": {
-    "url": "https://api.miapi.uk/v1/models",
-    "type": "openai"
-  },
   "passthroughModels": true
 };

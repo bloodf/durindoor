@@ -1,5 +1,5 @@
 // OmniRoute #22297 transport port. Official API documentation: https://aihubmix.com
-// Keep account-specific discovery; no free-quota or pricing claim is inferred.
+// Validate through authenticated chat: MIAPI has no models endpoint; AIHubMix models are public.
 export default {
   "id": "aihubmix",
   "priority": 120,
@@ -12,7 +12,7 @@ export default {
     "textIcon": "AH",
     "website": "https://aihubmix.com",
     "notice": {
-      "text": "OpenAI-compatible API-key provider. Sync the model list using your account key. Availability and limits depend on the provider account.",
+      "text": "OpenAI-compatible API-key provider. The public catalog is for model discovery, not key validation. Key validation sends a one-token chat probe.",
       "apiKeyUrl": "https://aihubmix.com"
     }
   },
@@ -20,9 +20,14 @@ export default {
   "authType": "apikey",
   "transport": {
     "baseUrl": "https://aihubmix.com/v1/chat/completions",
-    "validateUrl": "https://aihubmix.com/v1/models"
+    "probeUsesBaseUrl": true
   },
-  "models": [],
+  "models": [
+    {
+      "id": "auto",
+      "name": "Auto"
+    }
+  ],
   "modelsFetcher": {
     "url": "https://aihubmix.com/v1/models",
     "type": "openai"

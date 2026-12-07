@@ -24,6 +24,23 @@ import {
   isUsageOnlyChunk } from
 "./shared.js";
 
+// Gemini request bodies have no stream_options; only the client's opt-in controls trailers.
+// Share this policy with EOF replay so an unterminated last frame cannot bypass it.
+function prepareGeminiChatUsage(ctx, item) {
+  if (ctx.sourceFormat !== FORMATS.OPENAI || !GEMINI_FAMILY_FORMATS.has(ctx.targetFormat)) return true;
+  const usageOnly = isUsageOnlyChunk(item);
+  if (usageOnly && ctx.body?.stream_options?.include_usage !== true) return false;
+  if (!hasValidUsage(item.usage) || (!usageOnly && !item.choices?.[0]?.finish_reason)) return true;
+  const clientUsage = filterUsageForFormat(
+    enrichUsageCost(addBufferToUsage(item.usage, ctx.provider), ctx.provider, ctx.model),
+    ctx.sourceFormat,
+  );
+  if (usageOnly && isDeepStrictEqual(clientUsage, ctx.state.lastTranslatedClientUsage)) return false;
+  ctx.state.lastTranslatedClientUsage = clientUsage;
+  if (usageOnly) item.usage = ctx.withTps(clientUsage);
+  return true;
+}
+
 // Bound finish_reason -> real usage deferral when the upstream never sends a
 // usage trailer or [DONE]. This is not a general stream inactivity timeout.
 const PENDING_COMPLETION_FLUSH_MS = 3000;
@@ -311,11 +328,13 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
     if (!ctx.nativeGemini && translated?.length > 0) {
       for (let item of translated) {
         if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
         if (ctx.dropUnrequestedUsageChunk && isUsageOnlyChunk(item)) continue;
         item = ctx.projectResponsesTerminalMargin(item);
         // Filter empty chunks
-        const usageOnly = ctx.sourceFormat === FORMATS.OPENAI && isUsageOnlyChunk(item) && hasValidUsage(item.usage);
-        if (!usageOnly && !hasValuableContent(item, ctx.sourceFormat)) {
+        const geminiUsageOnly = ctx.sourceFormat === FORMATS.OPENAI && GEMINI_FAMILY_FORMATS.has(ctx.targetFormat)
+          && isUsageOnlyChunk(item) && hasValidUsage(item.usage);
+        if (!geminiUsageOnly && !hasValuableContent(item, ctx.sourceFormat)) {
           continue; // Skip this empty chunk
         }
 
@@ -332,17 +351,13 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
         } else if (ctx.state.finishReason && isFinishChunk && directChatToClaude && ctx.state.claudeMeasuredUsage) {
           // Emit exact measured input and cache counts on direct Chat→Claude streams without buffer padding (upstream #5890).
           item.usage = filterUsageForFormat(ctx.withTps(enrichUsageCost(item.usage, ctx.provider, ctx.model)), ctx.sourceFormat);
-        } else if (ctx.state.finishReason && (isFinishChunk || usageOnly) && ctx.state.usage) {
+        } else if (ctx.state.finishReason && isFinishChunk && ctx.state.usage) {
           // Add buffer and filter usage for client (but keep original in state.usage for logging)
           // Preserve the translated Claude cache details for OpenAI clients.
           const translatedUsage = ctx.targetFormat === FORMATS.CLAUDE && ctx.sourceFormat === FORMATS.OPENAI
             && item.usage?.prompt_tokens !== undefined ? item.usage : ctx.state.usage;
           const buffered = addBufferToUsage(translatedUsage, ctx.provider);
-          const clientUsage = filterUsageForFormat(enrichUsageCost(buffered, ctx.provider, ctx.model), ctx.sourceFormat);
-          // Compare before adding time-dependent throughput; retain changed receipts.
-          if (usageOnly && isDeepStrictEqual(clientUsage, ctx.state.lastTranslatedClientUsage)) continue;
-          ctx.state.lastTranslatedClientUsage = clientUsage;
-          item.usage = ctx.withTps(clientUsage);
+          item.usage = filterUsageForFormat(ctx.withTps(enrichUsageCost(buffered, ctx.provider, ctx.model)), ctx.sourceFormat);
         }
 
         const output = formatSSE(item, ctx.sourceFormat);
@@ -462,6 +477,7 @@ export function flushTranslateStream(ctx, controller) {
           if (!ctx.nativeGemini && translated?.length > 0) {
             for (let item of translated) {
               if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
               item = ctx.projectResponsesTerminalMargin(item);
               if (ctx.sourceFormat === FORMATS.OPENAI) restoreOpenAIToolNames(item, ctx.toolNameMap);
               const output = formatSSE(item, ctx.sourceFormat);
@@ -526,6 +542,7 @@ export function flushTranslateStream(ctx, controller) {
     if (!ctx.nativeGemini && flushed?.length > 0) {
       for (let item of flushed) {
         if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
         item = ctx.projectResponsesTerminalMargin(item);
         if (ctx.sourceFormat === FORMATS.OPENAI) restoreOpenAIToolNames(item, ctx.toolNameMap);
         const output = formatSSE(item, ctx.sourceFormat);

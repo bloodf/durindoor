@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { antigravityGeminiResponse, formatGoogleRpcStreamError } from "../antigravityGeminiNative.js";
 import { translateResponse } from "../../translator/index.js";
 import { extractUsage, mergeUsage, hasValidUsage, addBufferToUsage, filterUsageForFormat, enrichUsageCost, logUsage } from "../usageTracking.js";
@@ -22,6 +23,23 @@ import {
   formatTranslatedStreamError,
   isUsageOnlyChunk } from
 "./shared.js";
+
+// Gemini request bodies have no stream_options; only the client's opt-in controls trailers.
+// Share this policy with EOF replay so an unterminated last frame cannot bypass it.
+function prepareGeminiChatUsage(ctx, item) {
+  if (ctx.sourceFormat !== FORMATS.OPENAI || !GEMINI_FAMILY_FORMATS.has(ctx.targetFormat)) return true;
+  const usageOnly = isUsageOnlyChunk(item);
+  if (usageOnly && ctx.body?.stream_options?.include_usage !== true) return false;
+  if (!hasValidUsage(item.usage) || (!usageOnly && !item.choices?.[0]?.finish_reason)) return true;
+  const clientUsage = filterUsageForFormat(
+    enrichUsageCost(addBufferToUsage(item.usage, ctx.provider), ctx.provider, ctx.model),
+    ctx.sourceFormat,
+  );
+  if (usageOnly && isDeepStrictEqual(clientUsage, ctx.state.lastTranslatedClientUsage)) return false;
+  ctx.state.lastTranslatedClientUsage = clientUsage;
+  if (usageOnly) item.usage = ctx.withTps(clientUsage);
+  return true;
+}
 
 // Bound finish_reason -> real usage deferral when the upstream never sends a
 // usage trailer or [DONE]. This is not a general stream inactivity timeout.
@@ -258,17 +276,8 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
 
     ctx.currentOpenAIResponsesEvent = null;
 
-    // Antigravity terminal chunks carry final content and usageMetadata.
-    if ((ctx.provider === "antigravity" || ctx.provider === "agy") && parsed.response?.candidates?.some?.((candidate) => candidate?.finishReason) && ctx.onStreamComplete && !ctx.onStreamCompleteFired) {
-      if (!hasValidUsage(ctx.state.usage) && ctx.totalContentLength > 0) ctx.state.usage = mergeUsage(ctx.state.usage, ctx.estimateStreamUsage(ctx.totalContentLength, FORMATS.GEMINI));
-      ctx.onStreamCompleteFired = true;
-      ctx.onStreamComplete({
-        ...ctx.getAccumulatedCompletion(),
-        ...(ctx.hadToolCalls ? { hadToolCalls: true } : null),
-        ...(ctx.toolCallNames.size ? { toolCallNames: [...ctx.toolCallNames] } : null),
-        ...(ctx.streamErrorPayload ? { upstreamError: ctx.streamErrorPayload } : null)
-      }, ctx.state.usage, ctx.ttftAt, ctx.completionSummary(ctx.state.usage));
-    }
+    // Antigravity may update usage during its bounded terminal drain. Finalize
+    // once at EOF, or from the latest snapshot if the client disconnects.
 
     // Provider-specific normalization must also run in TRANSLATE mode:
     // SenseNova maps delta.reasoning -> delta.reasoning_content so
@@ -310,10 +319,13 @@ export function processTranslateLine(ctx, line, trimmed, mayHold, lines, lineInd
     if (!ctx.nativeGemini && translated?.length > 0) {
       for (let item of translated) {
         if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
         if (ctx.dropUnrequestedUsageChunk && isUsageOnlyChunk(item)) continue;
         item = ctx.projectResponsesTerminalMargin(item);
         // Filter empty chunks
-        if (!hasValuableContent(item, ctx.sourceFormat)) {
+        const geminiUsageOnly = ctx.sourceFormat === FORMATS.OPENAI && GEMINI_FAMILY_FORMATS.has(ctx.targetFormat)
+          && isUsageOnlyChunk(item) && hasValidUsage(item.usage);
+        if (!geminiUsageOnly && !hasValuableContent(item, ctx.sourceFormat)) {
           continue; // Skip this empty chunk
         }
 
@@ -456,6 +468,7 @@ export function flushTranslateStream(ctx, controller) {
           if (!ctx.nativeGemini && translated?.length > 0) {
             for (let item of translated) {
               if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
               item = ctx.projectResponsesTerminalMargin(item);
               if (ctx.sourceFormat === FORMATS.OPENAI) restoreOpenAIToolNames(item, ctx.toolNameMap);
               const output = formatSSE(item, ctx.sourceFormat);
@@ -520,6 +533,7 @@ export function flushTranslateStream(ctx, controller) {
     if (!ctx.nativeGemini && flushed?.length > 0) {
       for (let item of flushed) {
         if (item === null || item === undefined) continue;
+        if (!prepareGeminiChatUsage(ctx, item)) continue;
         item = ctx.projectResponsesTerminalMargin(item);
         if (ctx.sourceFormat === FORMATS.OPENAI) restoreOpenAIToolNames(item, ctx.toolNameMap);
         const output = formatSSE(item, ctx.sourceFormat);

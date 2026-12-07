@@ -245,8 +245,17 @@ export function geminiToOpenAIResponse(chunk, state) {
   const geminiUsage = toOpenAIUsage(usageMeta, "gemini");
   if (geminiUsage) state.usage = geminiUsage;
 
+  // Replayed Gemini terminal frames may update usage, but a choice finishes once.
+  const finishAlreadySent = Boolean(candidate.finishReason && state.finishReason);
+  if (finishAlreadySent && geminiUsage) {
+    const usageChunk = buildChunk(chunkMeta(state), {});
+    usageChunk.choices = [];
+    usageChunk.usage = state.usage;
+    results.push(usageChunk);
+  }
+
   // Finish reason - include usage in final chunk
-  if (candidate.finishReason) {
+  if (candidate.finishReason && !finishAlreadySent) {
     let finishReason = toOpenAIFinish(candidate.finishReason, "gemini");
     if (finishReason === OPENAI_FINISH.STOP && state.geminiToolCallCount > 0) {
       finishReason = OPENAI_FINISH.TOOL_CALLS;

@@ -81,14 +81,14 @@ function positiveInteger(value) {
  * pass through this tracker. A failure is sticky, and the success callback is
  * emitted at most once.
  */
-export function createUpstreamTerminalTracker({ format = null, onCoherentTerminal = null, expectedChoiceCount = null, expectedCandidateCount = null, deferSuccessCallback = false } = {}) {
+export function createUpstreamTerminalTracker({ format = null, onCoherentTerminal = null, expectedChoiceCount = null, expectedCandidateCount = null, deferSuccessCallback = false, allowGeminiUsageTrailers = false } = {}) {
   let outcome = "pending";
   let fired = false;
   let successKind = null;
   const seenChoices = new Set();
   const finishedChoices = new Set();
   const seenCandidates = new Set();
-  const finishedCandidates = new Set();
+  const finishedCandidates = new Map();
   let expectedChoices = positiveInteger(expectedChoiceCount) || 1;
   let expectedCandidates = positiveInteger(expectedCandidateCount);
   let specialTerminalSeen = false;
@@ -185,7 +185,8 @@ export function createUpstreamTerminalTracker({ format = null, onCoherentTermina
     if (chunk?.error || chunk?.response?.error || geminiPromptFeedbackError(chunk)) return fail();
     const promptBlock = chunk?.promptFeedback?.blockReason || chunk?.response?.promptFeedback?.blockReason;
     if (promptBlock) return succeedApplication("gemini_prompt_block");
-    const candidates = geminiCandidates(chunk);
+    const response = allowGeminiUsageTrailers ? chunk?.response || chunk : chunk;
+    const candidates = allowGeminiUsageTrailers ? (Array.isArray(response?.candidates) ? response.candidates : []) : geminiCandidates(chunk);
     expectedCandidates = positiveInteger(
       chunk?.candidate_count ?? chunk?.candidateCount ??
       chunk?.response?.candidate_count ?? chunk?.response?.candidateCount
@@ -195,12 +196,40 @@ export function createUpstreamTerminalTracker({ format = null, onCoherentTermina
       seenCandidates.add(index);
       const reason = candidate?.finishReason || candidate?.finish_reason;
       if (GEMINI_ERROR_FINISH_REASONS.has(reason)) return fail();
-      if (isString(reason) && reason) finishedCandidates.add(index);
+      if (isString(reason) && reason) finishedCandidates.set(index, reason);
     }
     const required = expectedCandidates || seenCandidates.size;
     return required > 0 && finishedCandidates.size >= required && [...seenCandidates].every((index) => finishedCandidates.has(index)) ?
     succeedApplication("gemini_finish") :
     false;
+  }
+
+  // Antigravity may drain accounting after a coherent terminal. Admit only
+  // metadata or an identical, content-free terminal; errors and new output
+  // remain sticky failures, including after the optional DONE marker.
+  function observeGeminiTrailer(chunk, rawDone) {
+    if (rawDone) {
+      rawDoneSeen = true;
+      return true;
+    }
+    if (!isRecord(chunk) || chunk.error || chunk.response?.error || geminiPromptFeedbackError(chunk)) return fail();
+    const response = chunk.response || chunk;
+    if (response.promptFeedback || chunk.promptFeedback) return fail();
+    // Match the translator's envelope precedence, including mixed envelopes.
+    if (response.candidates != null && !Array.isArray(response.candidates)) return fail();
+    const candidates = Array.isArray(response.candidates) ? response.candidates : [];
+    const count = positiveInteger(response.candidateCount ?? response.candidate_count ?? chunk.candidateCount ?? chunk.candidate_count);
+    if (count && count !== (expectedCandidates || seenCandidates.size)) return fail();
+    const usage = response.usageMetadata || chunk.usageMetadata;
+    if (!candidates.length && !isRecord(usage)) return fail();
+    for (const [position, candidate] of candidates.entries()) {
+      const index = Number.isSafeInteger(candidate?.index) ? candidate.index : position;
+      const reason = candidate?.finishReason || candidate?.finish_reason;
+      const parts = candidate?.content?.parts;
+      if (!finishedCandidates.has(index) || finishedCandidates.get(index) !== reason ||
+          (parts != null && (!Array.isArray(parts) || parts.length > 0)) || candidate?.error) return fail();
+    }
+    return true;
   }
 
   function observeOllama(chunk) {
@@ -258,6 +287,9 @@ export function createUpstreamTerminalTracker({ format = null, onCoherentTermina
         return observeClaude(chunk, eventName);
       }
       if ([FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.VERTEX, FORMATS.ANTIGRAVITY].includes(format)) {
+        if (applicationTerminalSeen && allowGeminiUsageTrailers && outcome === "success") {
+          return observeGeminiTrailer(chunk, rawDone);
+        }
         if (rawDone || applicationTerminalSeen && chunk != null) return fail();
         return observeGemini(chunk);
       }

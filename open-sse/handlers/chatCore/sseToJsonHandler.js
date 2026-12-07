@@ -102,8 +102,10 @@ function resolveToolSlot(accumulator, toolCall) {
   const name = toolCall.function?.name;
   const known = toolCall.id ? accumulator.slotById?.get(toolCall.id) : undefined;
   let next = known ?? slot;
+  // A new id after complete arguments begins another call even if its name arrives later.
+  // Keep unnamed id replacements together while the prior arguments are incomplete.
   const startsCall = known === undefined && current && (toolCall.id ?
-  current.id && (!byIndex || name) :
+  current.id && (!byIndex || name || isJson(current.function.arguments)) :
   !byIndex && name && current.function.name && name !== current.function.name && isJson(current.function.arguments));
   if (startsCall) next = SYNTHETIC_TOOL_SLOT_BASE + accumulator.toolCallMap.size;
   if (byIndex) slots.set(toolCall.index, next);

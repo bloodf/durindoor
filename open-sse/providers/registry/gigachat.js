@@ -15,6 +15,7 @@ export default {
   category: "apikey",
   authType: "apikey",
   transport: {
+    executor: "gigachat",
     baseUrl: "https://api.giga.chat/v1/chat/completions",
     tokenUrl: "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
     tokenScope: "GIGACHAT_API_PERS",

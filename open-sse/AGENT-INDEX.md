@@ -41,6 +41,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `gemini-cli` | GeminiCLIExecutor | `./gemini-cli.js` |
 | `gemini-interactions` | GeminiInteractionsExecutor | `./gemini-interactions.js` |
 | `ghe-copilot` | GheCopilotExecutor | `./ghe-copilot.js` |
+| `gigachat` | GigaChatExecutor | `./gigachat.js` |
 | `github` | GithubExecutor | `./github.js` |
 | `gitlab-duo` | GitlabExecutor | `./gitlab.js` |
 | `grok-cli` | GrokCliExecutor | `./grok-cli.js` |

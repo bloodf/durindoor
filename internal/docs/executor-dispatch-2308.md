@@ -56,7 +56,7 @@ and made the redirect guard default-on for `fetch` sends. This audit covers what
 | `freebuff.js` | sender | yes | yes | same origin only |  |
 | `gemini-interactions.js` | `super.execute` | yes | yes | guarded |  |
 | `gemini-web.js` | sender; browser | yes | yes | browser |  |
-| `gigachat.js` | `super.execute` | yes | yes | **fixed** | API key exchange; the module is staged (`staged.json`) |
+| `gigachat.js` | `super.execute` | yes | yes | **fixed** | API key exchange through the registered `GigaChatExecutor`; Basic credentials go only to OAuth, and chat uses the exchanged bearer token |
 | `github.js` | direct and `super.execute` | yes | yes | **fixed** | Messages, Responses and token preflight sends |
 | `gitlab.js` | sender | yes | yes | guarded |  |
 | `grok-cli.js` | `super.execute` | yes | yes | guarded |  |

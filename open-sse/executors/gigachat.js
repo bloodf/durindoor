@@ -38,7 +38,8 @@ export class GigaChatExecutor extends DefaultExecutor {
     return headers;
   }
 
-  async exchangeApiKeyForAccessToken(apiKey, proxyOptions = null) {
+  async exchangeApiKeyForAccessToken(apiKey, proxyOptions = null, signal = null) {
+    signal?.throwIfAborted();
     const cached = this.tokenCache.get(apiKey);
     if (cached && cached.expiresAt > Date.now() + TOKEN_SKEW_MS) {
       return cached.accessToken;
@@ -54,6 +55,7 @@ export class GigaChatExecutor extends DefaultExecutor {
       },
       body: new URLSearchParams({ scope: this.config.tokenScope || "GIGACHAT_API_PERS" }),
       redirect: "error",
+      signal,
     }, proxyOptions);
 
     if (!response.ok) {
@@ -76,7 +78,7 @@ export class GigaChatExecutor extends DefaultExecutor {
       return super.execute(args);
     }
 
-    const accessToken = await this.exchangeApiKeyForAccessToken(credentials.apiKey, args.proxyOptions);
+    const accessToken = await this.exchangeApiKeyForAccessToken(credentials.apiKey, args.proxyOptions, args.signal);
     return super.execute({
       ...args,
       credentials: {

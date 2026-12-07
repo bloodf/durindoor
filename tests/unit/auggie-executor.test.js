@@ -88,6 +88,34 @@ describe("AuggieExecutor", () => {
     expect(child.stdin.write).toHaveBeenCalledWith("[User]\nhello");
   });
 
+  it.each(["cancel", "abort"])("ignores late CLI events after stream %s", async (termination) => {
+    const child = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), { write: vi.fn(), end: vi.fn() });
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.killed = false;
+    child.kill = vi.fn(() => {
+      child.killed = true;
+      // A process can emit buffered output while termination is being delivered.
+      child.stdout.emit("data", Buffer.from("late output"));
+      child.emit("close", 0);
+      return true;
+    });
+    vi.mocked(spawn).mockReturnValueOnce(child);
+    const abort = new AbortController();
+    const response = new AuggieExecutor().runStreaming(
+      "fake-auggie", "claude-opus-4.6", "hello", abort.signal, null
+    );
+    const reader = response.body.getReader();
+    if (termination === "cancel") await expect(reader.cancel()).resolves.toBeUndefined();
+    else expect(() => abort.abort()).not.toThrow();
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    expect(() => child.stdout.emit("data", Buffer.from("more output"))).not.toThrow();
+    expect(() => child.emit("error", new Error("late process error"))).not.toThrow();
+    expect(() => child.emit("close", 1)).not.toThrow();
+    await expect(reader.read()).resolves.toEqual({ value: undefined, done: true });
+  });
+
   it("returns non-streaming chat completion output from the fake CLI", async () => {
     const bin = writeFakeBin("fake-auggie-ok.sh", 'printf "hello world"');
     const previous = process.env.AUGGIE_BIN;

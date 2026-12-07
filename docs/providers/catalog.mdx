@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 426 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 429 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | Antigravity CLI | `agy` | oauth | 52 | [site](https://antigravity.google) |
 | AI21 Labs | `ai21` | apikey | 2 | [site](https://www.ai21.com) |
 | AI Horde | `aihorde` | apikey | 0 | [site](https://aihorde.net) |
+| AIHubMix | `aihubmix` | apikey | 0 | [site](https://aihubmix.com) |
 | AI/ML API | `aimlapi` | apikey | 6 | [site](https://aimlapi.com) |
 | AINative Studio | `ainative` | apikey | 0 |  |
 | ainetcafe | `ainetcafe` | apikey | 4 | [site](https://ainetcafe.com/k3/) |
@@ -256,6 +257,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | MegaBrain | `megabrain` | apikey | 0 | [site](https://getmegabrain.com) |
 | MegaNova AI | `meganova-ai` | apikey | 0 |  |
 | Meta Llama | `meta-llama` | apikey | 4 | [site](https://www.llama.com) |
+| MIAPI | `miapi` | apikey | 1 | [site](https://miapi.uk) |
 | MiMo Code Free | `mimo-free` | none | 1 |  |
 | MiMoCode | `mimocode` | none | 1 | [site](https://github.com/XiaomiMiMo/MiMo-Code) |
 | MiniMax | `minimax` | apikey | 28 | [site](https://www.minimax.io) |
@@ -359,6 +361,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | SenseNova (Intl) | `sensenova-intl` | apikey | 5 | [site](https://platform.sensenova.ai) |
 | Serper | `serper` | apikey | 0 | [site](https://serper.dev) |
 | SiliconFlow | `siliconflow` | apikey | 75 | [site](https://cloud.siliconflow.com) |
+| SimpleLLM | `simplellm` | apikey | 0 | [site](https://simplellm.eu) |
 | Snowflake Cortex | `snowflake` | apikey | 4 | [site](https://www.snowflake.com) |
 | Soniox | `soniox` | apikey | 4 | [site](https://soniox.com) |
 | SparkDesk | `sparkdesk` | freeTier | 4 | [site](https://xinghuo.xfyun.cn) |

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { FORMATS } from "../../open-sse/translator/formats.js";
+import { projectCompletionToClientFormat } from "../../open-sse/translator/response/completionProjector.js";
 import { buildGeminiUsageMetadata } from "../../open-sse/translator/response/geminiUsageMetadata.js";
 
 describe("Gemini usage totals from upstream token counts", () => {
@@ -39,5 +41,24 @@ describe("Gemini usage totals from upstream token counts", () => {
   it("preserves absent usage and optional detail fields", () => {
     expect(buildGeminiUsageMetadata(null)).toBeNull();
     expect(buildGeminiUsageMetadata({})).toEqual({ promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 });
+  });
+});
+
+
+describe("Gemini-family completion projection preserves normalized totals", () => {
+  it.each([FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY, FORMATS.VERTEX])("normalizes invalid counts through %s", (format) => {
+    for (const usage of [
+      { prompt_tokens: "abc", completion_tokens: "def" },
+      { prompt_tokens: -2, completion_tokens: -3 },
+      { prompt_tokens: true, completion_tokens: 1.5 },
+      { prompt_tokens: "0", completion_tokens: "0", total_tokens: 0 },
+    ]) {
+      const result = projectCompletionToClientFormat({
+        choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage,
+      }, format);
+      expect(result.response.usageMetadata).toEqual({
+        promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0,
+      });
+    }
   });
 });

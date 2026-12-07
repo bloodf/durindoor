@@ -96,15 +96,6 @@ function openAICompletionToClaudeMessage(completion, { claudeCompat = false, mod
   };
 }
 
-// A non-stream body without total_tokens still reports a total.
-function geminiUsageWithTotal(usage) {
-  const metadata = buildGeminiUsageMetadata(usage);
-  return {
-    ...metadata,
-    totalTokenCount: metadata.totalTokenCount || (usage.prompt_tokens || 0) + (usage.completion_tokens || 0)
-  };
-}
-
 function openAICompletionToGeminiResponse(completion) {
   if (!completion?.choices?.[0]) return completion;
   const message = getMessage(completion);
@@ -133,7 +124,8 @@ function openAICompletionToGeminiResponse(completion) {
         finishReason: openAIToGeminiFinish(getChoice(completion).finish_reason),
         index: 0
       }],
-      usageMetadata: geminiUsageWithTotal(usage),
+      // Keep the shared normalization, including a valid zero total.
+      usageMetadata: buildGeminiUsageMetadata(usage),
       modelVersion: completion.model || "unknown",
       responseId: completion.id || `resp_${Date.now()}`
     }

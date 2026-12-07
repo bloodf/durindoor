@@ -390,6 +390,7 @@ export function createSSEStream(options = {}) {
     format: targetFormat,
     onCoherentTerminal,
     deferSuccessCallback: true,
+    allowGeminiUsageTrailers: mode === STREAM_MODE.TRANSLATE && ["antigravity", "agy"].includes(provider),
     expectedChoiceCount: terminalBody?.n,
     expectedCandidateCount: terminalBody?.candidate_count ??
     terminalBody?.candidateCount ??

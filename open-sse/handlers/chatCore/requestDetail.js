@@ -205,34 +205,37 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
     console.log(`${COLORS.green}[${time}] 📊 [${label}] ${provider.toUpperCase()} | in=${inTokens} | out=${outTokens}${accountSuffix}${COLORS.reset}`);
   }
 
-  runtime.saveRequestUsage({
-    provider: provider || "unknown",
-    model: model || "unknown",
-    modality: "chat",
-    tokens: normalized,
-    // Recorded beside cachedTokens so an unknown cache read is never read back
-    // as a known zero. The raw usage decided this, not the canonicalized count.
-    cacheReadKnown,
-    ...(reportedTotalTokens === undefined ? null : { meta: { reportedTotalTokens } }),
-    timestamp: new Date().toISOString(),
-    connectionId: connectionId || undefined,
-    apiKey: apiKey || undefined,
-    // The stable key id of the admitted key. It travels with the row so the
-    // request stays attached to the key's budgets when its secret changes.
-    apiKeyId: apiKeyId || undefined,
-    usageAttribution,
-    endpoint: endpoint || null,
-    // Timing rides along with the usage row so the dashboard can report
-    // duration and throughput per model/account/key without a second lookup.
-    // A handler with no measurement leaves these 0, which reads as "not timed".
-    latencyMs: latency?.total || 0,
-    ttftMs: latency?.ttft || 0,
-    status: status || undefined,
-    usageEventId: usageEventId || undefined,
-    billingEpoch,
-    // #747: set only for requests dispatched through a combo. Historic rows
-    // (and requests with no combo) stay NULL; never inferred/backfilled.
-    comboId: comboId || undefined,
-    comboName: comboName || undefined
-  }).catch(() => {});
+  // Match asynchronous persistence failure handling without retrying a bill.
+  try {
+    runtime.saveRequestUsage({
+      provider: provider || "unknown",
+      model: model || "unknown",
+      modality: "chat",
+      tokens: normalized,
+      // Recorded beside cachedTokens so an unknown cache read is never read back
+      // as a known zero. The raw usage decided this, not the canonicalized count.
+      cacheReadKnown,
+      ...(reportedTotalTokens === undefined ? null : { meta: { reportedTotalTokens } }),
+      timestamp: new Date().toISOString(),
+      connectionId: connectionId || undefined,
+      apiKey: apiKey || undefined,
+      // The stable key id of the admitted key. It travels with the row so the
+      // request stays attached to the key's budgets when its secret changes.
+      apiKeyId: apiKeyId || undefined,
+      usageAttribution,
+      endpoint: endpoint || null,
+      // Timing rides along with the usage row so the dashboard can report
+      // duration and throughput per model/account/key without a second lookup.
+      // A handler with no measurement leaves these 0, which reads as "not timed".
+      latencyMs: latency?.total || 0,
+      ttftMs: latency?.ttft || 0,
+      status: status || undefined,
+      usageEventId: usageEventId || undefined,
+      billingEpoch,
+      // #747: set only for requests dispatched through a combo. Historic rows
+      // (and requests with no combo) stay NULL; never inferred/backfilled.
+      comboId: comboId || undefined,
+      comboName: comboName || undefined
+    }).catch(() => {});
+  } catch { /* Persistence adapters may also throw synchronously. */ }
 }

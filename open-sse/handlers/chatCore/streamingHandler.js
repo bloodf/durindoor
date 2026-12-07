@@ -323,7 +323,9 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     clientTap?.onClientEnd(batch);
     if (traceId) { try { finishTrace(traceId, { status: "ok" }, runtime); } catch {} }
   };
+  let completedOnDisconnect = false;
   const onClientAbort = (batch) => {
+    if (completedOnDisconnect) { onClientEnd(batch); return; }
     reqLogger?.flushStreams?.();
     clientTap?.onClientAbort(batch);
     if (traceId) { try { finishTrace(traceId, { status: "aborted" }, runtime); } catch {} }
@@ -333,7 +335,14 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
   streamController.setInterruptionFinalizer?.((reason) => {
     const normalizedReason = reason?.message ? classifyStreamAbandonReason(reason) :
     reason || "client_disconnected";
-    if (!reason?.message && transformStream.finalizeReceivedTerminal?.()) return;
+    try {
+      if (!reason?.message && transformStream.finalizeReceivedTerminal?.()) {
+        completedOnDisconnect = true;
+        return;
+      }
+    } catch {
+      // A failed completion callback must not skip interruption persistence.
+    }
     onStreamAbandoned?.(normalizedReason, transformStream.getStreamSnapshot?.() || null);
   });
   // Server-side first-raw-byte state, so the account loop can keep the client

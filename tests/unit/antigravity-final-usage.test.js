@@ -6,6 +6,7 @@ import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/stream
 import { createStreamController } from "../../open-sse/utils/streamHandler.js";
 import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 vi.mock("@/lib/usageDb.js", () => ({ appendRequestLog: vi.fn(async () => {}), trackPendingRequest: vi.fn(), saveRequestDetail: vi.fn(async () => {}), saveRequestUsage: vi.fn(async () => {}) }));
+import { saveUsageStats } from "../../open-sse/handlers/chatCore/requestDetail.js";
 import { createSSEStream } from "../../open-sse/utils/stream.js";
 
 const frame = (usage = 5, terminal = true) => ({ response: {
@@ -73,17 +74,25 @@ describe("Antigravity completion uses the last observed provider receipt", () =>
   });
 });
 
-it("the real HTTP bridge completes a received terminal on cancellation without abandonment", async () => {
+it.each(["terminal", "metadata", "repeated", "done", "throw"])("the real HTTP bridge completes after %s and cancellation without abandonment", async kind => {
   const onStreamComplete = vi.fn();
   const onStreamAbandoned = vi.fn();
-  const upstream = new ReadableStream({ start(controller) { controller.enqueue(encode(frame())); } });
+  if (kind === "throw") onStreamComplete.mockImplementation(() => { throw new Error("fixture persistence failure"); });
+  const finishTimelineTrace = vi.fn();
+  const bridgeRuntime = { ...chatCoreRuntime, finishTimelineTrace, recordTimelineEvent: vi.fn() };
+  const trailing = frame(12);
+  trailing.response.candidates[0].content.parts = [];
+  if (kind === "metadata") delete trailing.response.candidates;
+  const frames = [frame(), ...(kind === "terminal" ? [] : [trailing])];
+  const bytes = new TextEncoder().encode(frames.map(value => `data: ${JSON.stringify(value)}\n\n`).join("") + (kind === "done" ? "data: [DONE]\n\n" : ""));
+  const upstream = new ReadableStream({ start(controller) { controller.enqueue(bytes); } });
   const streamController = createStreamController({});
   const result = await handleStreamingResponse({
     providerResponse: new Response(upstream, { headers: { "content-type": "text/event-stream" } }),
     provider: "antigravity", model: "gemini-fixture", targetFormat: FORMATS.ANTIGRAVITY,
     sourceFormat: FORMATS.OPENAI, body: { messages: [] }, stream: true,
     requestStartTime: Date.now(), streamController, onStreamComplete, onStreamAbandoned,
-    runtime: chatCoreRuntime,
+    runtime: bridgeRuntime, traceId: "fixture-terminal-usage",
   });
   const reader = result.response.body.getReader();
   try {
@@ -95,7 +104,20 @@ it("the real HTTP bridge completes a received terminal on cancellation without a
     expect(onStreamComplete).not.toHaveBeenCalled();
     await reader.cancel();
     expect(onStreamComplete).toHaveBeenCalledTimes(1);
-    expect(onStreamComplete.mock.calls[0][1]).toMatchObject({ total_tokens: 5 });
-    expect(onStreamAbandoned).not.toHaveBeenCalled();
+    expect(onStreamComplete.mock.calls[0][1]).toMatchObject({ total_tokens: kind === "terminal" ? 5 : 12 });
+    if (kind === "throw") {
+      expect(onStreamAbandoned).toHaveBeenCalledTimes(1);
+      expect(onStreamAbandoned.mock.calls[0][1].usage).toMatchObject({ total_tokens: 12 });
+    } else {
+      expect(onStreamAbandoned).not.toHaveBeenCalled();
+    }
+    expect(finishTimelineTrace).toHaveBeenCalledWith("fixture-terminal-usage", { status: kind === "throw" ? "aborted" : "ok" });
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); streamController.abort("fixture cleanup"); }
+});
+
+
+it("a synchronous usage persistence failure does not escape completion or retry billing", () => {
+  const saveRequestUsage = vi.fn(() => { throw new Error("fixture persistence failure"); });
+  expect(() => saveUsageStats({ provider: "antigravity", model: "gemini-fixture", tokens: { prompt_tokens: 3, completion_tokens: 9, total_tokens: 12 }, silent: true, runtime: { ...chatCoreRuntime, saveRequestUsage } })).not.toThrow();
+  expect(saveRequestUsage).toHaveBeenCalledTimes(1);
 });

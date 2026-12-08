@@ -79,6 +79,16 @@ function translateResponsesChunk(chunk, state, terminalSnapshot = false) {
   const eventType = chunk.type || chunk.event;
   const data = chunk.data || chunk;
 
+  // The request model is only a fallback until Responses names its serving model.
+  // Keep the first valid upstream identity; later model-less events must retain it.
+  if (!state.responsesModelResolved) {
+    const upstreamModel = [data.response?.model, data.model].find(value => isString(value) && value.trim());
+    if (upstreamModel) {
+      state.model = upstreamModel.trim();
+      state.responsesModelResolved = true;
+    }
+  }
+
   // Initialize state
   if (!state.started) {
     state.started = true;

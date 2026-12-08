@@ -47,7 +47,7 @@ it("preserves rate limits and Retry-After", async () => {
   expect(response.headers.get("retry-after")).toBe("60");
   expect((await response.json()).error.code).toBe("rate_limited");
 });
-it.each([200, 401, 403, 302, 503])("validates only against account credits, HTTP %s", async status => {
+it.each([200, 401, 403, 302, 404, 429, 503])("validates only against account credits, HTTP %s", async status => {
   const network = vi.fn(async (url, init) => {
     expect(String(url)).toBe("https://api.inferbase.ai/api/v1/inference/credits");
     expect(init.method || "GET").toBe("GET");
@@ -57,5 +57,7 @@ it.each([200, 401, 403, 302, 503])("validates only against account credits, HTTP
   });
   const result = await probeRegistryProvider("inferbase", "synthetic-inferbase-key", network);
   expect(result.valid).toBe(status === 200);
+  if (![200, 401, 403].includes(status)) expect(result.unavailable).toBe(true);
+  else expect(result.unavailable).not.toBe(true);
   expect(network).toHaveBeenCalledTimes(1);
 });

@@ -614,6 +614,10 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
     if (valid) return { valid: true, status: res?.status };
     return { valid: false, status: res?.status, error: getChatProbeError(res?.status) };
   }
+  // Credit-service outages and throttling do not disprove an Inferbase account key.
+  if (provider === "inferbase" && !res.ok && !isAuthFailureStatus(res.status)) {
+    return temporaryFailure(res.status);
+  }
   if (res && (res.ok || !probe.fallback || isAuthFailureStatus(res.status))) {
     if (res.status >= 500) return temporaryFailure(res.status);
     const result = { valid: res.ok, status: res.status };

@@ -334,3 +334,45 @@ describe("Bee registry health through real proxy routing", () => {
     expect(sends()).toBe(0);
   });
 });
+
+describe("authenticated account probes through real saved proxy routing", () => {
+  it.each([
+    ["synap", "https://synap402.com/v1/", 404, {}, `Bearer ${CREDENTIAL}`],
+    ["infron", "https://api.onerouter.pro/v1/balance", 200, { account_name: "fixture", credit_balance: 0 }, CREDENTIAL],
+  ])("routes %s account validation without model-list or inference fallback", async (provider, url, status, body, authorization) => {
+    db.getProxyPoolById.mockResolvedValue(pool());
+    proxied.mockImplementation(async (_url, init) => Response.json(body, {
+      status: provider === "synap" && !new Headers(init.headers).has("Authorization") ? 401 : status,
+    }));
+    const result = await probeConnectionHealth(bind({ provider, apiKey: CREDENTIAL }, { proxyPoolId: "pool-1" }));
+    expect(result).toMatchObject({ valid: true, status });
+    expect(proxied).toHaveBeenCalledTimes(provider === "synap" ? 2 : 1);
+    const [target, init] = proxied.mock.calls[0];
+    expect(target).toBe(url);
+    expect(new Request(target, init).method).toBe("GET");
+    expect(init.headers.Authorization).toBe(authorization);
+    expect(init.body).toBeUndefined();
+    expect(init.dispatcher).toBeDefined();
+    expect(direct).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["synap", "synap402.com"],
+    ["infron", "api.onerouter.pro"],
+  ])("refuses direct or ambient fallback for strict %s exclusions", async (provider, noProxy) => {
+    db.getProxyPoolById.mockResolvedValue(pool({ noProxy }));
+    const result = await probeConnectionHealth(bind({ provider, apiKey: CREDENTIAL }, { proxyPoolId: "pool-1" }));
+    expect(result).toMatchObject({ valid: false, status: null, blocked: true });
+    expect(sends()).toBe(0);
+  });
+});
+
+it("never accepts a broken relay's 404 as Synap authentication", async () => {
+  db.getProxyPoolById.mockResolvedValue(relayPool());
+  proxied.mockImplementation(async () => Response.json({}, { status: 404 }));
+  const result = await probeConnectionHealth(bind({ provider: "synap", apiKey: CREDENTIAL }, { proxyPoolId: "pool-1" }));
+  expect(result).toMatchObject({ valid: false, unavailable: true });
+  expect(proxied).toHaveBeenCalledTimes(2);
+  expect(proxied.mock.calls.every(([url]) => url === "https://relay.invalid/")).toBe(true);
+  expect(new Headers(proxied.mock.calls[1][1].headers).has("Authorization")).toBe(false);
+  expect(direct).not.toHaveBeenCalled();
+});

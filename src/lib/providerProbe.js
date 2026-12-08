@@ -1,3 +1,4 @@
+import { isRecord, isString } from "open-sse/utils/typeChecks.js";
 import { cerebriumBaseUrl } from "open-sse/config/cerebrium.js";
 import { getDefaultModel, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
 import { PROVIDERS } from "open-sse/config/providers.js";
@@ -304,6 +305,19 @@ export function buildRegistryProviderProbe(provider, apiKey, providerSpecificDat
   const headers = buildProviderProbeHeaders(cfg, apiKey);
   if (cfg.noAuth && !apiKey) return { url: cfg.validateUrl || baseUrl, options: { headers }, accepts: "always" };
 
+  // These public catalogs cannot validate keys. Use their read-only account
+  // contracts; never replace authentication with a paid chat fallback.
+  if (provider === "synap" || provider === "infron") {
+    return {
+      url: cfg.validateUrl,
+      options: {
+        headers: provider === "infron" ? { Authorization: apiKey } : headers,
+        signal: AbortSignal.timeout(8000),
+      },
+      accepts: provider === "synap" ? "synap-entry" : "infron-balance",
+    };
+  }
+
   // NLP Cloud has no documented key-only probe; a successful chatbot request
   // verifies the key, while payload and quota errors are not proof of validity.
   if (provider === "nlpcloud") {
@@ -535,6 +549,36 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
       };
     }
     if (!probe.fallback) return temporaryFailure();
+  }
+  if (probe.accepts === "synap-entry") {
+    // Synap's protected /v1/ root has no operation: authenticated requests
+    // return 404; missing/invalid Bearer credentials return 401. This special
+    // contract never makes a generic provider's 404 count as authenticated.
+    if (res.status === 404) {
+      // A broken HTTP relay can return its own 404. Require the same route to
+      // challenge an unauthenticated control request before trusting this one.
+      try {
+        const control = await guardedProbeFetch(probe.url, { ...probe.options, headers: {} }, guard, fetcher);
+        return control.status === 401 ? { valid: true, status: res.status } : temporaryFailure(502);
+      } catch (err) {
+        return err instanceof OutboundUrlGuardError ? blockedResult(err) : temporaryFailure();
+      }
+    }
+    if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
+    return temporaryFailure(res.status);
+  }
+  if (probe.accepts === "infron-balance") {
+    // Only the fixed balance endpoint uses raw Authorization. Chat and model
+    // discovery retain Bearer. A public HTML/error 200 is not account proof.
+    if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
+    if (!res.ok) return temporaryFailure(res.status);
+    try {
+      const balance = await res.json();
+      if (isRecord(balance) && isString(balance.account_name) && balance.account_name.length > 0 && Number.isFinite(balance.credit_balance)) {
+        return { valid: true, status: res.status };
+      }
+    } catch { /* An unreadable response cannot authenticate the account. */ }
+    return temporaryFailure(502);
   }
   if (probe.accepts === "qwen-catalog") {
     if (isAuthFailureStatus(res.status)) {

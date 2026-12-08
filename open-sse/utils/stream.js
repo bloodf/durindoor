@@ -747,10 +747,7 @@ export function createSSEStream(options = {}) {
         // A CRLF line keeps its CR, so forwarded lines keep their bytes.
         lines = complete.split(complete.includes("\r") ? /\r(?!\n)|\n/ : "\n");
         lines.pop();
-        const endedAtCR = buffer[splitAt] === "\r";
         buffer = buffer.slice(splitAt + 1);
-        // The byte cap above only resets at LF.
-        if (endedAtCR) pendingLineBytes = sharedEncoder.encode(buffer).byteLength;
       }
 
       processLines(selectKeepaliveLines(lines), controller);

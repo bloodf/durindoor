@@ -108,6 +108,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `agy` | antigravity | oauth | `` |
 | `ai21` |  | apikey | `https://api.ai21.com/studio/v1/chat/completions` |
 | `aihorde` | openai | free | `https://oai.aihorde.net/v1/chat/completions` |
+| `aihubmix` |  | apikey | `https://aihubmix.com/v1/chat/completions` |
 | `aimlapi` |  | apikey | `https://api.aimlapi.com/v1/chat/completions` |
 | `ainative` |  | apikey | `https://api.ainative.studio/api/v1/chat/completions` |
 | `ainetcafe` |  | apikey | `https://microquickjs.com/v1/chat/completions` |
@@ -346,6 +347,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `megabrain` |  | apikey | `https://getmegabrain.com/api/gateway/v1/chat/completions` |
 | `meganova-ai` |  | apikey | `https://api.meganova.ai/v1/chat/completions` |
 | `meta-llama` |  | apikey | `https://api.llama.com/compat/v1/chat/completions` |
+| `miapi` |  | apikey | `https://api.miapi.uk/v1/chat/completions` |
 | `mimo-free` |  | free | `https://api.xiaomimimo.com/api/free-ai/openai/chat` |
 | `mimocode` | openai | free | `https://api.xiaomimimo.com` |
 | `minimax` | claude | apikey | `https://api.minimax.io/anthropic/v1/messages` |
@@ -449,6 +451,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `sensenova-intl` |  | apikey | `https://token.sensenova.ai/v1/chat/completions` |
 | `serper` |  | apikey | `` |
 | `siliconflow` |  | apikey | `https://api.siliconflow.com/v1/chat/completions` |
+| `simplellm` |  | apikey | `https://api.simplellm.eu/v1/chat/completions` |
 | `snowflake` |  | apikey | `https://{accountId}.snowflakecomputing.com/api/v2/cortex/v1/chat/completions` |
 | `soniox` |  | apikey | `https://api.soniox.com/v1/transcriptions` |
 | `sparkdesk` |  | freeTier | `https://spark-api.xf-yun.com/v3.1/chat/completions` |

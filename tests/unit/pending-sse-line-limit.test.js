@@ -39,6 +39,26 @@ describe("pending SSE line limit", () => {
     expect(advancePendingSseLineBytes(pending, encode("\nb"))).toBe(1);
   });
 
+  it("keeps the raw byte budget after a held CR in the real stream", async () => {
+    const encode = (text) => new TextEncoder().encode(text);
+    const exactLine = new Uint8Array(MAX_PENDING_SSE_LINE_BYTES).fill(32);
+    exactLine[0] = 58; // An SSE comment of exactly the allowed byte length.
+    const terminal = { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] };
+    const source = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encode(": first\r\r"));
+        controller.enqueue(exactLine);
+        controller.enqueue(encode("\n\ndata: " + JSON.stringify(terminal) + "\n\ndata: [DONE]\n\n"));
+        controller.close();
+      },
+    });
+    const transform = createSSEStream({ runtime: chatCoreRuntime, mode: "passthrough", targetFormat: FORMATS.OPENAI, sourceFormat: FORMATS.OPENAI });
+    const text = await new Response(source.pipeThrough(transform)).text();
+    expect(text).not.toContain("invalid_sse_payload");
+    expect(text).toContain('"finish_reason":"stop"');
+    expect(text.match(/data: \[DONE\]/g)).toHaveLength(1);
+  });
+
   it("reports an oversized line once and does not complete the stream", async () => {
     const complete = vi.fn();
     const error = vi.fn();

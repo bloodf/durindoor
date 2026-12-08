@@ -106,7 +106,8 @@ async function fetchCompatibleModels(connection, headersFor, proxyOptions) {
 async function fetchRegistryFetcherModels(connection, fetcher, proxyOptions) {
   // Same auth scheme and pinned headers (X-API-Key, User-Agent, ...) the
   // connection test uses, so discovery cannot fail where validation passes.
-  const headers = { ...buildProviderProbeHeaders(PROVIDERS[connection.provider] || {}, connection.apiKey), ...(connection.provider === "jamaibase" ? buildJamaiBaseProjectHeaders(connection.providerSpecificData?.projectId) : {}) };
+  const headers = buildProviderProbeHeaders(PROVIDERS[connection.provider] || {}, connection.apiKey);
+  if (connection.provider === "jamaibase") Object.assign(headers, buildJamaiBaseProjectHeaders(connection.providerSpecificData?.projectId));
   try {
     const response = await proxyAwareFetch(fetcher.url, {
       method: "GET",

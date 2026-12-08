@@ -303,7 +303,8 @@ export function buildRegistryProviderProbe(provider, apiKey, providerSpecificDat
     const { cookie, projectId } = readPromptQlCredentials({ apiKey, providerSpecificData });
     return { url: cfg.validateUrl, options: promptQlSessionRequest(cookie, projectId, AbortSignal.timeout(8000)), accepts: "promptql-session", projectId };
   }
-  const headers = { ...buildProviderProbeHeaders(cfg, apiKey), ...(provider === "jamaibase" ? buildJamaiBaseProjectHeaders(providerSpecificData?.projectId) : {}) };
+  const headers = buildProviderProbeHeaders(cfg, apiKey);
+  if (provider === "jamaibase") Object.assign(headers, buildJamaiBaseProjectHeaders(providerSpecificData?.projectId));
   if (cfg.noAuth && !apiKey) return { url: cfg.validateUrl || baseUrl, options: { headers }, accepts: "always" };
 
   // These public catalogs cannot validate keys. Use their read-only account

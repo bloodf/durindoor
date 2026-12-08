@@ -1,7 +1,8 @@
+import { isString } from "../../utils/typeChecks.js";
 // OmniRoute #22322: project-scoped Personal Access Token connection.
 export const JAMAI_BASE_CHAT_MODEL = "ellm/meta-llama/Llama-3.1-8B-Instruct";
 export function buildJamaiBaseProjectHeaders(projectId) {
-  const value = typeof projectId === "string" ? projectId.trim() : "";
+  const value = isString(projectId) ? projectId.trim() : "";
   return /^[a-z0-9_-]{1,200}$/i.test(value) ? { "X-PROJECT-ID": value } : {};
 }
 export default {

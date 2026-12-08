@@ -299,6 +299,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `iflytek` |  | apikey | `https://spark-api.xf-yun.com/v1/chat/completions` |
 | `inception` | openai | apikey | `https://api.inceptionlabs.ai/v1/chat/completions` |
 | `inference-net` |  | apikey | `https://api.inference.net/v1/chat/completions` |
+| `infron` |  | apikey | `https://llm.onerouter.pro/v1/chat/completions` |
 | `inner-ai` | openai | apikey | `https://chatapi.innerai.com/chat` |
 | `inner-ai-web` | openai | webCookie | `https://chatapi.innerai.com/chat` |
 | `internlm` | openai | apikey | `https://chat.intern-ai.org.cn/api/v1/chat/completions` |
@@ -464,6 +465,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `sumopod` |  | apikey | `https://ai.sumopod.com/v1/chat/completions` |
 | `suno` | openai | webCookie | `https://studio-api.suno.ai/api/generate/v2/` |
 | `swiftrouter` |  | apikey | `https://api.swiftrouter.com/v1/chat/completions` |
+| `synap` |  | apikey | `https://synap402.com/v1/chat/completions` |
 | `synthetic` |  | apikey | `https://api.synthetic.new/openai/v1/chat/completions` |
 | `syntx` | openai | apikey | `https://api.syntx.ai/api/v1` |
 | `t3-web` | openai | webCookie | `https://t3.chat/api/chat` |

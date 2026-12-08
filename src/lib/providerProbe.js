@@ -1,3 +1,4 @@
+import { isRecord, isString } from "open-sse/utils/typeChecks.js";
 import { cerebriumBaseUrl } from "open-sse/config/cerebrium.js";
 import { getDefaultModel, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
 import { PROVIDERS } from "open-sse/config/providers.js";
@@ -553,7 +554,16 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
     // Synap's protected /v1/ root has no operation: authenticated requests
     // return 404; missing/invalid Bearer credentials return 401. This special
     // contract never makes a generic provider's 404 count as authenticated.
-    if (res.status === 404) return { valid: true, status: res.status };
+    if (res.status === 404) {
+      // A broken HTTP relay can return its own 404. Require the same route to
+      // challenge an unauthenticated control request before trusting this one.
+      try {
+        const control = await guardedProbeFetch(probe.url, { ...probe.options, headers: {} }, guard, fetcher);
+        return control.status === 401 ? { valid: true, status: res.status } : temporaryFailure(502);
+      } catch (err) {
+        return err instanceof OutboundUrlGuardError ? blockedResult(err) : temporaryFailure();
+      }
+    }
     if (isAuthFailureStatus(res.status)) return { valid: false, status: res.status, error: "Invalid API key" };
     return temporaryFailure(res.status);
   }
@@ -564,7 +574,7 @@ export async function probeRegistryProvider(provider, apiKey, fetcher = fetch, p
     if (!res.ok) return temporaryFailure(res.status);
     try {
       const balance = await res.json();
-      if (typeof balance?.account_name === "string" && balance.account_name.length > 0 && Number.isFinite(balance.credit_balance)) {
+      if (isRecord(balance) && isString(balance.account_name) && balance.account_name.length > 0 && Number.isFinite(balance.credit_balance)) {
         return { valid: true, status: res.status };
       }
     } catch { /* An unreadable response cannot authenticate the account. */ }

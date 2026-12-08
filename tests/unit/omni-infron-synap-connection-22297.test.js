@@ -35,12 +35,15 @@ it.each([200, 302, 400, 401, 403, 404, 429, 503])("uses Synap's protected root c
     expect(String(url)).toBe(providers[0][2]);
     expect(new Request(url, init).method).toBe("GET");
     expect(init.body).toBeUndefined();
-    expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: "Bearer synthetic-key" } });
+    expect(init.redirect).toBe("manual");
+    if (!new Headers(init.headers).has("Authorization")) return Response.json({}, { status: 401 });
+    expect(init.headers.Authorization).toBe("Bearer synthetic-key");
     return Response.json({}, { status });
   });
   const result = await probeRegistryProvider("synap", "synthetic-key", network);
   expect(result.valid).toBe(status === 404);
-  expect(network).toHaveBeenCalledTimes(1);
+  expect(network).toHaveBeenCalledTimes(status === 404 ? 2 : 1);
+  if (status === 404) expect(new Headers(network.mock.calls[1][1].headers).has("Authorization")).toBe(false);
 });
 it.each([200, 302, 400, 401, 403, 404, 429, 503])("checks Infron balance with raw auth, never chat (%s)", async status => {
   const network = vi.fn(async (url, init) => {
@@ -65,4 +68,17 @@ it("does not generalize Synap's authenticated 404 to other providers", async () 
 });
 it.each(["synap", "infron"])("keeps %s network failures unavailable", async id => {
   expect(await probeRegistryProvider(id, "synthetic-key", async () => { throw new Error("offline"); })).toMatchObject({ valid: false, unavailable: true });
+});
+
+it.each([200, 302, 403, 404, 429, 503])("refuses a Synap 404 when the unauthenticated control returns %s", async status => {
+  const network = vi.fn(async (_url, init) => Response.json({}, { status: new Headers(init.headers).has("Authorization") ? 404 : status }));
+  expect(await probeRegistryProvider("synap", "synthetic-key", network)).toMatchObject({ valid: false, unavailable: true });
+  expect(network).toHaveBeenCalledTimes(2);
+});
+it("refuses a Synap 404 when the control transport fails", async () => {
+  const network = vi.fn(async (_url, init) => {
+    if (!new Headers(init.headers).has("Authorization")) throw new Error("offline");
+    return Response.json({}, { status: 404 });
+  });
+  expect(await probeRegistryProvider("synap", "synthetic-key", network)).toMatchObject({ valid: false, unavailable: true });
 });

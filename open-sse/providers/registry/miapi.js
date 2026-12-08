@@ -1,5 +1,5 @@
 // OmniRoute #22297 transport port. Official API documentation: https://miapi.uk
-// Validate through authenticated chat: MIAPI has no models endpoint; AIHubMix models are public.
+// Authenticated chat is also required for proxied health checks; never substitute /models.
 export default {
   "id": "miapi",
   "priority": 120,
@@ -20,7 +20,8 @@ export default {
   "authType": "apikey",
   "transport": {
     "baseUrl": "https://api.miapi.uk/v1/chat/completions",
-    "probeUsesBaseUrl": true
+    "probeUsesBaseUrl": true,
+    "quirks": { "validationChatFallback": false }
   },
   "models": [
     {

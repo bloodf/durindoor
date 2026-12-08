@@ -90,8 +90,10 @@ async function proxyAware(url, options, effectiveProxy, fetcher) {
     const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
     assertOutboundUrlAllowed(url);
     // Registry probes arrive with a direct DNS dispatcher already attached.
-    // This branch forces strict egress: NO_PROXY or proxy failure blocks the
-    // request, never sends it directly. Unproxied/injected paths keep pinning.
+    // This branch never falls back to direct networking. Strict saved routes
+    // also forbid ambient proxies; non-strict configs may use an env proxy
+    // when connectionNoProxy excludes the saved route. Direct/injected paths
+    // keep DNS pinning.
     delete opts.dispatcher;
     try {
       return await proxyAwareFetch(url, opts, route);

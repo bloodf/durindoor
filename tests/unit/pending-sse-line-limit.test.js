@@ -20,6 +20,25 @@ describe("pending SSE line limit", () => {
     expect(advancePendingSseLineBytes(0, chunk)).toBeNull();
   });
 
+  it.each(["\r", "\r\n", "\n"])("counts and caps each SSE line terminated by %j", (ending) => {
+    const encode = (text) => new TextEncoder().encode(text);
+    expect(advancePendingSseLineBytes(5, encode("a" + ending + "bc"))).toBe(2);
+    expect(advancePendingSseLineBytes(MAX_PENDING_SSE_LINE_BYTES - 1, encode("a" + ending + "b"))).toBe(1);
+    expect(advancePendingSseLineBytes(MAX_PENDING_SSE_LINE_BYTES, encode("a" + ending))).toBeNull();
+    const chunk = new Uint8Array(MAX_PENDING_SSE_LINE_BYTES + ending.length + 2).fill(97);
+    chunk.set(encode(ending), 1);
+    expect(advancePendingSseLineBytes(0, chunk)).toBeNull();
+    chunk[chunk.length - 1] = ending.charCodeAt(0);
+    expect(advancePendingSseLineBytes(0, chunk)).toBe(0);
+  });
+
+  it("counts split CRLF without charging the delimiter to the next line", () => {
+    const encode = (text) => new TextEncoder().encode(text);
+    const pending = advancePendingSseLineBytes(MAX_PENDING_SSE_LINE_BYTES - 1, encode("a\r"));
+    expect(pending).toBe(0);
+    expect(advancePendingSseLineBytes(pending, encode("\nb"))).toBe(1);
+  });
+
   it("reports an oversized line once and does not complete the stream", async () => {
     const complete = vi.fn();
     const error = vi.fn();

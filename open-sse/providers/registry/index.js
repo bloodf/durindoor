@@ -428,7 +428,8 @@ import p425 from "./zed.js";
 import p426 from "./zenmux-free.js";
 import p427 from "./zenmux.js";
 import p428 from "./zerolimitai.js";
-import p429 from "./zylo-api.js";
+import p429 from "./zro.js";
+import p430 from "./zylo-api.js";
 
 export default [
   p0,
@@ -861,4 +862,5 @@ export default [
   p427,
   p428,
   p429,
+  p430,
 ];

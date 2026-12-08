@@ -1,3 +1,4 @@
+import { InferbaseExecutor } from "./inferbase.js";
 import { GigaChatExecutor } from "./gigachat.js";
 import { createUcAttachmentChatExecutor } from "../services/providerParity/native-uc-chat/index.js";
 import { TwinmindExecutor } from "./twinmind.js";
@@ -141,6 +142,7 @@ const workbuddyExecutor = new WorkbuddyExecutor();
 const zcodeExecutor = new ZcodeExecutor();
 
 const executors = {
+  inferbase: new InferbaseExecutor(),
   gigachat: new GigaChatExecutor(),
   syntx: syntxChatExecutor,
   stx: syntxChatExecutor,

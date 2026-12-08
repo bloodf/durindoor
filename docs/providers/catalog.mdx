@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 433 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 434 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -208,6 +208,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | iFlow AI | `iflow` | oauth | 15 | [site](https://iflow.cn) |
 | iFlytek Spark | `iflytek` | apikey | 6 | [site](https://www.xfyun.cn) |
 | Inception | `inception` | apikey | 1 | [site](https://docs.inceptionlabs.ai) |
+| Inferbase | `inferbase` | apikey | 1 | [site](https://inferbase.ai) |
 | Inference.net | `inference-net` | apikey | 3 | [site](https://inference.net) |
 | Infron | `infron` | apikey | 0 | [site](https://infron.ai) |
 | Inner.ai | `inner-ai` | apikey | 19 | [site](https://app.innerai.com) |

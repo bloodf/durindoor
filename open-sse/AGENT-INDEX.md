@@ -49,6 +49,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `hyperagent` | HyperAgentExecutor | `./hyperagent.js` |
 | `iflow` | IFlowExecutor | `./iflow.js` |
 | `in-ai` | InnerAiExecutor | `./inner-ai.js` |
+| `inferbase` | InferbaseExecutor | `./inferbase.js` |
 | `inner-ai` | InnerAiExecutor | `./inner-ai.js` |
 | `kimchi` | KimchiExecutor | `./kimchi.js` |
 | `kimi-web` | KimiWebExecutor | `./kimi-web.js` |
@@ -298,6 +299,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `iflow` |  | oauth | `https://apis.iflow.cn/v1/chat/completions` |
 | `iflytek` |  | apikey | `https://spark-api.xf-yun.com/v1/chat/completions` |
 | `inception` | openai | apikey | `https://api.inceptionlabs.ai/v1/chat/completions` |
+| `inferbase` |  | apikey | `https://api.inferbase.ai/v1/chat/completions` |
 | `inference-net` |  | apikey | `https://api.inference.net/v1/chat/completions` |
 | `infron` |  | apikey | `https://llm.onerouter.pro/v1/chat/completions` |
 | `inner-ai` | openai | apikey | `https://chatapi.innerai.com/chat` |

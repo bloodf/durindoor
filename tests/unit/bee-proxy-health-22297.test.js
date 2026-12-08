@@ -14,6 +14,7 @@ it.each([200, 401, 403, 404, 503])("keeps Bee's authenticated read-only probe th
   expect(url).toBe("https://api.bee.heossi.com/bee/usage");
   expect(new Request(url, init).method).toBe("GET");
   expect(init.body).toBeUndefined();
+  expect(init).not.toHaveProperty("dispatcher");
   expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: "Bearer synthetic-key" } });
   expect(route).toMatchObject({ ...proxyConfig, strictProxy: true });
 });

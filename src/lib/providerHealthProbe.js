@@ -88,6 +88,11 @@ async function proxyAware(url, options, effectiveProxy, fetcher) {
   // strict proxy routing prevents an unguarded direct fallback.
   if (hasConfiguredProxy && (!fetcher || fetcher === fetch)) {
     const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
+    assertOutboundUrlAllowed(url);
+    // Registry probes arrive with a direct DNS dispatcher already attached.
+    // This branch forces strict egress: NO_PROXY or proxy failure blocks the
+    // request, never sends it directly. Unproxied/injected paths keep pinning.
+    delete opts.dispatcher;
     try {
       return await proxyAwareFetch(url, opts, route);
     } catch (error) {

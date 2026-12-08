@@ -309,3 +309,28 @@ describe("non-strict, direct and unbound routing is unchanged (#2806)", () => {
     expect(proxied).not.toHaveBeenCalled();
   });
 });
+
+
+describe("Bee registry health through real proxy routing", () => {
+  it.each([pool(), relayPool()])("uses authenticated usage through the saved route", async (config) => {
+    db.getProxyPoolById.mockResolvedValue(config);
+    const result = await probeConnectionHealth(bind({ provider: "bee", apiKey: CREDENTIAL }, { proxyPoolId: "pool-1" }));
+    expect(result).toMatchObject({ valid: true, status: 200 });
+    expect(proxied).toHaveBeenCalledOnce();
+    expect(direct).not.toHaveBeenCalled();
+    const [url, init] = proxied.mock.calls[0];
+    if (config.type === "http") {
+      expect(url).toBe("https://api.bee.heossi.com/bee/usage");
+      expect(init.dispatcher).toBeDefined();
+    } else {
+      expect(url).toBe("https://relay.invalid/");
+      expect(init.headers.get("x-relay-path")).toBe("/bee/usage");
+    }
+  });
+  it("does not fall back to direct when NO_PROXY excludes Bee", async () => {
+    db.getProxyPoolById.mockResolvedValue(pool({ noProxy: "api.bee.heossi.com" }));
+    const result = await probeConnectionHealth(bind({ provider: "bee", apiKey: CREDENTIAL }, { proxyPoolId: "pool-1" }));
+    expect(result).toMatchObject({ valid: false, status: null, blocked: true });
+    expect(sends()).toBe(0);
+  });
+});

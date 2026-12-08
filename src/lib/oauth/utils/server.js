@@ -9,6 +9,17 @@ import {
 } from "../flowStore.js";
 import { CODEX_CONFIG, OAUTH_TIMEOUT } from "../constants/oauth.js";
 
+// Malformed request targets must not escape the local HTTP listener or consume a flow.
+function readCallbackUrl(req, res) {
+  try {
+    return new URL(req.url || "/", "http://localhost");
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bad request");
+    return null;
+  }
+}
+
 /**
  * Loopback origin guard for local OAuth callback listeners.
  * Legit OAuth redirects are top-level navigations (no `Origin` header); cross-site
@@ -31,7 +42,8 @@ export function isLoopbackOrigin(origin) {
 export function startLocalServer(onCallback, fixedPort = null) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url, `http://localhost`);
+      const url = readCallbackUrl(req, res);
+      if (!url) return;
 
       // Antigravity desktop uses /oauth-callback (CLIProxyAPI 47f18e4 auth.go).
       if (url.pathname === "/oauth-callback" || url.pathname === "/callback" || url.pathname === "/auth/callback") {
@@ -265,7 +277,8 @@ export function startCodexProxy(appPort) {
 
     const generation = ++codexProxyGeneration;
     const server = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://localhost");
+      const url = readCallbackUrl(req, res);
+      if (!url) return;
 
       if (url.pathname !== "/callback" && url.pathname !== "/auth/callback") {
         res.writeHead(404);
@@ -476,7 +489,8 @@ export function startXaiProxy(appPort) {
 
     const generation = ++xaiProxyGeneration;
     const server = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://localhost");
+      const url = readCallbackUrl(req, res);
+      if (!url) return;
       if (url.pathname !== "/callback" && url.pathname !== "/auth/callback") {
         res.writeHead(404);
         res.end("Not found");

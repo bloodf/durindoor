@@ -1,3 +1,4 @@
+import { JamaiBaseExecutor } from "./jamaibase.js";
 import { InferbaseExecutor } from "./inferbase.js";
 import { GigaChatExecutor } from "./gigachat.js";
 import { createUcAttachmentChatExecutor } from "../services/providerParity/native-uc-chat/index.js";
@@ -143,6 +144,7 @@ const zcodeExecutor = new ZcodeExecutor();
 
 const executors = {
   inferbase: new InferbaseExecutor(),
+  jamaibase: new JamaiBaseExecutor(),
   gigachat: new GigaChatExecutor(),
   syntx: syntxChatExecutor,
   stx: syntxChatExecutor,

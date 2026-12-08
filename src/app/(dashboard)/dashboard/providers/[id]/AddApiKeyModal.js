@@ -110,6 +110,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [azureData, setAzureData] = useState(azureDeploymentDraft(initialState.azureData));
   const [accountIdData, setAccountIdData] = useState(initialState.accountIdData);
   const [clientId, setClientId] = useState("");
+const [jamaiProjectId, setJamaiProjectId] = useState("");
   // Optional TokenRouter Management Key: a quota-read credential, stored encrypted
   // as its own top-level field and never inside providerSpecificData.
   const [managementApiKey, setManagementApiKey] = useState("");
@@ -147,6 +148,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     setAzureData(azureDeploymentDraft(reset.azureData));
     setAccountIdData(reset.accountIdData);
     setClientId("");
+    setJamaiProjectId("");
     setManagementApiKey("");
     setAdobeMode("client_secret");
     setAdobeExpiresAt("");
@@ -155,6 +157,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   }, [isOpen, existingConnectionNames, defaultRegion]);
 
   const buildProviderSpecificData = () => {
+    if (provider === "jamaibase") return { projectId: jamaiProjectId.trim() };
     // Laya's host stands in for its optional key, so a blank field saves the default host.
     if (isLaya) return { baseUrl: formData.ollamaHostUrl.trim() || LAYA_DEFAULT_HOST };
     if (hasConfigurableHost && formData.ollamaHostUrl.trim()) {
@@ -479,6 +482,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             data-testid="bailian-qwen-cookie" />
 
           }
+        {provider === "jamaibase" ? <Input label="Project ID (optional)" value={jamaiProjectId} onChange={(e) => { setJamaiProjectId(e.target.value); setValidationResult(null); }} hint="JamAI Base project to use with this personal access token. Leave blank to use the account default." /> : null}
         {isXaiApiKey ? <p className="text-xs text-dd-muted">Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.</p> : null}
         {isTokenRouter ?
           <Input

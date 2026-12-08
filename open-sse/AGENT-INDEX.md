@@ -147,6 +147,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `bazaarlink` |  | apikey | `https://bazaarlink.ai/api/v1/chat/completions` |
 | `beatapi` |  | apikey | `https://api.beatapi.io/v1/chat/completions` |
 | `bedrock` | openai | apikey | `https://bedrock-runtime.us-east-1.amazonaws.com` |
+| `bee` |  | apikey | `https://api.bee.heossi.com/bee/chat/completions` |
 | `bigmodel` |  | apikey | `https://open.bigmodel.cn/api/paas/v4/chat/completions` |
 | `black-forest-labs` |  | apikey | `` |
 | `blackbox` |  | apikey | `https://api.blackbox.ai/v1/chat/completions` |

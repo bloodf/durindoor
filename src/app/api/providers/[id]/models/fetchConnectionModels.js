@@ -1,3 +1,4 @@
+import { buildJamaiBaseProjectHeaders } from "open-sse/providers/registry/jamaibase.js";
 import { resolveProfile } from "open-sse/services/fireflyWebUi/profile.js";
 import { DATA_DIR } from "@/lib/dataDir.js";
 import { parseFireflyWebUiConfig } from "open-sse/services/fireflyWebUi/config.js";
@@ -106,6 +107,7 @@ async function fetchRegistryFetcherModels(connection, fetcher, proxyOptions) {
   // Same auth scheme and pinned headers (X-API-Key, User-Agent, ...) the
   // connection test uses, so discovery cannot fail where validation passes.
   const headers = buildProviderProbeHeaders(PROVIDERS[connection.provider] || {}, connection.apiKey);
+  if (connection.provider === "jamaibase") Object.assign(headers, buildJamaiBaseProjectHeaders(connection.providerSpecificData?.projectId));
   try {
     const response = await proxyAwareFetch(fetcher.url, {
       method: "GET",

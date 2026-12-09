@@ -56,6 +56,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const [peakHourProtection, setPeakHourProtection] = useState(EMPTY_PEAK_HOUR_PROTECTION);
   const [azureData, setAzureData] = useState(azureDeploymentDraft());
   const [cloudflareData, setCloudflareData] = useState({ accountId: "" });
+  const [jamaiProjectId, setJamaiProjectId] = useState("");
   const [googlePseData, setGooglePseData] = useState({ cx: "" });
   const [codexFingerprintMode, setCodexFingerprintMode] = useState("session");
   const [region, setRegion] = useState("");
@@ -92,6 +93,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
         timeoutMs: connection.providerSpecificData?.timeoutMs?.toString() ?? ""
       });
       setAiCreditLimit(connection.providerSpecificData?.aiCreditLimit?.toString() ?? "");
+      setJamaiProjectId(connection.provider === "jamaibase" ? connection.providerSpecificData?.projectId || "" : "");
       setPeakHourProtection(clonePeakHourProtectionForEdit(connection.providerSpecificData?.peakHourProtection));
       // Load Azure-specific data if present
       if (connection.provider === "azure") setAzureData(azureDeploymentDraft(connection.providerSpecificData));
@@ -188,6 +190,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
 
   const buildProviderSpecificData = () => {
     const generic = buildGenericOverrides();
+    if (connection?.provider === "jamaibase") return { ...generic, projectId: jamaiProjectId.trim() };
     if (connection?.provider === "minimax-code") return { ...generic, gatewayUrl: formData.gatewayUrl.trim() || null };
     if (isOpenCodeServer) return { ...generic, baseUrl: formData.baseUrl.trim() };
     if (isAzure) {
@@ -365,6 +368,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
           {validationResult ? <Badge tone={validationResult === "success" ? "success" : validationResult === "skipped" || validationResult === "unavailable" ? "neutral" : "danger"}>{validationResult === "success" ? "Valid" : validationResult === "skipped" ? "Skipped — unverified" : validationResult === "unavailable" ? "Unavailable" : "Invalid"}</Badge> : null}
           {validationResult === "skipped" ? <p role="status" className="text-xs text-dd-muted">You can save this credential without verification.</p> : null}
         </> : null}
+        {connection?.provider === "jamaibase" ? <Input label="Project ID (optional)" value={jamaiProjectId} onChange={(e) => { setJamaiProjectId(e.target.value); setValidationResult(null); }} hint="JamAI Base project to use with this personal access token. Leave blank to use the account default." /> : null}
         {isTokenRouter ? <Input label="Management Key (optional)" type="password" autoComplete="off" value={managementApiKey} onChange={(e) => { setManagementApiKey(e.target.value); setManagementKeyTouched(true); }} placeholder="Enter new Management Key" hint="Reads per-key quotas and the USD wallet on the usage page. Stored encrypted, separate from the API key, and never shown again: leave it untouched to keep the current one, or clear it to remove it." /> : null}
         {isGooglePse ? <section className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-4"><h3 className="mb-3 text-[13px] font-semibold text-dd-text">Google Programmable Search</h3><Input label="Search Engine ID (cx)" value={googlePseData.cx} onChange={(e) => setGooglePseData({ cx: e.target.value })} placeholder="012345678901234567890:abcdefg" hint="Required for Google Programmable Search requests." /></section> : null}
         {isAzure ? <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} /> : null}

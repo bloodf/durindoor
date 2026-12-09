@@ -1,3 +1,4 @@
+import { buildJamaiBaseProjectHeaders } from "open-sse/providers/registry/jamaibase.js";
 import { isRecord, isString } from "open-sse/utils/typeChecks.js";
 import { cerebriumBaseUrl } from "open-sse/config/cerebrium.js";
 import { getDefaultModel, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
@@ -303,6 +304,7 @@ export function buildRegistryProviderProbe(provider, apiKey, providerSpecificDat
     return { url: cfg.validateUrl, options: promptQlSessionRequest(cookie, projectId, AbortSignal.timeout(8000)), accepts: "promptql-session", projectId };
   }
   const headers = buildProviderProbeHeaders(cfg, apiKey);
+  if (provider === "jamaibase") Object.assign(headers, buildJamaiBaseProjectHeaders(providerSpecificData?.projectId));
   if (cfg.noAuth && !apiKey) return { url: cfg.validateUrl || baseUrl, options: { headers }, accepts: "always" };
 
   // These public catalogs cannot validate keys. Use their read-only account

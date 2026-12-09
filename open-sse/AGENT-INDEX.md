@@ -51,6 +51,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `in-ai` | InnerAiExecutor | `./inner-ai.js` |
 | `inferbase` | InferbaseExecutor | `./inferbase.js` |
 | `inner-ai` | InnerAiExecutor | `./inner-ai.js` |
+| `jamaibase` | JamaiBaseExecutor | `./jamaibase.js` |
 | `kimchi` | KimchiExecutor | `./kimchi.js` |
 | `kimi-web` | KimiWebExecutor | `./kimi-web.js` |
 | `kiro` | KiroExecutor | `./kiro.js` |
@@ -308,6 +309,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `inner-ai-web` | openai | webCookie | `https://chatapi.innerai.com/chat` |
 | `internlm` | openai | apikey | `https://chat.intern-ai.org.cn/api/v1/chat/completions` |
 | `inworld` |  | apikey | `` |
+| `jamaibase` |  | apikey | `https://api.jamaibase.com/api/v1/chat/completions` |
 | `jembatanai` |  | apikey | `https://freeai.jembatanai.com/v1/chat/completions` |
 | `jina-ai` |  | apikey | `` |
 | `jina-reader` |  | apikey | `` |

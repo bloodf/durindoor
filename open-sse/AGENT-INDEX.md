@@ -127,6 +127,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `anyapi` |  | apikey | `https://api.anyapi.ai/v1/chat/completions` |
 | `anysearch` |  | apikey | `` |
 | `api-airforce` |  | apikey | `https://api.airforce/v1/chat/completions` |
+| `apimart` |  | apikey | `https://api.apimart.ai/v1/chat/completions` |
 | `apmix` |  | apikey | `https://api.apmix.ai/v1/chat/completions` |
 | `arcee-ai` |  | apikey | `https://conductor.arcee.ai/v1/chat/completions` |
 | `arcee-platform` |  | apikey | `https://api.arcee.ai/api/v1/chat/completions` |
@@ -200,6 +201,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `copilot-web` | openai | webCookie | `wss://copilot.microsoft.com/c/api/chat?api-version=2` |
 | `coqui` |  | freeTier | `` |
 | `coze` | openai | apikey | `https://api.coze.com/v1/chat/completions` |
+| `crazyrouter` |  | apikey | `https://api.crazyrouter.com/v1/chat/completions` |
 | `crof` |  | apikey | `https://crof.ai/v1/chat/completions` |
 | `crowllm` |  | apikey | `https://crowllm.com/v1/chat/completions` |
 | `cursor` | cursor | oauth | `https://api2.cursor.sh` |
@@ -457,6 +459,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `sensenova-intl` |  | apikey | `https://token.sensenova.ai/v1/chat/completions` |
 | `serper` |  | apikey | `` |
 | `siliconflow` |  | apikey | `https://api.siliconflow.com/v1/chat/completions` |
+| `siliconflow-cn` |  | apikey | `https://api.siliconflow.cn/v1/chat/completions` |
 | `simplellm` |  | apikey | `https://api.simplellm.eu/v1/chat/completions` |
 | `snowflake` |  | apikey | `https://{accountId}.snowflakecomputing.com/api/v2/cortex/v1/chat/completions` |
 | `soniox` |  | apikey | `https://api.soniox.com/v1/transcriptions` |

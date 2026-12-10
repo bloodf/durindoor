@@ -3,7 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { batches, verifySitemap } from "./sitemap-inventory.mjs";
-import { readyHome, readyHomeDemo } from "./home-readiness.mjs";
+import { readyHome, readyHomeDemo, reloadHome } from "./home-readiness.mjs";
 
 const screenshots = process.env.WEBSITE_REVIEW_SCREENSHOTS || "/tmp/durindoor-marketing-visant-screens";
 
@@ -82,7 +82,7 @@ test("reduced motion hydrates the resolver without page errors", async ({ page }
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await readyHome(page);
   await expect(page.locator(".terminal-playback")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -180,7 +180,13 @@ test("marketing and docs layouts retain readable themes without serious accessib
   for (const width of [1440, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of ["/", "/docs", "/docs/getting-started/installation"]) {
-      await page.goto(route, { waitUntil: "networkidle" });
+      if (route === "/") {
+        await readyHome(page);
+        await readyHomeDemo(page);
+        await page.evaluate(() => window.scrollTo(0, 0));
+      } else {
+        await page.goto(route, { waitUntil: "networkidle" });
+      }
       await expect(page.locator("h1").first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${route} ${width}`).toBe(0);
       if (route === "/") {
@@ -227,12 +233,12 @@ test("marketing and docs layouts retain readable themes without serious accessib
 
 test("home theme control persists the reading preference", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await readyHome(page);
   const toggle = page.locator(".site-nav").getByRole("button", { name: /Switch to (light|dark) mode/ });
   const wasDark = await page.locator("html").evaluate((node) => node.classList.contains("dark"));
   await toggle.click();
   await expect(page.locator("html")).toHaveClass(wasDark ? /^(?!.*\bdark\b).*$/ : /\bdark\b/);
-  await page.reload({ waitUntil: "networkidle" });
+  await reloadHome(page);
   expect(await page.locator("html").evaluate((node) => node.classList.contains("dark"))).toBe(!wasDark);
 });
 
@@ -253,7 +259,13 @@ test.describe("published pages have responsive, accessible layouts without conso
         await page.setViewportSize({ width, height: 900 });
         for (const route of routes) {
           console.log(`Audit ${width} ${route}: navigation`);
-          await page.goto(route, { waitUntil: "networkidle", timeout: 30_000 });
+          if (route === "/") {
+            await readyHome(page);
+            await readyHomeDemo(page);
+            await page.evaluate(() => window.scrollTo(0, 0));
+          } else {
+            await page.goto(route, { waitUntil: "networkidle", timeout: 30_000 });
+          }
           await expect(page.locator("h1").first(), route).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${route} ${width}`).toBe(0);
           console.log(`Audit ${width} ${route}: axe`);
@@ -269,7 +281,7 @@ test.describe("published pages have responsive, accessible layouts without conso
 });
 
 test("FAQ answers link to the documented connection paths and work by keyboard", async ({ page }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await readyHome(page);
   const faq = page.locator("#faq");
   const network = faq.getByText("Can I connect a model server on my network?", { exact: true });
   await network.focus();

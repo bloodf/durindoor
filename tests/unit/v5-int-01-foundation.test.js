@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import postcss from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -220,21 +221,48 @@ describe("Storybook wiring", () => {
     expect(document.documentElement.dataset.ui).toBe("v5");
   });
 
-  it("skips files that import uiVersion and still transforms others", async () => {
+  it("retains non-switch Storybook shims and @layer base icon sizing", async () => {
     const { default: config } = await import("../../.storybook/main.js");
     const merged = await config.viteFinal({});
-    const plugin = merged.plugins.find((entry) => entry?.name === "v5-review-control-boundary");
-    expect(plugin).toBeTruthy();
-    const id = repo("src/app/(dashboard)/dashboard/combos/page.js");
+    const cjsConstants = merged.plugins.find((entry) => entry?.name === "cjs-shared-constants");
+    const reviewAssign = merged.plugins.find((entry) => entry?.name === "storybook-review-assign");
+    expect(cjsConstants).toBeTruthy();
+    expect(reviewAssign).toBeTruthy();
 
-    // Unmigrated: the replacement boundary wraps the page.
-    const original = "export default function CombosPage(props) { return null; }\n";
-    const wrapped = plugin.transform(original, id);
-    expect(wrapped.code).toContain("IncumbentCombosPage");
+    const constantsId = repo("src/shared/constants/mitmToolHosts.js");
+    expect(cjsConstants.transform("module.exports = { TOOL_HOSTS };", constantsId)?.code).toBe("export {  TOOL_HOSTS  };");
+    expect(cjsConstants.transform("module.exports = { OTHER };", repo("src/shared/constants/other.js"))).toBeNull();
 
-    // Migrated: the same signature is left untouched and nothing throws.
-    const migrated = `import { useUiV5 } from "@/shared/ui/v5/production/uiVersion";\n${original}`;
-    expect(plugin.transform(migrated, id)).toBeNull();
-    expect(() => plugin.transform(migrated.replace("CombosPage", "Renamed"), id)).not.toThrow();
+    const loginId = repo("src/app/login/page.js");
+    const headerId = repo("src/shared/components/Header.js");
+    const transformedLogin = reviewAssign.transform(
+      'window.location.assign("/dashboard");\nwindow.location.href = "/api/auth/oidc/start";\n',
+      loginId,
+    );
+    expect(transformedLogin?.code).toContain('import { reviewAssign } from "');
+    expect(transformedLogin?.code).toContain("review-runtime.js");
+    expect(transformedLogin?.code).toContain('reviewAssign("/dashboard");');
+    expect(transformedLogin?.code).toContain('reviewAssign("/api/auth/oidc/start");');
+    expect(reviewAssign.transform("export default function Login() { return null; }\n", loginId)).toBeNull();
+    expect(reviewAssign.transform('window.location.assign("/login");', headerId)?.code).toContain('reviewAssign("/login");');
+    expect(reviewAssign.transform('window.location.assign("/x");', repo("src/app/other/page.js"))).toBeNull();
+
+    const css = postcss.parse(read("src/app/globals.css"));
+    let baseIconRule = null;
+    let fillRule = null;
+    css.walkRules((rule) => {
+      if (
+        rule.selector === ".material-symbols-outlined"
+        && rule.parent?.type === "atrule"
+        && rule.parent.name === "layer"
+        && rule.parent.params === "base"
+        && rule.nodes.some((node) => node.prop === "font-family")
+      ) {
+        baseIconRule = rule;
+      }
+      if (rule.selector === ".material-symbols-outlined.fill-1") fillRule = rule;
+    });
+    expect(baseIconRule).toBeTruthy();
+    expect(fillRule?.parent?.type).toBe("root");
   });
 });

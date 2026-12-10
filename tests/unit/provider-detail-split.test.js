@@ -9,9 +9,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root; let host;
 afterEach(async () => { if (root) await act(async () => root.unmount()); host?.remove(); delete document.documentElement.dataset.ui; vi.unstubAllGlobals(); });
 async function flush() { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); }
-describe.each([false, true])("provider detail request preservation with V5 %s", (v5) => {
+describe("provider detail request preservation", () => {
   it("preserves initial reads and connection and strategy writes", async () => {
-    if (v5) document.documentElement.dataset.ui = "v5";
+    document.documentElement.dataset.ui = "v5";
     const calls = [];
     vi.stubGlobal("fetch", vi.fn((url, options = {}) => {
       const path = String(url);

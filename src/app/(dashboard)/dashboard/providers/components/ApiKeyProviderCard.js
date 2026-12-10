@@ -10,7 +10,6 @@ import {
   ANTHROPIC_COMPATIBLE_PREFIX,
   classifyFreeProvider,
 } from "@/shared/constants/providers";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import getStatusDisplay from "./getStatusDisplay";
 
 export default function ApiKeyProviderCard({
@@ -27,7 +26,6 @@ export default function ApiKeyProviderCard({
     ANTHROPIC_COMPATIBLE_PREFIX
   );
   const freeClass = classifyFreeProvider(providerId);
-  const v5 = useUiV5();
 
   const dotColors = {
     free: "bg-dd-success",
@@ -50,11 +48,11 @@ export default function ApiKeyProviderCard({
     <Link href={`/dashboard/providers/${providerId}`} className="group min-w-0">
       <Card
         padding="xs"
-        className={`h-full hover:bg-dd-surface-2/[0.01] dark:hover:bg-dd-surface-2/[0.01] transition-colors cursor-pointer ${allDisabled && !v5 ? "opacity-50" : ""}`}>
+        className="h-full hover:bg-dd-surface-2/[0.01] dark:hover:bg-dd-surface-2/[0.01] transition-colors cursor-pointer">
 
         <div className="flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${allDisabled && v5 ? " opacity-50" : ""}`}>
+            <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${allDisabled ? " opacity-50" : ""}`}>
               {provider.iconUrl ? (
                 <ProviderIcon
                   src={getIconPath()}

@@ -19,8 +19,14 @@ const metadata = { azureEndpoint: "https://example.openai.azure.com", apiVersion
 const row = (data = metadata, provider = "azure") => ({ id: "azure-test", provider, name: "Production", authType: "apikey", apiKey: "stored-secret-must-not-be-sent", providerSpecificData: data });
 const label = (name) => getByLabelText(document.body, name, { exact: true });
 const save = () => getByRole(document.body, "button", { name: "Save", exact: true });
+const MODE_LABELS = { fixed: "Fixed deployment", pool: "Deployment pool" };
+const modeValue = () => label("Deployment mode").closest(".v5-native-select").querySelector("select.v5-native-select-control").value;
 async function change(name, value) { await act(async () => { fireEvent.change(label(name), { target: { value } }); }); }
 async function click(node) { await act(async () => { fireEvent.click(node); }); }
+async function setMode(value) {
+  await click(label("Deployment mode"));
+  await click(getByRole(document.body, "option", { name: MODE_LABELS[value], exact: true }));
+}
 async function render(edit, connection = row(), extra = {}) {
   await act(async () => root.render(React.createElement(edit ? EditConnectionModal : AddApiKeyModal, {
     isOpen: true, connection, provider: connection.provider, providerName: "Azure", proxyPools: [], onClose: vi.fn(),
@@ -32,7 +38,7 @@ async function render(edit, connection = row(), extra = {}) {
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  document.documentElement.dataset.ui = "legacy";
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   requests = []; writes = []; fail = false; finish = null; validationFailure = false;
   vi.stubGlobal("fetch", vi.fn(async (url, options) => {
@@ -60,13 +66,13 @@ it.each([false, true])("saves fixed and pool names through real add/edit forms a
   await render(edit);
   if (!edit) await fillAdd();
   else {
-    expect(label("Deployment mode").value).toBe("fixed");
+    expect(modeValue()).toBe("fixed");
     expect(label("Deployment Name").value).toBe("legacy");
   }
   await change("Deployment Name", "  Fixed-A  ");
   await click(save());
   expect(writes[0].providerSpecificData).toMatchObject({ deploymentMode: "fixed", deployment: "Fixed-A", enabledModels: [] });
-  await change("Deployment mode", "pool");
+  await setMode("pool");
   await change("Deployment names", " A, B, A, a, , B ");
   await click(save());
   const payload = writes[1];
@@ -82,9 +88,9 @@ it.each([false, true])("saves fixed and pool names through real add/edit forms a
   const normalized = normalizeProviderSpecificData("azure", payload, payload.providerSpecificData);
   expect(getAzureDeploymentPool(normalized)).toEqual(["A", "B", "a"]);
   await render(true, row(normalized));
-  expect(label("Deployment mode").value).toBe("pool");
+  expect(modeValue()).toBe("pool");
   expect(label("Deployment names").value).toBe("A, B, a");
-  await change("Deployment mode", "fixed");
+  await setMode("fixed");
   await change("Deployment Name", " Final ");
   await click(save());
   expect(writes[2].providerSpecificData).toMatchObject({ deploymentMode: "fixed", deployment: "Final", enabledModels: [] });
@@ -98,7 +104,7 @@ it.each([false, true])("rejects empty drafts, retains pending/error drafts and p
   await change("Deployment Name", "   ");
   expect(save().disabled).toBe(true);
   await click(save()); expect(writes).toEqual([]);
-  await change("Deployment mode", "pool");
+  await setMode("pool");
   await change("Deployment names", " , , ");
   expect(save().disabled).toBe(true);
   await change("Deployment names", " Draft, Draft, Second ");
@@ -131,7 +137,7 @@ it.each([false, true])("does not add Azure metadata to other providers, edit=%s"
 it.each([false, true])("retains the draft after a validation network failure and retries Check, edit=%s", async (edit) => {
   await render(edit);
   if (!edit) await fillAdd(); else await change("API Key", "replacement-test-key");
-  await change("Deployment mode", "pool");
+  await setMode("pool");
   await change("Deployment names", " Check-A, Check-B, Check-A ");
   validationFailure = true;
   await click(getByRole(document.body, "button", { name: "Check", exact: true }));
@@ -149,7 +155,7 @@ it("resets Azure fields when switching to a legacy connection with null metadata
   await render(true, row({ ...metadata, deploymentMode: "pool", enabledModels: ["Saved-A", "Saved-B"] }));
   expect(label("Deployment names").value).toBe("Saved-A, Saved-B");
   await render(true, { ...row(null), id: "empty-legacy" });
-  expect(label("Deployment mode").value).toBe("fixed");
+  expect(modeValue()).toBe("fixed");
   expect(label("Deployment Name").value).toBe("");
   expect(label("Azure Endpoint").value).toBe("");
   expect(save().disabled).toBe(true);
@@ -211,38 +217,22 @@ function declaredMinHeightPx(className) {
     .reduce((tallest, [, steps]) => Math.max(tallest, Number(steps) * spacingPx), 0);
 }
 
-it("declares the shared control height on the native deployment-mode control", async () => {
-  await render(false);
-  const control = label("Deployment mode");
-  // The default shell keeps its native control: the successful form control
-  // the modal reads, the story drives and the payload is built from.
-  expect(control.tagName).toBe("SELECT");
-  const tokens = control.className.split(/\s+/).filter(Boolean);
-  expect(tokens).toContain("min-h-11");
-  expect(tokens).toContain("w-full");
-  // The floor asserted here is the floor the gate enforces.
-  expect(gateFloor).toBe(FLOOR);
-  expect(declaredMinHeightPx(control.className)).toBeGreaterThanOrEqual(FLOOR);
-  // The contract is the shared one rather than a private scale: the DS
-  // controls that own the sibling fields declare the same token, and the
-  // design system binds it to 44px.
-  expect(dsInputSource).toContain("min-h-11");
-  expect(dsSelectSource).toContain("min-h-11");
-  expect(designSystemDoc).toContain("44px (`min-h-11`)");
-  // Reverting the repaired declaration puts the control back below the
-  // floor. That is what makes these assertions a regression proof instead of
-  // a restatement of a constant.
-  const reverted = tokens.filter((token) => token !== "min-h-11");
-  expect(declaredMinHeightPx(reverted.join(" "))).toBeLessThan(FLOOR);
-});
-
-it("keeps the V5 adapter's own control and styling when the V5 switch is on", async () => {
-  document.documentElement.dataset.ui = "v5";
+it("keeps the V5 adapter's own control, shared height floor, and styling", async () => {
   await render(false);
   const control = label("Deployment mode");
   // The V5 shell still renders the adapter's own trigger.
   expect(control.tagName).toBe("BUTTON");
   expect(control.getAttribute("role")).toBe("combobox");
+  const tokens = control.className.split(/\s+/).filter(Boolean);
+  expect(tokens).toContain("min-h-11");
+  expect(tokens).toContain("w-full");
+  expect(gateFloor).toBe(FLOOR);
+  expect(declaredMinHeightPx(control.className)).toBeGreaterThanOrEqual(FLOOR);
+  expect(dsInputSource).toContain("min-h-11");
+  expect(dsSelectSource).toContain("min-h-11");
+  expect(designSystemDoc).toContain("44px (`min-h-11`)");
+  const reverted = tokens.filter((token) => token !== "min-h-11");
+  expect(declaredMinHeightPx(reverted.join(" "))).toBeLessThan(FLOOR);
   // The adapter keeps its inert native select for form semantics. The gate
   // skips it (tabIndex < 0) and measures the visible trigger instead.
   const inert = document.querySelector("select.v5-native-select-control");

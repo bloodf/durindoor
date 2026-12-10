@@ -13,12 +13,12 @@ const button = (text) => [...host.querySelectorAll("button")].find((node) => nod
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.documentElement.removeAttribute("data-ui"); vi.unstubAllGlobals(); });
 
-describe.each([false, true])("providers with V5 %s", (v5) => {
-  beforeEach(() => { if (v5) document.documentElement.dataset.ui = "v5"; });
+describe("providers", () => {
   it("shows a load failure and retries the same requests", async () => {
     let fail = true;
     vi.stubGlobal("fetch", vi.fn(async (url) => {

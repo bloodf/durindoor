@@ -8,8 +8,6 @@ import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
-import Select from "@/shared/ui/components/Select.jsx";
 import { V5NativeSelect } from "@/shared/ui/v5/NativeSelect.jsx";
 import Field from "@/shared/ui/components/Field.jsx";
 import WebLoginModal from "@/shared/components/WebLoginModal";
@@ -60,7 +58,6 @@ function ChatgptWebCookieSteps() {
 }
 
 export default function AddApiKeyModal({ isOpen, provider, providerName, isCompatible, isAnthropic, credentialOptional = false, authType, authHint, authSnippet, website, webLogin, proxyPools, existingConnectionNames, error, onSave, onBulkDone, onClose }) {
-  const v5 = useUiV5();
   const NONE_PROXY_POOL_VALUE = "__none__";
   const isOllamaLocal = provider === "ollama-local";
   const isLocalWhisper = provider === "local-whisper";
@@ -378,7 +375,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
 
   return (
     <>
-    <Modal surfaceClassName={v5 ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" : ""} open={isOpen && !showWebLogin} title={`Add ${providerName || provider} ${isDevinAgentic ? "Connection" : credentialLabel}`} onClose={onClose} pending={saving}>
+    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" open={isOpen && !showWebLogin} title={`Add ${providerName || provider} ${isDevinAgentic ? "Connection" : credentialLabel}`} onClose={onClose} pending={saving}>
       <div className="flex flex-col gap-4">
         {saveError ? <p role="alert">{saveError}</p> : null}
         {webLogin ? (
@@ -458,7 +455,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
           <div className="flex gap-2">
             <Input
               label={credentialLabel}
-              type={isCookie && !v5 ? "text" : "password"}
+              type="password"
               value={formData.apiKey}
               onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
               placeholder={credentialPlaceholder}
@@ -511,11 +508,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
         ) : null}
         {providerRegions ? (
           <Field label="Region">
-            {v5 ? <V5NativeSelect aria-label="Region" value={region} onChange={(event) => setRegion(event.target.value)}>{providerRegions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</V5NativeSelect> : <Select
-              aria-label="Region"
-              value={region}
-              onChange={(value) => setRegion(value)}
-              options={providerRegions.map((r) => ({ value: r.id, label: r.label }))} />}
+            <V5NativeSelect aria-label="Region" value={region} onChange={(event) => setRegion(event.target.value)}>{providerRegions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</V5NativeSelect>
           </Field>
         ) : null}
         {isCompatible &&
@@ -653,12 +646,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
 
         {!isOpenCodeServer && !isDevinAgentic && <>
         <Field label="Proxy Pool">
-          {v5 ? <V5NativeSelect aria-label="Proxy Pool" value={formData.proxyPoolId} onChange={(event) => setFormData({ ...formData, proxyPoolId: event.target.value })}><option value={NONE_PROXY_POOL_VALUE}>None</option>{(proxyPools || []).map((pool) => <option key={pool.id} value={pool.id}>{pool.name}</option>)}</V5NativeSelect> : <Select
-            aria-label="Proxy Pool"
-            value={formData.proxyPoolId}
-            onChange={(value) => setFormData({ ...formData, proxyPoolId: value })}
-            options={[{ value: NONE_PROXY_POOL_VALUE, label: "None" }, ...(proxyPools || []).map((pool) => ({ value: pool.id, label: pool.name }))]}
-            placeholder="None" />}
+          <V5NativeSelect aria-label="Proxy Pool" value={formData.proxyPoolId} onChange={(event) => setFormData({ ...formData, proxyPoolId: event.target.value })}><option value={NONE_PROXY_POOL_VALUE}>None</option>{(proxyPools || []).map((pool) => <option key={pool.id} value={pool.id}>{pool.name}</option>)}</V5NativeSelect>
         </Field>
           
 

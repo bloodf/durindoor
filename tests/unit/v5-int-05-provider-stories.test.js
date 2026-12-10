@@ -11,7 +11,6 @@ import InferenceStatus from "../../src/app/(dashboard)/dashboard/providers/[id]/
 import ModelCatalogProvenance from "../../src/app/(dashboard)/dashboard/providers/[id]/ModelCatalogProvenance.js";
 import NativeProviderReadiness from "../../src/app/(dashboard)/dashboard/providers/[id]/NativeProviderReadiness.jsx";
 import ProviderRpmControl from "../../src/app/(dashboard)/dashboard/providers/[id]/ProviderRpmControl.jsx";
-import { UI_V5_ATTRIBUTE } from "../../src/shared/ui/v5/production/uiVersion.js";
 import { REVIEW_SURFACES } from "../../src/shared/ui/v5/review-manifest.js";
 
 const storyDir = "src/app/(dashboard)/dashboard/providers/[id]";
@@ -35,11 +34,6 @@ let root;
 const originalShowModal = HTMLDialogElement.prototype.showModal;
 const originalClose = HTMLDialogElement.prototype.close;
 
-function setSwitch(on) {
-  if (on) document.documentElement.setAttribute(UI_V5_ATTRIBUTE, "v5");
-  else document.documentElement.removeAttribute(UI_V5_ATTRIBUTE);
-}
-
 function button(label) {
   return [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === label);
 }
@@ -59,7 +53,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  setSwitch(false);
+  document.documentElement.dataset.ui = "v5";
 });
 
 afterEach(async () => {
@@ -67,7 +61,7 @@ afterEach(async () => {
   host.remove();
   HTMLDialogElement.prototype.showModal = originalShowModal;
   HTMLDialogElement.prototype.close = originalClose;
-  setSwitch(false);
+  delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -92,8 +86,7 @@ describe("provider-detail review inventory", () => {
 });
 
 describe("provider-detail states", () => {
-  it.each([false, true])("keeps inference status names with the switch %s", async (on) => {
-    setSwitch(on);
+  it("keeps inference status names", async () => {
     const cases = [
       [{}, "Inference not tested"],
       [{ testing: true }, "Inference test running"],
@@ -108,8 +101,7 @@ describe("provider-detail states", () => {
     }
   });
 
-  it.each([false, true])("keeps catalog provenance empty and error text with the switch %s", async (on) => {
-    setSwitch(on);
+  it("keeps catalog provenance empty and error text", async () => {
     await render(React.createElement(ModelCatalogProvenance, {
       providerId: "openai",
       status: { enabled: false, models: [], syncedAt: null, intervalHours: null },
@@ -126,8 +118,7 @@ describe("provider-detail states", () => {
     expect(host.textContent).toContain("Provider identity:");
   });
 
-  it.each([false, true])("keeps the RPM label, empty value and focus ring with the switch %s", async (on) => {
-    setSwitch(on);
+  it("keeps the RPM label, empty value and focus ring", async () => {
     const save = vi.fn();
     function Field({ value }) {
       const [current, setCurrent] = useState(value);
@@ -161,8 +152,7 @@ describe("provider-detail states", () => {
     expect(host.querySelector("input").max).toBe("100");
   });
 
-  it.each([false, true])("keeps readiness loading, empty and error requests with the switch %s", async (on) => {
-    setSwitch(on);
+  it("keeps readiness loading, empty and error requests", async () => {
     const calls = [];
     vi.stubGlobal("fetch", vi.fn((url, init = {}) => {
       calls.push({ path: requestPath(url), method: init.method || "GET", body: init.body ?? null });
@@ -195,8 +185,7 @@ describe("provider-detail states", () => {
     expect(calls).toEqual([{ path: "/api/providers/fixture-empty/readiness", method: "GET", body: null }]);
   });
 
-  it.each([false, true])("keeps the auto-ping dialog keyboard contract with the switch %s", async (on) => {
-    setSwitch(on);
+  it("keeps the auto-ping dialog keyboard contract", async () => {
     function Harness() {
       const [open, setOpen] = useState(false);
       return React.createElement(React.Fragment, null,

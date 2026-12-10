@@ -708,7 +708,6 @@ describe("provider detail page integration", () => {
         providerDisplayAlias: "OpenAI",
         providerInfo: {},
         loading: false,
-        uiV5: false,
         router: { push: () => {}, replace: () => {} },
         modelFilter: "",
         modelGroup: "",

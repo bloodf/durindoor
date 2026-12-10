@@ -17,7 +17,13 @@ it.each([["veoaifree-web", FREE_PROVIDERS["veoaifree-web"].cookieImport, "apikey
   await click("Replace cookies");
   const select = document.querySelector("select");
   expect([...select.options].map((option) => option.value)).toEqual(["", "yes"]);
-  await act(async () => { select.value = "yes"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  const combobox = document.querySelector('[role="combobox"][aria-label="Connection"]');
+  expect(combobox).toBeTruthy();
+  await act(async () => combobox.click());
+  const eligible = [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent.includes("eligible"));
+  expect(eligible).toBeTruthy();
+  await act(async () => eligible.click());
+  expect(select.value).toBe("yes");
   const extension = [...document.querySelectorAll("button")].find((node) => /extension/i.test(node.textContent));
   await act(async () => extension.click());
   const pair = [...document.querySelectorAll("button")].find((node) => /pairing/i.test(node.textContent));

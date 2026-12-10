@@ -199,20 +199,22 @@ describe("SidebarNavIcons information architecture", () => {
     expect(isActivePath("/dashboard/mcp-gateway/keys", "/dashboard/mcp-gateway/keys")).toBe(true);
   });
 
-  it("NavIcon renders the requested Material Symbol glyph", () => {
+  it("NavIcon renders the V5 motion icon", () => {
     const el = NavIcon({ icon: "chat", isActive: true });
     const html = renderToStaticMarkup(el);
-    expect(html).toContain(">chat<");
-    expect(html).toContain("material-symbols-outlined");
-    expect(html).toContain("fill-1");
+    expect(html).toContain('data-icon-name="chat"');
+    expect(html).toContain("v5-motion-icon");
+    expect(html).toContain("text-dd-accent");
+    expect(html).toContain('aria-hidden="true"');
   });
-
 
   it("NavIcon supports a smaller size", () => {
     const el = NavIcon({ icon: "chat", isActive: false, size: "16" });
     const html = renderToStaticMarkup(el);
-    expect(html).toContain("text-[16px]");
-    expect(html).not.toContain("text-[18px]");
+    expect(html).toContain("width:16px");
+    expect(html).toContain("height:16px");
+    expect(html).not.toContain("width:18px");
+    expect(html).not.toContain("text-dd-accent");
   });
 
   it("brand logo points to the DurinDoor app icon with correct alt text", () => {

@@ -67,5 +67,9 @@ it("shows a rejected key-list request rather than claiming the collection is emp
     return { ok: !failed, status: failed ? 503 : 200, json: async () => failed ? { error: "Key store unavailable" } : {} };
   }));
   await act(async () => { root.render(React.createElement(KeysPage)); });
-  expect(within(container).getByText("Key store unavailable").getAttribute("role")).toBe("alert");
+  const alert = within(container).getAllByRole("alert").find((node) => node.textContent.includes("Key store unavailable"));
+  expect(alert).toBeTruthy();
+  expect(alert.textContent).toContain("API keys could not be loaded.");
+  expect(alert.textContent).toContain("Key store unavailable");
+  expect(container.textContent).not.toContain("No API keys yet");
 });

@@ -70,5 +70,8 @@ it("settles initial readiness after a key-list failure and surfaces the error", 
     keys.reject(new Error("Key store unavailable"));
     catalog.resolve(response({ models: [] }));
   });
-  expect(within(container).getByText("Key store unavailable").getAttribute("role")).toBe("alert");
+  const alert = within(container).getAllByRole("alert").find((node) => node.textContent.includes("Key store unavailable"));
+  expect(alert).toBeTruthy();
+  expect(alert.textContent).toContain("API keys could not be loaded.");
+  expect(alert.textContent).toContain("Key store unavailable");
 });

@@ -11,7 +11,11 @@ function renderTooltip(root, props = {}, triggerProps = {}) {
     React.createElement(
       Tooltip,
       { content: "Describes this control", ...props },
-      React.createElement("button", { type: "button", ...triggerProps }, "Trigger"),
+      React.createElement(
+        "button",
+        { type: "button", "aria-label": "Trigger", ...triggerProps },
+        React.createElement("span", { className: "material-symbols-outlined", "aria-hidden": "true" }, "info"),
+      ),
     ),
   );
 }
@@ -60,7 +64,7 @@ describe("Durin DS Tooltip", () => {
     const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
 
     await act(async () => {
-      button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }));
+      button.querySelector(".material-symbols-outlined").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }));
       button.focus();
     });
     expect(isVisible(tooltip)).toBe(true);
@@ -165,7 +169,7 @@ describe("Durin DS Tooltip", () => {
     const button = container.querySelector("button");
     const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
 
-    await act(async () => button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null })));
+    await act(async () => button.querySelector(".material-symbols-outlined").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null })));
     expect(isVisible(tooltip)).toBe(true);
 
     await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -180,7 +184,27 @@ describe("Durin DS Tooltip", () => {
       button.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
       vi.advanceTimersByTime(200);
     });
-    await act(async () => button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null })));
+    await act(async () => button.querySelector(".material-symbols-outlined").dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null })));
     expect(isVisible(tooltip)).toBe(true);
+  });
+
+  it("does not open a tooltip on hover or focus for a plain-text button without an icon", async () => {
+    await act(async () => root.render(
+      React.createElement(
+        Tooltip,
+        { content: "Describes this control" },
+        React.createElement("button", { type: "button" }, "Trigger"),
+      ),
+    ));
+    const button = container.querySelector("button");
+    const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
+
+    expect(isVisible(tooltip)).toBe(false);
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }));
+      button.focus();
+    });
+    expect(isVisible(tooltip)).toBe(false);
   });
 });

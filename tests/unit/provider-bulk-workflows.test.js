@@ -38,7 +38,10 @@ beforeEach(async () => {
     if (path.endsWith("/test")) return ok({ valid: true });
     if (path === "/api/provider-nodes") return ok({ nodes: [] });
     if (path.startsWith("/api/proxy-pools")) return ok({ proxyPools: [{ id: "pool", name: "Pool", isActive: true }] });
-    if (path.startsWith("/api/models/auto-sync")) return ok({ providers: {} });
+    if (path.startsWith("/api/models/auto-sync")) {
+      const provider = new URL(path, "http://localhost").searchParams.get("provider") || route.id;
+      return ok({ providers: { [provider]: { eligible: false, enabled: false, models: null, newModelIds: [], removedModelIds: [] } } });
+    }
     if (path.startsWith("/api/models/custom")) return ok({ models: [] });
     if (path.startsWith("/api/models/alias")) return ok({ aliases: {} });
     return ok({});

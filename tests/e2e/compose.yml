@@ -66,6 +66,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    shm_size: "1gb"
     tmpfs:
       - /tmp:size=64m,mode=1777,uid=1000,gid=1000
       - /run:size=4m,mode=0755,uid=1000,gid=1000

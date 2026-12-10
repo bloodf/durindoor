@@ -23,6 +23,56 @@ describe("reproducible pending Storybook inventory reconciliation", () => {
     expect(next.rows[0]).toEqual(input.manifest.rows[0]);
     expect(reconcileStorybookInventory({ ...input, manifest: next })).toEqual(next);
   });
+  it("emits source-review-complete status when pendingRows and pendingReferences are zero, and preserves approved runtimeStatus only while unchanged", () => {
+    const input = fixture();
+    const pendingRuntime = reconcileStorybookInventory(input);
+    expect(pendingRuntime.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(pendingRuntime.runtimeStatus).toBe("pending");
+    expect(pendingRuntime.inventoryReconciliation).toMatchObject({ pendingRows: 0, retainedApprovedRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+    expect(reconcileStorybookInventory({ ...input, manifest: pendingRuntime })).toEqual(pendingRuntime);
+
+    const closedManifest = {
+      ...pendingRuntime,
+      status: "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED",
+      runtimeStatus: "approved",
+      inventoryReconciliation: { ...pendingRuntime.inventoryReconciliation, runtimeStatus: "approved" },
+    };
+    const preserved = reconcileStorybookInventory({ ...input, manifest: closedManifest });
+    expect(preserved.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED");
+    expect(preserved.runtimeStatus).toBe("approved");
+    expect(preserved.inventoryReconciliation.runtimeStatus).toBe("approved");
+
+    const missingPriorHashes = { ...closedManifest, inventoryReconciliation: undefined };
+    const missingHashesResult = reconcileStorybookInventory({ ...input, manifest: missingPriorHashes });
+    expect(missingHashesResult.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(missingHashesResult.runtimeStatus).toBe("pending");
+    expect(missingHashesResult.inventoryReconciliation.runtimeStatus).toBe("pending");
+
+    const partialPriorHashes = { ...closedManifest, inventoryReconciliation: { builtIndexSha256: pendingRuntime.inventoryReconciliation.builtIndexSha256 } };
+    const partialHashesResult = reconcileStorybookInventory({ ...input, manifest: partialPriorHashes });
+    expect(partialHashesResult.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(partialHashesResult.runtimeStatus).toBe("pending");
+
+    const customStatus = { ...closedManifest, status: "CUSTOM_UNRECOGNIZED_STATUS" };
+    const canonicalized = reconcileStorybookInventory({ ...input, manifest: customStatus });
+    expect(canonicalized.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED");
+
+    const changedIndex = {
+      entries: {
+        "panel--default": { ...input.index.entries["panel--default"], tags: ["autodocs"] },
+      },
+    };
+    const reopenedByIndex = reconcileStorybookInventory({ ...input, index: changedIndex, manifest: preserved });
+    expect(reopenedByIndex.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(reopenedByIndex.runtimeStatus).toBe("pending");
+    expect(reopenedByIndex.inventoryReconciliation).toMatchObject({ pendingRows: 0, retainedApprovedRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+
+    writeFileSync(path.join(input.root, "src/Panel.jsx"), panel.replace("Measured requests", "Drifted requests"));
+    const reopened = reconcileStorybookInventory({ ...input, manifest: preserved });
+    expect(reopened.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING");
+    expect(reopened.runtimeStatus).toBe("pending");
+    expect(reopened.inventoryReconciliation).toMatchObject({ pendingRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+  });
   it("demotes changed source and archives its prior approval without approving new bytes", () => {
     const input = fixture(); writeFileSync(path.join(input.root, "src/Panel.jsx"), panel.replace("Measured requests", "Loading requests"));
     const next = reconcileStorybookInventory(input), row = next.rows[0];

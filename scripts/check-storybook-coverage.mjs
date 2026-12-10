@@ -10,7 +10,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_EXT = /\.(?:js|jsx|mjs|ts|tsx)$/;
 const TEST_FILE = /(?:test|spec)\./;
 const WRAPPERS = new Set(["memo", "forwardRef", "lazy", "dynamic"]);
-const BROWSERS = ["chromium", "firefox", "webkit"];
+// Chrome-only Storybook coverage policy (#1067): 4 cells per story
+// (chromium x {light, dark} x {desktop, mobile}).
+const BROWSERS = ["chromium"];
 const MATRIX = BROWSERS.flatMap((browser) => [[browser, "light", "desktop"], [browser, "light", "mobile"], [browser, "dark", "desktop"], [browser, "dark", "mobile"]]);
 const SHA256 = /^[a-f0-9]{64}$/;
 const GIT_SHA = /^[a-f0-9]{40}$/;

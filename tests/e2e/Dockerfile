@@ -28,7 +28,7 @@ RUN pnpm run storybook:build
 FROM deps AS browsers
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/src/app/.ms-playwright
 ARG PLAYWRIGHT_DOWNLOAD_HOST
-RUN PLAYWRIGHT_DOWNLOAD_HOST=${PLAYWRIGHT_DOWNLOAD_HOST} node node_modules/playwright/cli.js install --with-deps chromium firefox webkit
+RUN PLAYWRIGHT_DOWNLOAD_HOST=${PLAYWRIGHT_DOWNLOAD_HOST} node node_modules/playwright/cli.js install --with-deps chromium
 
 FROM browsers AS runtime
 WORKDIR /usr/src/app

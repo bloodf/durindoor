@@ -6,7 +6,7 @@
 import path from "node:path";
 
 const INERT_SCHEMES = new Set(["data:"]);
-const BROWSERS = new Set(["chromium", "firefox", "webkit"]);
+const BROWSERS = new Set(["chromium"]);
 const THEMES = new Set(["dark", "light"]);
 const VIEWPORTS = new Set(["desktop", "mobile"]);
 
@@ -85,8 +85,8 @@ export function validatedQaHardDir(root, hardDir) {
  * Parse a Playwright project name like "chromium-dark-mobile" into
  * {id, browser, theme, viewport}. Validates the canonical
  * `<browser>-<theme>-<viewport>` shape with the closed sets
- * browser ∈ {chromium, firefox, webkit}, theme ∈ {dark, light},
- * viewport ∈ {desktop, mobile}. Any miss falls back to `"unknown"`
+ * browser in {chromium}, theme in {dark, light},
+ * viewport in {desktop, mobile}. Any miss falls back to `"unknown"`
  * fields so downstream consumers never crash on a misconfigured project.
  */
 export function parseProjectName(name) {

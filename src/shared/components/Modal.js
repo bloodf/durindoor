@@ -1,7 +1,6 @@
 "use client";
 
 import DSModal from "@/shared/ui/components/Modal.jsx";
-import { useUiV5 } from "@/shared/ui/v5/production/useUiV5.js";
 
 /**
  * Legacy modal API composed over authoritative Durin DS Modal. The foundation
@@ -10,8 +9,11 @@ import { useUiV5 } from "@/shared/ui/v5/production/useUiV5.js";
  * `showTrafficLights` remains accepted for caller compatibility; DS renders
  * one accessible close control instead of decorative traffic lights.
  * `className` forwards to DS `surfaceClassName` (targets the inner surface,
- * not the outer dialog).
+ * not the outer dialog), and mobile viewport surface sizing is always applied.
  */
+const MOBILE_SURFACE_CLASS =
+  "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none";
+
 const CONFIRM_TONES = {
   danger: "bg-dd-danger text-dd-on-danger hover:opacity-90",
   success: "bg-dd-success text-dd-on-accent hover:opacity-90",
@@ -32,11 +34,6 @@ export default function Modal({
   pending = false,
   initialFocus,
 }) {
-  const isV5 = useUiV5();
-  const v5SurfaceClass = isV5
-    ? "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none"
-    : "";
-
   return (
     <DSModal
       open={isOpen}
@@ -48,7 +45,7 @@ export default function Modal({
       closeOnEscape={closeOnEscape}
       pending={pending}
       initialFocus={initialFocus}
-      surfaceClassName={[className, v5SurfaceClass].filter(Boolean).join(" ")}
+      surfaceClassName={[className, MOBILE_SURFACE_CLASS].filter(Boolean).join(" ")}
     >
       {children}
     </DSModal>

@@ -18,34 +18,32 @@ afterEach(async () => {
   if (root) await act(async () => root.unmount());
   container?.remove();
   root = null;
-  document.documentElement.removeAttribute("data-ui");
   vi.unstubAllGlobals();
 });
-async function render(element, enabled) {
-  if (enabled) document.documentElement.dataset.ui = "v5";
+async function render(element) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root.render(element));
 }
 
-it.each([false, true])("renders navigation with V5 %s", async (enabled) => {
-  await render(React.createElement(Sidebar, { onClose: vi.fn() }), enabled);
+it("renders navigation with Dashboard label and motion icons", async () => {
+  await render(React.createElement(Sidebar, { onClose: vi.fn() }));
   const nav = container.querySelector('aside[aria-label="Dashboard navigation"]');
   const active = nav.querySelector('a[aria-current="page"]');
-  expect(active.textContent).toContain(enabled ? "Dashboard" : "Statistics");
+  expect(active.textContent).toContain("Dashboard");
   expect(nav.textContent).not.toContain("My dashboards");
-  expect(active.querySelector("[data-motion-icon]" )?.getAttribute("data-motion-icon")).toBe(enabled ? "token_saver_stats" : undefined);
+  expect(active.querySelector("[data-motion-icon]")?.getAttribute("data-motion-icon")).toBe("token_saver_stats");
   expect(nav.querySelector('button[aria-expanded="true"]')).not.toBeNull();
   expect(active.className).toContain("focus-visible:");
 });
 
-it.each([false, true])("keeps language names and failure feedback accessible with V5 %s", async (enabled) => {
+it("keeps language names and failure feedback accessible", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
-  await render(React.createElement(LanguageSwitcher), enabled);
+  await render(React.createElement(LanguageSwitcher));
   const trigger = container.querySelector('button[title="Language"]');
   expect(trigger.textContent).toContain("English");
-  expect(trigger.lastElementChild.getAttribute("aria-hidden")).toBe(enabled ? "true" : null);
+  expect(trigger.lastElementChild.getAttribute("aria-hidden")).toBe("true");
   await act(async () => trigger.click());
   const french = [...document.querySelectorAll("button")].find((button) => button.title === "Français");
   expect(french).toBeTruthy();
@@ -54,7 +52,7 @@ it.each([false, true])("keeps language names and failure feedback accessible wit
   expect(document.querySelector('[role="alert"]').textContent).toContain("500");
 });
 
-it.each([false, true])("traps drawer focus and returns it after Escape with V5 %s", async (enabled) => {
+it("traps drawer focus and returns it after Escape", async () => {
   const { default: Drawer } = await import("../../src/shared/ui/components/Drawer.jsx");
   function Fixture() {
     const [open, setOpen] = React.useState(false);
@@ -63,7 +61,7 @@ it.each([false, true])("traps drawer focus and returns it after Escape with V5 %
       React.createElement(Drawer, { open, onClose: () => setOpen(false), title: "Navigation" },
         React.createElement("button", null, "Last action")));
   }
-  await render(React.createElement(Fixture), enabled);
+  await render(React.createElement(Fixture));
   const opener = container.querySelector("button");
   opener.focus();
   await act(async () => opener.click());
@@ -81,7 +79,7 @@ it.each([false, true])("traps drawer focus and returns it after Escape with V5 %
 it("disables language choices while saving", async () => {
   let finish;
   vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { finish = resolve; })));
-  await render(React.createElement(LanguageSwitcher), true);
+  await render(React.createElement(LanguageSwitcher));
   await act(async () => container.querySelector('button[title="Language"]').click());
   const french = [...document.querySelectorAll("button")].find((button) => button.title === "Français");
   await act(async () => french.click());
@@ -90,11 +88,11 @@ it("disables language choices while saving", async () => {
   expect(french.disabled).toBe(false);
 });
 
-it("preserves the incumbent navigation labels when V5 is off", async () => {
-  await render(React.createElement(Sidebar), false);
+it("renders the expected navigation labels", async () => {
+  await render(React.createElement(Sidebar));
   const nav = container.querySelector("nav");
   const labels = [...nav.querySelectorAll("a, button")].map((node) => node.querySelector("span:not([aria-hidden])")?.textContent).filter(Boolean);
-  expect(labels).toEqual(["Usage", "Timeline", "Quota Tracker", "Check-in", "Health", "Console Log", "Playground", "Combos", "Providers", "Endpoint", "API Keys", "Proxy Pools", "Token Saver", "Statistics", "Settings", "Headroom", "Test Savers", "MCP Gateway", "CLI Tools", "Skills", "Auto-configure", "Media Providers", "Media Routes", "Docs"]);
+  expect(labels).toEqual(["Usage", "Timeline", "Quota Tracker", "Check-in", "Health", "Console Log", "Playground", "Combos", "Providers", "Endpoint", "API Keys", "Proxy Pools", "Token Saver", "Dashboard", "Settings", "Headroom", "Test Savers", "MCP Gateway", "CLI Tools", "Skills", "Auto-configure", "Media Providers", "Media Routes", "Docs"]);
 });
 
 it("redirects the dashboard root to usage", async () => {

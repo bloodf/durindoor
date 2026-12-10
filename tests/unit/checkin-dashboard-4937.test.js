@@ -29,7 +29,6 @@ async function selectProvider(name) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  document.documentElement.dataset.ui = "legacy";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   config = disabled(); requests = []; failures = {}; deferred = null;
   results = [{ provider: "qoder", kind: "claimable", message: "Check-in status confirmed." }];
@@ -63,7 +62,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount()); host.remove();
-  delete document.documentElement.dataset.ui; vi.unstubAllGlobals();
+  vi.unstubAllGlobals();
 });
 
 it("loads inert settings using only dashboard GETs, labels controls, and filters eligible choices", async () => {

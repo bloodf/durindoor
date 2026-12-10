@@ -1,4 +1,3 @@
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { Children, Fragment, forwardRef, isValidElement, useRef, useState } from "react";
 import Select from "@/shared/ui/components/Select.jsx";
 
@@ -13,19 +12,14 @@ export function nativeOptions(children, group = "", groupDisabled = false) {
   });
 }
 
-/** V5 native-select adapter. Existing handlers keep the DOM event
- * convention and forms keep a native successful control/required constraint.
- * The original select remains unchanged when the production switch is off.
+/** Native-select adapter backed by the DS Select component. Existing handlers
+ * keep the DOM event convention and forms keep a native successful
+ * control/required constraint (`multiple` renders a native `<select>`).
  */
 export const V5NativeSelect = forwardRef(function V5NativeSelect({ children, value, defaultValue, onChange, ...props }, forwardedRef) {
-  const v5 = useUiV5();
   const [localValue, setLocalValue] = useState(defaultValue);
   const [invalid, setInvalid] = useState(false);
   const parent = useRef(null);
-  const review = globalThis.document?.documentElement.dataset.v5Review === "true";
-  if (!v5 && !review) {
-    return <select {...props} ref={forwardedRef} value={value} defaultValue={defaultValue} onChange={onChange}>{children}</select>;
-  }
   const options = nativeOptions(children);
   const selected = String(value ?? localValue ?? options.find((option) => !option.disabled)?.value ?? "");
   const { className, style, size, multiple, ...attributes } = props;

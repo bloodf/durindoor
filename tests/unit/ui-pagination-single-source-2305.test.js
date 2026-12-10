@@ -46,7 +46,6 @@ afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
   }
-  delete document.documentElement.dataset.ui;
 });
 
 it("resolves both import paths to the same component", () => {
@@ -120,29 +119,26 @@ it("keeps the legacy all-rows mode", async () => {
   expect(container.querySelectorAll('button[aria-label^="Page "]').length).toBe(1);
 });
 
-for (const v5 of [false, true]) {
-  it(`renders the same navigation from both paths with V5 ${v5}`, async () => {
-    document.documentElement.dataset.ui = v5 ? "v5" : "";
-    const legacyContainer = await render(React.createElement(LegacyPagination, {
-      currentPage: 1,
-      pageSize: 20,
-      totalItems: 45,
-      onPageChange: () => {},
-      onPageSizeChange: () => {},
-    }));
-    const dsContainer = await render(React.createElement(DsPagination, {
-      page: 1,
-      pageCount: 3,
-      total: 45,
-      rowsLabel: "",
-      onPage: () => {},
-      rowsPerPage: 20,
-      rowsPerPageOptions: [10, 20, 25, 50, 100, "all"],
-      onRowsPerPageChange: () => {},
-    }));
-    expect(legacyContainer.querySelector("nav").outerHTML).toBe(dsContainer.querySelector("nav").outerHTML);
-  });
-}
+it("renders the same navigation from both paths", async () => {
+  const legacyContainer = await render(React.createElement(LegacyPagination, {
+    currentPage: 1,
+    pageSize: 20,
+    totalItems: 45,
+    onPageChange: () => {},
+    onPageSizeChange: () => {},
+  }));
+  const dsContainer = await render(React.createElement(DsPagination, {
+    page: 1,
+    pageCount: 3,
+    total: 45,
+    rowsLabel: "",
+    onPage: () => {},
+    rowsPerPage: 20,
+    rowsPerPageOptions: [10, 20, 25, 50, 100, "all"],
+    onRowsPerPageChange: () => {},
+  }));
+  expect(legacyContainer.querySelector("nav").outerHTML).toBe(dsContainer.querySelector("nav").outerHTML);
+});
 
 it("keeps the DS API, defaults and markup unchanged", async () => {
   const container = await render(React.createElement(DsPagination, { page: 1, pageCount: 3, total: 45 }));

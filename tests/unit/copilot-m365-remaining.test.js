@@ -548,7 +548,6 @@ describe("M365 connect dialog", () => {
     };
     tokenHandler = () => jsonResponse({ token_type: "Bearer", expires_in: 4500, access_token: accessJwt(WORK, { tag: "dialog" }), refresh_token: "rt-dialog" });
 
-    vi.doMock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
     vi.doMock("@/shared/ui/components/Modal", async () => {
       const React = await import("react");
       return { default: ({ open, title, children }) => (open ? React.createElement("div", { role: "dialog", "aria-label": title }, children) : null) };
@@ -618,7 +617,7 @@ describe("M365 connect dialog", () => {
       await act(async () => root.unmount());
     } finally {
       globalThis.fetch = originalFetch;
-      for (const name of ["@/shared/ui/v5/production/uiVersion.js", "@/shared/ui/components/Modal", "@/shared/ui/components/Button", "@/shared/ui/components/Input"]) vi.doUnmock(name);
+      for (const name of ["@/shared/ui/components/Modal", "@/shared/ui/components/Button", "@/shared/ui/components/Input"]) vi.doUnmock(name);
       for (const [key, descriptor] of Object.entries(saved)) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
         else delete globalThis[key];

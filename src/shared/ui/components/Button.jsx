@@ -1,6 +1,4 @@
-import NativeButton from "../../components/ButtonRenderer.jsx";
 import { forwardRef } from "react";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import AnimateButton from "@/shared/ui/v5/motion/AnimateButton.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { inferredButtonIcon } from "@/shared/ui/v5/motion/ReviewNativeButton.jsx";
@@ -32,28 +30,8 @@ const SIZES = {
 };
 
 /**
- * Leading/trailing glyph. Always aria-hidden — the accessible name comes
- * from the button's visible text (or an aria-label passed via `...rest`).
- * Reserve one glyph advance while the font loads: fallback ligature text must
- * not widen the button and move adjacent click targets.
- * The local size overrides the legacy unlayered 24px icon rule.
- */
-function ButtonIcon({ name, spin = false }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={
-        spin
-          ? "material-symbols-outlined w-[1em] shrink-0 overflow-hidden animate-spin text-[18px]! leading-none"
-          : "material-symbols-outlined w-[1em] shrink-0 overflow-hidden text-[18px]! leading-none"
-      }
-    >
-      {name}
-    </span>
-  );
-}
-
-/**
+ * Renders AnimateButton with MotionIcon glyphs and inferred leading action icons.
+ *
  * @param {object} props
  * @param {"primary"|"secondary"|"ghost"|"danger"} [props.variant] Visual style; primary uses emerald and danger is destructive only.
  * @param {"sm"|"md"} [props.size] Both sizes keep a 44px pointer target; sm only reduces horizontal padding.
@@ -76,18 +54,9 @@ const Button = forwardRef(function Button({
   className = "",
   ...rest
 }, ref) {
-  const v5 = useUiV5();
-  if (v5) {
-    const leadingIcon = icon || inferredButtonIcon(children, { ...rest, iconTrailing, loading });
-    return <AnimateButton {...rest} ref={ref} type={type} disabled={disabled || loading} aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50 ${VARIANTS[variant] ?? VARIANTS.secondary} ${SIZES[size] ?? SIZES.md} ${className}`}>
-      {loading ? <MotionIcon name="progress_activity" /> : leadingIcon ? <MotionIcon name={leadingIcon} /> : null}
-      {children}
-      {iconTrailing ? <MotionIcon name={iconTrailing} /> : null}
-    </AnimateButton>;
-  }
+  const leadingIcon = icon || inferredButtonIcon(children, { ...rest, iconTrailing, loading });
   const classes = [
-    "inline-flex items-center justify-center gap-1.5 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50",
     VARIANTS[variant] ?? VARIANTS.secondary,
     SIZES[size] ?? SIZES.md,
     className,
@@ -96,17 +65,18 @@ const Button = forwardRef(function Button({
     .join(" ");
 
   return (
-    <NativeButton ref={ref} rest={rest} type={type} disabled={disabled || loading}
-      loading={loading} className={classes}>
-
-      {loading ? (
-        <ButtonIcon name="progress_activity" spin />
-      ) : icon ? (
-        <ButtonIcon name={icon} />
-      ) : null}
+    <AnimateButton
+      {...rest}
+      ref={ref}
+      type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={classes}
+    >
+      {loading ? <MotionIcon name="progress_activity" /> : leadingIcon ? <MotionIcon name={leadingIcon} /> : null}
       {children}
-      {iconTrailing ? <ButtonIcon name={iconTrailing} /> : null}
-    </NativeButton>
+      {iconTrailing ? <MotionIcon name={iconTrailing} /> : null}
+    </AnimateButton>
   );
 });
 

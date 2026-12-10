@@ -7,16 +7,16 @@ every path in the map below records whether the shipped app imports it.
 ## What ships and what does not
 
 **Production.** The React primitives in `components/` are rendered by the
-dashboard: 186 non-story source files outside `src/shared/ui/` import them,
+dashboard: 185 non-story source files outside `src/shared/ui/` import them,
 and the adapters in `src/shared/components/` compose the primitives and
 renderers under `components/` so the older call sites keep working.
 `tokens.css` is imported by `src/app/layout.js`, so the `--dd-*` custom
-properties ship with the app. `editorTheme.js` and
-`login/durinDoorBackdrop.js` are imported by the translator workspace and by
-the shipped login view.
+properties ship with the app. `editorTheme.js` is imported by the translator
+workspace, and `login/durinDoorBackdrop.js` is imported by
+`v5/login/gate-scene.js` for the shipped login view.
 
-`v5/` is mixed. The shipped slice is `v5/production/` — the `DURINDOOR_UI_V5`
-switch, its client hook and the token file the root layout imports — plus
+`v5/` is mixed. The shipped slice is `v5/production/` — `v5-tokens.css` imported
+by the root layout (with the former switch and client hook retired) — plus
 `v5/NativeSelect.jsx`, `v5/motion/MotionIcon.jsx`,
 `v5/login/GateScene.jsx`, `v5/providers/providers.css`,
 `v5/usage/UsageWidgetLayout.jsx` and the app-imported files under
@@ -49,8 +49,8 @@ The Theme toolbar (sun/moon, top of the canvas) flips between
 | `tokens.css` | Production | Raw `--dd-*` custom properties + Tailwind v4 `@theme inline` mapping. Imported by `src/app/layout.js`. Self-contained Tailwind root. |
 | `components/` | Production | Production React primitives, each with matching `*.stories.jsx` files. |
 | `editorTheme.js` | Production | Translator workspace theme. |
-| `login/` | Production | `durinDoorBackdrop.js`, imported by the shipped login view. |
-| `v5/production/` | Production | The `DURINDOOR_UI_V5` switch, its client hook and the V5 token file the root layout imports. |
+| `login/` | Production | `durinDoorBackdrop.js`, imported by `v5/login/gate-scene.js` for the shipped login view. |
+| `v5/production/` | Production | `v5-tokens.css`, the V5 token file the root layout imports (switch and client hook retired). |
 | `v5/` | Mixed | The shipped V5 slice, the Storybook review lane and the archived prototype. [v5/DESIGN.md](./v5/DESIGN.md) names each file and lane. |
 | `shell/` | Preview | Storybook preview shell, header and sidebar; these preview the UI and are not the shipped shell. |
 | `foundation/` | Preview | Token proof: swatches, shape/elevation, typography. |

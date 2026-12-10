@@ -1,16 +1,12 @@
 // @vitest-environment happy-dom
-import React, { act } from "react";
-import { createRoot } from "react-dom/client";
-import { renderToString } from "react-dom/server";
+import React from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss from "postcss";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Root layout side effects (proxy init, bootstrap, console capture, providers)
-// are irrelevant to the switch; stub them so the layout can be called directly.
+// are stubbed so the layout can be called directly in tests.
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/font/local", () => ({ default: () => ({ variable: "font-inter-var" }) }));
 vi.mock("@/lib/network/initOutboundProxy", () => ({}));
@@ -22,51 +18,10 @@ vi.mock("../../.storybook/provider-metadata.mjs", () => ({ createProviderMetadat
 vi.mock("@/i18n/RuntimeI18nProvider", () => ({ RuntimeI18nProvider: ({ children }) => children }));
 
 import RootLayout from "../../src/app/layout.js";
-import {
-  UI_V5_ATTRIBUTE,
-  UI_V5_DEFAULT,
-  isUiV5Enabled,
-  uiV5RootAttributes,
-  useUiV5,
-} from "../../src/shared/ui/v5/production/uiVersion.js";
 import { setupStoryLifecycle } from "../../.storybook/preview.jsx";
 
 const repo = (...parts) => resolve(__dirname, "../..", ...parts);
 const read = (...parts) => readFileSync(repo(...parts), "utf8");
-
-describe("DURINDOOR_UI_V5 resolution", () => {
-  it("is on by default and exports the attribute name", () => {
-    expect(UI_V5_DEFAULT).toBe(true);
-    expect(UI_V5_ATTRIBUTE).toBe("data-ui");
-    expect(isUiV5Enabled({})).toBe(true);
-  });
-
-  it.each(["1", "true", "on", "TRUE", " On "])("treats %j as on", (value) => {
-    expect(isUiV5Enabled({ DURINDOOR_UI_V5: value })).toBe(true);
-  });
-
-  it.each(["0", "false", "off", "OFF"])("treats %j as off", (value) => {
-    expect(isUiV5Enabled({ DURINDOOR_UI_V5: value })).toBe(false);
-  });
-
-  it.each(["", "yes", "2", "garbage", "v5"])("falls back to the default for %j", (value) => {
-    expect(isUiV5Enabled({ DURINDOOR_UI_V5: value })).toBe(UI_V5_DEFAULT);
-  });
-
-  it("reads process.env when no environment is passed", () => {
-    vi.stubEnv("DURINDOOR_UI_V5", "1");
-    expect(isUiV5Enabled()).toBe(true);
-    vi.stubEnv("DURINDOOR_UI_V5", "0");
-    expect(isUiV5Enabled()).toBe(false);
-    vi.unstubAllEnvs();
-  });
-
-  it("builds root attributes unless switched off", () => {
-    expect(uiV5RootAttributes({ DURINDOOR_UI_V5: "on" })).toEqual({ "data-ui": "v5" });
-    expect(uiV5RootAttributes({ DURINDOOR_UI_V5: "off" })).toEqual({});
-    expect(uiV5RootAttributes({})).toEqual({ "data-ui": "v5" });
-  });
-});
 
 describe("root layout", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -77,21 +32,13 @@ describe("root layout", () => {
     return tree.props;
   }
 
-  it("renders data-ui when the switch is on", async () => {
-    vi.stubEnv("DURINDOOR_UI_V5", "1");
-    expect((await htmlProps())["data-ui"]).toBe("v5");
-    vi.stubEnv("DURINDOOR_UI_V5", "on");
-    expect((await htmlProps())["data-ui"]).toBe("v5");
-  });
-
-  it("leaves the root element as before when the switch is off, and renders v5 when unset", async () => {
+  it("unconditionally renders data-ui=\"v5\" regardless of DURINDOOR_UI_V5", async () => {
     vi.stubEnv("DURINDOOR_UI_V5", "0");
-    const off = await htmlProps();
-    expect(off).not.toHaveProperty("data-ui");
-    expect(Object.keys(off).sort()).toEqual(["children", "dir", "lang", "suppressHydrationWarning"]);
-    expect(off.lang).toBe("en");
-    vi.stubEnv("DURINDOOR_UI_V5", "");
-    expect((await htmlProps())["data-ui"]).toBe("v5");
+    const withZero = await htmlProps();
+    expect(withZero["data-ui"]).toBe("v5");
+    expect(Object.keys(withZero).sort()).toEqual(["children", "data-ui", "dir", "lang", "suppressHydrationWarning"]);
+    expect(withZero.lang).toBe("en");
+
     delete process.env.DURINDOOR_UI_V5;
     const unset = await htmlProps();
     expect(unset["data-ui"]).toBe("v5");
@@ -105,56 +52,6 @@ describe("root layout", () => {
     const tokens = source.indexOf('import "@/shared/ui/v5/production/v5-tokens.css"');
     expect(globals).toBeGreaterThan(-1);
     expect(tokens).toBeGreaterThan(globals);
-  });
-});
-
-describe("useUiV5", () => {
-  let container;
-  let root;
-
-  function Probe() {
-    return React.createElement("span", { "data-testid": "probe" }, useUiV5() ? "v5" : "legacy");
-  }
-
-  beforeEach(() => {
-    document.documentElement.removeAttribute("data-ui");
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    document.documentElement.removeAttribute("data-ui");
-  });
-
-  const label = () => container.querySelector("[data-testid=probe]").textContent;
-
-  it("returns false during server rendering even when a switch is set", () => {
-    document.documentElement.dataset.ui = "v5";
-    expect(renderToString(React.createElement(Probe))).toContain("legacy");
-  });
-
-  it("is false without the attribute", async () => {
-    await act(async () => root.render(React.createElement(Probe)));
-    expect(label()).toBe("legacy");
-  });
-
-  it("is true when the root carries data-ui=v5 and ignores other values", async () => {
-    document.documentElement.dataset.ui = "v5";
-    await act(async () => root.render(React.createElement(Probe)));
-    expect(label()).toBe("v5");
-    await act(async () => document.documentElement.setAttribute("data-ui", "other"));
-    expect(label()).toBe("legacy");
-  });
-
-  it("follows the attribute at runtime in both directions", async () => {
-    await act(async () => root.render(React.createElement(Probe)));
-    await act(async () => document.documentElement.setAttribute("data-ui", "v5"));
-    expect(label()).toBe("v5");
-    await act(async () => document.documentElement.removeAttribute("data-ui"));
-    expect(label()).toBe("legacy");
   });
 });
 
@@ -213,12 +110,19 @@ describe("Storybook wiring", () => {
     expect(document.documentElement.hasAttribute("data-v5-review")).toBe(false);
   });
 
-  it("removes data-ui for non-review stories", async () => {
-    document.documentElement.dataset.ui = "v5";
-    const dispose = await setupStoryLifecycle({ globals: {}, parameters: {}, canvasElement: document.createElement("div") });
-    expect(document.documentElement.hasAttribute("data-ui")).toBe(false);
-    await dispose();
+  it("sets data-ui=\"v5\" for non-review stories without data-v5-review and restores on teardown", async () => {
+    const disposeUnset = await setupStoryLifecycle({ globals: {}, parameters: {}, canvasElement: document.createElement("div") });
     expect(document.documentElement.dataset.ui).toBe("v5");
+    expect(document.documentElement.hasAttribute("data-v5-review")).toBe(false);
+    await disposeUnset();
+    expect(document.documentElement.hasAttribute("data-ui")).toBe(false);
+
+    document.documentElement.dataset.ui = "legacy-marker";
+    const disposePrior = await setupStoryLifecycle({ globals: {}, parameters: {}, canvasElement: document.createElement("div") });
+    expect(document.documentElement.dataset.ui).toBe("v5");
+    expect(document.documentElement.hasAttribute("data-v5-review")).toBe(false);
+    await disposePrior();
+    expect(document.documentElement.dataset.ui).toBe("legacy-marker");
   });
 
   it("retains non-switch Storybook shims and @layer base icon sizing", async () => {

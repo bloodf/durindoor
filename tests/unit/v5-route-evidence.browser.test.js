@@ -95,7 +95,7 @@ async function checkStory(browser, baseURL, route, id, theme, viewport) {
   page.on("requestfailed", (request) => consoleErrors.push(`request failed ${request.url()}: ${request.failure()?.errorText}`));
   await installStoryResult(page);
   try {
-    await page.goto(`${baseURL}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story&globals=theme:${theme};ui:v5`, { waitUntil: "load" });
+    await page.goto(`${baseURL}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story&globals=theme:${theme}`, { waitUntil: "load" });
     await page.waitForFunction(() => window.__v5StoryResult !== null, null, { timeout: STORY_TIMEOUT });
     const result = await page.evaluate(() => window.__v5StoryResult);
     if (result.status !== "success") failures.push(`story did not finish: ${JSON.stringify(result).slice(0, 400)}`);

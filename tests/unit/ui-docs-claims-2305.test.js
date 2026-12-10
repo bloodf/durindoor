@@ -124,9 +124,45 @@ function collectAllImporters(modulePath) {
   return importers;
 }
 
-const shippedImporters = collectShippedImporters();
+/**
+ * Transitive shipped reachability: starts from direct external importers and
+ * follows non-story imports inside `src/shared/ui/` (e.g., LoginView.js ->
+ * v5/login/GateScene.jsx -> v5/login/gate-scene.js -> login/durinDoorBackdrop.js).
+ */
+function collectTransitiveShippedImporters(direct) {
+  const reachable = new Map([...direct.entries()].map(([module, importers]) => [module, new Set(importers)]));
+  const queue = [...reachable.keys()].filter((module) => module.startsWith("src/shared/ui/"));
+  const visited = new Set(queue);
+  while (queue.length) {
+    const current = queue.shift();
+    const file = path.join(repoRoot, current);
+    if (!existsSync(file) || isStoryFile(file)) continue;
+    for (const module of importedModules(file)) {
+      if (!reachable.has(module)) reachable.set(module, new Set());
+      reachable.get(module).add(current);
+      if (module.startsWith("src/shared/ui/") && !visited.has(module)) {
+        visited.add(module);
+        queue.push(module);
+      }
+    }
+  }
+  return reachable;
+}
 
-/** Shipped importers of a file or of every module under a directory. */
+const directShippedImporters = collectShippedImporters();
+const shippedImporters = collectTransitiveShippedImporters(directShippedImporters);
+
+/** Direct external shipped importers of a file or of every module under a directory. */
+function directShippedImportersOf(target) {
+  const importers = new Set();
+  for (const file of listFiles(target)) {
+    if (!isModuleFile(file)) continue;
+    for (const importer of directShippedImporters.get(relative(file)) ?? []) importers.add(importer);
+  }
+  return importers;
+}
+
+/** Shipped importers (direct or transitive through shared/ui) of a file or directory. */
 function shippedImportersOf(target) {
   const importers = new Set();
   for (const file of listFiles(target)) {
@@ -172,7 +208,7 @@ describe("shared/ui documentation claims (#2305)", () => {
   it("states the shipped importer count for the shared/ui primitives", () => {
     const claim = readme.match(/(\d+)\s+non-story source files outside `src\/shared\/ui\/` import them/);
     expect(claim).not.toBeNull();
-    const shipped = shippedImportersOf(path.join(uiRoot, "components"));
+    const shipped = directShippedImportersOf(path.join(uiRoot, "components"));
     expect(shipped.size).toBeGreaterThan(0);
     expect(Number(claim[1])).toBe(shipped.size);
   });

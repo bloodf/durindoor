@@ -1,5 +1,5 @@
 /* V5 forest-neutral tokens. Applied when the root element carries
-   data-ui="v5" (production switch DURINDOOR_UI_V5) or data-v5-review="true"
+   data-ui="v5" (production and dashboard demo) or data-v5-review="true"
    (Storybook review). They override --dd-* values only and add no new names.
    Import after tokens.css and globals.css. Root scoping also reaches
    body/dialog portals used by the actual components. */

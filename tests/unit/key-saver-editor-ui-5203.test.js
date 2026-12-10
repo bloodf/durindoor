@@ -16,7 +16,6 @@ vi.mock("@/store/settingsStore", () => {
 vi.mock("@/dashboardGuard", () => ({ canManageAccessConfig: async () => true, isOperatorRequest: async () => true }));
 vi.mock("@/shared/utils/machineId", () => ({ getConsistentMachineId: async () => "private-test" }));
 vi.mock("next/server", () => ({ NextResponse: { json: (body, init = {}) => new Response(JSON.stringify(body), { status: init.status || 200 }) } }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => true }));
 vi.mock("@/lib/localDb", () => ({
   getApiKeys: async () => structuredClone(state.rows),
   getAllApiKeyUsageTotals: async () => [],
@@ -57,6 +56,7 @@ const override = () => checkbox("Use custom token savers for this key");
 
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   state.rows = []; state.writes = []; state.fail = false;
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
     const method = options.method || "GET";
@@ -76,7 +76,7 @@ beforeEach(async () => {
   root = createRoot(container);
 });
 afterEach(async () => {
-  await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals();
+  await act(async () => root.unmount()); container.remove(); document.documentElement.removeAttribute("data-ui"); vi.unstubAllGlobals();
 });
 async function render() { await act(async () => root.render(React.createElement(KeysPageClient))); }
 async function create(name) {

@@ -10,7 +10,6 @@ vi.mock("@/store/settingsStore", () => {
   store.getState = () => ({ fetchSettings: async () => ({ requireApiKey: true }) });
   return { default: store };
 });
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => true }));
 
 const FIXED = "Failed to save model access rules.";
 const INCOMPLETE = "The saved key response was incomplete. Retry.";
@@ -43,6 +42,7 @@ const clickSave = () => act(async () => { fireEvent.click(button("Save")); });
 
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   vi.stubGlobal("fetch", vi.fn());
   onSave = vi.fn();
   onClose = vi.fn();
@@ -54,6 +54,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  document.documentElement.removeAttribute("data-ui");
   vi.unstubAllGlobals();
 });
 

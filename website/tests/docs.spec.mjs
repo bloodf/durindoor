@@ -301,7 +301,9 @@ test("axe serious/critical are zero; phone view has no horizontal scroll", async
 test("homepage opens its gate and embeds the production dashboard", async ({
   page,
 }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  // Parent readiness: wait for hydrated homepage state without scrolling away
+  // from the top; demo frame readiness happens after the gate checks below.
+  await readyHome(page);
   const hero = page.locator("#top");
   await expect(hero).not.toContainText("localhost");
   await expect(hero).toContainText("OpenAI and Anthropic");

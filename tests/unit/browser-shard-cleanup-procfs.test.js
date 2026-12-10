@@ -152,17 +152,65 @@ describe("identity classification", () => {
     proc.fault(43, { stat: "EACCES" });
     proc.fault(44, { status: "EACCES" });
     expect(classify(proc, 40)).toMatchObject({ verdict: "uncertain", reason: "stat malformed" });
-    expect(classify(proc, 41)).toMatchObject({ verdict: "uncertain", reason: "status malformed" });
-    expect(classify(proc, 42)).toMatchObject({ verdict: "uncertain", reason: "status malformed" });
     expect(classify(proc, 43)).toMatchObject({ verdict: "uncertain", reason: "stat EACCES" });
-    // With status unreadable, /proc/<pid>'s owner is the task's euid, or root
-    // for a non-dumpable task: only a third uid proves the process foreign.
-    const dirUid = fs.statSync(path.join(proc.root, "44")).uid;
-    expect(classify(proc, 44).verdict).toBe(dirUid === euid || dirUid === 0 ? "uncertain" : "foreign");
+
+    // When status is malformed or unreadable, readProcessIdentity falls back to
+    // lstatSync(dir).uid (the host user). A process carrying this shard's token
+    // must remain uncertain regardless of host uid.
+    const read41 = readProcessIdentity(41, proc.root, { readFile: proc.readFile });
+    const read42 = readProcessIdentity(42, proc.root, { readFile: proc.readFile });
     const read44 = readProcessIdentity(44, proc.root, { readFile: proc.readFile });
-    expect(classifyProcess({ ...read44, dirUid: 1001, environ: ["PATH=/usr/bin"] }, owner, euid).verdict).toBe("foreign");
-    // ...unless this shard's token is visible: then it stays uncertain.
-    expect(classifyProcess({ ...read44, dirUid: 1001 }, owner, euid)).toMatchObject({ verdict: "uncertain", tokenSeen: true });
+    expect(read41).toMatchObject({ kind: "read", uids: null, statusError: "malformed" });
+    expect(read42).toMatchObject({ kind: "read", uids: null, statusError: "malformed" });
+    expect(read44).toMatchObject({ kind: "read", uids: null, statusError: "EACCES" });
+    expect(classify(proc, 41)).toMatchObject({ verdict: "uncertain", tokenSeen: true });
+    expect(classify(proc, 42)).toMatchObject({ verdict: "uncertain", tokenSeen: true });
+    expect(classify(proc, 44)).toMatchObject({ verdict: "uncertain", tokenSeen: true });
+
+    // Deterministic dirUid matrix for malformed status (host-uid independent).
+    for (const read of [read41, read42]) {
+      for (const dirUid of [euid, 0, null]) {
+        expect(classifyProcess({ ...read, dirUid }, owner, euid)).toMatchObject({
+          verdict: "uncertain",
+          tokenSeen: true,
+          reason: "status malformed",
+        });
+      }
+      for (const dirUid of [501, 1001]) {
+        expect(classifyProcess({ ...read, dirUid }, owner, euid)).toMatchObject({
+          verdict: "uncertain",
+          tokenSeen: true,
+          reason: "carries this shard's token under another uid",
+        });
+      }
+    }
+
+    // With status unreadable (EACCES), /proc/<pid>'s owner is the task's euid,
+    // or root for a non-dumpable task: only another uid without the token proves
+    // the process foreign. A visible shard token always stays uncertain.
+    for (const dirUid of [euid, 0, null]) {
+      expect(classifyProcess({ ...read44, dirUid }, owner, euid)).toMatchObject({
+        verdict: "uncertain",
+        tokenSeen: true,
+        reason: "status EACCES",
+      });
+      expect(classifyProcess({ ...read44, dirUid, environ: ["PATH=/usr/bin"] }, owner, euid)).toMatchObject({
+        verdict: "uncertain",
+        tokenSeen: false,
+        reason: "status EACCES",
+      });
+    }
+    for (const dirUid of [501, 1001]) {
+      expect(classifyProcess({ ...read44, dirUid }, owner, euid)).toMatchObject({
+        verdict: "uncertain",
+        tokenSeen: true,
+        reason: "carries this shard's token under another uid",
+      });
+      expect(classifyProcess({ ...read44, dirUid, environ: ["PATH=/usr/bin"] }, owner, euid)).toMatchObject({
+        verdict: "foreign",
+        reason: "another uid",
+      });
+    }
   });
 
   it("classifies other uids as foreign even when their environ is protected", () => {

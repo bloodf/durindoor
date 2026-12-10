@@ -10,12 +10,17 @@
 // about the behaviour these cases assert, so readiness is stated as the state
 // each case needs.
 //
-// Two contracts live here, and they are not the same thing:
+// Shared helpers and contracts:
 //
-//   * Parent readiness - readyHome(): the home document is parsed, styled and
-//     hydrated. The evidence is a real interaction: the Language picker is a
-//     client component, so its listbox can only exist after React has hydrated
-//     the page and handled a click.
+//   * Hydration probe - waitForHomeHydration(): the home document is parsed,
+//     styled and hydrated. The evidence is a real interaction: the Language
+//     picker is a client component, so its listbox can only exist after React
+//     has hydrated the page and handled a click. Dismissing the picker with
+//     Escape leaves the menu closed and window.scrollY at 0.
+//
+//   * Parent navigation / reload - readyHome() and reloadHome(): navigate to "/"
+//     or reload with waitUntil: "domcontentloaded" and wait for
+//     waitForHomeHydration().
 //
 //   * Frame readiness - readyHomeDemo(): the live demo iframe holds a real
 //     mock dashboard rather than an empty frame. The evidence is the demo's
@@ -26,13 +31,12 @@
 import { expect } from "@playwright/test";
 
 /**
- * The parent home page is ready when a real client interaction answers.
+ * Waits until the home page has hydrated by probing a real client interaction.
  *
- * The picker is opened and closed again, so the page is left in the state the
- * navigation found it in.
+ * The picker is opened and closed again, leaving the page closed and at the
+ * same scroll offset.
  */
-export async function readyHome(page) {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+export async function waitForHomeHydration(page) {
   const button = page.getByRole("button", { name: "Language", exact: true });
   const listbox = page.getByRole("listbox", { name: "Language" });
   // A click that lands before React has hydrated the page is simply lost, so
@@ -44,6 +48,23 @@ export async function readyHome(page) {
     await expect(listbox).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await page.keyboard.press("Escape");
+  await expect(listbox).toHaveCount(0);
+}
+
+/**
+ * Navigates to the public home page and waits for client hydration.
+ */
+export async function readyHome(page) {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForHomeHydration(page);
+}
+
+/**
+ * Reloads the current home page and waits for client hydration.
+ */
+export async function reloadHome(page) {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForHomeHydration(page);
 }
 
 /**

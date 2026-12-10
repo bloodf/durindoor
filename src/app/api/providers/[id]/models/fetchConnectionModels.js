@@ -104,6 +104,11 @@ async function fetchCompatibleModels(connection, headersFor, proxyOptions) {
 }
 
 async function fetchRegistryFetcherModels(connection, fetcher, proxyOptions) {
+  // Mirror canDiscoverModels: non-noAuth registry modelsFetcher providers
+  // require a non-empty API key before any outbound discovery request.
+  if (AI_PROVIDERS[connection.provider]?.noAuth !== true && (!isString(connection.apiKey) || !connection.apiKey.trim())) {
+    return { error: "No valid token found", status: 401 };
+  }
   // Same auth scheme and pinned headers (X-API-Key, User-Agent, ...) the
   // connection test uses, so discovery cannot fail where validation passes.
   const headers = buildProviderProbeHeaders(PROVIDERS[connection.provider] || {}, connection.apiKey);

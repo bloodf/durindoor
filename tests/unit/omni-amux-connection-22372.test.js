@@ -10,6 +10,7 @@ import {
 import { buildRegistryProviderProbe, probeRegistryProvider } from "../../src/lib/providerProbe.js";
 import { probeConnectionHealth } from "../../src/lib/providerHealthProbe.js";
 import { fetchConnectionModels } from "../../src/app/api/providers/[id]/models/fetchConnectionModels.js";
+import { canDiscoverModels } from "../../src/lib/providerRouteHandlers.js";
 import { ROLE } from "../../open-sse/translator/schema/index.js";
 
 const CHAT_URL = "https://gateway.amux.ai/v1/chat/completions";
@@ -232,5 +233,30 @@ describe("Amux AI connection (#22372)", () => {
       providerSpecificData: { oauthProxy: { mode: "direct" } },
     });
     expect(result).toEqual({ error: "Failed to fetch models: 503", status: 503 });
+  });
+
+  it.each([undefined, "", "   "])(
+    "refuses keyless model discovery with 401 and zero outbound requests (apiKey=%j)",
+    async (apiKey) => {
+      const network = vi.fn(() => {
+        throw new Error("unexpected outbound fetch");
+      });
+      restore = __setOriginalFetchForTesting(network);
+      const result = await fetchConnectionModels({
+        id: "amux-keyless",
+        provider: "amux",
+        ...(apiKey !== undefined ? { apiKey } : null),
+        providerSpecificData: { oauthProxy: { mode: "direct" } },
+      });
+      expect(result).toEqual({ error: "No valid token found", status: 401 });
+      expect(network).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires a non-empty apiKey in canDiscoverModels for amux", () => {
+    expect(canDiscoverModels({ provider: "amux" })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "" })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "   " })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "synthetic-amux-key" })).toBe(true);
   });
 });

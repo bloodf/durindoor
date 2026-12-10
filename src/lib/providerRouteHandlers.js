@@ -196,7 +196,7 @@ export function canDiscoverModels(connection) {
     // when `apiKey` exists; without one, upstream 401 surfaces in the
     // browser console. `noAuth` providers can skip auth.
     if (AI_PROVIDERS[provider]?.noAuth === true) return true;
-    return Boolean(connection.apiKey);
+    return isString(connection.apiKey) && connection.apiKey.trim().length > 0;
   }
 
   if (isFunction(config.customResolver)) {

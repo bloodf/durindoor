@@ -63,7 +63,7 @@ async function render() {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  document.documentElement.removeAttribute("data-ui");
+  document.documentElement.dataset.ui = "v5";
   onStatusChange = vi.fn();
   host = document.createElement("div");
   document.body.append(host);
@@ -72,6 +72,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  document.documentElement.removeAttribute("data-ui");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -144,6 +145,11 @@ describe("lifecycle mutations", () => {
     const fetchMock = stubFetch({ reads: [jsonReply(initial), jsonReply(initial)], writes: [accepted] });
     await render();
     await click(label);
+    if (label === "Trust Cert") {
+      const confirm = [...document.body.querySelectorAll("dialog button")].find((node) => node.textContent.includes("Trust Cert"));
+      await act(async () => { confirm.click(); });
+      await flush();
+    }
     expect(mutations(fetchMock)).toEqual([[URL_PATH, { method, headers: JSON_HEADERS, body: JSON.stringify(body) }]]);
     expect(accepted.json).not.toHaveBeenCalled();
     expect(onStatusChange).toHaveBeenCalledTimes(2);

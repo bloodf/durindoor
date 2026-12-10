@@ -13,7 +13,6 @@ vi.mock("next/navigation", () => ({
   notFound: () => "page-not-found",
 }));
 vi.mock("next/link", () => ({ default: ({ children }) => children }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
 vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, onClick }) => React.createElement("button", { type: "button", onClick }, children) }));
 vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
 vi.mock("@/shared/ui/components/ConfirmDialog.jsx", () => ({

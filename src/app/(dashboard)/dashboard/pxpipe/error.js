@@ -2,29 +2,13 @@
 
 import { useEffect } from "react";
 import PropTypes from "prop-types";
-import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 
 export default function PxpipeError({ error, reset }) {
-  const v5 = useUiV5();
   useEffect(() => {
     console.error("PXPIPE page error:", error);
   }, [error]);
-
-  if (!v5) {
-    return (
-      <section className="m-4 overflow-hidden rounded-dd-lg border border-dd-border bg-dd-surface sm:m-6">
-        <EmptyState
-          icon="warning"
-          title="PXPIPE dashboard could not load"
-          message="Refresh this view to retry loading compression activity."
-          action={{ label: "Try again", icon: "refresh", onClick: reset }}
-        />
-      </section>
-    );
-  }
 
   return (
     <section

@@ -108,16 +108,26 @@ async function unmount() {
   await act(async () => root.unmount());
 }
 
+/** Click an action, confirming the trust dialog when needed. */
+async function triggerAction(label) {
+  await click(label);
+  if (label === "Trust Cert") {
+    const confirm = [...document.body.querySelectorAll("dialog button")].find((node) => node.textContent.includes("Trust Cert"));
+    await act(async () => { confirm.click(); });
+    await flush();
+  }
+}
+
 /** Click an action that needs a sudo password and confirm it. */
 async function confirmWithPassword(label) {
-  await click(label);
+  await triggerAction(label);
   await setValue(passwordInput(), SECRET);
   await click("Confirm");
 }
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  document.documentElement.removeAttribute("data-ui");
+  document.documentElement.dataset.ui = "v5";
   onStatusChange = vi.fn();
   consoleSpies = ["log", "info", "warn", "error", "debug"].map((name) => vi.spyOn(console, name));
   host = document.createElement("div");
@@ -147,7 +157,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     const accepted = make();
     const fetchMock = stubFetch({ reads: [jsonReply(spec.initial), jsonReply(spec.initial)], writes: [accepted] });
     await render();
-    await click(spec.label);
+    await triggerAction(spec.label);
     expect(verb).toHaveBeenCalledTimes(1);
     expect(mutations(fetchMock)).toStrictEqual([requestFor(spec)]);
     expect(accepted.json).not.toHaveBeenCalled();
@@ -160,7 +170,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     const accepted = pendingBodyReply(200);
     const fetchMock = stubFetch({ reads: [jsonReply(spec.initial), jsonReply(spec.initial)], writes: [accepted.response] });
     await render();
-    await click(spec.label);
+    await triggerAction(spec.label);
     expect(accepted.json).not.toHaveBeenCalled();
     expect(readCount(fetchMock)).toBe(2);
     expect(button(spec.label).disabled).toBe(false);
@@ -173,7 +183,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     await confirmWithPassword(spec.label);
     expect(mutations(fetchMock)).toStrictEqual([requestFor(spec, SECRET)]);
     expect(passwordInput()?.closest("dialog")?.open ?? false).toBe(false);
-    await click(spec.label);
+    await triggerAction(spec.label);
     expect(passwordInput().value).toBe("");
   });
 
@@ -188,7 +198,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     const rejected = make();
     const fetchMock = stubFetch({ reads: [jsonReply(spec.initial)], writes: [rejected] });
     await render();
-    await click(spec.label);
+    await triggerAction(spec.label);
     expect(host.textContent).toContain(message);
     expect(rejected.json).toHaveBeenCalledTimes(1);
     expect(readCount(fetchMock)).toBe(1);
@@ -200,7 +210,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     const rejected = pendingBodyReply(500);
     const fetchMock = stubFetch({ reads: [jsonReply(spec.initial)], writes: [rejected.response] });
     await render();
-    await click(spec.label);
+    await triggerAction(spec.label);
     expect(rejected.json).toHaveBeenCalledTimes(1);
     expect(button(spec.label).disabled).toBe(true);
     await act(async () => { button(spec.label).click(); });
@@ -215,7 +225,7 @@ describe.each(ACTIONS)("$method $action", (spec) => {
     const rejected = pendingBodyReply(500);
     stubFetch({ reads: [jsonReply(spec.initial)], writes: [rejected.response] });
     await render();
-    await click(spec.label);
+    await triggerAction(spec.label);
     await act(async () => { rejected.body.reject(new DOMException("body aborted", "AbortError")); });
     await flush();
     expect(host.textContent).toContain(`Failed to ${spec.action} MITM server`);
@@ -335,8 +345,7 @@ describe("ordering", () => {
     expect(onStatusChange).toHaveBeenLastCalledWith(RUNNING);
   });
 
-  it("keeps the V5 trust confirmation ahead of the PATCH", async () => {
-    document.documentElement.setAttribute("data-ui", "v5");
+  it("keeps the trust confirmation ahead of the PATCH", async () => {
     const spec = ACTIONS[0];
     const fetchMock = stubFetch({ reads: [jsonReply(STOPPED), jsonReply(STOPPED)], writes: [jsonReply({ success: true })] });
     await render();

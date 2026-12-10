@@ -23,23 +23,22 @@ const settle = async () => { await act(async () => { await flush(); }); };
 const button = (name) => [...document.querySelectorAll("button")].find((el) => el.textContent.includes(name) || el.getAttribute("aria-label") === name);
 const click = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); await flush(); }); };
 const render = async (element) => { await act(async () => { root.render(element); await flush(); }); };
-const setV5 = (on) => { if (on) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui; };
 const requests = () => fetch.mock.calls.map(([url, options]) => [options?.method || "GET", url, options?.body]);
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => root.unmount()); host.remove(); setV5(false);
+  await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
 const profileSettings = { fallbackStrategy: "fill-first", comboStrategy: "fallback", requireLogin: false, hasPassword: false, authMode: "password" };
 
 describe("profile (S19)", () => {
-  it.each([false, true])("sends the same settings PATCH, V5 %s", async (v5) => {
-    setV5(v5);
+  it("sends the expected settings PATCH", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options) => (options?.method === "PATCH" ? ok({}) : ok(profileSettings))));
     await render(React.createElement(ProfilePage));
     await settle();
@@ -50,8 +49,7 @@ describe("profile (S19)", () => {
     expect(write).toEqual(["PATCH", "/api/settings", JSON.stringify({ requireLogin: true })]);
   });
 
-  it("shows loading then unavailable with Retry in V5 and retries the same read", async () => {
-    setV5(true);
+  it("shows loading then unavailable with Retry and retries the same read", async () => {
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(async () => (failing ? fail(503, { error: "Settings offline" }) : ok(profileSettings))));
     await render(React.createElement(ProfilePage));
@@ -66,7 +64,6 @@ describe("profile (S19)", () => {
   });
 
   it("keeps the one-time-code label and autocomplete on the MFA verification input", async () => {
-    setV5(true);
     vi.stubGlobal("fetch", vi.fn(async (url) => (String(url).includes("setup") ? ok({ secret: "ABC", qrCodeDataUri: "data:image/png;base64,AA==" }) : ok({ enabled: false }))));
     await render(React.createElement(MfaCard, { enabled: false, onChanged() {} }));
     await settle();
@@ -87,8 +84,7 @@ describe("profile (S19)", () => {
 const engine = { activeEngine: "sqlite", databasePgVersion: 16, snapshots: [], startupEnv: { effective: {}, sources: {} } };
 
 describe("database settings (S19)", () => {
-  it.each([false, true])("re-reads status after the cutover write with the same sequence, V5 %s", async (v5) => {
-    setV5(v5);
+  it("re-reads status after the cutover write", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
       if (url === "/api/settings/database/cutover") return ok({ ok: true });
       if (url === "/api/settings/database/engine") return ok(engine);
@@ -109,8 +105,7 @@ describe("database settings (S19)", () => {
     expect(sent.headers).toEqual({ "content-type": "application/json", "x-9r-password": "secret" });
   });
 
-  it("explains the cutover in the danger-toned dialog in V5", async () => {
-    setV5(true);
+  it("explains the cutover in the danger-toned dialog", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok(engine)));
     await render(React.createElement(DatabaseSettingsPage, { initialPassword: "secret" }));
     await settle();
@@ -120,8 +115,7 @@ describe("database settings (S19)", () => {
     expect([...dialog.querySelectorAll("button")].find((el) => el.textContent.trim() === "Cut over").className).toContain("bg-dd-danger-action");
   });
 
-  it("shows status unavailable with Retry in V5", async () => {
-    setV5(true);
+  it("shows status unavailable with Retry", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => fail(503)));
     await render(React.createElement(DatabaseSettingsPage, { initialPassword: "secret" }));
     await settle();
@@ -133,18 +127,16 @@ describe("database settings (S19)", () => {
 describe("pricing settings (S19)", () => {
   const pricing = { openai: { "gpt-4o": { input: 2.5, output: 10 } } };
 
-  it.each([false, true])("reads /api/pricing once and renders the same summary, V5 %s", async (v5) => {
-    setV5(v5);
+  it("reads /api/pricing once and renders the summary", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok(pricing)));
     await render(React.createElement(PricingSettingsPage));
     await settle();
     expect(requests()).toEqual([["GET", "/api/pricing", undefined]]);
     expect(document.body.textContent).toContain("OPENAI");
-    expect(!!document.querySelector('[role="region"][aria-label="Pricing table"]')).toBe(v5);
+    expect(document.querySelector('[role="region"][aria-label="Pricing table"]')).toBeTruthy();
   });
 
   it("renders the empty guidance", async () => {
-    setV5(true);
     vi.stubGlobal("fetch", vi.fn(async () => ok({})));
     await render(React.createElement(PricingSettingsPage));
     await settle();
@@ -152,8 +144,7 @@ describe("pricing settings (S19)", () => {
     expect(document.body.textContent).toContain("Add pricing rates to enable cost tracking.");
   });
 
-  it("shows a load failure with Retry in V5 only", async () => {
-    setV5(true);
+  it("shows a load failure with Retry", async () => {
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(async () => (failing ? fail() : ok(pricing))));
     await render(React.createElement(PricingSettingsPage));
@@ -164,15 +155,6 @@ describe("pricing settings (S19)", () => {
     await settle();
     expect(document.body.textContent).toContain("OPENAI");
     expect(requests().map(([, url]) => url)).toEqual(["/api/pricing", "/api/pricing"]);
-  });
-
-  it("keeps the legacy empty state on failure when V5 is off", async () => {
-    setV5(false);
-    vi.stubGlobal("fetch", vi.fn(async () => fail()));
-    await render(React.createElement(PricingSettingsPage));
-    await settle();
-    expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(document.body.textContent).toContain("No pricing data available");
   });
 });
 
@@ -190,17 +172,13 @@ describe("quota (S19)", () => {
     return ok({});
   });
 
-  it("exposes loading as a status in V5 only", async () => {
-    for (const v5 of [false, true]) {
-      setV5(v5);
-      await render(React.createElement(QuotaLoading));
-      expect(!!document.querySelector('[role="status"][aria-label="Loading quota"]')).toBe(v5);
-      expect(document.querySelectorAll(".animate-pulse")).toHaveLength(2);
-    }
+  it("exposes loading as a status", async () => {
+    await render(React.createElement(QuotaLoading));
+    expect(document.querySelector('[role="status"][aria-label="Loading quota"]')).toBeTruthy();
+    expect(document.querySelectorAll(".animate-pulse")).toHaveLength(2);
   });
 
-  it.each([false, true])("reads the same quota endpoints and keeps account rows reachable, V5 %s", async (v5) => {
-    setV5(v5);
+  it("reads the quota endpoints and keeps account rows reachable", async () => {
     vi.stubGlobal("fetch", route());
     await render(React.createElement(QuotaPage));
     await settle(); await settle();
@@ -211,8 +189,7 @@ describe("quota (S19)", () => {
     expect(document.querySelector('section[aria-label*="a2@example.com"]')).toBeTruthy();
   });
 
-  it("shows a per-account failure with Retry and keeps the other account in V5", async () => {
-    setV5(true);
+  it("shows a per-account failure with Retry and keeps the other account", async () => {
     let failing = true;
     vi.stubGlobal("fetch", route(() => (failing ? fail(503, { error: "Quota service unavailable" }) : ok(quotaBody))));
     await render(React.createElement(QuotaPage));
@@ -229,14 +206,5 @@ describe("quota (S19)", () => {
     expect(document.querySelector('section[aria-label*="a1@example.com"] [role="alert"]')).toBeNull();
     expect(document.querySelector('section[aria-label*="a2@example.com"]')).toBeTruthy();
     expect(requests().filter(([, url]) => String(url).startsWith("/api/usage/a1")).length).toBe(2);
-  });
-
-  it("offers no Retry quota button when V5 is off", async () => {
-    setV5(false);
-    vi.stubGlobal("fetch", route(() => fail(503, { error: "Quota service unavailable" })));
-    await render(React.createElement(QuotaPage));
-    await settle(); await settle();
-    expect(button("Retry quota")).toBeUndefined();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Quota service unavailable");
   });
 });

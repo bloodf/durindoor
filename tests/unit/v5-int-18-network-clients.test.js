@@ -29,6 +29,7 @@ const setValue = async (node, value) => act(async () => {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   useNotificationStore.getState().clearAll();
   host = document.createElement("div");
   document.body.append(host);
@@ -42,9 +43,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(Component, props, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5";
-  else document.documentElement.removeAttribute("data-ui");
+async function render(Component, props) {
   await act(async () => { root.render(React.createElement(Component, props)); await flush(); await flush(); });
 }
 
@@ -56,7 +55,7 @@ describe("proxy pools", () => {
       if (options.method === "POST") return json({ error: "Proxy endpoint rejected" }, false);
       return json({ proxyPools: [pool] });
     }));
-    await render(ProxyPoolsPage, {}, true);
+    await render(ProxyPoolsPage, {});
     expect(host.querySelector('[role="region"][aria-label="Proxy pools"]')).toBeTruthy();
     expect(host.textContent).toContain("Office relay");
     await act(async () => { button("Add proxy pool").click(); await flush(); });
@@ -81,7 +80,7 @@ describe("proxy pools", () => {
       if (options.method === "DELETE") return json({ error: "Cannot delete right now" }, false);
       return json({ proxyPools: [pool] });
     }));
-    await render(ProxyPoolsPage, {}, false);
+    await render(ProxyPoolsPage, {});
     await act(async () => { host.querySelector('[aria-label="Delete Office relay"]').click(); await flush(); });
     const confirm = [...document.body.querySelectorAll("button")].find((node) => node.textContent.includes("Delete proxy pool"));
     await act(async () => { confirm.click(); confirm.click(); await flush(); });
@@ -95,7 +94,7 @@ describe("proxy pools", () => {
       if (failed) throw new Error("Connection interrupted");
       return json({ proxyPools: [pool] });
     }));
-    await render(ProxyPoolsPage, {}, true);
+    await render(ProxyPoolsPage, {});
     expect(host.querySelector('[role="alert"]').textContent).toMatch(/could not be loaded/i);
     failed = false;
     await act(async () => { button("Retry").click(); await flush(); await flush(); });
@@ -103,38 +102,34 @@ describe("proxy pools", () => {
   });
 });
 
-describe.each([false, true])("network client request parity V5=%s", (v5) => {
-  it("sends the same certificate trust request", async () => {
+describe("network client request contracts", () => {
+  it("confirms and sends the certificate trust request", async () => {
     const calls = [];
     vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
       calls.push([url, options.method || "GET", options.body ?? undefined]);
       if ((options.method || "GET") === "GET") return json({ running: false, certExists: true, certTrusted: false, dnsStatus: {}, hasCachedPassword: true, needsSudoPassword: false, isWin: false });
       return json({ running: false, certExists: true, certTrusted: true });
     }));
-    await render(MitmServerCard, { apiKeys: [], cloudEnabled: false }, v5);
+    await render(MitmServerCard, { apiKeys: [], cloudEnabled: false });
     await act(async () => { button("Trust Cert").click(); await flush(); });
-    if (v5) {
-      const dialog = document.body.querySelector("dialog");
-      expect(dialog.contains(document.activeElement)).toBe(true);
-      const confirm = [...dialog.querySelectorAll("button")].find((node) => node.textContent.includes("Trust Cert"));
-      await act(async () => { confirm.click(); await flush(); });
-    }
+    const dialog = document.body.querySelector("dialog");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    const confirm = [...dialog.querySelectorAll("button")].find((node) => node.textContent.includes("Trust Cert"));
+    await act(async () => { confirm.click(); await flush(); });
     const trust = calls.filter(([, method]) => method === "PATCH");
     expect(trust).toEqual([["/api/cli-tools/antigravity-mitm", "PATCH", JSON.stringify({ action: "trust-cert", sudoPassword: "" })]]);
   });
 
-  it("posts the same auto-configure body and keeps the preview after a failure", async () => {
+  it("posts the auto-configure body and keeps the preview after a failure", async () => {
     const calls = [];
     vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
       calls.push([url, options.method || "GET", options.body]);
       return json({ error: "Configuration service unavailable" }, false);
     }));
-    await render(AutoConfigureClient, { status: statusPreview }, v5);
-    if (v5) {
-      const announced = host.querySelector('[role="status"]');
-      expect(announced.textContent).toContain("$ npm install firecrawl");
-      expect(announced.compareDocumentPosition(button("Run auto-configure")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    await render(AutoConfigureClient, { status: statusPreview });
+    const announced = host.querySelector('[role="status"]');
+    expect(announced.textContent).toContain("$ npm install firecrawl");
+    expect(announced.compareDocumentPosition(button("Run auto-configure")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { button("Run auto-configure").click(); button("Run auto-configure").click(); await flush(); });
     expect(calls.filter(([, method]) => method === "POST")).toEqual([["/api/settings/auto-configure", "POST", JSON.stringify({ dryRun: false })]]);
     expect(host.textContent).toContain("$ npm install firecrawl");
@@ -149,8 +144,7 @@ it("retries the CLI catalog fetch and keeps catalog links reachable", async () =
     if (calls === 1) return json({ error: "upstream" }, false);
     return json({ claude: { installed: true, has9Router: true } });
   }));
-  document.documentElement.dataset.ui = "v5";
-  await render(CLIToolsPageClient, { machineId: "machine" }, true);
+  await render(CLIToolsPageClient, { machineId: "machine" });
   const alert = host.querySelector('[role="alert"]');
   expect(alert.textContent).toMatch(/could not load tool statuses/i);
   await act(async () => { button("Retry").click(); await flush(); await flush(); });
@@ -160,7 +154,7 @@ it("retries the CLI catalog fetch and keeps catalog links reachable", async () =
   for (const link of links) expect(link.tabIndex).toBeGreaterThanOrEqual(0);
 });
 
-it("applies the same CLI config body and labels endpoint, model, and key controls", async () => {
+it("applies the CLI config body and labels endpoint, model, and key controls", async () => {
   const pathOf = (url) => String(url).replace(/^https?:\/\/[^/]+/, "");
   const respond = async (url, options = {}) => {
     const path = pathOf(url);
@@ -174,27 +168,22 @@ it("applies the same CLI config body and labels endpoint, model, and key control
     return json({});
   };
   const settle = async () => act(async () => { await flush(); await flush(); await flush(); });
-  const capture = async (v5) => {
-    const calls = [];
-    vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => { calls.push([pathOf(url), options.method || "GET", options.body]); return respond(url, options); }));
-    await render(ToolDetailClient, { toolId: "claude", machineId: "machine" }, v5);
-    await settle();
-    const apply = button("Apply");
-    expect(apply.disabled).toBe(false);
-    await act(async () => { apply.click(); await flush(); });
-    const post = calls.find(([, method]) => method === "POST");
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    return post;
-  };
-  vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => respond(url, options)));
-  await render(ToolDetailClient, { toolId: "claude", machineId: "machine" }, true);
+  const calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => { calls.push([pathOf(url), options.method || "GET", options.body]); return respond(url, options); }));
+  await render(ToolDetailClient, { toolId: "claude", machineId: "machine" });
   await settle();
   expect(host.querySelector('[aria-label="Endpoint"]')).toBeTruthy();
   expect(host.querySelector('[aria-label="API key preset"]')).toBeTruthy();
   expect(host.querySelector('[aria-label="Context window"]')).toBeTruthy();
   expect([...host.querySelectorAll("input")].some((node) => (node.getAttribute("aria-label") || "").endsWith("model"))).toBe(true);
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  expect(await capture(true)).toEqual(await capture(false));
+  const apply = button("Apply");
+  expect(apply.disabled).toBe(false);
+  await act(async () => { apply.click(); await flush(); });
+  const post = calls.find(([, method]) => method === "POST");
+  expect(post?.[0]).toBe("/api/cli-tools/claude-settings");
+  expect(post?.[1]).toBe("POST");
+  expect(JSON.parse(post?.[2] || "{}")).toEqual({
+    env: expect.objectContaining({ ANTHROPIC_AUTH_TOKEN: "sk_durindoor" }),
+    maxContextTokens: "",
+  });
 });

@@ -24343,7 +24343,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js#AddApiKeyModal",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js",
       "symbol": "AddApiKeyModal",
-      "sourceSha256": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+      "sourceSha256": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -24367,7 +24367,7 @@
             "api-key"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24390,7 +24390,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24412,7 +24412,7 @@
             "bulk add success"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24434,7 +24434,7 @@
             "retained-final-error"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -24830,7 +24830,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js#ChatgptWebCookieSteps",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js",
       "symbol": "ChatgptWebCookieSteps",
-      "sourceSha256": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+      "sourceSha256": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -24851,7 +24851,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "eec6efe64f45f8848ccc99936d13eefa5ca71acc99d86cadaaaeb42e35992f90",
+            "src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js": "02bfc8428cb5ed3ebd8acf81b446ee2e2103565f0fcfce6ef2aa7b31bbe0b715",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -50482,7 +50482,7 @@
       "id": "src/shared/components/EditConnectionModal.js#EditConnectionModal",
       "sourcePath": "src/shared/components/EditConnectionModal.js",
       "symbol": "EditConnectionModal",
-      "sourceSha256": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+      "sourceSha256": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -50512,7 +50512,7 @@
             "validation"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "ApiKeyOpenAI opens the actual API-key form and invokes Check; no OAuth-email expectation.",
@@ -50526,7 +50526,7 @@
             "oauth-account"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "OAuthAccount shows its configured generic account identity and no API-key input.",
@@ -50540,7 +50540,7 @@
             "azure-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "AzurePanel displays its actual provider-specific configuration.",
@@ -50554,7 +50554,7 @@
             "search-engine-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "GooglePsePanel displays its own configuration and edits the engine ID.",
@@ -50568,7 +50568,7 @@
             "fingerprint-control"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "CodexFingerprintPanel opens and closes the actual OAuth fingerprint selector.",
@@ -50582,7 +50582,7 @@
             "cloudflare-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "CloudflareAccountIdPanel renders its own provider panel.",
@@ -50596,7 +50596,7 @@
             "snowflake-settings"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "SnowflakeAccountIdPanel renders its own provider panel.",
@@ -50611,7 +50611,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "OpenAIResponsesStore toggles the actual store switch and leaves it checked.",
@@ -50626,7 +50626,7 @@
             "controls"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "RegionPickerXiaomi renders the actual Region combobox, not account email.",
@@ -50640,7 +50640,7 @@
             "test-error"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "TestFailureBadge invokes a failed production connection test and shows the Failed outcome.",
@@ -50655,7 +50655,7 @@
             "absence"
           ],
           "sourceHashes": {
-            "src/shared/components/EditConnectionModal.js": "c5f446f12c17d978d546eecfda0cc0d9c952e59796c088c72aeec2443650bda7",
+            "src/shared/components/EditConnectionModal.js": "f416ae747f130fece5ca0a6fab0545bea9146a60dd8442a7004358d0be7c4f71",
             "src/shared/components/EditConnectionModal.stories.jsx": "0c9a259a0772d54b048267325f4b52e8645da4fc6ffab90b8bd7a1c6e55fbf42"
           },
           "proposedSourceEvidence": "Closed sets isOpen=false and play asserts no Edit Connection dialog.",
@@ -121826,7 +121826,7 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "3de33a6b6c99ca4c39f9f2c1f1cbf9eeb2fb6e3cbfc07ba347788672f1bdc613",
-    "sourceCensusSha256": "414055ba9f9b471eb919c5ba165d10768d7fb5a7f8bd2c82ef5354a2098b4277",
+    "sourceCensusSha256": "c501c5e17a69c64dde1ddd16ec8a315301cc0d781bad08970633ab3f6eef386e",
     "pendingRows": 512,
     "retainedApprovedRows": 172,
     "pendingReferences": 1533,

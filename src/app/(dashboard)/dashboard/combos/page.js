@@ -22,7 +22,6 @@ import ConnectionGroupsPanel from "./ConnectionGroupsPanel.jsx";
 import ComboAllowListEditor from "./ComboAllowListEditor.jsx";
 import ComboUsageReport from "./components/ComboUsageReport";
 import ComboFormModal from "./components/ComboFormModal.jsx";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import "@/shared/ui/v5/combos/combos.css";
 import { createSettingsQueue } from "../providers/workflowRequests.js";
 import ComboCard from "./ComboCard.jsx";
@@ -30,7 +29,6 @@ import ComboCard from "./ComboCard.jsx";
 const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "status") && Object.hasOwn(error, "body");
 
 export default function CombosPage() {
-  const v5 = useUiV5();
   const settingsError = useSettingsStore((state) => state.error);
   const [strategyQueue] = useState(() => createSettingsQueue({}, async (updated) => {
     const saved = await useSettingsStore.getState().patchSettings({ comboStrategies: updated });
@@ -177,7 +175,7 @@ export default function CombosPage() {
       if (groupsRes.ok) setGroups(groupsData.groups || []);
       setGlobalComboStrategy(settingsData.comboStrategy || "fallback");
       // A read overlapping a strategy write may contain the pre-write map.
-      if (!v5 || (!writesInFlight && !strategyWrites.current && version === strategyVersion.current)) {
+      if (!writesInFlight && !strategyWrites.current && version === strategyVersion.current) {
         setComboStrategies(settingsData.comboStrategies || {});
         strategyQueue.replace(settingsData.comboStrategies || {});
       }
@@ -227,23 +225,17 @@ export default function CombosPage() {
     for (const name of names) updated[name] = null;
     return updated;
   };
-  // V5 serializes strategy edits against the last accepted settings map so
+  // Serialize strategy edits against the last accepted settings map so
   // edits to separate rows cannot overwrite each other while a request is pending.
   const persistComboStrategies = async (change) => {
-    if (v5) {
+    strategyVersion.current += 1;
+    strategyWrites.current += 1;
+    try {
+      return await strategyQueue.update(change);
+    } finally {
+      strategyWrites.current -= 1;
       strategyVersion.current += 1;
-      strategyWrites.current += 1;
-      try {
-        return await strategyQueue.update(change);
-      } finally {
-        strategyWrites.current -= 1;
-        strategyVersion.current += 1;
-      }
     }
-    const updated = change(comboStrategies);
-    const saved = await useSettingsStore.getState().patchSettings({ comboStrategies: updated });
-    if (!saved) throw new Error(useSettingsStore.getState().error || "Failed to save combo strategy");
-    setComboStrategies(updated);
   };
   const handleDelete = async (id) => {
     let pending = false;
@@ -277,7 +269,6 @@ export default function CombosPage() {
     if (selectedCombos.length === 0) return;
     const count = selectedCombos.length;
     let remaining = selectedCombos;
-    let strategies = comboStrategies;
     const deletedNames = new Set();
     let pending = false;
     setConfirmState({
@@ -301,18 +292,11 @@ export default function CombosPage() {
           const ids = succeeded.map((combo) => combo.id);
           remaining = remaining.filter((combo) => !ids.includes(combo.id));
           succeeded.forEach((combo) => deletedNames.add(combo.name));
-          strategies = pruneStrategiesForNames(succeeded.map((combo) => combo.name), strategies);
           setCombos((prev) => prev.filter((combo) => !ids.includes(combo.id)));
           setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
           if (ids.length > 0 || remaining.length === 0) {
             // Keep cleanup retryable until the settings boundary accepts it.
-            if (v5) {
-              await persistComboStrategies((current) => pruneStrategiesForNames([...deletedNames], current));
-            } else {
-              const saved = await useSettingsStore.getState().patchSettings({ comboStrategies: strategies });
-              if (!saved) throw new Error(useSettingsStore.getState().error || "Failed to update combo strategies");
-              setComboStrategies(strategies);
-            }
+            await persistComboStrategies((current) => pruneStrategiesForNames([...deletedNames], current));
           }
           if (remaining.length > 0) {
             const failed = remaining.length;
@@ -371,15 +355,15 @@ export default function CombosPage() {
     );
   }
   return (
-    <div className={`${v5 ? "v5-combos-page " : ""}flex min-w-0 flex-col gap-6 px-1 sm:px-0`}>
+    <div className="v5-combos-page flex min-w-0 flex-col gap-6 px-1 sm:px-0">
       {settingsError && <p role="alert" className="text-dd-danger">{settingsError}</p>}
       <PageHeader
-        className={v5 ? "v5-combo-page-heading" : undefined}
+        className="v5-combo-page-heading"
         icon="layers"
         title={translate("Combos")}
         subtitle={translate("Group models under one name, then pick a strategy per combo.")}
         actions={
-          <div className={`flex w-full flex-col gap-2 sm:w-auto sm:items-stretch${v5 ? " sm:me-0.5" : ""}`}>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-stretch sm:me-0.5">
             <Button
               variant="primary"
               icon="add"
@@ -507,7 +491,6 @@ export default function CombosPage() {
                 <ComboCard
                   key={combo.id}
                   combo={combo}
-                  v5={v5}
                   getCaps={getCaps}
                   comboByName={comboByName}
                   activeProviders={activeProviders}
@@ -526,10 +509,7 @@ export default function CombosPage() {
                       allowedConnectionIds={combo.allowedConnectionIds || []}
                       connections={providerConnections}
                       groups={groups}
-                      onChange={async (allowedConnectionIds) => {
-                        const result = await handleUpdate(combo.id, { allowedConnectionIds });
-                        if (v5) return result;
-                      }}
+                      onChange={(allowedConnectionIds) => handleUpdate(combo.id, { allowedConnectionIds })}
                     />
                   }
                 />

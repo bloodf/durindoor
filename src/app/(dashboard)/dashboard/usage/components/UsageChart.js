@@ -15,7 +15,6 @@ import { Card } from "@/shared/ui/components/Card.jsx";
 import { chartTooltipContentStyle, chartTooltipLabelStyle, chartTooltipItemStyle } from "@/shared/components/chartTooltip";
 import { formatCompactToken } from "@/shared/utils/formatCompact";
 import { createLatestRequestGuard } from "@/shared/utils/requestFreshness";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { get } from "@/shared/utils/api.js";
 import Button from "@/shared/ui/components/Button.jsx";
 
@@ -36,42 +35,26 @@ export default function UsageChart({ period = "7d", refreshKey = 0 }) {
   const [error, setError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [requestGuard] = useState(createLatestRequestGuard);
-  const uiV5 = useUiV5();
 
   const fetchData = useCallback(async (signal, requestToken) => {
     setLoading(true);
-    if (uiV5) setError(false);
+    setError(false);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const url = `/api/usage/chart?period=${encodeURIComponent(period)}&tz=${encodeURIComponent(tz)}`;
-      // Both UIs read strictly, without added headers; HTTP failures are decided
+      // Read strictly, without added headers; HTTP failures are decided
       // by status alone, leaving the error body unread.
-      const options = { signal, defaultHeaders: false, strictJson: true, skipErrorBody: true };
-      if (!uiV5) {
-        try {
-          // Legacy does not validate the shape, so parseEmptyJson makes empty
-          // 204/205 bodies throw (and get logged) rather than store a null.
-          const json = await get(url, { ...options, parseEmptyJson: true });
-          if (!signal.aborted && requestToken.isCurrent()) setData(json);
-        } catch (e) {
-          // Legacy ignores HTTP failures; only the helper's errors carry a status.
-          if (e?.status === undefined) throw e;
-        }
-        return;
-      }
-      // V5 validates the array instead, including the helper's null for 204/205.
-      const json = await get(url, options);
+      const json = await get(url, { signal, defaultHeaders: false, strictJson: true, skipErrorBody: true });
       if (!Array.isArray(json)) throw new Error("Usage chart response must be an array");
       if (!signal.aborted && requestToken.isCurrent()) setData(json);
     } catch (e) {
       if (e?.name !== "AbortError" && !signal.aborted && requestToken.isCurrent()) {
-        if (uiV5) setError(true);
-        else console.error("Failed to fetch chart data:", e);
+        setError(true);
       }
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [period, refreshKey, retryNonce, uiV5]);
+  }, [period, refreshKey, retryNonce]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,11 +80,11 @@ export default function UsageChart({ period = "7d", refreshKey = 0 }) {
           Cost
         </span>
       </div>
-      {uiV5 && error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 p-3 text-dd-danger"><div><p>Unable to load usage chart.</p>{data.length > 0 ? <p className="text-dd-muted">Showing the last loaded chart data.</p> : null}</div><Button variant="secondary" size="sm" onClick={() => setRetryNonce((value) => value + 1)}>Retry chart</Button></div> : null}
-      {uiV5 && loading && data.length > 0 ? <p role="status" className="text-dd-muted">Updating usage chart…</p> : null}
-      {loading && (!uiV5 || data.length === 0) ? (
+      {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 p-3 text-dd-danger"><div><p>Unable to load usage chart.</p>{data.length > 0 ? <p className="text-dd-muted">Showing the last loaded chart data.</p> : null}</div><Button variant="secondary" size="sm" onClick={() => setRetryNonce((value) => value + 1)}>Retry chart</Button></div> : null}
+      {loading && data.length > 0 ? <p role="status" className="text-dd-muted">Updating usage chart…</p> : null}
+      {loading && data.length === 0 ? (
         <div className="flex h-48 items-center justify-center text-[13px] text-dd-muted">Loading…</div>
-      ) : uiV5 && error && data.length === 0 ? null : !hasData ? (
+      ) : error && data.length === 0 ? null : !hasData ? (
         <div className="flex h-48 items-center justify-center text-[13px] text-dd-muted">No data for this period</div>
       ) : (
         <>

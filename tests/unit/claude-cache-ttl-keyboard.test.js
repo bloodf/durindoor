@@ -34,6 +34,7 @@ function route(url, init = {}) {
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   streams = []; writes = []; patchBehavior = () => json({ success: true });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   fetchMock = vi.fn(async (url, init) => route(String(url), init));
@@ -45,14 +46,13 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
-async function render(view, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
+async function render(view) {
   await act(async () => root.render(React.createElement(TokenSaverRoute, { view })));
   await act(async () => {});
 }
 describe("Claude cache lifetime control", () => {
   it("keeps inheritance untouched while exposing a keyboard stop and saving arrow choices", async () => {
-    await render("settings", true);
+    await render("settings");
     const group = host.querySelector('[role="radiogroup"][aria-label="Claude prompt cache lifetime"]');
     const options = [...group.querySelectorAll('[role="radio"]')];
     const state = () => options.map((item) => [item.textContent.trim(), item.getAttribute("aria-checked"), item.tabIndex, item.disabled]);
@@ -81,7 +81,7 @@ describe("Claude cache lifetime control", () => {
   it.each([" ", "Enter"])("models button activation from the inherited keyboard stop with %j", async (key) => {
     let finish;
     patchBehavior = () => new Promise((resolve) => { finish = resolve; });
-    await render("settings", true);
+    await render("settings");
     const group = () => host.querySelector('[role="radiogroup"][aria-label="Claude prompt cache lifetime"]');
     const options = () => [...group().querySelectorAll('[role="radio"]')];
     const button = options()[1];

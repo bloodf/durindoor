@@ -14,7 +14,7 @@ const json = (body, status, statusText) => reply(JSON.stringify(body), status, s
 const cache = () => JSON.parse(window.localStorage.getItem(QUOTA_CACHE_KEY) || "{}");
 const rows = { quotas: { session: { used: 3, total: 10, resetAt: null } }, plan: "pro" };
 
-function Harness({ uiV5 }) { hook = useQuotaData(uiV5); return null; }
+function Harness() { hook = useQuotaData(); return null; }
 async function load(response, options, provider = "github") {
   if (response) fetchMock.mockResolvedValueOnce(response);
   await act(async () => { await hook.fetchQuota("c1", provider, options); });
@@ -26,7 +26,7 @@ beforeEach(async () => {
   fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
   container = document.createElement("div"); document.body.append(container);
   root = createRoot(container);
-  await act(async () => { root.render(React.createElement(Harness, { uiV5: false })); });
+  await act(async () => { root.render(React.createElement(Harness)); });
 });
 afterEach(async () => {
   await act(() => root.unmount()); container.remove();
@@ -117,10 +117,11 @@ describe("useQuotaData transport", () => {
     ["204", () => reply(null, 204)],
     ["205", () => reply(null, 205)],
   ])("rejects the %s response with the original parse error", async (_label, response) => {
+    const expected = await response().json().then(() => null, (error) => error);
+    expect(expected?.name).toBe("SyntaxError");
     await load(response());
-    const [, error] = console.error.mock.calls[0];
-    expect(error.name).toBe("SyntaxError");
-    expect(hook.errors.c1).toBe(error.message);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(hook.errors.c1).toBe(expected.message);
     expect(hook.quotaData.c1).toBeUndefined();
     expect(cache()).toEqual({});
     expect(hook.loading.c1).toBe(false);
@@ -132,17 +133,16 @@ describe("useQuotaData transport", () => {
     expect(hook.quotaData.c1).toBeUndefined();
   });
 
-  it("preserves network failure messages, the default label and the v5 log suppression", async () => {
+  it("preserves network failure messages, the default label and log suppression", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to connect"));
     await load();
     expect(hook.errors.c1).toBe("Failed to connect");
-    expect(console.error).toHaveBeenCalledOnce();
+    expect(console.error).not.toHaveBeenCalled();
 
-    await act(async () => { root.render(React.createElement(Harness, { uiV5: true })); });
     fetchMock.mockRejectedValueOnce(new Error(""));
     await load();
     expect(hook.errors.c1).toBe("Failed to fetch quota");
-    expect(console.error).toHaveBeenCalledOnce();
+    expect(console.error).not.toHaveBeenCalled();
     expect(hook.loading.c1).toBe(false);
   });
 });

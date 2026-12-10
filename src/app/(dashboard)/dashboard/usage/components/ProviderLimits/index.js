@@ -44,7 +44,6 @@ import {
 import { EditConnectionModal } from "@/shared/components";
 import { USAGE_SUPPORTED_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { getClaudeWeeklyWindowNames, withClaudeWeeklyPlaceholders } from "./claudeQuotaRows";
 import { formatClaudeResetClears, formatCreditDate } from "./connectionDisplay";
 import ProviderGroupCard from "./ProviderGroupCard";
@@ -58,7 +57,6 @@ import { useAutoPing } from "./useAutoPing";
 import { REFRESH_INTERVAL_S, useAutoRefresh } from "./useAutoRefresh";
 
 export default function ProviderLimits() {
-  const uiV5 = useUiV5();
   const {
     initialFilterState,
     hasHydratedSavedState,
@@ -209,7 +207,7 @@ export default function ProviderLimits() {
     setLastUpdated,
     fetchQuota,
     refreshProvider
-  } = useQuotaData(uiV5);
+  } = useQuotaData();
 
 
   const {
@@ -578,7 +576,6 @@ export default function ProviderLimits() {
           toggleAutoPing={toggleAutoPing}
           toggleMergedView={toggleMergedView}
           togglingId={togglingId}
-          uiV5={uiV5}
         />
         ) : connectionsError ? null : <div className="md:col-span-2"><Card><EmptyState icon={emptyState.icon} title={emptyState.title} message={emptyState.description} /></Card></div>}
       </div>

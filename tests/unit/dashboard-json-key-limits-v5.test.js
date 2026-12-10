@@ -6,9 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ApiKeyLimitsCard from "../../src/app/(dashboard)/dashboard/keys/components/ApiKeyLimitsCard.js";
 import { KEY_USAGE_POLL_MS } from "../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js";
 
-const mode = vi.hoisted(() => ({ v5: true }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => mode.v5 }));
-
 const KEYS = "/api/keys";
 const USAGE = "/api/keys/usage";
 const REFRESH_ERROR = "Unable to refresh API key limits. Showing the last loaded data.";
@@ -71,7 +68,7 @@ const shows = (name, used) => {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  mode.v5 = true;
+  document.documentElement.dataset.ui = "v5";
   // Only the poll interval is faked; response bodies and flushes use real timers.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   fetchMock = vi.fn();
@@ -84,6 +81,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  delete document.documentElement.dataset.ui;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -181,52 +179,6 @@ describe.each(reads)("while the other read is pending, a failed %s read", (_read
     await mount();
     expect(loading()).toBeNull();
     expect(alertText()).toBe(LOAD_ERROR);
-  });
-});
-
-describe("legacy UI", () => {
-  beforeEach(() => { mode.v5 = false; });
-
-  it("applies whichever read succeeded after an HTTP failure, without reading the error body", async () => {
-    serve(keys("Primary"), usage(19));
-    await mount();
-    let replies = serve(() => respond("not json", 500), usage(55));
-    await poll();
-    shows("Primary", 55);
-    expect(replies[0].json).not.toHaveBeenCalled();
-    replies = serve(keys("Renamed"), () => respond("not json", 401));
-    await poll();
-    shows("Renamed", 55);
-    expect(replies[1].json).not.toHaveBeenCalled();
-    expect(alertText()).toBeNull();
-  });
-
-  it.each(cases.filter(([, label]) => label !== "an HTTP error with a JSON body"))(
-    "applies neither read when the %s read gets %s",
-    async (_read, _label, url, fail) => {
-      serve(keys("Primary"), usage(19));
-      await mount();
-      if (url === KEYS) serve(fail, usage(77));
-      else serve(keys("Renamed"), fail);
-      await poll();
-      expect(host.textContent).not.toContain("Renamed");
-      expect(alertText()).toBeNull();
-      shows("Primary", 19);
-    },
-  );
-
-  it("lets a network error win over the other read's HTTP failure", async () => {
-    serve(keys("Primary"), usage(19));
-    await mount();
-    serve(() => respond("{}", 500), offline);
-    await poll();
-    shows("Primary", 19);
-  });
-
-  it("renders nothing when the first load fails", async () => {
-    serve(offline, offline);
-    await mount();
-    expect(host.innerHTML).toBe("");
   });
 });
 

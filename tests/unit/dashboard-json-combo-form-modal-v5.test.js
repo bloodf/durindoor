@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/shared/components/ModelSelectModal", () => ({ default: () => null }));
 vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
 
 import ComboFormModal, { STALE_STEP_LABEL } from "../../src/shared/components/ComboFormModal.js";
 
@@ -48,6 +47,7 @@ let root, host, staleReplies, restoreReplies, fetchMock;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   staleReplies = [];
   restoreReplies = [];
   fetchMock = vi.fn(async (url) => {
@@ -67,6 +67,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals();
 });
 

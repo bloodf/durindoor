@@ -13,7 +13,7 @@ import { parseQuotaData, setQuotaCache, withCachedQuotaFallback } from "./utils"
  * - 404 is skipped silently, 401 becomes a cached notice, and any other status is
  *   reported as `HTTP <status>: <body.error or statusText>`.
  */
-export function useQuotaData(uiV5) {
+export function useQuotaData() {
   const [quotaData, setQuotaData] = useState({});
   const [loading, setLoading] = useState({});
   const [errors, setErrors] = useState({});
@@ -97,10 +97,6 @@ export function useQuotaData(uiV5) {
       }));
       setQuotaCache(connectionId, quotaEntry);
     } catch (error) {
-      if (!uiV5) console.error(
-        `[ProviderLimits] Error fetching quota for ${provider} (${connectionId}):`,
-        error
-      );
       setErrors((prev) => ({
         ...prev,
         [connectionId]: error.message || "Failed to fetch quota"
@@ -108,7 +104,7 @@ export function useQuotaData(uiV5) {
     } finally {
       setLoading((prev) => ({ ...prev, [connectionId]: false }));
     }
-  }, [uiV5]);
+  }, []);
 
   // Manual refresh bypasses the provider's valid in-process quota cache.
   const refreshProvider = useCallback(

@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import { formatNumber, formatUsd, meterBarClass } from "@/app/(dashboard)/dashboard/endpoint/components/ApiKeyLimits";
 import { KEY_USAGE_POLL_MS } from "@/app/(dashboard)/dashboard/endpoint/endpointConstants";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import api from "@/shared/utils/api.js";
 
@@ -94,7 +93,6 @@ export default function ApiKeyLimitsCard({ revision = 0 }) {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const uiV5 = useUiV5();
 
   useEffect(() => {
     let cancelled = false;
@@ -107,12 +105,12 @@ export default function ApiKeyLimitsCard({ revision = 0 }) {
         // A JSON null body throws here instead of becoming an empty result.
         const keysData = keysRead.error ? null : keysRead.body.keys || [];
         const usageData = usageRead.error ? null : usageRead.body.usage || {};
-        if (uiV5 && (keysRead.error || usageRead.error)) throw new Error("Unable to load API key limits");
+        if (keysRead.error || usageRead.error) throw new Error("Unable to load API key limits");
         if (cancelled) return;
         if (keysData) setKeys(keysData);
         if (usageData) setUsage(usageData);
-        if (uiV5) setLoadError(false);
-      } catch { if (uiV5 && !cancelled) setLoadError(true); /* keep the last data; the card is best-effort */ }
+        setLoadError(false);
+      } catch { if (!cancelled) setLoadError(true); /* keep the last data; the card is best-effort */ }
       finally { if (!cancelled) setIsLoading(false); }
     };
     load();
@@ -121,11 +119,11 @@ export default function ApiKeyLimitsCard({ revision = 0 }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [retryNonce, uiV5, revision]);
+  }, [retryNonce, revision]);
 
   if (!keys || keys.length === 0) {
-    if (uiV5 && isLoading) return <Card padding={false}><CardContent role="status" className="text-sm text-dd-muted">Loading API key limits…</CardContent></Card>;
-    if (!uiV5 || !loadError) return null;
+    if (isLoading) return <Card padding={false}><CardContent role="status" className="text-sm text-dd-muted">Loading API key limits…</CardContent></Card>;
+    if (!loadError) return null;
     return <Card padding={false}><CardContent className="flex items-center justify-between gap-3"><p role="alert" className="text-sm text-dd-danger">Unable to load API key limits.</p><Button variant="secondary" size="sm" onClick={() => setRetryNonce((value) => value + 1)}>Retry limits</Button></CardContent></Card>;
   }
 
@@ -141,7 +139,7 @@ export default function ApiKeyLimitsCard({ revision = 0 }) {
         subtitle="Current usage against each key's limits. Daily limits reset at the server's midnight, monthly ones on the 1st."
       />
       <CardContent className="flex flex-col gap-4">
-        {uiV5 && loadError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 p-3 text-sm text-dd-danger"><span>Unable to refresh API key limits. Showing the last loaded data.</span><Button variant="secondary" size="sm" onClick={() => setRetryNonce((value) => value + 1)}>Retry limits</Button></div> : null}
+        {loadError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 p-3 text-sm text-dd-danger"><span>Unable to refresh API key limits. Showing the last loaded data.</span><Button variant="secondary" size="sm" onClick={() => setRetryNonce((value) => value + 1)}>Retry limits</Button></div> : null}
         {withRows.map(({ key, rows }) => (
           <div key={key.id} className="min-w-0">
             <div className="flex items-center gap-2 pb-1.5">

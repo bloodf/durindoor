@@ -15,6 +15,7 @@ const ok = (body) => ({ ok: true, json: async () => body });
 const chartUrl = () => `/api/usage/chart?period=7d&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("fetch", vi.fn(async () => ok([{ label: "Today", tokens: 12, cost: 0.1 }])));
 });
@@ -22,22 +23,20 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
-async function render(enabled) {
-  if (enabled) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
+async function render() {
   await act(async () => root.render(React.createElement(UsageChart, { period: "7d" })));
   await act(async () => {});
 }
 
-describe.each([false, true])("usage reports, V5 %s", (enabled) => {
+describe("usage reports", () => {
   it("retains the chart request contract", async () => {
-    await render(enabled);
+    await render();
     expect(fetch).toHaveBeenCalledWith(chartUrl(), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(document.body.textContent).toContain("Today");
   });
 });
 
-it("shows chart failure feedback and retries the identical URL in V5", async () => {
-  document.documentElement.dataset.ui = "v5";
+it("shows chart failure feedback and retries the identical URL", async () => {
   fetch.mockRejectedValueOnce(new Error("offline"));
   await act(async () => root.render(React.createElement(UsageChart, { period: "7d" })));
   await act(async () => {});
@@ -49,7 +48,6 @@ it("shows chart failure feedback and retries the identical URL in V5", async () 
 });
 
 it("retains key-limit data, exposes a focusable table region, and retries the same reads", async () => {
-  document.documentElement.dataset.ui = "v5";
   let failed = true;
   fetch.mockImplementation(async (url) => {
     if (failed) return { ok: false, json: async () => ({}) };

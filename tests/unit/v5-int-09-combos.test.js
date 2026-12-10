@@ -22,11 +22,10 @@ function mockFetch({ reject = false, empty = false } = {}) {
     return ok();
   });
 }
-beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; document.documentElement.dataset.ui = "v5"; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui; vi.unstubAllGlobals(); });
 
-describe.each([false, true])("combos V5 %s", (v5) => {
-  beforeEach(() => { if (v5) document.documentElement.dataset.ui = "v5"; });
+describe("combos", () => {
   it("sends the same strategy PATCH", async () => {
     vi.stubGlobal("fetch", mockFetch()); await render();
     await click(host.querySelector('[aria-label="Strategy for primary"]'));
@@ -51,8 +50,7 @@ describe.each([false, true])("combos V5 %s", (v5) => {
   });
 });
 
-describe("V5 retained drafts", () => {
-  beforeEach(() => { document.documentElement.dataset.ui = "v5"; });
+describe("retained drafts", () => {
   it("does not write a blank timeout and sends seconds as milliseconds", async () => {
     vi.stubGlobal("fetch", mockFetch()); await render();
     const input = host.querySelector('[aria-label="Timeout for primary"]');
@@ -73,9 +71,8 @@ describe("V5 retained drafts", () => {
   });
 });
 
-describe("V5 strategy queue", () => {
+describe("strategy queue", () => {
   it("ignores a settings read that overlaps a strategy save", async () => {
-    document.documentElement.dataset.ui = "v5";
     let releaseWrite, releaseRead;
     let settingsReads = 0;
     const writes = [];
@@ -110,7 +107,6 @@ describe("V5 strategy queue", () => {
     expect(writes[1]).toEqual({ comboStrategies: { primary: { timeoutMs: 12000 }, secondary: { timeoutMs: 7000 } } });
   });
   it("preserves a second row's edit while the first save is pending", async () => {
-    document.documentElement.dataset.ui = "v5";
     let release;
     const writes = [];
     const fallback = mockFetch();
@@ -137,7 +133,6 @@ describe("V5 strategy queue", () => {
 });
 
 it("keeps member controls accessible and invalid weights editable", async () => {
-  document.documentElement.dataset.ui = "v5";
   vi.stubGlobal("fetch", mockFetch()); await render();
   await click(host.querySelector('button[aria-label="Edit"]'));
   const dialog = document.querySelector('dialog[open]');

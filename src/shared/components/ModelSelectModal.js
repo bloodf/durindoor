@@ -5,15 +5,12 @@ import api from "@/shared/utils/api";
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import CapabilityIcons from "@/shared/ui/v5/combos/CapabilityIcons.jsx";
 import "@/shared/ui/v5/combos/combos.css";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
-import { Chip } from "@/shared/ui/components/Chip.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
-import CapacityBadges from "./CapacityBadges";
 import { passthroughAliasModels } from "../utils/passthroughAliasModels.js";
 import { getCircularComboNames } from "../utils/circularCombos.js";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
@@ -88,7 +85,7 @@ async function readJson(url, httpLabel, options) {
   }
 }
 
-/** V5 presents the same catalog and selection callbacks as rows; empty-search feedback remains announced. */
+/** Presents the catalog and selection callbacks as rows; empty-search feedback remains announced. */
 export default function ModelSelectModal({
   isOpen,
   onClose,
@@ -125,7 +122,6 @@ export default function ModelSelectModal({
     [activeProviders]
   );
   const orcaCatalog = useOrcaRouterCatalog(isOpen, orcaConnectionIds, orcaCapability, null);
-  const v5 = useUiV5();
   const [providerFilter, setProviderFilter] = useState("all");
   const [discoveryPending, setDiscoveryPending] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -820,13 +816,13 @@ export default function ModelSelectModal({
         setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": [] }));
       }}
       title={title}
-      size={v5 ? "xl" : "md"}
-      surfaceClassName={v5 ? "v5-model-picker" : undefined}
+      size="xl"
+      surfaceClassName="v5-model-picker"
       className="p-0!"
       footer={null}
     >
       <div className="flex flex-col gap-4 px-1">
-        {v5 && catalogError ? <p role="alert">{catalogError}</p> : null}
+        {catalogError ? <p role="alert">{catalogError}</p> : null}
         <div role="status" className="flex items-center gap-2 rounded-dd-lg border border-dd-accent/30 bg-dd-accent-soft px-3 py-2 text-xs text-dd-text">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-dd-accent">info</span>
           <span>Click to add, click again to remove. Changes are saved automatically.</span>
@@ -864,7 +860,6 @@ export default function ModelSelectModal({
           placeholder="Search..."
           aria-label="Search models"
         />
-        {v5 ? <>
           <label>Filter provider <select aria-label="Filter provider" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}><option value="all">All providers</option><option value="combos">Nested combos</option>{Object.entries(groupedModels).map(([id, group]) => <option key={id} value={id}>{group.name}</option>)}</select></label>
           <div className={`v5-model-picker-layout ${closeOnSelect ? "v5-model-picker-single" : ""}`}>
             <div className="v5-model-picker-catalog" role="region" aria-label="Available model catalog" tabIndex={0}>
@@ -881,25 +876,6 @@ export default function ModelSelectModal({
             </div>
             {!closeOnSelect ? <aside className="v5-model-picker-selection" aria-label="Selected models"><h3>Selected <span>{addedModelValues.length}</span></h3>{addedModelValues.length === 0 ? <p>Select models from the catalog.</p> : <ol>{addedModelValues.map((value, index) => <li key={`${value}-${index}`}><span>{index + 1}</span><code>{value}</code>{onDeselect ? <button type="button" aria-label={`Remove ${value} from selection`} onClick={() => onDeselect({ id: value, name: value, value })}>×</button> : null}</li>)}</ol>}</aside> : null}
           </div>
-        </> : <div className="max-h-[400px] space-y-3 overflow-y-auto pr-1">
-          {filteredCombos.length > 0 ? <section aria-label="Combos"><header className="sticky top-0 z-10 flex items-center gap-1.5 bg-dd-surface py-1"><span aria-hidden="true" className="material-symbols-outlined text-[14px] text-dd-accent">layers</span><span className="text-xs font-semibold text-dd-accent">Combos</span><span className="text-[10px] text-dd-muted">({filteredCombos.length})</span></header><div className="mt-2 flex flex-wrap gap-1.5">{filteredCombos.map((combo) => {
-            const isSelected = selectedModel === combo.name;
-            const isAdded = addedModelValues.includes(combo.name);
-            return <Chip key={combo.id} size="sm" className="disabled:cursor-not-allowed disabled:opacity-40" disabled={isCircularChoice(combo.name)} title={circularTitle(combo.name)} icon={isAdded ? "check" : undefined} selected={isSelected || isAdded} onClick={() => handleSelect({ id: combo.name, name: combo.name, value: combo.name })} label={<span className="inline-flex items-center gap-1.5">{combo.name}<CapacityBadges caps={getCaps(combo.name)} colorOverride="text-dd-muted" size={12} /></span>} />;
-          })}</div></section> : null}
-          {Object.entries(filteredGroups).map(([providerId, group]) => <section key={providerId} aria-label={group.name}><header className="sticky top-0 z-10 flex items-center gap-1.5 bg-dd-surface py-1"><ProviderLogo provider={providerId} size={14} className="rounded-dd" /><span className="text-xs font-semibold text-dd-accent">{group.name}</span><span className="text-[10px] text-dd-muted">({group.models.length})</span></header><div className="mt-2 flex flex-wrap gap-1.5">{group.models.map((model) => {
-            const isSelected = selectedModel === model.value;
-            const isPlaceholder = model.isPlaceholder;
-            const isAdded = addedModelValues.includes(model.value);
-            const customOverride = customModels.find((m) => m.id === model.id && (m.providerAlias === providerId || m.providerAlias === group.alias));
-            const liveCaps = Array.isArray(model.capabilities) ? null : model.capabilities;
-            const caps = { ...getCaps(model.value), ...liveCaps, ...customOverride?.capabilities };
-            return <Chip key={model.value} size="sm" icon={isAdded && !isPlaceholder ? "check" : undefined} selected={isSelected || isAdded} onClick={() => handleSelect(model)} title={isPlaceholder ? "Select to pre-fill, then edit model ID in the input" : undefined} label={isPlaceholder ? <span className="inline-flex items-center gap-1 italic text-dd-muted"><span aria-hidden="true" className="material-symbols-outlined text-[12px]">edit</span>{model.name}</span> : <span className="inline-flex items-center gap-1">{model.name}{model.isCustom ? <span className="text-xs font-normal text-dd-muted">custom</span> : null}{model.isFetched ? <span className="text-xs font-normal text-dd-muted">auto</span> : null}<CapacityBadges caps={caps} colorOverride="text-dd-muted" size={12} /></span>} />;
-          })}</div></section>)}
-          <div role="status" aria-atomic="true">
-            {visibleCatalogReady && Object.keys(filteredGroups).length === 0 && filteredCombos.length === 0 ? <EmptyState icon="search_off" title="No models found" message="Try a different search or connect a new provider." /> : null}
-          </div>
-        </div>}
       </div>
     </Modal>);
 

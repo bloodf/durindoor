@@ -111,6 +111,7 @@
 
 ## Fixes
 
+- fix(tests): make procfs status test uid-independent and remove home networkidle waits (#2941)
 - fix(stream): separate buffered tool calls when the next name arrives late (#2929)
 - fix(providers): route GigaChat through its token-exchanging executor (#2928)
 - fix(stream): preserve Antigravity completion after accounting trailers (#2927)
@@ -465,6 +466,7 @@
 
 ## Upstream ports
 
+- port(omniroute): add Amux AI connection and #22372 radar dispositions (#2942)
 - port(omniroute): add three authenticated chat provider connections (#2939)
 - port(omniroute): connect JamAI Base with project-scoped authentication (#2938)
 - port(omniroute): connect Inferbase Auto with authenticated key validation (#2937)

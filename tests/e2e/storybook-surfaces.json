@@ -40064,6 +40064,7 @@
       "approvedException": null,
       "requiredScenarioIds": [
         "production-usage-connectionspager--multi-page",
+        "production-usage-connectionspager--middle-page",
         "production-usage-connectionspager--custom-page-size-mode",
         "production-usage-connectionspager--switch-to-custom-page-size"
       ],
@@ -40072,6 +40073,19 @@
           "id": "production-usage-connectionspager--multi-page",
           "storyId": "production-usage-connectionspager--multi-page",
           "runtimeArtifactId": "production-usage-connectionspager--multi-page",
+          "axes": [
+            "source-association-pending-review"
+          ],
+          "sourceHashes": {
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ConnectionsPager.js": "03f6ede1fd39e477510178455dd86c91cb7c39c016dedc7f40de7432c7545e42",
+            "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ConnectionsPager.stories.jsx": "0f52698b82623df065459e9e7370bec9ab253b6b2b2966a7b3024cc401c3e5c5"
+          },
+          "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
+        },
+        {
+          "id": "production-usage-connectionspager--middle-page",
+          "storyId": "production-usage-connectionspager--middle-page",
+          "runtimeArtifactId": "production-usage-connectionspager--middle-page",
           "axes": [
             "source-association-pending-review"
           ],
@@ -40108,9 +40122,7 @@
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
         }
       ],
-      "unresolvedHistoricalScenarioIds": [
-        "production-usage-connectionspager--middle-page-with-gaps"
-      ],
+      "unresolvedHistoricalScenarioIds": [],
       "reviewEvidence": null,
       "sourceReviewStatus": "pending-independent-source-review",
       "runtimeStatus": "pending",
@@ -93374,17 +93386,7 @@
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null,
-      "historicalReferenceReview": {
-        "storyId": "v5-review-pages-usage-connectionspager--multi-page",
-        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-connectionspager.stories.jsx",
-        "sourceSha256": "3e8affeb49bffaab435716f57185715629eccf36b0505ecc94dda5a2b5174e16",
-        "reviewStatus": "pending",
-        "reviewedBy": null,
-        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
-        "runtimeStatus": "pending",
-        "reviewEvidence": null
-      }
+      "reviewEvidence": null
     },
     {
       "storyId": "v5-review-pages-usage-connectionspager--middle-page",
@@ -93404,17 +93406,7 @@
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null,
-      "historicalReferenceReview": {
-        "storyId": "v5-review-pages-usage-connectionspager--custom-page-size-mode",
-        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-connectionspager.stories.jsx",
-        "sourceSha256": "3e8affeb49bffaab435716f57185715629eccf36b0505ecc94dda5a2b5174e16",
-        "reviewStatus": "pending",
-        "reviewedBy": null,
-        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
-        "runtimeStatus": "pending",
-        "reviewEvidence": null
-      }
+      "reviewEvidence": null
     },
     {
       "storyId": "v5-review-pages-usage-connectionspager--switch-to-custom-page-size",
@@ -93424,17 +93416,7 @@
       "reviewedBy": null,
       "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
       "runtimeStatus": "pending",
-      "reviewEvidence": null,
-      "historicalReferenceReview": {
-        "storyId": "v5-review-pages-usage-connectionspager--switch-to-custom-page-size",
-        "sourcePath": "./src/shared/ui/v5/stories/src-app-dashboard-dashboard-usage-components-providerlimits-connectionspager.stories.jsx",
-        "sourceSha256": "3e8affeb49bffaab435716f57185715629eccf36b0505ecc94dda5a2b5174e16",
-        "reviewStatus": "pending",
-        "reviewedBy": null,
-        "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
-        "runtimeStatus": "pending",
-        "reviewEvidence": null
-      }
+      "reviewEvidence": null
     },
     {
       "storyId": "v5-review-pages-usage-glmresetcardsmodal--loading",
@@ -111589,16 +111571,6 @@
       "reviewEvidence": null
     },
     {
-      "storyId": "production-usage-connectionspager--middle-page",
-      "sourcePath": "./src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ConnectionsPager.stories.jsx",
-      "sourceSha256": "0f52698b82623df065459e9e7370bec9ab253b6b2b2966a7b3024cc401c3e5c5",
-      "reviewStatus": "pending",
-      "reviewedBy": null,
-      "reason": "Built Storybook source association only. Independent reference classification and runtime qualification are pending; this record grants no production coverage.",
-      "runtimeStatus": "pending",
-      "reviewEvidence": null
-    },
-    {
       "storyId": "production-usage-provider-limits--connection-catalog-unavailable",
       "sourcePath": "./src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ProviderLimits.stories.jsx",
       "sourceSha256": "8b92870bd1a2953448579b0268b13764dd65a6f9c956e58a01f5d56a95d63667",
@@ -122857,7 +122829,7 @@
     "sourceCensusSha256": "1153596deb260d8efd07ad2a80b0595518da666119a6c53c39a0cab856065209",
     "pendingRows": 512,
     "retainedApprovedRows": 172,
-    "pendingReferences": 1575,
+    "pendingReferences": 1574,
     "runtimeStatus": "pending"
   }
 }

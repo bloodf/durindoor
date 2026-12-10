@@ -41,7 +41,8 @@ export default {
       scenario: "default",
       pathname: "/login",
       routes: {
-        "GET /api/auth/status": { status: 200, body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "password", oidcConfigured: false } },
+        // Mirror explicit passwordAvailable, passwordLoginAllowed, and oidcAvailable booleans from src/app/api/auth/status/route.js.
+        "GET /api/auth/status": { status: 200, body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "password", passwordAvailable: true, passwordLoginAllowed: true, oidcAvailable: false, oidcConfigured: false } },
         "POST /api/auth/login": { status: 401, body: { error: "Invalid password" } },
       },
     },
@@ -95,7 +96,8 @@ const loginFixture = (loginResponse, extraRoutes = {}) => ({
   scenario: "default",
   pathname: "/login",
   routes: {
-    "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "password" } },
+    // Mirror explicit passwordAvailable, passwordLoginAllowed, and oidcAvailable booleans from src/app/api/auth/status/route.js.
+    "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "password", passwordAvailable: true, passwordLoginAllowed: true, oidcAvailable: false, oidcConfigured: false } },
     "POST /api/auth/login": loginResponse,
     ...extraRoutes,
   },
@@ -171,7 +173,7 @@ export const UnconfiguredPassword = {
   render: () => <LoginPage />,
   parameters: {
     storyFixture: loginFixture({ status: 401, body: { error: "Invalid password" } }, {
-      "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: false, authMode: "password" } },
+      "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: false, authMode: "password", passwordAvailable: true, passwordLoginAllowed: true, oidcAvailable: false, oidcConfigured: false } },
     }),
   },
   play: async ({ canvasElement }) => {
@@ -183,7 +185,7 @@ export const ConfiguredOidc = {
   render: () => <LoginPage />,
   parameters: {
     storyFixture: loginFixture({ status: 401, body: { error: "Invalid password" } }, {
-      "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "oidc", oidcConfigured: true, oidcLoginLabel: "Sign in with Example ID" } },
+      "GET /api/auth/status": { body: { authenticated: false, requireLogin: true, hasPassword: true, authMode: "oidc", passwordAvailable: false, passwordLoginAllowed: false, oidcAvailable: true, oidcConfigured: true, oidcLoginLabel: "Sign in with Example ID" } },
     }),
   },
   play: async ({ canvasElement }) => {

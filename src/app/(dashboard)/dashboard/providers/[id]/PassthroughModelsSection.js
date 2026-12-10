@@ -32,7 +32,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
     <div className={`flex items-center gap-3 p-3 rounded-lg border ${borderColor} hover:bg-dd-surface-2/50`}>
       {checkbox}
       <span
-        className={`material-symbols-outlined text-base ${iconClass}`}
+        className={`material-symbols-outlined shrink-0 text-base ${iconClass}`}
       >
         {deleteStatus === "deleting" ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
       </span>
@@ -41,9 +41,10 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
         <p className="text-sm font-medium truncate">{modelId}</p>
         <InferenceStatus status={testStatus} testing={isTesting} />
 
-        <div className="flex items-center gap-1 mt-1">
-        <code className="text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded">{fullModel}</code>
-          <div className="relative group/btn">
+        {/* Truncate the model-id chip within min-w-0 so long provider/model IDs never overlap action buttons or overflow 360px viewports. */}
+        <div className="mt-1 flex min-w-0 items-center gap-1">
+          <code className="min-w-0 truncate text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded" title={fullModel}>{fullModel}</code>
+          <div className="relative shrink-0 group/btn">
             <button
               type="button"
               aria-label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
@@ -59,7 +60,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
             </span>
           </div>
           {onTest && (
-            <div className="relative group/btn">
+            <div className="relative shrink-0 group/btn">
               <button
                 type="button"
                 aria-label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`}
@@ -84,7 +85,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
         type="button"
         aria-label={`Remove ${modelId}`}
         onClick={onDeleteAlias}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded hover:bg-dd-danger/10 text-dd-danger"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded hover:bg-dd-danger/10 text-dd-danger"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span>
       </button>
@@ -409,7 +410,7 @@ export default function PassthroughModelsSection({ providerAlias, modelAliases, 
               deleteStatus={deleteStatus[id]}
               isTesting={testingModelId === id}
               checkbox={
-                <label className="inline-flex min-h-11 min-w-11 items-center justify-center rounded">
+                <label className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded">
                   <input
                     type="checkbox"
                     aria-label={`Select ${id}`}

@@ -38,7 +38,9 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
   const [saverTouched, setSaverTouched] = useState(false);
   const savePending = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  // Keep rule-input validation errors separate from save failures so each alert renders once.
+  const [ruleError, setRuleError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const suggestionsId = useId();
 
   useEffect(() => { void useSettingsStore.getState().fetchSettings(); }, []);
@@ -47,23 +49,24 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
     const pattern = newPattern.trim();
     if (!pattern) return;
     if (patterns.some((p) => p.toLowerCase() === pattern.toLowerCase())) {
-      setError("That rule is already in the list.");
+      setRuleError("That rule is already in the list.");
       return;
     }
     if (patterns.length >= MAX_PATTERNS) {
-      setError(`You can add up to ${MAX_PATTERNS} rules.`);
+      setRuleError(`You can add up to ${MAX_PATTERNS} rules.`);
       return;
     }
     setPatterns((prev) => [...prev, pattern]);
     setNewPattern("");
-    setError("");
+    setRuleError("");
   };
 
   const handleSave = async () => {
     if (savePending.current) return;
     savePending.current = true;
     setSaving(true);
-    setError("");
+    setRuleError("");
+    setSaveError("");
     try {
       const payload = { modelAccess: { mode, patterns } };
       if (saverTouched) payload.tokenSaver = tokenSaver;
@@ -84,7 +87,7 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
       onSave(data.key);
       onClose();
     } catch (e) {
-      setError(e.message || "Failed to save model access rules.");
+      setSaveError(e.message || "Failed to save model access rules.");
     } finally {
       savePending.current = false;
       setSaving(false);
@@ -106,7 +109,7 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
       }
     >
       <div className="flex flex-col gap-4">
-        <SegmentedControl size="sm" options={ACCESS_OPTIONS} value={mode} onChange={setMode} aria-label="Model access mode" />
+        <SegmentedControl size="sm" options={ACCESS_OPTIONS} value={mode} onChange={(next) => { setMode(next); if (next === "all") setRuleError(""); }} aria-label="Model access mode" />
 
         {!requireApiKey ? (
           <SecurityWarning message="Rules only apply to requests that send this key. Turn on Require API key so requests without a key are rejected." />
@@ -150,7 +153,7 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
                   }
                 }}
                 placeholder="provider/model or provider/*"
-                error={error || undefined}
+                error={ruleError || undefined}
                 className="min-w-0 flex-1"
               />
               <Button icon="add" onClick={addPattern} disabled={!newPattern.trim()}>Add</Button>
@@ -165,7 +168,7 @@ export default function ApiKeyModelAccessModal({ apiKey, catalog = [], onClose, 
         <fieldset disabled={saving} className="min-w-0">
           <TokenSaverPolicyFields disabled={saving} value={tokenSaver} onChange={(next) => { setTokenSaver(next); setSaverTouched(true); }} />
         </fieldset>
-        {error ? <p role="alert" className="text-xs text-dd-danger">{error}</p> : null}
+        {saveError ? <p role="alert" className="text-xs text-dd-danger">{saveError}</p> : null}
       </div>
     </Modal>
   );

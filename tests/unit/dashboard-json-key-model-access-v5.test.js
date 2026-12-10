@@ -34,12 +34,10 @@ const nullBodyTypeError = (() => {
 
 let root, container, onSave, onClose;
 const button = (name) => within(document.body).getByRole("button", { name, exact: true });
-// The rule field and the form line both show the failure, so every alert must carry one message.
+// Save failures render once in the modal's bottom alert, separate from rule-input validation.
 const alertTexts = () => within(document.body).queryAllByRole("alert").map((node) => node.textContent);
 const expectAlert = (message) => {
-  const texts = alertTexts();
-  expect(texts.length).toBeGreaterThan(0);
-  for (const text of texts) expect(text).toBe(message);
+  expect(alertTexts()).toEqual([message]);
 };
 const clickSave = () => act(async () => { fireEvent.click(button("Save")); });
 

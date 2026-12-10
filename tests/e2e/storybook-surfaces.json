@@ -9713,7 +9713,7 @@
       "id": "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js#ApiKeyModelAccessModal",
       "sourcePath": "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js",
       "symbol": "ApiKeyModelAccessModal",
-      "sourceSha256": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+      "sourceSha256": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -9735,7 +9735,7 @@
             "require API key off"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "ApiKeyModelAccessModal.js:78-145",
@@ -9755,7 +9755,7 @@
             "duplicate validation"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "ApiKeyModelAccessModal.js:42-56,121-139",
@@ -9774,7 +9774,7 @@
             "empty patterns"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "ApiKeyModelAccessModal.js:99-120",
@@ -9950,7 +9950,7 @@
       "id": "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js#RuleListRegion",
       "sourcePath": "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js",
       "symbol": "RuleListRegion",
-      "sourceSha256": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+      "sourceSha256": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -9972,7 +9972,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -9985,7 +9985,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -9998,7 +9998,7 @@
             "source-association-pending-review"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "8860c46a57b3da2f98f2c194bd5533d4e4976f97e48e931f1f054055b9b88b61",
+            "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.js": "1b159a4ace22f5ed8574aefbb4f80801a98c5d82563fdf5a7b6be90628e37b5c",
             "src/app/(dashboard)/dashboard/endpoint/ApiKeyModelAccessModal.stories.jsx": "0e2a3df9faf66de2fd789263787609c78981c02d81ecfeb6cfe7b855ed6c8eec"
           },
           "proposedSourceEvidence": "Built componentPath associates this story with the source file. Branch and private-fragment coverage require independent review."
@@ -25805,7 +25805,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js#CompatibleModelRow",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js",
       "symbol": "CompatibleModelRow",
-      "sourceSha256": "dac2a83d8eecfa4e3dbc674adb762abf4b76763c39025c0160cc3a0f04df46ca",
+      "sourceSha256": "ad0f52e87e00973c9d2244205a4ff028c5c2dcba4c9af23c23bd97b5c65fcaf0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -25826,7 +25826,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js": "dac2a83d8eecfa4e3dbc674adb762abf4b76763c39025c0160cc3a0f04df46ca",
+            "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js": "ad0f52e87e00973c9d2244205a4ff028c5c2dcba4c9af23c23bd97b5c65fcaf0",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -25990,7 +25990,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js#CompatibleModelsSection",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js",
       "symbol": "CompatibleModelsSection",
-      "sourceSha256": "dac2a83d8eecfa4e3dbc674adb762abf4b76763c39025c0160cc3a0f04df46ca",
+      "sourceSha256": "ad0f52e87e00973c9d2244205a4ff028c5c2dcba4c9af23c23bd97b5c65fcaf0",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -26011,7 +26011,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js": "dac2a83d8eecfa4e3dbc674adb762abf4b76763c39025c0160cc3a0f04df46ca",
+            "src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js": "ad0f52e87e00973c9d2244205a4ff028c5c2dcba4c9af23c23bd97b5c65fcaf0",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -27661,7 +27661,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js#PassthroughModelRow",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js",
       "symbol": "PassthroughModelRow",
-      "sourceSha256": "db620ec10dab44983864434dcac3c6110109a2cecc90d38783e5024d6f10b42e",
+      "sourceSha256": "089e592aae6ae5e1c5136d0df3dfe7fb1867167341bb4558e73544a3aee4cdea",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -27682,7 +27682,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js": "db620ec10dab44983864434dcac3c6110109a2cecc90d38783e5024d6f10b42e",
+            "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js": "089e592aae6ae5e1c5136d0df3dfe7fb1867167341bb4558e73544a3aee4cdea",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -27846,7 +27846,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js#PassthroughModelsSection",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js",
       "symbol": "PassthroughModelsSection",
-      "sourceSha256": "db620ec10dab44983864434dcac3c6110109a2cecc90d38783e5024d6f10b42e",
+      "sourceSha256": "089e592aae6ae5e1c5136d0df3dfe7fb1867167341bb4558e73544a3aee4cdea",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -27867,7 +27867,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js": "db620ec10dab44983864434dcac3c6110109a2cecc90d38783e5024d6f10b42e",
+            "src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js": "089e592aae6ae5e1c5136d0df3dfe7fb1867167341bb4558e73544a3aee4cdea",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "ddd7d260b7f0b5a552ed2a054277862e86ca5c27f3946164ba68e275ae03cff0",
@@ -46532,7 +46532,7 @@
           "proposedSourceEvidence": "Actual descendant-client scenario renders 'Durin Door'; this is owned-client-only source proposal, not execution or approval of server RootLayout html/head/body/bootstrap semantics. Real Next.js integration evidence remains mandatory.",
           "sourceHashes": {
             "src/app/layout.js": "425892cd1d12bd4f8961742b9c9464b6a64b796ad8fd639c62c4356877ec3b29",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "coverageScope": "owned-client-only-integration-required",
           "expectedVisibleText": "Durin Door"
@@ -46682,7 +46682,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "LoginView.jsx renders Durin Door heading; Default play mounts actual LoginPage and finds Password input."
         },
@@ -46696,7 +46696,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Stateful harness renders actual LoginView and types into controlled password input.",
           "expectedVisibleText": "Enter your password to access the dashboard"
@@ -46711,7 +46711,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual LoginView receives both-mode props.",
           "expectedVisibleText": "Password and OIDC login are both enabled."
@@ -46726,7 +46726,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual LoginView retryAfter prop.",
           "expectedVisibleText": "Wait 17s"
@@ -46741,7 +46741,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual LoginView proof/mustChange props.",
           "expectedVisibleText": "Password update required"
@@ -46759,7 +46759,7 @@
           "proposedSourceEvidence": "error/resetHint props.",
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           }
         },
         {
@@ -46772,7 +46772,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual LoginView configured OIDC-only props.",
           "expectedVisibleText": "Sign in with Okta"
@@ -46787,7 +46787,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual LoginView misconfigured OIDC props; play asserts warning and required password.",
           "expectedVisibleText": "OIDC login is enabled, but the issuer/client fields are not configured yet. Password login is still available for recovery."
@@ -46803,7 +46803,7 @@
           ],
           "sourceHashes": {
             "src/app/login/LoginView.js": "77209fad29681a047fc52591d96b4d732b4041322075c5113e0ae915af9e13b9",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual route state machine renders owned LoginView MFA error form.",
           "expectedVisibleText": "Invalid code"
@@ -47020,7 +47020,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Direct actual page, auth status fixture resolves; play awaits password.",
           "expectedVisibleText": "Enter your password to access the dashboard"
@@ -47036,7 +47036,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Real page form submission rejected by fixture; reset hint remains visible.",
           "expectedVisibleText": "Invalid password"
@@ -47052,7 +47052,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Real password submit enters second-factor form.",
           "expectedVisibleText": "Authentication code"
@@ -47068,7 +47068,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Real MFA verify request rejected; input clears.",
           "expectedVisibleText": "Invalid code"
@@ -47084,7 +47084,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual login response proof drives password update form.",
           "expectedVisibleText": "Password update required"
@@ -47099,7 +47099,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual login response without proof drives remote-access denial.",
           "expectedVisibleText": "Default password"
@@ -47114,7 +47114,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual auth status hasPassword=false.",
           "expectedVisibleText": "Security risk: no password set. You will be asked to set one when logging in remotely."
@@ -47130,7 +47130,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Actual auth status selects configured OIDC-only mode, password input absent.",
           "expectedVisibleText": "Sign in with Example ID"
@@ -47147,7 +47147,7 @@
           ],
           "sourceHashes": {
             "src/app/login/page.js": "b88175d44bc5126f48ef63175623da79bf090d2f8a50a19a0d90f30a146fba76",
-            "src/app/login/page.stories.jsx": "db965497b1a6f127c970a1f22b2207540c3c9169af50af44d783c0b55aa27d10"
+            "src/app/login/page.stories.jsx": "9aa7907233bf82867e24ea7155d2fb545e7f3f10cdce59e8ef1403dc8e9e350f"
           },
           "proposedSourceEvidence": "Real change-password submission handles reauthenticate response and clears password.",
           "expectedVisibleText": "Password updated. Please sign in with your new password."
@@ -121826,7 +121826,7 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "3de33a6b6c99ca4c39f9f2c1f1cbf9eeb2fb6e3cbfc07ba347788672f1bdc613",
-    "sourceCensusSha256": "c501c5e17a69c64dde1ddd16ec8a315301cc0d781bad08970633ab3f6eef386e",
+    "sourceCensusSha256": "1153596deb260d8efd07ad2a80b0595518da666119a6c53c39a0cab856065209",
     "pendingRows": 512,
     "retainedApprovedRows": 172,
     "pendingReferences": 1533,

@@ -88,7 +88,8 @@ export default function CodexProfileControls() {
     </ul>
     <Modal open={!!draft} title={draft?.isNew ? "Add Codex profile" : "Edit Codex profile"} pending={pending} onClose={()=>{if(!busy.current)setDraft(null);}}>
       {draft && <form className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();mutate("POST",{name:draft.name,model:draft.model,contextWindow:draft.contextWindow || null});}}>
-        <Input label="Profile name" value={draft.name} required maxLength={64} pattern="[a-zA-Z0-9_-]+" disabled={pending || !draft.isNew} onChange={event=>setDraft({...draft,name:event.target.value})} />
+        {/* Escape `-` because HTML <input pattern> compiles with RegExp /v (unicodeSets), which rejects an unescaped hyphen in a character class. */}
+        <Input label="Profile name" value={draft.name} required maxLength={64} pattern={"[a-zA-Z0-9_\\-]+"} disabled={pending || !draft.isNew} onChange={event=>setDraft({...draft,name:event.target.value})} />
         <Input label="Profile model" value={draft.model} required maxLength={256} disabled={pending} onChange={event=>setDraft({...draft,model:event.target.value})} />
         <ContextWindowSelect label="Profile context window" value={draft.contextWindow} disabled={pending} onChange={value=>setDraft({...draft,contextWindow:value})} />
         {error && <p role="alert" className="text-dd-danger">{error}</p>}

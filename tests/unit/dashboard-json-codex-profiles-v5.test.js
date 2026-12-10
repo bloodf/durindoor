@@ -34,6 +34,23 @@ const remount = async () => {
   root = createRoot(host);
 };
 const openEdit = () => click(document.querySelector('[aria-label="Edit profile work"]'));
+const inputForLabel = (labelText) => {
+  const label = Array.from(document.querySelectorAll("label")).find(
+    (el) => el.textContent.replace(/\s*\*$/, "").trim() === labelText,
+  );
+  expect(label).toBeTruthy();
+  const id = label.getAttribute("for");
+  expect(id).toBeTruthy();
+  const control = document.getElementById(id);
+  expect(control).toBeInstanceOf(HTMLInputElement);
+  return control;
+};
+const setInputValue = async (input, value) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
 const submit = async () => {
   await act(async () => {
     document.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -134,6 +151,45 @@ describe("profile list read", () => {
 });
 
 describe("profile mutations", () => {
+  it("uses a /v-compatible profile name pattern and submits a valid new profile", async () => {
+    await render();
+    await click(button("Add profile"));
+    const nameInput = inputForLabel("Profile name");
+    const modelInput = inputForLabel("Profile model");
+    const pattern = nameInput.getAttribute("pattern");
+    expect(pattern).toBe("[a-zA-Z0-9_\\-]+");
+
+    let vRegex;
+    let uRegex;
+    expect(() => {
+      vRegex = new RegExp(`^(?:${pattern})$`, "v");
+      uRegex = new RegExp(`^(?:${pattern})$`, "u");
+    }).not.toThrow();
+
+    for (const regex of [vRegex, uRegex]) {
+      expect(regex.test("work-fast_1")).toBe(true);
+      expect(regex.test("alpha-09")).toBe(true);
+      expect(regex.test("bad space")).toBe(false);
+      expect(regex.test("bad/name")).toBe(false);
+    }
+
+    await setInputValue(nameInput, "work-fast_1");
+    await setInputValue(modelInput, "p/fast");
+    fetch.mockImplementationOnce(async () =>
+      json({ profile: { name: "work-fast_1", model: "p/fast", contextWindow: null, command: "codex -p work-fast_1" } }),
+    );
+    await submit();
+
+    expect(fetch.mock.calls.at(-1)).toEqual([URL_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "work-fast_1", model: "p/fast", contextWindow: null }),
+    }]);
+    expect(text()).toContain("codex -p work-fast_1");
+    expect(text()).toContain("Profile saved.");
+    expect(document.querySelector("form")).toBeNull();
+  });
+
   it("keeps the POST and DELETE request shapes", async () => {
     await render();
     await openEdit();

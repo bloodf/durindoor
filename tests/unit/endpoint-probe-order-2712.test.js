@@ -21,7 +21,6 @@ vi.mock("../../src/app/(dashboard)/dashboard/providers/workflowRequests.js", () 
   requestJSON: async () => server.status,
 }));
 vi.mock("../../src/app/(dashboard)/dashboard/endpoint/components/MonitoringStrip", () => ({ default: () => null }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
 
 const { default: EndpointPageClient } = await import("../../src/app/(dashboard)/dashboard/endpoint/EndpointPageClient.jsx");
 
@@ -33,6 +32,7 @@ let host, root, down, hold, held;
 beforeEach(() => {
   vi.useFakeTimers();
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   down = new Set();
   hold = new Set();
   held = [];
@@ -53,6 +53,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  document.documentElement.removeAttribute("data-ui");
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });

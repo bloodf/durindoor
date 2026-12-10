@@ -15,7 +15,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PxpipeClient from "@/app/(dashboard)/dashboard/pxpipe/PxpipeClient.js";
 
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => true }));
 vi.mock("recharts", () => {
   const Empty = () => null;
   return Object.fromEntries(["AreaChart", "Area", "XAxis", "YAxis", "CartesianGrid", "Tooltip", "ResponsiveContainer"]
@@ -91,6 +90,7 @@ let host, root, script, calls;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   script = {};
   calls = [];
   vi.stubGlobal("fetch", vi.fn(async (...args) => {
@@ -108,6 +108,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  document.documentElement.removeAttribute("data-ui");
   root = null;
   host = null;
   vi.unstubAllGlobals();

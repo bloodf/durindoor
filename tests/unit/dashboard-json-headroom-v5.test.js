@@ -42,6 +42,7 @@ let host, root, fetchMock, queues, defaults;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   useSettingsStore.getState().invalidate();
   queues = { [SETTINGS_URL]: [], [STATUS_URL]: [], [STATS_URL]: [] };
   defaults = {
@@ -72,8 +73,7 @@ afterEach(async () => {
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-async function mount(ui) {
-  if (ui === "v5") document.documentElement.dataset.ui = "v5";
+async function mount() {
   await act(async () => root.render(React.createElement(HeadroomClient)));
   await settle();
 }
@@ -102,7 +102,7 @@ describe("HeadroomClient initial load", () => {
   it("keeps the request shapes and renders all three payloads", async () => {
     const pending = deferred();
     queues[STATS_URL].push(pending.promise);
-    await mount("v5");
+    await mount();
     expectNothingLoaded();
 
     await act(async () => pending.resolve(reply(stats(111))));
@@ -115,20 +115,10 @@ describe("HeadroomClient initial load", () => {
     expect(text()).not.toContain(BANNER);
   });
 
-  it("renders the parsed body of a failed response on the legacy page", async () => {
-    queues[STATUS_URL].push(reply(diagnosticBody, 400));
-    queues[STATS_URL].push(reply({ error: "stats unavailable" }, 500));
-    await mount();
-    expect(text()).toContain("Headroom is not installed here");
-    shows("Status", "Not installed");
-    shows("Total requests", "0");
-    expect(enabledToggle().getAttribute("aria-checked")).toBe("true");
-  });
-
-  it.each([STATUS_URL, STATS_URL])("rejects a v5 HTTP failure from %s without reading its body, then retries", async (url) => {
+  it.each([STATUS_URL, STATS_URL])("rejects an HTTP failure from %s without reading its body, then retries", async (url) => {
     const failed = reply(diagnosticBody, 500);
     queues[url].push(failed);
-    await mount("v5");
+    await mount();
     expect(text()).toContain(BANNER);
     expect(failed.json).not.toHaveBeenCalled();
     expect(text()).not.toContain("Headroom is not installed here");
@@ -145,7 +135,7 @@ describe("HeadroomClient initial load", () => {
   describe.each([STATUS_URL, STATS_URL])("%s", (url) => {
     it.each(BROKEN)("applies nothing after %s", async (_label, make) => {
       queues[url].push(make());
-      await mount("v5");
+      await mount();
       expect(text()).toContain(BANNER);
       expectNothingLoaded();
     });
@@ -154,7 +144,7 @@ describe("HeadroomClient initial load", () => {
   it("keeps a JSON null body distinct from a failed read", async () => {
     queues[STATUS_URL].push(reply(null));
     queues[STATS_URL].push(reply(null));
-    await mount("v5");
+    await mount();
     expect(text()).not.toContain(BANNER);
     shows("Status", "—");
     expect(enabledToggle().getAttribute("aria-checked")).toBe("true");
@@ -172,7 +162,7 @@ describe("HeadroomClient refresh", () => {
   };
 
   it("keeps the request shapes and leaves settings to the initial load", async () => {
-    await mount("v5");
+    await mount();
     next();
     await click("Refresh");
     shows("Status", "Stopped");
@@ -183,7 +173,7 @@ describe("HeadroomClient refresh", () => {
   });
 
   it("applies the status before the stats body has been read", async () => {
-    await mount("v5");
+    await mount();
     const body = deferred();
     queues[STATUS_URL].push(reply(STOPPED));
     queues[STATS_URL].push({ ok: true, status: 200, json: () => body.promise });
@@ -197,7 +187,7 @@ describe("HeadroomClient refresh", () => {
   });
 
   it.each(BROKEN)("applies nothing when the status read ends in %s", async (_label, make) => {
-    await mount("v5");
+    await mount();
     queues[STATUS_URL].push(make());
     queues[STATS_URL].push(reply(stats(222)));
     await click("Refresh");
@@ -213,7 +203,7 @@ describe("HeadroomClient refresh", () => {
   it.each([["malformed JSON", malformed()], ["an empty 204", empty(204)], ["an empty 205", empty(205)]])(
     "keeps the fresh status and the old stats after %s from stats",
     async (_label, make) => {
-      await mount("v5");
+      await mount();
       queues[STATUS_URL].push(reply(STOPPED));
       queues[STATS_URL].push(make());
       await click("Refresh");
@@ -226,7 +216,7 @@ describe("HeadroomClient refresh", () => {
   it.each([["a network failure", offline], ["an HTTP failure", () => reply({ error: "nope" }, 500)]])(
     "applies nothing when the stats request ends in %s",
     async (_label, make) => {
-      await mount("v5");
+      await mount();
       queues[STATUS_URL].push(reply(STOPPED));
       queues[STATS_URL].push(make());
       await click("Refresh");
@@ -234,14 +224,4 @@ describe("HeadroomClient refresh", () => {
       expectUnchanged();
     },
   );
-
-  it("renders a failed response's diagnostic on the legacy page", async () => {
-    await mount();
-    queues[STATUS_URL].push(reply(diagnosticBody, 500));
-    queues[STATS_URL].push(reply(stats(222)));
-    await click("Refresh");
-    expect(text()).toContain("Headroom is not installed here");
-    shows("Status", "Not installed");
-    shows("Total requests", "222");
-  });
 });

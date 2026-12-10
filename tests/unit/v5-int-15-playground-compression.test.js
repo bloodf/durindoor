@@ -15,11 +15,10 @@ const render = async (Component) => act(async () => { root.render(React.createEl
 const click = async (node) => { expect(node).toBeTruthy(); await act(async () => { node.click(); await flush(); }); };
 const button = (name) => [...host.querySelectorAll("button")].find((n) => n.textContent.includes(name));
 const input = async (node, value) => act(async () => { Object.getOwnPropertyDescriptor(node.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value").set.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); await flush(); });
-beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; document.documentElement.dataset.ui = "v5"; localStorage.clear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.documentElement.removeAttribute("data-ui"); vi.unstubAllGlobals(); });
 
-async function requestFor(v5, Component, action, responder) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else document.documentElement.removeAttribute("data-ui");
+async function requestFor(Component, action, responder) {
   vi.stubGlobal("fetch", vi.fn(responder));
   await render(Component); await action();
   const call = fetch.mock.calls.find(([, options]) => options?.method === "POST" || options?.method === "PATCH");
@@ -29,29 +28,31 @@ async function requestFor(v5, Component, action, responder) {
   return result;
 }
 
-describe("S15 request parity", () => {
+describe("S15 request contracts", () => {
   it("preserves the compression preview request and keeps input on failure", async () => {
-    const run = (v5) => requestFor(v5, Compression, async () => { await input(host.querySelector('textarea'), "hello"); await click(button("Run preview")); expect(host.querySelector('textarea').value).toBe("hello"); }, async (url) => url === "/api/providers" ? ok({ connections: [] }) : { ok: false, status: 400, json: async () => ({ error: { message: "Preview failed" } }) });
-    expect(await run(true)).toEqual(await run(false));
+    const [url, method, body] = await requestFor(Compression, async () => { await input(host.querySelector('textarea'), "hello"); await click(button("Run preview")); expect(host.querySelector('textarea').value).toBe("hello"); }, async (targetUrl) => targetUrl === "/api/providers" ? ok({ connections: [] }) : { ok: false, status: 400, json: async () => ({ error: { message: "Preview failed" } }) });
+    expect(url).toBe("/api/compression/preview");
+    expect(method).toBe("POST");
+    expect(JSON.parse(body)).toEqual({ model: "openai/gpt-4o", messages: [{ role: "user", content: "hello" }] });
   });
   it("preserves the headroom settings write", async () => {
-    const run = (v5) => requestFor(v5, Headroom, async () => click(host.querySelectorAll('[role="switch"]')[1]), async (url) => ok(url === "/api/settings" ? {} : url === "/api/headroom/status" ? { running: true } : { windows: {}, recent: [], timeline: [] }));
-    expect(await run(true)).toEqual(await run(false));
+    const result = await requestFor(Headroom, async () => click(host.querySelectorAll('[role="switch"]')[1]), async (url) => ok(url === "/api/settings" ? {} : url === "/api/headroom/status" ? { running: true } : { windows: {}, recent: [], timeline: [] }));
+    expect(result).toEqual(["/api/settings", "PATCH", JSON.stringify({ headroomCompressUserMessages: true })]);
   });
   it("preserves canonical playground completion addressing", async () => {
-    const run = (v5) => requestFor(v5, Playground, async () => { await input(host.querySelector('[aria-label="Message input"]'), "hello"); await click(host.querySelector('[aria-label="Send message"]')); }, async (url) => url === "/api/providers" ? ok({ connections: [{ id: "codex-primary", provider: "codex", isActive: true }] }) : url.includes("/models") ? ok({ data: [{ id: "gpt-5.2-codex", name: "GPT" }] }) : { ok: false, status: 503, json: async () => ({ error: "failed" }) });
-    const on = await run(true); const off = await run(false); expect(on).toEqual(off); expect(JSON.parse(on[2]).model).toContain("codex");
+    const [url, method, body] = await requestFor(Playground, async () => { await input(host.querySelector('[aria-label="Message input"]'), "hello"); await click(host.querySelector('[aria-label="Send message"]')); }, async (targetUrl) => targetUrl === "/api/providers" ? ok({ connections: [{ id: "codex-primary", provider: "codex", isActive: true }] }) : targetUrl.includes("/models") ? ok({ data: [{ id: "gpt-5.2-codex", name: "GPT" }] }) : { ok: false, status: 503, json: async () => ({ error: "failed" }) });
+    expect(url).toBe("/v1/chat/completions");
+    expect(method).toBe("POST");
+    expect(JSON.parse(body).model).toContain("codex");
   });
 });
 
 it("keeps savings visible when pxpipe events fail and retries", async () => {
-  document.documentElement.dataset.ui = "v5";
   vi.stubGlobal("fetch", vi.fn(async (url) => url.includes("logs") ? { ok: false } : ok(url.includes("stats") ? { windows: { last7d: { requests: 1, compressed: 1, bypassed: 0, tokensBeforeEst: 20, tokensAfterEst: 10, tokensSavedEst: 10, savedPct: 50, imagesGenerated: 1, avgCompressionMs: 2, errors: 0 } }, recent: [], timeline: [] } : {})));
   await render(Pxpipe); expect(host.textContent).toContain("50%"); expect(host.textContent).toContain("Transform events could not be loaded"); await click(button("Retry")); expect(fetch.mock.calls.filter(([url]) => url.includes("logs"))).toHaveLength(2);
 });
 
-it("labels the V5 engine selector and disables unshipped engines", async () => {
-  document.documentElement.dataset.ui = "v5";
+it("labels the engine selector and disables unshipped engines", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => ok({ connections: [] })));
   await render(Compression);
   expect(host.querySelector('[aria-label="Engine"]')).toBeTruthy();
@@ -60,7 +61,6 @@ it("labels the V5 engine selector and disables unshipped engines", async () => {
 });
 
 it("shows an accessible transcript and retry after a failed completion", async () => {
-  document.documentElement.dataset.ui = "v5";
   vi.stubGlobal("fetch", vi.fn(async (url) => url === "/api/providers" ? ok({ connections: [{ id: "codex-primary", provider: "codex", isActive: true }] }) : url.includes("/models") ? ok({ data: [{ id: "gpt-5.2-codex", name: "GPT" }] }) : { ok: false, status: 503, json: async () => ({ error: "failed" }) }));
   await render(Playground); expect(host.querySelector('[role="log"][aria-label="Conversation messages"]')).toBeTruthy();
   await input(host.querySelector('[aria-label="Message input"]'), "hello"); await click(host.querySelector('[aria-label="Send message"]')); await click(button("Retry"));
@@ -69,7 +69,6 @@ it("shows an accessible transcript and retry after a failed completion", async (
 });
 
 it("keeps Stop reachable while a playground response is streaming", async () => {
-  document.documentElement.dataset.ui = "v5";
   vi.stubGlobal("fetch", vi.fn((url, options) => {
     if (url === "/api/providers") return Promise.resolve(ok({ connections: [{ id: "codex-primary", provider: "codex", isActive: true }] }));
     if (url.includes("/models")) return Promise.resolve(ok({ data: [{ id: "gpt-5.2-codex", name: "GPT" }] }));

@@ -20,7 +20,6 @@ import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import api from "@/shared/utils/api.js";
 import { isString } from "@/shared/utils/typeChecks.js";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { InstanceEditModal, InstancesPanel } from "./McpGatewayComponents.jsx";
 import { emptyInstance, nowMs, parseMaybeJson, stringifyMaybe, useGatewayCollection } from "./shared.js";
 
@@ -57,7 +56,6 @@ function refusalMessage(error, fallback) {
 }
 
 export default function McpGatewayPage({ openPopup = (url, target) => window.open(url, target) }) {
-  const uiV5 = useUiV5();
   const { items: instances, loading, error, reload, notify } = useGatewayCollection(INSTANCES, "instances");
   const [editing, setEditing] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -152,7 +150,7 @@ export default function McpGatewayPage({ openPopup = (url, target) => window.ope
   }
 
   return <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 text-[13px]">
-    <PageHeader className={uiV5 ? "pe-1" : undefined} icon="hub" title="MCP Gateway" subtitle={<span>Register upstream MCP servers. Tools appear as <code className="rounded-dd bg-dd-surface-2 px-1 font-mono text-xs text-dd-text">&lt;slug&gt;__&lt;toolName&gt;</code>.</span>} actions={<><Link href="/dashboard/mcp-gateway/keys" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-dd border border-dd-border bg-dd-surface-2 px-3.5 text-[13px] font-medium text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-base">vpn_key</span>Gateway keys</Link><Button variant="primary" icon="add" onClick={() => setEditing(emptyInstance())}>New instance</Button></>} />
+    <PageHeader className="pe-1" icon="hub" title="MCP Gateway" subtitle={<span>Register upstream MCP servers. Tools appear as <code className="rounded-dd bg-dd-surface-2 px-1 font-mono text-xs text-dd-text">&lt;slug&gt;__&lt;toolName&gt;</code>.</span>} actions={<><Link href="/dashboard/mcp-gateway/keys" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-dd border border-dd-border bg-dd-surface-2 px-3.5 text-[13px] font-medium text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-base">vpn_key</span>Gateway keys</Link><Button variant="primary" icon="add" onClick={() => setEditing(emptyInstance())}>New instance</Button></>} />
     <InstancesPanel instances={instances} loading={loading} error={error} onRetry={reload} testResults={testResults} onCreate={() => setEditing(emptyInstance())} onToggle={toggleInstanceEnabled} onTest={testInstance} onConnect={connectInstance} onEdit={(instance) => setEditing({ ...instance, args: stringifyMaybe(instance.args), env: stringifyMaybe(instance.env), headers: stringifyMaybe(instance.headers) })} onDelete={(id) => setConfirmDelete({ kind: "instance", id })} />
     {editing ? <InstanceEditModal initial={editing} onClose={() => setEditing(null)} onSave={async (form) => { if (await saveInstance(form)) { setEditing(null); await reload(); } }} /> : null}
     <ConfirmDialog open={confirmDelete?.kind === "instance"} title="Delete instance?" message="All grants to this instance will also be removed." confirmLabel="Delete instance" onConfirm={() => deleteInstance(confirmDelete.id)} onCancel={() => setConfirmDelete(null)} />

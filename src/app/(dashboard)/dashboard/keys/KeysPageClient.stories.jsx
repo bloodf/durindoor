@@ -91,8 +91,8 @@ export const RevocationRejectedAndRetry = {
     await userEvent.click(dialog.getByRole("button", { name: "Confirm" }));
     await expect(await dialog.findByRole("alert")).toHaveTextContent("Revocation rejected");
     await expect(canvas.getByText("Production key", { selector: "p" })).toBeVisible();
-    // With the V5 switch on the confirm button reads "Retry" after a rejection.
-    await userEvent.click(dialog.getByRole("button", { name: /^(Confirm|Retry)$/ }));
+    // After a rejection the confirm button reads "Retry".
+    await userEvent.click(dialog.getByRole("button", { name: "Retry" }));
     await expect(canvas.queryByText("Production key", { selector: "p" })).not.toBeInTheDocument();
   },
 };
@@ -127,8 +127,7 @@ export const Rotation = {
   },
 };
 
-/** V5 only: a failed key read offers Retry instead of the "No API keys yet" empty state. */
+/** A failed key read offers Retry instead of the "No API keys yet" empty state. */
 export const V5LoadFailureAndRetry = {
   ...failedReadStory({ routes, url: "/api/keys", pathname: "/dashboard/keys", params: {}, failure: "http", loadedText: "Production key" }),
-  globals: { ui: "v5" },
 };

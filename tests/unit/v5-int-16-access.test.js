@@ -43,17 +43,17 @@ const setValue = async (element, value) => {
     await flush();
   });
 };
-const setV5 = (on) => { if (on) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui; };
 const requests = () => fetch.mock.calls.map(([url, options]) => [options?.method || "GET", String(url), options?.body]);
 const writes = () => requests().filter(([method]) => method !== "GET");
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   vi.spyOn(console, "log").mockImplementation(() => {});
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => root.unmount()); host.remove(); setV5(false);
+  await act(async () => root.unmount()); host.remove(); document.documentElement.removeAttribute("data-ui");
   document.body.querySelectorAll("dialog").forEach((node) => node.remove());
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
@@ -74,9 +74,7 @@ const keysRoute = (state, extra = {}) => async (url, options) => {
   return ok({});
 };
 
-describe.each([false, true])("keys, V5 %s", (v5) => {
-  beforeEach(() => setV5(v5));
-
+describe("keys", () => {
   it("creates a key with the same request and shows the secret once in a labelled field", async () => {
     const state = { keys: [apiKey] };
     vi.stubGlobal("fetch", vi.fn(keysRoute(state)));
@@ -102,8 +100,8 @@ describe.each([false, true])("keys, V5 %s", (v5) => {
     await click(named("Confirm"));
     expect(q('[role="dialog"] [role="alert"], dialog [role="alert"]')?.textContent).toContain("Revocation rejected");
     expect(document.body.textContent).toContain("Production key");
-    // The V5 switch relabels the confirm control Retry; the request does not change.
-    await click(named(v5 ? "Retry" : "Confirm"));
+    // After a rejection the confirm control reads Retry; the request does not change.
+    await click(named("Retry"));
     expect(writes()).toEqual([["DELETE", "/api/keys/key-production", undefined], ["DELETE", "/api/keys/key-production", undefined]]);
   });
 
@@ -136,9 +134,8 @@ describe.each([false, true])("keys, V5 %s", (v5) => {
   });
 });
 
-describe("keys V5 states", () => {
+describe("keys states", () => {
   it("shows a busy status while loading, then a read failure with Retry instead of the empty state", async () => {
-    setV5(true);
     let failing = true; let release;
     const gate = new Promise((resolve) => { release = resolve; });
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
@@ -158,17 +155,9 @@ describe("keys V5 states", () => {
   });
 
   it("names the key list", async () => {
-    setV5(true);
     vi.stubGlobal("fetch", vi.fn(keysRoute({ keys: [apiKey] })));
     await render(React.createElement(KeysPage)); await settle();
     expect(q('ul[aria-label="API keys"]')).toBeTruthy();
-  });
-
-  it("offers no Retry control with the switch off", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url, options) => (url === "/api/keys" && !options?.method ? fail(503, { error: "Key store offline" }) : keysRoute({ keys: [] })(url, options))));
-    await render(React.createElement(KeysPage)); await settle();
-    expect(named("Retry")).toBeUndefined();
-    expect(document.body.textContent).toContain("No API keys yet");
   });
 });
 
@@ -187,9 +176,7 @@ const endpointRoute = (overrides = {}) => async (url, options) => {
   return ok({});
 };
 
-describe.each([false, true])("endpoint, V5 %s", (v5) => {
-  beforeEach(() => setV5(v5));
-
+describe("endpoint", () => {
   it("sends the same security PATCH", async () => {
     vi.stubGlobal("fetch", vi.fn(endpointRoute()));
     await render(React.createElement(EndpointPage)); await settle();
@@ -222,17 +209,15 @@ describe.each([false, true])("endpoint, V5 %s", (v5) => {
   });
 });
 
-describe("endpoint V5 loading", () => {
+describe("endpoint loading", () => {
   it("announces loading as a busy status", async () => {
-    setV5(true);
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     await act(async () => { root.render(React.createElement(EndpointPage)); await flush(); });
     expect(q('[role="status"][aria-busy="true"]')?.getAttribute("aria-label")).toBe("Loading endpoint configuration");
   });
 });
 
-describe.each([false, true])("model access block list, V5 %s", (v5) => {
-  beforeEach(() => setV5(v5));
+describe("model access block list", () => {
   const denyKey = (patterns) => ({ id: "story-key", name: "Build harness", policy: { modelAccess: { mode: "deny", patterns } } });
   const mount = (key) => render(React.createElement(ApiKeyModelAccessModal, { apiKey: key, catalog: [], onClose() {}, onSave() {} }));
 
@@ -266,11 +251,12 @@ describe.each([false, true])("model access block list, V5 %s", (v5) => {
     expect(writes()).toEqual([["PUT", "/api/keys/story-key", JSON.stringify({ modelAccess: { mode: "deny", patterns: ["openai/*", "cx/*"] } })]]);
   });
 
-  it(v5 ? "exposes the rule list as a focusable named region" : "renders the rule list without a region wrapper", async () => {
+  it("exposes the rule list as a focusable named region", async () => {
     vi.stubGlobal("fetch", vi.fn(endpointRoute()));
     await mount(denyKey(["openai/*"])); await settle();
     const region = q('[role="region"][aria-label="Block list"]');
-    if (v5) { expect(region?.tabIndex).toBe(0); expect(region.querySelector("ul")).toBeTruthy(); } else expect(region).toBeNull();
+    expect(region?.tabIndex).toBe(0);
+    expect(region.querySelector("ul")).toBeTruthy();
   });
 });
 
@@ -291,9 +277,7 @@ const gatewayRoute = (overrides = {}) => async (url, options) => {
 };
 const row = (slug) => [...document.querySelectorAll("article")].find((node) => node.textContent.includes(slug));
 
-describe.each([false, true])("mcp gateway instances, V5 %s", (v5) => {
-  beforeEach(() => setV5(v5));
-
+describe("mcp gateway instances", () => {
   it("tests an instance with the same POST and reports a login requirement", async () => {
     vi.stubGlobal("fetch", vi.fn(gatewayRoute()));
     await render(React.createElement(McpGatewayPage)); await settle();
@@ -329,9 +313,8 @@ describe.each([false, true])("mcp gateway instances, V5 %s", (v5) => {
   });
 });
 
-describe("mcp gateway instances V5 read failure", () => {
+describe("mcp gateway instances read failure", () => {
   it("offers Retry instead of the empty state and re-requests the same URL", async () => {
-    setV5(true);
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(gatewayRoute({ "GET /api/mcp-gateway/instances": () => (failing ? fail(503, { error: "Gateway offline" }) : ok({ instances })) })));
     await render(React.createElement(McpGatewayPage)); await settle();
@@ -356,9 +339,7 @@ const keysGatewayRoute = (overrides = {}) => async (url, options) => {
   return ok({});
 };
 
-describe.each([false, true])("mcp gateway keys, V5 %s", (v5) => {
-  beforeEach(() => setV5(v5));
-
+describe("mcp gateway keys", () => {
   it("mints with the same body and shows the secret once", async () => {
     vi.stubGlobal("fetch", vi.fn(keysGatewayRoute()));
     await render(React.createElement(McpGatewayKeysPage)); await settle();
@@ -366,8 +347,7 @@ describe.each([false, true])("mcp gateway keys, V5 %s", (v5) => {
     await setValue(byLabel("Key name"), "Harness");
     await click(named("Create key"));
     expect(writes()).toEqual([["POST", "/api/mcp-gateway/keys", JSON.stringify({ name: "Harness" })]]);
-    if (v5) { const field = byLabel("Newly issued gateway key"); expect(field.value).toBe("gw-minted-secret"); expect(field.readOnly).toBe(true); }
-    else expect(document.body.textContent).toContain("gw-minted-secret");
+    const field = byLabel("Newly issued gateway key"); expect(field.value).toBe("gw-minted-secret"); expect(field.readOnly).toBe(true);
     await click(named("Done"));
     expect(document.body.innerHTML).not.toContain("gw-minted-secret");
   });
@@ -392,7 +372,7 @@ describe.each([false, true])("mcp gateway keys, V5 %s", (v5) => {
     await click(named("Create key"));
     expect(q('dialog [role="alert"], [role="dialog"] [role="alert"]')?.textContent).toContain("Key creation rejected");
     expect(byLabel("Key name").value).toBe("Retry key");
-    await click(named(v5 ? "Retry" : "Create key"));
+    await click(named("Retry"));
     expect(writes().map(([method, url, body]) => [method, url, body])).toEqual([
       ["POST", "/api/mcp-gateway/keys", JSON.stringify({ name: "Retry key" })],
       ["POST", "/api/mcp-gateway/keys", JSON.stringify({ name: "Retry key" })],

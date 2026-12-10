@@ -287,9 +287,8 @@ export const RetainedErrorBoundary = {
   },
 };
 
-/** V5 only: a failed instances read offers Retry instead of the "No instances yet" empty state. */
+/** A failed instances read offers Retry instead of the "No instances yet" empty state. */
 export const V5LoadFailureAndRetry = {
   ...failedReadStory({ routes: defaultFixture().routes, url: "/api/mcp-gateway/instances", pathname: "/dashboard/mcp-gateway", params: {}, failure: "http", loadedText: "granola" }),
   render: () => <McpGatewayPage />,
-  globals: { ui: "v5" },
 };

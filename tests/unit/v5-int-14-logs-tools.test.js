@@ -26,6 +26,7 @@ const click = async (el) => { expect(el).toBeTruthy(); await act(async () => { e
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -38,23 +39,21 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(node, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5";
-  else document.documentElement.removeAttribute("data-ui");
+async function render(node) {
   await act(async () => { root.render(node); await flush(); });
 }
 
-describe.each([false, true])("console-log V5=%s", (v5) => {
+describe("console-log", () => {
   it("keeps Clear DELETE parity and retains output on failure", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: "Clear rejected" }) })));
-    await render(React.createElement(ConsoleLogClient), v5);
+    await render(React.createElement(ConsoleLogClient));
     await act(async () => {
       transport.handlers.onStatus({ state: "streaming" });
       transport.handlers.onEvent({ type: "init", logs: ["[17:48:00] ℹ️  [BOOT] up", "[17:48:09] 🔵 📊 CANCELLED 1200ms · IN 96 · OUT 12"] });
       await flush();
     });
     expect(host.textContent).toMatch(/Streaming|Paused/);
-    expect(host.querySelector('[role="log"]')?.getAttribute("aria-live")).toBe(v5 ? "polite" : "off");
+    expect(host.querySelector('[role="log"]')?.getAttribute("aria-live")).toBe("polite");
     expect(button("Pause")?.getAttribute("aria-pressed")).toBe("false");
     await click(button("Clear"));
     const write = fetch.mock.calls.find(([, options]) => options?.method === "DELETE");
@@ -66,7 +65,7 @@ describe.each([false, true])("console-log V5=%s", (v5) => {
 
   it("labels Streaming then Polling from the transport", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok({ success: true })));
-    await render(React.createElement(ConsoleLogClient), v5);
+    await render(React.createElement(ConsoleLogClient));
     await act(async () => { transport.handlers.onStatus({ state: "streaming" }); await flush(); });
     expect(host.textContent).toContain("Streaming");
     await act(async () => { transport.handlers.onStatus({ state: "polling" }); await flush(); });
@@ -74,7 +73,7 @@ describe.each([false, true])("console-log V5=%s", (v5) => {
   });
 });
 
-describe.each([false, true])("translator V5=%s", (v5) => {
+describe("translator", () => {
   const target = JSON.stringify({ provider: "codex", model: "gpt-5.2-codex", body: { prompt: "hi" } }, null, 2);
 
   it("keeps Send request parity and retains the draft after capture save failure", async () => {
@@ -101,13 +100,11 @@ describe.each([false, true])("translator V5=%s", (v5) => {
       }
       return ok({ success: true });
     }));
-    await render(React.createElement(TranslatorWorkspace, { initialContents: { 4: target }, initialMeta: { provider: "codex", model: "gpt-5.2-codex" } }), v5);
+    await render(React.createElement(TranslatorWorkspace, { initialContents: { 4: target }, initialMeta: { provider: "codex", model: "gpt-5.2-codex" } }));
     const expand = [...host.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === "Expand Target Request" || el.getAttribute("aria-label") === "Collapse Target Request");
     if (expand?.getAttribute("aria-label")?.startsWith("Expand")) await click(expand);
-    if (v5) {
-      const toggle = [...host.querySelectorAll("button")].find((el) => el.getAttribute("aria-label")?.includes("Target Request"));
-      expect(toggle?.hasAttribute("aria-expanded")).toBe(true);
-    }
+    const toggle = [...host.querySelectorAll("button")].find((el) => el.getAttribute("aria-label")?.includes("Target Request"));
+    expect(toggle?.hasAttribute("aria-expanded")).toBe(true);
     await click(button("Send"));
     const send = calls.find(([url, method]) => url === "/api/translator/send" && method === "POST");
     expect(send).toBeTruthy();
@@ -119,7 +116,7 @@ describe.each([false, true])("translator V5=%s", (v5) => {
 
   it("announces dismissible load errors", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok({ success: false, error: "Fixture capture missing" })));
-    await render(React.createElement(TranslatorWorkspace, { initialContents: { 1: "{}" } }), v5);
+    await render(React.createElement(TranslatorWorkspace, { initialContents: { 1: "{}" } }));
     await click(button("Load"));
     const alert = host.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("Fixture capture missing");
@@ -128,7 +125,7 @@ describe.each([false, true])("translator V5=%s", (v5) => {
   });
 });
 
-describe.each([false, true])("skills V5=%s", (v5) => {
+describe("skills", () => {
   it("keeps reveal fetch parity for Copy instruction", async () => {
     const written = [];
     Object.defineProperty(globalThis.navigator, "clipboard", {
@@ -141,7 +138,7 @@ describe.each([false, true])("skills V5=%s", (v5) => {
       if (url === "/api/keys/key-1/reveal") return ok({ key: "sk-live-secret" });
       return ok({});
     }));
-    await render(React.createElement(SkillsPage), v5);
+    await render(React.createElement(SkillsPage));
     const keyTrigger = host.querySelector('[aria-label="API key"]');
     await click(keyTrigger);
     const option = [...document.body.querySelectorAll('[role="option"]')].find((el) => el.textContent.includes("Fixture"));
@@ -155,9 +152,8 @@ describe.each([false, true])("skills V5=%s", (v5) => {
   });
 });
 
-describe("skills V5 clipboard and layout", () => {
+describe("skills clipboard and layout", () => {
   it("uses basis-full sm:basis-0 and shows clipboard rejection", async () => {
-    document.documentElement.dataset.ui = "v5";
     Object.defineProperty(globalThis.navigator, "clipboard", {
       configurable: true,
       value: { writeText: vi.fn(async () => { throw new DOMException("denied", "NotAllowedError"); }) },
@@ -167,7 +163,7 @@ describe("skills V5 clipboard and layout", () => {
       if (String(url).includes("/api/tunnel/status")) return ok({ tunnel: { enabled: false }, tailscale: { enabled: false } });
       return ok({});
     }));
-    await render(React.createElement(SkillsPage), true);
+    await render(React.createElement(SkillsPage));
     const instruction = host.querySelector("code");
     expect(instruction?.className).toContain("basis-full");
     expect(instruction?.className).toContain("sm:basis-0");

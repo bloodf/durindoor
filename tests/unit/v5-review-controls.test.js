@@ -46,10 +46,15 @@ describe('review native dropdown compatibility', () => {
     await mount(React.createElement(React.Fragment, {}, React.createElement('form', { id: 'settings' }), React.createElement(V5NativeSelect, { name: 'expiration', form: 'settings', value: '30', onChange: () => {} }, options)));
     expect(new FormData(container.querySelector('form')).get('expiration')).toBe('30');
   });
-  it('retains the incumbent native select outside the review scope', async () => {
+  it('renders the custom combobox unconditionally outside the review scope', async () => {
     await mount(React.createElement(V5NativeSelect, { value: '30', onChange: () => {} }, options), false);
-    expect(container.querySelector('[role="combobox"]')).toBeNull();
+    expect(container.querySelector('[role="combobox"]')).not.toBeNull();
     expect(container.querySelector('select').value).toBe('30');
+  });
+  it('renders a native select without a combobox when multiple is set', async () => {
+    await mount(React.createElement(V5NativeSelect, { multiple: true, value: ['30'], onChange: () => {} }, options), false);
+    expect(container.querySelector('[role="combobox"]')).toBeNull();
+    expect(container.querySelector('select[multiple]')).not.toBeNull();
   });
 });
 

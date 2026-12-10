@@ -21,6 +21,8 @@ import "@/shared/ui/v5/providers/providers.css";
  * /v1/models does. Status reads abort on unmount and ignore responses from an
  * older provider; settings PATCHes merge `modelAutoSyncProviders`; failed
  * manual refreshes retain the displayed catalog and release pending controls.
+ * Failed post-toggle and post-sync catalog refreshes show a friendly refresh
+ * message while preserving prior sync errors when requested.
  */
 export default function ModelAutoSyncPanel({ providerId, hasConnection, onModelsChange }) {
   const [status, setStatus] = useState(null);
@@ -50,7 +52,7 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
     return { generation, signal: abort.signal };
   };
 
-  const load = useCallback(async (generation, signal, { keepMessage = false, preserveError = false } = {}) => {
+  const load = useCallback(async (generation, signal, { keepMessage = false, preserveError = false, errorMessage = "" } = {}) => {
     try {
       const data = await api.get(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache: "no-store", signal, defaultHeaders: false }).catch((error) => { if (error.status) throw new Error("Model sync status is unavailable."); throw error; });
       if (signal?.aborted || generation !== operation.current) return;
@@ -66,7 +68,7 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
     } catch (error) {
       if (error?.name === "AbortError" || signal?.aborted || generation !== operation.current) return;
       setPhase("error");
-      setMessage(error.message || "Model sync status is unavailable.");
+      if (!preserveError) setMessage(errorMessage || error.message || "Model sync status is unavailable.");
     }
   }, [providerId]);
 
@@ -101,7 +103,7 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
       if (!res.ok) throw new Error("Could not save the auto-update setting.");
       setStatus((previous) => previous ? { ...previous, enabled: value === true } : previous);
       setMessage(value === true ? "Automatic updates enabled." : "Automatic updates paused.");
-      await load(generation, signal, { keepMessage: true });
+      await load(generation, signal, { keepMessage: true, errorMessage: "Could not refresh the model list. The displayed list is unchanged. Try Sync now again." });
     } catch (error) {
       if (error?.name === "AbortError" || generation !== operation.current) return;
       setMessage(error.message || "Could not save the auto-update setting.");
@@ -127,7 +129,7 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
       else if (result?.status === "synced") setMessage(`Synced ${result.modelCount} models.`);
       else setMessage(result?.error ? `Sync failed: ${result.error}. The previous model list is kept.` : "Nothing to sync.");
       if (failed) setPhase("error");
-      await load(generation, signal, { keepMessage: true, preserveError: failed });
+      await load(generation, signal, { keepMessage: true, preserveError: failed, errorMessage: "Could not refresh the model list. The displayed list is unchanged. Try Sync now again." });
     } catch (error) {
       if (error?.name === "AbortError" || generation !== operation.current) return;
       setMessage("Could not sync models. The displayed list is unchanged. Try Sync now again.");

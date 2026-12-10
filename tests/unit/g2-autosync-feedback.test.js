@@ -40,7 +40,7 @@ describe("manual model discovery failure feedback", () => {
     await act(async () => container.querySelector('[role="switch"]').click());
     expect(container.querySelector('[role="switch"]').getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector('[role="switch"]').disabled).toBe(false);
-    expect(container.querySelector('[role="status"]').textContent).toBe("Could not refresh the model list. The displayed list is unchanged. Try Sync now again.");
+    expect(container.querySelector('[role="alert"]').textContent).toBe("Could not refresh the model list. The displayed list is unchanged. Try Sync now again.");
     expect(onModelsChange.mock.calls).toEqual([[cached]]);
     expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ modelAutoSyncProviders: { other: true, openai: false } });
   });
@@ -91,7 +91,7 @@ describe("manual model discovery failure feedback", () => {
     }
     expect(button().disabled).toBe(false);
     expect(container.querySelector('[role="switch"]').disabled).toBe(false);
-    expect(container.querySelector('[role="status"]').textContent).toBe(failure === "POST rejection"
+    expect(container.querySelector('[role="alert"]').textContent).toBe(failure === "POST rejection"
       ? "Could not sync models. The displayed list is unchanged. Try Sync now again."
       : "Could not refresh the model list. The displayed list is unchanged. Try Sync now again.");
     expect(onModelsChange).toHaveBeenCalledExactlyOnceWith(cached);

@@ -79,7 +79,7 @@ describe("Visant credential and allow-list recovery", () => {
     expect(close).not.toHaveBeenCalled();
     await act(async () => pending.resolve());
     expect(document.querySelector('[role="alert"]').textContent).toContain("Mint failed");
-    expect(button("Create key").disabled).toBe(false);
+    expect(button("Retry").disabled).toBe(false);
     expect(document.querySelector("form")).not.toBeNull();
   });
 

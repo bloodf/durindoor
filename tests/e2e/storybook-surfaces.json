@@ -27161,7 +27161,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js#IncumbentModelAutoSyncPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js",
       "symbol": "IncumbentModelAutoSyncPanel",
-      "sourceSha256": "ddc6e469ffcce9af5964edee085c85c4daf9a62536b062b160f18296b19e3c21",
+      "sourceSha256": "21f8985cd34cb4830fce4bd88d678aa91117a68c4f1ec69041b35e7bc74f2044",
       "proposedClassification": "nonvisual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -27181,7 +27181,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js#ModelAutoSyncPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js",
       "symbol": "ModelAutoSyncPanel",
-      "sourceSha256": "ddc6e469ffcce9af5964edee085c85c4daf9a62536b062b160f18296b19e3c21",
+      "sourceSha256": "21f8985cd34cb4830fce4bd88d678aa91117a68c4f1ec69041b35e7bc74f2044",
       "proposedClassification": "visual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -27204,7 +27204,7 @@
             "text"
           ],
           "sourceHashes": {
-            "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js": "ddc6e469ffcce9af5964edee085c85c4daf9a62536b062b160f18296b19e3c21",
+            "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js": "21f8985cd34cb4830fce4bd88d678aa91117a68c4f1ec69041b35e7bc74f2044",
             "src/app/(dashboard)/dashboard/providers/[id]/widgets.stories.jsx": "cff5532e58ebce56620749a5c2cb8ecd70a6e09e8e5ef81e8eee5451f184685d",
             ".storybook/network.js": "3c23236168af130a771bb80a62701ff86f8319caf16f66a1730e4aaeb8fe83e2",
             ".storybook/preview.jsx": "38d7ba836b354bad62d48249f83cbde5472703f95ad6fc8f803541077bde775a",
@@ -27374,7 +27374,7 @@
       "id": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js#V5ModelAutoSyncPanel",
       "sourcePath": "src/app/(dashboard)/dashboard/providers/[id]/ModelAutoSyncPanel.js",
       "symbol": "V5ModelAutoSyncPanel",
-      "sourceSha256": "ddc6e469ffcce9af5964edee085c85c4daf9a62536b062b160f18296b19e3c21",
+      "sourceSha256": "21f8985cd34cb4830fce4bd88d678aa91117a68c4f1ec69041b35e7bc74f2044",
       "proposedClassification": "nonvisual",
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
       "reviewStatus": "pending",
@@ -55433,7 +55433,7 @@
       "id": "src/shared/components/ModelSelectModal.js#ModelSelectModal",
       "sourcePath": "src/shared/components/ModelSelectModal.js",
       "symbol": "ModelSelectModal",
-      "sourceSha256": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+      "sourceSha256": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
       "proposedClassification": "visual",
       "approvedClassification": null,
       "proposedCoverageRationale": "Automated current-source inventory proposal. Independent classification and scenario ownership review are pending.",
@@ -55458,7 +55458,7 @@
             "search"
           ],
           "sourceHashes": {
-            "src/shared/components/ModelSelectModal.js": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+            "src/shared/components/ModelSelectModal.js": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
             "src/shared/components/ModelSelectModal.stories.jsx": "08591f3b97fc9fde52dd22e27dc64d7eabd065f0f03ebeb2d4cde740599317a4"
           },
           "proposedSourceEvidence": "OpenLLM opens Select Model, waits for Combos, then types into rendered Search models textbox.",
@@ -55473,7 +55473,7 @@
             "selected-model"
           ],
           "sourceHashes": {
-            "src/shared/components/ModelSelectModal.js": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+            "src/shared/components/ModelSelectModal.js": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
             "src/shared/components/ModelSelectModal.stories.jsx": "08591f3b97fc9fde52dd22e27dc64d7eabd065f0f03ebeb2d4cde740599317a4"
           },
           "proposedSourceEvidence": "WithSelection supplies selected and added Claude Sonnet model; play asserts rendered pressed chip.",
@@ -55488,7 +55488,7 @@
             "selected-combo"
           ],
           "sourceHashes": {
-            "src/shared/components/ModelSelectModal.js": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+            "src/shared/components/ModelSelectModal.js": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
             "src/shared/components/ModelSelectModal.stories.jsx": "08591f3b97fc9fde52dd22e27dc64d7eabd065f0f03ebeb2d4cde740599317a4"
           },
           "proposedSourceEvidence": "WithCombosAndSelection supplies selected fast combo; play asserts rendered pressed fast chip.",
@@ -55503,7 +55503,7 @@
             "embedding-kind"
           ],
           "sourceHashes": {
-            "src/shared/components/ModelSelectModal.js": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+            "src/shared/components/ModelSelectModal.js": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
             "src/shared/components/ModelSelectModal.stories.jsx": "08591f3b97fc9fde52dd22e27dc64d7eabd065f0f03ebeb2d4cde740599317a4"
           },
           "proposedSourceEvidence": "EmbeddingKind opens Select Embedding Model with kindFilter=embedding; play verifies Combos is absent.",
@@ -55518,7 +55518,7 @@
             "absence"
           ],
           "sourceHashes": {
-            "src/shared/components/ModelSelectModal.js": "1841fdf04997526e8f5d7d400877e9e97de85a8eb48a35f0f049044b6ee66d5b",
+            "src/shared/components/ModelSelectModal.js": "b19af751b80cf85e8ec216b488d94b6e701f0e33393846e9a95171f3c308f9a6",
             "src/shared/components/ModelSelectModal.stories.jsx": "08591f3b97fc9fde52dd22e27dc64d7eabd065f0f03ebeb2d4cde740599317a4"
           },
           "proposedSourceEvidence": "Closed sets isOpen=false; play asserts Select Model dialog absent.",
@@ -123510,7 +123510,7 @@
   "inventoryReconciliation": {
     "tool": "scripts/sync-storybook-inventory.mjs",
     "builtIndexSha256": "2b8198ae27b9fc5671fa00e193a07715b539c72325d5589059efc2e4a9d6036c",
-    "sourceCensusSha256": "b7caf0e713b02275f7e3002acfb96d04eb003a1447826592d7e1b0d2a01aed5d",
+    "sourceCensusSha256": "b67a2080c88844650542bd2af57fe32068c4897a1537023f5a2d55e29df59472",
     "pendingRows": 512,
     "retainedApprovedRows": 172,
     "pendingReferences": 1598,

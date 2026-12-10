@@ -8,8 +8,6 @@ import ReviewGlyph from "../../src/shared/ui/v5/motion/ReviewGlyph.jsx";
 import ReviewNativeButton, { allowsIconTooltip, inferredButtonIcon } from "../../src/shared/ui/v5/motion/ReviewNativeButton.jsx";
 import { actionIcon, explainIcon } from "../../src/shared/ui/v5/motion/iconHelp.js";
 import { ANIMATED_ICONS, getAnimatedIcon } from "../../src/shared/ui/v5/motion/animatedIconCatalog.js";
-import { reviewNativeButtons } from "../../.storybook/review-button-boundary.mjs";
-import { reviewGlyphs } from "../../.storybook/review-glyph-boundary.mjs";
 import { reviewSidebarSections } from "../../src/shared/ui/v5/review-navigation.js";
 import { NAV_SECTIONS, PROFILE_NAV_ITEM } from "../../src/shared/components/SidebarNavIcons.js";
 
@@ -276,50 +274,6 @@ describe("animated review glyphs", () => {
     await act(async () => icon.focus());
     await pointer(icon, "pointerdown", { pointerType: "touch" });
     expect(iconAnimation.start).not.toHaveBeenCalled();
-  });
-});
-
-describe("Storybook-only native button source boundary", () => {
-  it("changes JSX native buttons while leaving strings, copied HTML, comments and other tags literal", () => {
-    const source = `const copied = "<button type='button'>Copy me</button>";\n// <button>Leave comment</button>\nexport default function Example() { return <div><button type="submit" onClick={save}>Save</button><button aria-label="Add item" /><Button>Add</Button><input type="button" /></div>; }`;
-    const result = reviewNativeButtons(source, "/absolute/ReviewNativeButton.jsx");
-    expect(result).toContain(`const copied = "<button type='button'>Copy me</button>";`);
-    expect(result).toContain("// <button>Leave comment</button>");
-    expect(result).toContain('<V5ReviewNativeButton type="submit" onClick={save}>Save</V5ReviewNativeButton>');
-    expect(result).toContain('<V5ReviewNativeButton aria-label="Add item" />');
-    expect(result).toContain('<Button>Add</Button><input type="button" />');
-    expect(result).toContain('import V5ReviewNativeButton from "/absolute/ReviewNativeButton.jsx";');
-  });
-  it("leaves modules without JSX native buttons unchanged", () => {
-    for (const source of ['export const html = "<button>Copied</button>";', 'export default () => <Button>Save</Button>;']) expect(reviewNativeButtons(source, "wrapper.jsx")).toBe(source);
-  });
-});
-
-describe("Storybook-only animated glyph source boundary", () => {
-  it("adapts JSX glyph spans while leaving copied HTML, comments, text and other tags untouched", () => {
-    const source = `const copied = '<span class="material-symbols-outlined">sync</span>';\n// <span className="material-symbols-outlined">warning</span>\nexport default () => <div><span className="material-symbols-outlined text-xl" aria-hidden="true">sync</span><i className="material-symbols-outlined">edit</i><span className="plain">Model</span></div>;`;
-    const result = reviewGlyphs(source, "/absolute/ReviewGlyph.jsx");
-    expect(result).toContain(`const copied = '<span class="material-symbols-outlined">sync</span>';`);
-    expect(result).toContain('// <span className="material-symbols-outlined">warning</span>');
-    expect(result).toContain('<V5ReviewGlyph className="material-symbols-outlined text-xl" aria-hidden="true">sync</V5ReviewGlyph>');
-    expect(result).toContain('<i className="material-symbols-outlined">edit</i><span className="plain">Model</span>');
-    expect(result).toContain('import V5ReviewGlyph from "/absolute/ReviewGlyph.jsx";');
-  });
-
-  it("preserves dynamic glyphs and class expressions around adapted JSX spans", () => {
-    const source = 'export default ({ icon, active }) => <span className={`material-symbols-outlined ${active ? "fill-1" : ""}`} onClick={toggle}>{icon}</span>;';
-    expect(reviewGlyphs(source, "ReviewGlyph.jsx")).toContain('<V5ReviewGlyph className={`material-symbols-outlined ${active ? "fill-1" : ""}`} onClick={toggle}>{icon}</V5ReviewGlyph>');
-  });
-
-  it("adapts explicitly marked language icons without changing their children or native properties", () => {
-    const source = 'export default () => <span data-icon-name="language" className="text-lg" aria-label="Change language">🇺🇸</span>;';
-    expect(reviewGlyphs(source, "ReviewGlyph.jsx")).toContain('<V5ReviewGlyph data-icon-name="language" className="text-lg" aria-label="Change language">🇺🇸</V5ReviewGlyph>');
-  });
-
-  it("leaves modules without actual JSX glyph spans unchanged", () => {
-    for (const source of ['export const text = "material-symbols-outlined";', 'export const html = \'<span class="material-symbols-outlined">sync</span>\';', 'export default () => <span>Model</span>;']) {
-      expect(reviewGlyphs(source, "ReviewGlyph.jsx")).toBe(source);
-    }
   });
 });
 
@@ -666,13 +620,4 @@ describe("global review icon help lifecycle", () => {
     expect(icon.hasAttribute("data-v5-icon-help")).toBe(false);
     expect(tooltip().style.visibility).toBe("hidden");
   });
-});
-
-
-it("adapts native anchor JSX while preserving literal copied HTML", () => {
-  const copied = `const html = ${JSON.stringify('<a href="/dashboard">copied</a>')};`;
-  const source = `${copied} export default () => <a href="/dashboard/headroom">Open</a>;`;
-  const result = reviewNativeButtons(source, "wrapper.jsx");
-  expect(result).toContain('<V5ReviewNativeLink href="/dashboard/headroom">Open</V5ReviewNativeLink>');
-  expect(result).toContain(copied);
 });

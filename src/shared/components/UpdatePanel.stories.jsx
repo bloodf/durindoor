@@ -23,6 +23,7 @@ const TRIGGER_CLASS =
   "h-11 min-w-11 rounded-dd bg-dd-accent px-3.5 text-[13px] font-medium text-dd-on-accent outline-none transition-colors hover:bg-dd-accent-hover focus-visible:shadow-dd-focus";
 
 const INSTALL_CMD = "npm i -g durindoor@latest";
+const EXPECTED_MANUAL_CMD = "npm i -g durindoor@latest && durindoor";
 
 const STATUS_KEY = `GET http://127.0.0.1:${UPDATER_CONFIG.statusPort}/update/status`;
 const LOCALHOST_STATUS_KEY = `GET http://localhost:${UPDATER_CONFIG.statusPort}/update/status`;
@@ -153,7 +154,7 @@ export const AutoFailedFallsBackToManual = {
     const panel = await within(document.body).findByLabelText(/Update .* to v3\.19\.0/);
     await userEvent.click(within(panel).getByRole("button", { name: /Update & Restart/i }));
     await waitFor(() => expect(within(panel).getByText(/Auto-update unavailable/)).toBeInTheDocument());
-    expect(within(panel).getByText(INSTALL_CMD)).toBeInTheDocument();
+    expect(within(panel).getByText(EXPECTED_MANUAL_CMD)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /Copy & Shutdown/i })).toBeInTheDocument();
   },
 };
@@ -172,7 +173,7 @@ export const ManualInstallOpensFromIdle = {
     await userEvent.click(canvas.getByRole("button", { name: "Show manual fallback" }));
     const panel = await within(document.body).findByLabelText(/Update .* to v3\.19\.0/);
     await userEvent.click(within(panel).getByRole("button", { name: /Prefer manual install instead/i }));
-    expect(within(panel).getByText(INSTALL_CMD)).toBeInTheDocument();
+    expect(within(panel).getByText(EXPECTED_MANUAL_CMD)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /Copy & Shutdown/i })).toBeInTheDocument();
   },
 };

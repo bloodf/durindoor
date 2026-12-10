@@ -1313,7 +1313,9 @@ export const REVIEW_SURFACES = [
       "SelectiveTransferPreview",
       "SettingsUnavailable",
       "SettingsLoading",
-      "ToolSourceDiagnostics"
+      "ToolSourceDiagnostics",
+      "GeneralTab",
+      "NetworkTab"
     ],
     "storyIds": [
       "v5-review-pages-profile-profilepage--default",
@@ -1323,7 +1325,9 @@ export const REVIEW_SURFACES = [
       "v5-review-pages-profile-profilepage--selective-transfer-preview",
       "v5-review-pages-profile-profilepage--settings-unavailable",
       "v5-review-pages-profile-profilepage--settings-loading",
-      "v5-review-pages-profile-profilepage--tool-source-diagnostics"
+      "v5-review-pages-profile-profilepage--tool-source-diagnostics",
+      "v5-review-pages-profile-profilepage--general-tab",
+      "v5-review-pages-profile-profilepage--network-tab"
     ],
     "pathname": "/dashboard/profile",
     "routePattern": "/dashboard/profile",
@@ -1608,6 +1612,27 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/providers/[id]/OpenRouterRoutingCard.stories.jsx",
+    "title": "V5 review/Pages/providers/OpenRouterRoutingCard",
+    "storyId": "v5-review-pages-providers-openrouterroutingcard--loaded-policy",
+    "states": [
+      "LoadedPolicy",
+      "SaveAndUpdatePreferences",
+      "LoadError",
+      "SaveError"
+    ],
+    "storyIds": [
+      "v5-review-pages-providers-openrouterroutingcard--loaded-policy",
+      "v5-review-pages-providers-openrouterroutingcard--save-and-update-preferences",
+      "v5-review-pages-providers-openrouterroutingcard--load-error",
+      "v5-review-pages-providers-openrouterroutingcard--save-error"
+    ],
+    "pathname": "/dashboard/providers/openrouter",
+    "routePattern": "/dashboard/providers/[^/]+",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/providers/[id]/ProviderErrorRulesModal.stories.jsx",
     "title": "V5 review/Pages/providers/ProviderErrorRulesModal",
     "storyId": "v5-review-pages-providers-providererrorrulesmodal--open",
@@ -1721,6 +1746,25 @@ export const REVIEW_SURFACES = [
     "storyIds": [
       "v5-review-pages-providers-components-bulkreviewmodal--open",
       "v5-review-pages-providers-components-bulkreviewmodal--pending"
+    ],
+    "pathname": "/dashboard/providers/openai",
+    "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/providers/[id]/components/PersistedTestResult.stories.jsx",
+    "title": "V5 review/Pages/providers/components/PersistedTestResult",
+    "storyId": "v5-review-pages-providers-components-persistedtestresult--passed",
+    "states": [
+      "Passed",
+      "Failed",
+      "EmptyGuard"
+    ],
+    "storyIds": [
+      "v5-review-pages-providers-components-persistedtestresult--passed",
+      "v5-review-pages-providers-components-persistedtestresult--failed",
+      "v5-review-pages-providers-components-persistedtestresult--empty-guard"
     ],
     "pathname": "/dashboard/providers/openai",
     "routePattern": null,
@@ -2688,6 +2732,44 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/QuotaTable.stories.jsx",
+    "title": "V5 review/Pages/usage/QuotaTable",
+    "storyId": "v5-review-pages-usage-quotatable--comfortable-reset-modes",
+    "states": [
+      "ComfortableResetModes",
+      "CompactResetModes"
+    ],
+    "storyIds": [
+      "v5-review-pages-usage-quotatable--comfortable-reset-modes",
+      "v5-review-pages-usage-quotatable--compact-reset-modes"
+    ],
+    "pathname": "/dashboard/usage",
+    "routePattern": "/dashboard/usage/components/ProviderLimits",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/QuotaThresholds.stories.jsx",
+    "title": "V5 review/Pages/usage/QuotaThresholds",
+    "storyId": "v5-review-pages-usage-quotathresholds--normal-threshold",
+    "states": [
+      "NormalThreshold",
+      "WarningThreshold",
+      "NearLimitThresholdError",
+      "EmptyGuard"
+    ],
+    "storyIds": [
+      "v5-review-pages-usage-quotathresholds--normal-threshold",
+      "v5-review-pages-usage-quotathresholds--warning-threshold",
+      "v5-review-pages-usage-quotathresholds--near-limit-threshold-error",
+      "v5-review-pages-usage-quotathresholds--empty-guard"
+    ],
+    "pathname": "/dashboard/usage",
+    "routePattern": "/dashboard/usage/components/ProviderLimits",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ResetCreditsModal.stories.jsx",
     "title": "V5 review/Pages/usage/ResetCreditsModal",
     "storyId": "v5-review-pages-usage-resetcreditsmodal--open",
@@ -3069,12 +3151,14 @@ export const REVIEW_SURFACES = [
     "states": [
       "Create",
       "EditWithPriorityAndCapabilities",
-      "AliasFetchError"
+      "AliasFetchError",
+      "EditWithStalePrunedAndCustomPrompt"
     ],
     "storyIds": [
       "v5-review-workflows-shared-domain-comboformmodal--create",
       "v5-review-workflows-shared-domain-comboformmodal--edit-with-priority-and-capabilities",
-      "v5-review-workflows-shared-domain-comboformmodal--alias-fetch-error"
+      "v5-review-workflows-shared-domain-comboformmodal--alias-fetch-error",
+      "v5-review-workflows-shared-domain-comboformmodal--edit-with-stale-pruned-and-custom-prompt"
     ],
     "pathname": "/dashboard/combos",
     "routePattern": null,
@@ -3979,6 +4063,25 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/shared/components/TokenSaverPolicyFields.stories.jsx",
+    "title": "V5 review/Workflows/shared/TokenSaverPolicyFields",
+    "storyId": "v5-review-workflows-shared-tokensaverpolicyfields--inherited-default",
+    "states": [
+      "InheritedDefault",
+      "OverrideModuleToggles",
+      "InvalidSavedPolicyAlert"
+    ],
+    "storyIds": [
+      "v5-review-workflows-shared-tokensaverpolicyfields--inherited-default",
+      "v5-review-workflows-shared-tokensaverpolicyfields--override-module-toggles",
+      "v5-review-workflows-shared-tokensaverpolicyfields--invalid-saved-policy-alert"
+    ],
+    "pathname": "/dashboard/endpoint",
+    "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/shared/components/Tooltip.stories.jsx",
     "title": "V5 review/Workflows/shared-overlays/Tooltip",
     "storyId": "v5-review-workflows-shared-overlays-tooltip--on-icon-button",
@@ -4022,13 +4125,15 @@ export const REVIEW_SURFACES = [
       "Default",
       "ApiKeyGrouping",
       "CustomRange",
-      "FailedStats"
+      "FailedStats",
+      "PeriodSwitchingStatus"
     ],
     "storyIds": [
       "v5-review-workflows-shared-analytics-usagestats--default",
       "v5-review-workflows-shared-analytics-usagestats--api-key-grouping",
       "v5-review-workflows-shared-analytics-usagestats--custom-range",
-      "v5-review-workflows-shared-analytics-usagestats--failed-stats"
+      "v5-review-workflows-shared-analytics-usagestats--failed-stats",
+      "v5-review-workflows-shared-analytics-usagestats--period-switching-status"
     ],
     "pathname": "/dashboard/usage",
     "routePattern": null,

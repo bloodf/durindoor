@@ -1,5 +1,6 @@
 import React from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import useSettingsStore from "@/store/settingsStore";
 
 import ProfilePage from "./page";
 
@@ -42,6 +43,8 @@ const selectiveRoutes = {
 };
 
 const baseRoutes = {
+  "GET /api/auth/status": { body: { passwordAvailable: true, oidcAvailable: false } },
+  "GET /api/data-retention": { body: { lastRun: null } },
   "GET /api/settings": { body: settings },
   "PATCH /api/settings": async (request) => ({ body: { ...settings, ...(await request.json()) } }),
   "GET /api/settings/database": { body: { exportDate: "2026-09-05T00:00:00Z", tables: [] } },
@@ -50,9 +53,46 @@ const baseRoutes = {
   ...selectiveRoutes,
 };
 
+function makeProfileRoutes(initialSettings, extraRoutes = {}) {
+  let current = structuredClone(initialSettings);
+  return {
+    routes: {
+      ...baseRoutes,
+      "GET /api/settings": () => ({ body: structuredClone(current) }),
+      "PATCH /api/settings": async (request) => {
+        current = { ...current, ...(await request.json()) };
+        return { body: structuredClone(current) };
+      },
+      ...extraRoutes,
+    },
+    reset: () => {
+      current = structuredClone(initialSettings);
+      useSettingsStore.getState().invalidate();
+    },
+  };
+}
+
+const generalFixture = makeProfileRoutes(settings);
+const networkFixture = makeProfileRoutes(
+  {
+    ...settings,
+    outboundProxyEnabled: true,
+    outboundProxyUrl: "http://127.0.0.1:7897",
+    outboundNoProxy: "localhost,127.0.0.1",
+    proxyTestUrl: "https://example.test/health",
+  },
+  {
+    "POST /api/settings/proxy-test": { body: { ok: true, status: 204, elapsedMs: 12 } },
+  },
+);
+
 const meta = {
   title: "Production/profile/ProfilePage",
   component: ProfilePage,
+  beforeEach: () => {
+    generalFixture.reset();
+    networkFixture.reset();
+  },
   parameters: {
     layout: "fullscreen",
     storyFixture: { scenario: "default", pathname: "/dashboard/profile", routes: baseRoutes },
@@ -169,5 +209,50 @@ export const ToolSourceDiagnostics = {
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await userEvent.click(toggle);
     await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+  },
+};
+
+export const GeneralTab = {
+  parameters: {
+    storyFixture: { scenario: "default", pathname: "/dashboard/profile", routes: generalFixture.routes },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const generalTab = await canvas.findByRole("tab", { name: /General/ });
+    await expect(generalTab).toHaveAttribute("aria-selected", "true");
+    const panel = canvas.getByRole("tabpanel", { name: "General settings" });
+    await expect(panel).toBeVisible();
+    const notifications = within(panel).getByRole("switch", { name: "Show update notifications" });
+    await expect(notifications).toBeEnabled();
+    const hidePaid = within(panel).getByRole("switch", { name: "Hide paid models" });
+    await waitFor(() => expect(hidePaid).toBeEnabled());
+    await userEvent.click(hidePaid);
+    await waitFor(() => expect(hidePaid).toHaveAttribute("aria-checked", "true"));
+    const allowlist = within(panel).getByLabelText("Allowlist");
+    await userEvent.type(allowlist, "openai/*");
+    await userEvent.click(within(panel).getByRole("button", { name: "Save exposure list" }));
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Save exposure list" })).toBeEnabled());
+    await expect(generalTab).toHaveAttribute("aria-selected", "true");
+    await expect(panel).toBeVisible();
+  },
+};
+
+export const NetworkTab = {
+  parameters: {
+    storyFixture: { scenario: "default", pathname: "/dashboard/profile", routes: networkFixture.routes },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const networkTab = await canvas.findByRole("tab", { name: /Network/ });
+    await userEvent.click(networkTab);
+    await expect(networkTab).toHaveAttribute("aria-selected", "true");
+    const panel = canvas.getByRole("tabpanel", { name: "Network settings" });
+    await expect(panel).toBeVisible();
+    const proxyUrl = await within(panel).findByLabelText("Proxy URL");
+    await waitFor(() => expect(proxyUrl).toBeEnabled());
+    await expect(proxyUrl).toHaveValue("http://127.0.0.1:7897");
+    await userEvent.click(within(panel).getByRole("button", { name: "Test proxy URL" }));
+    await expect(await within(panel).findByText("Proxy test OK (204) in 12ms")).toBeVisible();
+    await expect(networkTab).toHaveAttribute("aria-selected", "true");
   },
 };

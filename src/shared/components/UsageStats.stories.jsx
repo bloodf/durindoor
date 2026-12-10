@@ -103,3 +103,26 @@ export const FailedStats = {
     }
   },
 };
+
+export const PeriodSwitchingStatus = {
+  args: { hidePeriodSelector: false },
+  parameters: {
+    storyFixture: {
+      ...baseFixture,
+      routes: {
+        ...baseFixture.routes,
+        "GET /api/usage/stats?period=today": { body: stats, status: 200 },
+        "GET /api/usage/stream?period=today": { events: [stats] },
+        "GET /api/usage/stats?period=7d": () => new Promise(() => {}),
+        "GET /api/usage/stream?period=7d": { events: [] },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("gpt-4")).toBeVisible());
+    const periodGroup = canvas.getByRole("radiogroup", { name: "Usage period" });
+    await userEvent.click(within(periodGroup).getByRole("radio", { name: "7D" }));
+    await expect(await canvas.findByText("Showing previous Today usage. Updating selected period…")).toBeVisible();
+  },
+};

@@ -8,3 +8,4 @@ export default meta;
 export const Create = { ...reviewStory(original.Create, {"source":"src/shared/components/ComboFormModal.stories.jsx","standalone":false}), tags: [] };
 export const EditWithPriorityAndCapabilities = { ...reviewStory(original.EditWithPriorityAndCapabilities, {"source":"src/shared/components/ComboFormModal.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const AliasFetchError = { ...reviewStory(original.AliasFetchError, {"source":"src/shared/components/ComboFormModal.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const EditWithStalePrunedAndCustomPrompt = { ...reviewStory(original.EditWithStalePrunedAndCustomPrompt, {"source":"src/shared/components/ComboFormModal.stories.jsx","standalone":false}), tags: ["play-fn"] };

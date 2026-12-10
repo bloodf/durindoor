@@ -13,3 +13,5 @@ export const SelectiveTransferPreview = { ...reviewStory(original.SelectiveTrans
 export const SettingsUnavailable = { ...reviewStory(original.SettingsUnavailable, {"source":"src/app/(dashboard)/dashboard/profile/page.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const SettingsLoading = { ...reviewStory(original.SettingsLoading, {"source":"src/app/(dashboard)/dashboard/profile/page.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const ToolSourceDiagnostics = { ...reviewStory(original.ToolSourceDiagnostics, {"source":"src/app/(dashboard)/dashboard/profile/page.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const GeneralTab = { ...reviewStory(original.GeneralTab, {"source":"src/app/(dashboard)/dashboard/profile/page.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const NetworkTab = { ...reviewStory(original.NetworkTab, {"source":"src/app/(dashboard)/dashboard/profile/page.stories.jsx","standalone":false}), tags: ["play-fn"] };

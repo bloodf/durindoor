@@ -14,6 +14,96 @@ const packagingManifest = require("./packaging-manifest.json");
 // Concurrent package copies; bounded so the post-build step stays light on I/O.
 const COPY_CONCURRENCY = 8;
 
+const EXCLUDED_BUILD_TIME_PACKAGES = new Set(["sharp", "detect-libc", "@babel/core"]);
+const EXCLUDED_BUILD_TIME_PREFIXES = ["@next/swc-", "@img/"];
+const CLIENT_ONLY_AND_NON_RUNTIME_DEPENDENCIES = new Set([
+  "@dnd-kit/core",
+  "@dnd-kit/modifiers",
+  "@dnd-kit/sortable",
+  "@dnd-kit/utilities",
+  "@monaco-editor/react",
+  "monaco-editor",
+  "@simplewebauthn/browser",
+  "@xyflow/react",
+  "material-symbols",
+  "marked",
+  "prop-types",
+  "react-is",
+  "recharts",
+  "zustand",
+  "express",
+  "selfsigned",
+]);
+const GLOBAL_SKIP_FILE_RE = /(?:\.map|\.d\.[cm]?ts|\.markdown|\.md)$/i;
+const KOFFI_KEPT_PREBUILTS = new Set([
+  "linux_x64",
+  "linux_arm64",
+  "musl_x64",
+  "musl_arm64",
+  "darwin_x64",
+  "darwin_arm64",
+  "win32_x64",
+  "win32_arm64",
+]);
+
+function isExcludedBuildTimePackage(name) {
+  if (EXCLUDED_BUILD_TIME_PACKAGES.has(name)) return true;
+  return EXCLUDED_BUILD_TIME_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+function isPreservedLegalOrManifest(baseName) {
+  if (baseName === "package.json") return true;
+  const upper = baseName.toUpperCase();
+  return upper.startsWith("LICENSE") || upper.startsWith("NOTICE");
+}
+
+function shouldSkipPackageFile(pkgName, relPosix, baseName) {
+  if (pkgName === "sql.js" && relPosix.startsWith("dist/")) {
+    return relPosix !== "dist/sql-wasm.js" && relPosix !== "dist/sql-wasm.wasm";
+  }
+  if (pkgName === "tls-client-node" && (relPosix === "bin" || relPosix.startsWith("bin/"))) {
+    return true;
+  }
+  if (pkgName === "react-dom" && /^cjs\/[^/]+\.(?:development|profiling)\.js$/.test(relPosix)) {
+    return true;
+  }
+  if (pkgName === "gpt-tokenizer"
+    && (relPosix === "dist" || relPosix.startsWith("dist/") || relPosix === "src" || relPosix.startsWith("src/"))) {
+    return true;
+  }
+  if (pkgName === "pxpipe-proxy" && relPosix === "dist/node.js") {
+    return true;
+  }
+  if (pkgName === "koffi") {
+    if (relPosix === "src" || relPosix.startsWith("src/")
+      || relPosix === "vendor" || relPosix.startsWith("vendor/")
+      || relPosix === "doc" || relPosix.startsWith("doc/")) {
+      return true;
+    }
+    if (relPosix.startsWith("build/koffi/")) {
+      const target = relPosix.slice("build/koffi/".length).split("/")[0];
+      if (target && !KOFFI_KEPT_PREBUILTS.has(target)) return true;
+    }
+  }
+  if (isPreservedLegalOrManifest(baseName)) return false;
+  return GLOBAL_SKIP_FILE_RE.test(baseName);
+}
+
+function assertSafePackageEntry(source, file) {
+  const real = fs.realpathSync(file);
+  const relative = path.relative(source, real);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
+    || relative.split(path.sep).includes("node_modules")) {
+    throw new Error(`Package link escapes its runtime package: ${file} -> ${real}`);
+  }
+  if (fs.lstatSync(file).isSymbolicLink() && fs.statSync(file).isDirectory()) {
+    // Directory aliases can recurse through ancestor links. Reject them
+    // rather than copying an unbounded tree; file aliases are materialized.
+    throw new Error(`Package directory symlink is not supported: ${file}`);
+  }
+  return real;
+}
+
 /**
  * Rebuild only traced/runtime packages, never the shared node_modules pool.
  * NFT can preserve node_modules itself as an external symlink; existsSync then
@@ -24,6 +114,7 @@ const COPY_CONCURRENCY = 8;
 export async function materializeStandaloneDependencies(standaloneDir, distDir, sourceRoot, runtimePackages) {
   const modules = path.join(standaloneDir, "node_modules");
   const seeds = new Map();
+  const tracedFilesByPackage = new Map();
   const findPackage = (name, from) => {
     for (let dir = from; ; dir = path.dirname(dir)) {
       const candidate = path.join(dir, "node_modules", name);
@@ -39,8 +130,25 @@ export async function materializeStandaloneDependencies(standaloneDir, distDir, 
     if (index < 0) return; // A trace of node_modules itself is not the whole pool.
     const parts = file.slice(index + marker.length).split(path.sep);
     const name = parts.slice(0, parts[0].startsWith("@") ? 2 : 1).join("/");
+    if (isExcludedBuildTimePackage(name)) return;
     const root = file.slice(0, index + marker.length) + name;
-    if (fs.existsSync(path.join(root, "package.json"))) seeds.set(name, fs.realpathSync(root));
+    if (!fs.existsSync(path.join(root, "package.json"))) return;
+    const realRoot = fs.realpathSync(root);
+    seeds.set(name, realRoot);
+    const relInPkg = path.relative(root, file);
+    if (!relInPkg || relInPkg === ".." || relInPkg.startsWith(`..${path.sep}`) || path.isAbsolute(relInPkg)) return;
+    const inPkgPath = path.join(realRoot, relInPkg);
+    try {
+      fs.lstatSync(inPkgPath);
+    } catch {
+      return;
+    }
+    let files = tracedFilesByPackage.get(realRoot);
+    if (!files) {
+      files = new Set();
+      tracedFilesByPackage.set(realRoot, files);
+    }
+    files.add(inPkgPath);
   };
   const visitTraces = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -55,7 +163,10 @@ export async function materializeStandaloneDependencies(standaloneDir, distDir, 
     }
   };
   visitTraces(distDir);
-  for (const name of runtimePackages) seeds.set(name, findPackage(name, sourceRoot));
+  for (const name of runtimePackages) {
+    if (isExcludedBuildTimePackage(name)) continue;
+    seeds.set(name, findPackage(name, sourceRoot));
+  }
 
   // Unlink the output alias before ANY package write. rm does not follow links.
   // Rebuild traced directories too: their descendants can contain external links.
@@ -69,56 +180,85 @@ export async function materializeStandaloneDependencies(standaloneDir, distDir, 
   const copied = new Map();
   const roots = [];
   const links = [];
-  const plan = (source, dest, siblings) => {
+  const plan = (source, dest, siblings, pkgNameHint) => {
     const previous = copied.get(source);
     if (previous) {
       if (previous !== dest) links.push({ dest, target: path.relative(path.dirname(dest), previous) });
       return;
     }
     copied.set(source, dest);
-    const node = { source, dest, children: [] };
-    siblings.push(node);
     const pkg = JSON.parse(fs.readFileSync(path.join(source, "package.json"), "utf8"));
-    const optional = { ...pkg.optionalDependencies };
-    for (const [name, meta] of Object.entries(pkg.peerDependenciesMeta || {})) {
-      if (meta.optional) optional[name] = pkg.peerDependencies?.[name];
+    const node = { source, dest, name: pkg.name || pkgNameHint, children: [] };
+    siblings.push(node);
+    const requiredPeers = {};
+    for (const [peerName, version] of Object.entries(pkg.peerDependencies || {})) {
+      if (!pkg.peerDependenciesMeta?.[peerName]?.optional) requiredPeers[peerName] = version;
     }
-    const dependencies = { ...pkg.dependencies, ...pkg.peerDependencies, ...optional };
+    const optionalDeps = {};
+    for (const [optName, version] of Object.entries(pkg.optionalDependencies || {})) {
+      if (!isExcludedBuildTimePackage(optName)) optionalDeps[optName] = version;
+    }
+    const dependencies = { ...pkg.dependencies, ...requiredPeers, ...optionalDeps };
     for (const name of Object.keys(dependencies)) {
+      if (isExcludedBuildTimePackage(name)) continue;
       let dependency;
       try {
         dependency = findPackage(name, source);
       } catch (error) {
-        if (Object.hasOwn(optional, name)) continue;
+        if (Object.hasOwn(optionalDeps, name)) continue;
         throw error;
       }
-      plan(dependency, path.join(dest, "node_modules", name), node.children);
+      plan(dependency, path.join(dest, "node_modules", name), node.children, name);
     }
   };
-  for (const [name, source] of seeds) plan(source, path.join(modules, name), roots);
+  for (const [name, source] of seeds) plan(source, path.join(modules, name), roots, name);
 
   // Dereference package-local links, but never recursively copy a dependency
   // pool. Dependencies below are selected from manifests, not devDependencies.
-  const copyPackage = ({ source, dest }) => fs.promises.cp(source, dest, {
-    recursive: true,
-    dereference: true,
-    filter: (file) => {
-      if (file === source) return true;
-      if (path.basename(file) === "node_modules") return false;
-      const real = fs.realpathSync(file);
-      const relative = path.relative(source, real);
-      if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
-        || relative.split(path.sep).includes("node_modules")) {
-        throw new Error(`Package link escapes its runtime package: ${file} -> ${real}`);
+  const copyPackage = async ({ source, dest, name }) => {
+    const tracedFiles = tracedFilesByPackage.get(source);
+    if (name === "next" && tracedFiles && tracedFiles.size > 0) {
+      const sourceStat = fs.statSync(source);
+      fs.mkdirSync(dest, { recursive: true });
+      const toCopy = new Set(tracedFiles);
+      toCopy.add(path.join(source, "package.json"));
+      for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+        if (!entry.isDirectory() && isPreservedLegalOrManifest(entry.name)) {
+          toCopy.add(path.join(source, entry.name));
+        }
       }
-      if (fs.lstatSync(file).isSymbolicLink() && fs.statSync(file).isDirectory()) {
-        // Directory aliases can recurse through ancestor links. Reject them
-        // rather than copying an unbounded tree; file aliases are materialized.
-        throw new Error(`Package directory symlink is not supported: ${file}`);
+      for (const file of toCopy) {
+        const relFromSource = path.relative(source, file);
+        if (!relFromSource || relFromSource === ".." || relFromSource.startsWith(`..${path.sep}`)
+          || path.isAbsolute(relFromSource)) {
+          continue;
+        }
+        const relPosix = relFromSource.split(path.sep).join("/");
+        if (shouldSkipPackageFile(name, relPosix, path.basename(file))) continue;
+        const real = assertSafePackageEntry(source, file);
+        const stat = fs.statSync(real);
+        if (!stat.isFile()) continue;
+        const target = path.join(dest, relFromSource);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        await fs.promises.copyFile(real, target);
+        await fs.promises.chmod(target, stat.mode & 0o777);
       }
-      return true;
-    },
-  });
+      await fs.promises.chmod(dest, sourceStat.mode & 0o777);
+      return;
+    }
+    await fs.promises.cp(source, dest, {
+      recursive: true,
+      dereference: true,
+      filter: (file) => {
+        if (file === source) return true;
+        if (path.basename(file) === "node_modules") return false;
+        const relPosix = path.relative(source, file).split(path.sep).join("/");
+        if (shouldSkipPackageFile(name, relPosix, path.basename(file))) return false;
+        assertSafePackageEntry(source, file);
+        return true;
+      },
+    });
+  };
   // A package is copied before its nested dependencies, as in a serial walk,
   // so each package directory is created by its own copy and keeps its mode.
   // After the first failure nothing new starts; in-flight copies settle so no
@@ -237,8 +377,13 @@ try {
     if (!standaloneDir) throw new Error(`Standalone server not found under ${standaloneRoot}`);
     const runtimeManifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
     // Copied open-sse and sidecars load runtime packages outside NFT's graph.
-    const runtimePackages = Object.keys(runtimeManifest.dependencies || {});
+    // Client-only UI packages are bundled by webpack into .next/static; if any is
+    // ever server-imported, Next's .nft.json trace still adds it back.
+    const runtimePackages = Object.keys(runtimeManifest.dependencies || {}).filter(
+      (name) => !CLIENT_ONLY_AND_NON_RUNTIME_DEPENDENCIES.has(name) && !isExcludedBuildTimePackage(name)
+    );
     for (const name of Object.keys(runtimeManifest.optionalDependencies || {})) {
+      if (isExcludedBuildTimePackage(name)) continue;
       if (fs.existsSync(path.join(process.cwd(), "node_modules", name))) runtimePackages.push(name);
     }
     await materializeStandaloneDependencies(standaloneDir, path.resolve(distDir), process.cwd(), runtimePackages);

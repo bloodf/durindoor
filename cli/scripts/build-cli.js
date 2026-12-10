@@ -20,6 +20,9 @@ const EXCLUDE_PATTERNS = [
   "@img",           // Sharp image processing (not needed with unoptimized images)
   "sharp",          // Sharp core lib (not needed with unoptimized images)
   "detect-libc",    // Sharp dependency
+  "better-sqlite3", // Installed into data runtime dir to avoid global CLI lock/EBUSY
+  "wreq-js",        // Native binding fetched by CLI optionalDependencies
+  "@wreq-js",       // Platform bindings for wreq-js
   ".env",           // Environment files
   ".env.local",
   ".env.*.local",
@@ -36,6 +39,11 @@ function shouldExclude(name) {
     }
     return name === pattern;
   });
+}
+
+function shouldExcludeRuntimePackage(name) {
+  if (shouldExclude(name) || shouldExclude(name.split("/")[0])) return true;
+  return name.startsWith("@next/swc-");
 }
 
 // Relative module specifiers a copied module can require at runtime. The
@@ -238,6 +246,7 @@ function copyRuntimeModules(sources, dest, sourceRoot) {
         ? fs.readdirSync(checkedRealpath(path.join(dir, entry))).sort().map(name => `${entry}/${name}`)
         : [entry];
       for (const name of names) {
+        if (shouldExcludeRuntimePackage(name)) continue;
         const file = path.join(dir, name);
         const real = checkedRealpath(file);
         if (!fs.existsSync(path.join(real, "package.json"))) {
@@ -263,9 +272,13 @@ function copyRuntimeModules(sources, dest, sourceRoot) {
   // roots. A fallback consumer may need a different version than the app root.
   for (const [real, pkg] of packages) {
     const manifest = JSON.parse(fs.readFileSync(path.join(real, "package.json"), "utf8"));
-    const names = Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies });
+    const requiredPeers = {};
+    for (const [peerName, version] of Object.entries(manifest.peerDependencies || {})) {
+      if (!manifest.peerDependenciesMeta?.[peerName]?.optional) requiredPeers[peerName] = version;
+    }
+    const names = Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...requiredPeers });
     for (const name of names) {
-      if (shouldExclude(name.split("/")[0]) || pkg.dependencies.has(name)) continue;
+      if (shouldExcludeRuntimePackage(name) || pkg.dependencies.has(name)) continue;
       for (let dir = real; ; dir = path.dirname(dir)) {
         const candidate = path.join(dir, "node_modules", name);
         if (fs.existsSync(path.join(candidate, "package.json"))) {

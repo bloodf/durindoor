@@ -44,4 +44,30 @@ describe("release pipeline", () => {
     expect(steps[index].run).toContain("./cli/package.json");
     expect(steps[index].run).toContain("exit 1");
   });
+
+  it("installs website, cli and test deps before test:ci and isolates build state in release-gate", () => {
+    const steps = workflow("release-gate.yml").jobs.test.steps;
+    const setupNode = steps.find((step) => String(step.uses || "").startsWith("actions/setup-node@"));
+    expect(setupNode).toBeDefined();
+    expect(setupNode.with).not.toHaveProperty("registry-url");
+    expect(setupNode.with["cache-dependency-path"]).toContain("website/pnpm-lock.yaml");
+    expect(setupNode.with["cache-dependency-path"]).toContain("cli/pnpm-lock.yaml");
+    expect(setupNode.with["cache-dependency-path"]).toContain("tests/pnpm-lock.yaml");
+
+    const gateIdx = steps.findIndex((step) => step.name === "Run blocking Vitest gate");
+    const websiteIdx = steps.findIndex((step) => step.name === "Install website dependencies");
+    const cliIdx = steps.findIndex((step) => step.name === "Install CLI dependencies");
+    const testsIdx = steps.findIndex((step) => step.name === "Install test dependencies");
+    expect(websiteIdx).toBeGreaterThan(-1);
+    expect(cliIdx).toBeGreaterThan(-1);
+    expect(testsIdx).toBeGreaterThan(-1);
+    expect(websiteIdx).toBeLessThan(gateIdx);
+    expect(cliIdx).toBeLessThan(gateIdx);
+    expect(testsIdx).toBeLessThan(gateIdx);
+
+    const buildStep = steps.find((step) => step.name === "Build with isolated application state");
+    expect(buildStep.env.HOME).toBe("${{ runner.temp }}/durindoor-build-home");
+    expect(buildStep.env.DATA_DIR).toBe("${{ runner.temp }}/durindoor-build-data");
+    expect(buildStep.run).toContain('mkdir -p "$HOME" "$DATA_DIR"');
+  });
 });

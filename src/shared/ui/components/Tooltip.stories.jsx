@@ -2,13 +2,13 @@ import { expect, userEvent, within } from "storybook/test";
 import Tooltip from "./Tooltip";
 
 const BUTTON_CLASS =
-  "min-h-11 rounded-dd border border-dd-border bg-dd-surface-2 px-3.5 text-[13px] font-medium text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-dd border border-dd-border bg-dd-surface-2 text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus";
 
 function TooltipDemo({ side, content }) {
   return (
     <Tooltip content={content} side={side}>
-      <button type="button" className={BUTTON_CLASS}>
-        {side}
+      <button type="button" aria-label={side} className={BUTTON_CLASS}>
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
       </button>
     </Tooltip>
   );
@@ -26,7 +26,9 @@ export const Top = {
   render: () => <TooltipDemo side="top" content="Moria stone above" />,
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "top" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("Moria stone above");
@@ -37,7 +39,9 @@ export const Bottom = {
   render: () => <TooltipDemo side="bottom" content="Parchment below" />,
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "bottom" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("Parchment below");
@@ -48,7 +52,9 @@ export const Left = {
   render: () => <TooltipDemo side="left" content="West gate" />,
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "left" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("West gate");
@@ -59,7 +65,9 @@ export const Right = {
   render: () => <TooltipDemo side="right" content="East gate" />,
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "right" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("East gate");
@@ -75,7 +83,9 @@ export const LongText = {
   ),
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "top" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("Long descriptions wrap within viewport instead of escaping small screens or narrow rails.");
@@ -87,14 +97,16 @@ export const CollapsedParent = {
     <div className="w-14 overflow-hidden border border-dd-border p-1">
       <Tooltip content="Visible beyond collapsed rail" side="right">
         <button type="button" aria-label="Collapsed navigation" className={BUTTON_CLASS}>
-          Nav
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
         </button>
       </Tooltip>
     </div>
   ),
   play: async ({ canvasElement }) => {
     const trigger = within(canvasElement).getByRole("button", { name: "Collapsed navigation" });
-    await userEvent.hover(trigger);
+    const icon = trigger.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.hover(icon);
     const bubble = await within(document.body).findByRole("tooltip");
     await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
     await expect(bubble).toHaveTextContent("Visible beyond collapsed rail");
@@ -117,7 +129,11 @@ export const Touch = {
   render: () => <TooltipDemo side="bottom" content="Touch description" />,
   play: async ({ canvasElement }) => {
     const button = within(canvasElement).getByRole("button", { name: "bottom" });
-    await userEvent.pointer({ target: button, keys: "[TouchA]" });
-    await expect(await within(document.body).findByRole("tooltip")).toHaveTextContent("Touch description");
+    const icon = button.querySelector(".material-symbols-outlined");
+    await expect(icon).not.toBeNull();
+    await userEvent.pointer({ target: icon, keys: "[TouchA]" });
+    const bubble = await within(document.body).findByRole("tooltip");
+    await Promise.all(bubble.getAnimations().map(({ finished }) => finished.catch(() => {})));
+    await expect(bubble).toHaveTextContent("Touch description");
   },
 };

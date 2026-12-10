@@ -59,7 +59,7 @@ export const OpenLLM = {
   play: async () => {
     const dialog = await within(document.body).findByRole("dialog", { name: "Select Model" });
     await waitFor(() => {
-      expect(within(dialog).getByText(document.documentElement.dataset.v5Review === "true" ? /^Nested combos/ : /^Combos$/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/^Nested combos/, { selector: "h3" })).toBeInTheDocument();
     });
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Search models" }), "claude");
   },
@@ -120,7 +120,10 @@ export const EmbeddingKind = {
   },
   play: async () => {
     const dialog = await within(document.body).findByRole("dialog", { name: "Select Embedding Model" });
-    expect(within(dialog).queryByText(/^Combos$/)).toBeNull();
+    await waitFor(() => {
+      expect(within(dialog).getByText("Available models")).toBeInTheDocument();
+    });
+    expect(within(dialog).queryByText(/^Nested combos/, { selector: "h3" })).toBeNull();
   },
 };
 

@@ -9,3 +9,4 @@ export const Default = { ...reviewStory(original.Default, {"source":"src/shared/
 export const ApiKeyGrouping = { ...reviewStory(original.ApiKeyGrouping, {"source":"src/shared/components/UsageStats.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const CustomRange = { ...reviewStory(original.CustomRange, {"source":"src/shared/components/UsageStats.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const FailedStats = { ...reviewStory(original.FailedStats, {"source":"src/shared/components/UsageStats.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const PeriodSwitchingStatus = { ...reviewStory(original.PeriodSwitchingStatus, {"source":"src/shared/components/UsageStats.stories.jsx","standalone":false}), tags: ["play-fn"] };

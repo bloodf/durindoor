@@ -41,13 +41,18 @@ function makeCredentialsPayload(passkeys = SAMPLE_PASSKEYS) {
 function makeStatefulPasskeyRoutes() {
   let passkeys = structuredClone(SAMPLE_PASSKEYS);
   return {
-    "GET /api/auth/passkey/credentials": () => ({
-      body: makeCredentialsPayload(structuredClone(passkeys)),
-    }),
-    "PATCH /api/auth/passkey/credentials/pk-1": async (request) => {
-      const payload = await request.json();
-      passkeys = passkeys.map((item) => (item.id === "pk-1" ? { ...item, name: payload.name } : item));
-      return { body: { success: true } };
+    routes: {
+      "GET /api/auth/passkey/credentials": () => ({
+        body: makeCredentialsPayload(structuredClone(passkeys)),
+      }),
+      "PATCH /api/auth/passkey/credentials/pk-1": async (request) => {
+        const payload = await request.json();
+        passkeys = passkeys.map((item) => (item.id === "pk-1" ? { ...item, name: payload.name } : item));
+        return { body: { success: true } };
+      },
+    },
+    reset: () => {
+      passkeys = structuredClone(SAMPLE_PASSKEYS);
     },
   };
 }
@@ -114,12 +119,17 @@ export const EmptyPasskeys = {
   },
 };
 
+const renamePasskeyFixture = makeStatefulPasskeyRoutes();
+
 export const RenamePasskeyModal = {
+  beforeEach: () => {
+    renamePasskeyFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/profile",
-      routes: makeStatefulPasskeyRoutes(),
+      routes: renamePasskeyFixture.routes,
     },
   },
   play: async ({ canvasElement }) => {

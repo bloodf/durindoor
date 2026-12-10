@@ -30,39 +30,44 @@ function makeInitialVisibility() {
 }
 
 function makeStatefulRoutes() {
-  const state = makeInitialVisibility();
+  let state = makeInitialVisibility();
   return {
-    "GET /api/provider-models?provider=openai": () => ({
-      body: structuredClone(state),
-    }),
-    "PATCH /api/provider-models?provider=openai": async (request) => {
-      const payload = await request.json();
-      const targetRecords = state.records.openai;
-      for (const id of payload.modelIds || []) {
-        const current = targetRecords[id] || {};
-        if (payload.modality) {
-          targetRecords[id] = {
-            ...current,
-            visibilityModalities: {
-              ...(current.visibilityModalities || {}),
-              [payload.modality]: payload.visibilityMode,
-            },
-          };
-        } else {
-          targetRecords[id] = {
-            ...current,
-            visibilityMode: payload.visibilityMode,
-          };
+    routes: {
+      "GET /api/provider-models?provider=openai": () => ({
+        body: structuredClone(state),
+      }),
+      "PATCH /api/provider-models?provider=openai": async (request) => {
+        const payload = await request.json();
+        const targetRecords = state.records.openai;
+        for (const id of payload.modelIds || []) {
+          const current = targetRecords[id] || {};
+          if (payload.modality) {
+            targetRecords[id] = {
+              ...current,
+              visibilityModalities: {
+                ...(current.visibilityModalities || {}),
+                [payload.modality]: payload.visibilityMode,
+              },
+            };
+          } else {
+            targetRecords[id] = {
+              ...current,
+              visibilityMode: payload.visibilityMode,
+            };
+          }
         }
-      }
-      return { body: { success: true, records: structuredClone(state.records) } };
+        return { body: { success: true, records: structuredClone(state.records) } };
+      },
+      "PATCH /api/settings": async (request) => {
+        const payload = await request.json();
+        if (payload.combosOnlyProviderChange) {
+          state.providerCombosOnly = payload.combosOnlyProviderChange.enabled === true;
+        }
+        return { body: { ok: true } };
+      },
     },
-    "PATCH /api/settings": async (request) => {
-      const payload = await request.json();
-      if (payload.combosOnlyProviderChange) {
-        state.providerCombosOnly = payload.combosOnlyProviderChange.enabled === true;
-      }
-      return { body: { ok: true } };
+    reset: () => {
+      state = makeInitialVisibility();
     },
   };
 }
@@ -148,12 +153,17 @@ export const SearchAndModalityFilter = {
   },
 };
 
+const toggleVisibilityFixture = makeStatefulRoutes();
+
 export const ToggleVisibilityAndDefault = {
+  beforeEach: () => {
+    toggleVisibilityFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/providers/openai",
-      routes: makeStatefulRoutes(),
+      routes: toggleVisibilityFixture.routes,
     },
   },
   play: async ({ canvasElement }) => {

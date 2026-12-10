@@ -25,36 +25,48 @@ const SAMPLE_PROFILES = [
 function makeStatefulProfileRoutes(initial = SAMPLE_PROFILES) {
   let profiles = structuredClone(initial);
   return {
-    "GET /api/cli-tools/codex-profiles": () => ({
-      body: { profiles: structuredClone(profiles) },
-    }),
-    "POST /api/cli-tools/codex-profiles": async (request) => {
-      const payload = await request.json();
-      const saved = {
-        name: payload.name,
-        model: payload.model,
-        command: `codex --profile ${payload.name}`,
-        contextWindow: payload.contextWindow ?? null,
-      };
-      profiles = [...profiles.filter((item) => item.name !== saved.name), saved];
-      return { body: { profile: saved } };
+    routes: {
+      "GET /api/cli-tools/codex-profiles": () => ({
+        body: { profiles: structuredClone(profiles) },
+      }),
+      "POST /api/cli-tools/codex-profiles": async (request) => {
+        const payload = await request.json();
+        const saved = {
+          name: payload.name,
+          model: payload.model,
+          command: `codex --profile ${payload.name}`,
+          contextWindow: payload.contextWindow ?? null,
+        };
+        profiles = [...profiles.filter((item) => item.name !== saved.name), saved];
+        return { body: { profile: saved } };
+      },
+      "DELETE /api/cli-tools/codex-profiles": async (request) => {
+        const payload = await request.json();
+        profiles = profiles.filter((item) => item.name !== payload.name);
+        return { body: { ok: true } };
+      },
     },
-    "DELETE /api/cli-tools/codex-profiles": async (request) => {
-      const payload = await request.json();
-      profiles = profiles.filter((item) => item.name !== payload.name);
-      return { body: { ok: true } };
+    reset: () => {
+      profiles = structuredClone(initial);
     },
   };
 }
 
+const defaultProfileFixture = makeStatefulProfileRoutes();
+const addProfileFixture = makeStatefulProfileRoutes([]);
+const editProfileFixture = makeStatefulProfileRoutes();
+
 const meta = {
   title: "Durin DS/Production Pages/cli-tools/CodexProfileControls",
   component: CodexProfileControls,
+  beforeEach: () => {
+    defaultProfileFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/cli-tools/codex",
-      routes: makeStatefulProfileRoutes(),
+      routes: defaultProfileFixture.routes,
     },
   },
 };
@@ -90,11 +102,14 @@ export const EmptyState = {
 };
 
 export const AddProfileModal = {
+  beforeEach: () => {
+    addProfileFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/cli-tools/codex",
-      routes: makeStatefulProfileRoutes([]),
+      routes: addProfileFixture.routes,
     },
   },
   play: async ({ canvasElement }) => {
@@ -114,11 +129,14 @@ export const AddProfileModal = {
 };
 
 export const EditProfileModalAndSave = {
+  beforeEach: () => {
+    editProfileFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/cli-tools/codex",
-      routes: makeStatefulProfileRoutes(),
+      routes: editProfileFixture.routes,
     },
   },
   play: async ({ canvasElement }) => {

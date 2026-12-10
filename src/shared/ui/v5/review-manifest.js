@@ -2618,13 +2618,13 @@ export const REVIEW_SURFACES = [
     "storyId": "v5-review-pages-usage-connectionspager--multi-page",
     "states": [
       "MultiPage",
-      "MiddlePageWithGaps",
+      "MiddlePage",
       "CustomPageSizeMode",
       "SwitchToCustomPageSize"
     ],
     "storyIds": [
       "v5-review-pages-usage-connectionspager--multi-page",
-      "v5-review-pages-usage-connectionspager--middle-page-with-gaps",
+      "v5-review-pages-usage-connectionspager--middle-page",
       "v5-review-pages-usage-connectionspager--custom-page-size-mode",
       "v5-review-pages-usage-connectionspager--switch-to-custom-page-size"
     ],

@@ -39,22 +39,31 @@ function makeUnconfiguredConfig() {
 function makeStatefulSettingsRoutes(initialConfig) {
   let current = structuredClone(initialConfig);
   return {
-    "GET /api/auth/entra-settings": () => ({ body: structuredClone(current) }),
-    "PUT /api/auth/entra-settings": async (request) => {
-      const payload = await request.json();
-      current = {
-        enabled: payload.enabled === true,
-        tenantId: payload.tenantId ?? null,
-        audience: payload.audience ?? null,
-        requiredScope: payload.requiredScope ?? null,
-        allowedClientIds: payload.allowedClientIds ?? [],
-        groupMappings: payload.groupMappings ?? [],
-        configurationInvalid: false,
-      };
-      return { body: structuredClone(current) };
+    routes: {
+      "GET /api/auth/entra-settings": () => ({ body: structuredClone(current) }),
+      "PUT /api/auth/entra-settings": async (request) => {
+        const payload = await request.json();
+        current = {
+          enabled: payload.enabled === true,
+          tenantId: payload.tenantId ?? null,
+          audience: payload.audience ?? null,
+          requiredScope: payload.requiredScope ?? null,
+          allowedClientIds: payload.allowedClientIds ?? [],
+          groupMappings: payload.groupMappings ?? [],
+          configurationInvalid: false,
+        };
+        return { body: structuredClone(current) };
+      },
+    },
+    reset: () => {
+      current = structuredClone(initialConfig);
     },
   };
 }
+
+const configuredSaveFixture = makeStatefulSettingsRoutes(makeEnabledConfig());
+const reprovisionSuccessFixture = makeStatefulSettingsRoutes(makeEnabledConfig());
+const reprovisionErrorFixture = makeStatefulSettingsRoutes(makeEnabledConfig());
 
 const meta = {
   title: "Production/settings/EntraSettingsPage",
@@ -104,11 +113,14 @@ export const UnconfiguredDisabled = {
 };
 
 export const ConfiguredAndSave = {
+  beforeEach: () => {
+    configuredSaveFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/settings/entra",
-      routes: makeStatefulSettingsRoutes(makeEnabledConfig()),
+      routes: configuredSaveFixture.routes,
     },
   },
   play: async ({ canvasElement }) => {
@@ -125,12 +137,15 @@ export const ConfiguredAndSave = {
 };
 
 export const ReprovisionSuccess = {
+  beforeEach: () => {
+    reprovisionSuccessFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/settings/entra",
       routes: {
-        ...makeStatefulSettingsRoutes(makeEnabledConfig()),
+        ...reprovisionSuccessFixture.routes,
         "POST /api/auth/entra-settings/principals": {
           body: { apiKeyId: "key-person-01" },
         },
@@ -150,12 +165,15 @@ export const ReprovisionSuccess = {
 };
 
 export const ReprovisionError = {
+  beforeEach: () => {
+    reprovisionErrorFixture.reset();
+  },
   parameters: {
     storyFixture: {
       scenario: "default",
       pathname: "/dashboard/settings/entra",
       routes: {
-        ...makeStatefulSettingsRoutes(makeEnabledConfig()),
+        ...reprovisionErrorFixture.routes,
         "POST /api/auth/entra-settings/principals": {
           status: 409,
           body: { error: "Re-provision refused", code: "ENTRA_BINDING_NOT_FOUND" },

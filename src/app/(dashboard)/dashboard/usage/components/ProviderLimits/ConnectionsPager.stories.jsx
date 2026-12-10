@@ -1,6 +1,6 @@
 /**
  * Storybook CSF stories for ConnectionsPager covering multi-page navigation
- * (totalPages > 1), middle page ellipsis layout, preselected custom page size,
+ * (totalPages > 1), middle page navigation, preselected custom page size,
  * and switching from preset size to custom page size input.
  */
 import React, { useState } from "react";
@@ -81,7 +81,7 @@ export const MultiPage = {
   },
 };
 
-export const MiddlePageWithGaps = {
+export const MiddlePage = {
   args: {
     total: 240,
     initialPage: 6,

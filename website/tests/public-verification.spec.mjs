@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { batches, verifySitemap } from "./sitemap-inventory.mjs";
+import { readyHome, readyHomeDemo } from "./home-readiness.mjs";
 
 // Every sitemap route is checked at both widths in independent batches.
 test.describe("all public pages have screenshots and no console or axe violations", () => {
@@ -23,7 +24,14 @@ test.describe("all public pages have screenshots and no console or axe violation
           page.on("console", onConsole);
           page.on("pageerror", onPageError);
           try {
-            const result = await page.goto(route, { waitUntil: "networkidle", timeout: 30_000 });
+            let result;
+            if (route === "/") {
+              result = await readyHome(page);
+              await readyHomeDemo(page);
+              await page.evaluate(() => window.scrollTo(0, 0));
+            } else {
+              result = await page.goto(route, { waitUntil: "networkidle", timeout: 30_000 });
+            }
             expect(result?.status(), route).toBe(200);
             await expect(page.locator("h1").first()).toBeVisible();
             const axe = await new AxeBuilder({ page }).analyze();

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -59,8 +59,12 @@ function createMockPage({ clicksUntilHydrated = 2 } = {}) {
   let listboxOpen = false;
   let demoVisible = false;
 
+  const gotoResponse = { status: () => 200 };
+  const reloadResponse = { status: () => 200 };
   const page = {
     calls,
+    gotoResponse,
+    reloadResponse,
     getByRole(role, options = {}) {
       if (role === "button" && options.name === "Language" && options.exact) {
         return {
@@ -116,13 +120,15 @@ function createMockPage({ clicksUntilHydrated = 2 } = {}) {
     },
     async goto(url, options) {
       calls.push({ op: "goto", url, options });
+      return gotoResponse;
     },
     async reload(options) {
       calls.push({ op: "reload", options });
+      return reloadResponse;
     },
   };
 
-  return { page, calls, isListboxOpen: () => listboxOpen };
+  return { page, calls, gotoResponse, reloadResponse, isListboxOpen: () => listboxOpen };
 }
 
 describe("homepage readiness helpers and specs (#2794)", () => {
@@ -134,9 +140,11 @@ describe("homepage readiness helpers and specs (#2794)", () => {
     expect(calls).not.toContain("scroll:#demo");
   });
 
-  it("readyHome and reloadHome use domcontentloaded and run the shared hydration probe", async () => {
+  it("readyHome and reloadHome use domcontentloaded, run the shared hydration probe, and return the navigation response", async () => {
     const first = createMockPage({ clicksUntilHydrated: 1 });
-    await readyHome(first.page);
+    const navResponse = await readyHome(first.page);
+    expect(navResponse).toBe(first.gotoResponse);
+    expect(navResponse.status()).toBe(200);
     expect(first.calls).toEqual([
       { op: "goto", url: "/", options: { waitUntil: "domcontentloaded" } },
       "click:Language",
@@ -144,7 +152,9 @@ describe("homepage readiness helpers and specs (#2794)", () => {
     ]);
 
     const second = createMockPage({ clicksUntilHydrated: 1 });
-    await reloadHome(second.page);
+    const reloadResp = await reloadHome(second.page);
+    expect(reloadResp).toBe(second.reloadResponse);
+    expect(reloadResp.status()).toBe(200);
     expect(second.calls).toEqual([
       { op: "reload", options: { waitUntil: "domcontentloaded" } },
       "click:Language",
@@ -217,5 +227,52 @@ describe("homepage readiness helpers and specs (#2794)", () => {
     expect(scrollZeroIdx).toBeGreaterThan(readyIdx);
     expect(demoScrollIdx).toBeGreaterThan(scrollZeroIdx);
     expect(gateBlock).toContain('preview.getByRole("heading", { name: "Endpoint", exact: true })');
+  });
+
+  it("public-verification.spec.mjs branches route === '/' onto readyHome, readyHomeDemo, and scrollTo(0, 0) while keeping status 200", () => {
+    const source = readRepoFile("website/tests/public-verification.spec.mjs");
+    expect(source).toMatch(/import\s*\{\s*readyHome,\s*readyHomeDemo\s*\}\s*from\s*["']\.\/home-readiness\.mjs["'];?/);
+    expect(source).toMatch(/if \(route === "\/"\) \{\s*result = await readyHome\(page\);\s*await readyHomeDemo\(page\);\s*await page\.evaluate\(\(\) => window\.scrollTo\(0, 0\)\);\s*\} else \{\s*result = await page\.goto\(route, \{ waitUntil: "networkidle", timeout: 30_000 \}\);\s*\}/);
+    expect(source).toContain("expect(result?.status(), route).toBe(200);");
+    expect(source).toContain("new AxeBuilder({ page }).analyze()");
+  });
+
+  it("all website/tests/*.spec.* files avoid networkidle on homepage navigation and reload", () => {
+    const specDir = path.join(root, "website/tests");
+    const specFiles = readdirSync(specDir).filter((name) => /\.spec\.[^.]+$/.test(name)).sort();
+    expect(specFiles).toEqual(expect.arrayContaining([
+      "docs.spec.mjs",
+      "marketing.spec.mjs",
+      "public-verification.spec.mjs",
+    ]));
+
+    for (const file of specFiles) {
+      const source = readRepoFile(path.join("website/tests", file));
+      expect(source, file).not.toMatch(/page\.goto\(\s*["']\/["']\s*,[^)]*networkidle/);
+
+      for (const match of source.matchAll(/page\.goto\(\s*([A-Za-z_$][\w$]*)\s*,[^)]*networkidle/g)) {
+        const varName = match[1];
+        const preceding = source.slice(Math.max(0, match.index - 400), match.index);
+        const homeIfElseRe = new RegExp(`if\\s*\\(\\s*${varName}\\s*===\\s*["']\\/["']\\s*\\)\\s*\\{[\\s\\S]*?readyHome\\(page\\)[\\s\\S]*?\\}\\s*else\\s*\\{[\\s\\S]*$`);
+        const loopArrayRe = new RegExp(`for\\s*\\(\\s*const\\s+${varName}\\s+of\\s*\\[([^\\]]+)\\]\\s*\\)`);
+        const loopMatch = preceding.match(loopArrayRe);
+        const hasNonHomeArrayLoop = Boolean(loopMatch && !/["']\/["']/.test(loopMatch[1]));
+        expect(
+          homeIfElseRe.test(preceding) || hasNonHomeArrayLoop,
+          `${file}: unguarded dynamic networkidle goto for ${varName}`,
+        ).toBe(true);
+      }
+
+      for (const match of source.matchAll(/page\.reload\([^)]*networkidle[^)]*\)/g)) {
+        const start = Math.max(0, source.lastIndexOf("\ntest(", match.index));
+        const nextTest = source.indexOf("\ntest(", match.index);
+        const nextDescribe = source.indexOf("\ntest.describe(", match.index);
+        const ends = [nextTest, nextDescribe].filter((idx) => idx !== -1);
+        const end = ends.length ? Math.min(...ends) : source.length;
+        const enclosing = source.slice(start, end);
+        expect(enclosing, `${file}: reload(networkidle) inside homepage test`).not.toContain("readyHome(");
+        expect(enclosing, `${file}: reload(networkidle) inside homepage test`).not.toMatch(/page\.goto\(\s*["']\/["']/);
+      }
+    }
   });
 });

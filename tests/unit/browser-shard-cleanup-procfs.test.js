@@ -175,12 +175,21 @@ describe("identity classification", () => {
           tokenSeen: true,
           reason: "status malformed",
         });
+        expect(classifyProcess({ ...read, dirUid, environ: ["PATH=/usr/bin"] }, owner, euid)).toMatchObject({
+          verdict: "uncertain",
+          tokenSeen: false,
+          reason: "status malformed",
+        });
       }
       for (const dirUid of [501, 1001]) {
         expect(classifyProcess({ ...read, dirUid }, owner, euid)).toMatchObject({
           verdict: "uncertain",
           tokenSeen: true,
           reason: "carries this shard's token under another uid",
+        });
+        expect(classifyProcess({ ...read, dirUid, environ: ["PATH=/usr/bin"] }, owner, euid)).toMatchObject({
+          verdict: "foreign",
+          reason: "another uid",
         });
       }
     }

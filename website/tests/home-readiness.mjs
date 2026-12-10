@@ -52,19 +52,23 @@ export async function waitForHomeHydration(page) {
 }
 
 /**
- * Navigates to the public home page and waits for client hydration.
+ * Navigates to the public home page, waits for client hydration, and returns
+ * the document navigation response.
  */
 export async function readyHome(page) {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const response = await page.goto("/", { waitUntil: "domcontentloaded" });
   await waitForHomeHydration(page);
+  return response;
 }
 
 /**
- * Reloads the current home page and waits for client hydration.
+ * Reloads the current home page, waits for client hydration, and returns the
+ * reload navigation response.
  */
 export async function reloadHome(page) {
-  await page.reload({ waitUntil: "domcontentloaded" });
+  const response = await page.reload({ waitUntil: "domcontentloaded" });
   await waitForHomeHydration(page);
+  return response;
 }
 
 /**

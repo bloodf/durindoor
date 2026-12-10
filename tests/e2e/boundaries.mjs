@@ -86,7 +86,7 @@ export function validatedQaHardDir(root, hardDir) {
  * {id, browser, theme, viewport}. Validates the canonical
  * `<browser>-<theme>-<viewport>` shape with the closed sets
  * browser in {chromium}, theme in {dark, light},
- * viewport ∈ {desktop, mobile}. Any miss falls back to `"unknown"`
+ * viewport in {desktop, mobile}. Any miss falls back to `"unknown"`
  * fields so downstream consumers never crash on a misconfigured project.
  */
 export function parseProjectName(name) {

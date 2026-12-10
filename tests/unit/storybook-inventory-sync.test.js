@@ -42,6 +42,31 @@ describe("reproducible pending Storybook inventory reconciliation", () => {
     expect(preserved.runtimeStatus).toBe("approved");
     expect(preserved.inventoryReconciliation.runtimeStatus).toBe("approved");
 
+    const missingPriorHashes = { ...closedManifest, inventoryReconciliation: undefined };
+    const missingHashesResult = reconcileStorybookInventory({ ...input, manifest: missingPriorHashes });
+    expect(missingHashesResult.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(missingHashesResult.runtimeStatus).toBe("pending");
+    expect(missingHashesResult.inventoryReconciliation.runtimeStatus).toBe("pending");
+
+    const partialPriorHashes = { ...closedManifest, inventoryReconciliation: { builtIndexSha256: pendingRuntime.inventoryReconciliation.builtIndexSha256 } };
+    const partialHashesResult = reconcileStorybookInventory({ ...input, manifest: partialPriorHashes });
+    expect(partialHashesResult.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(partialHashesResult.runtimeStatus).toBe("pending");
+
+    const customStatus = { ...closedManifest, status: "CUSTOM_UNRECOGNIZED_STATUS" };
+    const canonicalized = reconcileStorybookInventory({ ...input, manifest: customStatus });
+    expect(canonicalized.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED");
+
+    const changedIndex = {
+      entries: {
+        "panel--default": { ...input.index.entries["panel--default"], tags: ["autodocs"] },
+      },
+    };
+    const reopenedByIndex = reconcileStorybookInventory({ ...input, index: changedIndex, manifest: preserved });
+    expect(reopenedByIndex.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(reopenedByIndex.runtimeStatus).toBe("pending");
+    expect(reopenedByIndex.inventoryReconciliation).toMatchObject({ pendingRows: 0, retainedApprovedRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+
     writeFileSync(path.join(input.root, "src/Panel.jsx"), panel.replace("Measured requests", "Drifted requests"));
     const reopened = reconcileStorybookInventory({ ...input, manifest: preserved });
     expect(reopened.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING");

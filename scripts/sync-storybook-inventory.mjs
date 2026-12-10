@@ -128,16 +128,14 @@ export function reconcileStorybookInventory({ manifest, index, root = ROOT }) {
   const allReviewed = pendingRows === 0 && pendingReferences === 0;
   const prior = manifest.inventoryReconciliation;
   const unchangedCensus = oldRows.size === 0
-    && (!prior?.builtIndexSha256 || prior.builtIndexSha256 === builtIndexSha256)
-    && (!prior?.sourceCensusSha256 || prior.sourceCensusSha256 === sourceCensusSha256);
+    && isString(prior?.builtIndexSha256) && prior.builtIndexSha256 === builtIndexSha256
+    && isString(prior?.sourceCensusSha256) && prior.sourceCensusSha256 === sourceCensusSha256;
   const runtimeApproved = allReviewed && unchangedCensus && manifest.runtimeStatus === "approved";
   const runtimeStatus = runtimeApproved ? "approved" : "pending";
   const status = !allReviewed
     ? "INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING"
     : runtimeApproved
-      ? (isString(manifest.status) && manifest.status && !manifest.status.endsWith("_PENDING")
-          ? manifest.status
-          : "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED")
+      ? "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED"
       : "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING";
   const next = { ...manifest, status, rows, referenceStories, historicalInventoryRows: retired, runtimeStatus };
   // Counts and source/catalog hashes are reproducible; no timestamps or approval identities are invented.

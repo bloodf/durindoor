@@ -1,4 +1,3 @@
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import { cn } from "@/shared/utils/cn";
 
 /**
@@ -60,7 +59,10 @@ const DEFAULT_ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100, "all"];
 const LEGACY_WRAPPER = "flex flex-col items-center justify-between gap-4 py-4 px-2 sm:flex-row";
 const LEGACY_ROWS_LABEL = "text-xs text-dd-muted";
 
-/** The single pager markup: navigation, page items and the rows-per-page select. */
+/**
+ * The single pager markup: navigation, page items and the rows-per-page select.
+ * Appends an unlisted `rowsPerPage` value as an `<option>` unconditionally.
+ */
 function PaginationNav({
   page,
   pageCount,
@@ -71,7 +73,6 @@ function PaginationNav({
   rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
   onRowsPerPageChange,
 }) {
-  const v5 = useUiV5();
   const safePage = toSafePage(page);
   const safePageCount = toSafePageCount(pageCount);
   const clampedPage = Math.min(safePage, safePageCount);
@@ -88,7 +89,7 @@ function PaginationNav({
                 so axe resolves the select's effective background rather than
                 reporting an indeterminate "bgOverlap" stack. */}
             <select aria-label="Rows per page" value={rowsPerPage} onChange={(event) => onRowsPerPageChange?.(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-11 rounded-dd border border-dd-border bg-dd-surface pe-4 ps-3 text-xs text-dd-text outline-none hover:border-dd-border-subtle focus-visible:border-dd-accent focus-visible:shadow-dd-focus">
-              {(v5 && !rowsPerPageOptions.includes(rowsPerPage) ? [...rowsPerPageOptions, rowsPerPage] : rowsPerPageOptions).map((option) => <option key={String(option)} value={option}>{option === "all" ? "All" : option}</option>)}
+              {(!rowsPerPageOptions.includes(rowsPerPage) ? [...rowsPerPageOptions, rowsPerPage] : rowsPerPageOptions).map((option) => <option key={String(option)} value={option}>{option === "all" ? "All" : option}</option>)}
             </select>
           </span>
         </label>

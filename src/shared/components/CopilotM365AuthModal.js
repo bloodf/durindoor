@@ -1,7 +1,5 @@
 "use client";
 
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
-
 import { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal";
@@ -55,7 +53,6 @@ async function postJson(url, body) {
  * callback URL the user copies from the browser's Network log.
  */
 export default function CopilotM365AuthModal({ isOpen, providerInfo, connectionId = null, onSuccess, onClose }) {
-  const uiV5 = useUiV5();
   const [flow, setFlow] = useState(null); // { authUrl, state, flowId }
   const [callbackUrl, setCallbackUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -118,7 +115,7 @@ export default function CopilotM365AuthModal({ isOpen, providerInfo, connectionI
 
   const title = `Sign in to ${providerInfo?.name || "Microsoft 365 Copilot"}`;
   return (
-    <Modal {...(uiV5 ? { surfaceClassName: "max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" } : {})} open={isOpen} title={title} onClose={handleClose} size="lg">
+    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={title} onClose={handleClose} size="lg">
       <div className="flex flex-col gap-4">
         {!flow &&
         <>

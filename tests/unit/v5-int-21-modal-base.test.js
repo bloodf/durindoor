@@ -25,14 +25,11 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  delete document.documentElement.dataset.ui;
   showModal.mockRestore();
   vi.unstubAllGlobals();
 });
 
-async function render(v5, onClose = vi.fn()) {
-  if (v5) document.documentElement.dataset.ui = "v5";
-  else delete document.documentElement.dataset.ui;
+async function render(onClose = vi.fn()) {
   function Fixture() {
     const [open, setOpen] = useState(false);
     const save = React.createElement("button", { type: "button", onClick: () => fetch("/v1/settings", { method: "PATCH", body: JSON.stringify({ enabled: true }) }) }, "Save");
@@ -51,16 +48,16 @@ async function render(v5, onClose = vi.fn()) {
   return document.body.querySelector("dialog");
 }
 
-describe.each([false, true])("shared modal base with V5 %s", (v5) => {
+describe("shared modal base", () => {
   it("keeps the accessible dialog, focus management, mobile scroll surface, and caller request", async () => {
     const onClose = vi.fn();
-    const dialog = await render(v5, onClose);
+    const dialog = await render(onClose);
 
     expect(dialog.hasAttribute("open")).toBe(true);
     expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
     expect(document.getElementById(dialog.getAttribute("aria-labelledby")).textContent).toBe("Modal test");
     expect(dialog.querySelector("[role='document'] > div").className).toContain("overflow-y-auto");
-    expect(dialog.querySelector("[role='document']").className.includes("max-[480px]:w-full")).toBe(v5);
+    expect(dialog.querySelector("[role='document']").className).toContain("max-[480px]:w-full");
     expect(dialog.querySelector("button[aria-label='Close']")).toBeTruthy();
     expect(document.activeElement).toBe(dialog.querySelector("button[aria-label='Close']"));
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
@@ -86,6 +83,5 @@ describe.each([false, true])("shared modal base with V5 %s", (v5) => {
     await act(async () => document.body.querySelector("dialog").querySelector("footer button").click());
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/v1/settings", { method: "PATCH", body: JSON.stringify({ enabled: true }) });
-    expect(document.documentElement.dataset.ui ?? "").toBe(v5 ? "v5" : "");
   });
 });

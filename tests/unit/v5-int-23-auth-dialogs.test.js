@@ -18,15 +18,13 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  delete document.documentElement.dataset.ui;
   showModal.mockRestore();
   vi.unstubAllGlobals();
 });
 
-// V5 changes dialog surfaces and announces copy feedback; credential requests remain identical.
-describe.each([false, true])("provider sign-in with V5 %s", (v5) => {
+// Dialogs always apply the unified surface styling and accessible controls.
+describe("provider sign-in", () => {
   it("keeps the dialog named and its import request unchanged", async () => {
-    if (v5) document.documentElement.dataset.ui = "v5";
     const fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => url.endsWith("auto-import") ? { found: true, accessToken: "token", machineId: "machine" } : { ok: true } }));
     vi.stubGlobal("fetch", fetchMock);
     const onClose = vi.fn();
@@ -34,7 +32,7 @@ describe.each([false, true])("provider sign-in with V5 %s", (v5) => {
     const dialog = document.querySelector("dialog");
     expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
     expect(dialog.textContent).toContain("Connect Cursor IDE");
-    expect(dialog.querySelector('[role="document"]').className.includes("[&>header]:bg-dd-surface-2")).toBe(v5);
+    expect(dialog.querySelector('[role="document"]').className).toContain("[&>header]:bg-dd-surface-2");
     const button = [...dialog.querySelectorAll("button")].find((element) => element.textContent.includes("Import Token"));
     expect(button.disabled).toBe(false);
     await act(async () => button.click());
@@ -46,7 +44,6 @@ describe.each([false, true])("provider sign-in with V5 %s", (v5) => {
   });
 
   it("supports Escape and returns focus to the opener", async () => {
-    if (v5) document.documentElement.dataset.ui = "v5";
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ found: false }) })));
     const opener = document.createElement("button");
     document.body.appendChild(opener);
@@ -61,14 +58,14 @@ describe.each([false, true])("provider sign-in with V5 %s", (v5) => {
   });
 
   it("exposes the OrcaRouter method selection with its existing button behavior", async () => {
-    if (v5) document.documentElement.dataset.ui = "v5";
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ connections: [] }) })));
     await act(async () => root.render(React.createElement(OrcaRouterAuthModal, { isOpen: true, onClose: vi.fn() })));
     const auth = document.querySelector('[data-testid="orca-tab-auth"]');
     const api = document.querySelector('[data-testid="orca-tab-api"]');
-    expect(auth.getAttribute(v5 ? "aria-pressed" : "aria-selected")).toBe("true");
+    expect(auth.closest('[role="group"]')).toBeTruthy();
+    expect(auth.getAttribute("aria-pressed")).toBe("true");
     await act(async () => api.click());
-    expect(api.getAttribute(v5 ? "aria-pressed" : "aria-selected")).toBe("true");
+    expect(api.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector("dialog").textContent).toContain("OrcaRouter API key");
   });
 
@@ -76,7 +73,6 @@ describe.each([false, true])("provider sign-in with V5 %s", (v5) => {
     [ImportTokenModal, { provider: "github" }, "input", "Connect", "/api/oauth/github/import-token", { accessToken: "sample" }],
     [IFlowCookieModal, {}, "textarea", "Authenticate", "/api/oauth/iflow/cookie", { cookie: "sample" }],
   ])("preserves the credential submission for %s", async (Component, props, selector, label, url, body) => {
-    if (v5) document.documentElement.dataset.ui = "v5";
     const fetchMock = vi.fn(async () => ({ ok: false, json: async () => ({ error: "rejected" }) }));
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => root.render(React.createElement(Component, { ...props, isOpen: true, onClose: vi.fn() })));

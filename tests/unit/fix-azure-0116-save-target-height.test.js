@@ -90,7 +90,6 @@ describe("modal footer Save keeps the 44px target", () => {
 
   beforeEach(() => {
     rendered.length = 0;
-    document.documentElement.dataset.ui = "v5";
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,7 +98,6 @@ describe("modal footer Save keeps the 44px target", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    delete document.documentElement.dataset.ui;
   });
 
   it("renders the footer action with the 44px floor and no shrink transform", async () => {

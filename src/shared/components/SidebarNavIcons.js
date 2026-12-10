@@ -30,7 +30,6 @@
 
 import { createElement } from "react";
 import V5MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
-import { cn } from "@/shared/utils/cn";
 import { DOCS_URL } from "@/shared/constants/docs";
 
 // Segment-boundary active check.
@@ -145,26 +144,13 @@ export const NAV_SECTIONS = [
 export const PROFILE_NAV_ITEM = { href: "/dashboard/profile", label: "Settings", icon: "settings" };
 
 /**
- * Render a sidebar navigation icon.
+ * Render a sidebar navigation icon unconditionally with V5MotionIcon.
  *
- * The brand logo is the only non-Material-Symbol asset in the sidebar today.
- * Generic nav items continue to use Material Symbols because the project does not
- * ship a bespoke nav icon set; replacing them would require new assets or a
- * dependency we do not have. If a dedicated nav icon set is added later, this
- * helper can branch on `item.icon` to render an SVG component instead.
+ * @param {object} props
+ * @param {string} props.icon Icon name passed to V5MotionIcon.
+ * @param {boolean} [props.isActive] Highlights the active route icon with the accent token.
+ * @param {string|number} [props.size="18"] Pixel size passed to V5MotionIcon.
  */
-export function NavIcon({ icon, isActive, size = "18", v5 = false }) {
-  if (v5) return createElement(V5MotionIcon, { name: icon, size: Number(size), className: isActive ? "text-dd-accent" : "" });
-  return createElement(
-    "span",
-    {
-      "aria-hidden": true,
-      className: cn(
-        "material-symbols-outlined",
-        size === "16" ? "text-[16px]" : "text-[18px]",
-        isActive ? "fill-1" : "group-hover:text-dd-accent transition-colors"
-      ),
-    },
-    icon
-  );
+export function NavIcon({ icon, isActive, size = "18" }) {
+  return createElement(V5MotionIcon, { name: icon, size: Number(size), className: isActive ? "text-dd-accent" : "" });
 }

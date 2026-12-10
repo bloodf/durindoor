@@ -8,24 +8,35 @@ function JSDOM(html) { this.window = window; document.body.innerHTML = html; }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import LegacyButton from "../../src/shared/components/Button.js";
 import UiButton from "../../src/shared/ui/components/Button.jsx";
-vi.mock("../../src/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => false }));
 describe("shared native Button rendering", () => {
-  for (const [name, Button] of [["legacy", LegacyButton], ["ui", UiButton]]) {
-    it(`${name} preserves falsy icons, explicit attributes and loading`, () => {
-      const html = renderToStaticMarkup(/* @__PURE__ */ React.createElement(Button, { icon: 0, loading: true, "aria-busy": "false", type: "reset" }, "Save"));
-      const dom = new JSDOM(html);
-      const button = dom.window.document.querySelector("button");
-      expect(button.getAttribute("type")).toBe("reset");
-      expect(button.disabled).toBe(true);
-      expect(button.getAttribute("aria-busy")).toBe("true");
-      expect(button.textContent).toBe("progress_activitySave");
-      expect(button.querySelector("span").getAttribute("aria-hidden")).toBe("true");
-      expect(renderToStaticMarkup(/* @__PURE__ */ React.createElement(Button, { icon: false }, "Save"))).not.toContain("<span");
-    });
-  }
+  it("legacy preserves falsy icons, explicit attributes and loading", () => {
+    const html = renderToStaticMarkup(/* @__PURE__ */ React.createElement(LegacyButton, { icon: 0, loading: true, "aria-busy": "false", type: "reset" }, "Save"));
+    const dom = new JSDOM(html);
+    const button = dom.window.document.querySelector("button");
+    expect(button.getAttribute("type")).toBe("reset");
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.textContent).toBe("progress_activitySave");
+    expect(button.querySelector("span").getAttribute("aria-hidden")).toBe("true");
+    expect(renderToStaticMarkup(/* @__PURE__ */ React.createElement(LegacyButton, { icon: false }, "Save"))).not.toContain("<span");
+  });
+  it("ui renders AnimateButton and MotionIcon for loading and attributes", () => {
+    const html = renderToStaticMarkup(/* @__PURE__ */ React.createElement(UiButton, { icon: 0, loading: true, "aria-busy": "false", type: "reset" }, "Save"));
+    const dom = new JSDOM(html);
+    const button = dom.window.document.querySelector("button");
+    expect(button.getAttribute("type")).toBe("reset");
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.textContent).toBe("Save");
+    const icon = button.querySelector('[data-icon-name="progress_activity"]');
+    expect(icon).toBeTruthy();
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+  });
   it("preserves distinct trailing-icon loading policies", () => {
     expect(renderToStaticMarkup(/* @__PURE__ */ React.createElement(LegacyButton, { loading: true, iconRight: "close" }, "Save"))).not.toContain(">close<");
-    expect(renderToStaticMarkup(/* @__PURE__ */ React.createElement(UiButton, { loading: true, iconTrailing: "close" }, "Save"))).toContain(">close<");
+    const uiHtml = renderToStaticMarkup(/* @__PURE__ */ React.createElement(UiButton, { loading: true, iconTrailing: "close" }, "Save"));
+    expect(uiHtml).toContain('data-icon-name="progress_activity"');
+    expect(uiHtml).toContain('data-icon-name="close"');
   });
   it("forwards UI refs and native click events", async () => {
     const dom = new JSDOM("<div id='root'></div>");
@@ -52,14 +63,23 @@ describe("shared native Button rendering", () => {
 });
 
 it("preserves unloaded falsy icon text", () => {
-  for (const Button of [LegacyButton, UiButton]) {
-    const zero = renderToStaticMarkup(React.createElement(Button, { icon: 0 }, "Save"));
-    const falsy = renderToStaticMarkup(React.createElement(Button, { icon: false }, "Save"));
-    expect(zero).not.toContain("<span");
-    expect(falsy).not.toContain("<span");
-    expect(zero).toContain("Save</button>");
-    expect(falsy).toContain("Save</button>");
-  }
+  const legacyZero = renderToStaticMarkup(React.createElement(LegacyButton, { icon: 0 }, "Save"));
+  const legacyFalse = renderToStaticMarkup(React.createElement(LegacyButton, { icon: false }, "Save"));
+  expect(legacyZero).not.toContain("<span");
+  expect(legacyFalse).not.toContain("<span");
+  expect(legacyZero).toContain("Save</button>");
+  expect(legacyFalse).toContain("Save</button>");
+
+  const uiZeroDefault = renderToStaticMarkup(React.createElement(UiButton, { icon: 0 }, "Default"));
+  const uiFalseDefault = renderToStaticMarkup(React.createElement(UiButton, { icon: false }, "Default"));
+  expect(uiZeroDefault).not.toContain("<span");
+  expect(uiFalseDefault).not.toContain("<span");
+  expect(uiZeroDefault).toContain("Default</button>");
+  expect(uiFalseDefault).toContain("Default</button>");
+
+  const uiInferred = renderToStaticMarkup(React.createElement(UiButton, { icon: 0 }, "Save"));
+  expect(uiInferred).toContain('data-icon-name="save"');
+  expect(uiInferred).not.toContain(">0<");
 });
 
 it("pins each adapter's default class string", async () => {
@@ -69,7 +89,7 @@ it("pins each adapter's default class string", async () => {
   const { default: Ui } = await import("../../src/shared/ui/components/Button.jsx");
   const expected = [
     [Legacy, "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 ease-out cursor-pointer outline-none focus-visible:shadow-dd-focus disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.97] motion-reduce:active:scale-100 bg-dd-accent text-dd-on-accent hover:bg-dd-accent-hover min-h-11 min-w-11 px-4 text-sm rounded-dd"],
-    [Ui, "inline-flex items-center justify-center gap-1.5 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-50 bg-dd-surface-2 border border-dd-border text-dd-text hover:bg-dd-surface-3 min-h-11 min-w-11 px-3.5 text-[13px] font-medium"],
+    [Ui, "inline-flex items-center justify-center gap-2 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50 bg-dd-surface-2 border border-dd-border text-dd-text hover:bg-dd-surface-3 min-h-11 min-w-11 px-3.5 text-[13px] font-medium"],
   ];
   for (const [Adapter, classes] of expected) {
     const host = document.createElement("div");

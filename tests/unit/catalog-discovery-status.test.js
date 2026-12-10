@@ -72,7 +72,7 @@ describe("model auto-sync panel discovery response", () => {
       root.render(React.createElement(ModelAutoSyncPanel, { providerId: "openai", hasConnection: true, onModelsChange }));
     });
 
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/models/auto-sync?provider=openai", { cache: "no-store" });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/models/auto-sync?provider=openai", expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));
     expect(onModelsChange).toHaveBeenCalledExactlyOnceWith(provider.models);
     const provenance = container.querySelector('dl[aria-label="Model list provenance"]');
     const valueFor = (label) => [...provenance.querySelectorAll("dt")].find((element) => element.textContent === label).nextElementSibling.textContent;

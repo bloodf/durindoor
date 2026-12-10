@@ -30,6 +30,7 @@ let root, host, statsFails;
 
 beforeEach(() => {
   window.localStorage.clear();
+  document.documentElement.dataset.ui = "v5";
   statsFails = false;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("EventSource", FakeEventSource);
@@ -46,8 +47,7 @@ afterEach(async () => {
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
-async function render(v5) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
+async function render() {
   await act(async () => { root.render(React.createElement(UsagePage)); });
   await act(async () => {});
   await act(async () => {});
@@ -66,17 +66,9 @@ const click = async (name, scope = host) => {
 const order = () => [...host.querySelectorAll("[data-widget-id]")].map((node) => node.getAttribute("data-widget-id"));
 const dialog = (name) => document.querySelector(`[role="dialog"][aria-label="${name}"]`);
 
-describe("usage layout with the V5 switch", () => {
-  it("leaves the original composition and no layout controls when the switch is off", async () => {
-    await render(false);
-    expect(host.querySelector("[data-widget-id]")).toBeNull();
-    expect(button("Customize dashboard")).toBeUndefined();
-    expect(host.textContent).toContain("monitoring");
-    expect(host.textContent).toContain("overview cards");
-  });
-
-  it("places every report in the widget layout when the switch is on", async () => {
-    await render(true);
+describe("usage layout", () => {
+  it("places every report in the widget layout", async () => {
+    await render();
     expect(order()).toEqual(USAGE_WIDGETS.map((widget) => widget.id));
     expect(host.textContent).toContain("combo report");
     expect(host.textContent).toContain("key limits");
@@ -84,7 +76,7 @@ describe("usage layout with the V5 switch", () => {
   });
 
   it("restores the saved order on Cancel and writes nothing", async () => {
-    await render(true);
+    await render();
     const before = order();
     await click("Customize dashboard");
     expect(button("Move Usage overview earlier").disabled).toBe(true);
@@ -98,7 +90,7 @@ describe("usage layout with the V5 switch", () => {
 
   it("saves only durindoor:usage-layout:v1 and keeps it on the next mount", async () => {
     const setItem = vi.spyOn(window.localStorage, "setItem");
-    await render(true);
+    await render();
     await click("Customize dashboard");
     await click("Move Usage overview later");
     const moved = order();
@@ -110,12 +102,12 @@ describe("usage layout with the V5 switch", () => {
     expect(order()).toEqual(moved);
     await act(async () => root.unmount());
     root = createRoot(host);
-    await render(true);
+    await render();
     expect(order()).toEqual(moved);
   });
 
   it("shows a notice and keeps the view when storage is blocked", async () => {
-    await render(true);
+    await render();
     await click("Customize dashboard");
     await click("Move Usage overview later");
     const moved = order();
@@ -127,7 +119,7 @@ describe("usage layout with the V5 switch", () => {
   });
 
   it("asks for confirmation before resetting the layout, separately from usage data", async () => {
-    await render(true);
+    await render();
     const before = order();
     await click("Customize dashboard");
     await click("Move Usage overview later");
@@ -148,7 +140,7 @@ describe("usage layout with the V5 switch", () => {
 
   it("keeps the other reports mounted when usage fails and retries the same URL", async () => {
     statsFails = true;
-    await render(true);
+    await render();
     const statsCalls = () => fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith("/api/usage/stats"));
     expect(host.querySelector('[role="alert"]').textContent).toContain("Failed to load usage statistics");
     expect(host.textContent).toContain("key limits");
@@ -161,23 +153,15 @@ describe("usage layout with the V5 switch", () => {
   });
 });
 
-describe("usage data reset parity", () => {
-  const resetCall = async (v5) => {
-    await render(v5);
+describe("usage data reset", () => {
+  it("issues the usage reset POST request", async () => {
+    await render();
     await click("Reset");
     await click("Reset", dialog("Reset usage data"));
     await act(async () => {});
-    return fetch.mock.calls.filter(([url]) => url === "/api/usage/reset");
-  };
-  it("issues the same method, URL and body with data-ui set and unset", async () => {
-    const off = await resetCall(false);
-    expect(off).toHaveLength(1);
-    expect(off[0][0]).toBe("/api/usage/reset");
-    expect(off[0][1]).toEqual({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period: "all" }) });
-    await act(async () => root.unmount());
-    fetch.mockClear();
-    root = createRoot(host);
-    const on = await resetCall(true);
-    expect(on).toEqual(off);
+    const calls = fetch.mock.calls.filter(([url]) => url === "/api/usage/reset");
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe("/api/usage/reset");
+    expect(calls[0][1]).toEqual({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period: "all" }) });
   });
 });

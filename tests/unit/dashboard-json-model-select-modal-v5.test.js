@@ -60,6 +60,7 @@ const change = (selector, value, type) => act(async () => {
 });
 
 beforeEach(() => {
+  document.documentElement.dataset.ui = "v5";
   routes = {
     "/api/settings": () => reply({}),
     [COMBOS]: () => reply({ combos: [{ id: "one", name: "fixture-combo" }] }),
@@ -138,7 +139,6 @@ describe("catalog reads", () => {
   });
 
   it("shows loading, then the provider-node failure, and recovers on reopen", async () => {
-    document.documentElement.dataset.ui = "v5";
     const first = deferred();
     routes[NODES] = () => first.promise;
     await render();

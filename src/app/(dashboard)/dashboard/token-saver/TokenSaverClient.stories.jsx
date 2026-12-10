@@ -69,10 +69,9 @@ export const Overview = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("RTK bytes saved")).toBeVisible();
-    const review = document.documentElement.dataset.ui === "v5";
-    await expect(await canvas.findByRole(review ? "region" : "heading", { name: review ? "PXPIPE status" : "PXPIPE Dashboard", exact: true })).toBeVisible();
+    await expect(await canvas.findByRole("region", { name: "PXPIPE status", exact: true })).toBeVisible();
     await expect(await canvas.findByText("150.0K")).toBeVisible();
-    const usagePeriod = within(canvas.getByRole("radiogroup", { name: review ? "Token Saver period" : "Usage period" }));
+    const usagePeriod = within(canvas.getByRole("radiogroup", { name: "Token Saver period" }));
     const savingsWindow = within(canvas.getByRole("radiogroup", { name: "Savings time window" }));
     await userEvent.click(usagePeriod.getByRole("radio", { name: "7D" }));
     await expect(usagePeriod.getByRole("radio", { name: "7D" })).toHaveAttribute("aria-checked", "true");
@@ -128,16 +127,16 @@ export const RetryCompressionSave = {
   },
 };
 
-// V5 monitoring dashboard states. Each story switches the production V5 attribute on through the Storybook `ui` global.
+// Monitoring dashboard states.
 const emptyStats = { requestsObserved: 0, rtk: { bytesSaved: 0, requestsWithHits: 0, hits: 0 }, headroom: { tokensSaved: 0, compressed: 0, skipped: 0, phantomSavings: 0, bodyBytesBefore: 0, bodyBytesAfter: 0, skipReasons: {} }, pxpipe: { tokensSavedEst: 0, applied: 0, imageCount: 0 }, totals: { actualBytesSaved: 0 }, dailyPoints: [] };
 const dashboardRoutes = {
   ...pxpipeMeta.parameters.storyFixture.routes,
   "GET /api/headroom/status": { body: { installed: true, running: true, localUrl: true, source: "managed" } },
   "GET /api/token-saver/stream": { body: overviewStats, events: [overviewStats] },
 };
-const v5Dashboard = (extra = {}, scenario = "default") => ({ args: { view: "overview" }, globals: { ui: "v5" }, parameters: { storyFixture: { scenario, pathname: "/dashboard/token-saver", params: {}, routes: { ...dashboardRoutes, ...extra } } } });
+const v5Dashboard = (extra = {}, scenario = "default") => ({ args: { view: "overview" }, parameters: { storyFixture: { scenario, pathname: "/dashboard/token-saver", params: {}, routes: { ...dashboardRoutes, ...extra } } } });
 
-/** V5 monitoring dashboard: nine widgets from the aggregate stream and PXPIPE endpoints. */
+/** Monitoring dashboard: nine widgets from the aggregate stream and PXPIPE endpoints. */
 export const DashboardOverview = {
   ...v5Dashboard(),
   play: async ({ canvasElement }) => {
@@ -178,7 +177,7 @@ export const PxpipeEventsRetry = {
   play: async ({ canvasElement }) => { const canvas = within(canvasElement); await expect(await canvas.findByText(/PXPIPE events could not be refreshed/)).toBeVisible(); await userEvent.click(canvas.getByRole("button", { name: "Retry PXPIPE events" })); await expect(await canvas.findByRole("region", { name: "PXPIPE raw event log" })).toBeVisible(); },
 };
 
-/** V5 settings view keeps the incumbent compression settings with V5 tokens, pending state and rollback. */
-export const V5Settings = { ...Settings, globals: { ui: "v5" } };
-export const V5RejectedCompressionSettings = { ...RejectedCompressionSettings, globals: { ui: "v5" } };
-export const V5RetryCompressionSave = { ...RetryCompressionSave, globals: { ui: "v5" } };
+/** Settings view keeps compression settings with pending state and rollback. */
+export const V5Settings = { ...Settings };
+export const V5RejectedCompressionSettings = { ...RejectedCompressionSettings };
+export const V5RetryCompressionSave = { ...RetryCompressionSave };

@@ -34,6 +34,7 @@ function route(url, init = {}) {
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   streams = []; writes = []; patchBehavior = () => json({ success: true });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   fetchMock = vi.fn(async (url, init) => route(String(url), init));
@@ -45,9 +46,8 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
-async function render(view, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-  await act(async () => root.render(React.createElement(TokenSaverClient, { view, v5 })));
+async function render(view) {
+  await act(async () => root.render(React.createElement(TokenSaverClient, { view })));
   await act(async () => {});
 }
 // HappyDOM does not blur a natively disabled button like Chromium. These tests
@@ -69,7 +69,7 @@ describe("Claude cache lifetime save focus", () => {
     let load;
     fetchMock.mockImplementation(async (url, init) => url === "/api/settings" && !init?.method
       ? new Promise((resolve) => { load = resolve; }) : route(String(url), init));
-    await render("settings", true);
+    await render("settings");
     expect(group()).toBeNull();
     expect(host.textContent).toContain("Loading settings…");
     expect(writes).toEqual([]);
@@ -79,7 +79,7 @@ describe("Claude cache lifetime save focus", () => {
   });
 
   it.each([true, false])("holds focus during save and returns to the attempted radio, success=%s", async (ok) => {
-    await render("settings", true);
+    await render("settings");
     await start();
     expect(document.activeElement).toBe(holder());
     expect(group().getAttribute("aria-busy")).toBe("true");
@@ -102,7 +102,7 @@ describe("Claude cache lifetime save focus", () => {
   });
 
   it.each([[true, false], [false, false], [true, true], [false, true]])("does not reclaim focus after leaving, success=%s, blur destination=%s", async (ok, blurDestination) => {
-    await render("settings", true);
+    await render("settings");
     await start(2);
     const other = host.querySelector('[aria-label="Enable RTK"]');
     other.focus();
@@ -112,7 +112,7 @@ describe("Claude cache lifetime save focus", () => {
   });
 
   it.each([true, false])("returns focus when retry settles within the same render batch, success=%s", async (ok) => {
-    await render("settings", true);
+    await render("settings");
     await start(2);
     await complete(false);
     patchBehavior = () => json(ok ? { success: true } : { error: "Storage unavailable" }, ok);
@@ -125,7 +125,7 @@ describe("Claude cache lifetime save focus", () => {
   });
 
   it("keeps keyboard retry focus through another failure and success, without reclaiming focus if retry is left", async () => {
-    await render("settings", true);
+    await render("settings");
     await start(2);
     await complete(false);
     const retry = () => [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Retry Claude cache lifetime"));

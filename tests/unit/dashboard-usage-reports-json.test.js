@@ -5,8 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ComboUsageReport from "@/app/(dashboard)/dashboard/combos/components/ComboUsageReport.jsx";
 import UsageChart from "@/app/(dashboard)/dashboard/usage/components/UsageChart.js";
 
-const mode = vi.hoisted(() => ({ v5: true }));
-vi.mock("@/shared/ui/v5/production/uiVersion.js", () => ({ useUiV5: () => mode.v5 }));
 vi.mock("@/i18n/runtime", () => ({ translate: (text) => text }));
 vi.mock("recharts", () => {
   const Empty = () => null;
@@ -21,12 +19,12 @@ const render = async (Component, props = {}) => act(async () => root.render(Reac
 const settle = async (fn) => act(async () => { fn(); });
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  mode.v5 = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("mounts combo report with filters, bare headers, strict JSON and status errors, then refreshes", async () => {
   let result = response(combo("First boundary"));
@@ -79,18 +77,6 @@ it("keeps v5 chart data through HTTP, parse and schema failures and retries", as
   expect(host.textContent).toContain("Retry interval");
 });
 
-it("preserves legacy silent HTTP errors and logs strict parse failures", async () => {
-  mode.v5 = false;
-  const failure = response({}, 502);
-  fetchMock.mockResolvedValue(failure);
-  await render(UsageChart);
-  expect(failure.json).not.toHaveBeenCalled();
-  expect(console.error).not.toHaveBeenCalled();
-  expect(host.querySelector('[role="alert"]')).toBeNull();
-  fetchMock.mockResolvedValue(invalid()); await render(UsageChart, { refreshKey: 1 });
-  expect(console.error).toHaveBeenCalledWith("Failed to fetch chart data:", expect.any(SyntaxError));
-});
-
 it("aborts chart refresh and protects the latest intent from late results", async () => {
   const pending = [];
   fetchMock.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
@@ -113,15 +99,6 @@ it("keeps empty 204/205 report responses as parse failures in specialized caller
     await render(ComboUsageReport, { period: "7d", resetNonce: status });
     expect(host.querySelector('[role="alert"]').textContent).toBe("Unexpected end of JSON input");
     expect(result.json).toHaveBeenCalledOnce();
-  }
-  mode.v5 = false;
-  for (const status of [204, 205]) {
-    const result = empty(status);
-    fetchMock.mockResolvedValue(result);
-    await render(UsageChart, { refreshKey: status });
-    expect(result.json).toHaveBeenCalledOnce();
-    expect(host.textContent).toContain("No data for this period");
-    expect(console.error).toHaveBeenCalledWith("Failed to fetch chart data:", expect.any(SyntaxError));
   }
 });
 
@@ -188,51 +165,7 @@ it("ignores late combo failures from aborted requests and after unmount", async 
   expect(console.error).not.toHaveBeenCalled();
 });
 
-it("keeps legacy chart data through status and empty responses with a bare single request", async () => {
-  mode.v5 = false;
-  fetchMock.mockResolvedValue(jsonText(JSON.stringify(series("Legacy interval"))));
-  await render(UsageChart, { period: "a b" });
-  expect(fetchMock.mock.calls[0][0]).toContain("/api/usage/chart?period=a%20b&tz=");
-  expect(Object.keys(fetchMock.mock.calls[0][1])).toEqual(["signal"]);
-  expect(host.textContent).toContain("Legacy interval");
-  fetchMock.mockResolvedValue(jsonText("<html>", 500));
-  await render(UsageChart, { period: "a b", refreshKey: 1 });
-  expect(console.error).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("Legacy interval");
-  expect(host.textContent).not.toContain("Loading…");
-  for (const [index, status] of [204, 205].entries()) {
-    fetchMock.mockResolvedValue(emptyResponse(status));
-    await render(UsageChart, { period: "a b", refreshKey: index + 2 });
-    expect(console.error).toHaveBeenLastCalledWith("Failed to fetch chart data:", expect.objectContaining({ name: "SyntaxError" }));
-    expect(host.textContent).toContain("Legacy interval");
-  }
-  const offline = new TypeError("Network down");
-  fetchMock.mockRejectedValue(offline);
-  await render(UsageChart, { period: "a b", refreshKey: 4 });
-  expect(console.error).toHaveBeenLastCalledWith("Failed to fetch chart data:", offline);
-  expect(host.textContent).toContain("Legacy interval");
-  expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(fetchMock).toHaveBeenCalledTimes(5);
-});
-
-// Pins prior behavior: legacy never validated the shape, so a literal null reaches render.
-it("passes literal JSON null into legacy chart state unchanged", async () => {
-  mode.v5 = false;
-  const caught = vi.fn();
-  class Boundary extends React.Component {
-    state = { failed: false };
-    static getDerivedStateFromError() { return { failed: true }; }
-    componentDidCatch(error) { caught(error); }
-    render() { return this.state.failed ? "Chart crashed" : this.props.children; }
-  }
-  fetchMock.mockResolvedValue(jsonText("null"));
-  await act(async () => root.render(React.createElement(Boundary, null, React.createElement(UsageChart))));
-  expect(host.textContent).toBe("Chart crashed");
-  expect(caught).toHaveBeenCalledWith(expect.any(TypeError));
-});
-
-it("ignores late legacy chart results and failures from superseded requests", async () => {
-  mode.v5 = false;
+it("ignores late chart results and failures from superseded requests", async () => {
   const pending = deferredFetch();
   await render(UsageChart, { period: "24h" });
   await render(UsageChart, { period: "7d" });
@@ -245,5 +178,6 @@ it("ignores late legacy chart results and failures from superseded requests", as
   await settle(() => pending[2].reject(new TypeError("Superseded failure")));
   expect(host.textContent).toContain("Current interval");
   expect(host.textContent).not.toContain("Superseded interval");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(console.error).not.toHaveBeenCalled();
 });

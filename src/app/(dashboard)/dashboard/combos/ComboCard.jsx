@@ -2,7 +2,7 @@
 
 
 import { useState, useRef } from "react";
-import { ModelSelectModal, CapacityBadges } from "@/shared/components";
+import { ModelSelectModal } from "@/shared/components";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -33,7 +33,7 @@ export function getStrategyOptions(globalStrategy) {
   ];
 }
 
-export default function ComboCard({ combo, v5, getCaps, comboByName = {}, activeProviders = [], copied, onCopy, onEdit, onDelete, strategy = {}, globalComboStrategy = "fallback", onSetStrategy, allowListEditor, selected = false, onToggleSelect, prunedMembers = [] }) {
+export default function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], copied, onCopy, onEdit, onDelete, strategy = {}, globalComboStrategy = "fallback", onSetStrategy, allowListEditor, selected = false, onToggleSelect, prunedMembers = [] }) {
   const [showJudgeSelect, setShowJudgeSelect] = useState(false);
   const [timeoutDraft, setTimeoutDraft] = useState(null);
   const [writeState, setWriteState] = useState({ pending: false, error: "", retry: false });
@@ -68,8 +68,8 @@ export default function ComboCard({ combo, v5, getCaps, comboByName = {}, active
   const comboCaps = overlayComboCapabilities(derivedCaps, combo.capabilities);
 
   return (
-    <Card className={`group ${v5 ? "v5-combo-row " : ""}${selected ? "ring-1 ring-dd-accent/40 bg-dd-accent-soft/30" : ""}`}>
-      <div className={v5 ? "v5-combo-row-body" : "flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
+    <Card className={`group v5-combo-row${selected ? " ring-1 ring-dd-accent/40 bg-dd-accent-soft/30" : ""}`}>
+      <div className="v5-combo-row-body">
         <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
           <Checkbox
             checked={selected}
@@ -87,25 +87,7 @@ export default function ComboCard({ combo, v5, getCaps, comboByName = {}, active
                 {prunedMembers.length === 1 ? "1 model no longer listed" : `${prunedMembers.length} models no longer listed`}
               </Badge>
             )}
-            {v5 ? <ModelSummary models={combo.models} getCaps={getCaps} comboByName={comboByName} /> : <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {combo.models.length === 0 ? (
-                <span className="text-xs italic text-dd-subtle">No models</span>
-              ) : (
-                combo.models.slice(0, 3).map((model, index) => (
-                  <code key={index} className="inline-flex items-center gap-1 rounded bg-dd-surface-2 px-1.5 py-0.5 font-mono text-xs text-dd-muted">
-                    <span>{model}</span>
-                    <CapacityBadges caps={
-                      comboByName[model]
-                        ? overlayComboCapabilities(aggregateComboCapabilities(comboByName[model].models, comboByName), comboByName[model].capabilities)
-                        : getCaps?.(model)
-                    } />
-                  </code>
-                ))
-              )}
-              {combo.models.length > 3 && (
-                <span className="text-[10px] text-dd-subtle">+{combo.models.length - 3} more</span>
-              )}
-            </div>}
+            <ModelSummary models={combo.models} getCaps={getCaps} comboByName={comboByName} />
             {comboCaps && (
               <div className="mt-1 flex items-center gap-2 text-[10px] text-dd-subtle dd-tnum">
                 <span>ctx {fmtK(comboCaps.contextWindow)}</span>
@@ -141,15 +123,15 @@ export default function ComboCard({ combo, v5, getCaps, comboByName = {}, active
         </div>
 
         {/* Actions */}
-        <div className={v5 ? "v5-combo-actions" : "flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0"}>
+        <div className="v5-combo-actions">
           {/* Strategy selector — always visible */}
           <div className="w-full sm:w-[200px]">
             <Select
               aria-label={`Strategy for ${combo.name}`}
               options={getStrategyOptions(globalComboStrategy)}
               value={current}
-              disabled={v5 && writeState.pending}
-              onChange={(value) => v5 ? savePatch({ fallbackStrategy: value }) : onSetStrategy({ fallbackStrategy: value })}
+              disabled={writeState.pending}
+              onChange={(value) => savePatch({ fallbackStrategy: value })}
               size="sm"
             />
           </div>
@@ -159,18 +141,18 @@ export default function ComboCard({ combo, v5, getCaps, comboByName = {}, active
             <div className="flex items-center gap-1.5">
               <span className="whitespace-nowrap text-[10px] text-dd-muted">{translate("Timeout")}</span>
               <Input
-                aria-label={v5 ? `Timeout for ${combo.name}` : undefined}
+                aria-label={`Timeout for ${combo.name}`}
                 type="number"
                 min="0"
                 step="1"
                 size="sm"
-                value={v5 ? (timeoutDraft ?? String((strategy.timeoutMs || 0) / 1000)) : (strategy.timeoutMs || 0) / 1000}
-                disabled={v5 && writeState.pending}
-                onBlur={v5 ? saveTimeout : undefined}
-                onKeyDown={v5 ? (event) => { if (event.key === "Enter") { event.preventDefault(); saveTimeout(); } } : undefined}
+                value={timeoutDraft ?? String((strategy.timeoutMs || 0) / 1000)}
+                disabled={writeState.pending}
+                onBlur={saveTimeout}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveTimeout(); } }}
                 onChange={(e) => {
-                  if (v5) { setTimeoutDraft(e.target.value); setWriteState({ pending: false, error: "", retry: false }); }
-                  else { const sec = parseInt(e.target.value, 10) || 0; onSetStrategy({ timeoutMs: sec * 1000 }); }
+                  setTimeoutDraft(e.target.value);
+                  setWriteState({ pending: false, error: "", retry: false });
                 }}
                 className="w-14 text-center dd-tnum [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 placeholder="0"
@@ -180,8 +162,8 @@ export default function ComboCard({ combo, v5, getCaps, comboByName = {}, active
             </div>
           )}
 
-          {v5 && writeState.pending && <span role="status" className="text-xs text-dd-muted">{translate("Saving…")}</span>}
-          {v5 && writeState.error && <div role="alert" className="text-xs text-dd-danger">{writeState.error}{writeState.retry && <Button variant="ghost" size="sm" onClick={() => savePatch(retryPatch.current)}>{translate("Retry")}</Button>}</div>}
+          {writeState.pending && <span role="status" className="text-xs text-dd-muted">{translate("Saving…")}</span>}
+          {writeState.error && <div role="alert" className="text-xs text-dd-danger">{writeState.error}{writeState.retry && <Button variant="ghost" size="sm" onClick={() => savePatch(retryPatch.current)}>{translate("Retry")}</Button>}</div>}
           <div className="flex flex-wrap items-center justify-end gap-1">
             <IconButton
               icon={copied === `combo-${combo.id}` ? "check" : "content_copy"}

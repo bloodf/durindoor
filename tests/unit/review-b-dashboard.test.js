@@ -75,6 +75,7 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    document.documentElement.dataset.ui = "v5";
     useSettingsStore.setState({
       settings: null, lastFetched: 0, error: null, errorStatus: null, errorBody: null, loading: false,
     });
@@ -110,10 +111,6 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
     vi.unstubAllGlobals();
   });
 
-  const setV5 = (enabled) => {
-    if (enabled) document.documentElement.dataset.ui = "v5";
-    else delete document.documentElement.dataset.ui;
-  };
   const mount = async () => {
     host = document.createElement("div");
     document.body.append(host);
@@ -145,7 +142,6 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
   const roleAlerts = () => within(host).getAllByRole("alert");
 
   it("never persists a combo strategy when the settings write is rejected", async () => {
-    setV5(true);
     patchHandler = () => jsonResponse({ error: "Strategy write rejected" }, { ok: false, status: 500 });
     await mount();
     expect(strategyLabel()).toContain("Round Robin");
@@ -170,7 +166,6 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
   });
 
   it("never persists a combo strategy when the rejected response body is not JSON", async () => {
-    setV5(true);
     patchHandler = () => unreadableResponse(502);
     await mount();
 
@@ -185,24 +180,7 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
     expect(alertSpy).toHaveBeenCalledWith("Failed to save settings");
   });
 
-  it("never persists a combo strategy when the settings write is rejected on the legacy UI", async () => {
-    setV5(false);
-    patchHandler = () => jsonResponse({ error: "Strategy write rejected" }, { ok: false, status: 500 });
-    await mount();
-
-    await chooseStrategy(/Weighted/);
-
-    expect(server.comboStrategies).toEqual(CONFIRMED_STRATEGIES);
-    expect(strategyLabel()).toContain("Round Robin");
-    expect(strategyLabel()).not.toContain("Weighted");
-    expect(useSettingsStore.getState().settings.comboStrategies).toEqual(CONFIRMED_STRATEGIES);
-    expect(alertSpy).toHaveBeenCalledWith("Strategy write rejected");
-    const pageAlert = roleAlerts().find((element) => element.tagName === "P");
-    expect(pageAlert.textContent).toBe("Strategy write rejected");
-  });
-
   it("persists an accepted combo strategy and reloads it from the server", async () => {
-    setV5(true);
     await mount();
     expect(strategyLabel()).toContain("Round Robin");
 

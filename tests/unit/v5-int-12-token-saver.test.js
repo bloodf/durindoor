@@ -36,6 +36,7 @@ function route(url, init = {}) {
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   streams = []; writes = []; patchBehavior = () => json({ success: true });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   fetchMock = vi.fn(async (url, init) => route(String(url), init));
@@ -47,8 +48,7 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
-async function render(view, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
+async function render(view) {
   await act(async () => root.render(React.createElement(TokenSaverRoute, { view })));
   await act(async () => {});
 }
@@ -57,15 +57,8 @@ const click = async (label) => { const target = button(label); expect(target, la
 const lastStream = () => streams[streams.length - 1];
 
 describe("Token Saver monitoring dashboard", () => {
-  it("renders the incumbent overview when the switch is off", async () => {
-    await render("overview", false);
-    expect(host.querySelector(".v5-dashboard-page")).toBeNull();
-    expect(host.textContent).toContain("Aggregate pre-provider compression metrics");
-    expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/settings");
-  });
-
-  it("renders the nine-widget V5 canvas with labelled regions and a settings link", async () => {
-    await render("overview", true);
+  it("renders the nine-widget canvas with labelled regions and a settings link", async () => {
+    await render("overview");
     expect(host.querySelector(".v5-dashboard-page")).toBeTruthy();
     for (const widget of SAVER_WIDGETS) expect(host.querySelector(`section[aria-label="${widget.title}"]`), widget.title).toBeTruthy();
     expect(host.querySelector('a[href="/dashboard/token-saver/settings"]')?.textContent).toContain("Compression settings");
@@ -73,21 +66,21 @@ describe("Token Saver monitoring dashboard", () => {
   });
 
   it("labels actual bytes and estimated tokens separately", async () => {
-    await render("overview", true);
+    await render("overview");
     await act(async () => lastStream().onmessage({ data: JSON.stringify(STATS) }));
     expect(host.textContent).toContain("Actual payload shrink");
     expect(host.textContent).toContain("Estimated image tokens. Separate from actual bytes.");
   });
 
   it("shows loading, then empty, states for the aggregate widgets", async () => {
-    await render("overview", true);
+    await render("overview");
     expect(host.textContent).toContain("Loading Token Saver metrics");
     await act(async () => lastStream().onmessage({ data: JSON.stringify({ ...STATS, requestsObserved: 0 }) }));
     expect(host.textContent).toContain("No Token Saver events yet");
   });
 
   it("keeps the last snapshot after a stream failure and Retry reconnects", async () => {
-    await render("overview", true);
+    await render("overview");
     await act(async () => lastStream().onmessage({ data: JSON.stringify(STATS) }));
     await act(async () => lastStream().onerror());
     const alert = host.querySelector('[role="alert"]');
@@ -100,7 +93,7 @@ describe("Token Saver monitoring dashboard", () => {
   });
 
   it("writes only the production layout key and never the review key", async () => {
-    await render("overview", true);
+    await render("overview");
     await click("Customize dashboard");
     await click("Hide Actual bytes saved");
     await click("Save layout");
@@ -113,7 +106,7 @@ describe("Token Saver monitoring dashboard", () => {
   });
 
   it("keeps the view and shows a notice when browser storage is blocked", async () => {
-    await render("overview", true);
+    await render("overview");
     const blocked = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     await click("Customize dashboard");
     await click("Save layout");
@@ -123,7 +116,7 @@ describe("Token Saver monitoring dashboard", () => {
   });
 
   it("stops the aggregate subscription when every saver widget is hidden", async () => {
-    await render("overview", true);
+    await render("overview");
     const stream = lastStream();
     await click("Customize dashboard");
     for (const title of ["Compression overview", "Actual bytes saved", "Image token estimate", "Headroom skip reasons"]) await click(`Hide ${title}`);
@@ -132,7 +125,7 @@ describe("Token Saver monitoring dashboard", () => {
   });
 
   it("restores the saved layout when changes are cancelled", async () => {
-    await render("overview", true);
+    await render("overview");
     await click("Customize dashboard");
     await click("Hide Actual bytes saved");
     expect(host.querySelector('section[aria-label="Actual bytes saved"]')).toBeNull();
@@ -140,8 +133,8 @@ describe("Token Saver monitoring dashboard", () => {
     expect(host.querySelector('section[aria-label="Actual bytes saved"]')).toBeTruthy();
   });
 
-  it("renders the incumbent settings for view=settings even when V5 is on", async () => {
-    await render("settings", true);
+  it("renders compression settings for view=settings", async () => {
+    await render("settings");
     expect(host.querySelector(".v5-dashboard-page")).toBeNull();
     expect(host.textContent).toContain("Token Saver settings");
     expect(host.querySelector('[role="switch"][aria-label="Enable RTK"]')).toBeTruthy();
@@ -151,7 +144,7 @@ describe("Token Saver monitoring dashboard", () => {
 describe("Token Saver settings states", () => {
   it("rolls a rejected PATCH back and offers a retry", async () => {
     patchBehavior = () => json({ error: "Settings storage unavailable" }, false);
-    await render("settings", true);
+    await render("settings");
     const toggle = host.querySelector('[role="switch"][aria-label="Enable RTK"]');
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await act(async () => toggle.click()); await act(async () => {});
@@ -165,7 +158,7 @@ describe("Token Saver settings states", () => {
   it("blocks a duplicate submit while a write is pending and marks the status region busy", async () => {
     let release;
     patchBehavior = () => new Promise((resolve) => { release = () => resolve(json({ success: true })); });
-    await render("settings", true);
+    await render("settings");
     const toggle = host.querySelector('[role="switch"][aria-label="Enable RTK"]');
     await act(async () => toggle.click());
     await act(async () => toggle.click());
@@ -178,28 +171,17 @@ describe("Token Saver settings states", () => {
 
   it("shows a status message while settings load and an alert when they cannot load", async () => {
     fetchMock.mockImplementation(async (url, init) => String(url) === "/api/settings" && !init?.method ? json({}, false) : route(String(url), init));
-    await render("settings", true);
+    await render("settings");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Unable to load settings");
   });
 });
 
-describe("A3 parity: primary write action with the switch on and off", () => {
-  it("issues the same settings PATCH", async () => {
-    const calls = {};
-    for (const v5 of [false, true]) {
-      writes.length = 0;
-      await render("settings", v5);
-      await act(async () => host.querySelector('[role="switch"][aria-label="Enable RTK"]').click()); await act(async () => {});
-      calls[v5] = writes.map(([url, init]) => [url, init.method, JSON.stringify(init.headers), init.body]);
-      await act(async () => root.render(null));
-    }
-    expect(calls[true]).toEqual(calls[false]);
-    expect(calls[true]).toEqual([["/api/settings", "PATCH", JSON.stringify({ "Content-Type": "application/json" }), JSON.stringify({ rtkEnabled: false })]]);
-  });
-
-  it("keeps the incumbent settings DOM free of V5-only attributes when the switch is off", async () => {
-    await render("settings", false);
-    expect(host.querySelector('[aria-label="Settings save status"]').hasAttribute("aria-busy")).toBe(false);
-    expect(host.querySelector('[aria-label="Settings save status"]').hasAttribute("role")).toBe(false);
+describe("Token Saver settings write contract", () => {
+  it("issues the settings PATCH", async () => {
+    writes.length = 0;
+    await render("settings");
+    await act(async () => host.querySelector('[role="switch"][aria-label="Enable RTK"]').click()); await act(async () => {});
+    const calls = writes.map(([url, init]) => [url, init.method, JSON.stringify(init.headers), init.body]);
+    expect(calls).toEqual([["/api/settings", "PATCH", JSON.stringify({ "Content-Type": "application/json" }), JSON.stringify({ rtkEnabled: false })]]);
   });
 });

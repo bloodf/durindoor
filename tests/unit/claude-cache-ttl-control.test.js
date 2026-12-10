@@ -34,6 +34,7 @@ function route(url, init = {}) {
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   streams = []; writes = []; patchBehavior = () => json({ success: true });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   fetchMock = vi.fn(async (url, init) => route(String(url), init));
@@ -45,8 +46,7 @@ afterEach(async () => {
   await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
-async function render(view, v5) {
-  if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
+async function render(view) {
   await act(async () => root.render(React.createElement(TokenSaverRoute, { view })));
   await act(async () => {});
 }
@@ -63,7 +63,7 @@ describe("Claude cache lifetime control", () => {
       }
       return route(String(url), init);
     });
-    await render("settings", true);
+    await render("settings");
     const group = () => host.querySelector('[role="radiogroup"][aria-label="Claude prompt cache lifetime"]');
     const option = (name) => [...group().querySelectorAll('[role="radio"]')].find((item) => item.textContent.trim() === name);
     expect(option("Environment default").getAttribute("aria-checked")).toBe("true");
@@ -72,7 +72,7 @@ describe("Claude cache lifetime control", () => {
     expect(stored.customPrompt).toBe("keep this");
     expect(option("1 hour").getAttribute("aria-checked")).toBe("true");
     await act(async () => root.render(null));
-    await render("settings", true);
+    await render("settings");
     expect(option("1 hour").getAttribute("aria-checked")).toBe("true");
     await act(async () => option("5 minutes").click());
     expect(option("1 hour").getAttribute("aria-checked")).toBe("true");

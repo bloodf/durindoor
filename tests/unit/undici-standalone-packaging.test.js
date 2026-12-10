@@ -447,4 +447,294 @@ describe("standalone dependency closure", () => {
       fs.rmSync(temp, { recursive: true, force: true });
     }
   });
+
+  it("excludes build-time optionalDependencies and optional peerDependencies while keeping native/optional runtime packages", async () => {
+    const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "standalone-optional-prune-")));
+    try {
+      const source = path.join(temp, "source");
+      const pool = path.join(source, "node_modules");
+      const dist = path.join(source, ".next");
+      const output = path.join(dist, "standalone");
+      const makePkg = (name, extra = {}) => {
+        const dir = path.join(pool, name);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name, main: "index.js", ...extra }));
+        fs.writeFileSync(path.join(dir, "index.js"), `module.exports = ${JSON.stringify(name)};`);
+      };
+      makePkg("undici", {
+        dependencies: { "req-dep": "1" },
+        optionalDependencies: { "@next/swc-linux-x64-gnu": "1", sharp: "1", "@img/sharp-linux-x64": "1", "detect-libc": "1", "@babel/core": "1" },
+        peerDependencies: { "req-peer": "1", "opt-peer": "1" },
+        peerDependenciesMeta: { "opt-peer": { optional: true }, "req-peer": { optional: false } },
+      });
+      makePkg("req-dep");
+      makePkg("req-peer");
+      makePkg("opt-peer");
+      makePkg("@next/swc-linux-x64-gnu");
+      makePkg("sharp");
+      makePkg("@img/sharp-linux-x64");
+      makePkg("detect-libc");
+      makePkg("@babel/core");
+      makePkg("better-sqlite3");
+      makePkg("wreq-js");
+      fs.mkdirSync(output, { recursive: true });
+      fs.writeFileSync(path.join(dist, "server.js.nft.json"), JSON.stringify({
+        files: [path.relative(dist, path.join(pool, "@next", "swc-linux-x64-gnu", "index.js"))],
+      }));
+
+      await materializeStandaloneDependencies(output, dist, source, ["undici", "better-sqlite3", "wreq-js", "sharp"]);
+
+      const modules = path.join(output, "node_modules");
+      expect(fs.existsSync(path.join(modules, "undici", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "req-dep", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "req-peer", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "better-sqlite3", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "wreq-js", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "opt-peer"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "opt-peer"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "@next", "swc-linux-x64-gnu"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "@next", "swc-linux-x64-gnu"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "sharp"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "sharp"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "@img"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "@img"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "detect-libc"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "detect-libc"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "undici", "node_modules", "@babel"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "@babel"))).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("prunes maps, declarations, markdown and package-specific bloat while preserving legal notices and runtime assets", async () => {
+    const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "standalone-file-prune-")));
+    try {
+      const source = path.join(temp, "source");
+      const pool = path.join(source, "node_modules");
+      const dist = path.join(source, ".next");
+      const output = path.join(dist, "standalone");
+      const writeFiles = (pkgName, files) => {
+        const pkgDir = path.join(pool, pkgName);
+        fs.mkdirSync(pkgDir, { recursive: true });
+        fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ name: pkgName }));
+        for (const [rel, body] of Object.entries(files)) {
+          const target = path.join(pkgDir, rel);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, body);
+        }
+      };
+      writeFiles("sql.js", {
+        "LICENSE": "MIT",
+        "README.md": "# docs",
+        "dist/sql-wasm.js": "// wasm js",
+        "dist/sql-wasm.wasm": "wasm",
+        "dist/sql-asm.js": "// asm",
+        "dist/sql-asm-debug.js": "// debug",
+        "dist/sql-wasm-debug.js": "// wasm debug",
+      });
+      writeFiles("tls-client-node", {
+        "LICENSE.md": "Apache-2.0",
+        "NOTICE.txt": "notice",
+        "dist/index.js": "// tls",
+        "dist/index.js.map": "map",
+        "dist/index.d.ts": "types",
+        "dist/index.d.mts": "types",
+        "dist/index.d.cts": "types",
+        "CHANGELOG.markdown": "notes",
+        "bin/tls-client.so": "host-so",
+      });
+      writeFiles("react-dom", {
+        "cjs/react-dom.production.js": "// prod",
+        "cjs/react-dom.development.js": "// dev",
+        "cjs/react-dom.profiling.js": "// prof",
+      });
+      writeFiles("gpt-tokenizer", {
+        "esm/index.js": "// esm",
+        "dist/bundle.js": "// dist",
+        "src/index.ts": "// src",
+      });
+      writeFiles("pxpipe-proxy", {
+        "dist/core/library.js": "// library",
+        "dist/node.js": "// node server",
+      });
+      writeFiles("koffi", {
+        "index.js": "// koffi",
+        "src/koffi.cc": "// src",
+        "vendor/libffi.c": "// vendor",
+        "doc/manual.md": "# doc",
+        "build/koffi/linux_x64/koffi.node": "linux",
+        "build/koffi/darwin_arm64/koffi.node": "darwin",
+        "build/koffi/freebsd_x64/koffi.node": "freebsd",
+      });
+      fs.mkdirSync(output, { recursive: true });
+
+      await materializeStandaloneDependencies(output, dist, source, [
+        "sql.js", "tls-client-node", "react-dom", "gpt-tokenizer", "pxpipe-proxy", "koffi",
+      ]);
+
+      const modules = path.join(output, "node_modules");
+      expect(fs.existsSync(path.join(modules, "sql.js", "LICENSE"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "sql.js", "README.md"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "sql.js", "dist", "sql-wasm.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "sql.js", "dist", "sql-wasm.wasm"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "sql.js", "dist", "sql-asm.js"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "sql.js", "dist", "sql-asm-debug.js"))).toBe(false);
+
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "LICENSE.md"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "NOTICE.txt"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "dist", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "dist", "index.js.map"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "dist", "index.d.ts"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "dist", "index.d.mts"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "dist", "index.d.cts"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "CHANGELOG.markdown"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "tls-client-node", "bin"))).toBe(false);
+
+      expect(fs.existsSync(path.join(modules, "react-dom", "cjs", "react-dom.production.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "react-dom", "cjs", "react-dom.development.js"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "react-dom", "cjs", "react-dom.profiling.js"))).toBe(false);
+
+      expect(fs.existsSync(path.join(modules, "gpt-tokenizer", "esm", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "gpt-tokenizer", "dist"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "gpt-tokenizer", "src"))).toBe(false);
+
+      expect(fs.existsSync(path.join(modules, "pxpipe-proxy", "dist", "core", "library.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "pxpipe-proxy", "dist", "node.js"))).toBe(false);
+
+      expect(fs.existsSync(path.join(modules, "koffi", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "koffi", "src"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "koffi", "vendor"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "koffi", "doc"))).toBe(false);
+      expect(fs.existsSync(path.join(modules, "koffi", "build", "koffi", "linux_x64", "koffi.node"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "koffi", "build", "koffi", "darwin_arm64", "koffi.node"))).toBe(true);
+      expect(fs.existsSync(path.join(modules, "koffi", "build", "koffi", "freebsd_x64"))).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("materializes next at file granularity from .nft.json traces and falls back when empty", async () => {
+    const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "standalone-next-nft-")));
+    try {
+      const setupFixture = (name, withTraces, escapingTrace = false) => {
+        const base = path.join(temp, name);
+        const source = path.join(base, "source");
+        const nextPkg = path.join(source, "node_modules", "next");
+        const dist = path.join(source, ".next");
+        const output = path.join(dist, "standalone");
+        fs.mkdirSync(path.join(nextPkg, "dist", "bin"), { recursive: true });
+        fs.mkdirSync(path.join(nextPkg, "dist", "server"), { recursive: true });
+        fs.mkdirSync(output, { recursive: true });
+        fs.writeFileSync(path.join(nextPkg, "package.json"), JSON.stringify({ name: "next", version: "16.4.5" }));
+        fs.writeFileSync(path.join(nextPkg, "LICENSE"), "MIT");
+        fs.writeFileSync(path.join(nextPkg, "README.md"), "# next");
+        fs.writeFileSync(path.join(nextPkg, "dist", "bin", "next"), "#!/usr/bin/env node\n");
+        fs.chmodSync(path.join(nextPkg, "dist", "bin", "next"), 0o751);
+        fs.writeFileSync(path.join(nextPkg, "dist", "server", "used.js"), "// used");
+        fs.writeFileSync(path.join(nextPkg, "dist", "server", "used.js.map"), "map");
+        fs.writeFileSync(path.join(nextPkg, "dist", "server", "used.d.ts"), "types");
+        fs.writeFileSync(path.join(nextPkg, "dist", "server", "unused.js"), "// unused");
+        if (escapingTrace) {
+          const outside = path.join(base, "secret.txt");
+          fs.writeFileSync(outside, "secret");
+          fs.symlinkSync(outside, path.join(nextPkg, "dist", "server", "escape.js"));
+        }
+        if (withTraces) {
+          const files = [
+            path.relative(dist, path.join(nextPkg, "dist", "bin", "next")),
+            path.relative(dist, path.join(nextPkg, "dist", "server", "used.js")),
+            path.relative(dist, path.join(nextPkg, "dist", "server", "used.js.map")),
+            path.relative(dist, path.join(nextPkg, "dist", "server", "used.d.ts")),
+          ];
+          if (escapingTrace) files.push(path.relative(dist, path.join(nextPkg, "dist", "server", "escape.js")));
+          fs.writeFileSync(path.join(dist, "server.js.nft.json"), JSON.stringify({ files }));
+        }
+        return { source, dist, output };
+      };
+
+      const traced = setupFixture("traced", true);
+      await materializeStandaloneDependencies(traced.output, traced.dist, traced.source, ["next"]);
+      const tracedNext = path.join(traced.output, "node_modules", "next");
+      expect(fs.existsSync(path.join(tracedNext, "package.json"))).toBe(true);
+      expect(fs.existsSync(path.join(tracedNext, "LICENSE"))).toBe(true);
+      expect(fs.existsSync(path.join(tracedNext, "README.md"))).toBe(false);
+      expect(fs.existsSync(path.join(tracedNext, "dist", "bin", "next"))).toBe(true);
+      expect(fs.statSync(path.join(tracedNext, "dist", "bin", "next")).mode & 0o777).toBe(0o751);
+      expect(fs.existsSync(path.join(tracedNext, "dist", "server", "used.js"))).toBe(true);
+      expect(fs.existsSync(path.join(tracedNext, "dist", "server", "used.js.map"))).toBe(false);
+      expect(fs.existsSync(path.join(tracedNext, "dist", "server", "used.d.ts"))).toBe(false);
+      expect(fs.existsSync(path.join(tracedNext, "dist", "server", "unused.js"))).toBe(false);
+
+      const fallback = setupFixture("fallback", false);
+      await materializeStandaloneDependencies(fallback.output, fallback.dist, fallback.source, ["next"]);
+      const fallbackNext = path.join(fallback.output, "node_modules", "next");
+      expect(fs.existsSync(path.join(fallbackNext, "dist", "bin", "next"))).toBe(true);
+      expect(fs.existsSync(path.join(fallbackNext, "dist", "server", "unused.js"))).toBe(true);
+      expect(fs.existsSync(path.join(fallbackNext, "dist", "server", "used.js.map"))).toBe(false);
+
+      const escaping = setupFixture("escaping", true, true);
+      await expect(materializeStandaloneDependencies(escaping.output, escaping.dist, escaping.source, ["next"]))
+        .rejects.toThrow("Package link escapes its runtime package");
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("copyRecursive excludes better-sqlite3, wreq-js, @next/swc-* and optional peers without hoisting their transitive deps", () => {
+    const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cli-exclude-transitive-")));
+    try {
+      const bundle = path.join(temp, "bundle");
+      const app = path.join(bundle, "app");
+      const appModules = path.join(app, "node_modules");
+      const sharedModules = path.join(bundle, "node_modules");
+      const makePkg = (dir, name, extra = {}) => {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name, main: "index.js", ...extra }));
+        fs.writeFileSync(path.join(dir, "index.js"), `module.exports = ${JSON.stringify(name)};`);
+      };
+      makePkg(path.join(appModules, "consumer"), "consumer", {
+        dependencies: { "@next/env": "1" },
+        optionalDependencies: { "better-sqlite3": "1", "wreq-js": "1", "@next/swc-linux-x64-gnu": "1" },
+        peerDependencies: { "req-peer": "1", "opt-peer": "1" },
+        peerDependenciesMeta: { "opt-peer": { optional: true } },
+      });
+      makePkg(path.join(appModules, "@next", "env"), "@next/env");
+      makePkg(path.join(appModules, "@next", "swc-linux-x64-gnu"), "@next/swc-linux-x64-gnu", {
+        dependencies: { "swc-only-dep": "1" },
+      });
+      makePkg(path.join(appModules, "@next", "swc-linux-x64-gnu", "node_modules", "swc-only-dep"), "swc-only-dep");
+      makePkg(path.join(appModules, "better-sqlite3"), "better-sqlite3", {
+        dependencies: { bindings: "1" },
+      });
+      makePkg(path.join(appModules, "better-sqlite3", "node_modules", "bindings"), "bindings");
+      makePkg(path.join(appModules, "wreq-js"), "wreq-js", {
+        dependencies: { "@wreq-js/linux-x64": "1" },
+      });
+      makePkg(path.join(appModules, "wreq-js", "node_modules", "@wreq-js", "linux-x64"), "@wreq-js/linux-x64");
+      makePkg(path.join(sharedModules, "req-peer"), "req-peer");
+      makePkg(path.join(sharedModules, "opt-peer"), "opt-peer", {
+        dependencies: { "opt-peer-dep": "1" },
+      });
+      makePkg(path.join(sharedModules, "opt-peer-dep"), "opt-peer-dep");
+
+      const staged = path.join(temp, "staged");
+      copyRecursive(app, staged, fs.realpathSync(bundle));
+
+      const stagedModules = path.join(staged, "node_modules");
+      expect(fs.existsSync(path.join(stagedModules, "consumer", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(stagedModules, "@next", "env", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(stagedModules, "req-peer", "index.js"))).toBe(true);
+      expect(fs.existsSync(path.join(stagedModules, "better-sqlite3"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "bindings"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "wreq-js"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "@wreq-js"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "@next", "swc-linux-x64-gnu"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "swc-only-dep"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "opt-peer"))).toBe(false);
+      expect(fs.existsSync(path.join(stagedModules, "opt-peer-dep"))).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
 });

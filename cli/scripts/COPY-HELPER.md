@@ -10,10 +10,20 @@ offline packaging tests use to prove that a packaged asset tree runs on its own.
   source mode, so an executable asset stays executable.
 - Directories are walked recursively. `node_modules` is not copied file by file:
   it is resolved as a runtime package graph (`copyRuntimeModules`), which hoists
-  each physical package once and keeps only version conflicts below consumers.
-- Excluded names never enter a package: `.build-home`, `.env`, `.env.local`,
-  `.env.*.local`, `*.log`, `tmp`, `.DS_Store`, `@img`, `sharp` and `detect-libc`.
-  No credential file is copied by the helper.
+  each physical package once, skips excluded runtime packages (including `@next/swc-*`
+  while keeping `@next/env`), skips optional `peerDependencies`
+  (`peerDependenciesMeta[name].optional === true`), and keeps only version conflicts
+  below consumers.
+- Excluded names never enter a package or get their transitive dependencies hoisted:
+  `.build-home`, `.env`, `.env.local`, `.env.*.local`, `*.log`, `tmp`, `.DS_Store`,
+  `@img`, `sharp`, `detect-libc`, `better-sqlite3`, `wreq-js`, and `@wreq-js` (step 3b
+  still retains post-copy cleanup as defense-in-depth). `.nft.json` traces are preserved.
+- `scripts/build-app.mjs` and `next.config.mjs` further prune build-time optional packages,
+  client-only UI seed packages, source maps, `.d.ts` declarations, markdown docs (keeping
+  `LICENSE*`, `NOTICE*`, and `package.json`), unused package payloads (`sql.js/dist/*`
+  outside `sql-wasm.js`/`sql-wasm.wasm`, `tls-client-node/bin/`,
+  `react-dom/cjs/*.{development,profiling}.js`, `gpt-tokenizer/{dist,src}/`,
+  `pxpipe-proxy/dist/node.js`, non-target `koffi` trees), and untraced `next` files.
 - A symlink whose target leaves `sourceRoot` is rejected with
   `Copy link escapes its runtime bundle` instead of being followed, so a copy can
   never pull in shared dependencies or ancestors from outside the bundle. A

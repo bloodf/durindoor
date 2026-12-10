@@ -8,7 +8,10 @@ import { parse, parseAllDocuments } from "yaml";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 
-const DOCKERFILE = readFileSync(path.join(ROOT, "tests", "e2e", "Dockerfile"), "utf8");
+const DOCKERFILES = [
+  { file: "tests/e2e/Dockerfile", stageName: "deps" },
+  { file: "Dockerfile", stageName: "builder" },
+];
 const WORKSPACE = parse(readFileSync(path.join(ROOT, "pnpm-workspace.yaml"), "utf8"));
 // pnpm-lock.yaml carries more than one YAML document (a config-dependencies
 // lockfile alongside the install lockfile). The patched-dependency hashes live in
@@ -188,55 +191,58 @@ function dockerignoreExcludes(targetRel) {
   return excluded;
 }
 
-const stages = parseStages(DOCKERFILE);
-const depsStage = stages.find((stage) => stage.name === "deps");
 const declaredPatches = Object.entries(WORKSPACE.patchedDependencies || {});
 
-describe("tests/e2e/Dockerfile deps stage - patched dependency inputs", () => {
-  it("declares at least one patched dependency to guard", () => {
-    expect(declaredPatches.length).toBeGreaterThan(0);
-    expect(depsStage, "the Dockerfile has no 'deps' stage").toBeDefined();
-  });
+for (const { file, stageName } of DOCKERFILES) {
+  const stages = parseStages(readFileSync(path.join(ROOT, file), "utf8"));
+  const depsStage = stages.find((stage) => stage.name === stageName);
 
-  it("copies the workspace manifest that declares the patched dependencies", () => {
-    const copies = depsStage.instructions.map(parseCopy).filter(Boolean);
-    const sources = copies.flatMap((copy) => copy.sources.map(normalizeRel));
-    expect(sources).toContain("pnpm-workspace.yaml");
-  });
-
-  it("runs a frozen pnpm install in the deps stage", () => {
-    const installs = depsStage.instructions.filter(isFrozenInstall);
-    expect(installs.length).toBeGreaterThan(0);
-  });
-
-  for (const [specifier, patchPath] of declaredPatches) {
-    const patchRel = normalizeRel(patchPath);
-
-    it(`copies the ${specifier} patch input into the deps stage before the frozen install`, () => {
-      // The declared input must exist in the repository, so the COPY has a source.
-      expect(existsSync(path.join(ROOT, patchRel)), `missing patch input ${patchRel}`).toBe(true);
-
-      // The bytes must still match the hash frozen into the lockfile, otherwise a
-      // frozen install rejects them and the patch silently stops applying.
-      const hash = createHash("sha256").update(readFileSync(path.join(ROOT, patchRel))).digest("hex");
-      expect(LOCKFILE.patchedDependencies?.[specifier], `lockfile has no frozen hash for ${specifier}`)
-        .toBe(hash);
-
-      // The build context must not exclude the input, or the COPY has nothing to read.
-      expect(dockerignoreExcludes(patchRel), `.dockerignore excludes ${patchRel}`).toBe(false);
-
-      const installIndex = depsStage.instructions.findIndex(isFrozenInstall);
-      expect(installIndex, "the deps stage runs no frozen install").toBeGreaterThanOrEqual(0);
-
-      const landings = depsStage.instructions
-        .map((instruction, index) => ({ index, copy: parseCopy(instruction) }))
-        .filter((entry) => entry.copy && !entry.copy.fromStage)
-        .map((entry) => ({ index: entry.index, destination: copyDestination(entry.copy, patchRel) }))
-        .filter((entry) => entry.destination !== null);
-
-      expect(landings.length, `the deps stage never copies ${patchRel} to its declared path`).toBeGreaterThan(0);
-      expect(Math.min(...landings.map((entry) => entry.index)),
-        `${patchRel} is copied after the frozen install`).toBeLessThan(installIndex);
+  describe(`${file} ${stageName} stage - patched dependency inputs`, () => {
+    it("declares at least one patched dependency to guard", () => {
+      expect(declaredPatches.length).toBeGreaterThan(0);
+      expect(depsStage, `${file} has no '${stageName}' stage`).toBeDefined();
     });
-  }
-});
+
+    it(`copies the workspace manifest that declares the patched dependencies into ${stageName}`, () => {
+      const copies = depsStage.instructions.map(parseCopy).filter(Boolean);
+      const sources = copies.flatMap((copy) => copy.sources.map(normalizeRel));
+      expect(sources).toContain("pnpm-workspace.yaml");
+    });
+
+    it(`runs a frozen pnpm install in the ${stageName} stage`, () => {
+      const installs = depsStage.instructions.filter(isFrozenInstall);
+      expect(installs.length).toBeGreaterThan(0);
+    });
+
+    for (const [specifier, patchPath] of declaredPatches) {
+      const patchRel = normalizeRel(patchPath);
+
+      it(`copies the ${specifier} patch input into the ${stageName} stage before the frozen install`, () => {
+        // The declared input must exist in the repository, so the COPY has a source.
+        expect(existsSync(path.join(ROOT, patchRel)), `missing patch input ${patchRel}`).toBe(true);
+
+        // The bytes must still match the hash frozen into the lockfile, otherwise a
+        // frozen install rejects them and the patch silently stops applying.
+        const hash = createHash("sha256").update(readFileSync(path.join(ROOT, patchRel))).digest("hex");
+        expect(LOCKFILE.patchedDependencies?.[specifier], `lockfile has no frozen hash for ${specifier}`)
+          .toBe(hash);
+
+        // The build context must not exclude the input, or the COPY has nothing to read.
+        expect(dockerignoreExcludes(patchRel), `.dockerignore excludes ${patchRel}`).toBe(false);
+
+        const installIndex = depsStage.instructions.findIndex(isFrozenInstall);
+        expect(installIndex, `${file} ${stageName} stage runs no frozen install`).toBeGreaterThanOrEqual(0);
+
+        const landings = depsStage.instructions
+          .map((instruction, index) => ({ index, copy: parseCopy(instruction) }))
+          .filter((entry) => entry.copy && !entry.copy.fromStage)
+          .map((entry) => ({ index: entry.index, destination: copyDestination(entry.copy, patchRel) }))
+          .filter((entry) => entry.destination !== null);
+
+        expect(landings.length, `${file} ${stageName} stage never copies ${patchRel} to its declared path`).toBeGreaterThan(0);
+        expect(Math.min(...landings.map((entry) => entry.index)),
+          `${patchRel} is copied after the frozen install`).toBeLessThan(installIndex);
+      });
+    }
+  });
+}

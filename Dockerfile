@@ -21,6 +21,8 @@ FROM base AS builder
 RUN apk add --no-cache python3 make g++ linux-headers cmake
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm-workspace.yaml declares patchedDependencies; copy patches/ before the frozen install.
+COPY patches/ ./patches/
 RUN corepack enable
 RUN --mount=type=cache,target=/root/.pnpm-store \
   pnpm install --frozen-lockfile --store-dir=/root/.pnpm-store

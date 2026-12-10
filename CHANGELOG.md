@@ -28,6 +28,7 @@
 
 ## Features
 
+- feat(providers): add MIAPI SimpleLLM and AIHubMix chat connections (#2930)
 - feat(providers): activate staged media, speech and discovery integrations (#2882)
 - feat(providers): activate native media and search providers (#2874)
 - feat(webhooks): audit operator changes atomically (#2868)
@@ -110,6 +111,11 @@
 
 ## Fixes
 
+- fix(stream): separate buffered tool calls when the next name arrives late (#2929)
+- fix(providers): route GigaChat through its token-exchanging executor (#2928)
+- fix(stream): preserve Antigravity completion after accounting trailers (#2927)
+- fix(proxy): preserve normalized Gemini completion totals (#2926)
+- fix(proxy): align provider streaming, usage and model compatibility (#2925)
 - fix(test): keep the faked-Windows autostart marker inside the tray-host fixture
 - fix(test): repair the v5 stories entry guard and launcher harnesses after #2916
 - fix(ui): paint v5 modal content opaque from the first frame (#2921)
@@ -459,6 +465,15 @@
 
 ## Upstream ports
 
+- port(omniroute): add three authenticated chat provider connections (#2939)
+- port(omniroute): connect JamAI Base with project-scoped authentication (#2938)
+- port(omniroute): connect Inferbase Auto with authenticated key validation (#2937)
+- port(omniroute): reject malformed OAuth callback request targets (#2936)
+- port(omniroute): retain the serving model in Responses stream chunks (#2935)
+- port(omniroute): count CR-delimited SSE lines within the byte limit (#2934)
+- port(omniroute): connect Infron and Synap with account validation (#2933)
+- port(omniroute): connect Zro with authenticated model discovery (#2932)
+- port(omniroute): connect Bee with authenticated account validation (#2931)
 - port(omniroute): add opt-in Entra inference authentication (#2887)
 - port(upstream): #5133/#4850 - complete compression and route attribution parity (#2828)
 - port(upstream): #4957 - expose Cloudflare neuron usage (#2749)

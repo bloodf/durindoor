@@ -22,14 +22,12 @@ prototype and both carry stylesheets.
 
 ## Shipped lane
 
-`src/shared/ui/v5/production/` is the part the dashboard renders:
+`src/shared/ui/v5/production/` provides the shipped V5 token source:
 
-- `production/uiVersion.js` — the `DURINDOOR_UI_V5` switch and the root
-  attributes it produces. V5 is the default; `DURINDOOR_UI_V5=0` keeps the
-  previous UI.
-- `production/useUiV5.js` — the client hook the switched components read.
-- `production/v5-tokens.css` — the V5 token values. The root layout imports
-  it, and `.storybook/preview.jsx` imports it for the review.
+- `production/v5-tokens.css` — the V5 token values. `src/app/layout.js`,
+  `website/src/app/dashboard/layout.js`, and `.storybook/preview.jsx` import it,
+  and all three apply `<html data-ui="v5">` unconditionally (the former runtime
+  feature switch and hook are retired).
 
 App code also imports `NativeSelect.jsx`, `motion/MotionIcon.jsx`,
 `combos/CapabilityIcons.jsx`, `combos/ModelSummary.jsx`, `combos/combos.css`,

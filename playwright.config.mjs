@@ -14,21 +14,21 @@ const invocationRoot = listingTests
   : validatedQaHardDir(ROOT, process.env.DURIN_QA_HARD_DIR);
 
 const storybook = process.env.DURINDOOR_QA_MODE === "storybook";
-const browsers = ["chromium", "firefox", "webkit"];
+// Chrome-only QA matrix (#1067): 4 projects (chromium x {dark, light} x {desktop, mobile}).
+const browsers = ["chromium"];
 const themes = ["dark", "light"];
 
-// Per-engine mobile emulation. `isMobile` is only honored in Chromium/WebKit;
-// Firefox rejects it. hasTouch + the small viewport work everywhere.
-const mobile = (browserName) => {
-  const base = { viewport: { width: 390, height: 844 }, hasTouch: true };
-  if (browserName === "firefox") return base;
-  return { ...base, isMobile: true, screen: { width: 390, height: 844 } };
+const mobile = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+  screen: { width: 390, height: 844 },
 };
 
 const desktop = { viewport: { width: 1440, height: 900 } };
 
 const projects = browsers.flatMap((browserName) => themes.flatMap((colorScheme) =>
-  Object.entries({ desktop, mobile: mobile(browserName) }).map(([viewportName, viewport]) => ({
+  Object.entries({ desktop, mobile }).map(([viewportName, viewport]) => ({
     name: `${browserName}-${colorScheme}-${viewportName}`,
     use: { browserName, colorScheme, ...viewport, serviceWorkers: "block" },
   })),

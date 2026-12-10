@@ -120,9 +120,28 @@ export function reconcileStorybookInventory({ manifest, index, root = ROOT }) {
       referenceStories.push(reference);
     }
   }
-  const next = { ...manifest, status: "INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING", rows, referenceStories, historicalInventoryRows: retired, runtimeStatus: "pending" };
+  const builtIndexSha256 = hash(JSON.stringify(index));
+  const sourceCensusSha256 = hash(JSON.stringify(rows.map((row) => [row.id, row.sourceSha256])));
+  const pendingRows = rows.filter((row) => row.reviewStatus === "pending").length;
+  const retainedApprovedRows = rows.filter((row) => row.reviewStatus === "approved").length;
+  const pendingReferences = referenceStories.filter((reference) => reference.reviewStatus === "pending").length;
+  const allReviewed = pendingRows === 0 && pendingReferences === 0;
+  const prior = manifest.inventoryReconciliation;
+  const unchangedCensus = oldRows.size === 0
+    && (!prior?.builtIndexSha256 || prior.builtIndexSha256 === builtIndexSha256)
+    && (!prior?.sourceCensusSha256 || prior.sourceCensusSha256 === sourceCensusSha256);
+  const runtimeApproved = allReviewed && unchangedCensus && manifest.runtimeStatus === "approved";
+  const runtimeStatus = runtimeApproved ? "approved" : "pending";
+  const status = !allReviewed
+    ? "INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING"
+    : runtimeApproved
+      ? (isString(manifest.status) && manifest.status && !manifest.status.endsWith("_PENDING")
+          ? manifest.status
+          : "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED")
+      : "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING";
+  const next = { ...manifest, status, rows, referenceStories, historicalInventoryRows: retired, runtimeStatus };
   // Counts and source/catalog hashes are reproducible; no timestamps or approval identities are invented.
-  next.inventoryReconciliation = { tool: "scripts/sync-storybook-inventory.mjs", builtIndexSha256: hash(JSON.stringify(index)), sourceCensusSha256: hash(JSON.stringify(rows.map((row) => [row.id, row.sourceSha256]))), pendingRows: rows.filter((row) => row.reviewStatus === "pending").length, retainedApprovedRows: rows.filter((row) => row.reviewStatus === "approved").length, pendingReferences: referenceStories.filter((reference) => reference.reviewStatus === "pending").length, runtimeStatus: "pending" };
+  next.inventoryReconciliation = { tool: "scripts/sync-storybook-inventory.mjs", builtIndexSha256, sourceCensusSha256, pendingRows, retainedApprovedRows, pendingReferences, runtimeStatus };
   return next;
 }
 function argumentsFor(argv) {

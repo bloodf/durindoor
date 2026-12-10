@@ -82,24 +82,42 @@ describe("UI Playwright fixture safety boundaries", () => {
     expect(() => validatedQaHardDir(root, "/tmp/invocation-a1b2")).toThrow("must be contained");
   });
 
-  it("parses canonical project names and tolerates non-canonical ones", () => {
+  it("parses canonical chromium project names and fails closed for non-chromium or invalid ones", () => {
     expect(parseProjectName("chromium-dark-mobile")).toEqual({
       id: "chromium-dark-mobile",
       browser: "chromium",
       theme: "dark",
       viewport: "mobile",
     });
-    expect(parseProjectName("firefox-light-desktop")).toEqual({
-      id: "firefox-light-desktop",
-      browser: "firefox",
+    expect(parseProjectName("chromium-dark-desktop")).toEqual({
+      id: "chromium-dark-desktop",
+      browser: "chromium",
+      theme: "dark",
+      viewport: "desktop",
+    });
+    expect(parseProjectName("chromium-light-desktop")).toEqual({
+      id: "chromium-light-desktop",
+      browser: "chromium",
       theme: "light",
       viewport: "desktop",
     });
+    expect(parseProjectName("chromium-light-mobile")).toEqual({
+      id: "chromium-light-mobile",
+      browser: "chromium",
+      theme: "light",
+      viewport: "mobile",
+    });
+    expect(parseProjectName("firefox-light-desktop")).toEqual({
+      id: "firefox-light-desktop",
+      browser: "unknown",
+      theme: "unknown",
+      viewport: "unknown",
+    });
     expect(parseProjectName("webkit-dark-desktop")).toEqual({
       id: "webkit-dark-desktop",
-      browser: "webkit",
-      theme: "dark",
-      viewport: "desktop",
+      browser: "unknown",
+      theme: "unknown",
+      viewport: "unknown",
     });
     expect(parseProjectName("not-a-real-project")).toEqual({
       id: "not-a-real-project",
@@ -107,7 +125,7 @@ describe("UI Playwright fixture safety boundaries", () => {
       theme: "unknown",
       viewport: "unknown",
     });
-    // Well-formed shape, but an unrecognized value in one field — the whole
+    // Well-formed shape, but an unrecognized value in one field - the whole
     // result must fall back to unknown rather than mixing valid/invalid.
     expect(parseProjectName("chromium-dark-tablet")).toEqual({
       id: "chromium-dark-tablet",

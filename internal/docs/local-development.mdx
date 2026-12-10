@@ -115,7 +115,7 @@ Apply the same retained-versus-transition boundary to Combos errors. The retaine
 
 `pnpm run test:ui` is `playwright test --config playwright.config.mjs`. A real run needs `DURIN_QA_HARD_DIR` set to an absolute path under `qa/runs`. The config throws if that variable is missing or points outside `qa/runs`.
 
-The intended runner is `tests/e2e/compose.yml`, which starts `tests/e2e/qa-child-entry.mjs`. That entry refuses to run unless `DURIN_QA_HARDENED=1`. Specs live in `tests/e2e`. Default workers: 1. Projects cover chromium, firefox, and webkit, each in dark and light, desktop and mobile.
+The intended runner is `tests/e2e/compose.yml` (`shm_size: "1gb"` on `app`), which starts `tests/e2e/qa-child-entry.mjs`. That entry refuses to run unless `DURIN_QA_HARDENED=1`. Specs live in `tests/e2e`. Default workers: 1. Under the Chrome-only policy (`#1067`), the 4 Playwright projects cover `chromium` in `dark` and `light`, `desktop` and `mobile`.
 
 Storybook stories:
 
@@ -123,13 +123,17 @@ Storybook stories:
 pnpm run test:storybook
 ```
 
-That sets `DURINDOOR_QA_MODE=storybook` and runs `tests/e2e/storybook.spec.js`.
+That sets `DURINDOOR_QA_MODE=storybook` and runs `tests/e2e/storybook.spec.js`. Containerized Storybook verification runs against `tests/e2e/compose.yml` with `QA_IMAGE`, `QA_RUNS_HOST_DIR`, and `DURINDOOR_CANDIDATE_SHA`:
+
+```bash
+docker compose -f tests/e2e/compose.yml run --rm app tests/e2e/qa-child-entry.mjs test --target storybook --workers 1
+```
 
 The runner measures effective targets after intersecting viewport and internal clipping, uses the visible center for real hits, and requires focus and a 44px effective target. Closed disclosure descendants are not painted targets, but the actionable summary remains audited. Only a genuine modal, open popover, or fullscreen top-layer boundary stops ancestor clipping; a dialog role alone does not.
 
 Chart-axis incomplete qualification is narrowly associated with actual source/story families and requires live opaque foreground/surface tokens, qualified low-alpha gradients, conservative composited contrast, and text/stroke separation. Masks, extra linked SVG text runs, unresolved geometry or paint, and unsupported non-scaling strokes cannot be assumed harmless. Standards/enhanced violations and all other incompletes remain failures; historical screenshots or diagnostics are not current qualification or manual accessibility approval.
 
-After independent source review and explicit bookkeeping approval, freeze one tracked-only candidate for the same actual canary/sample selections and every current built story across all twelve browser/theme/viewport projects. Preserve Next.js document, theme, locale/direction, fonts, owned-client scope, native keyboard, full-process A/AA/AAA and independent manual evidence requirements. Neither source hashes, a build, nor isolated native diagnostics close runtime acceptance.
+After independent source review and explicit bookkeeping approval, freeze one tracked-only candidate for the same actual canary/sample selections and every current built story across all four Chromium theme/viewport projects (`chromium` x `light`/`dark` x `desktop`/`mobile`, per `#1067`). Preserve Next.js document, theme, locale/direction, fonts, owned-client scope, native keyboard, full-process A/AA/AAA and independent manual evidence requirements. Neither source hashes, a build, nor isolated native diagnostics close runtime acceptance.
 
 ## Focused tests
 

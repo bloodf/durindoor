@@ -23,6 +23,31 @@ describe("reproducible pending Storybook inventory reconciliation", () => {
     expect(next.rows[0]).toEqual(input.manifest.rows[0]);
     expect(reconcileStorybookInventory({ ...input, manifest: next })).toEqual(next);
   });
+  it("emits source-review-complete status when pendingRows and pendingReferences are zero, and preserves approved runtimeStatus only while unchanged", () => {
+    const input = fixture();
+    const pendingRuntime = reconcileStorybookInventory(input);
+    expect(pendingRuntime.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_PENDING");
+    expect(pendingRuntime.runtimeStatus).toBe("pending");
+    expect(pendingRuntime.inventoryReconciliation).toMatchObject({ pendingRows: 0, retainedApprovedRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+    expect(reconcileStorybookInventory({ ...input, manifest: pendingRuntime })).toEqual(pendingRuntime);
+
+    const closedManifest = {
+      ...pendingRuntime,
+      status: "INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED",
+      runtimeStatus: "approved",
+      inventoryReconciliation: { ...pendingRuntime.inventoryReconciliation, runtimeStatus: "approved" },
+    };
+    const preserved = reconcileStorybookInventory({ ...input, manifest: closedManifest });
+    expect(preserved.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_COMPLETE_RUNTIME_APPROVED");
+    expect(preserved.runtimeStatus).toBe("approved");
+    expect(preserved.inventoryReconciliation.runtimeStatus).toBe("approved");
+
+    writeFileSync(path.join(input.root, "src/Panel.jsx"), panel.replace("Measured requests", "Drifted requests"));
+    const reopened = reconcileStorybookInventory({ ...input, manifest: preserved });
+    expect(reopened.status).toBe("INVENTORY_RECONCILED_SOURCE_REVIEW_AND_RUNTIME_PENDING");
+    expect(reopened.runtimeStatus).toBe("pending");
+    expect(reopened.inventoryReconciliation).toMatchObject({ pendingRows: 1, pendingReferences: 0, runtimeStatus: "pending" });
+  });
   it("demotes changed source and archives its prior approval without approving new bytes", () => {
     const input = fixture(); writeFileSync(path.join(input.root, "src/Panel.jsx"), panel.replace("Measured requests", "Loading requests"));
     const next = reconcileStorybookInventory(input), row = next.rows[0];

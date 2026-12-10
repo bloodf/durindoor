@@ -337,18 +337,43 @@ describe("Antigravity Recent Requests usage", () => {
       },
     };
 
-    await writeAndCollect(stream, [
-      `data: ${JSON.stringify(terminalEvent)}\n\n`,
-      `data: ${JSON.stringify(usageTrailer)}\n\n`,
-    ]);
+    const writer = stream.writable.getWriter();
+    const reader = stream.readable.getReader();
+    const decoder = new TextDecoder();
 
-    expect(onStreamComplete).toHaveBeenCalledTimes(1);
-    expect(onStreamComplete.mock.calls[0][0]?.content).toBe("AG_RESPONSES_USAGE_OK");
-    expect(onStreamComplete.mock.calls[0][1]).toMatchObject({
-      prompt_tokens: 21,
-      completion_tokens: 24,
-      total_tokens: 45,
-    });
+    try {
+      const writeTerminal = writer.write(new TextEncoder().encode(`data: ${JSON.stringify(terminalEvent)}\n\n`));
+      let wire = "";
+      while (!wire.includes("event: response.completed")) {
+        const { value, done } = await reader.read();
+        expect(done).toBe(false);
+        wire += decoder.decode(value, { stream: true });
+      }
+      await writeTerminal;
+      expect(onStreamComplete).not.toHaveBeenCalled();
+
+      // Start draining the readable side (TransformStream default readable HWM is 0)
+      // while keeping the writer open after the metadata trailer to verify completion waits for EOF.
+      const drain = (async () => {
+        while (!(await reader.read()).done) {}
+      })();
+      await writer.write(new TextEncoder().encode(`data: ${JSON.stringify(usageTrailer)}\n\n`));
+      expect(onStreamComplete).not.toHaveBeenCalled();
+
+      await writer.close();
+      await drain;
+
+      expect(onStreamComplete).toHaveBeenCalledTimes(1);
+      expect(onStreamComplete.mock.calls[0][0]?.content).toBe("AG_RESPONSES_USAGE_OK");
+      expect(onStreamComplete.mock.calls[0][1]).toMatchObject({
+        prompt_tokens: 21,
+        completion_tokens: 24,
+        total_tokens: 45,
+      });
+    } finally {
+      await writer.abort().catch(() => {});
+      await reader.cancel().catch(() => {});
+    }
   });
 
   it("estimates usage for Antigravity passthrough content when upstream omits usageMetadata", async () => {

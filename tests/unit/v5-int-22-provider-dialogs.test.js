@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const route = vi.hoisted(() => ({ id: "openrouter" }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: route.id }), useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }) }));
 import ProviderDetailError from "../../src/app/(dashboard)/dashboard/providers/[id]/error.js";
@@ -26,17 +26,21 @@ import * as ProviderPageModule from "../../src/app/(dashboard)/dashboard/provide
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root;
 let host;
+beforeEach(() => {
+  document.documentElement.dataset.ui = "v5";
+});
 afterEach(async () => {
   if (root) await act(async () => root.unmount());
+  root = null;
   host?.remove();
+  host = null;
   delete document.documentElement.dataset.ui;
   route.id = "openrouter";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-it("announces the V5 provider error and retries", async () => {
-  document.documentElement.dataset.ui = "v5";
+it("announces the provider error and retries", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const reset = vi.fn();
   host = document.createElement("div");
@@ -50,7 +54,7 @@ it("announces the V5 provider error and retries", async () => {
   expect(reset).toHaveBeenCalledOnce();
 });
 
-it("keeps System One edit request identical with V5 on and off", async () => {
+it("keeps System One edit request payload stable", async () => {
   const { default: Modal } = await AddSystemoneCompatibleModalModule;
   const calls = [];
   const fetchMock = vi.fn(async (url, options) => {
@@ -61,30 +65,18 @@ it("keeps System One edit request identical with V5 on and off", async () => {
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
   const node = { id: "one", name: "Test", prefix: "test", baseUrl: "http://localhost:3000/v1" };
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5";
-    else delete document.documentElement.dataset.ui;
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, { isOpen: true, node, onClose: vi.fn() })));
-    const form = document.querySelector("#systemone-node-form");
-    expect(form.querySelector('input[type="password"]')).toBeTruthy();
-    await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    await act(async () => root.unmount());
-    root = null;
-    host.remove();
-    host = null;
-  }
-  expect(calls).toHaveLength(2);
-  expect(calls[1]).toEqual(calls[0]);
-  expect(calls[0]).toEqual({ url: "/api/provider-nodes/one", method: "PUT", body: { name: "Test", prefix: "test", baseUrl: "http://localhost:3000/v1" } });
-  vi.unstubAllGlobals();
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, { isOpen: true, node, onClose: vi.fn() })));
+  const form = document.querySelector("#systemone-node-form");
+  expect(form.querySelector('input[type="password"]')).toBeTruthy();
+  await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(calls).toEqual([{ url: "/api/provider-nodes/one", method: "PUT", body: { name: "Test", prefix: "test", baseUrl: "http://localhost:3000/v1" } }]);
 });
 
-it.each([false, true])("preserves bulk review actions with V5 %s", async (v5) => {
+it("preserves bulk review actions", async () => {
   const { default: Modal } = await BulkReviewModalModule;
-  if (v5) document.documentElement.dataset.ui = "v5";
   const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
   const onConfirm = vi.fn();
@@ -100,7 +92,7 @@ it.each([false, true])("preserves bulk review actions with V5 %s", async (v5) =>
   show.mockRestore();
 });
 
-it("keeps compatible provider creation requests identical", async () => {
+it("keeps compatible provider creation request payload stable", async () => {
   const { default: Modal } = await AddCompatibleModalModule;
   const calls = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options) => {
@@ -109,30 +101,22 @@ it("keeps compatible provider creation requests identical", async () => {
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5";
-    else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, { isOpen: true, variant: "openai", onClose: vi.fn(), onCreated: vi.fn() })));
-    const inputs = [...document.querySelectorAll("input")];
-    for (const [placeholder, value] of [["OpenAI Compatible (Prod)", "Example"], ["oc-prod", "example"]]) {
-      const input = inputs.find((element) => element.placeholder === placeholder);
-      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    }
-    const create = [...document.querySelectorAll("button")].find((button) => button.textContent === "Create");
-    expect(create.disabled).toBe(false);
-    await act(async () => create.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, { isOpen: true, variant: "openai", onClose: vi.fn(), onCreated: vi.fn() })));
+  const inputs = [...document.querySelectorAll("input")];
+  for (const [placeholder, value] of [["OpenAI Compatible (Prod)", "Example"], ["oc-prod", "example"]]) {
+    const input = inputs.find((element) => element.placeholder === placeholder);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
   }
-  expect(calls).toHaveLength(2);
-  expect(calls[1]).toEqual(calls[0]);
+  const create = [...document.querySelectorAll("button")].find((button) => button.textContent === "Create");
+  expect(create.disabled).toBe(false);
+  await act(async () => create.click());
+  expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ url: "/api/provider-nodes", method: "POST", body: { name: "Example", prefix: "example", type: "openai-compatible", apiType: "chat" } });
-  vi.unstubAllGlobals();
 });
 
-it.each([false, true])("retains schedule save data with V5 %s", async (v5) => {
+it("retains schedule save data", async () => {
   const { default: Modal } = await AutoPingScheduleModalModule;
-  if (v5) document.documentElement.dataset.ui = "v5";
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
   const onSave = vi.fn().mockResolvedValue(undefined);
@@ -147,7 +131,7 @@ it.each([false, true])("retains schedule save data with V5 %s", async (v5) => {
 it.each([
   ["BulkImportCodexModal", "/api/oauth/codex/bulk-import", { accounts: [{ accessToken: "example" }], codexFingerprintMode: "session" }],
   ["BulkImportGrokCliModal", "/api/oauth/grok-cli/bulk-import", { accounts: [{ accessToken: "example" }] }],
-])("keeps %s import requests identical", async (name, url, expectedBody) => {
+])("keeps %s import request payload stable", async (name, url, expectedBody) => {
   const modules = {
     BulkImportCodexModal: () => BulkImportCodexModalModule,
     BulkImportGrokCliModal: () => BulkImportGrokCliModalModule,
@@ -157,21 +141,16 @@ it.each([
   vi.stubGlobal("fetch", vi.fn(async (path, options) => { calls.push({ url: path, method: options.method, body: JSON.parse(options.body) }); return { ok: true, json: async () => ({ success: 1, failed: 0, results: [] }) }; }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, { isOpen: true, onClose: vi.fn(), onSuccess: vi.fn() })));
-    const input = document.querySelector("textarea");
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, '[{"accessToken":"example"}]'); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    const button = [...document.querySelectorAll("button")].find((element) => element.textContent === "Import All");
-    await act(async () => button.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(calls).toEqual([{ url, method: "POST", body: expectedBody }, { url, method: "POST", body: expectedBody }]);
-  vi.unstubAllGlobals();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, { isOpen: true, onClose: vi.fn(), onSuccess: vi.fn() })));
+  const input = document.querySelector("textarea");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, '[{"accessToken":"example"}]'); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  const button = [...document.querySelectorAll("button")].find((element) => element.textContent === "Import All");
+  await act(async () => button.click());
+  expect(calls).toEqual([{ url, method: "POST", body: expectedBody }]);
 });
 
-it("keeps visible model writes identical", async () => {
+it("keeps visible model writes stable", async () => {
   const { default: Modal } = await VisibleModelsModalModule;
   const writes = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
@@ -180,22 +159,16 @@ it("keeps visible model writes identical", async () => {
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, { isOpen: true, providerId: "openai", providerAlias: "openai", connections: [], onClose: vi.fn() })));
-    const save = [...document.querySelectorAll("button")].find((button) => button.textContent === "Save");
-    expect(save.disabled).toBe(false);
-    await act(async () => save.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(writes).toEqual(Array(2).fill({ url: "/api/models/enabled", method: "PUT", body: { providerAlias: "openai", ids: ["saved-model"] } }));
-  vi.unstubAllGlobals();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, { isOpen: true, providerId: "openai", providerAlias: "openai", connections: [], onClose: vi.fn() })));
+  const save = [...document.querySelectorAll("button")].find((button) => button.textContent === "Save");
+  expect(save.disabled).toBe(false);
+  await act(async () => save.click());
+  expect(writes).toEqual([{ url: "/api/models/enabled", method: "PUT", body: { providerAlias: "openai", ids: ["saved-model"] } }]);
 });
 
-it("attaches invalid rule feedback to the V5 match field", async () => {
+it("attaches invalid rule feedback to the match field", async () => {
   const { default: Modal } = await ProviderErrorRulesModalModule;
-  document.documentElement.dataset.ui = "v5";
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
@@ -209,7 +182,7 @@ it("attaches invalid rule feedback to the V5 match field", async () => {
 
 it.each([
   ["rules", "Save"], ["node", "Save"], ["connection", "Save"],
-])("preserves %s save callback with V5 on and off", async (kind, label) => {
+])("preserves %s save callback", async (kind, label) => {
   const imports = {
     rules: () => ProviderErrorRulesModalModule,
     node: () => EditCompatibleNodeModalModule,
@@ -218,47 +191,35 @@ it.each([
   const { default: Modal } = await imports[kind]();
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  const values = [];
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    const onSave = vi.fn(async (value) => { values.push(value); });
-    const props = { isOpen: true, onSave, onClose: vi.fn(), providerId: "openai", rules: [], node: { id: "node", name: "Example", prefix: "example", baseUrl: "https://example.com/v1" }, connection: { id: "connection", provider: "openai", authType: "apikey", name: "Example", priority: 1, providerSpecificData: {} } };
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, props)));
-    const save = [...document.querySelectorAll("button")].find((button) => button.textContent === label);
-    expect(save.disabled).toBe(false);
-    await act(async () => save.click());
-    expect(onSave).toHaveBeenCalledOnce();
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(values[1]).toEqual(values[0]);
+  const onSave = vi.fn(async () => {});
+  const props = { isOpen: true, onSave, onClose: vi.fn(), providerId: "openai", rules: [], node: { id: "node", name: "Example", prefix: "example", baseUrl: "https://example.com/v1" }, connection: { id: "connection", provider: "openai", authType: "apikey", name: "Example", priority: 1, providerSpecificData: {} } };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, props)));
+  const save = [...document.querySelectorAll("button")].find((button) => button.textContent === label);
+  expect(save.disabled).toBe(false);
+  await act(async () => save.click());
+  expect(onSave).toHaveBeenCalledOnce();
 });
 
-it.each(["apiKey", "customModel"])("preserves %s submit values with the switch on and off", async (kind) => {
+it.each(["apiKey", "customModel"])("preserves %s submit values", async (kind) => {
   const { default: Modal } = await (kind === "apiKey" ? AddApiKeyModalModule : AddCustomModelModalModule);
   const calls = []; const payloads = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options) => { calls.push({ url, method: options.method, body: JSON.parse(options.body) }); return { ok: true, json: async () => ({ valid: true }) }; }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    const props = { isOpen: true, provider: "openai", providerName: "OpenAI", providerAlias: "openai", onClose: vi.fn(), onSave: async (data) => { payloads.push(data); } };
-    await act(async () => root.render(React.createElement(Modal, props)));
-    const input = kind === "apiKey" ? document.querySelector('input[type="password"]') : document.querySelector('#custom-model-id');
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, kind === "apiKey" ? "sk-example" : "example-model"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    const submit = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === (kind === "apiKey" ? "Save" : "Add Model"));
-    expect(submit?.disabled).toBe(false);
-    await act(async () => submit.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(payloads).toHaveLength(2);
-  expect(payloads[1]).toEqual(payloads[0]);
-  if (kind === "apiKey") { expect(calls).toHaveLength(2); expect(calls[1]).toEqual(calls[0]); }
-  vi.unstubAllGlobals();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  const props = { isOpen: true, provider: "openai", providerName: "OpenAI", providerAlias: "openai", onClose: vi.fn(), onSave: async (data) => { payloads.push(data); } };
+  await act(async () => root.render(React.createElement(Modal, props)));
+  const input = kind === "apiKey" ? document.querySelector('input[type="password"]') : document.querySelector('#custom-model-id');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, kind === "apiKey" ? "sk-example" : "example-model"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  const submit = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === (kind === "apiKey" ? "Save" : "Add Model"));
+  expect(submit?.disabled).toBe(false);
+  await act(async () => submit.click());
+  expect(payloads).toHaveLength(1);
+  if (kind === "apiKey") expect(calls).toHaveLength(1);
 });
 
-it("keeps cookie import pairing and submission requests identical", async () => {
+it("keeps cookie import pairing and submission requests stable", async () => {
   const { default: Modal } = await CookieImportModalModule;
   const calls = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options) => {
@@ -267,26 +228,19 @@ it("keeps cookie import pairing and submission requests identical", async () => 
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => root.render(React.createElement(Modal, { isOpen: true, provider: "tiny", importContract: { origin: "https://example.com", cookieNames: [], localStorageKeys: ["token"] }, onClose: vi.fn() })));
-    const inputs = [...document.querySelectorAll("input")];
-    for (const [input, value] of [[inputs[0], "Example"], [inputs[1], "credential"]]) await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    const submit = [...document.querySelectorAll("button")].find((button) => button.textContent === "Import session");
-    expect(submit.disabled).toBe(false);
-    await act(async () => submit.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(calls).toHaveLength(4);
-  expect(calls.slice(2)).toEqual(calls.slice(0, 2));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(React.createElement(Modal, { isOpen: true, provider: "tiny", importContract: { origin: "https://example.com", cookieNames: [], localStorageKeys: ["token"] }, onClose: vi.fn() })));
+  const inputs = [...document.querySelectorAll("input")];
+  for (const [input, value] of [[inputs[0], "Example"], [inputs[1], "credential"]]) await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  const submit = [...document.querySelectorAll("button")].find((button) => button.textContent === "Import session");
+  expect(submit.disabled).toBe(false);
+  await act(async () => submit.click());
+  expect(calls).toHaveLength(2);
   expect(calls[1]).toMatchObject({ url: "/api/providers/cookie-import", method: "POST", body: { provider: "tiny", name: "Example", origin: "https://example.com", localStorage: { token: "credential" } } });
-  vi.unstubAllGlobals();
 });
 
-it("masks V5 cookie and local storage credentials", async () => {
+it("masks cookie and local storage credentials", async () => {
   const { default: Modal } = await CookieImportModalModule;
-  document.documentElement.dataset.ui = "v5";
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
@@ -298,7 +252,7 @@ it("masks V5 cookie and local storage credentials", async () => {
   expect(document.querySelector("textarea").className).toContain("selection:text-transparent");
 });
 
-it("keeps provider page API key, custom model, and rule writes identical across the switch", async () => {
+it("keeps provider page API key, custom model, and rule writes stable", async () => {
   const { default: Page } = await ProviderPageModule;
   const writes = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
@@ -315,40 +269,35 @@ it("keeps provider page API key, custom model, and rule writes identical across 
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
-    for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const add = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Add Connection"));
-    expect(add).toBeTruthy();
-    await act(async () => add.click());
-    const input = document.querySelector('dialog input[type="password"]');
-    expect(input).toBeTruthy();
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "sk-example"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
-    await act(async () => save.click());
-    const addModel = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Add Model"));
-    expect(addModel).toBeTruthy();
-    await act(async () => addModel.click());
-    const modelId = document.querySelector("#custom-model-id");
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(modelId, "example-model"); modelId.dispatchEvent(new Event("input", { bubbles: true })); });
-    const submitModel = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Add Model");
-    await act(async () => submitModel.click());
-    const rules = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Error Rules"));
-    await act(async () => rules.click());
-    const saveRules = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
-    await act(async () => saveRules.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(writes).toHaveLength(6);
-  expect(writes.slice(3)).toEqual(writes.slice(0, 3));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
+  for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const add = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Add Connection"));
+  expect(add).toBeTruthy();
+  await act(async () => add.click());
+  const input = document.querySelector('dialog input[type="password"]');
+  expect(input).toBeTruthy();
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "sk-example"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
+  await act(async () => save.click());
+  const addModel = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Add Model"));
+  expect(addModel).toBeTruthy();
+  await act(async () => addModel.click());
+  const modelId = document.querySelector("#custom-model-id");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(modelId, "example-model"); modelId.dispatchEvent(new Event("input", { bubbles: true })); });
+  const submitModel = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Add Model");
+  await act(async () => submitModel.click());
+  const rules = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Error Rules"));
+  await act(async () => rules.click());
+  const saveRules = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
+  await act(async () => saveRules.click());
+  expect(writes).toHaveLength(3);
   expect(writes[0]).toMatchObject({ url: "/api/providers", method: "POST", body: { provider: "openrouter", apiKey: "sk-example" } });
   expect(writes[1]).toMatchObject({ url: "/api/models/custom", method: "POST", body: { id: "example-model", type: "llm" } });
   expect(writes[2]).toEqual({ url: "/api/settings", method: "PATCH", body: { providerErrorRules: {} } });
 });
 
-it("keeps connection edit and bulk review writes identical across the switch", async () => {
+it("keeps connection edit and bulk review writes stable", async () => {
   const { default: Page } = await ProviderPageModule;
   const writes = [];
   const connection = { id: "c1", provider: "openrouter", name: "Example", authType: "apikey", priority: 1, isActive: true, providerSpecificData: {} };
@@ -366,32 +315,27 @@ it("keeps connection edit and bulk review writes identical across the switch", a
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
-    for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const edit = [...host.querySelectorAll("button")].find((button) => button.textContent.trim().endsWith("Edit"));
-    expect(edit).toBeTruthy();
-    await act(async () => edit.click());
-    const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
-    await act(async () => save.click());
-    const checkbox = host.querySelector('input[aria-label="Select Example"]');
-    await act(async () => checkbox.click());
-    const off = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Off Selected"));
-    expect(off?.disabled).toBe(false);
-    await act(async () => off.click());
-    const confirm = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Confirm");
-    await act(async () => confirm.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(writes).toHaveLength(4);
-  expect(writes.slice(2)).toEqual(writes.slice(0, 2));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
+  for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const edit = [...host.querySelectorAll("button")].find((button) => button.textContent.trim().endsWith("Edit"));
+  expect(edit).toBeTruthy();
+  await act(async () => edit.click());
+  const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
+  await act(async () => save.click());
+  const checkbox = host.querySelector('input[aria-label="Select Example"]');
+  await act(async () => checkbox.click());
+  const off = [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Off Selected"));
+  expect(off?.disabled).toBe(false);
+  await act(async () => off.click());
+  const confirm = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Confirm");
+  await act(async () => confirm.click());
+  expect(writes).toHaveLength(2);
   expect(writes[0]).toMatchObject({ url: "/api/providers/c1", method: "PUT", body: { name: "Example", priority: 1 } });
   expect(writes[1]).toEqual({ url: "/api/providers/c1", method: "PUT", body: { isActive: false } });
 });
 
-it("keeps compatible node edits identical across the switch", async () => {
+it("keeps compatible node edits stable", async () => {
   const { default: Page } = await ProviderPageModule;
   route.id = "openai-compatible-acme";
   const node = { id: route.id, name: "Example", prefix: "example", type: "openai-compatible", apiType: "chat", baseUrl: "https://example.com/v1" };
@@ -410,20 +354,15 @@ it("keeps compatible node edits identical across the switch", async () => {
   }));
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function () { this.removeAttribute("open"); });
-  for (const v5 of [false, true]) {
-    if (v5) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui;
-    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-    await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
-    for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const edit = [...host.querySelectorAll("button")].find((button) => button.textContent.trim().endsWith("Edit"));
-    expect(edit).toBeTruthy();
-    await act(async () => edit.click());
-    const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
-    expect(save).toBeTruthy();
-    await act(async () => save.click());
-    await act(async () => root.unmount()); root = null; host.remove(); host = null;
-  }
-  expect(writes).toHaveLength(2);
-  expect(writes[1]).toEqual(writes[0]);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => { root.render(React.createElement(Page)); await new Promise((resolve) => setTimeout(resolve, 50)); });
+  for (let i = 0; i < 5; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const edit = [...host.querySelectorAll("button")].find((button) => button.textContent.trim().endsWith("Edit"));
+  expect(edit).toBeTruthy();
+  await act(async () => edit.click());
+  const save = [...document.querySelectorAll("dialog button")].find((button) => button.textContent.trim() === "Save");
+  expect(save).toBeTruthy();
+  await act(async () => save.click());
+  expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ url: `/api/provider-nodes/${node.id}`, method: "PUT", body: { name: "Example", prefix: "example", baseUrl: "https://example.com/v1", apiType: "chat" } });
 });

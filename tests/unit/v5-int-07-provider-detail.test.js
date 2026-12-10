@@ -47,6 +47,7 @@ let root;
 let showModal;
 
 beforeEach(() => {
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -69,13 +70,7 @@ async function flush() {
   }
 }
 
-function enable(v5) {
-  if (v5) document.documentElement.dataset.ui = "v5";
-  else delete document.documentElement.dataset.ui;
-}
-
-async function renderPanel(props, v5) {
-  enable(v5);
+async function renderPanel(props) {
   await act(async () => {
     root.render(React.createElement(ModelAutoSyncPanel, props));
   });
@@ -95,7 +90,7 @@ function switchFor(label) {
   return text ? document.getElementById(text.htmlFor) : null;
 }
 
-describe.each([false, true])("provider detail auto-sync with V5 %s", (v5) => {
+describe("provider detail auto-sync", () => {
   it("keeps the auto-sync write identical and names the controls", async () => {
     const patches = [];
     const posts = [];
@@ -116,7 +111,7 @@ describe.each([false, true])("provider detail auto-sync with V5 %s", (v5) => {
       return Promise.resolve(json({}));
     }));
     const onModelsChange = vi.fn();
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange }, v5);
+    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange });
 
     const toggle = switchFor("Auto-update models");
     const sync = buttonNamed("Sync now");
@@ -149,21 +144,14 @@ describe.each([false, true])("provider detail auto-sync with V5 %s", (v5) => {
       headers: { "Content-Type": "application/json" },
       body: { provider: "openai" },
     }]);
-    if (v5) {
-      expect(host.querySelector("#v5-provider-sync-title").textContent).toContain("Model auto-sync");
-      expect(host.querySelector("summary").textContent).toBe("Catalog changes");
-      const summary = host.querySelector("summary");
-      summary.focus();
-      expect(document.activeElement).toBe(summary);
-      expect(host.querySelector("code").textContent).toBe("live-model");
-      expect([...host.querySelectorAll("[data-icon-name]")].every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
-      expect([...host.querySelectorAll("[data-icon-name]")].every((icon) => !icon.className.includes("animate-spin"))).toBe(true);
-    } else {
-      expect(host.querySelector("#v5-provider-sync-title")).toBeNull();
-      expect(host.textContent).toContain("New: live-model");
-      expect(host.textContent).toContain("Removed in last sync: retired-model");
-      expect(host.querySelector("[data-icon-name]")).toBeNull();
-    }
+    expect(host.querySelector("#v5-provider-sync-title").textContent).toContain("Model auto-sync");
+    expect(host.querySelector("summary").textContent).toBe("Catalog changes");
+    const summary = host.querySelector("summary");
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    expect(host.querySelector("code").textContent).toBe("live-model");
+    expect([...host.querySelectorAll("[data-icon-name]")].every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect([...host.querySelectorAll("[data-icon-name]")].every((icon) => !icon.className.includes("animate-spin"))).toBe(true);
   });
 
   it("shows paused, unsynced, no-connection, and failed catalog states", async () => {
@@ -175,20 +163,15 @@ describe.each([false, true])("provider detail auto-sync with V5 %s", (v5) => {
       removedModelIds: [],
       error: "Upstream timeout",
     })))));
-    await renderPanel({ providerId: "openai", hasConnection: false, onModelsChange: vi.fn() }, v5);
+    await renderPanel({ providerId: "openai", hasConnection: false, onModelsChange: vi.fn() });
     const toggle = switchFor("Auto-update models");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(buttonNamed("Sync now").disabled).toBe(true);
     expect(host.textContent).toContain("Last attempt failed: Upstream timeout");
-    if (v5) {
-      expect(host.textContent).toContain("Paused");
-      expect(host.textContent).toContain("Not synced");
-      expect(host.textContent).toContain("Add an active connection to sync this provider’s catalog.");
-      expect(host.querySelector("[role='alert']").textContent).toContain("Upstream timeout");
-    } else {
-      expect(host.textContent).toContain("Not synced yet.");
-      expect(host.querySelector(".v5-provider-sync")).toBeNull();
-    }
+    expect(host.textContent).toContain("Paused");
+    expect(host.textContent).toContain("Not synced");
+    expect(host.textContent).toContain("Add an active connection to sync this provider’s catalog.");
+    expect(host.querySelector("[role='alert']").textContent).toContain("Upstream timeout");
   });
 });
 
@@ -197,7 +180,7 @@ describe("V5 auto-sync states", () => {
     let release;
     const pending = new Promise((resolve) => { release = resolve; });
     vi.stubGlobal("fetch", vi.fn(() => pending));
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange: vi.fn() }, true);
+    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange: vi.fn() });
     expect(host.querySelector("[role='status']").textContent).toContain("Loading model sync status");
     expect(host.querySelector("section").getAttribute("aria-busy")).toBe("true");
     expect(switchFor("Auto-update models")).toBeNull();
@@ -221,7 +204,7 @@ describe("V5 auto-sync states", () => {
       if (options.method === "POST") return new Promise((resolve) => { releasePost = resolve; });
       return Promise.resolve(json({}));
     }));
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange: vi.fn() }, true);
+    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange: vi.fn() });
     expect(host.querySelector("[role='alert']").textContent).toContain("Model sync status is unavailable.");
     const retry = buttonNamed("Retry status");
     expect(retry.className).toContain("focus-visible");
@@ -265,9 +248,9 @@ describe("V5 auto-sync states", () => {
       }
       return Promise.resolve(json(statusFor("google", { newModelIds: ["gemini-live"], removedModelIds: [] })));
     }));
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange }, true);
+    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange });
     expect(signals[0]).toBeTruthy();
-    await renderPanel({ providerId: "google", hasConnection: true, onModelsChange }, true);
+    await renderPanel({ providerId: "google", hasConnection: true, onModelsChange });
     expect(signals[0].aborted).toBe(true);
     expect(host.textContent).toContain("gemini-live");
     expect(host.textContent).not.toContain("stale-gpt");
@@ -284,39 +267,7 @@ describe("V5 auto-sync states", () => {
   });
 });
 
-describe("flag-off auto-sync stays on the incumbent contract", () => {
-  it("hides an unsupported provider and ignores a stale status without aborting", async () => {
-    const signals = [];
-    let release;
-    const onModelsChange = vi.fn();
-    vi.stubGlobal("fetch", vi.fn((url, options = {}) => {
-      signals.push(options.signal);
-      const path = String(url);
-      if (path.includes("provider=openai")) {
-        return new Promise((resolve) => {
-          release = () => resolve(json(statusFor("openai", { newModelIds: ["stale-gpt"], removedModelIds: [] })));
-        });
-      }
-      if (path.includes("provider=google")) return Promise.resolve(json(statusFor("google", { newModelIds: ["gemini-live"], removedModelIds: [] })));
-      return Promise.resolve(json(statusFor("openai", { eligible: false })));
-    }));
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange }, false);
-    expect(fetch.mock.calls[0][1]).toEqual({ cache: "no-store" });
-    expect(signals[0]).toBeUndefined();
-    await renderPanel({ providerId: "google", hasConnection: true, onModelsChange }, false);
-    expect(host.textContent).toContain("New: gemini-live");
-    release();
-    await flush();
-    expect(host.textContent).not.toContain("stale-gpt");
-    expect(onModelsChange.mock.calls.some(([models]) => Array.isArray(models) && models.some((model) => model.id === "stale-gpt"))).toBe(false);
-
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(statusFor("openai", { eligible: false })))));
-    await renderPanel({ providerId: "openai", hasConnection: true, onModelsChange: vi.fn() }, false);
-    expect(host.textContent).toBe("");
-  });
-});
-
-describe.each([false, true])("provider detail page placement with V5 %s", (v5) => {
+describe("provider detail page placement", () => {
   function pageFetch(url) {
     const path = String(url);
     const providerId = route.id;
@@ -336,7 +287,6 @@ describe.each([false, true])("provider detail page placement with V5 %s", (v5) =
 
   async function renderPage(id) {
     route.id = id;
-    enable(v5);
     vi.stubGlobal("fetch", vi.fn(pageFetch));
     await act(async () => { root.render(React.createElement(ProviderDetailPage)); });
     await flush();
@@ -357,22 +307,15 @@ describe.each([false, true])("provider detail page placement with V5 %s", (v5) =
     expect(connections).toBeTruthy();
     expect(models).toBeTruthy();
     const follows = (before, after) => (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    if (v5) {
-      expect(sync).toBeTruthy();
-      expect(follows(connections, sync)).toBe(true);
-      expect(follows(sync, models)).toBe(true);
-    } else {
-      expect(sync).toBeUndefined();
-      const label = [...host.querySelectorAll("label")].find((node) => node.textContent === "Auto-update models");
-      expect(follows(models, label)).toBe(true);
-    }
+    expect(sync).toBeTruthy();
+    expect(follows(connections, sync)).toBe(true);
+    expect(follows(sync, models)).toBe(true);
 
     const roundRobin = [...host.querySelectorAll("span")].find((node) => node.textContent === "Round Robin");
     const affinity = [...host.querySelectorAll("span")].find((node) => node.textContent === "Cache Affinity");
     for (const label of [roundRobin, affinity]) {
-      const grouped = label.parentElement.className.includes("whitespace-nowrap");
-      const toggle = grouped ? label.parentElement.querySelector("[role='switch']") : label.nextElementSibling;
-      expect(grouped).toBe(v5);
+      expect(label.parentElement.className).toContain("whitespace-nowrap");
+      const toggle = label.parentElement.querySelector("[role='switch']");
       expect(toggle.getAttribute("aria-label")).toMatch(/Toggle (round robin|cache affinity)/);
       expect(toggle.className).toContain("focus-visible");
       toggle.focus();
@@ -386,9 +329,8 @@ describe.each([false, true])("provider detail page placement with V5 %s", (v5) =
   });
 });
 
-describe.each([false, true])("provider detail error states with V5 %s", (v5) => {
+describe("provider detail error states", () => {
   it("names the page error recovery, validation failure, and error-rule alert", async () => {
-    enable(v5);
     const reset = vi.fn();
     await act(async () => {
       root.render(React.createElement(ProviderDetailError, { error: new Error("boom"), reset }));

@@ -37,7 +37,7 @@ const badge = (label) => [...document.querySelectorAll("span")].some((node) => n
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  document.documentElement.dataset.ui = "legacy";
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   responses = []; reply = null; onSave = vi.fn(async () => {});
   vi.stubGlobal("fetch", vi.fn(async (url, init) => reply(url, init)));

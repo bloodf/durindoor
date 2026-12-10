@@ -6,7 +6,6 @@ import { Card, Badge, Toggle } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import ProviderLogo from "@/shared/ui/components/ProviderLogo.jsx";
 import { classifyFreeProvider } from "@/shared/constants/providers";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import getStatusDisplay from "./getStatusDisplay";
 
 export default function ProviderCard({
@@ -23,8 +22,7 @@ export default function ProviderCard({
   const { connected, error, errorCode, errorTime, allDisabled } = stats;
   const isNoAuth = !!provider.noAuth;
   const freeClass = classifyFreeProvider(providerId);
-  // V5 dims only the icon: whole-card opacity pushes the name and badges under WCAG AA contrast.
-  const v5 = useUiV5();
+  // Dim only the icon: whole-card opacity pushes the name and badges under WCAG AA contrast.
   const dimmed = allDisabled || (isNoAuth && !noAuthEnabled);
 
   const dotColors = {
@@ -45,10 +43,10 @@ export default function ProviderCard({
       <Link href={`/dashboard/providers/${providerId}`} className="block min-w-0">
         <Card
           padding="xs"
-          className={`h-full hover:bg-dd-surface-2/[0.01] dark:hover:bg-dd-surface-2/[0.01] transition-colors cursor-pointer ${dimmed && !v5 ? "opacity-50" : ""}`}>
+          className="h-full hover:bg-dd-surface-2/[0.01] dark:hover:bg-dd-surface-2/[0.01] transition-colors cursor-pointer">
 
           <div className="flex min-w-0 items-center gap-3">
-            <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${dimmed && v5 ? " opacity-50" : ""}`}>
+            <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${dimmed ? " opacity-50" : ""}`}>
               {provider.iconUrl ? (
                 <ProviderIcon
                   src={provider.iconUrl}

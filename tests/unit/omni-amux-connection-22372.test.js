@@ -259,4 +259,43 @@ describe("Amux AI connection (#22372)", () => {
     expect(canDiscoverModels({ provider: "amux", apiKey: "   " })).toBe(false);
     expect(canDiscoverModels({ provider: "amux", apiKey: "synthetic-amux-key" })).toBe(true);
   });
+
+  it("preserves keyless and keyed discovery for optional-auth registry providers (kilo-gateway)", async () => {
+    expect(canDiscoverModels({ provider: "kilo-gateway" })).toBe(true);
+    expect(canDiscoverModels({ provider: "kilo-gateway", apiKey: "   " })).toBe(true);
+
+    const catalog = { object: "list", data: [{ id: "kilo-auto/free" }] };
+    const seenAuth = [];
+    const network = vi.fn(async (url, options) => {
+      expect(String(url)).toBe("https://api.kilo.ai/api/gateway/models");
+      expect(new Request(String(url), options).method).toBe("GET");
+      seenAuth.push(options.headers.Authorization);
+      return Response.json(catalog);
+    });
+    restore = __setOriginalFetchForTesting(network);
+
+    const missingResult = await fetchConnectionModels({
+      id: "kilo-missing",
+      provider: "kilo-gateway",
+      providerSpecificData: { oauthProxy: { mode: "direct" } },
+    });
+    const blankResult = await fetchConnectionModels({
+      id: "kilo-blank",
+      provider: "kilo-gateway",
+      apiKey: "   ",
+      providerSpecificData: { oauthProxy: { mode: "direct" } },
+    });
+    const keyedResult = await fetchConnectionModels({
+      id: "kilo-keyed",
+      provider: "kilo-gateway",
+      apiKey: "synthetic-kilo-key",
+      providerSpecificData: { oauthProxy: { mode: "direct" } },
+    });
+
+    expect(missingResult.models).toEqual(catalog.data);
+    expect(blankResult.models).toEqual(catalog.data);
+    expect(keyedResult.models).toEqual(catalog.data);
+    expect(seenAuth).toEqual([undefined, undefined, "Bearer synthetic-kilo-key"]);
+    expect(network).toHaveBeenCalledTimes(3);
+  });
 });

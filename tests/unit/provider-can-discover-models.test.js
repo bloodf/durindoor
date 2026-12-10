@@ -88,4 +88,12 @@ describe("canDiscoverModels", () => {
     expect(canDiscoverModels({ provider: "orcarouter", authType: "oauth", accessToken: "sk-orca-p" })).toBe(true);
     expect(canDiscoverModels({ provider: "orcarouter", authType: "apikey" })).toBe(false);
   });
+
+  it("allows optional-auth registry discovery without a key while rejecting blank amux keys", () => {
+    expect(canDiscoverModels({ provider: "kilo-gateway" })).toBe(true);
+    expect(canDiscoverModels({ provider: "amux" })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "" })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "   " })).toBe(false);
+    expect(canDiscoverModels({ provider: "amux", apiKey: "synthetic-amux-key" })).toBe(true);
+  });
 });

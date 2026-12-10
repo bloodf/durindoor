@@ -30,6 +30,7 @@ import { discoverTtokenModels } from "open-sse/services/providerParity/native-tt
 import { BedrockDiscoveryError, discoverBedrockModels } from "open-sse/services/providerParity/native-bedrock-discovery/index.js";
 import { updateProviderConnection } from "@/lib/localDb";
 import { PROVIDER_MEDIA_CATALOGS, resolveProviderMediaCatalog } from "@/shared/models/modelCatalogSources.js";
+import { registryAllowsKeylessCredential } from "@/lib/providers/validation/registryCredentials.js";
 import { isFunction, isString } from "../../../../../shared/utils/typeChecks.js";
 
 // The public Kilo catalog is shared across accounts. Never send stored credentials
@@ -104,14 +105,22 @@ async function fetchCompatibleModels(connection, headersFor, proxyOptions) {
 }
 
 async function fetchRegistryFetcherModels(connection, fetcher, proxyOptions) {
-  // Mirror canDiscoverModels: non-noAuth registry modelsFetcher providers
-  // require a non-empty API key before any outbound discovery request.
-  if (AI_PROVIDERS[connection.provider]?.noAuth !== true && (!isString(connection.apiKey) || !connection.apiKey.trim())) {
+  // Mirror canDiscoverModels: required-key registry modelsFetcher providers
+  // must have a non-empty API key before any outbound discovery request, while
+  // noAuth and optional/none authType providers stay keyless-capable.
+  const hasApiKey = isString(connection.apiKey) && connection.apiKey.trim().length > 0;
+  const allowsKeyless =
+    AI_PROVIDERS[connection.provider]?.noAuth === true ||
+    registryAllowsKeylessCredential(connection.provider);
+  if (!allowsKeyless && !hasApiKey) {
     return { error: "No valid token found", status: 401 };
   }
   // Same auth scheme and pinned headers (X-API-Key, User-Agent, ...) the
   // connection test uses, so discovery cannot fail where validation passes.
-  const headers = buildProviderProbeHeaders(PROVIDERS[connection.provider] || {}, connection.apiKey);
+  const headers = buildProviderProbeHeaders(
+    PROVIDERS[connection.provider] || {},
+    hasApiKey ? connection.apiKey : undefined,
+  );
   if (connection.provider === "jamaibase") Object.assign(headers, buildJamaiBaseProjectHeaders(connection.providerSpecificData?.projectId));
   try {
     const response = await proxyAwareFetch(fetcher.url, {

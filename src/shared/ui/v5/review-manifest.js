@@ -189,6 +189,33 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/cli-tools/components/CodexProfileControls.stories.jsx",
+    "title": "V5 review/Pages/cli-tools/CodexProfileControls",
+    "storyId": "v5-review-pages-cli-tools-codexprofilecontrols--loaded-profiles",
+    "states": [
+      "LoadedProfiles",
+      "EmptyState",
+      "AddProfileModal",
+      "EditProfileModalAndSave",
+      "DeleteConfirmDialog",
+      "Loading",
+      "LoadError"
+    ],
+    "storyIds": [
+      "v5-review-pages-cli-tools-codexprofilecontrols--loaded-profiles",
+      "v5-review-pages-cli-tools-codexprofilecontrols--empty-state",
+      "v5-review-pages-cli-tools-codexprofilecontrols--add-profile-modal",
+      "v5-review-pages-cli-tools-codexprofilecontrols--edit-profile-modal-and-save",
+      "v5-review-pages-cli-tools-codexprofilecontrols--delete-confirm-dialog",
+      "v5-review-pages-cli-tools-codexprofilecontrols--loading",
+      "v5-review-pages-cli-tools-codexprofilecontrols--load-error"
+    ],
+    "pathname": "/dashboard/cli-tools/codex",
+    "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/cli-tools/components/DefaultToolCard.stories.jsx",
     "title": "V5 review/Pages/cli-tools/DefaultToolCard",
     "storyId": "v5-review-pages-cli-tools-defaulttoolcard--qwen-guide-configured",
@@ -1231,6 +1258,31 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/profile/PasskeysCard.stories.jsx",
+    "title": "V5 review/Pages/profile/PasskeysCard",
+    "storyId": "v5-review-pages-profile-passkeyscard--collapsed",
+    "states": [
+      "Collapsed",
+      "LoadedWithPasskeys",
+      "EmptyPasskeys",
+      "RenamePasskeyModal",
+      "ModeChangeReauthModal",
+      "LoadError"
+    ],
+    "storyIds": [
+      "v5-review-pages-profile-passkeyscard--collapsed",
+      "v5-review-pages-profile-passkeyscard--loaded-with-passkeys",
+      "v5-review-pages-profile-passkeyscard--empty-passkeys",
+      "v5-review-pages-profile-passkeyscard--rename-passkey-modal",
+      "v5-review-pages-profile-passkeyscard--mode-change-reauth-modal",
+      "v5-review-pages-profile-passkeyscard--load-error"
+    ],
+    "pathname": "/dashboard/profile",
+    "routePattern": "/dashboard/profile",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/profile/SelectiveTransferPanel.stories.jsx",
     "title": "V5 review/Pages/profile/SelectiveTransferPanel",
     "storyId": "v5-review-pages-profile-selectivetransferpanel--load-catalog",
@@ -1493,6 +1545,29 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/providers/[id]/ModelVisibilityControls.stories.jsx",
+    "title": "V5 review/Pages/providers/ModelVisibilityControls",
+    "storyId": "v5-review-pages-providers-modelvisibilitycontrols--visible-and-hidden-states",
+    "states": [
+      "VisibleAndHiddenStates",
+      "SearchAndModalityFilter",
+      "ToggleVisibilityAndDefault",
+      "Loading",
+      "LoadError"
+    ],
+    "storyIds": [
+      "v5-review-pages-providers-modelvisibilitycontrols--visible-and-hidden-states",
+      "v5-review-pages-providers-modelvisibilitycontrols--search-and-modality-filter",
+      "v5-review-pages-providers-modelvisibilitycontrols--toggle-visibility-and-default",
+      "v5-review-pages-providers-modelvisibilitycontrols--loading",
+      "v5-review-pages-providers-modelvisibilitycontrols--load-error"
+    ],
+    "pathname": "/dashboard/providers/openai",
+    "routePattern": "/dashboard/providers/[^/]+",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/providers/[id]/NativeProviderReadiness.stories.jsx",
     "title": "V5 review/Pages/providers/NativeProviderReadiness",
     "storyId": "v5-review-pages-providers-nativeproviderreadiness--loaded",
@@ -1568,6 +1643,50 @@ export const REVIEW_SURFACES = [
       "v5-review-pages-providers-providerrpmcontrol--limit-error"
     ],
     "pathname": "/dashboard/providers/openai",
+    "routePattern": "/dashboard/providers/[^/]+",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/providers/[id]/SyncProviderModelsModal.stories.jsx",
+    "title": "V5 review/Pages/providers/SyncProviderModelsModal",
+    "storyId": "v5-review-pages-providers-syncprovidermodelsmodal--open-ready",
+    "states": [
+      "OpenReady",
+      "SyncingLoading",
+      "SyncResult",
+      "DiscoveryError",
+      "SaveError"
+    ],
+    "storyIds": [
+      "v5-review-pages-providers-syncprovidermodelsmodal--open-ready",
+      "v5-review-pages-providers-syncprovidermodelsmodal--syncing-loading",
+      "v5-review-pages-providers-syncprovidermodelsmodal--sync-result",
+      "v5-review-pages-providers-syncprovidermodelsmodal--discovery-error",
+      "v5-review-pages-providers-syncprovidermodelsmodal--save-error"
+    ],
+    "pathname": "/dashboard/providers/openai",
+    "routePattern": "/dashboard/providers/[^/]+",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/providers/[id]/UcSignInPanel.stories.jsx",
+    "title": "V5 review/Pages/providers/UcSignInPanel",
+    "storyId": "v5-review-pages-providers-ucsigninpanel--sign-in-flow",
+    "states": [
+      "SignInFlow",
+      "ConnectedSavedSession",
+      "CookieImportConnected",
+      "SignInError"
+    ],
+    "storyIds": [
+      "v5-review-pages-providers-ucsigninpanel--sign-in-flow",
+      "v5-review-pages-providers-ucsigninpanel--connected-saved-session",
+      "v5-review-pages-providers-ucsigninpanel--cookie-import-connected",
+      "v5-review-pages-providers-ucsigninpanel--sign-in-error"
+    ],
+    "pathname": "/dashboard/providers/uc",
     "routePattern": "/dashboard/providers/[^/]+",
     "routePriority": 0,
     "standalone": false
@@ -2085,6 +2204,33 @@ export const REVIEW_SURFACES = [
     "standalone": false
   },
   {
+    "source": "src/app/(dashboard)/dashboard/settings/entra/page.stories.jsx",
+    "title": "V5 review/Pages/settings/EntraSettingsPage",
+    "storyId": "v5-review-pages-settings-entrasettingspage--loading",
+    "states": [
+      "Loading",
+      "UnconfiguredDisabled",
+      "ConfiguredAndSave",
+      "ReprovisionSuccess",
+      "ReprovisionError",
+      "LoadError",
+      "DamagedConfiguration"
+    ],
+    "storyIds": [
+      "v5-review-pages-settings-entrasettingspage--loading",
+      "v5-review-pages-settings-entrasettingspage--unconfigured-disabled",
+      "v5-review-pages-settings-entrasettingspage--configured-and-save",
+      "v5-review-pages-settings-entrasettingspage--reprovision-success",
+      "v5-review-pages-settings-entrasettingspage--reprovision-error",
+      "v5-review-pages-settings-entrasettingspage--load-error",
+      "v5-review-pages-settings-entrasettingspage--damaged-configuration"
+    ],
+    "pathname": "/dashboard/settings/entra",
+    "routePattern": "/dashboard/settings/entra",
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
     "source": "src/app/(dashboard)/dashboard/skills/page.stories.jsx",
     "title": "V5 review/Pages/operations/SkillsPage",
     "storyId": "v5-review-pages-operations-skillspage--default",
@@ -2463,6 +2609,27 @@ export const REVIEW_SURFACES = [
     ],
     "pathname": "/dashboard/usage",
     "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/app/(dashboard)/dashboard/usage/components/ProviderLimits/ConnectionsPager.stories.jsx",
+    "title": "V5 review/Pages/usage/ConnectionsPager",
+    "storyId": "v5-review-pages-usage-connectionspager--multi-page",
+    "states": [
+      "MultiPage",
+      "MiddlePageWithGaps",
+      "CustomPageSizeMode",
+      "SwitchToCustomPageSize"
+    ],
+    "storyIds": [
+      "v5-review-pages-usage-connectionspager--multi-page",
+      "v5-review-pages-usage-connectionspager--middle-page-with-gaps",
+      "v5-review-pages-usage-connectionspager--custom-page-size-mode",
+      "v5-review-pages-usage-connectionspager--switch-to-custom-page-size"
+    ],
+    "pathname": "/dashboard/usage",
+    "routePattern": "/dashboard/usage/components/ProviderLimits",
     "routePriority": 0,
     "standalone": false
   },
@@ -3631,6 +3798,25 @@ export const REVIEW_SURFACES = [
       "v5-review-workflows-shared-provider-providerinfocard--no-config-returns-null"
     ],
     "pathname": "/dashboard/providers",
+    "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/shared/components/ReauthDialog.stories.jsx",
+    "title": "V5 review/Workflows/shared/ReauthDialog",
+    "storyId": "v5-review-workflows-shared-reauthdialog--open-password-prompt",
+    "states": [
+      "OpenPasswordPrompt",
+      "OpenWithMfaRequired",
+      "ConfirmSubmission"
+    ],
+    "storyIds": [
+      "v5-review-workflows-shared-reauthdialog--open-password-prompt",
+      "v5-review-workflows-shared-reauthdialog--open-with-mfa-required",
+      "v5-review-workflows-shared-reauthdialog--confirm-submission"
+    ],
+    "pathname": "/dashboard/endpoint",
     "routePattern": null,
     "routePriority": 0,
     "standalone": false

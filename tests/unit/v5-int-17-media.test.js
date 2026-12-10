@@ -24,7 +24,6 @@ const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body });
 const fail = (status = 503, body = { error: "unavailable" }) => ({ ok: false, status, json: async () => body });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 40));
 let host, root;
-const setV5 = (on) => { if (on) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui; };
 const render = async (element) => { await act(async () => { root.render(element); await flush(); }); };
 const settle = async () => { await act(async () => { await flush(); }); };
 const button = (name) => [...host.querySelectorAll("button")].find((el) => el.textContent.includes(name) || el.getAttribute("aria-label") === name);
@@ -33,6 +32,7 @@ const requests = () => fetch.mock.calls.map(([url, options]) => [options?.method
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -44,14 +44,13 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  setV5(false);
+  delete document.documentElement.dataset.ui;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("media-providers/[kind] (S17)", () => {
   it("retries the same kind providers URL after a load failure", async () => {
-    setV5(true);
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(async (url) => {
       if (String(url).startsWith("/api/providers")) return failing ? fail(503, { error: "offline" }) : ok({ connections: [{ id: "openai-1", provider: "openai", isActive: true, testStatus: "success" }] });
@@ -71,8 +70,7 @@ describe("media-providers/[kind] (S17)", () => {
     expect(host.querySelector('section[aria-label*="providers"]')?.className).toMatch(/grid/);
   });
 
-  it.each([false, true])("keeps the provider toggle write identical, V5 %s", async (v5) => {
-    setV5(v5);
+  it("keeps the provider toggle write contract", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
       if (options?.method === "PUT") return ok({});
       if (String(url).startsWith("/api/providers")) return ok({ connections: [{ id: "openai-1", provider: "openai", isActive: true, testStatus: "success" }] });
@@ -101,8 +99,7 @@ describe("media-providers/[kind]/[id] (S17)", () => {
     return ok({});
   };
 
-  it.each([false, true])("keeps the account toggle write identical, V5 %s", async (v5) => {
-    setV5(v5);
+  it("keeps the account toggle write contract", async () => {
     route.kind = "embedding";
     route.id = "openai";
     vi.stubGlobal("fetch", vi.fn(detailFetches));
@@ -118,8 +115,7 @@ describe("media-providers/[kind]/[id] (S17)", () => {
     expect(JSON.parse(write?.[2] || "{}")).toEqual({ isActive: false });
   });
 
-  it("labels STT file and example controls in V5", async () => {
-    setV5(true);
+  it("labels STT file and example controls", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok({ models: [], publicUrl: null })));
     await render(React.createElement(SttExampleCard, { providerId: "openai" }));
     await settle();
@@ -127,8 +123,7 @@ describe("media-providers/[kind]/[id] (S17)", () => {
     expect(host.querySelector('[aria-label="Model"]')).toBeTruthy();
   });
 
-  it("labels generic example controls in V5", async () => {
-    setV5(true);
+  it("labels generic example controls", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok({ connections: [], models: [], publicUrl: null, providers: {} })));
     await render(React.createElement(GenericExampleCard, { providerId: "tavily", kind: "webSearch" }));
     await settle();
@@ -139,8 +134,7 @@ describe("media-providers/[kind]/[id] (S17)", () => {
 describe("media-providers/combo/[id] (S17)", () => {
   const combo = { id: "combo-1", name: "search-combo", kind: "webSearch", models: ["openai/gpt-4o"] };
 
-  it("keeps the combo after a delete error and manages confirm focus in V5", async () => {
-    setV5(true);
+  it("keeps the combo after a delete error and manages confirm focus", async () => {
     route.id = "combo";
     route.comboId = "combo-1";
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
@@ -164,8 +158,7 @@ describe("media-providers/combo/[id] (S17)", () => {
     expect(host.textContent).toContain("search-combo");
   });
 
-  it("shows EmptyProviders in V5", async () => {
-    setV5(true);
+  it("shows EmptyProviders", async () => {
     route.id = "combo";
     vi.stubGlobal("fetch", vi.fn(async (url) => {
       if (String(url).includes("/api/combos/")) return ok({ ...combo, models: [] });
@@ -182,8 +175,7 @@ describe("media-providers/combo/[id] (S17)", () => {
 });
 
 describe("media-providers/web (S17)", () => {
-  it.each([false, true])("keeps the create-combo POST identical and retains list on error, V5 %s", async (v5) => {
-    setV5(v5);
+  it("keeps the create-combo POST contract and retains list on error", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
       if (options?.method === "POST") return fail(422, { error: "Server rejected combo" });
       if (String(url).startsWith("/api/providers")) return ok({ connections: [{ id: "tavily-1", provider: "tavily", testStatus: "success", isActive: true }] });
@@ -202,8 +194,7 @@ describe("media-providers/web (S17)", () => {
     expect(host.textContent).toContain("Tavily");
   });
 
-  it("retries the same providers URL after load failure in V5", async () => {
-    setV5(true);
+  it("retries the same providers URL after load failure", async () => {
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(async (url) => {
       if (String(url).startsWith("/api/providers")) return failing ? fail(503, { error: "offline" }) : ok({ connections: [] });
@@ -234,8 +225,7 @@ describe("media-routes (S17)", () => {
     endpoints: [],
   };
 
-  it.each([false, true])("keeps the fallback ordering write identical, V5 %s", async (v5) => {
-    setV5(v5);
+  it("keeps the fallback ordering write contract", async () => {
     const custom = {
       ...imageRoute,
       saved: ["openai/gpt-image-1", "openai/dall-e-3"],
@@ -249,17 +239,14 @@ describe("media-routes (S17)", () => {
     await settle();
     await click(host.querySelector('[aria-label="Remove openai/gpt-image-1"]'));
     await settle();
-    if (v5) {
-      expect(host.querySelector('[name="media-route-image-add"], [aria-label="Add a fallback model…"]')).toBeTruthy();
-    }
+    expect(host.querySelector('[name="media-route-image-add"], [aria-label="Add a fallback model…"]')).toBeTruthy();
     await click(button("Save"));
     await settle();
     const write = requests().find(([method, url]) => method === "PUT" && String(url) === "/api/media-providers/routes");
     expect(write).toEqual(["PUT", "/api/media-providers/routes", JSON.stringify({ kind: "image", models: ["openai/dall-e-3"] })]);
   });
 
-  it("renders LoadError, EmptyRoute, and CustomUnavailable states in V5", async () => {
-    setV5(true);
+  it("renders LoadError, EmptyRoute, and CustomUnavailable states", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => fail(503, { error: "Routes service unavailable" })));
     await render(React.createElement(MediaRoutesPage));
     await settle();

@@ -21,7 +21,6 @@ let host, root, fetchMock;
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
 const settle = async () => { await act(async () => { await flush(); }); };
-const setV5 = (on) => { if (on) document.documentElement.dataset.ui = "v5"; else delete document.documentElement.dataset.ui; };
 const button = (label) => [...host.querySelectorAll("button")].find((node) => node.textContent.includes(label));
 const click = async (label) => {
   const node = button(label);
@@ -36,6 +35,7 @@ const statValue = (label) => {
 };
 
 beforeEach(() => {
+  document.documentElement.dataset.ui = "v5";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -47,7 +47,7 @@ afterEach(async () => {
   host?.remove();
   root = null;
   host = null;
-  setV5(false);
+  delete document.documentElement.dataset.ui;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -59,7 +59,6 @@ const render = async () => {
 
 describe("pricing settings JSON read", () => {
   it("reads pricing over a bare same-origin GET and renders the loaded providers", async () => {
-    setV5(true);
     fetchMock.mockResolvedValueOnce(jsonBody(PRICING));
     await render();
 
@@ -77,7 +76,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it("keeps an HTTP failure on the status branch without reading the failed body", async () => {
-    setV5(true);
     const failed = jsonBody({ error: "Pricing unavailable" }, { status: 503, statusText: "Service Unavailable" });
     fetchMock.mockResolvedValueOnce(failed);
     await render();
@@ -89,7 +87,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it("treats a malformed success body as a load failure", async () => {
-    setV5(true);
     fetchMock.mockResolvedValueOnce(rawBody("<html>"));
     await render();
 
@@ -98,7 +95,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it.each([204, 205])("treats an empty %i body as a load failure", async (status) => {
-    setV5(true);
     fetchMock.mockResolvedValueOnce(emptyBody({ status }));
     await render();
 
@@ -107,7 +103,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it("keeps a JSON null success body a successful empty load", async () => {
-    setV5(true);
     fetchMock.mockResolvedValueOnce(rawBody("null"));
     await render();
 
@@ -116,7 +111,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it("retries the same read and replaces the failure with the loaded pricing", async () => {
-    setV5(true);
     fetchMock.mockResolvedValueOnce(jsonBody({ error: "Pricing unavailable" }, { status: 503 }))
       .mockResolvedValueOnce(jsonBody(PRICING));
     await render();
@@ -132,7 +126,6 @@ describe("pricing settings JSON read", () => {
   });
 
   it("shows the loading status until the read settles and clears it after a failure", async () => {
-    setV5(true);
     let release;
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
     await act(async () => { root.render(React.createElement(PricingSettingsPage)); await flush(); });
@@ -147,47 +140,10 @@ describe("pricing settings JSON read", () => {
   });
 
   it("reports a transport failure as a load error", async () => {
-    setV5(true);
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await render();
 
     expect(alertText()).toContain("Unable to load pricing data.");
     expect(host.textContent).not.toContain("No pricing data available");
-  });
-
-  it("keeps the legacy empty guidance and does not log an HTTP status as a transport failure", async () => {
-    setV5(false);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    fetchMock.mockResolvedValueOnce(jsonBody({ error: "Pricing unavailable" }, { status: 503 }));
-    await render();
-
-    expect(logged).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).toContain("No pricing data available");
-  });
-
-  it("logs a transport failure with the fixed legacy label", async () => {
-    setV5(false);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const failure = new TypeError("Failed to fetch");
-    fetchMock.mockRejectedValueOnce(failure);
-    await render();
-
-    expect(logged).toHaveBeenCalledTimes(1);
-    expect(logged.mock.calls[0][0]).toBe("Failed to load pricing:");
-    expect(logged.mock.calls[0][1]).toBe(failure);
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).toContain("No pricing data available");
-  });
-
-  it("logs a malformed body with the fixed legacy label", async () => {
-    setV5(false);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    fetchMock.mockResolvedValueOnce(rawBody("not json"));
-    await render();
-
-    expect(logged).toHaveBeenCalledTimes(1);
-    expect(logged.mock.calls[0][0]).toBe("Failed to load pricing:");
-    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 });

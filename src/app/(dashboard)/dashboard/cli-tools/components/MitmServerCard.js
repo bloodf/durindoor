@@ -9,7 +9,6 @@ import Modal from "@/shared/ui/components/Modal";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog";
 import DocsLink from "@/shared/components/DocsLink";
 import api from "@/shared/utils/api";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 
@@ -18,7 +17,6 @@ const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
  * DNS per-tool is handled separately in MitmToolCard.
  */
 export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }) {
-  const v5 = useUiV5();
   const actionLock = useRef(false);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -76,7 +74,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
     setActionError(null);
     // Wait for status to load before deciding whether to show sudo modal
     if (!status) return;
-    if (v5 && action === "trust-cert") {
+    if (action === "trust-cert") {
       setTrustConfirm(true);
       return;
     }

@@ -8,7 +8,6 @@ import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import { translate } from "@/i18n/runtime";
 import api from "@/shared/utils/api";
-import { useUiV5 } from "@/shared/ui/v5/production/uiVersion.js";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -30,7 +29,6 @@ const readAnyStatus = (pending) => pending.then(
 
 // Dual-mode modal: edit when `node` provided, add otherwise
 export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, onSaved, node }) {
-  const v5 = useUiV5();
   const isEdit = !!node;
   const [formData, setFormData] = useState({
     name: "",
@@ -107,17 +105,9 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
     const { valid, error, dimensions } = validationResult;
     if (valid) {
       return (
-        <div className={v5 ? "flex min-w-0 items-center gap-2" : "flex items-center gap-2"} role={v5 ? "status" : undefined}>
+        <div className="flex min-w-0 items-center gap-2" role="status">
           <Badge tone="success">Valid</Badge>
           {dimensions ? <span className="text-xs text-dd-muted">{dimensions} dims</span> : null}
-        </div>
-      );
-    }
-    if (!v5) {
-      return (
-        <div className="flex flex-col gap-1">
-          <Badge tone="danger">Invalid</Badge>
-          {error ? <span className="text-xs text-dd-danger">{error}</span> : null}
         </div>
       );
     }
@@ -152,7 +142,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
         </>
       }
     >
-      <div className={`flex flex-col gap-5${v5 ? " min-w-0" : ""}`}>
+      <div className="flex min-w-0 flex-col gap-5">
         <Input label="Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Voyage AI" hint="Required. A friendly label for this embedding provider." required />
         <Input label="Prefix" value={formData.prefix} onChange={(e) => setFormData({ ...formData, prefix: e.target.value })} placeholder="voyage" hint="Required. Used as provider prefix for model IDs, for example voyage/voyage-3." required />
         <Input label="Base URL" value={formData.baseUrl} onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })} placeholder="https://api.voyageai.com/v1" hint="Most embedding APIs are OpenAI-compatible." required />

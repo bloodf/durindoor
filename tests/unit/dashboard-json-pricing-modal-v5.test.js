@@ -49,6 +49,7 @@ const button = (label) => [...document.querySelectorAll("button")].find((node) =
 const click = (label) => act(async () => { button(label).click(); });
 
 beforeEach(() => {
+  document.documentElement.dataset.ui = "v5";
   queue = [];
   props = { isOpen: true, onClose: vi.fn(), onSave: vi.fn() };
   fetchMock = vi.fn(() => {
@@ -116,8 +117,7 @@ describe("pricing read", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("recovers through the V5 Retry button", async () => {
-    document.documentElement.dataset.ui = "v5";
+  it("recovers through the Retry button", async () => {
     queue.push(respond(unreadable(502)), respond(reply(SAVED)));
     await render();
     await click("Retry");

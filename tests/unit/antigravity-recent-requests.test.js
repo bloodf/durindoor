@@ -1,15 +1,20 @@
 import "../translator/registerAll.js";
 import { describe, expect, it, vi } from "vitest";
 import { FORMATS } from "../../open-sse/translator/formats.js";
+import { GEMINI_FINISH, GEMINI_ROLE } from "../../open-sse/translator/schema/index.js";
+import { handleStreamingResponse } from "../../open-sse/handlers/chatCore/streamingHandler.js";
 import {
   createPassthroughStreamWithLogger,
   createSSETransformStreamWithLogger,
 } from "../../open-sse/utils/stream.js";
+import { createStreamController } from "../../open-sse/utils/streamHandler.js";
 import { chatCoreRuntime } from "../../src/sse/services/chatCoreRuntime.js";
 
 vi.mock("@/lib/usageDb.js", () => ({
   trackPendingRequest: vi.fn(),
   appendRequestLog: vi.fn(() => Promise.resolve()),
+  saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
 }));
 
 async function writeAndCollect(transform, chunks) {
@@ -126,8 +131,14 @@ describe("Antigravity Recent Requests usage", () => {
     await reader.cancel().catch(() => {});
   });
 
+  // Matches the #2927 deferred-finalization contract: translated Antigravity
+  // streams defer onStreamComplete until EOF or finalizeReceivedTerminal() on
+  // client disconnect so trailing usageMetadata updates are not dropped.
   it("finalizes translated Responses API Antigravity usage when the final chunk arrives before stream close", async () => {
     let completed = null;
+    const onStreamComplete = vi.fn((content, usage) => {
+      completed = { content, usage };
+    });
     const stream = createSSETransformStreamWithLogger({
       targetFormat: FORMATS.ANTIGRAVITY,
       sourceFormat: FORMATS.OPENAI_RESPONSES,
@@ -137,9 +148,7 @@ describe("Antigravity Recent Requests usage", () => {
       model: "gemini-pro-agent",
       connectionId: "conn-1",
       body: { input: "hello", stream: true },
-      onStreamComplete: (content, usage) => {
-        completed = { content, usage };
-      },
+      onStreamComplete,
       apiKey: null,
       claudeClassifierCompat: "off",
       onCoherentTerminal: null,
@@ -152,16 +161,16 @@ describe("Antigravity Recent Requests usage", () => {
 
     const writer = stream.writable.getWriter();
     const reader = stream.readable.getReader();
-    const readOne = reader.read();
+    const decoder = new TextDecoder();
 
     const event = {
       response: {
         candidates: [{
           content: {
-            role: "model",
+            role: GEMINI_ROLE.MODEL,
             parts: [{ text: "AG_RESPONSES_USAGE_OK" }],
           },
-          finishReason: "STOP",
+          finishReason: GEMINI_FINISH.STOP,
         }],
         usageMetadata: {
           promptTokenCount: 21,
@@ -171,18 +180,175 @@ describe("Antigravity Recent Requests usage", () => {
       },
     };
 
-    await writer.write(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
-    await readOne;
+    try {
+      const writeDone = writer.write(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+      let wire = "";
+      while (!wire.includes("event: response.completed")) {
+        const { value, done } = await reader.read();
+        expect(done).toBe(false);
+        wire += decoder.decode(value, { stream: true });
+      }
+      await writeDone;
 
-    expect(completed?.content?.content).toBe("AG_RESPONSES_USAGE_OK");
-    expect(completed?.usage).toMatchObject({
-      prompt_tokens: 21,
-      completion_tokens: 13,
-      total_tokens: 34,
+      expect(completed).toBeNull();
+      expect(onStreamComplete).not.toHaveBeenCalled();
+
+      expect(stream.finalizeReceivedTerminal()).toBe(true);
+      expect(stream.finalizeReceivedTerminal()).toBe(true);
+      expect(onStreamComplete).toHaveBeenCalledTimes(1);
+
+      expect(completed?.content?.content).toBe("AG_RESPONSES_USAGE_OK");
+      expect(completed?.usage).toMatchObject({
+        prompt_tokens: 21,
+        completion_tokens: 13,
+        total_tokens: 34,
+      });
+    } finally {
+      await writer.abort().catch(() => {});
+      await reader.cancel().catch(() => {});
+    }
+  });
+
+  it("finalizes translated Responses API Antigravity usage once on real HTTP bridge client disconnect", async () => {
+    const onStreamComplete = vi.fn();
+    const onStreamAbandoned = vi.fn();
+    const finishTimelineTrace = vi.fn();
+    const bridgeRuntime = {
+      ...chatCoreRuntime,
+      saveRequestDetail: vi.fn(async () => {}),
+      saveRequestUsage: vi.fn(async () => {}),
+      finishTimelineTrace,
+      recordTimelineEvent: vi.fn(),
+    };
+
+    const event = {
+      response: {
+        candidates: [{
+          content: {
+            role: GEMINI_ROLE.MODEL,
+            parts: [{ text: "AG_RESPONSES_USAGE_OK" }],
+          },
+          finishReason: GEMINI_FINISH.STOP,
+        }],
+        usageMetadata: {
+          promptTokenCount: 21,
+          candidatesTokenCount: 13,
+          totalTokenCount: 34,
+        },
+      },
+    };
+
+    const upstream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+      },
+    });
+    const streamController = createStreamController({});
+    const result = await handleStreamingResponse({
+      providerResponse: new Response(upstream, { headers: { "content-type": "text/event-stream" } }),
+      provider: "antigravity",
+      model: "gemini-pro-agent",
+      targetFormat: FORMATS.ANTIGRAVITY,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      body: { input: "hello", stream: true },
+      stream: true,
+      requestStartTime: Date.now(),
+      streamController,
+      onStreamComplete,
+      onStreamAbandoned,
+      runtime: bridgeRuntime,
+      traceId: "fixture-ag-responses-disconnect",
     });
 
-    await writer.abort();
-    await reader.cancel().catch(() => {});
+    const reader = result.response.body.getReader();
+    const decoder = new TextDecoder();
+    try {
+      let wire = "";
+      while (!wire.includes("event: response.completed")) {
+        const { value, done } = await reader.read();
+        expect(done).toBe(false);
+        wire += decoder.decode(value, { stream: true });
+      }
+      expect(onStreamComplete).not.toHaveBeenCalled();
+
+      await reader.cancel();
+
+      expect(onStreamComplete).toHaveBeenCalledTimes(1);
+      expect(onStreamComplete.mock.calls[0][0]?.content).toBe("AG_RESPONSES_USAGE_OK");
+      expect(onStreamComplete.mock.calls[0][1]).toMatchObject({
+        prompt_tokens: 21,
+        completion_tokens: 13,
+        total_tokens: 34,
+      });
+      expect(onStreamAbandoned).not.toHaveBeenCalled();
+      expect(finishTimelineTrace).toHaveBeenCalledWith("fixture-ag-responses-disconnect", { status: "ok" });
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+      streamController.abort("fixture cleanup");
+    }
+  });
+
+  it("captures trailing Antigravity usage metadata updates for translated Responses API streams", async () => {
+    const onStreamComplete = vi.fn();
+    const stream = createSSETransformStreamWithLogger({
+      targetFormat: FORMATS.ANTIGRAVITY,
+      sourceFormat: FORMATS.OPENAI_RESPONSES,
+      provider: "antigravity",
+      reqLogger: null,
+      toolNameMap: null,
+      model: "gemini-pro-agent",
+      connectionId: "conn-1",
+      body: { input: "hello", stream: true },
+      onStreamComplete,
+      apiKey: null,
+      claudeClassifierCompat: "off",
+      onCoherentTerminal: null,
+      providerBody: null,
+      credentials: null,
+      claudeCloaked: false,
+      nativeGemini: false,
+      runtime: chatCoreRuntime,
+    });
+
+    const terminalEvent = {
+      response: {
+        candidates: [{
+          content: {
+            role: GEMINI_ROLE.MODEL,
+            parts: [{ text: "AG_RESPONSES_USAGE_OK" }],
+          },
+          finishReason: GEMINI_FINISH.STOP,
+        }],
+        usageMetadata: {
+          promptTokenCount: 21,
+          candidatesTokenCount: 13,
+          totalTokenCount: 34,
+        },
+      },
+    };
+    const usageTrailer = {
+      response: {
+        usageMetadata: {
+          promptTokenCount: 21,
+          candidatesTokenCount: 24,
+          totalTokenCount: 45,
+        },
+      },
+    };
+
+    await writeAndCollect(stream, [
+      `data: ${JSON.stringify(terminalEvent)}\n\n`,
+      `data: ${JSON.stringify(usageTrailer)}\n\n`,
+    ]);
+
+    expect(onStreamComplete).toHaveBeenCalledTimes(1);
+    expect(onStreamComplete.mock.calls[0][0]?.content).toBe("AG_RESPONSES_USAGE_OK");
+    expect(onStreamComplete.mock.calls[0][1]).toMatchObject({
+      prompt_tokens: 21,
+      completion_tokens: 24,
+      total_tokens: 45,
+    });
   });
 
   it("estimates usage for Antigravity passthrough content when upstream omits usageMetadata", async () => {

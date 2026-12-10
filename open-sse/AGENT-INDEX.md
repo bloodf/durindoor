@@ -121,6 +121,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `alicode-intl` |  | apikey | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions` |
 | `alitp-intl` |  | apikey | `https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions` |
 | `amazon-q` | kiro | oauth | `https://runtime.us-east-1.kiro.dev/generateAssistantResponse` |
+| `amux` |  | apikey | `https://gateway.amux.ai/v1/chat/completions` |
 | `ant-ling` | openai | apikey | `https://api.ant-ling.com/v1/chat/completions` |
 | `anthropic` | claude | apikey | `https://api.anthropic.com/v1/messages` |
 | `antigravity` | antigravity | oauth | `` |

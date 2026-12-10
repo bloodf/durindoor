@@ -195,8 +195,8 @@ export function canDiscoverModels(connection) {
     // route.js:99-119 — generic fetcher issues an Authorization header only
     // when `apiKey` exists; without one, upstream 401 surfaces in the
     // browser console. `noAuth` providers can skip auth.
-    if (AI_PROVIDERS[provider]?.noAuth === true) return true;
-    return Boolean(connection.apiKey);
+    if (AI_PROVIDERS[provider]?.noAuth === true || registryAllowsKeylessCredential(provider)) return true;
+    return isString(connection.apiKey) && connection.apiKey.trim().length > 0;
   }
 
   if (isFunction(config.customResolver)) {

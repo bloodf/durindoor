@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-vi.mock("@playwright/test", () => {
-  const pwExpect = (target) => ({
+function pwExpect(target) {
+  return {
     async toPass() {
       let lastError;
       for (let attempt = 0; attempt < 10; attempt++) {
@@ -28,9 +28,8 @@ vi.mock("@playwright/test", () => {
         throw new Error(`Expected ${target?.name ?? "locator"} count ${actual} to equal ${expected}`);
       }
     },
-  });
-  return { expect: pwExpect };
-});
+  };
+}
 
 import {
   readyHome,
@@ -134,7 +133,7 @@ function createMockPage({ clicksUntilHydrated = 2 } = {}) {
 describe("homepage readiness helpers and specs (#2794)", () => {
   it("waitForHomeHydration retries Language picker click until hydrated, dismisses via Escape, and does not scroll", async () => {
     const { page, calls, isListboxOpen } = createMockPage({ clicksUntilHydrated: 2 });
-    await waitForHomeHydration(page);
+    await waitForHomeHydration(page, { expect: pwExpect });
     expect(calls).toEqual(["click:Language", "click:Language", "press:Escape"]);
     expect(isListboxOpen()).toBe(false);
     expect(calls).not.toContain("scroll:#demo");
@@ -142,7 +141,7 @@ describe("homepage readiness helpers and specs (#2794)", () => {
 
   it("readyHome and reloadHome use domcontentloaded, run the shared hydration probe, and return the navigation response", async () => {
     const first = createMockPage({ clicksUntilHydrated: 1 });
-    const navResponse = await readyHome(first.page);
+    const navResponse = await readyHome(first.page, { expect: pwExpect });
     expect(navResponse).toBe(first.gotoResponse);
     expect(navResponse.status()).toBe(200);
     expect(first.calls).toEqual([
@@ -152,7 +151,7 @@ describe("homepage readiness helpers and specs (#2794)", () => {
     ]);
 
     const second = createMockPage({ clicksUntilHydrated: 1 });
-    const reloadResp = await reloadHome(second.page);
+    const reloadResp = await reloadHome(second.page, { expect: pwExpect });
     expect(reloadResp).toBe(second.reloadResponse);
     expect(reloadResp.status()).toBe(200);
     expect(second.calls).toEqual([
@@ -164,7 +163,7 @@ describe("homepage readiness helpers and specs (#2794)", () => {
 
   it("readyHomeDemo scrolls #demo into view and waits for the Endpoint heading", async () => {
     const { page, calls } = createMockPage();
-    await readyHomeDemo(page);
+    await readyHomeDemo(page, { expect: pwExpect });
     expect(calls).toEqual(["scroll:#demo"]);
   });
 
@@ -172,11 +171,12 @@ describe("homepage readiness helpers and specs (#2794)", () => {
     const source = readRepoFile("website/tests/home-readiness.mjs");
     expect(source).not.toContain("networkidle");
     expect(source).not.toContain("\u2014");
-    expect(source).toContain("export async function waitForHomeHydration(page)");
-    expect(source).toContain("export async function readyHome(page)");
-    expect(source).toContain("export async function reloadHome(page)");
-    expect(source).toContain("export async function readyHomeDemo(page)");
-    expect(source.match(/await waitForHomeHydration\(page\)/g)).toHaveLength(2);
+    expect(source).toContain('import { expect } from "@playwright/test"');
+    expect(source).toContain("export async function waitForHomeHydration(page, { expect: expectFn = expect } = {})");
+    expect(source).toContain("export async function readyHome(page, options)");
+    expect(source).toContain("export async function reloadHome(page, options)");
+    expect(source).toContain("export async function readyHomeDemo(page, { expect: expectFn = expect } = {})");
+    expect(source.match(/await waitForHomeHydration\(page, options\)/g)).toHaveLength(2);
   });
 
   it("marketing.spec.mjs replaces all homepage networkidle waits while preserving non-home routes and assertions", () => {

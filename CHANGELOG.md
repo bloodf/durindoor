@@ -111,6 +111,8 @@
 
 ## Fixes
 
+- fix(ui): resolve V5 Chrome evidence failures on login, endpoint modal, and provider models (#2945)
+- fix(tests): align Antigravity Responses usage test with #2927 accounting contract (#2944)
 - fix(tests): make procfs status test uid-independent and remove home networkidle waits (#2941)
 - fix(stream): separate buffered tool calls when the next name arrives late (#2929)
 - fix(providers): route GigaChat through its token-exchanging executor (#2928)
@@ -644,6 +646,7 @@
 - test(startup): assert instrumentation keeps the caller title and custom-server owns it
 - test(db): pin the v39 passkey upgrade to the current 042 migration chain
 - docs(providers): open unreleased provider notices with the Not yet available admonition
+- chore(storybook): reconcile stale inventory hashes after #2938 (#2943)
 - refactor(core): close V5 compression, refresh, CLI and UI review slices (#2922)
 - chore(storybook): reconcile V5 inventory hashes with current source (#2920)
 - test(unit): run remaining stray colocated tests in the suite (#2300) (#2917)

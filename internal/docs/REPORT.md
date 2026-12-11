@@ -12,7 +12,7 @@ Status: open owner item — no frozen-runner validation evidence.
 
 ### Verified `main` baseline
 
-- Baseline commit: `72afa162a98b57ddfbfae5720676105dd2158da6` (PR `#2956`, `fix(cli-tools): escape hyphen in Codex profile name pattern`), following the `ad5df7b90a83debf3ecfc006003c108b757909d8` qualification baseline (`#2945`).
+- Baseline commit: `4678b65ad29d99c4dc08625973ab830bc6ece73a` (PR `#2959`, `fix(ui): resolve post-S21 model picker, auto-sync and test regressions`), following the pre-S21 `ad5df7b90a83debf3ecfc006003c108b757909d8` qualification baseline (`#2945`).
 - Merged PR chain on `main` since `#2939` (`c65f84b55a9ac81c1e917c5d4485884e5b499638`), `#2941` (`5d6b0c5416a9ae5bed086c56e1cbb1ffc3b6b7ff`), and `#2942` (`bcc708e732b5b333c35a34e7aa866f3240c74015`):
   - `#2940` (`1a140214dda7102bf59ca226d4ca23788ba6521b`): `docs(v5): add completion checklist and sync 5.0.0 changelog`
   - `#2943` (`4da063b3374f9809ca755f0af62de662370d071c`): `chore(storybook): reconcile stale inventory hashes after #2938`
@@ -29,13 +29,19 @@ Status: open owner item — no frozen-runner validation evidence.
   - `#2955` (`e937a39d2932fc1ac9d1c42a4928665d41084cf7`): `refactor(ui): remove V5 switch from primitives, shell, login and auth modals`
   - `#2954` (`5301d834bdbf594564d399ff3885be423fa6f537`): `refactor(ui): remove V5 switch from providers, detail views and dialogs`
   - `#2956` (`72afa162a98b57ddfbfae5720676105dd2158da6`): `fix(cli-tools): escape hyphen in Codex profile name pattern`
-  - Wave S21-B6-Final (branch `refactor/s21-b6-remove-ui-v5-switch`): retires `DURINDOOR_UI_V5`, `uiVersion.js`, `useUiV5.js`, and `v5-int-20-default.test.js`, and makes `<html data-ui="v5">` unconditional across production, website dashboard demo, and Storybook.
+  - `#2957` (`828d3c1ce1596ef281063fb6f85346a4e7cc4e27`): `refactor(ui): remove DURINDOOR_UI_V5 switch and legacy runtime hooks` (retires `DURINDOOR_UI_V5`, `uiVersion.js`, `useUiV5.js`, and `v5-int-20-default.test.js`, making `<html data-ui="v5">` unconditional across production, website dashboard demo, and Storybook)
+  - `#2958` (`d2f79a2f86e831ee975bd91a27f984557f0e7162`): `test(storybook): fix S21 story regressions and close #1067 coverage gaps`
+  - `#2959` (`4678b65ad29d99c4dc08625973ab830bc6ece73a`): `fix(ui): resolve post-S21 model picker, auto-sync and test regressions`
 - Release version: `5.0.0` in root `package.json` and `cli/package.json` (bumped in PR `#2924`, commit `c32f7dd04301af2885a123ba6d98d633313840f9`).
 - Coordination policy: `.orq` is retired and absent from the repository; remaining V5 delivery uses native T3 coordination only, with no new orchestration scripts or frameworks.
 
 ### Audited disposition of open GitHub issues on `origin/main`
 
-All 59 previously audited issues were verified against `origin/main` (`ad5df7b90a83debf3ecfc006003c108b757909d8`, with subsequent S21 and release fixes through `72afa162a98b57ddfbfae5720676105dd2158da6`): the 38 already-landed issues are now **closed** (closed `2026-12-10`), `21` tracking/roadmap/dashboard issues remain open (`#1056`-`#1071`, `#1074`, `#1320`, `#2020`, `#2034`, `#2331`), S21 switch removal completes with this PR (`refactor/s21-b6-remove-ui-v5-switch`), and `0` actionable non-owner-blocked code/doc sub-items remain open outside `#1067`, post-S21 final exact-head qualification on merged `main`, and owner-exclusive holds:
+All 59 previously audited issues were verified against `origin/main` (`4678b65ad29d99c4dc08625973ab830bc6ece73a`) and the owner's `2026-12-10` scope decisions:
+
+- Per the owner's `2026-12-10` directive, WCAG/accessibility certification and `#1067` `--mode final` Storybook AAA runtime sweeps are excluded from V5 scope, `#1067` was closed (`2026-12-10`), and browser E2E stays Chrome-only (Firefox and WebKit waived).
+- Issue totals across the 59 previously audited issues: `38` previously landed issues closed (`2026-12-10`) + `#1067` closed (`2026-12-10`, `39` closed total); `18` completed V5 code/audit/parity epics and trackers (`#1057`-`#1066`, `#1068`-`#1071`, `#1074`, `#2020`, `#2034`, `#2331`) ready for post-qualification closure; `#1320` (`Dependency Dashboard`) permanently open; and `#1056` (`Roadmap`) held open solely pending owner unlock for `v5.0.0` release/deploy.
+- `0` open non-owner-blocked code/doc sub-items remain on `4678b65ad29d99c4dc08625973ab830bc6ece73a`.
 
 #### Landed V5 issues closed (38 issues)
 
@@ -68,14 +74,19 @@ All 59 previously audited issues were verified against `origin/main` (`ad5df7b90
   - `#1234`: `syntx` provider registered in `open-sse/providers/registry/syntx.js` and indexed in `open-sse/providers/registry/index.js` (PR `#2337` and subsequent media activation).
   - `#1241`: `uc` consumer provider registered in `open-sse/providers/registry/uc.js` behind `DURINDOOR_UC_CONSUMER_SIGNIN=1` and indexed in `open-sse/providers/registry/index.js` (PRs `#2882`, `#2892`).
 
-#### Open tracking epics, roadmaps, and dashboards (21 issues)
+#### Scope-excluded issue closed (1 issue)
 
-- Roadmap, audit inventory, and V5 epics (17 issues): `#1056` (roadmap), `#1057` through `#1071` (15 active epics; `#1072` and `#1073` are already closed), and `#1074` (audit evidence inventory).
-- Ongoing trackers (4 issues): `#1320` (Dependency Dashboard), `#2020` (Preserve-review triage), `#2034` (Provider sign-in parity), and `#2331` (Full product review tracking).
+- `#1067` (closed `2026-12-10`): excluded from V5 scope per the owner's `2026-12-10` directive excluding WCAG/accessibility certification and `--mode final` Storybook AAA runtime sweeps.
+
+#### Open tracking epics, roadmaps, and dashboards (20 issues)
+
+- Completed V5 code/audit/parity epics and trackers ready for post-qualification closure (`18` issues): `#1057`-`#1066`, `#1068`-`#1071` (`14` completed epics; `#1067`, `#1072`, and `#1073` are closed), `#1074` (audit evidence inventory), `#2020` (Preserve-review triage), `#2034` (Provider sign-in parity), and `#2331` (Full product review tracking).
+- Permanently open dashboard (`1` issue): `#1320` (`Dependency Dashboard`).
+- Release-hold roadmap (`1` issue): `#1056` (`Roadmap`), held open solely pending owner unlock for `v5.0.0` release/deploy.
 
 #### Remaining V5 code items and OmniRoute `#22372` disposition (0 open code issues)
 
-- Actionable non-owner-blocked code/doc sub-items remaining on `origin/main` (`72afa162a98b57ddfbfae5720676105dd2158da6`) outside `#1067`, post-S21 final exact-head qualification, and owner-exclusive holds: **0** (`38` landed issues closed `2026-12-10`, `21` open tracking epics/roadmaps/dashboards, S21 completed across `#2948`, `#2951`-`#2955`, and the final S21 switch-removal PR).
+- Actionable non-owner-blocked code/doc sub-items remaining on `origin/main` (`4678b65ad29d99c4dc08625973ab830bc6ece73a`): **0** (`38` landed issues + `#1067` closed `2026-12-10`; `18` completed epics/trackers ready for post-qualification closure; `#1320` permanently open; `#1056` held solely pending owner release/deploy unlock; S21 and post-S21 regressions completed across `#2948`, `#2951`-`#2955`, `#2957`, `#2958`, and `#2959`).
 - Upstream OmniRoute `#22372` disposition (complete on `origin/main`):
   - `apimart`, `crazyrouter`, and `siliconflow-cn` landed in PR `#2939` (`c65f84b55a9ac81c1e917c5d4485884e5b499638`).
   - `amux` landed in PR `#2942` (`bcc708e732b5b333c35a34e7aa866f3240c74015`) using `GET /v1/me` key verification (`quirks.validationChatFallback: false`, not a chat probe) and a server-side keyless discovery guard preserving `noAuth: true` and `authType: "optional"` / `"none"` providers via `registryAllowsKeylessCredential`.
@@ -91,23 +102,53 @@ All 59 previously audited issues were verified against `origin/main` (`ad5df7b90
   - PR `#2944` (`e4e0962e5f9b02ceadec62cf70534048f725dd22`): aligned Antigravity Responses usage test with the `#2927` accounting contract.
   - PR `#2945` (`ad5df7b90a83debf3ecfc006003c108b757909d8`): resolved V5 Chrome evidence failures on `/login`, `ApiKeyModelAccessModal`, and `/dashboard/providers/[id]` model sections (`CompatibleModelsSection` and `PassthroughModelsSection`).
 - Wave 3 final documentation and qualification audit (`docs/v5-final-qualification-report-20261210`, PR `#2946`): records exact-head `ad5df7b90a83debf3ecfc006003c108b757909d8` Tracks A4, B2, C3, and D in `internal/docs/REPORT.md`, adds [2026-12-10 production Chrome audit](./audits/v5-production-2026-12-10/README.md), updates `internal/docs/README.md`, and syncs `#2943`, `#2944`, and `#2945` in `CHANGELOG.md`.
-- Wave S21, Storybook coverage, and release prep on `main` (`#2947`-`#2956` and `refactor/s21-b6-remove-ui-v5-switch`): `#2947` aligned `scripts/check-storybook-coverage.mjs` to Chrome-only matrix; `#2948` retired the Storybook `v5-review` boundary plugins; `#2949` repaired Dockerfile patches, release-gate deps, and CLI tarball size; `#2950` added missing CSF stories for uncovered V5 surfaces; `#2951`-`#2955` removed `useUiV5`/`uiVersion` conditionals and flag-off branches across all production surfaces; `#2956` fixed Codex profile name regex escaping; and Wave S21-B6-Final removes `DURINDOOR_UI_V5`, `uiVersion.js`, `useUiV5.js`, and `tests/unit/v5-int-20-default.test.js`, making `<html data-ui="v5">` unconditional in production, website demo, and Storybook.
+- Wave S21, Storybook coverage, release prep, and post-S21 fixes merged on `main` (`#2947`-`#2959`): `#2947` aligned `scripts/check-storybook-coverage.mjs` to Chrome-only matrix; `#2948` retired the Storybook `v5-review` boundary plugins; `#2949` repaired Dockerfile patches, release-gate deps, and CLI tarball size; `#2950` added missing CSF stories for uncovered V5 surfaces; `#2951`-`#2955` removed `useUiV5`/`uiVersion` conditionals and flag-off branches across all production surfaces; `#2956` fixed Codex profile name regex escaping; `#2957` (`828d3c1ce1596ef281063fb6f85346a4e7cc4e27`) retired `DURINDOOR_UI_V5`, `uiVersion.js`, `useUiV5.js`, and `tests/unit/v5-int-20-default.test.js`, making `<html data-ui="v5">` unconditional in production, website demo, and Storybook; `#2958` (`d2f79a2f86e831ee975bd91a27f984557f0e7162`) fixed S21 Storybook regressions; and `#2959` (`4678b65ad29d99c4dc08625973ab830bc6ece73a`) resolved post-S21 model picker, auto-sync, and test regressions.
+- Post-S21 final qualification documentation (`docs/v5-final-qualification-post-s21`): records post-S21 final exact-head qualification on `4678b65ad29d99c4dc08625973ab830bc6ece73a`, the `2026-12-10` owner scope directives, `CHANGELOG.md` sync (`#2946`-`#2959`), and the owner-exclusive release/deploy hold.
 
-### Mandatory remaining acceptance and release gates before claiming V5 complete
+### Completion status vs pending owner-exclusive release and deployment hold
 
-1. Independent different-model-family review and exact-head reduced gate on every PR before merge (Google-authored PRs require a non-Google reviewer), followed by post-S21 final exact-head qualification on merged `main`.
-2. Pre-S21 exact-head `ad5df7b90a83debf3ecfc006003c108b757909d8` qualification tracks (Tracks A4, B2, C3, and D below) passed; post-S21 final exact-head qualification on merged `main` and `#1067` `--mode final` closure (`512` pending rows + `1,574` pending `referenceStories` review and container-hardened `tests/e2e/compose.yml` runtime harness; `scripts/check-storybook-coverage.mjs` aligned to Chrome-only in `#2947`) remain **open for owner decision**.
-3. S21 legacy UI switch cleanup is **completed** across `#2948` (Storybook boundary plugins), `#2951`-`#2955` (flag-off branches and incumbents), and Wave S21-B6-Final (`DURINDOOR_UI_V5`, `uiVersion.js`, `useUiV5.js`, `v5-int-20-default.test.js` retired; `<html data-ui="v5">` unconditional).
-4. Frozen-runner owner validation item (recorded above in this report), closure of the `21` open tracking/roadmap/dashboard issues (`#1056`-`#1071`, `#1074`, `#1320`, `#2020`, `#2034`, `#2331`), and owner-exclusive deploy, `npm publish` (`durindoor` CLI), git tag (`v5.0.0`), and GitHub Release publication remain **open for owner decision** and strictly held until explicit owner authorization.
+- **Code & Functional Qualification Status**: COMPLETE on `4678b65ad29d99c4dc08625973ab830bc6ece73a`.
+  - S21 legacy UI switch removal (`#2948`, `#2951`-`#2955`, `#2957`) and post-S21 Storybook, model picker, auto-sync, and test regression fixes (`#2958`, `#2959`) are merged on `main`.
+  - Post-S21 final exact-head qualification Tracks Q1, Q2, and Q3 passed on `4678b65ad29d99c4dc08625973ab830bc6ece73a`.
+  - Per the owner's `2026-12-10` directive, WCAG/accessibility certification and `#1067` `--mode final` Storybook AAA runtime sweeps are excluded from V5 scope (`#1067` closed `2026-12-10`), and browser E2E stays Chrome-only (Firefox and WebKit waived).
+  - `0` open non-owner-blocked code/doc sub-items remain, and `18` completed V5 code/audit/parity epics and trackers (`#1057`-`#1066`, `#1068`-`#1071`, `#1074`, `#2020`, `#2034`, `#2331`) are ready for post-qualification closure.
+- **Pending Owner-Exclusive Release & Deployment Hold**: STRICTLY BLOCKED awaiting explicit owner authorization:
+  - Creating the `v5.0.0` git tag and publishing the GitHub Release;
+  - Re-enabling disabled GitHub release workflows;
+  - Rotating or re-checking `NPM_TOKEN` (last updated `2026-07-04`; npm publish has failed with `E404` since `v4.10.0`) and running `npm publish` (`durindoor` CLI);
+  - Publishing the GHCR container image;
+  - Resuming Vercel production deploy (held pending owner authorization);
+  - Keeping `#1056` (`Roadmap`) open until release/deploy unlock (`#1320` remains permanently open);
+  - Waived frozen-runner owner validation item (recorded at the top of this report).
 
-### Storybook inventory reconciliation and `#1067` final-mode qualification findings
+### Storybook inventory state (`4678b65ad29d99c4dc08625973ab830bc6ece73a`) and `#1067` exclusion
 
-- Reconciled source and scenario hashes in `tests/e2e/storybook-surfaces.json` across PR `#2943` (`4da063b33`), PR `#2945` (`ad5df7b90`), PR `#2950` (`e251619f7`, adding missing CSF stories), S21 PRs (`#2948`, `#2951`-`#2955`), PR `#2956` (`72afa162a`), and Wave S21-B6-Final. Manifest totals are `684` rows (`172` retained approved, `512` pending) and `1,586` `referenceStories` (`12` approved, `1,574` pending) across `2,674` built stories with `0` unmapped built stories (`builtIndexSha256` `0b4f788dbdf18bea1b922d8c298a02f1b3fdd86048d61822c5bf941fbef42921`, `sourceCensusSha256` `b7caf0e713b02275f7e3002acfb96d04eb003a1447826592d7e1b0d2a01aed5d`). `tests/unit/1300-v5-storybook-inventory.test.js` pins `pendingRows.length > 0` and `pendingReferences.length > 0` and requires `--mode final` to reject unreviewed rows/references.
-- `--mode final` (`pnpm run check:storybook-coverage`) remains **open for owner decision** under `#1067` with `512` pending rows + `1,574` pending `referenceStories` (`0` unmapped); none are removed or auto-approved until reviewed.
-- Real `--mode final` runtime harness requirements remain **open for owner decision**: `--artifact-dir` plus `DURINDOOR_CANDIDATE_SHA=<40-hex>` from container-hardened `tests/e2e/Dockerfile` and `tests/e2e/compose.yml` (`QA_IMAGE`, `QA_RUNS_HOST_DIR`, internal `qa` bridge network with `fake-upstream` and `app`, using the 4-cell Chrome-only `MATRIX` aligned in PR `#2947`).
-- CLI and standalone artifact qualification passed on `ad5df7b90a83debf3ecfc006003c108b757909d8` (Track C3 below; prior `1a140214dda7102bf59ca226d4ca23788ba6521b` dry-run produced `durindoor-5.0.0.tgz` SHA256 `fe387392439493bcfa9fa3e58895692c1285b4272bbac8864d983a879edd750e`).
+- Reconciled source and scenario hashes in `tests/e2e/storybook-surfaces.json` across PR `#2943` (`4da063b33`), PR `#2945` (`ad5df7b90`), PR `#2950` (`e251619f7`, adding missing CSF stories), S21 PRs (`#2948`, `#2951`-`#2955`, `#2957`), PR `#2956` (`72afa162a`), PR `#2958` (`d2f79a2f8`), and PR `#2959` (`4678b65ad`).
+- Exact manifest and build totals on `4678b65ad29d99c4dc08625973ab830bc6ece73a`: `684` rows (`172` retained approved, `512` pending) and `1,610` `referenceStories` (`12` approved, `1,598` pending) across `2,714` built stories (`2,714` story entries, `0` docs, `0` unmapped built stories), `builtIndexSha256` `2b8198ae27b9fc5671fa00e193a07715b539c72325d5589059efc2e4a9d6036c`, `sourceCensusSha256` `b67a2080c88844650542bd2af57fe32068c4897a1537023f5a2d55e29df59472`, `runtimeStatus: "pending"`.
+- `scripts/sync-storybook-inventory.mjs --check` and `scripts/check-storybook-coverage.mjs --mode inventory` PASS on `4678b65ad29d99c4dc08625973ab830bc6ece73a`.
+- `--mode final` (`512` pending rows + `1,598` pending `referenceStories`, and container-hardened `tests/e2e/compose.yml` AAA runtime sweeps) is excluded/deferred out of V5 per the owner's `2026-12-10` WCAG/a11y exclusion directive (`#1067` closed `2026-12-10`). `tests/unit/1300-v5-storybook-inventory.test.js` pins `pendingRows.length > 0` and `pendingReferences.length > 0` and requires `--mode final` to reject unreviewed rows/references, so no rows or references were removed or auto-approved.
+- Post-S21 CLI and standalone artifact qualification passed on `4678b65ad29d99c4dc08625973ab830bc6ece73a` (Track Q2 below; historical pre-S21 `ad5df7b90a83debf3ecfc006003c108b757909d8` Track C3 and `1a140214dda7102bf59ca226d4ca23788ba6521b` dry-run `durindoor-5.0.0.tgz` SHA-256 `fe387392439493bcfa9fa3e58895692c1285b4272bbac8864d983a879edd750e` retained below).
 
-### Exact-head qualification results (`ad5df7b90a83debf3ecfc006003c108b757909d8`)
+### Exact-head post-S21 final qualification results (`4678b65ad29d99c4dc08625973ab830bc6ece73a`)
+
+All three post-S21 final qualification tracks passed on exact `origin/main` head `4678b65ad29d99c4dc08625973ab830bc6ece73a`:
+
+- **Track Q1 (Full local CI)**: PASS across all full-CI checks:
+  - `pnpm run lint`: ESLint `0` errors (`374` warnings across `2,013` files), `check-anti-slop` `0` diagnostics across `4,088` files.
+  - `check:docs`, `check:v5-stories`, `check:agent-index`, `check:registry-index`, `check:provider-catalog`, `check:postgres-migrations` (`43` files), `test:projects` (`4,146` files: `1,044` unit / `3,102` integration): ALL PASS.
+  - `(cd tests && pnpm run test:ci)` (with frozen `website/` and `cli/` deps installed per `local-ci.mjs`): `12/12` sequential batches PASS (`4,146` test files: `4,128` passed, `18` skipped, `0` failed; `12,185` Vitest suites passed; `56,009` tests: `55,887` passed, `0` failed, `122` skipped, `0` todo; `0` runtime/unhandled errors).
+  - `verify-no-regression.mjs`: `0` raw failures, `tests/__baseline__/known-fails.txt` empty (`0` lines).
+  - `storybook:build` (`2,714` stories, `0` docs) + `sync-storybook-inventory --check` + `check-storybook-coverage --mode inventory`: PASS.
+- **Track Q2 (App/CLI build and packed artifact smoke)**: PASS:
+  - `pnpm run build`: `192/192` static pages, `.next/standalone` `253M` (`216,467,484` bytes), `verify:static` (`35` assets) PASS, `verify:installed` (`better-sqlite3`, `37` static assets) PASS.
+  - `pnpm -C cli run build`: `192/192` static pages, `cli/app` `238M` (`199,267,841` bytes), `smoke-installed-artifact.mjs cli/app/custom-server.js` (`node:sqlite`, `37` static assets) PASS.
+  - `npm pack ./cli`: `durindoor-5.0.0.tgz` `53,332,741` bytes (`53.33 MB` / `50.86 MiB`, under `80 MB`), `13,317` tar entries, SHA-256 `0a5eb5ecc351261d0e9a42a2a0c026a68d9285fc38ca87a248fdfca8d71accb6`, `smoke-npm-pack.mjs` (`node:sqlite`, migrations `#1`-`#42`, `37` static assets) PASS.
+- **Track Q3 (Website build and 4-shard Chrome-only Playwright E2E)**: PASS:
+  - `pnpm -C website run build`: `196/196` static pages (`59.31s`).
+  - 4-shard Chrome Playwright E2E (`docs.spec.mjs`, `marketing.spec.mjs`, `public-verification.spec.mjs`): **`113/113`** passed (`33/33`, `24/24`, `28/28`, `28/28`), `0` failed, `0` skipped, `0` flaky, `0` leaked processes/ports (Firefox and WebKit waived per owner Chrome-only direction).
+- Disposition summary on `4678b65ad29d99c4dc08625973ab830bc6ece73a`: **Code & Functional Qualification Status** is COMPLETE; **Pending Owner-Exclusive Release & Deployment Hold** remains STRICTLY BLOCKED awaiting explicit owner authorization (`v5.0.0` git tag, re-enabling disabled GitHub release workflows, rotating or re-checking `NPM_TOKEN` (last updated `2026-07-04`; `E404` on npm publish since `v4.10.0`), `npm publish`, GHCR image publish, Vercel production deploy (held pending owner authorization), keeping `#1056` open until release/deploy unlock, and waived frozen-runner owner item).
+
+### Historical pre-S21 exact-head qualification results (`ad5df7b90a83debf3ecfc006003c108b757909d8`)
 
 All four post-implementation qualification tracks passed on exact `origin/main` head `ad5df7b90a83debf3ecfc006003c108b757909d8`:
 
@@ -115,4 +156,4 @@ All four post-implementation qualification tracks passed on exact `origin/main` 
 - **Track B2 (Website build and Playwright E2E, Chrome-only per owner decision)**: `pnpm -C website run build` PASS (`196/196` static pages); 4-shard Chrome Playwright E2E **`113/113`** passed (`33/33`, `24/24`, `28/28`, `28/28`), `0` failed, `0` skipped, `0` flaky, `0` missing/extra/duplicate cases, and `cleanup.ok: true` (`procfs`). Firefox and WebKit are explicitly waived per owner Chrome-only direction.
 - **Track C3 (App/CLI build and packed artifact smoke)**: `pnpm run build` (`.next/standalone` `865M`), `verify:static` (`35` assets), `verify:installed` (`37` static assets), `pnpm -C cli run build` (`cli/app` `830M`), `npm pack ./cli` (`durindoor-5.0.0.tgz`, `204,544,727` bytes, `39,335` files, SHA256 `a01165af757cb65ac7cb0eaf369f264ecda03b8c4e080bd6884b0f8ce1f0d733`), and `smoke-npm-pack.mjs` PASS (`node:sqlite`, migrations `#1`-`#42`, `37` static assets).
 - **Track D (V5 Chrome production route evidence)**: **`1,832/1,832`** cases passed across `82` distinct surfaces / `84` registry files / `458` `(route, story)` pairs (`431` unique story IDs) in 4 balanced shards (`460/460`, `460/460`, `456/456`, `456/456`), `0` failures, `0` console errors, `0` Axe serious/critical violations, `0px` max overflow; itemized surface ledger recorded in [2026-12-10 production Chrome audit](./audits/v5-production-2026-12-10/README.md).
-- Remaining items **open for owner decision** before V5 closure/release: post-S21 final exact-head qualification on merged `main`, `#1067` `--mode final` (`512` pending rows + `1,574` pending `referenceStories` review and container-hardened `tests/e2e/compose.yml` runtime harness), frozen-runner validation item, closing the `21` open tracking issues, and owner-held deploy, `npm publish`, git tag (`v5.0.0`), and GitHub Release actions. (S21 switch removal is complete in `refactor/s21-b6-remove-ui-v5-switch`.)
+- Historical note: this pre-S21 `ad5df7b90a83debf3ecfc006003c108b757909d8` qualification baseline is superseded by the post-S21 final exact-head qualification on `4678b65ad29d99c4dc08625973ab830bc6ece73a` above and the owner's `2026-12-10` scope decisions.

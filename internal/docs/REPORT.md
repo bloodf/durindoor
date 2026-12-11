@@ -115,9 +115,9 @@ All 59 previously audited issues were verified against `origin/main` (`4678b65ad
 - **Pending Owner-Exclusive Release & Deployment Hold**: STRICTLY BLOCKED awaiting explicit owner authorization:
   - Creating the `v5.0.0` git tag and publishing the GitHub Release;
   - Re-enabling disabled GitHub release workflows;
-  - Rotating the expired `NPM_TOKEN` (expired `2026-07-04`) and running `npm publish` (`durindoor` CLI);
+  - Rotating or re-checking `NPM_TOKEN` (last updated `2026-07-04`; npm publish has failed with `E404` since `v4.10.0`) and running `npm publish` (`durindoor` CLI);
   - Publishing the GHCR container image;
-  - Resuming Vercel production deploy (paused since `2026-11-20`);
+  - Resuming Vercel production deploy (held pending owner authorization);
   - Keeping `#1056` (`Roadmap`) open until release/deploy unlock (`#1320` remains permanently open);
   - Waived frozen-runner owner validation item (recorded at the top of this report).
 
@@ -133,7 +133,7 @@ All 59 previously audited issues were verified against `origin/main` (`4678b65ad
 
 All three post-S21 final qualification tracks passed on exact `origin/main` head `4678b65ad29d99c4dc08625973ab830bc6ece73a`:
 
-- **Track Q1 (Full local CI)**: PASS across all `10` checks:
+- **Track Q1 (Full local CI)**: PASS across all full-CI checks:
   - `pnpm run lint`: ESLint `0` errors (`374` warnings across `2,013` files), `check-anti-slop` `0` diagnostics across `4,088` files.
   - `check:docs`, `check:v5-stories`, `check:agent-index`, `check:registry-index`, `check:provider-catalog`, `check:postgres-migrations` (`43` files), `test:projects` (`4,146` files: `1,044` unit / `3,102` integration): ALL PASS.
   - `(cd tests && pnpm run test:ci)` (with frozen `website/` and `cli/` deps installed per `local-ci.mjs`): `12/12` sequential batches PASS (`4,146` test files: `4,128` passed, `18` skipped, `0` failed; `12,185` Vitest suites passed; `56,009` tests: `55,887` passed, `0` failed, `122` skipped, `0` todo; `0` runtime/unhandled errors).
@@ -146,7 +146,7 @@ All three post-S21 final qualification tracks passed on exact `origin/main` head
 - **Track Q3 (Website build and 4-shard Chrome-only Playwright E2E)**: PASS:
   - `pnpm -C website run build`: `196/196` static pages (`59.31s`).
   - 4-shard Chrome Playwright E2E (`docs.spec.mjs`, `marketing.spec.mjs`, `public-verification.spec.mjs`): **`113/113`** passed (`33/33`, `24/24`, `28/28`, `28/28`), `0` failed, `0` skipped, `0` flaky, `0` leaked processes/ports (Firefox and WebKit waived per owner Chrome-only direction).
-- Disposition summary on `4678b65ad29d99c4dc08625973ab830bc6ece73a`: **Code & Functional Qualification Status** is COMPLETE; **Pending Owner-Exclusive Release & Deployment Hold** remains STRICTLY BLOCKED awaiting explicit owner authorization (`v5.0.0` git tag, re-enabling disabled GitHub release workflows, rotating expired `NPM_TOKEN` from `2026-07-04`, `npm publish`, GHCR image publish, Vercel production deploy paused since `2026-11-20`, keeping `#1056` open until release/deploy unlock, and waived frozen-runner owner item).
+- Disposition summary on `4678b65ad29d99c4dc08625973ab830bc6ece73a`: **Code & Functional Qualification Status** is COMPLETE; **Pending Owner-Exclusive Release & Deployment Hold** remains STRICTLY BLOCKED awaiting explicit owner authorization (`v5.0.0` git tag, re-enabling disabled GitHub release workflows, rotating or re-checking `NPM_TOKEN` (last updated `2026-07-04`; `E404` on npm publish since `v4.10.0`), `npm publish`, GHCR image publish, Vercel production deploy (held pending owner authorization), keeping `#1056` open until release/deploy unlock, and waived frozen-runner owner item).
 
 ### Historical pre-S21 exact-head qualification results (`ad5df7b90a83debf3ecfc006003c108b757909d8`)
 

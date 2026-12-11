@@ -185,14 +185,20 @@ describe("tunnel index facade", () => {
         .map(([method, name]) => ({ id, key, method, name }));
     }),
   )("refuses to load when the $id manager has no $method()", async ({ id, key, method, name }) => {
+    // Mutate the hoisted fake export in place instead of queueing vi.doMock()
+    // across iterations: Vitest resolves consecutive mock registrations in
+    // parallel, so a slow finally restore can overwrite the next case's
+    // missing-export mock under CI load.
+    const original = fakes[key][name];
+    fakes[key][name] = undefined;
     vi.resetModules();
-    vi.doMock(`@/lib/tunnel/${id}/manager.js`, () => ({ ...fakes[key], [name]: undefined }));
     try {
       await expect(import("@/lib/tunnel")).rejects.toThrow(`Tunnel provider "${id}" is missing ${method}()`);
       expect(modules[key]).toContain(name);
       expectNoEffects();
+      expect(original).not.toHaveBeenCalled();
     } finally {
-      vi.doMock(`@/lib/tunnel/${id}/manager.js`, () => fakes[key]);
+      fakes[key][name] = original;
       vi.resetModules();
     }
   });

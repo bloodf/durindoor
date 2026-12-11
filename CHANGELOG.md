@@ -111,6 +111,9 @@
 
 ## Fixes
 
+- fix(ui): resolve post-S21 model picker, auto-sync and test regressions (#2959)
+- fix(cli-tools): escape hyphen in Codex profile name pattern (#2956)
+- fix(release): repair Dockerfile patches, release-gate deps and CLI tarball size (#2949)
 - fix(ui): resolve V5 Chrome evidence failures on login, endpoint modal, and provider models (#2945)
 - fix(tests): align Antigravity Responses usage test with #2927 accounting contract (#2944)
 - fix(tests): make procfs status test uid-independent and remove home networkidle waits (#2941)
@@ -635,6 +638,17 @@
 
 ## Maintenance
 
+- test(storybook): fix S21 story regressions and close #1067 coverage gaps (#2958)
+- refactor(ui): remove DURINDOOR_UI_V5 switch and legacy runtime hooks (#2957)
+- refactor(ui): remove V5 switch from primitives, shell, login and auth modals (#2955)
+- refactor(ui): remove V5 switch from providers, detail views and dialogs (#2954)
+- refactor(ui): remove V5 switch from media, clients, settings and dialogs (#2953)
+- refactor(ui): remove V5 switch from inspection, logs, tools and access routes (#2952)
+- refactor(ui): remove V5 switch from combos, model picker, usage and token saver (#2951)
+- test(storybook): add missing CSF stories for uncovered V5 surfaces (#2950)
+- refactor(storybook): retire v5 review boundary plugins for S21 (#2948)
+- chore(e2e): align Storybook coverage gate to Chrome-only matrix (#2947)
+- docs(v5): record exact-head ad5df7b9 qualification results and 2026-12-10 audit (#2946)
 - test: Exercise Codex stalled-request aborts with controlled timers and bound the HTTP 500 retry-policy fixture delay without changing production deadlines, retry counts, or full-suite selection.
 - perf(models): Reuse bounded compiled model glob expressions instead of recompiling each pattern for every catalog row; preserve case-insensitive matching and literal punctuation.
 - perf(build): Keep runtime-only Cursor, Kiro, Cowork, and compression-root discovery out of recursive package tracing while preserving lookup order and packaged compression assets.

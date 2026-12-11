@@ -70,4 +70,20 @@ describe("release pipeline", () => {
     expect(buildStep.env.DATA_DIR).toBe("${{ runner.temp }}/durindoor-build-data");
     expect(buildStep.run).toContain('mkdir -p "$HOME" "$DATA_DIR"');
   });
+
+  it("disables implicit setup-node package-manager caching in release workflows without pnpm", () => {
+    // Neither job installs pnpm, while root package.json declares packageManager: pnpm@12.18.0.
+    // Without package-manager-cache: false, actions/setup-node@v5 probes for pnpm and fails.
+    for (const [file, jobName] of [
+      ["release-tag.yml", "tag"],
+      ["release.yml", "publish"],
+    ]) {
+      const steps = workflow(file).jobs[jobName].steps;
+      const setupNodeSteps = steps.filter((step) => String(step.uses || "").startsWith("actions/setup-node@"));
+      expect(setupNodeSteps.length).toBeGreaterThan(0);
+      for (const step of setupNodeSteps) {
+        expect(step.with?.["package-manager-cache"]).toBe(false);
+      }
+    }
+  });
 });

@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: 24.22.2
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - name: Verify tag matches both package versions
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}

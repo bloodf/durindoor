@@ -1,6 +1,6 @@
 {
   "name": "durindoor",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "DurinDoor AI Gateway",
   "private": true,
   "packageManager": "pnpm@12.18.0",

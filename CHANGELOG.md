@@ -1,3 +1,10 @@
+# 5.0.1
+
+## Maintenance
+
+- Bound PostgreSQL transfers during usage history migrations (#2964)
+
+
 # 5.0.0
 
 ## Breaking

@@ -148,6 +148,7 @@ describe.skipIf(!adminUrl)('PostgreSQL unknown-cost rebuild parity', () => {
       platform: 'node',
       format: 'esm',
       packages: 'external',
+      banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
       alias: { '@': path.join(repo, 'src'), 'open-sse': path.join(repo, 'open-sse') },
       plugins: [{
         name: 'shared-commonjs-source',
@@ -222,12 +223,13 @@ describe.skipIf(!adminUrl)('PostgreSQL unknown-cost rebuild parity', () => {
       expect(await rows()).toEqual(before);
       expect(await markers()).toEqual(beforeMarkers);
       await sql.query(`DROP TRIGGER fail_second_repair ON "apiKeyUsageTotals"`);
-      expect((await state.call('migrate')).value).toMatchObject({ applied: 7, from: 27, to: 35 });
+      const upgradeVersions = [28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42];
+      expect((await state.call('migrate')).value).toMatchObject({ applied: upgradeVersions.length, from: 27, to: 42 });
       const repaired = await rows();
       expect(repaired.map(({ unknownCostRequests, ...row }) => row))
         .toEqual(before.map(({ unknownCostRequests, ...row }) => row));
       expect(repaired.map((row) => Number(row.unknownCostRequests))).toEqual([1, 1]);
-      expect(JSON.parse((await markers()).find((row) => row.key === 'appliedMigrations').value)).toEqual([...applied, 28, 30, 31, 32, 33, 34, 35]);
+      expect(JSON.parse((await markers()).find((row) => row.key === 'appliedMigrations').value)).toEqual([...applied, ...upgradeVersions]);
       // With repaired rows present, any repeat UPDATE would now throw.
       await sql.query(`CREATE TRIGGER fail_second_repair BEFORE UPDATE OF "unknownCostRequests" ON "apiKeyUsageTotals"
         FOR EACH ROW EXECUTE FUNCTION fail_second_repair()`);
@@ -235,8 +237,8 @@ describe.skipIf(!adminUrl)('PostgreSQL unknown-cost rebuild parity', () => {
       const again = await worker('upgrade-reopen');
       try {
         expect(await rows()).toEqual(repaired);
-        expect((await markers()).find((row) => row.key === 'schemaVersion').value).toBe('35');
-        expect(JSON.parse((await markers()).find((row) => row.key === 'appliedMigrations').value)).toEqual([...applied, 28, 30, 31, 32, 33, 34, 35]);
+        expect((await markers()).find((row) => row.key === 'schemaVersion').value).toBe('42');
+        expect(JSON.parse((await markers()).find((row) => row.key === 'appliedMigrations').value)).toEqual([...applied, ...upgradeVersions]);
       } finally {
         await closeWorker(again);
       }

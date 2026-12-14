@@ -3,6 +3,7 @@ import { lockUsageIdentityRewrite, usageKeyIdentity, usageKeyStatsKey } from "..
 import { addCostSplit, addToCounter } from "../helpers/usageCounters.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { tableColumnNames } from "../helpers/tableColumns.js";
+import { readLegacyUsageDailyData } from "../helpers/usageDailyRollups.js";
 
 const PAGE_SIZE = 100;
 const contextKey = (secret, provider, model) => JSON.stringify([secret, provider || "", model || ""]);
@@ -67,12 +68,17 @@ const migration = {
     lockUsageIdentityRewrite(db);
     const hasHistory = tableColumnNames(db, "usageHistory").has("apiKeyId");
     const hasKeys = tableColumnNames(db, "apiKeys").has("key");
-    // A single day's JSON can be large on the PostgreSQL sync bridge.
-    let after = "";
+    // A single day's JSON can exceed the 32 MiB PostgreSQL sync bridge limit;
+    // select only the key first and read bounded character slices on PG.
+    let after = null;
     for (;;) {
-      const row = db.get("SELECT dateKey, data FROM usageDaily WHERE dateKey > ? ORDER BY dateKey LIMIT 1", [after]);
+      const row = db.get(
+        `SELECT dateKey FROM usageDaily ${after === null ? "" : "WHERE dateKey > ?"} ORDER BY dateKey LIMIT 1`,
+        after === null ? [] : [after],
+      );
       if (!row) break;
-      migrateDay(db, row, hasHistory, hasKeys);
+      const data = readLegacyUsageDailyData(db, row.dateKey);
+      migrateDay(db, { dateKey: row.dateKey, data }, hasHistory, hasKeys);
       after = row.dateKey;
     }
   },

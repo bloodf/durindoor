@@ -1,5 +1,9 @@
-import { parseJson } from "../helpers/jsonCol.js";
-import { hasUnknownCostColumn, tableColumnNames, unknownCostEligibilitySql } from "../helpers/apiKeyUsageTotals.js";
+import {
+  collectUnknownCostCountsFromMeta,
+  hasUnknownCostColumn,
+  tableColumnNames,
+  unknownCostEligibilitySql,
+} from "../helpers/apiKeyUsageTotals.js";
 
 /**
  * Repair the durable unknown-cost count for keys whose count a historical
@@ -73,18 +77,13 @@ const migration = {
       // Branch two: a numeric legacy cost whose metadata marks it unknown. The
       // current writer cannot produce that shape, so it only covers imported and
       // legacy rows. Malformed metadata is tolerated and counts as priced.
-      if (historyColumns.has("meta")) {
-        for (const row of db.all(`
-          SELECT k.id AS "apiKeyId", h.meta
-          FROM "apiKeys" k
-          JOIN "usageHistory" h ON h."apiKey" = k.key
-          WHERE h.cost IS NOT NULL AND h.meta IS NOT NULL ${eligibility}
-        `)) {
-          if (parseJson(row.meta)?.costStatus === "unknown") {
-            counts.set(row.apiKeyId, (counts.get(row.apiKeyId) || 0) + 1);
-          }
-        }
-      }
+      // Evaluated inside PostgreSQL (and in bounded pages on SQLite) so large
+      // meta payloads never exceed the 32 MiB PostgreSQL transport limit.
+      collectUnknownCostCountsFromMeta(db, counts, {
+        join: 'h."apiKey" = k.key',
+        eligibility,
+        historyColumns,
+      });
 
       for (const [apiKeyId, unknownCostRequests] of counts) {
         db.run(`

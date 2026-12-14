@@ -1,4 +1,4 @@
-import { parseJson } from "../helpers/jsonCol.js";
+import { collectUnknownCostCountsFromMeta } from "../helpers/apiKeyUsageTotals.js";
 import { TABLES, buildCreateTableSql } from "../schema.js";
 import { translateCreateTable } from "../dialects/postgres/translate.js";
 
@@ -41,18 +41,14 @@ export default {
       WHERE h.cost IS NULL ${eligibility}
       GROUP BY k.id
     `).map((row) => [row.apiKeyId, Number(row.unknownCostRequests)]));
-    // Parse legacy metadata tolerantly in JS on both engines. Numeric legacy
-    // costs marked unknown still count; NULL costs were counted above only once.
-    for (const row of db.all(`
-      SELECT k.id AS "apiKeyId", h.meta
-      FROM "apiKeys" k
-      JOIN "usageHistory" h ON h."apiKey" = k.key
-      WHERE h.cost IS NOT NULL AND h.meta IS NOT NULL ${eligibility}
-    `)) {
-      if (parseJson(row.meta)?.costStatus === "unknown") {
-        counts.set(row.apiKeyId, (counts.get(row.apiKeyId) || 0) + 1);
-      }
-    }
+    // Evaluate legacy metadata-flagged unknown costs inside PostgreSQL (and in
+    // bounded pages on SQLite) so large meta blobs stay below the 32 MiB
+    // PostgreSQL sync-worker transport limit. NULL costs were counted once above.
+    collectUnknownCostCountsFromMeta(db, counts, {
+      join: 'h."apiKey" = k.key',
+      eligibility,
+      historyColumns,
+    });
     for (const [apiKeyId, count] of counts) {
       db.run(`
         INSERT INTO "apiKeyUsageTotals" ("apiKeyId", "unknownCostRequests") VALUES (?, ?)

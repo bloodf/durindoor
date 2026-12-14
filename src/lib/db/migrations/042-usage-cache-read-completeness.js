@@ -1,3 +1,4 @@
+import { pgHistoryTokensProjection, readHistoryText } from "../helpers/historyText.js";
 import { tableColumnNames } from "../helpers/tableColumns.js";
 import { parseJson } from "../helpers/jsonCol.js";
 import { retainedCacheReadCompleteness } from "./usage-token-columns.js";
@@ -27,7 +28,12 @@ const migration = {
     // aliases is not dependable across its adapter fallbacks.
     const writePage = (rows) => {
       const provable = rows
-        .map((row) => ({ id: row.id, flag: retainedCacheReadCompleteness(parseJson(row.tokens)) }))
+        .map((row) => {
+          const tokens = pg && Number(row.largeTokens) === 1
+            ? readHistoryText(db, "tokens", "id", row.id)
+            : row.tokens;
+          return { id: row.id, flag: retainedCacheReadCompleteness(parseJson(tokens)) };
+        })
         .filter((row) => row.flag !== null);
       if (!provable.length) return;
       if (!pg) {
@@ -46,7 +52,7 @@ const migration = {
     let lastId = 0;
     for (;;) {
       const rows = db.all(
-        `SELECT id, tokens FROM "usageHistory" WHERE id > ? AND "cachedTokensComplete" IS NULL ORDER BY id LIMIT 500`,
+        `SELECT id, ${pg ? pgHistoryTokensProjection : "tokens"} FROM "usageHistory" WHERE id > ? AND "cachedTokensComplete" IS NULL ORDER BY id LIMIT 500`,
         [lastId]
       );
       if (!rows.length) break;

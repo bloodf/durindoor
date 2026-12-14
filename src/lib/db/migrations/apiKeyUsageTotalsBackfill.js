@@ -1,5 +1,9 @@
-import { parseJson } from "../helpers/jsonCol.js";
-import { hasUnknownCostColumn, tableColumnNames, unknownCostEligibilitySql } from "../helpers/apiKeyUsageTotals.js";
+import {
+  collectUnknownCostCountsFromMeta,
+  hasUnknownCostColumn,
+  tableColumnNames,
+  unknownCostEligibilitySql,
+} from "../helpers/apiKeyUsageTotals.js";
 
 /**
  * Rebuild lifetime totals for every current API key from authoritative
@@ -73,18 +77,15 @@ export function ensureAndBackfillApiKeyUsageTotals(db) {
     `)) {
       unknownCostCounts.set(row.apiKeyId, Number(row.unknownCostRequests) || 0);
     }
-    if (historyColumns.has("meta")) {
-      for (const row of db.all(`
-        SELECT apiKeys.id AS apiKeyId, usageHistory.meta
-        FROM apiKeys
-        JOIN usageHistory ON ${join}
-        WHERE usageHistory.cost IS NOT NULL AND usageHistory.meta IS NOT NULL ${eligibility}
-      `)) {
-        if (parseJson(row.meta)?.costStatus === "unknown") {
-          unknownCostCounts.set(row.apiKeyId, (unknownCostCounts.get(row.apiKeyId) || 0) + 1);
-        }
-      }
-    }
+    const metaJoin = historyColumns.has("apiKeyId")
+      ? '(h."apiKeyId" = k.id OR (h."apiKeyId" IS NULL AND h."apiKey" = k.key))'
+      : 'h."apiKey" = k.key';
+    const metaEligibility = unknownCostEligibilitySql(db, "h");
+    collectUnknownCostCountsFromMeta(db, unknownCostCounts, {
+      join: metaJoin,
+      eligibility: metaEligibility,
+      historyColumns,
+    });
   }
 
   for (const row of rows) {

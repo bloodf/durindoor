@@ -6,6 +6,14 @@ export function backfillUsageHistoryApiKeyIds(db) {
   const columns = tableColumnNames(db, "usageHistory");
   if (!columns.has("id") || !columns.has("apiKey") || !columns.has("apiKeyId")) return 0;
 
+  if (db.driver === "pg") {
+    return db.run(`
+      UPDATE usageHistory AS h SET apiKeyId = k.id
+      FROM apiKeys AS k
+      WHERE h.id > 0 AND h.apiKeyId IS NULL AND h.apiKey = k.key
+    `).changes;
+  }
+
   let lastId = 0;
   let updated = 0;
   for (;;) {

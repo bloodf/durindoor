@@ -301,6 +301,51 @@ describe.skipIf(!adminUrl)("PostgreSQL migrations and backfill helpers above the
         { apiKeyId: KEY_A.id, totalTokens: 45 * 15, totalRequests: 45, unknownCostRequests: 9 },
         { apiKeyId: KEY_B.id, totalTokens: 2 * 30, totalRequests: 2, unknownCostRequests: 2 },
       ]);
+      // Exercise both shared backfill callers and the 036 rewrite on the real
+      // PG adapter. Key secrets are unique by schema, so an ambiguous match
+      // cannot be seeded. Include an already-bound row pointing elsewhere.
+      const start = 2_000_000;
+      await sql.query(`INSERT INTO "usageHistory"(id, timestamp, "apiKey")
+        SELECT n, $1, $2 FROM generate_series($3::int, $3::int + 999) n`,
+        [TS, KEY_A.secret, start]);
+      const unknown = "SYNTHETIC-unmatched";
+      const digest = "hmac:" + "a".repeat(64);
+      const cases = [
+        [0, KEY_A.secret, null, null],
+        [-1, KEY_A.secret, null, null],
+        [start + 1000, KEY_A.secret, KEY_B.id, null],
+        [start + 1001, unknown, null, null],
+        [start + 1002, unknown, KEY_B.id, "mcp-gateway"],
+        [start + 1003, digest, null, "mcp-gateway"],
+      ];
+      for (const [id, key, keyId, provider] of cases) {
+        await sql.query(`INSERT INTO "usageHistory"(id, timestamp, "apiKey", "apiKeyId", provider)
+          VALUES ($1, $2, $3, $4, $5)`, [id, TS, key, keyId, provider]);
+      }
+      expect(await state.call("backfillStableIds")).toBe(1000);
+      expect(await state.call("backfillStableIds")).toBe(0);
+      // Rows admitted between 033 and 036 can still lack an id. A normal
+      // row binds on the secret while the same MCP credential is hashed.
+      await sql.query(`INSERT INTO "usageHistory"(id, timestamp, "apiKey", provider)
+        VALUES ($1, $2, $3, NULL), ($4, $2, $3, 'mcp-gateway')`,
+        [start + 1004, TS, KEY_A.secret, start + 1005]);
+      const hashedUnknown = await state.call("rewriteCredentials", unknown);
+      const hashedMcp = await state.call("rewriteCredentials", KEY_A.secret);
+      const rowsAfterRetry = (await sql.query(`SELECT id::int, "apiKey", "apiKeyId"
+        FROM "usageHistory" WHERE id <= 0 OR id >= $1 ORDER BY id`, [start + 1000])).rows;
+      expect(rowsAfterRetry).toEqual([
+        { id: -1, apiKey: KEY_A.secret, apiKeyId: null },
+        { id: 0, apiKey: KEY_A.secret, apiKeyId: null },
+        { id: start + 1000, apiKey: null, apiKeyId: KEY_B.id },
+        { id: start + 1001, apiKey: hashedUnknown, apiKeyId: null },
+        { id: start + 1002, apiKey: hashedUnknown, apiKeyId: KEY_B.id },
+        { id: start + 1003, apiKey: digest, apiKeyId: null },
+        { id: start + 1004, apiKey: null, apiKeyId: KEY_A.id },
+        { id: start + 1005, apiKey: hashedMcp, apiKeyId: null },
+      ]);
+      expect((await sql.query(`SELECT count(*)::int AS n FROM "usageHistory"
+        WHERE id BETWEEN $1 AND $2 AND "apiKey" IS NULL AND "apiKeyId" = $3`,
+        [start, start + 999, KEY_A.id])).rows[0].n).toBe(1000);
     } finally {
       await closeWorker(state);
     }

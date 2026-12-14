@@ -8,6 +8,9 @@ const { ensureAndBackfillApiKeyUsageTotals } = await import("../../src/lib/db/mi
 const { applyVersionedMigrations } = await import("../../src/lib/db/migrate.js");
 const { PG_MIGRATIONS, bootstrapPgMetaTable } = await import("../../src/lib/db/migrations/postgres/index.js");
 
+const { backfillUsageHistoryApiKeyIds } = await import("../../src/lib/db/migrations/030-usage-history-api-key-id.js");
+const { default: stopRawUsageApiKeys } = await import("../../src/lib/db/migrations/036-stop-raw-usage-api-keys.js");
+const { usageKeyIdentity } = await import("../../src/lib/db/helpers/apiKeyAttribution.js");
 const maxBootstrapVersion = Number(process.env.DURINDOOR_TEST_BOOTSTRAP_VERSION || 25);
 const adapter = await createPostgresAdapter({ url: process.env.DURINDOOR_PG_URL });
 bootstrapPgMetaTable(adapter);
@@ -47,6 +50,11 @@ process.on("message", async ({ id, action, args }) => {
     } else if (action === "currentBackfill") {
       backfillApiKeyUsageTotals(adapter, { overwrite: args === "overwrite" });
       value = true;
+    } else if (action === "backfillStableIds") {
+      value = backfillUsageHistoryApiKeyIds(adapter);
+    } else if (action === "rewriteCredentials") {
+      adapter.transaction(() => stopRawUsageApiKeys.up(adapter));
+      value = usageKeyIdentity(null, args);
     } else if (action === "totals") {
       value = adapter.all(
         `SELECT "apiKeyId", "totalTokens", "totalCost", "totalRequests", "unknownCostRequests"

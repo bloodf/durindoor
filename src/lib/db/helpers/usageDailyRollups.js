@@ -151,3 +151,26 @@ export function* readUsageDailyRollups(db, where = "1 = 1", params = [], totalsO
   }
   if (current) yield current;
 }
+
+/**
+ * Read one legacy `usageDaily.data` JSON blob without exceeding the 32 MiB
+ * PostgreSQL sync-worker transport limit when a single day's payload is large.
+ */
+export function readLegacyUsageDailyData(db, dateKey) {
+  if (db.driver !== "pg") {
+    return db.get("SELECT data FROM usageDaily WHERE dateKey = ?", [dateKey])?.data ?? null;
+  }
+  const chunkSize = 128 * 1024;
+  const row = db.get("SELECT LENGTH(data) AS length FROM usageDaily WHERE dateKey = ?", [dateKey]);
+  if (!row || row.length === null || row.length === undefined) return null;
+  const length = Number(row.length) || 0;
+  const chunks = [];
+  for (let start = 1; start <= length; start += chunkSize) {
+    const slice = db.get(
+      "SELECT SUBSTR(data, ?, ?) AS chunk FROM usageDaily WHERE dateKey = ?",
+      [start, chunkSize, dateKey],
+    );
+    if (slice?.chunk) chunks.push(slice.chunk);
+  }
+  return chunks.join("");
+}

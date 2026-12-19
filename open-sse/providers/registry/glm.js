@@ -50,7 +50,11 @@ export default {
     },
   ],
   models: [
+    // z.ai's current flagship on the Coding Plan (upstream 1c6051a90): native
+    // image, video and document input, 1M context, thinking cannot be disabled.
+    { id: "glm-5.4", name: "GLM 5.4" },
     { id: "glm-5.3", name: "GLM 5.3" },
+    { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)" },
     { id: "glm-5.2", name: "GLM 5.2" },
     { id: "glm-5.1", name: "GLM 5.1" },
     { id: "glm-5", name: "GLM 5" },
